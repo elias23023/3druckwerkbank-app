@@ -5,28 +5,28 @@ import type { LibraryIsland } from '../types';
 import { IArrowR } from '../ui/Icons';
 
 export const ISLAND_META: Record<LibraryIsland, { w: number; h: number; disc?: { cx: number; cy: number; rx: number; ry: number } }> = {
-  werkstatt: { w: 1098, h: 1227 }, elektronik: { w: 1098, h: 1226 }, ideen: { w: 1094, h: 1224 },
-  rahmen: { w: 1094, h: 1190 }, staffelei: { w: 1203, h: 1123 },
+  werkstatt: { w: 1988, h: 2256 }, elektronik: { w: 2026, h: 2241 }, ideen: { w: 1994, h: 2263 },
+  rahmen: { w: 2048, h: 2167 }, staffelei: { w: 2048, h: 1890 },
   // the six main islands (wide format): the user's pictures of Nov 2026, redone as photographs through his picture AI on 27 Nov (source 2048 px)
   heute: { w: 2048, h: 1531 }, projekte: { w: 2048, h: 1506 }, druck: { w: 2048, h: 1385 }, material: { w: 2048, h: 1493 }, wetter: { w: 2048, h: 1386 }, archiv: { w: 2048, h: 1523 },
-  drucker: { w: 1081, h: 1188 },
-  'projekt-garten': { w: 1081, h: 1167 }, 'projekt-haushalt': { w: 1080, h: 1168 }, 'projekt-fahrzeug': { w: 1080, h: 1209 }, 'projekt-buero': { w: 1080, h: 1186 },
-  'projekt-hobby': { w: 1079, h: 1204 }, 'projekt-technik': { w: 1086, h: 1208 }, 'projekt-deko': { w: 1081, h: 1196 }, 'projekt-modell': { w: 1080, h: 1195 },
-  haus: { w: 1086, h: 1092 }, vitrine: { w: 1015, h: 1038 }, druckhuette: { w: 1193, h: 1245 }, pergola: { w: 1233, h: 1179 }, holz: { w: 1161, h: 1197 }, it: { w: 1086, h: 1106 },
-  labor: { w: 1193, h: 1203 }, spulen: { w: 1149, h: 1150 }, solar: { w: 1157, h: 1124 }, metall: { w: 1179, h: 1128 }, atelier: { w: 1121, h: 1208 }, observatorium: { w: 1123, h: 1071 },
-  planung: { w: 1141, h: 1147 }, 'garten-ring': { w: 1519, h: 997 }, pavillon: { w: 1519, h: 1022 },
+  drucker: { w: 2016, h: 2210 },
+  'projekt-garten': { w: 2048, h: 2205 }, 'projekt-haushalt': { w: 2045, h: 2223 }, 'projekt-fahrzeug': { w: 1974, h: 2231 }, 'projekt-buero': { w: 2017, h: 2206 },
+  'projekt-hobby': { w: 2002, h: 2211 }, 'projekt-technik': { w: 2006, h: 2214 }, 'projekt-deko': { w: 2035, h: 2206 }, 'projekt-modell': { w: 2005, h: 2209 },
+  haus: { w: 1920, h: 1928 }, vitrine: { w: 1802, h: 1835 }, druckhuette: { w: 2048, h: 2139 }, pergola: { w: 2048, h: 1933 }, holz: { w: 2040, h: 2108 }, it: { w: 1916, h: 1960 },
+  labor: { w: 2048, h: 2061 }, spulen: { w: 2047, h: 2046 }, solar: { w: 2044, h: 1993 }, metall: { w: 2048, h: 1947 }, atelier: { w: 1986, h: 2128 }, observatorium: { w: 1996, h: 1893 },
+  planung: { w: 2025, h: 2034 }, 'garten-ring': { w: 2048, h: 1338 }, pavillon: { w: 2048, h: 1430 },
   // project islands by type and by area (wide format, waterfall fades out at the lower end)
-  'art-gehaeuse': { w: 1489, h: 1007 }, 'art-halterung': { w: 1442, h: 995 }, 'art-organizer': { w: 1476, h: 985 }, 'art-reparatur': { w: 1416, h: 1003 },
-  'bereich-smarthome': { w: 1473, h: 1010 }, 'bereich-garten': { w: 1479, h: 986 }, 'bereich-haushalt': { w: 1480, h: 998 }, 'bereich-technik': { w: 1453, h: 1001 }, 'bereich-werkstatt': { w: 1458, h: 1009 },
+  'art-gehaeuse': { w: 2048, h: 1391 }, 'art-halterung': { w: 2048, h: 1410 }, 'art-organizer': { w: 2048, h: 1383 }, 'art-reparatur': { w: 2048, h: 1427 },
+  'bereich-smarthome': { w: 2048, h: 1407 }, 'bereich-garten': { w: 2048, h: 1386 }, 'bereich-haushalt': { w: 2048, h: 1392 }, 'bereich-technik': { w: 2048, h: 1404 }, 'bereich-werkstatt': { w: 2048, h: 1393 },
 };
 /** Where a photo goes on the two frame islands (percent of the sprite box): the board face / the opening of the easel frame. */
 export const FRAME_BOX: Partial<Record<LibraryIsland, CSSProperties>> = {
-  rahmen: { left: '25.5%', right: '22.5%', top: '6%', bottom: '64%' },
-  staffelei: { left: '28%', right: '28%', top: '21.5%', bottom: '46.5%' },
+  rahmen: { left: '26.2%', right: '22.9%', top: '5%', bottom: '65.3%' },
+  staffelei: { left: '29%', right: '29.3%', top: '22.5%', bottom: '47%' },
 };
 /** Bump when an image under /img changes its content (islands, landscapes, phone backgrounds): the CDN and browsers cache
  *  /img/* for a year (immutable), so the URL must change; it also names the image cache of the installed app (sw.js). */
-export const ASSET_VERSION = '20261127a';
+export const ASSET_VERSION = '20261129a';
 /** Desktop: name and subtitle under an island stand on a small label of smoke glass (block „Felder“ in global.css, class
  *  `island__label--feld`). false = the names stand free on the landscape as before (only the text shadow). */
 const LABEL_FIELD = true;
@@ -34,8 +34,6 @@ const LABEL_FIELD = true;
  *  default island instead of a missing image or a crash. The stored id stays untouched, so nothing is overwritten. */
 export const knownIsland = (id: LibraryIsland): LibraryIsland => (Object.prototype.hasOwnProperty.call(ISLAND_META, id) ? id : 'werkstatt');
 export const islandSrc = (id: LibraryIsland, w: 1254 | 640 | 256) => `/img/insel-${knownIsland(id)}-${w}.webp?v=${ASSET_VERSION}`;
-/** Islands whose source is 2048 px wide: they also have insel-<name>-2048.webp (scripts/optimize-island.mjs), offered to large and sharp screens. */
-const GROSS_INSELN = new Set<string>(['heute', 'projekte', 'druck', 'material', 'wetter', 'archiv']);
 /** The main islands that have a picture of their own for the night (same frame as the day picture: scripts/island-nacht.mjs). */
 const NACHT_INSELN = new Set<string>(['heute', 'projekte', 'druck', 'material', 'wetter', 'archiv']);
 const islandNightSrc = (id: LibraryIsland, w: 1254 | 640 | 256) => `/img/insel-${knownIsland(id)}-nacht-${w}.webp?v=${ASSET_VERSION}`;
@@ -59,8 +57,9 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   };
   const w = size > 22 ? 1254 : size > 9 ? 640 : 256;
   const src = islandSrc(image, w);
-  // a large island of GROSS_INSELN: the browser takes the 2048 px file where the island is drawn wider than 1254 device pixels
-  const gross = w === 1254 && GROSS_INSELN.has(image);
+  // an island whose source is 2048 px wide also has insel-<name>-2048.webp (scripts/optimize-island.mjs): the browser takes
+  // it where the island is drawn wider than 1254 device pixels
+  const gross = w === 1254 && meta.w >= 2048;
   const srcSet = gross ? `${src} 1254w, /img/insel-${image}-2048.webp?v=${ASSET_VERSION} 2048w` : undefined;
   const sizes = gross ? `${Math.round(size * 1.1)}vw` : undefined;
   // by night the island's night picture fades in over the day picture, which goes once the night picture has loaded

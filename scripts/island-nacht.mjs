@@ -12,13 +12,17 @@
 //      than the day picture's outline plus REACH px (its soft waterfall end is kept that way). Prints how well both agree.
 import sharp from 'sharp';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-const [mode, dir, ...names] = process.argv.slice(2);
+// vorlage also takes --rand <factor> (white margin, default 1.12; 1.3 to 1.42 when the AI is to redraw the island and
+// would otherwise fill the frame and cut off a crown) and --format <w:h> (default 3:2; 1:1 for the upright library islands).
+const argv = process.argv.slice(2); const opt = (k, d) => { const i = argv.indexOf(k); if (i < 0) return d; const v = argv[i + 1]; argv.splice(i, 2); return v; };
+const RAND = +opt('--rand', 1.12); const [fw, fh] = opt('--format', '3:2').split(':').map(Number); const RATIO = fw / fh;
+const [mode, dir, ...names] = argv;
 const REACH = 7, DRIFT = 5;
 if (mode === 'vorlage') {
   mkdirSync(dir, { recursive: true }); const map = {};
   for (const k of names) {
     const m = await sharp(`assets-src/insel-${k}.png`).metadata(); const w = m.width, h = m.height;
-    let Wc = Math.ceil(Math.max(w * 1.12, h * 1.12 * 1.5)); Wc += Wc % 2; const Hc = Math.round(Wc / 1.5); const ox = Math.round((Wc - w) / 2), oy = Math.round((Hc - h) / 2);
+    let Wc = Math.ceil(Math.max(w * RAND, h * RAND * RATIO)); Wc += Wc % 2; const Hc = Math.round(Wc / RATIO); const ox = Math.round((Wc - w) / 2), oy = Math.round((Hc - h) / 2);
     map[k] = { w, h, Wc, Hc, ox, oy };
     await sharp({ create: { width: Wc, height: Hc, channels: 3, background: '#ffffff' } }).composite([{ input: await sharp(`assets-src/insel-${k}.png`).png().toBuffer(), left: ox, top: oy }]).jpeg({ quality: 95 }).toFile(`${dir}/insel-${k}.jpg`);
   }
