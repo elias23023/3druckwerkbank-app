@@ -11,7 +11,9 @@
 //      ring, gaps in foliage) goes where the DAY picture is open too, so white flowers stay; nothing reaches further out
 //      than the day picture's outline plus REACH px (its soft waterfall end is kept that way). Prints how well both agree.
 import sharp from 'sharp';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+// the day picture: PNG, or WebP for the library islands (then the night source is kept as WebP too)
+const tag = (k) => (existsSync(`assets-src/insel-${k}.png`) ? `assets-src/insel-${k}.png` : `assets-src/insel-${k}.webp`);
 // vorlage also takes --rand <factor> (white margin, default 1.12; 1.3 to 1.42 when the AI is to redraw the island and
 // would otherwise fill the frame and cut off a crown) and --format <w:h> (default 3:2; 1:1 for the upright library islands).
 const argv = process.argv.slice(2); const opt = (k, d) => { const i = argv.indexOf(k); if (i < 0) return d; const v = argv[i + 1]; argv.splice(i, 2); return v; };
@@ -21,10 +23,10 @@ const REACH = 7, DRIFT = 5;
 if (mode === 'vorlage') {
   mkdirSync(dir, { recursive: true }); const map = {};
   for (const k of names) {
-    const m = await sharp(`assets-src/insel-${k}.png`).metadata(); const w = m.width, h = m.height;
+    const m = await sharp(tag(k)).metadata(); const w = m.width, h = m.height;
     let Wc = Math.ceil(Math.max(w * RAND, h * RAND * RATIO)); Wc += Wc % 2; const Hc = Math.round(Wc / RATIO); const ox = Math.round((Wc - w) / 2), oy = Math.round((Hc - h) / 2);
     map[k] = { w, h, Wc, Hc, ox, oy };
-    await sharp({ create: { width: Wc, height: Hc, channels: 3, background: '#ffffff' } }).composite([{ input: await sharp(`assets-src/insel-${k}.png`).png().toBuffer(), left: ox, top: oy }]).jpeg({ quality: 95 }).toFile(`${dir}/insel-${k}.jpg`);
+    await sharp({ create: { width: Wc, height: Hc, channels: 3, background: '#ffffff' } }).composite([{ input: await sharp(tag(k)).png().toBuffer(), left: ox, top: oy }]).jpeg({ quality: 95 }).toFile(`${dir}/insel-${k}.jpg`);
   }
   writeFileSync(`${dir}/rahmen.json`, JSON.stringify(map, null, 1)); console.log(Object.keys(map).join(' '), '->', dir);
 } else if (mode === 'einbauen') {
@@ -37,7 +39,7 @@ if (mode === 'vorlage') {
   for (const k of names) {
     const f = map[k]; const { w, h, Wc: W, Hc: H, ox, oy } = f;
     const { data: px } = await sharp(`${dir}/insel-${k}-nacht.png`).flatten({ background: '#ffffff' }).resize(W, H, { fit: 'fill', kernel: 'lanczos3' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const { data: dayRaw } = await sharp(`assets-src/insel-${k}.png`).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { data: dayRaw } = await sharp(tag(k)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     // the day picture's alpha and its open area, in the frame
     const dayA = new Uint8Array(W * H); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dayA[(y + oy) * W + x + ox] = dayRaw[(y * w + x) * 4 + 3];
     const dayOpen = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) dayOpen[i] = dayA[i] < 64 ? 255 : 0;
@@ -69,10 +71,10 @@ if (mode === 'vorlage') {
       const D = dayA[i] > 128, N = a > 128; if (D && N) inter++; if (D || N) uni++;
     }
     // the same cut as the day picture's own (optimize-island.mjs trims it): both then have the same size in the app
-    const { info: ti } = await sharp(`assets-src/insel-${k}.png`).ensureAlpha().trim({ threshold: 8 }).toBuffer({ resolveWithObject: true });
+    const { info: ti } = await sharp(tag(k)).ensureAlpha().trim({ threshold: 8 }).toBuffer({ resolveWithObject: true });
     const box = { left: -(ti.trimOffsetLeft ?? 0), top: -(ti.trimOffsetTop ?? 0), width: ti.width, height: ti.height };
     const png = await sharp(out, { raw: { width: w, height: h, channels: 4 } }).extract(box).png({ compressionLevel: 9 }).toBuffer();
-    writeFileSync(`assets-src/insel-${k}-nacht.png`, png);
+    if (tag(k).endsWith('.webp')) writeFileSync(`assets-src/insel-${k}-nacht.webp`, await sharp(png).webp({ quality: 95, alphaQuality: 100 }).toBuffer()); else writeFileSync(`assets-src/insel-${k}-nacht.png`, png);
     for (const width of [1254, 640, 256]) await sharp(png).resize({ width, withoutEnlargement: true }).webp({ quality: 82, alphaQuality: 90 }).toFile(`public/img/insel-${k}-nacht-${width}.webp`);
     console.log(k, `${w}x${h}`, 'Deckung mit dem Tagbild', (inter / uni * 100).toFixed(1) + ' %', '| Löcher', holes, `(${holePx} px)`, '| weiße Stellen behalten', kept);
   }
