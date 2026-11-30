@@ -615,7 +615,7 @@ p { margin: 0; }
 /* (27.11.: rounder than the look's small pill - on fields this tall its corners read as edges; a soft, slightly uneven pebble) */
 .feld-etikett, .island__label--feld > .island__name {
   border: 1px solid var(--wa-pill-frei-line, rgba(255,255,255,.18));
-  border-radius: 40px 48px 38px 46px / 54% 48% 56% 50%;
+  border-radius: 20px;
   box-shadow: var(--wa-pill-frei-rim, 0 2px 10px rgba(0,0,0,.25));
   background: var(--wa-frei, linear-gradient(rgba(36,38,43,.6), rgba(21,22,26,.68)));
   text-shadow: 0 1px 3px rgba(0,0,0,.5);
@@ -631,6 +631,12 @@ p { margin: 0; }
 .topbar .brand.feld-etikett { padding: 4px 14px 4px 5px; gap: 8px; }
 .topbar .brand.feld-etikett .brand__logo { width: 30px; height: 30px; }
 .topbar .brand.feld-etikett span { color: rgba(244,246,251,.86); }
+/* owner's wish of 30 Nov: the labels calm and even, not playfully round; the short one-line labels are plain pills */
+.topbar .brand.feld-etikett, .scroll-hint.feld-etikett, .heute-time .feld-etikett { border-radius: 999px; }
+.scroll-hint.feld-etikett { padding: 7px 12px 7px 18px; gap: 8px; font-weight: 600; letter-spacing: .01em; }
+.scroll-hint.feld-etikett .ico { animation: scroll-nick 2.4s ease-in-out infinite; }
+@keyframes scroll-nick { 0%, 100% { transform: translateY(-1px); } 50% { transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .scroll-hint.feld-etikett .ico { animation: none; } }
 .topbar .topbar__clock.chip { margin-left: 0; gap: 9px; padding: 5px 13px; align-self: flex-start; margin-top: 4px; text-align: left; white-space: nowrap; }   /* 30 px high and up at the top edge of the buttons, not 40: the small island right of the search field reaches up to y 51 (2000 x 993) */
 .topbar .topbar__clock.chip b { display: inline; font-size: 16px; font-weight: 600; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; }   /* the chip keeps its width when the minute changes */
 .topbar .topbar__clock.chip span { font-size: 12.5px; line-height: 18px; color: rgba(244,246,251,.86); }

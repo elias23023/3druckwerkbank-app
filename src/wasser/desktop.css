@@ -323,7 +323,7 @@
 [data-wasser="desktop"]:is([data-look="golden"], [data-look="sonnenuntergang"], [data-look="sonnenaufgang"]) { --gl-tint: 70, 38, 20; --gl-a: .6; }
 [data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) { --gl-tint: 8, 16, 40; }
 [data-wasser="desktop"]:is([data-look="regen"], [data-look="bedeckt"], [data-look="nebel"]) { --gl-tint: 24, 32, 44; }
-[data-wasser="desktop"] :is(.glass.glass:not(:has(> canvas.w3-drop)), .dock.dock, .island__label--feld > .island__name, .project-hero__schild) {   /* not the drops: they keep their own water */
+[data-wasser="desktop"] :is(.glass.glass:not(:has(> canvas.w3-drop)), .dock.dock, .island__label--feld > .island__name, .project-hero__schild, .feld-etikett:not(:has(> canvas.w3-drop))) {   /* not the drops: they keep their own water */
   background-color: rgba(var(--gl-tint), var(--gl-a)) !important;
   background-image: linear-gradient(168deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.03) 22%, rgba(255,255,255,0) 50%) !important;
   -webkit-backdrop-filter: blur(14px) saturate(1.75) brightness(.5) !important; backdrop-filter: blur(14px) saturate(1.75) brightness(.5) !important;
@@ -348,3 +348,14 @@
 [data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) .btn:not(.btn--primary) { background: linear-gradient(180deg, rgba(255,214,150,.34), rgba(255,170,90,.14)) !important; box-shadow: inset 0 0 0 1px rgba(255,220,170,.55), inset 0 1px 0 rgba(255,240,210,.75), 0 6px 14px -8px rgba(0,10,30,.6), 0 0 12px rgba(255,190,110,.18) !important; color: #fff6e6 !important; }
 [data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) .btn.btn--ghost { background: rgba(255,200,130,.12) !important; box-shadow: inset 0 0 0 1px rgba(255,220,170,.32), inset 0 1px 0 rgba(255,240,210,.35) !important; }
 [data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) .island__cta.btn { background: linear-gradient(180deg, rgba(255,226,170,.5), rgba(255,180,100,.22) 55%, rgba(255,160,70,.42)), rgba(60, 34, 14, .7) !important; box-shadow: inset 0 0 0 1px rgba(255,226,180,.9), inset 0 1.5px 0 rgba(255,246,220,.9), 0 8px 18px -8px rgba(0,10,30,.7), 0 0 18px rgba(255,180,90,.4) !important; }
+
+/* the drops (owner, 30.11.: content with the glass sheets and the bead in the dock, not with the water bubbles): every
+   button that carries a drop shows calm glass instead. The drop itself stays and lives as before (wasser.js, the checks),
+   only its picture is hidden; no backdrop-filter here, so nothing moves behind a resting button. */
+[data-wasser="desktop"] [data-w3] > canvas.w3-drop { opacity: 0 !important; }
+[data-wasser="desktop"] [data-w3]:not(.btn--primary):not(.island__cta) { background: linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,.08) 60%, rgba(255,255,255,.14)), rgba(var(--gl-tint), .72) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.42), inset 0 1.5px 0 rgba(255,255,255,.8), inset 0 -6px 10px -8px rgba(255,255,255,.35), 0 8px 16px -10px rgba(0,10,30,.7) !important; color: #fff !important; }
+[data-wasser="desktop"] [data-w3]:not(.btn--primary):not(.island__cta):hover { background: linear-gradient(180deg, rgba(255,255,255,.40), rgba(255,255,255,.14) 60%, rgba(255,255,255,.20)), rgba(var(--gl-tint), .72) !important; }
+[data-wasser="desktop"] [data-w3].btn--primary { background: linear-gradient(180deg, #ffe0a8, #ffb866 55%, #f79a48) !important; color: #2a1606 !important; text-shadow: none !important; box-shadow: inset 0 1.5px 0 rgba(255,255,255,.7), inset 0 0 0 1px rgba(255,236,200,.7), 0 10px 20px -10px rgba(120,60,0,.7) !important; }
+[data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) [data-w3]:not(.btn--primary):not(.island__cta) { background: linear-gradient(180deg, rgba(255,214,150,.36), rgba(255,170,90,.12) 60%, rgba(255,190,110,.2)), rgba(46, 28, 14, .74) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,220,170,.55), inset 0 1.5px 0 rgba(255,240,210,.8), 0 8px 16px -10px rgba(0,10,30,.7), 0 0 12px rgba(255,190,110,.18) !important; color: #fff6e6 !important; }
