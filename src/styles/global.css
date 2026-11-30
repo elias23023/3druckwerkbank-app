@@ -38,7 +38,9 @@ p { margin: 0; }
 .island__img--nacht { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity 1.4s var(--ease); }   /* the night picture of a main island, exactly over the day picture (Island.tsx) */
 .island__img--nacht.is-da { opacity: 1; }
 /* owner's choice of 30 Nov ("zu trüb und düster"): the night pictures brighter and with more colour */
-.island__img--nacht { filter: brightness(1.38) saturate(1.45) contrast(1.06); }
+/* stronger than the shadow rules of the active, hovered and halo island below, which would otherwise take the brightening away (the island went grey under the mouse and as the large island of a world) */
+.island .island__img.island__img--nacht.island__img--nacht { filter: brightness(1.38) saturate(1.45) contrast(1.06) drop-shadow(0 30px 40px rgba(0, 0, 0, .35)); }
+.island--click:hover .island__img.island__img--nacht.island__img--nacht { filter: brightness(1.48) saturate(1.45) contrast(1.06) drop-shadow(0 30px 40px rgba(0, 0, 0, .35)); }
 .island__cta.btn { padding: 7px 18px; font-size: 13px; }
 .island__img--weg { opacity: 0; transition: opacity 1.4s var(--ease) .3s; }
 @media (prefers-reduced-motion: reduce) { .island__img--nacht, .island__img--weg { transition: none; } }
