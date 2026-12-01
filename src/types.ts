@@ -160,11 +160,13 @@ export interface Settings {
   season?: 'auto' | 'fruehling' | 'sommer' | 'herbst' | 'winter';
 }
 
-export interface WeatherHour { time: string; temp: number; code: number; precipProb: number; precip: number; cloud: number; ghi: number; isDay: boolean; wind: number; gust?: number; pressure?: number; uv?: number }
-export interface WeatherDay { date: string; code: number; tmax: number; tmin: number; sunrise: string; sunset: string; daylightSec: number; precipSum: number; ghiSum: number; gustMax?: number; uvMax?: number }
+export interface WeatherHour { time: string; temp: number; code: number; precipProb: number; precip: number; cloud: number; ghi: number; isDay: boolean; wind: number; gust?: number; pressure?: number; uv?: number; feels?: number; humidity?: number; windDir?: number }
+export interface WeatherDay { date: string; code: number; tmax: number; tmin: number; sunrise: string; sunset: string; daylightSec: number; precipSum: number; ghiSum: number; gustMax?: number; uvMax?: number; precipProbMax?: number; windMax?: number; windDir?: number }
 export interface WeatherData {
-  current: { time: string; temp: number; feels: number; humidity: number; precip: number; code: number; cloud: number; wind: number; isDay: boolean; pressure?: number; uv?: number };
+  current: { time: string; temp: number; feels: number; humidity: number; precip: number; code: number; cloud: number; wind: number; isDay: boolean; pressure?: number; uv?: number; gust?: number; windDir?: number };
   hourly: WeatherHour[]; daily: WeatherDay[];
+  /** which set of fields the answer was asked with (WEATHER_FIELDS, lib/weather.ts): an older stored forecast is fetched again at once */
+  v?: number;
 }
 export interface WeatherCache { fetchedAt: ISODate; data: WeatherData; error?: string }
 

@@ -10,15 +10,14 @@ import { useNow, sameDay } from '../lib/time';
 import { fmtTime, fmtNum, fmtGrams, fmtDuration, relTime, fmtDate, fmtDayShort } from '../lib/format';
 import { NotesField } from '../forms/ProjektDetail';
 import { STATUS_COLOR } from '../forms/GeraetForm';
-import { bestPvWindow, todayDaily, wmo, pvKw } from '../lib/weather';
+import { bestPvWindow, todayDaily } from '../lib/weather';
 import { sceneLook, type Look } from '../scene/looks';
 import type { Route } from '../router';
 import { islandSrc, ASSET_VERSION } from '../scene/Island';
 import { workspace, WORKSPACE_META } from '../lib/workspace';
 import { Logo } from '../ui/TopBar';
 import { Check, Progress, Stack } from '../ui/Glass';
-import { WeatherIcon } from '../ui/WeatherIcon';
-import { WetterBild } from '../ui/WetterBild';
+import { MWetter } from './MWetter';
 import { Tageskarte } from '../ui/Tageskarte';
 import { SheetHost } from '../ui/SheetHost';
 import { CommandBar } from '../ui/CommandBar';
@@ -305,26 +304,11 @@ function MMaterial() {
 }
 
 function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
-  const { devices, prints, weather, settings, projects, reports } = useStore(useShallow((st) => ({ devices: st.devices, prints: st.prints, weather: st.weather, settings: st.settings, projects: st.projects, reports: st.reports })));
+  const { devices, prints, projects, reports } = useStore(useShallow((st) => ({ devices: st.devices, prints: st.prints, projects: st.projects, reports: st.reports })));
   const openSheet = useStore((st) => st.openSheet); const spoolCount = useStore((st) => st.spools.length);
-  const cur = weather?.data.hourly.length ? weather.data.current : undefined;
-  const hours = (weather?.data.hourly ?? []).filter((h) => new Date(h.time).getTime() >= now.getTime() - 3600_000).slice(0, 12);
-  const maxPv = Math.max(0.01, ...hours.map((h) => pvKw(h.ghi, settings.pvKwp)));
   const arch = archivedProjects(projects).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? ''));
   const queue = prints.filter((p) => p.status === 'wartend').sort((a, b) => a.queueOrder - b.queueOrder);
-  const days = (weather?.data.daily ?? []).filter((d) => new Date(d.date + 'T23:59:59').getTime() >= now.getTime()).slice(0, 7);
-  if (world === 'wetter') return (
-    <>
-      <Card title="Wetter" icon={<ISun />}>
-        {cur ? <div className="row" style={{ gap: 14 }}><WetterBild code={cur.code} isDay={cur.isDay} width={92} /><div className="col grow"><b className="m-big">{fmtNum(cur.temp)} °C</b><span className="small muted">{wmo(cur.code).label} · Wind {fmtNum(cur.wind)} km/h · {cur.humidity} %</span></div></div> : <span className="muted small">Wetter nicht verfügbar</span>}
-        <div className="m-hours hours">{hours.map((h, i) => <div key={h.time} className={`hour${i === 0 ? ' now' : ''}`}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><div className="pvbar"><i style={{ height: `${(pvKw(h.ghi, settings.pvKwp) / maxPv) * 100}%` }} /></div></div>)}</div>
-        <span className="xs faint">Balken: Solarstrom-Schätzung · Quelle Open-Meteo</span>
-      </Card>
-      <Card title="Die nächsten Tage" icon={<ICal />}>
-        {days.length === 0 ? <span className="muted small">Keine Vorhersage verfügbar.</span> : days.map((d, i) => <div key={d.date} className="m-row"><span className="muted" style={{ width: 64 }}>{i === 0 && sameDay(new Date(d.date + 'T12:00:00'), now) ? 'Heute' : fmtDayShort(d.date + 'T12:00:00')}</span><WeatherIcon code={d.code} isDay size={22} /><span className="grow ellipsis small">{wmo(d.code).label}</span><span className="small muted">{fmtNum(d.tmin)}°</span><b className="small" style={{ width: 34, textAlign: 'right' }}>{fmtNum(d.tmax)}°</b></div>)}
-      </Card>
-    </>
-  );
+  if (world === 'wetter') return <MWetter now={now} />;   // the weather page with its diagrams: MWetter.tsx
   if (world === 'archiv') return (
     <>
       <button className="m-back" onClick={() => navigate({ world: 'druck' })}><IArrowL width={16} height={16} /> Mehr</button>
