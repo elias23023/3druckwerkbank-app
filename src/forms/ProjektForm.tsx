@@ -1,3 +1,4 @@
+import { fuell } from '../ui/lichtspur';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { Sheet } from '../ui/Sheet';
@@ -152,7 +153,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
                 <Field label="Format"><Seg value={fr.ratio} options={[{ v: 'quer', l: 'Quer' }, { v: 'hoch', l: 'Hoch' }, { v: 'quadrat', l: 'Quadrat' }]} onChange={(v) => upd({ island: { ...d.island, frame: { ...fr, ratio: v } } })} /></Field>
                 <Field label="Rahmen"><Seg value={fr.style} options={[{ v: 'holz', l: 'Holz' }, { v: 'metall', l: 'Metall' }]} onChange={(v) => upd({ island: { ...d.island, frame: { ...fr, style: v } } })} /></Field>
               </div>}
-              <Field label={`Zoom ${fr.zoom.toFixed(2)} · Bild im Rahmen ziehen zum Verschieben`}><input className="range" type="range" min={1} max={3} step={0.05} value={fr.zoom} onChange={(e) => upd({ island: { ...d.island, frame: { ...fr, zoom: Number(e.target.value) } } })} /></Field>
+              <Field label={`Zoom ${fr.zoom.toFixed(2)} · Bild im Rahmen ziehen zum Verschieben`}><input className="range" type="range" style={fuell(fr.zoom, 1, 3)} min={1} max={3} step={0.05} value={fr.zoom} onChange={(e) => upd({ island: { ...d.island, frame: { ...fr, zoom: Number(e.target.value) } } })} /></Field>
             </>
           ) : null}
         </>
@@ -174,7 +175,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
             <div className="col" style={{ gap: 10, marginTop: 8 }}>
               <div className="grid2">
                 <Field label="Priorität"><Seg value={String(d.priority) as '1' | '2' | '3'} options={[{ v: '1', l: 'hoch' }, { v: '2', l: 'mittel' }, { v: '3', l: 'niedrig' }]} onChange={(v) => upd({ priority: Number(v) as 1 | 2 | 3 })} /></Field>
-                <Field label={`Schwierigkeit: ${['Sehr leicht', 'Leicht', 'Mittel', 'Schwer', 'Sehr schwer'][d.difficulty - 1]}`}><input className="range" type="range" min={1} max={5} value={d.difficulty} onChange={(e) => upd({ difficulty: Number(e.target.value) as Draft['difficulty'] })} /></Field>
+                <Field label={`Schwierigkeit: ${['Sehr leicht', 'Leicht', 'Mittel', 'Schwer', 'Sehr schwer'][d.difficulty - 1]}`}><input className="range" type="range" style={fuell(d.difficulty, 1, 5)} min={1} max={5} value={d.difficulty} onChange={(e) => upd({ difficulty: Number(e.target.value) as Draft['difficulty'] })} /></Field>
               </div>
               <Field label="Begründung der Schwierigkeit"><input className="input" value={d.difficultyReason ?? ''} onChange={(e) => upd({ difficultyReason: e.target.value })} placeholder="z. B. Toleranzen, Nacharbeit, Material" /></Field>
               <div className="grid3">

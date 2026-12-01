@@ -1543,3 +1543,23 @@
   87.5% { transform: translateX(24.9%) scaleY(1.109); opacity: 1; }
   100%  { transform: translateX(0%) scaleY(1.228); opacity: .95; }
 }
+
+/* == Eigene Bedienteile (1.12.): regler, haken, the small status labels - one family with the buttons of the shells ==
+   (desktop.css part 12/13, the end of mobil.css). The boxes keep the sizes the browser gave them: the range input stays
+   16 px high with its 2 px margin, the tick 13 x 13 px. */
+[data-wasser] input.range { -webkit-appearance: none; appearance: none; height: 16px; background: transparent; cursor: pointer; }
+[data-wasser] input.range::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(90deg, #ffe0a8, #f59642) 0 0 / var(--p, 0%) 100% no-repeat, rgba(3, 9, 24, .55); box-shadow: inset 0 1px 2px rgba(0,6,20,.6), 0 1px 0 rgba(255,255,255,.18); }
+[data-wasser] input.range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #fff, #ffeed2 46%, #f0b676); box-shadow: 0 1px 3px rgba(0,10,30,.6), inset 0 0 0 1px rgba(255,255,255,.7), 0 0 0 0 rgba(255,196,120,0); transition: box-shadow .18s ease; }
+[data-wasser] input.range:is(:hover, :focus-visible)::-webkit-slider-thumb { box-shadow: 0 1px 3px rgba(0,10,30,.6), inset 0 0 0 1px rgba(255,255,255,.7), 0 0 0 5px rgba(255,196,120,.24); }
+[data-wasser] input.range::-moz-range-track { height: 6px; border-radius: 999px; background: rgba(3, 9, 24, .55); box-shadow: inset 0 1px 2px rgba(0,6,20,.6), 0 1px 0 rgba(255,255,255,.18); }
+[data-wasser] input.range::-moz-range-progress { height: 6px; border-radius: 999px; background: linear-gradient(90deg, #ffe0a8, #f59642); }
+[data-wasser] input.range::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #fff, #ffeed2 46%, #f0b676); box-shadow: 0 1px 3px rgba(0,10,30,.6), inset 0 0 0 1px rgba(255,255,255,.7); }
+[data-wasser] input[type="checkbox"] { -webkit-appearance: none; appearance: none; flex: none; width: 13px; height: 13px; border-radius: 4px; background: rgba(3, 9, 24, .5) center / 11px 11px no-repeat; box-shadow: inset 0 0 0 1px rgba(255,255,255,.42), inset 0 1px 2px rgba(0,6,20,.6); transition: box-shadow .18s ease, background-color .18s ease; cursor: pointer; }
+[data-wasser] input[type="checkbox"]:hover { box-shadow: inset 0 0 0 1px rgba(255,226,180,.8), inset 0 1px 2px rgba(0,6,20,.6), 0 0 0 3px rgba(255,196,120,.18); }
+[data-wasser] input[type="checkbox"]:checked { background-color: #ffb866; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.4l2.3 2.3 4.5-5.1' fill='none' stroke='%232a1606' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"), linear-gradient(180deg, #ffe6b8, #f59a48); background-size: 11px 11px, 100% 100%; box-shadow: inset 0 0 0 1px rgba(255,240,210,.85), 0 0 8px rgba(255,186,104,.5); }
+[data-wasser] input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
+/* status labels: small tinted glass with a rim in their colour */
+[data-wasser] .pill.pill--ok { background: linear-gradient(180deg, rgba(110,230,150,.30), rgba(60,180,110,.15)) !important; box-shadow: inset 0 0 0 1px rgba(130,235,165,.42), inset 0 1px 0 rgba(255,255,255,.2) !important; color: #d9ffe5 !important; }
+[data-wasser] .pill.pill--warn { background: linear-gradient(180deg, rgba(255,200,96,.32), rgba(240,160,50,.16)) !important; box-shadow: inset 0 0 0 1px rgba(255,208,120,.46), inset 0 1px 0 rgba(255,255,255,.2) !important; color: #fff0d2 !important; }
+[data-wasser] .pill.pill--bad { background: linear-gradient(180deg, rgba(255,128,118,.32), rgba(230,80,74,.16)) !important; box-shadow: inset 0 0 0 1px rgba(255,150,140,.48), inset 0 1px 0 rgba(255,255,255,.2) !important; color: #ffe4e0 !important; }
+[data-wasser] .pill.pill--acc { background: linear-gradient(180deg, rgba(255,200,124,.32), rgba(245,150,66,.16)) !important; box-shadow: inset 0 0 0 1px rgba(255,214,150,.48), inset 0 1px 0 rgba(255,255,255,.2) !important; color: #fff2da !important; }

@@ -368,11 +368,12 @@
   --fe-warm: 255, 196, 120; --fe-ease: .18s cubic-bezier(.3,.7,.3,1); }
 /* quiet buttons, also the ones that carry a drop */
 [data-wasser="desktop"] :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)) {
-  background: linear-gradient(180deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,.10) 55%, rgba(255,255,255,.14) 100%), rgba(var(--gl-tint), .66) !important;
+  --fe-licht: radial-gradient(76px circle at var(--lx, 50%) var(--ly, 0px), rgba(var(--li), calc(.62 * var(--lo))), rgba(var(--li), 0) 78%);   /* the light under the pointer (part 13) */
+  background: var(--fe-licht), linear-gradient(180deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,.10) 55%, rgba(255,255,255,.14) 100%), rgba(var(--gl-tint), .66) !important;
   box-shadow: var(--fe-rim), var(--fe-drop) !important; color: #fff !important; text-shadow: 0 1px 2px rgba(0,10,30,.55) !important;
-  transition: background var(--fe-ease), box-shadow var(--fe-ease), filter var(--fe-ease) !important; }
-[data-wasser="desktop"] :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)):hover {
-  background: linear-gradient(180deg, rgba(255,255,255,.40) 0%, rgba(255,255,255,.16) 55%, rgba(255,255,255,.22) 100%), rgba(var(--gl-tint), .66) !important;
+  transition: background var(--fe-ease), box-shadow var(--fe-ease), filter var(--fe-ease), --lo .3s ease !important; }
+[data-wasser="desktop"] :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)):hover { --lo: 1;
+  background: var(--fe-licht), linear-gradient(180deg, rgba(255,255,255,.36) 0%, rgba(255,255,255,.14) 55%, rgba(255,255,255,.20) 100%), rgba(var(--gl-tint), .66) !important;
   box-shadow: var(--fe-rim), 0 0 0 3px rgba(255,255,255,.10), var(--fe-drop) !important; }
 [data-wasser="desktop"] :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)):active {
   background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.16)), rgba(var(--gl-tint), .74) !important;
@@ -381,19 +382,19 @@
 [data-wasser="desktop"] .btn.btn.btn--ghost:not([data-w3]):hover { background: rgba(255,255,255,.16) !important; }
 [data-wasser="desktop"] .btn.btn.btn--danger { color: #ffd9d4 !important; box-shadow: inset 0 0 0 1px rgba(255,140,130,.5), inset 0 1px 0 rgba(255,220,214,.5) !important; }
 /* the one warm button of a view */
-[data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary) { background: linear-gradient(180deg, #fff1d4 0%, #ffd08a 38%, #ffb25c 72%, #f59642 100%) !important; color: #2a1606 !important; text-shadow: 0 1px 0 rgba(255,244,220,.6) !important;
+[data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary) { background: linear-gradient(105deg, rgba(255,255,255,0) 43%, rgba(255,255,255,.78) 50%, rgba(255,255,255,0) 57%) no-repeat 180% 0 / 220% 100%, linear-gradient(180deg, #fff1d4 0%, #ffd08a 38%, #ffb25c 72%, #f59642 100%) !important; color: #2a1606 !important; text-shadow: 0 1px 0 rgba(255,244,220,.6) !important;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.85), inset 0 0 0 1px rgba(255,238,206,.55), inset 0 -2px 0 rgba(170,84,14,.28), 0 1px 2px rgba(60,26,0,.4), 0 10px 22px -10px rgba(255,150,50,.75), 0 0 22px -4px rgba(255,176,88,.45) !important;
-  transition: box-shadow var(--fe-ease), filter var(--fe-ease) !important; }
-[data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):hover { filter: brightness(1.06) saturate(1.05);
+  transition: box-shadow var(--fe-ease), filter var(--fe-ease), background-position 0s !important; }
+[data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):hover { filter: brightness(1.06) saturate(1.05); background-position: -80% 0, 0 0 !important; transition: box-shadow var(--fe-ease), filter var(--fe-ease), background-position .8s cubic-bezier(.3,.6,.3,1) !important;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 0 1px rgba(255,238,206,.6), inset 0 -2px 0 rgba(170,84,14,.28), 0 1px 2px rgba(60,26,0,.4), 0 12px 26px -10px rgba(255,150,50,.9), 0 0 30px -2px rgba(255,176,88,.6) !important; }
 [data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):active { filter: brightness(.95); box-shadow: inset 0 2px 5px rgba(120,56,0,.5), inset 0 0 0 1px rgba(255,238,206,.5) !important; }
 [data-wasser="desktop"] .btn.btn:disabled { filter: saturate(.55) brightness(.82) !important; }
 /* by night the quiet buttons keep the lantern warmth */
 [data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)) {
-  background: linear-gradient(180deg, rgba(255,218,160,.34) 0%, rgba(255,176,96,.12) 55%, rgba(255,190,110,.18) 100%), rgba(46, 28, 14, .72) !important;
+  background: var(--fe-licht), linear-gradient(180deg, rgba(255,218,160,.34) 0%, rgba(255,176,96,.12) 55%, rgba(255,190,110,.18) 100%), rgba(46, 28, 14, .72) !important;
   box-shadow: inset 0 0 0 1px rgba(255,220,170,.34), inset 0 1px 0 rgba(255,240,210,.7), inset 0 -1px 0 rgba(30,12,0,.3), var(--fe-drop), 0 0 14px -2px rgba(255,186,104,.28) !important; color: #fff6e6 !important; }
 [data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)):hover {
-  background: linear-gradient(180deg, rgba(255,226,176,.48) 0%, rgba(255,186,110,.2) 55%, rgba(255,196,120,.26) 100%), rgba(46, 28, 14, .72) !important; }
+  background: var(--fe-licht), linear-gradient(180deg, rgba(255,226,176,.44) 0%, rgba(255,186,110,.18) 55%, rgba(255,196,120,.24) 100%), rgba(46, 28, 14, .72) !important; }
 [data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) .btn.btn.btn--ghost:not([data-w3]) { background: rgba(255,200,130,.10) !important; box-shadow: inset 0 0 0 1px rgba(255,220,170,.24), inset 0 1px 0 rgba(255,240,210,.3) !important; }
 /* filters, chips, selects, the arrows: small glass with a fine rim; the chosen filter glows warm */
 [data-wasser="desktop"] :is(.glass.glass.glass.pill, .glass.glass.glass.chip:not([data-w3]), .glass.glass.glass.select, .glass.glass.glass.carousel-nav) {
@@ -408,7 +409,7 @@
 [data-wasser="desktop"] .seg > button:not(.on) { background: rgba(255,255,255,.07) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) !important; }
 [data-wasser="desktop"] .pill--on > .pill { background: rgba(40,20,4,.34) !important; color: #fff3dc !important; }
 /* fields to write in: sunk into the glass, a warm ring while writing */
-[data-wasser="desktop"] :is(.input.input, .select.select:not(.filter-select), .textarea.textarea) { background-color: rgba(3, 9, 24, .44) !important; background-image: linear-gradient(180deg, rgba(0,6,20,.28), rgba(255,255,255,.03) 70%) !important; border-color: transparent !important;
+[data-wasser="desktop"] :is(.input.input, .select.select:not(.filter-select), .textarea.textarea) { background-color: rgba(3, 9, 24, .44) !important; background-image: linear-gradient(180deg, rgba(0,6,20,.28), rgba(255,255,255,.03) 70%) !important; background-size: 100% 100% !important; background-position: 0 0 !important; background-repeat: no-repeat !important; border-color: transparent !important;
   box-shadow: inset 0 2px 5px rgba(0,6,20,.55), inset 0 0 0 1px rgba(255,255,255,.13), 0 1px 0 rgba(255,255,255,.2) !important; transition: box-shadow var(--fe-ease), background-color var(--fe-ease) !important; }
 [data-wasser="desktop"] :is(.input.input, .select.select:not(.filter-select), .textarea.textarea):hover { box-shadow: inset 0 2px 5px rgba(0,6,20,.55), inset 0 0 0 1px rgba(255,255,255,.26), 0 1px 0 rgba(255,255,255,.2) !important; }
 [data-wasser="desktop"] :is(.input.input, .select.select, .textarea.textarea):focus { outline: none !important; background-color: rgba(3, 9, 24, .56) !important;
@@ -416,3 +417,28 @@
 [data-wasser="desktop"] :is(.input, .textarea)::placeholder { color: rgba(255,255,255,.5) !important; }
 [data-wasser="desktop"] :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: #ffb866; }
 [data-wasser="desktop"] [data-w3][data-w3] { border-radius: 999px !important; }   /* even, not the wobbling outline of a drop */
+[data-wasser="desktop"] .select.select.select.select.select { background-image: var(--wa-feld-pfeil), linear-gradient(180deg, rgba(0,6,20,.28), rgba(255,255,255,.03) 70%) !important; background-size: 12px 8px, 100% 100% !important; background-position: right 13px center, 0 0 !important; background-repeat: no-repeat !important; }
+[data-wasser="desktop"] .glass.glass.glass.select.select.select { background-image: var(--wa-feld-pfeil), linear-gradient(168deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.03) 22%, rgba(255,255,255,0) 50%) !important; }
+
+/* == 13. Licht und eigene Bedienteile (1.12., owner: "noch verschönern ... überrasch mich") ========================== */
+/* (a) Light under the pointer. src/ui/lichtspur.ts writes where the mouse is as --lx / --ly (px inside the element) on
+   the sheet and on the button under it; here a soft round light lies there, cool by day, lantern-warm by night. --lo is
+   its strength (0 at rest, 1 under the pointer) and a registered number, so it fades in and out. Nothing moves at rest,
+   nothing changes size, and without the script the light simply rests on the upper rim. */
+@property --lo { syntax: "<number>"; inherits: false; initial-value: 0; }
+[data-wasser="desktop"] { --li: 255, 255, 255; }
+[data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"], [data-look="golden"], [data-look="sonnenuntergang"], [data-look="sonnenaufgang"]) { --li: 255, 226, 180; }
+[data-wasser="desktop"] :is(.glass.glass:not(:has(> canvas.w3-drop)), .dock.dock, .island__label--feld > .island__name, .project-hero__schild, .feld-etikett:not(:has(> canvas.w3-drop))) {
+  background-image: radial-gradient(360px circle at var(--lx, 50%) var(--ly, 0px), rgba(var(--li), calc(.24 * var(--lo))), rgba(var(--li), calc(.08 * var(--lo))) 40%, rgba(var(--li), 0) 72%), linear-gradient(168deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.03) 22%, rgba(255,255,255,0) 50%) !important;
+  transition: --lo .5s ease; }
+[data-wasser="desktop"] :is(.glass.glass:not(:has(> canvas.w3-drop)), .dock.dock, .island__label--feld > .island__name, .project-hero__schild, .feld-etikett:not(:has(> canvas.w3-drop))):hover { --lo: 1; }
+/* rows you can click: lines at rest (also the similar projects), the light of the pointer when it comes */
+[data-wasser="desktop"] .panel :is(.sim-item, .dev-row) { background: transparent !important; box-shadow: inset 0 -1px 0 rgba(255,255,255,.12) !important; border-radius: 0 !important; }
+[data-wasser="desktop"] .panel :is(.sim-item, .dev-row):last-child { box-shadow: none !important; }
+[data-wasser="desktop"] :is(.panel .item.item--click, .panel .sim-item, .panel .dev-row, .place-hit, .cmd__item):hover { background: radial-gradient(240px circle at var(--lx, 0px) var(--ly, 50%), rgba(var(--li), .13), rgba(var(--li), 0) 72%), linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,0) 85%) !important; }
+[data-wasser="desktop"] .cmd__item.on { background: linear-gradient(90deg, rgba(var(--fe-warm), .26), rgba(var(--fe-warm), .06)) !important; box-shadow: inset 2px 0 0 rgba(255,214,150,.9) !important; }
+[data-wasser="desktop"] .dock button:not(.on):hover { background-image: radial-gradient(54px circle at var(--lx, 50%) var(--ly, 50%), rgba(var(--li), .22), rgba(var(--li), 0) 75%) !important; }
+/* the key in the search field: a small key cap */
+[data-wasser="desktop"] kbd.pill.pill { border-radius: 7px !important; background: linear-gradient(180deg, rgba(255,255,255,.24), rgba(255,255,255,.08)) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.26), inset 0 -2px 0 rgba(0,10,30,.38), 0 1px 0 rgba(255,255,255,.12) !important; }
+@media (prefers-reduced-motion: reduce) { [data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):hover { background-position: 180% 0, 0 0 !important; } }
+:root[data-motion="reduziert"] [data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):hover, :root[data-motion="reduziert"][data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):hover { background-position: 180% 0, 0 0 !important; }

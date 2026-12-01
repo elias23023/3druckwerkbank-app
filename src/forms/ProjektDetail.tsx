@@ -1,3 +1,4 @@
+import { fuell } from '../ui/lichtspur';
 import { useEffect, useRef, useState } from 'react';
 import { CHECKLISTS, type FileRef, type Project } from '../types';
 import { liveMode } from '../lib/cloud';
@@ -23,7 +24,7 @@ export function MilestonesFull({ p }: { p: Project }) {
   return (
     <>
       <div className="row small"><span className="grow">Fortschritt {p.progress} %{p.progressManual ? ' (manuell)' : ''} · Vorschlag {sug} %</span>{p.progressManual ? <button className="btn btn--sm btn--ghost" onClick={() => s.setProgress(p.id, sug, false)}>Auto</button> : null}</div>
-      <input className="range" type="range" min={0} max={100} value={p.progress} onChange={(e) => s.setProgress(p.id, Number(e.target.value))} aria-label="Fortschritt korrigieren" />
+      <input className="range" type="range" style={fuell(p.progress, 0, 100)} min={0} max={100} value={p.progress} onChange={(e) => s.setProgress(p.id, Number(e.target.value))} aria-label="Fortschritt korrigieren" />
       <div className="list">
         {ms.map((m, i) => (
           <div key={m.id} className="item" style={{ padding: '6px 8px' }}>
