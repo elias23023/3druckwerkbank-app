@@ -234,7 +234,7 @@ export function mountBambu(api, d) {
   // what the printers really send, for finding out why something is not shown (owner only; names, numbers of devices, addresses and file names are blanked)
   api.get('/workshops/:id/bambu/diagnose', wrap(async (req, res) => {
     const { id } = await access(req, 'owner'); await throttle(req, 'bambu', 10); const l = links.get(id);
-    res.json({ ok: true, status: l?.status ?? 'aus', devices: l ? [...l.devices.values()].map((x) => ({ model: x.model, online: x.online, live: x.live ? { ...x.live, file: x.live.file ? '…' : undefined } : null, job: x.job ?? null, recent: (x.recent ?? []).length, report: scrub(x.raw ?? null), task: scrub(x.task ?? null) })) : [] });
+    res.json({ ok: true, status: l?.status ?? 'aus', devices: l ? [...l.devices.values()].map((x) => ({ model: x.model, online: x.online, live: x.live ? { ...x.live, file: x.live.file ? '…' : undefined } : null, job: x.job ? { ...x.job, id: x.job.id ? '…' : undefined, title: x.job.title ? '…' : undefined } : null, recent: (x.recent ?? []).length, report: scrub(x.raw ?? null), task: scrub(x.task ?? null) })) : [] });
   }));
 
   // the preview picture of a print job, fetched by the server from Bambu's store and handed on (the browser never calls a foreign address;
