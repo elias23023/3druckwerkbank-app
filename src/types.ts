@@ -106,13 +106,28 @@ export interface Project {
 }
 
 export type DeviceKind = 'drucker' | 'ams' | 'trockner' | 'werkzeug';
-export interface MaintenanceItem { id: Id; title: string; due: ISODate; done: boolean }
+/** Ein Punkt der Wartungs-Checkliste eines Geräts. Abgehakte Punkte bleiben als Protokoll stehen. */
+export interface MaintenanceItem {
+  id: Id; title: string; due: ISODate; done: boolean;
+  /** womit erledigt: Mittel, Werkzeug (freier Text, z. B. „WD-40, Inbus 2 mm“) */
+  note?: string;
+  /** wann abgehakt */
+  doneAt?: ISODate;
+  /** Seite des Herstellers zu diesem Punkt (http/https) */
+  url?: string;
+  /** kehrt wieder: beim Abhaken entsteht der nächste Termin in so vielen Tagen */
+  everyDays?: number;
+  /** der abgehakte Punkt, aus dem dieser Folgetermin entstanden ist */
+  from?: Id;
+}
 export interface Device {
   id: Id; name: string; model: string; kind: DeviceKind; status: 'bereit' | 'druckt' | 'wartung' | 'offline' | 'trocknet' | 'verfügbar' | 'im Einsatz' | 'fehlt';
   location: string; nozzle?: string; slots?: { index: number; spoolId?: Id }[]; hoursTotal: number;
   maintenance: MaintenanceItem[]; notes?: string; parentId?: Id; wattage?: number;
   /** Seriennummer des verknüpften Bambu-Druckers (Live-Status über die Bambu-Cloud) */
   bambuId?: string;
+  /** Wartungsseite des Herstellers (http/https); leer = die bekannte Seite zum Modell, siehe src/lib/wartung.ts */
+  maintenanceUrl?: string;
 }
 
 export interface Spool {

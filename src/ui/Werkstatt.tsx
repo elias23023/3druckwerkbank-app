@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useStore } from '../store';
 import { Field } from './Glass';
 import { ITrash } from './Icons';
-import { useBambu, bambuLogin, bambuSendCode, bambuLogout, bambuLine, STATUS_TEXT } from '../lib/bambu';
+import { useBambu, bambuLogin, bambuSendCode, bambuLogout, bambuLine, bambuDiagnose, STATUS_TEXT } from '../lib/bambu';
 import { useLive, switchWorkshop, createWorkshop, renameWorkshop, deleteWorkshop, invite, revokeInvite, setRole, removeMember, ROLE_LABEL, type Role } from '../lib/live';
 
 /** Gemeinsame Werkstatt im Konto-Panel: Werkstatt wählen oder anlegen, Mitglieder einladen, Rollen vergeben. */
@@ -70,7 +70,7 @@ function BambuFeld() {
           <div className="row small" style={{ gap: 8, flexWrap: 'wrap' }}><span className={`pill xs ${b.status === 'verbunden' ? 'pill--ok' : 'pill--warn'}`}>{STATUS_TEXT[b.status]}</span><span className="grow ellipsis muted">{b.account}</span>{b.canManage ? <button className="link" type="button" disabled={busy} onClick={() => { if (confirm('Bambu-Konto von dieser Werkstatt trennen?')) void run(bambuLogout); }}>Trennen</button> : null}</div>
           {b.devices.map((d) => <div key={d.id} className="row small" style={{ gap: 8 }}><span className="dot" style={{ background: d.online ? '#4ccf7a' : '#8a8f98' }} /><b className="ellipsis">{d.name}</b><span className="xs muted grow ellipsis">{[d.model, bambuLine(d)].filter(Boolean).join(' · ')}</span></div>)}
           {b.status === 'verbunden' && b.devices.length === 0 ? <span className="xs muted">In diesem Bambu-Konto ist kein Drucker angemeldet.</span> : null}
-          {b.devices.length ? <span className="xs muted">Zum Zuordnen einen Drucker unter „Geräte“ bearbeiten und dort den Bambu-Drucker wählen.</span> : null}
+          {b.devices.length ? <span className="xs muted">Live-Stand, Rollen im AMS und die letzten Aufträge stehen in der Druckwelt und am Gerät.{b.canManage ? <> Fehlt dort etwas? <button className="link" type="button" onClick={() => void bambuDiagnose().then((t) => navigator.clipboard.writeText(t)).then(() => toast('Diagnose kopiert (ohne Namen und Seriennummern). Du kannst sie in den Chat einfügen.'), () => toast('Die Diagnose ließ sich nicht kopieren.'))}>Diagnose kopieren</button></> : null}</span> : null}
         </>
       ) : !b.canManage ? <span className="xs muted">Noch nicht verbunden. Das Bambu-Konto verbindet die Eigentümerin oder der Eigentümer der Werkstatt.</span> : null}
       {b.canManage && (!b.linked || b.status === 'anmeldung') ? (

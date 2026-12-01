@@ -670,3 +670,36 @@ p { margin: 0; }
 .portal__centre b { font-family: var(--display); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: lining-nums tabular-nums; }
 .gcard b, .project-hero .desc { letter-spacing: .003em; }
 .cmd__input, .cmd input { letter-spacing: .005em; }
+
+/* ---- Bambu live ---- the state a printer reports through the Bambu cloud (src/ui/BambuLive.tsx): card with ring, values, AMS, jobs */
+.bl { display: flex; gap: 16px; align-items: center; min-width: 0; }
+.bl__ring { position: relative; flex: none; width: 118px; height: 118px; }
+.bl__ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bl__ring img { position: absolute; inset: 14%; width: 72%; height: 72%; border-radius: 50%; object-fit: cover; background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+.bl__text { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
+.bl__titel { font-size: 18px; line-height: 1.2; }
+.bl__fil { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 12px; }
+.bl__fil i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }
+.bl--kompakt { gap: 12px; } .bl--kompakt .bl__ring { width: 84px; height: 84px; } .bl--kompakt .bl__titel { font-size: 16px; }
+.bl-werte { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 8px; }
+.bl-wert { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 7px 10px; border-radius: 12px; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 0 rgba(255,255,255,.12); }
+.bl-wert span { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
+.bl-wert b { font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bl-wert small { font-size: 10.5px; color: var(--text-2); white-space: nowrap; }
+.bl-wert i { display: block; height: 3px; margin-top: 3px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
+.bl-wert u { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffd08a, #f59642); transition: width 1s linear; }
+.bl-ams { display: flex; flex-direction: column; gap: 8px; }
+.bl-ams .ams > div { min-width: 0; text-align: center; transition: box-shadow var(--t-fast), background var(--t-fast); }
+.bl-ams .ams > div.on { background: rgba(255,196,120,.13); box-shadow: inset 0 0 0 1.5px rgba(255,214,150,.9), 0 0 14px -2px rgba(255,186,104,.5); }
+.bl-ams--aussen { grid-template-columns: minmax(0, 25%); }
+.bl-tray__btn { font-size: 10px; padding: 2px 7px; cursor: pointer; }
+.bl-job { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.bl-job img, .bl-job__ph { flex: none; width: 42px; height: 42px; border-radius: 10px; object-fit: cover; background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+:root[data-theme="hell"] .bl-wert { background: rgba(0,0,0,.05); box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+@media (prefers-reduced-motion: reduce) { .bl-wert u { transition: none; } }
+
+/* ---- Wartung ---- the checklist of a device (src/ui/Wartung.tsx): a point, below it what it was done with */
+.wartung__punkt { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; box-shadow: inset 0 -1px 0 rgba(255,255,255,.08); }
+.wartung__punkt:last-of-type { box-shadow: none; }
+.wartung__womit.input { margin-left: 28px; width: calc(100% - 28px); padding: 5px 9px; font-size: 12px; }
+.m-shell .wartung__womit.input { font-size: 16px; padding: 8px 10px; }

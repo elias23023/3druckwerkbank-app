@@ -1,3 +1,4 @@
+import { wartungsseite } from '../lib/wartung';
 import { useState } from 'react';
 import { useBambu } from '../lib/bambu';
 import { useStore } from '../store';
@@ -44,7 +45,7 @@ export function GeraetForm({ deviceId, deviceKind, projectId, returnTo }: { devi
     // der Speicher kann sich geändert haben, während das Formular offen war: Belegung, Wartung und Druckstatus kommen frisch aus dem Store
     const fresh = useStore.getState().devices.find((x) => x.id === d.id);
     const slots = d.kind === 'ams' ? (d.slots ?? []).map((sl) => ({ index: sl.index, spoolId: fresh?.slots?.find((x) => x.index === sl.index)?.spoolId })) : undefined;
-    s.upsertDevice({ ...d, name, model: d.model.trim(), location: d.location.trim(), hoursTotal: hours, slots, maintenance: fresh?.maintenance ?? d.maintenance, status: fresh?.status === 'druckt' ? 'druckt' : d.status, notes: d.notes?.trim() || undefined, parentId: d.kind === 'ams' ? d.parentId || undefined : undefined });
+    s.upsertDevice({ ...d, maintenanceUrl: ((u) => (!u ? undefined : /^https?:\/\//i.test(u) ? u : `https://${u}`))(d.maintenanceUrl?.trim()), name, model: d.model.trim(), location: d.location.trim(), hoursTotal: hours, slots, maintenance: fresh?.maintenance ?? d.maintenance, status: fresh?.status === 'druckt' ? 'druckt' : d.status, notes: d.notes?.trim() || undefined, parentId: d.kind === 'ams' ? d.parentId || undefined : undefined });
     if (d.kind === 'drucker') { if (isDefault) s.setSettings({ defaultPrinterId: d.id }); else if (s.settings.defaultPrinterId === d.id) s.setSettings({ defaultPrinterId: undefined }); }
     if (!existing && projectId && d.kind === 'werkzeug') { const pr = useStore.getState().projects.find((x) => x.id === projectId); if (pr) s.setProjectTools(projectId, [...(pr.toolIds ?? []), d.id]); }
     s.toast(existing ? `„${name}“ gespeichert` : `${KIND_LABEL[d.kind].split(' ')[0]} „${name}“ angelegt`);
@@ -69,6 +70,7 @@ export function GeraetForm({ deviceId, deviceKind, projectId, returnTo }: { devi
         <Field label={d.kind === 'werkzeug' ? 'Typ / Hersteller' : 'Modell'}><input className="input" value={d.model} maxLength={80} onChange={(e) => upd({ model: e.target.value })} placeholder={ph[1]} /></Field>
         <Field label={d.kind === 'werkzeug' ? 'Aufbewahrungsort' : 'Standort'}><input className="input" value={d.location} maxLength={80} onChange={(e) => upd({ location: e.target.value })} placeholder={ph[2]} /></Field>
         <Field label="Status"><select className="select" value={d.status} disabled={d.status === 'druckt'} onChange={(e) => upd({ status: e.target.value as Device['status'] })}>{statuses.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
+        {d.kind !== 'werkzeug' ? <Field label="Wartungsseite des Herstellers (Link, leer = bekannte Seite zum Modell)"><input className="input" type="url" inputMode="url" value={d.maintenanceUrl ?? ''} maxLength={500} placeholder={wartungsseite({ name: d.name, model: d.model })?.url ?? 'https://…'} onChange={(e) => upd({ maintenanceUrl: e.target.value || undefined })} /></Field> : null}
         {d.kind === 'drucker' && (bambu.devices.length > 0 || d.bambuId) ? <Field label="Bambu-Drucker (Live-Stand)"><select className="select" value={d.bambuId ?? ''} onChange={(e) => upd({ bambuId: e.target.value || undefined })}><option value="">nicht verknüpft</option>{d.bambuId && !bambu.devices.some((x) => x.id === d.bambuId) ? <option value={d.bambuId}>verknüpft (gerade nicht erreichbar)</option> : null}{bambu.devices.map((x) => <option key={x.id} value={x.id}>{x.name}{x.model ? ` · ${x.model}` : ''}</option>)}</select></Field> : null}
         {d.kind === 'drucker' ? <Field label="Düse"><input className="input" value={d.nozzle ?? ''} maxLength={40} onChange={(e) => upd({ nozzle: e.target.value || undefined })} placeholder="0,4 mm" /></Field> : null}
         {d.kind === 'drucker' ? <Field label="Leistung im Druck (W)"><input className="input" type="number" min={0} step={10} value={d.wattage ?? ''} onChange={(e) => upd({ wattage: e.target.value ? Math.max(0, Number(e.target.value)) : undefined })} /></Field> : null}

@@ -1,3 +1,5 @@
+import { useBambu } from '../lib/bambu';
+import { BambuKarte, BambuWerte, BambuAmsFeld, BambuNeu } from '../ui/BambuLive';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './mobile.css';
 import { useWasser } from '../wasser/wasser'; // nach mobile.css: die Stylesheets des Looks kommen zuletzt
@@ -26,7 +28,7 @@ import { useHints } from '../ui/Hinweise';
 import { STAGES, type Project } from '../types';
 import { IHome, IClock, IFlag, ILayers, IList, ISearch, IBolt, IGear, IUser, IPrinter, ISun, IArchive, IArrowL, IChevR, IPlus, ISkip, IPlay, ISpool, IWrench, ICal, ICart, ITrash } from '../ui/Icons';
 
-type Tab = 'start' | 'heute' | 'projekte' | 'material' | 'mehr';
+type Tab = 'start' | 'heute' | 'projekte' | 'wetter' | 'mehr';   // the weather has its own tab (owner, 1.12.: more important than the material, which is behind "Mehr" now)
 /** Uhrzeit für heute, „Morgen“ für den Folgetag, sonst Wochentag und Datum. */
 function dayLabel(iso: string, now: Date): string {
   const d = new Date(iso); if (sameDay(d, now)) return fmtTime(iso);
@@ -123,14 +125,14 @@ export function Mobile() {
   useWasser();
   const today = todayDaily(s.weather?.data, now);
   const look: Look = sceneLook(now, today?.sunrise, today?.sunset, s.weather?.data.hourly.length ? s.weather.data.current.code : undefined);
-  const tab: Tab = route.world === 'heute' ? 'heute' : route.world === 'projekte' ? 'projekte' : route.world === 'material' ? 'material' : route.world === 'start' ? 'start' : 'mehr';
+  const tab: Tab = route.world === 'heute' ? 'heute' : route.world === 'projekte' ? 'projekte' : route.world === 'wetter' ? 'wetter' : route.world === 'start' ? 'start' : 'mehr';
   const project = route.world === 'projekte' && route.projectId ? s.projects.find((p) => p.id === route.projectId && !p.deletedAt) : undefined;
   const go = (t: Tab) => navigate({ world: t === 'mehr' ? 'druck' : t });
   // background: one picture per page (tab, the open project, the worlds behind "Mehr"); a new one fades in (SceneBg)
-  const scene: Scene = project ? 'innen' : tab === 'mehr' ? (route.world === 'wetter' ? 'wetter' : route.world === 'archiv' ? 'archiv' : 'druck') : tab;
+  const scene: Scene = project ? 'innen' : tab === 'mehr' ? (route.world === 'material' ? 'material' : route.world === 'archiv' ? 'archiv' : 'druck') : tab;
   const night = look === 'nacht';
   usePreloadScenes(scene, night);
-  const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [{ id: 'start', label: 'Start', icon: <IHome /> }, { id: 'heute', label: 'Heute', icon: <IClock /> }, { id: 'projekte', label: 'Projekte', icon: <IFlag /> }, { id: 'material', label: 'Material', icon: <ILayers /> }, { id: 'mehr', label: 'Mehr', icon: <IList /> }];
+  const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [{ id: 'start', label: 'Start', icon: <IHome /> }, { id: 'heute', label: 'Heute', icon: <IClock /> }, { id: 'projekte', label: 'Projekte', icon: <IFlag /> }, { id: 'wetter', label: 'Wetter', icon: <ISun /> }, { id: 'mehr', label: 'Mehr', icon: <IList /> }];
 
   return (
     <div className="m-shell" data-wasser="mobil" data-look={look} data-nacht={look === 'blau' || look === 'daemmerung' ? 'daemmer' : undefined}>
@@ -143,7 +145,7 @@ export function Mobile() {
         <button className="glass m-ico" onClick={() => openSheet({ kind: 'menue' })} aria-label="Konto und Einstellungen"><IUser /></button>
       </header>
       <main className="m-main" data-seite={scene} key={scene + (project?.id ?? '')}>
-        {tab === 'start' ? <MStart now={now} /> : tab === 'heute' ? <MHeute now={now} /> : tab === 'projekte' ? (project ? <MProjekt p={project} now={now} /> : <MProjekte />) : tab === 'material' ? <MMaterial /> : <MMehr now={now} world={route.world} />}
+        {tab === 'start' ? <MStart now={now} /> : tab === 'heute' ? <MHeute now={now} /> : tab === 'projekte' ? (project ? <MProjekt p={project} now={now} /> : <MProjekte />) : route.world === 'material' ? <><button className="m-back" onClick={() => navigate({ world: 'druck' })}><IArrowL width={16} height={16} /> Mehr</button><MMaterial /></> : <MMehr now={now} world={route.world} />}
       </main>
       <nav className="glass glass--strong m-tabs" aria-label="Bereiche">
         {TABS.map((t) => <button key={t.id} className={t.id === tab ? 'on' : ''} onClick={() => go(t.id)} aria-current={t.id === tab ? 'page' : undefined}>{t.icon}<span>{t.label}</span></button>)}
@@ -303,7 +305,7 @@ function MMaterial() {
 
 function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
   const { devices, prints, weather, settings, projects, reports } = useStore(useShallow((st) => ({ devices: st.devices, prints: st.prints, weather: st.weather, settings: st.settings, projects: st.projects, reports: st.reports })));
-  const openSheet = useStore((st) => st.openSheet);
+  const openSheet = useStore((st) => st.openSheet); const spoolCount = useStore((st) => st.spools.length);
   const cur = weather?.data.hourly.length ? weather.data.current : undefined;
   const hours = (weather?.data.hourly ?? []).filter((h) => new Date(h.time).getTime() >= now.getTime() - 3600_000).slice(0, 12);
   const maxPv = Math.max(0.01, ...hours.map((h) => pvKw(h.ghi, settings.pvKwp)));
@@ -312,7 +314,6 @@ function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
   const days = (weather?.data.daily ?? []).filter((d) => new Date(d.date + 'T23:59:59').getTime() >= now.getTime()).slice(0, 7);
   if (world === 'wetter') return (
     <>
-      <button className="m-back" onClick={() => navigate({ world: 'druck' })}><IArrowL width={16} height={16} /> Mehr</button>
       <Card title="Wetter" icon={<ISun />}>
         {cur ? <div className="row" style={{ gap: 14 }}><WetterBild code={cur.code} isDay={cur.isDay} width={92} /><div className="col grow"><b className="m-big">{fmtNum(cur.temp)} °C</b><span className="small muted">{wmo(cur.code).label} · Wind {fmtNum(cur.wind)} km/h · {cur.humidity} %</span></div></div> : <span className="muted small">Wetter nicht verfügbar</span>}
         <div className="m-hours hours">{hours.map((h, i) => <div key={h.time} className={`hour${i === 0 ? ' now' : ''}`}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><div className="pvbar"><i style={{ height: `${(pvKw(h.ghi, settings.pvKwp) / maxPv) * 100}%` }} /></div></div>)}</div>
@@ -334,6 +335,7 @@ function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
   );
   return (
     <>
+      <BambuCard />
       <Card title="Drucker & Warteschlange" icon={<IPrinter />} onMore={() => openSheet({ kind: 'geraete' })}>
         {devices.every((d) => d.kind === 'werkzeug') ? <span className="muted small">Noch kein Gerät angelegt.</span> : null}
         {devices.filter((d) => d.kind !== 'werkzeug').map((d) => <div key={d.id} className="m-row m-row--click" onClick={() => openSheet({ kind: 'geraet', deviceId: d.id })}><i className="dot" style={{ background: STATUS_COLOR[d.status] ?? '#ffb547' }} /><div className="col grow" style={{ gap: 1 }}><b className="small">{d.name}</b><span className="xs muted">{[d.model, d.status].filter(Boolean).join(' · ')}{d.maintenance.some((m) => !m.done && new Date(m.due).getTime() < now.getTime()) ? ' · Wartung fällig' : ''}</span></div><IChevR className="muted" /></div>)}
@@ -341,7 +343,7 @@ function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
         <button className="btn" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /> Gerät hinzufügen</button>
       </Card>
       <Card title="Weitere Seiten" icon={<IList />}>
-        <div className="m-row m-row--click" onClick={() => navigate({ world: 'wetter' })}>{cur ? <WeatherIcon code={cur.code} isDay={cur.isDay} size={26} /> : <ISun />}<div className="col grow" style={{ gap: 1 }}><b className="small">Wetter</b><span className="xs muted">{cur ? `${fmtNum(cur.temp)} °C · ${wmo(cur.code).label}` : 'Wetter nicht verfügbar'}</span></div><IChevR className="muted" /></div>
+        <div className="m-row m-row--click" onClick={() => navigate({ world: 'material' })}><ILayers /><div className="col grow" style={{ gap: 1 }}><b className="small">Material</b><span className="xs muted">{spoolCount === 0 ? 'Noch keine Rolle angelegt' : `${spoolCount} ${spoolCount === 1 ? 'Rolle' : 'Rollen'}`}</span></div><IChevR className="muted" /></div>
         <div className="m-row m-row--click" onClick={() => navigate({ world: 'archiv' })}><IArchive /><div className="col grow" style={{ gap: 1 }}><b className="small">Archiv</b><span className="xs muted">{arch.length === 0 ? 'Noch nichts abgeschlossen' : `${arch.length} ${arch.length === 1 ? 'abgeschlossenes Projekt' : 'abgeschlossene Projekte'}`}</span></div><IChevR className="muted" /></div>
       </Card>
       <Card title="Werkzeuge" icon={<IWrench />} onMore={() => openSheet({ kind: 'geraete', tab: 'werkzeuge' })}>
@@ -353,4 +355,10 @@ function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
       <p className="xs faint" style={{ textAlign: 'center', padding: '4px 0' }}>Mobiler Begleiter: Status, Aufgaben, Projekte, Material. Die vollständige räumliche Werkstatt gibt es am Desktop.</p>
     </>
   );
+}
+
+/** Der Live-Stand der Bambu-Drucker (Reiter „Mehr“): Karte, Werte und Rollen je Drucker; nichts, solange keine Bambu-Cloud verbunden ist. */
+function BambuCard() {
+  const b = useBambu(); if (!b.linked || !b.devices.length) return null;
+  return <Card title="Drucker live" icon={<IPrinter />}>{b.devices.map((d) => <div key={d.id} className="col" style={{ gap: 10 }}><BambuKarte b={b} d={d} kompakt /><BambuWerte l={d.live} /><BambuAmsFeld d={d} /></div>)}<BambuNeu b={b} /></Card>;
 }

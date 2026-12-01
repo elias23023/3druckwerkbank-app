@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { STAGES } from './types';
-import type { ArchiveReport, Device, DeviceKind, EnergyEntry, HistoryEvent, HistoryType, Milestone, PersistedState, PrintJob, Project, Settings, ShoppingItem, Spool, Task, Version, VersionStatus, WeatherCache } from './types';
+import type { ArchiveReport, Device, DeviceKind, EnergyEntry, HistoryEvent, HistoryType, Milestone, PersistedState, PrintJob, Project, Settings, ShoppingItem, Spool, Task, Version, VersionStatus, WeatherCache, MaintenanceItem } from './types';
 import { makeSeed, makeEmptySeed, DEFAULT_SETTINGS } from './seed';
 import { isDemo, storageName } from './lib/workspace';
 import { id, nowIso, clamp } from './lib/format';
@@ -50,7 +50,9 @@ export interface Store extends PersistedState {
   // tasks
   addTask: (t: Omit<Task, 'id' | 'createdAt' | 'order' | 'done'>) => void; toggleTask: (tid: string) => void; skipTask: (tid: string) => void; moveTask: (tid: string, dir: -1 | 1) => void; deleteTask: (tid: string) => void;
   // prints
-  enqueuePrint: (p: Omit<PrintJob, 'id' | 'status' | 'queueOrder'>) => void; startNextPrint: (printerId: string) => void; movePrint: (prid: string, dir: -1 | 1) => void; cancelPrint: (prid: string) => void;
+  enqueuePrint: (p: Omit<PrintJob, 'id' | 'status' | 'queueOrder'>) => void;
+  /** Ein Druck von außen (aus der Liste der Bambu-Cloud) kommt in den Eingang; gebucht wird dabei nichts. */
+  importPrint: (p: Omit<PrintJob, 'id' | 'queueOrder'>) => void; startNextPrint: (printerId: string) => void; movePrint: (prid: string, dir: -1 | 1) => void; cancelPrint: (prid: string) => void;
   finishPrint: (prid: string, result: PrintJob['result'], gramsUsed?: number) => void; tickPrints: (now: number) => void;
   // spools & devices
   upsertSpool: (s: Spool) => void; deleteSpool: (sid: string) => void; bookConsumption: (sid: string, grams: number, note?: string) => void; markDried: (sid: string) => void;
@@ -62,7 +64,7 @@ export interface Store extends PersistedState {
   restoreProject: (pid: string) => void; purgeProject: (pid: string) => void; setTemplate: (pid: string, on: boolean) => void;
   addEnergy: (e: Omit<EnergyEntry, 'id'>) => void; deleteEnergy: (eid: string) => void;
   ignorePrint: (prid: string, on: boolean) => void; projectFromPrint: (prid: string) => string; setWaitReason: (prid: string, reason?: string) => void;
-  touchRecent: (id: string) => void; spotlight: (projectId: string) => void; addMaintenance: (deviceId: string, title: string, dueIso: string) => void; addTasks: (pid: string, titles: string[], kind?: Task['kind']) => void;
+  touchRecent: (id: string) => void; spotlight: (projectId: string) => void; addMaintenance: (deviceId: string, title: string, dueIso: string, extra?: Pick<MaintenanceItem, 'url' | 'everyDays' | 'note'>) => void; setMaintenance: (deviceId: string, mid: string, patch: Partial<Pick<MaintenanceItem, 'note' | 'title' | 'due' | 'url' | 'everyDays'>>) => void; addTasks: (pid: string, titles: string[], kind?: Task['kind']) => void;
 }
 
 const touch = (p: Project): Project => ({ ...p, updatedAt: nowIso() });
@@ -94,7 +96,7 @@ export function normalizeState(j: Partial<PersistedState> | null | undefined): O
     milestones: arr<Milestone>(p.milestones), versions: arr<Version>(p.versions).map((v) => ({ ...v, changes: Array.isArray(v.changes) ? v.changes : [] })), files: arr<Project['files'][number]>(p.files).map((f) => ({ ...f, name: str(f.name, 'Datei'), dataUrl: imageData(f.dataUrl), url: fileUrl(f.url) })), notes: str(p.notes), experiences: Array.isArray(p.experiences) ? p.experiences.filter((x) => typeof x === 'string') : [],
     history: arr<HistoryEvent>(p.history), requiredSpools: arr<{ spoolId: string; grams: number }>(p.requiredSpools), toolIds: Array.isArray(p.toolIds) ? p.toolIds.filter((x) => typeof x === 'string') : undefined,
   }));
-  const devices = arr<Device>(o.devices).filter((d) => typeof d.id === 'string').map((d) => ({ ...d, name: str(d.name, 'Gerät'), model: str(d.model), location: str(d.location), kind: (['drucker', 'ams', 'trockner', 'werkzeug'].includes(d.kind) ? d.kind : 'werkzeug') as DeviceKind, hoursTotal: Math.max(0, num(d.hoursTotal)), maintenance: arr<Device['maintenance'][number]>(d.maintenance), slots: Array.isArray(d.slots) ? arr<{ index: number; spoolId?: string }>(d.slots) : undefined }));
+  const devices = arr<Device>(o.devices).filter((d) => typeof d.id === 'string').map((d) => ({ ...d, name: str(d.name, 'Gerät'), model: str(d.model), location: str(d.location), kind: (['drucker', 'ams', 'trockner', 'werkzeug'].includes(d.kind) ? d.kind : 'werkzeug') as DeviceKind, hoursTotal: Math.max(0, num(d.hoursTotal)), maintenance: arr<Device['maintenance'][number]>(d.maintenance).filter((m) => typeof m.id === 'string').map((m) => ({ ...m, title: str(m.title, 'Wartung'), due: typeof m.due === 'string' ? m.due : new Date().toISOString(), done: !!m.done, note: typeof m.note === 'string' ? m.note.slice(0, 200) : undefined, url: httpUrl(m.url), everyDays: typeof m.everyDays === 'number' && m.everyDays > 0 && m.everyDays < 3660 ? Math.round(m.everyDays) : undefined })), maintenanceUrl: httpUrl(d.maintenanceUrl), slots: Array.isArray(d.slots) ? arr<{ index: number; spoolId?: string }>(d.slots) : undefined }));
   const spools = arr<Spool>(o.spools).filter((x) => typeof x.id === 'string').map((x) => ({ ...x, label: str(x.label, 'Rolle'), material: str(x.material, 'PLA'), brand: str(x.brand), colorName: str(x.colorName), colorHex: hexColor(x.colorHex, '#888888'), location: str(x.location), initialGrams: Math.max(1, num(x.initialGrams, 1000)), remainingGrams: Math.max(0, num(x.remainingGrams)), reservedGrams: Math.max(0, num(x.reservedGrams)) }));
   const prints = arr<PrintJob>(o.prints).filter((x) => typeof x.id === 'string').map((x) => ({ ...x, name: str(x.name, 'Druck'), estimatedMinutes: Math.max(1, num(x.estimatedMinutes, 60)), gramsPlanned: Math.max(0, num(x.gramsPlanned)), queueOrder: num(x.queueOrder) }));
   return {
@@ -215,7 +217,8 @@ export const useStore = create<Store>()(
         setWaitReason: (prid, reason) => set((s) => ({ prints: s.prints.map((p) => (p.id === prid ? { ...p, waitReason: reason } : p)) })),
         touchRecent: (rid) => set((s) => ({ ui: { ...s.ui, recent: [rid, ...s.ui.recent.filter((x) => x !== rid)].slice(0, 20) } })),
         spotlight: (projectId) => set((s) => ({ ui: { ...s.ui, spotlight: { projectId, until: Date.now() + 2600 } } })),
-        addMaintenance: (deviceId, title, dueIso) => updDevice(deviceId, (d) => ({ ...d, maintenance: [...d.maintenance, { id: id('m'), title, due: dueIso, done: false }] })),
+        addMaintenance: (deviceId, title, dueIso, extra) => updDevice(deviceId, (d) => ({ ...d, maintenance: [...d.maintenance, { id: id('m'), title, due: dueIso, done: false, ...(extra?.url ? { url: httpUrl(extra.url) } : {}), ...(extra?.everyDays ? { everyDays: extra.everyDays } : {}), ...(extra?.note ? { note: extra.note } : {}) }] })),
+        setMaintenance: (deviceId, mid, patch) => updDevice(deviceId, (d) => ({ ...d, maintenance: d.maintenance.map((m) => (m.id === mid ? { ...m, ...patch, ...('url' in patch ? { url: httpUrl(patch.url) } : {}) } : m)) })),
         addTasks: (pid, titles, kind = 'allgemein') => set((s) => ({ tasks: [...s.tasks, ...titles.map((title, i) => ({ id: id('t'), projectId: pid, title, done: false, kind, order: s.tasks.length + i, createdAt: nowIso() }))] })),
         duplicateProject: (pid) => {
           const src = get().projects.find((p) => p.id === pid); if (!src) return '';
@@ -293,6 +296,7 @@ export const useStore = create<Store>()(
         }),
         deleteTask: (tid) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== tid) })),
 
+        importPrint: (p) => { set((s) => ({ prints: [...s.prints, { ...p, id: id('pr'), queueOrder: 0 }] })); get().toast('Der Druck liegt im Eingang der Druckwelt'); },
         enqueuePrint: (p) => {
           set((s) => ({ prints: [...s.prints, { ...p, id: id('pr'), status: 'wartend', queueOrder: Math.max(0, ...s.prints.filter((x) => x.status === 'wartend' || x.status === 'läuft').map((x) => x.queueOrder + 1)) }] }));
           if (p.spoolId) updSpool(p.spoolId, (sp) => ({ ...sp, reservedGrams: sp.reservedGrams + p.gramsPlanned }));
@@ -359,7 +363,16 @@ export const useStore = create<Store>()(
         deleteMaintenance: (deviceId, mid) => updDevice(deviceId, (d) => ({ ...d, maintenance: d.maintenance.filter((m) => m.id !== mid) })),
         removeFile: (pid, fid) => updProject(pid, (p) => ({ ...p, files: p.files.filter((f) => f.id !== fid) })),
         deleteShopping: (sid) => set((s) => ({ shopping: s.shopping.filter((x) => x.id !== sid) })),
-        toggleMaintenance: (deviceId, mid) => updDevice(deviceId, (d) => ({ ...d, maintenance: d.maintenance.map((m) => (m.id === mid ? { ...m, done: !m.done } : m)) })),
+        // Abhaken hält den Zeitpunkt fest; ein wiederkehrender Punkt bekommt gleich seinen nächsten Termin (mit dem „womit“ als Vorschlag).
+        // Wird der Haken wieder entfernt, geht ein noch unberührter Folgetermin mit.
+        toggleMaintenance: (deviceId, mid) => updDevice(deviceId, (d) => {
+          const m = d.maintenance.find((x) => x.id === mid); if (!m) return d; const now = new Date();
+          if (!m.done) {
+            const next: MaintenanceItem[] = m.everyDays && m.everyDays > 0 && !d.maintenance.some((x) => x.from === m.id) ? [{ id: id('m'), title: m.title, due: new Date(now.getTime() + m.everyDays * 86400_000).toISOString(), done: false, url: m.url, everyDays: m.everyDays, note: m.note, from: m.id }] : [];
+            return { ...d, maintenance: [...d.maintenance.map((x) => (x.id === mid ? { ...x, done: true, doneAt: now.toISOString() } : x)), ...next] };
+          }
+          return { ...d, maintenance: d.maintenance.filter((x) => !(x.from === mid && !x.done)).map((x) => (x.id === mid ? { ...x, done: false, doneAt: undefined } : x)) };
+        }),
         assignPrint: (prid, projectId) => { set((s) => ({ prints: s.prints.map((p) => (p.id === prid ? { ...p, projectId, imported: false } : p)) })); const p = get().prints.find((x) => x.id === prid); if (p) get().addHistory(projectId, 'druck', `Druck zugeordnet: ${p.name}`, p.result); get().toast('Druck dem Projekt zugeordnet'); },
         setProjectTools: (pid, toolIds) => updProject(pid, (p) => ({ ...p, toolIds })),
         setToolStatus: (toolId, status) => updDevice(toolId, (d) => ({ ...d, status })),

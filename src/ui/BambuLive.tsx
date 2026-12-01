@@ -1,0 +1,155 @@
+/**
+ * Der Live-Stand eines Bambu-Druckers, wie ihn die Bambu-Cloud meldet (src/lib/bambu.ts, server/bambu.js): die Karte des laufenden
+ * Drucks mit Vorschaubild und Fortschrittsring, die Werte des Druckers, die Rollen im AMS und die letzten Aufträge.
+ * Alles nur gelesen: Hier wird nichts gesteuert und nichts von selbst gebucht. Was ins Material oder in den Eingang kommt,
+ * übernimmt der Nutzer mit einem Tipp.
+ */
+import { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { useStore } from '../store';
+import { useNow } from '../lib/time';
+import { isDemo } from '../lib/workspace';
+import { fmtDuration, fmtNum, id, relTime } from '../lib/format';
+import { STATE, SPEED, bambuEta, bambuFor, bambuLine, bambuPhase, coverUrl, isBusy, trayName, wifiText, type BambuAms, type BambuDevice, type BambuJob, type BambuLive, type BambuState, type BambuTray } from '../lib/bambu';
+import { Progress } from './Glass';
+import { IPlus } from './Icons';
+import type { Device, Spool } from '../types';
+
+const R = 54, C = 2 * Math.PI * R;
+const pillOf = (l: BambuLive | null) => (!l?.state ? '' : l.state === 'FAILED' ? 'pill--bad' : l.state === 'PAUSE' ? 'pill--warn' : l.state === 'RUNNING' || l.state === 'FINISH' ? 'pill--ok' : '');
+const norm = (v: string) => v.trim().toLowerCase();
+
+/** Vorschaubild eines Auftrags; fehlt es oder lädt es nicht, bleibt der Platz leer (der Aufrufer zeigt dann etwas anderes). */
+function useCover(b: BambuState, job: BambuJob | null | undefined) { const url = coverUrl(b, job); const [bad, setBad] = useState<string | null>(null); return { url: url && bad !== url ? url : undefined, onError: () => setBad(url ?? null) }; }
+
+/** Die Karte eines Druckers: Ring (mit Vorschaubild), Zustand, Datei, Zeit, Schicht, geplantes Material. */
+export function BambuKarte({ b, d, kompakt }: { b: BambuState; d: BambuDevice; kompakt?: boolean }) {
+  const now = useNow(30_000).getTime(); const l = d.live; const busy = isBusy(l); const cover = useCover(b, d.job);
+  const pct = l?.percent ?? 0; const done = l?.state === 'FINISH'; const frac = busy ? pct / 100 : done ? 1 : 0;
+  const stale = l && busy && now - l.at > 180_000 ? `Stand von ${relTime(new Date(l.at).toISOString(), now)}` : null;
+  const facts = l ? [busy && l.remainingMin ? `noch ${fmtDuration(l.remainingMin)}` : null, bambuEta(l, now), l.layer !== undefined && l.layers ? `Schicht ${l.layer} / ${l.layers}` : null].filter(Boolean) : [];
+  const job = d.job; const fil = job?.filaments?.filter((f) => f.type || f.color) ?? [];
+  return (
+    <div className={`bl${kompakt ? ' bl--kompakt' : ''}`}>
+      <div className="bl__ring" aria-hidden="true">
+        {cover.url ? <img src={cover.url} alt="" onError={cover.onError} /> : null}
+        <svg viewBox="0 0 128 128">
+          <defs><linearGradient id="blg" x1="0" x2="1"><stop offset="0" stopColor="#ffd08a" /><stop offset="1" stopColor="#4ccf7a" /></linearGradient></defs>
+          <circle cx="64" cy="64" r={R} fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="9" />
+          <circle cx="64" cy="64" r={R} fill="none" stroke="url(#blg)" strokeWidth="9" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - frac)} transform="rotate(-90 64 64)" style={{ transition: 'stroke-dashoffset 1s linear' }} />
+          {cover.url ? null : <><text x="64" y={busy ? 62 : 68} textAnchor="middle" fontSize={busy ? 24 : 15} fontWeight="600" fill="currentColor">{busy ? `${Math.round(pct)} %` : l?.state ? STATE[l.state] ?? '–' : d.online ? 'online' : 'offline'}</text>{busy && l?.remainingMin ? <text x="64" y="80" textAnchor="middle" fontSize="10" fill="currentColor" opacity=".7">noch {fmtDuration(l.remainingMin)}</text> : null}</>}
+        </svg>
+      </div>
+      <div className="bl__text">
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><span className={`pill xs ${pillOf(l)}`}>{l?.state ? STATE[l.state] ?? l.state.toLowerCase() : d.online ? 'online' : 'offline'}</span><span className="xs muted ellipsis">{[d.name, d.model].filter(Boolean).join(' · ')}</span>{stale ? <span className="xs muted">{stale}</span> : null}</div>
+        <h2 className="bl__titel ellipsis">{busy || done ? l?.file ?? job?.title ?? 'Druck' : l?.state ? `${d.name} ist ${STATE[l.state] ?? 'da'}` : d.online ? 'Wartet auf den ersten Stand' : 'Der Drucker ist offline'}</h2>
+        {busy ? <><span className="small">{bambuPhase(l, d.online)}{cover.url ? ` · ${Math.round(pct)} %` : ''}</span><Progress value={pct} /></> : null}
+        {facts.length ? <span className="small muted">{facts.join(' · ')}</span> : null}
+        {!busy && l && !done && l.nozzle !== undefined ? <span className="small muted">Düse {l.nozzle} °C{l.bed !== undefined ? ` · Bett ${l.bed} °C` : ''}</span> : null}
+        {(busy || done) && (job?.grams || fil.length) ? <div className="bl__fil">{fil.map((f, i) => <span key={i}><i style={{ background: f.color ?? '#888' }} />{[f.type, f.grams !== undefined ? `${fmtNum(f.grams, f.grams < 10 ? 1 : 0)} g` : null].filter(Boolean).join(' ')}</span>)}{job?.grams ? <span className="muted">≈ {fmtNum(job.grams, 0)} g geplant{job.minutes ? ` · ${fmtDuration(job.minutes)}` : ''}</span> : null}</div> : null}
+        {l?.error || l?.hms ? <span className="pill xs pill--bad" style={{ alignSelf: 'flex-start' }} title="Die genaue Meldung zeigt Bambu Handy oder das Display des Druckers.">Der Drucker meldet {l.error ? 'einen Fehler' : l.hms === 1 ? 'einen Hinweis' : `${l.hms} Hinweise`}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+/** Die Werte des Druckers als kleine Felder: Düse und Bett mit Ziel, Kammer, Tempo, Lüfter, WLAN. */
+export function BambuWerte({ l }: { l: BambuLive | null }) {
+  if (!l) return null;
+  const temp = (label: string, v?: number, ziel?: number) => (v === undefined ? null : <div className="bl-wert" key={label}><span>{label}</span><b>{v} °C</b>{ziel ? <><small>Ziel {ziel} °C</small><i><u style={{ width: `${Math.max(0, Math.min(100, (v / ziel) * 100))}%` }} /></i></> : <small>{ziel === 0 ? 'aus' : ' '}</small>}</div>);
+  const tiles = [temp('Düse', l.nozzle, l.nozzleTarget), temp('Bett', l.bed, l.bedTarget), l.chamber !== undefined ? <div className="bl-wert" key="k"><span>Kammer</span><b>{l.chamber} °C</b><small>{' '}</small></div> : null,
+    l.speed ? <div className="bl-wert" key="t"><span>Tempo</span><b>{SPEED[l.speed] ?? l.speed}</b><small>{l.nozzleSize ? `Düse ${l.nozzleSize.replace('.', ',')} mm` : ' '}</small></div> : null,
+    l.fan !== undefined ? <div className="bl-wert" key="f"><span>Lüfter</span><b>{l.fan} %</b><small>Bauteil</small></div> : null,
+    l.wifi !== undefined ? <div className="bl-wert" key="w"><span>WLAN</span><b>{wifiText(l.wifi)}</b><small>{l.wifi} dBm</small></div> : null].filter(Boolean);
+  return tiles.length ? <div className="bl-werte">{tiles}</div> : null;
+}
+
+function Rolle({ t }: { t: BambuTray }) {
+  const fill = t.remain !== undefined ? Math.max(.12, t.remain / 100) : 1;
+  return (
+    <svg className="spoolsvg" viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="18" fill="#14171d" stroke="rgba(255,255,255,.16)" strokeWidth=".8" />
+      {t.empty ? <circle cx="20" cy="20" r="12" fill="none" stroke="rgba(255,255,255,.3)" strokeWidth="1" strokeDasharray="2.5 3" /> : <circle cx="20" cy="20" r={6 + 11 * fill} fill={t.color ?? '#777'} stroke="rgba(255,255,255,.4)" strokeWidth=".8" />}
+      {t.empty ? null : <circle cx="15.5" cy="14.5" r={3 + 5 * fill} fill="rgba(255,255,255,.14)" />}
+      <circle cx="20" cy="20" r="5" fill="#0a0b0d" stroke="rgba(255,255,255,.2)" strokeWidth=".6" />
+    </svg>
+  );
+}
+
+/** Die Rollen im AMS (und außen), mit Farbe, Material und Rest. Eine Rolle lässt sich ins Material übernehmen, ihr Rest angleichen. */
+export function BambuAmsFeld({ d }: { d: BambuDevice }) {
+  const { spools, upsertSpool, toast } = useStore(useShallow((s) => ({ spools: s.spools, upsertSpool: s.upsertSpool, toast: s.toast })));
+  const l = d.live; const units: BambuAms[] = l?.ams ?? []; if (!l || (!units.length && !l.ext)) return null;
+  const known = (t: BambuTray): Spool | undefined => (t.type ? spools.find((sp) => norm(sp.material) === norm(t.type!) && (!t.color || norm(sp.colorHex) === t.color)) : undefined);
+  const rest = (t: BambuTray) => (t.remain !== undefined && t.grams ? Math.round((t.grams * t.remain) / 100) : undefined);
+  const take = (t: BambuTray, where: string) => { const g = t.grams ?? 1000; upsertSpool({ id: id('s'), label: [t.name ?? t.type, where].filter(Boolean).join(' · '), material: t.type ?? 'PLA', brand: t.tag ? 'Bambu Lab' : '', colorName: '', colorHex: t.color ?? '#888888', initialGrams: g, remainingGrams: rest(t) ?? g, reservedGrams: 0, location: where, profile: t.tempMin && t.tempMax ? `${t.tempMin}–${t.tempMax} °C` : undefined }); toast('Rolle ins Material übernommen'); };
+  const tray = (t: BambuTray, unit: number, active: boolean) => {
+    const where = t.slot >= 254 ? 'Rollenhalter außen' : `AMS ${trayName(unit, t.slot)}`; const sp = known(t); const g = rest(t);
+    return (
+      <div key={`${unit}-${t.slot}`} className={active ? 'on' : ''} title={t.empty ? `${where}: leer` : [where, t.name ?? t.type, t.tempMin && t.tempMax ? `${t.tempMin}–${t.tempMax} °C` : '', sp ? `im Material: ${sp.label}` : ''].filter(Boolean).join(' · ')}>
+        <Rolle t={t} />
+        <b>{trayName(unit, t.slot)}{active ? ' · aktiv' : ''}</b>
+        <span className="ellipsis" style={{ maxWidth: '100%' }}>{t.empty ? 'leer' : t.name ?? t.type}</span>
+        <span className="muted">{t.empty ? '–' : t.remain !== undefined ? `${t.remain} %${g !== undefined ? ` · ${g} g` : ''}` : 'Rest unbekannt'}</span>
+        {t.empty || isDemo ? null : sp ? (g !== undefined && Math.abs(g - sp.remainingGrams) > 25 ? <button className="pill xs bl-tray__btn" onClick={() => { upsertSpool({ ...sp, remainingGrams: g }); toast(`Rest von „${sp.label}“ auf ${g} g gesetzt`); }} title={`Im Material stehen ${sp.remainingGrams} g`}>Rest angleichen</button> : <span className="xs muted">im Material</span>)
+          : <button className="pill xs bl-tray__btn" onClick={() => take(t, where)}><IPlus width={10} height={10} /> ins Material</button>}
+      </div>
+    );
+  };
+  return (
+    <div className="bl-ams">
+      {units.map((u) => (
+        <div key={u.id} className="col" style={{ gap: 6 }}>
+          {units.length > 1 || u.humidityPct !== undefined || u.humidity !== undefined || u.temp !== undefined ? <span className="xs muted">{[units.length > 1 ? `AMS ${String.fromCharCode(65 + u.id)}` : null, u.humidityPct !== undefined ? `Feuchte ${u.humidityPct} %` : u.humidity !== undefined ? `Feuchte-Stufe ${u.humidity} von 5` : null, u.temp !== undefined ? `${u.temp} °C` : null].filter(Boolean).join(' · ')}</span> : null}
+          <div className="ams">{u.trays.map((t) => tray(t, u.id, l.trayNow === u.id * 4 + t.slot))}</div>
+        </div>
+      ))}
+      {l.ext ? <div className="ams bl-ams--aussen">{tray(l.ext, 0, l.trayNow === 254)}</div> : null}
+    </div>
+  );
+}
+
+const JOB_STATE: Record<number, [string, string]> = { 2: ['fertig', 'pill--ok'], 3: ['nicht fertig', 'pill--warn'], 4: ['läuft', ''] };
+/** Die letzten Druckaufträge aus der Bambu-Cloud. Ein fertiger Auftrag lässt sich in den Eingang der Druckwelt übernehmen. */
+export function BambuAuftraege({ b, d, printerId }: { b: BambuState; d: BambuDevice; printerId?: string }) {
+  const { prints, importPrint } = useStore(useShallow((s) => ({ prints: s.prints, importPrint: s.importPrint }))); const now = useNow(60_000).getTime();
+  const list = (d.recent ?? []).slice(0, 6); if (!list.length) return null;
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      {list.map((j, i) => <Auftrag key={j.id ?? i} b={b} j={j} now={now} done={!!j.id && (j.id.startsWith('demo-') || prints.some((p) => p.notes?.includes(`Bambu-Auftrag ${j.id}`)))}
+        onTake={printerId && j.id && j.status !== 4 ? () => importPrint({ printerId, name: j.title ?? 'Druck', kind: 'final', status: 'fertig', result: j.status === 3 ? 'fehldruck' : 'erfolg', estimatedMinutes: j.minutes ?? 60, startedAt: j.start, finishedAt: j.end ?? j.start ?? new Date().toISOString(), gramsPlanned: Math.round(j.grams ?? 0), gramsUsed: j.grams !== undefined ? Math.round(j.grams) : undefined, imported: true, notes: `Bambu-Auftrag ${j.id}` }) : undefined} />)}
+      {!printerId ? <span className="xs muted">Zum Übernehmen in den Eingang den Drucker zuerst als Gerät anlegen.</span> : null}
+    </div>
+  );
+}
+function Auftrag({ b, j, now, done, onTake }: { b: BambuState; j: BambuJob; now: number; done: boolean; onTake?: () => void }) {
+  const cover = useCover(b, j); const st = j.status !== undefined ? JOB_STATE[j.status] : undefined;
+  return (
+    <div className="bl-job">
+      {cover.url ? <img src={cover.url} alt="" loading="lazy" onError={cover.onError} /> : <span className="bl-job__ph" />}
+      <div className="col grow" style={{ gap: 1, minWidth: 0 }}><span className="small ellipsis">{j.title ?? 'Druck'}</span><span className="xs muted ellipsis">{[j.end ?? j.start ? relTime((j.end ?? j.start)!, now) : null, j.minutes ? fmtDuration(j.minutes) : null, j.grams !== undefined ? `${fmtNum(j.grams, 0)} g` : null].filter(Boolean).join(' · ')}</span></div>
+      {st ? <span className={`pill xs ${st[1]}`}>{st[0]}</span> : null}
+      {done ? <span className="xs muted">übernommen</span> : onTake ? <button className="btn btn--sm btn--ghost" style={{ fontSize: 11 }} onClick={onTake}>In den Eingang</button> : null}
+    </div>
+  );
+}
+
+/** Drucker aus der Bambu-Cloud, die noch keinem Gerät der Werkstatt zugeordnet sind: ein Tipp legt das Gerät an oder verknüpft ein vorhandenes. */
+export function BambuNeu({ b }: { b: BambuState }) {
+  const { devices, upsertDevice, settings, setSettings, toast } = useStore(useShallow((s) => ({ devices: s.devices, upsertDevice: s.upsertDevice, settings: s.settings, setSettings: s.setSettings, toast: s.toast })));
+  const free = b.devices.filter((x) => !devices.some((d) => bambuFor(b, d)?.id === x.id)); if (!free.length || isDemo) return null;
+  const twin = (x: BambuDevice): Device | undefined => devices.find((d) => d.kind === 'drucker' && !d.bambuId && [x.name, x.model].some((n) => n && (norm(d.name) === norm(n) || norm(d.model) === norm(n) || (norm(n).length > 2 && (norm(d.model).includes(norm(n)) || norm(d.name).includes(norm(n)))))));
+  const add = (x: BambuDevice) => {
+    const t = twin(x);
+    if (t) { upsertDevice({ ...t, bambuId: x.id }); toast(`„${t.name}“ ist jetzt mit dem Bambu-Drucker verknüpft`); return; }
+    const dev: Device = { id: id('d'), name: x.name || 'Drucker', model: x.model, kind: 'drucker', status: 'bereit', location: '', nozzle: x.live?.nozzleSize ? `${x.live.nozzleSize.replace('.', ',')} mm` : undefined, hoursTotal: 0, maintenance: [], bambuId: x.id };
+    upsertDevice(dev); if (!settings.defaultPrinterId) setSettings({ defaultPrinterId: dev.id }); toast(`Drucker „${dev.name}“ angelegt`);
+  };
+  return <>{free.map((x) => { const t = twin(x); return (
+    <div key={x.id} className="item">
+      <span className="dot" style={{ background: x.online ? '#4ccf7a' : '#8a8f98' }} />
+      <div className="grow col" style={{ gap: 1, minWidth: 0 }}><div className="row"><b className="small ellipsis">{x.name}</b><span className="xs muted ellipsis">{x.model}</span></div><span className="xs ellipsis" style={{ color: '#7cc6ff' }}>Bambu: {bambuLine(x)}</span></div>
+      <button className="btn btn--sm" style={{ fontSize: 11 }} onClick={() => add(x)} title={t ? `Mit dem Gerät „${t.name}“ verknüpfen` : 'Als Gerät in der Werkstatt anlegen'}>{t ? 'Verknüpfen' : 'Übernehmen'}</button>
+    </div>
+  ); })}</>;
+}

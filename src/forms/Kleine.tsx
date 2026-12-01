@@ -1,28 +1,33 @@
+import { WartungFeld } from '../ui/Wartung';
+import { useBambu, bambuFor } from '../lib/bambu';
+import { BambuKarte, BambuWerte, BambuAmsFeld, BambuAuftraege } from '../ui/BambuLive';
 import { useState } from 'react';
 import { useStore, printProgress, printRemainingMin, availableGrams } from '../store';
 import { Sheet } from '../ui/Sheet';
-import { Field, Progress, Seg, Stat, Check } from '../ui/Glass';
+import { Field, Progress, Seg, Stat } from '../ui/Glass';
 import { CALIBRATIONS, type Project, type VersionStatus } from '../types';
-import { fmtDate, fmtDuration, fmtEur, fmtGrams, fmtNum, fmtTime, relTime } from '../lib/format';
+import { fmtDate, fmtDuration, fmtEur, fmtGrams, fmtNum, fmtTime } from '../lib/format';
 import { useNow } from '../lib/time';
 import { navigate } from '../router';
-import { IPrinter, IGit, IArchive, IWrench, ITrash } from '../ui/Icons';
+import { IPrinter, IGit, IArchive, IWrench } from '../ui/Icons';
 import { DeviceIcon } from './GeraetForm';
 
 export function GeraetSheet({ deviceId }: { deviceId: string }) {
-  const s = useStore(); const now = useNow(1000);
-  const [mt, setMt] = useState(''); const [md, setMd] = useState(() => new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10));
+  const s = useStore(); const now = useNow(1000); const bambu = useBambu();
   const d = s.devices.find((x) => x.id === deviceId); if (!d) return null;
   const job = s.prints.find((p) => p.printerId === d.id && p.status === 'läuft');
   const history = s.prints.filter((p) => p.printerId === d.id && p.status === 'fertig').sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? '')).slice(0, 5);
   const parent = d.parentId ? s.devices.find((x) => x.id === d.parentId) : undefined;
-  const addMaint = () => { if (!mt.trim()) return; s.addMaintenance(d.id, mt.trim(), new Date(`${md || new Date().toISOString().slice(0, 10)}T12:00:00`).toISOString()); setMt(''); };
+  const bd = d.kind === 'drucker' && bambu.linked ? bambuFor(bambu, d) : undefined;
   const inWeek = () => new Date(Date.now() + 7 * 86400_000).toISOString();
   return (
     <Sheet title={d.model ? `${d.name} · ${d.model}` : d.name} icon={<DeviceIcon kind={d.kind} />} onClose={s.closeSheet}
       foot={<><button className="btn btn--primary" onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: d.id })}>Bearbeiten</button><button className="btn" onClick={() => s.openSheet({ kind: 'geraete', tab: d.kind === 'werkzeug' ? 'werkzeuge' : 'geraete' })}>Alle Geräte</button></>}>
       <div className="grid3"><Stat value={d.status} label="Status" />{d.kind === 'werkzeug' ? <Stat value={d.location || '–'} label="Ort" /> : <Stat value={`${fmtNum(d.hoursTotal)} h`} label="Betriebsstunden" />}{d.kind === 'drucker' ? <Stat value={d.nozzle ?? '–'} label="Düse" /> : d.kind === 'ams' ? <Stat value={parent?.name ?? '–'} label="Drucker" /> : null}</div>
       <p className="small muted">{[d.location ? `Standort: ${d.location}` : '', d.wattage ? `≈ ${d.wattage} W im Druck` : '', d.notes ?? ''].filter(Boolean).join(' · ') || 'Noch keine weiteren Angaben. Über „Bearbeiten“ ergänzen.'}</p>
+      {bd ? <Field label="Live vom Drucker (Bambu-Cloud)"><BambuKarte b={bambu} d={bd} kompakt /><BambuWerte l={bd.live} /></Field> : null}
+      {bd?.live?.ams?.length || bd?.live?.ext ? <Field label="Rollen im AMS (vom Drucker gemeldet)"><BambuAmsFeld d={bd} /></Field> : null}
+      {bd?.recent?.length ? <Field label="Letzte Aufträge (Bambu-Cloud)"><BambuAuftraege b={bambu} d={bd} printerId={d.id} /></Field> : null}
       {job ? <div className="col" style={{ gap: 4 }}><b className="small">Läuft: {job.name}</b><Progress value={printProgress(job, now.getTime()) * 100} /><span className="xs muted">{job.resultDue ? 'Druckzeit abgelaufen, Ergebnis noch nicht gebucht' : `noch ${fmtDuration(printRemainingMin(job, now.getTime()))}`}</span><button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'druck', printId: job.id })}>Ergebnis buchen</button></div> : null}
       {d.slots ? (
         <Field label="Slots · Rolle zuweisen">
@@ -33,15 +38,10 @@ export function GeraetSheet({ deviceId }: { deviceId: string }) {
           ); })}
         </Field>
       ) : null}
-      {d.kind !== 'werkzeug' ? (
-        <Field label="Wartung">
-          {d.maintenance.length === 0 ? <span className="xs muted">Noch keine Wartung geplant.</span> : d.maintenance.map((m) => <div key={m.id} className="row small"><Check on={m.done} onClick={() => s.toggleMaintenance(d.id, m.id)} /><span className="grow" style={{ textDecoration: m.done ? 'line-through' : undefined }}>{m.title}</span><span className={`xs ${!m.done && new Date(m.due).getTime() < now.getTime() ? 'pill pill--warn' : 'muted'}`}>{m.done ? 'erledigt' : relTime(m.due, now.getTime())}</span><button className="btn btn--icon btn--ghost" style={{ width: 22, height: 22 }} aria-label={`Wartung „${m.title}“ löschen`} title="Löschen" onClick={() => s.deleteMaintenance(d.id, m.id)}><ITrash width={11} height={11} /></button></div>)}
-          <div className="row" style={{ gap: 6 }}><input className="input grow" placeholder="Neue Wartung, z. B. Düse prüfen" value={mt} maxLength={80} onChange={(e) => setMt(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addMaint(); }} /><input className="input" type="date" style={{ width: 140 }} value={md} aria-label="Fällig am" onChange={(e) => setMd(e.target.value)} /><button className="btn btn--sm" disabled={!mt.trim()} onClick={addMaint}>Planen</button></div>
-        </Field>
-      ) : null}
+      {d.kind !== 'werkzeug' ? <WartungFeld d={d} /> : null}
       {d.kind === 'drucker' ? <Field label="Kalibrierung planen (fällig in einer Woche, Referenzzeiten)"><div className="pills">{CALIBRATIONS.map((c) => <button key={c.title} className="pill xs" onClick={() => { s.addMaintenance(d.id, `${c.title} (≈ ${c.minutes} min)`, inWeek()); s.toast('Kalibrierung eingeplant'); }}>+ {c.title} · {c.minutes} min</button>)}</div></Field> : null}
       {history.length ? <Field label="Letzte Drucke">{history.map((p) => <div key={p.id} className="row small"><span className={`pill xs ${p.result === 'erfolg' ? 'pill--ok' : p.result === 'fehldruck' ? 'pill--bad' : 'pill--warn'}`}>{p.result}</span><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.finishedAt)}</span></div>)}</Field> : null}
-      {d.kind === 'drucker' ? <p className="xs faint">Es besteht keine Verbindung zum Drucker. Der Fortschritt wird aus der geschätzten Druckzeit berechnet, das Ergebnis buchst du selbst.</p> : null}
+      {d.kind === 'drucker' && bd ? <p className="xs faint">Der Live-Stand kommt aus der Bambu-Cloud und wird nur gelesen: Gesteuert wird nichts, das Ergebnis eines Drucks buchst du weiter selbst.</p> : d.kind === 'drucker' ? <p className="xs faint">Es besteht keine Verbindung zum Drucker. Der Fortschritt wird aus der geschätzten Druckzeit berechnet, das Ergebnis buchst du selbst.</p> : null}
     </Sheet>
   );
 }

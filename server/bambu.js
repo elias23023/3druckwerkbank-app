@@ -15,6 +15,114 @@ export async function migrateBambu(q) {
   await q(`CREATE TABLE IF NOT EXISTS bambu (workshop_id INT UNSIGNED PRIMARY KEY, account VARCHAR(190) NOT NULL, uid VARCHAR(40) NOT NULL, token_enc TEXT NOT NULL, linked_by INT UNSIGNED NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (workshop_id) REFERENCES workshops(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
 }
 
+// ---- what a printer reports (MQTT, topic device/<serial>/report, field `print`) -> what the browsers get ----
+// The printers send the full status only on request and otherwise just what changed (P1, A1), so every message is merged into
+// the last full picture (`raw`) and the short form for the browsers (`live`) is made from that picture. Nothing here is from an
+// official description: every field is read defensively and simply missing in `live` when it does not look as expected.
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+/** Merges a partial report into the picture so far. Lists of things with an `id` (AMS units, their trays) are merged by id; an entry that is only its id is an empty tray and replaces the old one. */
+export function mergeReport(old, part, depth = 0) {
+  if (depth > 8) return old;
+  if (Array.isArray(part)) {
+    if (!part.every((x) => isObj(x) && 'id' in x) || !Array.isArray(old)) return part.slice(0, 32);
+    const out = old.filter((x) => isObj(x) && 'id' in x).slice(0, 32);
+    for (const x of part.slice(0, 32)) { const i = out.findIndex((y) => String(y.id) === String(x.id)); const next = Object.keys(x).length === 1 || i < 0 ? x : mergeReport(out[i], x, depth + 1); if (i < 0) out.push(next); else out[i] = next; }
+    return out;
+  }
+  if (!isObj(part)) return part;
+  const out = isObj(old) ? { ...old } : {};
+  for (const [k, v] of Object.entries(part)) { if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue; out[k] = isObj(v) || Array.isArray(v) ? mergeReport(out[k], v, depth + 1) : v; }
+  return out;
+}
+const fin = (v) => { const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v; return typeof n === 'number' && Number.isFinite(n) ? n : undefined; };
+const within = (v, lo, hi) => { const n = fin(v); return n !== undefined && n >= lo && n <= hi ? n : undefined; };
+const text = (v, max) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
+const put = (o, k, v) => { if (v !== undefined) o[k] = v; };
+/** One tray (or the spool holder outside) as the browsers get it. */
+function trayOut(t, slot) {
+  const type = isObj(t) ? text(t.tray_type, 20) : undefined;
+  if (!type) return { slot, empty: true };
+  const out = { slot, type };
+  put(out, 'name', text(t.tray_sub_brands, 40));
+  if (typeof t.tray_color === 'string' && /^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(t.tray_color)) out.color = `#${t.tray_color.slice(0, 6).toLowerCase()}`;
+  put(out, 'remain', within(t.remain, 0, 100) === undefined ? undefined : Math.round(within(t.remain, 0, 100)));   // -1: the printer does not know (no tag on the spool)
+  put(out, 'grams', within(t.tray_weight, 1, 10_000) === undefined ? undefined : Math.round(within(t.tray_weight, 1, 10_000)));
+  const lo = within(t.nozzle_temp_min, 1, 500), hi = within(t.nozzle_temp_max, 1, 500); if (lo !== undefined && hi !== undefined && hi >= lo) { out.tempMin = lo; out.tempMax = hi; }
+  if (typeof t.tag_uid === 'string' && /[1-9a-f]/i.test(t.tag_uid)) out.tag = true;   // a spool with a tag (Bambu's own): its rest is measured
+  return out;
+}
+/** The short form of the full picture. `at` is set by the caller. */
+export function liveOf(print) {
+  const o = {}; if (!isObj(print)) return o;
+  put(o, 'state', text(print.gcode_state, 20));
+  put(o, 'percent', within(print.mc_percent, 0, 100));
+  put(o, 'remainingMin', within(print.mc_remaining_time, 0, 100_000));
+  put(o, 'file', text(print.subtask_name, 120) ?? text(print.gcode_file, 120));
+  const round = (v, lo, hi) => { const n = within(v, lo, hi); return n === undefined ? undefined : Math.round(n); };
+  put(o, 'nozzle', round(print.nozzle_temper, -50, 600)); put(o, 'nozzleTarget', round(print.nozzle_target_temper, 0, 600));
+  put(o, 'bed', round(print.bed_temper, -50, 300)); put(o, 'bedTarget', round(print.bed_target_temper, 0, 300));
+  put(o, 'chamber', round(print.chamber_temper, -50, 200));
+  put(o, 'layer', within(print.layer_num, 0, 1_000_000)); put(o, 'layers', within(print.total_layer_num, 0, 1_000_000));
+  put(o, 'speed', within(print.spd_lvl, 1, 4)); put(o, 'stage', within(print.stg_cur, -1, 255));
+  put(o, 'wifi', typeof print.wifi_signal === 'string' ? within(print.wifi_signal.replace(/dBm$/i, ''), -120, 0) : undefined);
+  const fan = within(print.cooling_fan_speed, 0, 15); put(o, 'fan', fan === undefined ? undefined : Math.round((fan / 15) * 100));
+  put(o, 'nozzleSize', text(String(print.nozzle_diameter ?? ''), 6));
+  const err = within(print.print_error, 0, 4_294_967_295); if (err) o.error = err;
+  if (Array.isArray(print.hms) && print.hms.length) o.hms = Math.min(99, print.hms.length);
+  if (Array.isArray(print.lights_report)) { const l = print.lights_report.find((x) => isObj(x) && x.node === 'chamber_light'); if (l) o.light = l.mode === 'on'; }
+  const a = print.ams;
+  if (isObj(a)) {
+    if (Array.isArray(a.ams)) o.ams = a.ams.filter(isObj).slice(0, 4).map((u, i) => {
+      const unit = { id: within(u.id, 0, 255) ?? i, trays: (Array.isArray(u.tray) ? u.tray : []).slice(0, 4).map((t, j) => trayOut(t, within(isObj(t) ? t.id : undefined, 0, 15) ?? j)) };
+      put(unit, 'humidity', within(u.humidity, 1, 5)); put(unit, 'humidityPct', round(u.humidity_raw, 0, 100)); put(unit, 'temp', round(u.temp, -50, 120));
+      return unit;
+    });
+    put(o, 'trayNow', within(a.tray_now, 0, 255));
+  }
+  if (isObj(print.vt_tray)) { const ext = trayOut(print.vt_tray, 254); if (!ext.empty) o.ext = ext; }
+  return o;
+}
+/** One entry of the cloud's list of print jobs as the browsers get it (no addresses). */
+export function taskOut(t) {
+  const o = {}; if (!isObj(t)) return o;
+  if (typeof t.id === 'number' || (typeof t.id === 'string' && /^[\w-]{1,40}$/.test(t.id))) o.id = String(t.id);
+  put(o, 'title', text(t.title, 120) ?? text(t.designTitle, 120));
+  const grams = within(t.weight, 0.01, 100_000); if (grams !== undefined) o.grams = Math.round(grams * 10) / 10;
+  const secs = within(t.costTime, 1, 10_000_000); if (secs !== undefined) o.minutes = Math.max(1, Math.round(secs / 60));
+  for (const [k, v] of [['start', t.startTime], ['end', t.endTime]]) { const d = typeof v === 'string' || typeof v === 'number' ? new Date(v) : null; if (d && !Number.isNaN(d.getTime()) && d.getFullYear() > 2015 && d.getFullYear() < 2100) o[k] = d.toISOString(); }
+  put(o, 'status', within(t.status, 0, 99));
+  if (Array.isArray(t.amsDetailMapping)) {
+    const fil = t.amsDetailMapping.filter(isObj).slice(0, 16).map((x) => {
+      const f = {}; put(f, 'type', text(x.filamentType, 20) ?? text(x.targetFilamentType, 20)); const c = String(x.sourceColor ?? x.targetColor ?? ''); if (/^#?[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c)) f.color = `#${c.replace('#', '').slice(0, 6).toLowerCase()}`;
+      const g = within(x.weight, 0, 100_000); if (g !== undefined) f.grams = Math.round(g * 10) / 10; put(f, 'slot', within(x.ams, 0, 255)); return f;
+    }).filter((f) => Object.keys(f).length);
+    if (fil.length) o.filaments = fil;
+  }
+  return o;
+}
+/** A preview picture is only fetched from Bambu's own stores, over https, by name (never a number as host). */
+export function coverOk(address) {
+  let u; try { u = new URL(address); } catch { return false; }
+  const h = u.hostname.toLowerCase();
+  return u.protocol === 'https:' && !u.username && !u.password && (u.port === '' || u.port === '443') && /[a-z]/.test(h.split('.').pop() ?? '') && ['.bblmw.com', '.bambulab.com', '.bambulab.cn', '.amazonaws.com', '.amazonaws.com.cn'].some((end) => h.endsWith(end));
+}
+/** The kind of a picture by its first bytes (only what a browser shows safely as a picture). */
+export function pictureType(buf) {
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.length > 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+/** The full picture for looking at it (owner only): the structure stays, everything that could name a person, a place or a file is blanked. */
+export function scrub(v, depth = 0) {
+  if (depth > 7) return '…';
+  if (Array.isArray(v)) return v.slice(0, 16).map((x) => scrub(x, depth + 1));
+  if (!isObj(v)) return typeof v === 'string' ? v.slice(0, 40) : v;
+  const out = {};
+  for (const [k, x] of Object.entries(v).slice(0, 120)) out[k] = /sn|serial|ip|url|token|access|uid|uuid|user|mac|ssid|net|cam|upload|cover|path|file|name|title|id_name|account|mail/i.test(k) && !isObj(x) && !Array.isArray(x) ? (x === '' || x === null ? x : '…') : scrub(x, depth + 1);
+  return out;
+}
+
 export function mountBambu(api, d) {
   const { q, one, fail, wrap, str, validEmail, throttle, access, tell, env } = d;
   const secret = env.APP_SECRET ? crypto.createHash('sha256').update(String(env.APP_SECRET)).digest() : null;
@@ -46,27 +154,42 @@ export function mountBambu(api, d) {
   /** Merge one status message; the printers send partial updates, so earlier values stay. */
   function merge(l, wid, devId, print) {
     const cur = l.devices.get(devId); if (!cur || !print || typeof print !== 'object') return;
-    const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined); const s = cur.live ?? {};
-    const next = { ...s, at: Date.now() };
-    if (typeof print.gcode_state === 'string') next.state = print.gcode_state.slice(0, 20);
-    if (num(print.mc_percent) !== undefined) next.percent = Math.max(0, Math.min(100, print.mc_percent));
-    if (num(print.mc_remaining_time) !== undefined) next.remainingMin = Math.max(0, print.mc_remaining_time);
-    if (typeof print.subtask_name === 'string' && print.subtask_name) next.file = print.subtask_name.slice(0, 120); else if (typeof print.gcode_file === 'string' && print.gcode_file) next.file = print.gcode_file.slice(0, 120);
-    if (num(print.nozzle_temper) !== undefined) next.nozzle = Math.round(print.nozzle_temper);
-    if (num(print.bed_temper) !== undefined) next.bed = Math.round(print.bed_temper);
-    if (num(print.layer_num) !== undefined) next.layer = print.layer_num;
-    if (num(print.total_layer_num) !== undefined) next.layers = print.total_layer_num;
-    cur.live = next; cur.online = true;
+    const before = cur.live ?? {};
+    cur.raw = mergeReport(cur.raw, print); cur.live = { ...liveOf(cur.raw), at: Date.now() }; cur.online = true;
+    // a new job (another file, or printing begins): ask the cloud once what it knows about it (weight, filaments)
+    const busy = (st) => st === 'RUNNING' || st === 'PREPARE' || st === 'PAUSE';
+    if (cur.live.file !== before.file || busy(cur.live.state) !== busy(before.state)) { if (cur.live.file !== before.file) cur.job = undefined; void loadJob(l, wid, cur); } // also when a print ends: the list of jobs has a new end
     if (!l.timer) l.timer = setTimeout(() => { l.timer = null; tell(wid, { printers: true }); }, 3000); // at most one notice every three seconds
   }
+  /**
+   * What the cloud knows about the jobs of a printer (its list of print jobs, newest first): title, planned weight and time, the
+   * filaments with their share, start and end, and a preview picture. The newest entry counts as the running job only when it is
+   * clearly the one the printer reports (same job number, or same title). At most one request a minute per printer; any failure
+   * just leaves this out. The addresses of the pictures stay on the server (see the route `cover`).
+   */
+  async function loadJob(l, wid, dev) {
+    const now = Date.now(); if (!l.token || (dev.jobAt && now - dev.jobAt < 60_000)) return; dev.jobAt = now;
+    try {
+      const r = await call(`/v1/user-service/my/tasks?deviceId=${encodeURIComponent(dev.id)}&limit=8`, { token: l.token });
+      const hits = (Array.isArray(r.j.hits) ? r.j.hits : []).filter(isObj).slice(0, 8); if (!hits.length || links.get(wid) !== l) return;
+      dev.task = hits[0]; // the newest entry as it came, for the diagnosis
+      const list = hits.map((t) => { const o = taskOut(t); if (o.id && typeof t.cover === 'string' && coverOk(t.cover)) { l.covers.set(o.id, t.cover); o.cover = true; } return o; }).filter((o) => o.id || o.title);
+      if (l.covers.size > 200) for (const k of [...l.covers.keys()].slice(0, l.covers.size - 200)) l.covers.delete(k);
+      const raw = dev.raw ?? {}; const t = hits[0]; const first = list[0];
+      const same = first && ((raw.task_id !== undefined && String(raw.task_id) !== '0' && String(t.id) === String(raw.task_id)) || (typeof t.title === 'string' && t.title && (t.title === raw.subtask_name || t.title === dev.live?.file)));
+      dev.job = same ? first : undefined; dev.recent = list;
+      tell(wid, { printers: true });
+    } catch { /* the cloud did not answer: no weights, no list */ }
+  }
   async function start(wid, row) {
-    stop(wid); const l = { client: null, status: 'verbindet', devices: new Map(), timer: null, account: row.account }; links.set(wid, l);
+    stop(wid); const l = { client: null, status: 'verbindet', devices: new Map(), timer: null, account: row.account, covers: new Map(), pictures: new Map() }; links.set(wid, l);
     let token; try { token = open(row.token_enc); } catch { l.status = 'anmeldung'; return; }
+    l.token = token; // in memory only, for the questions about a job (loadJob)
     try { for (const dev of await listDevices(token)) l.devices.set(dev.id, dev); }
     catch (e) { l.status = e.auth ? 'anmeldung' : 'fehler'; tell(wid, { printers: true }); return; }
     const client = mqtt.connect(BROKER, { username: `u_${row.uid}`, password: token, clientId: `wb_${crypto.randomBytes(6).toString('hex')}`, reconnectPeriod: 30_000, connectTimeout: 15_000, keepalive: 60, protocolVersion: 4 });
     l.client = client;
-    client.on('connect', () => { l.status = 'verbunden'; for (const id of l.devices.keys()) { client.subscribe(`device/${id}/report`); client.publish(`device/${id}/request`, JSON.stringify({ pushing: { sequence_id: '0', command: 'pushall' } })); } tell(wid, { printers: true }); });
+    client.on('connect', () => { l.status = 'verbunden'; for (const [id, dev] of l.devices) { client.subscribe(`device/${id}/report`); client.publish(`device/${id}/request`, JSON.stringify({ pushing: { sequence_id: '0', command: 'pushall' } })); void loadJob(l, wid, dev); } tell(wid, { printers: true }); });
     client.on('message', (topic, payload) => { const m = /^device\/([^/]+)\/report$/.exec(topic); if (!m || payload.length > 200_000) return; let j = null; try { j = JSON.parse(payload.toString('utf8')); } catch { return; } merge(l, wid, m[1], j?.print); });
     client.on('error', (e) => { const auth = /not authorized|bad user|5/i.test(String(e?.message ?? '')) && e?.code === 5 || e?.code === 4; l.status = auth ? 'anmeldung' : 'fehler'; if (auth) { try { client.end(true); } catch { /* closed */ } } tell(wid, { printers: true }); });
     client.on('close', () => { if (l.status === 'verbunden') l.status = 'getrennt'; });
@@ -78,7 +201,32 @@ export function mountBambu(api, d) {
     const { id, role } = await access(req); const l = links.get(id);
     const row = l ? null : await one('SELECT account FROM bambu WHERE workshop_id = ?', [id]);
     res.json({ ok: true, available: !!secret, canManage: role === 'owner', linked: !!(l || row), account: l || row ? mask(l?.account ?? row.account) : null, status: l?.status ?? (row ? 'getrennt' : 'aus'),
-      devices: l ? [...l.devices.values()].map((x) => ({ id: x.id, name: x.name, model: x.model, online: x.online, live: x.live ?? null })) : [] });
+      devices: l ? [...l.devices.values()].map((x) => ({ id: x.id, name: x.name, model: x.model, online: x.online, live: x.live ?? null, job: x.job ?? null, recent: x.recent ?? [] })) : [] });
+  }));
+
+  // what the printers really send, for finding out why something is not shown (owner only; names, numbers of devices, addresses and file names are blanked)
+  api.get('/workshops/:id/bambu/diagnose', wrap(async (req, res) => {
+    const { id } = await access(req, 'owner'); await throttle(req, 'bambu', 10); const l = links.get(id);
+    res.json({ ok: true, status: l?.status ?? 'aus', devices: l ? [...l.devices.values()].map((x) => ({ model: x.model, online: x.online, live: x.live ? { ...x.live, file: x.live.file ? '…' : undefined } : null, job: x.job ?? null, recent: (x.recent ?? []).length, report: scrub(x.raw ?? null), task: scrub(x.task ?? null) })) : [] });
+  }));
+
+  // the preview picture of a print job, fetched by the server from Bambu's store and handed on (the browser never calls a foreign address;
+  // members only; at most 3 MB, only a real picture; kept in memory for a while because the addresses expire)
+  api.get('/workshops/:id/bambu/cover/:task', wrap(async (req, res) => {
+    const { id } = await access(req); const l = links.get(id); const task = String(req.params.task);
+    const address = l && /^[\w-]{1,40}$/.test(task) ? l.covers.get(task) : null; if (!address) fail(404, 'Kein Vorschaubild.');
+    let pic = l.pictures.get(task);
+    if (!pic) {
+      await throttle(req, 'bambucover', 120);
+      try {
+        const r = await fetch(address, { redirect: 'error', headers: { 'User-Agent': UA, Accept: 'image/*' }, signal: AbortSignal.timeout(10_000) });
+        const len = Number(r.headers.get('content-length') ?? 0);
+        if (r.ok && len <= 3_000_000) { const buf = Buffer.from(await r.arrayBuffer()); const type = buf.length <= 3_000_000 ? pictureType(buf) : null; if (type) pic = { type, buf }; }
+      } catch { /* not reachable, or a redirect */ }
+      if (!pic) fail(404, 'Kein Vorschaubild.');
+      l.pictures.set(task, pic); if (l.pictures.size > 24) l.pictures.delete(l.pictures.keys().next().value);
+    }
+    res.set({ 'Content-Type': pic.type, 'Content-Length': String(pic.buf.length), 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).end(pic.buf);
   }));
 
   // ask Bambu to send a sign-in code to the account's address (accounts without a password, or when Bambu asks for a code)
