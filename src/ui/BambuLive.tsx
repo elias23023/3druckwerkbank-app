@@ -10,7 +10,7 @@ import { useStore } from '../store';
 import { useNow } from '../lib/time';
 import { isDemo } from '../lib/workspace';
 import { fmtDuration, fmtNum, id, relTime } from '../lib/format';
-import { farbname } from '../lib/bambuRollen';
+import { farbeVon } from '../lib/bambuRollen';
 import { STATE, SPEED, amsName, bibliothekLaden, useBambu, bambuEta, bambuFor, bambuLine, bambuPhase, coverUrl, isBusy, rollenUebernehmen, trayActive, trayName, trayOrt, trayRest, wifiText, type BambuAms, type BambuDevice, type BambuJob, type BambuLive, type BambuState, type BambuTray } from '../lib/bambu';
 import { Progress } from './Glass';
 import { IPlus } from './Icons';
@@ -85,7 +85,7 @@ export function BambuAmsFeld({ d }: { d: BambuDevice }) {
   // a spool with a tag is known by its mark, any other by material and colour
   const known = (t: BambuTray): Spool | undefined => (t.uid ? spools.find((sp) => sp.bambuUid === t.uid) : undefined) ?? (t.type ? spools.find((sp) => !sp.bambuUid && norm(sp.material) === norm(t.type!) && (!t.color || norm(sp.colorHex) === t.color)) : undefined);
   const rest = trayRest;
-  const take = (t: BambuTray, where: string) => { const g = t.grams ?? 1000; const farbe = farbname(t.color); upsertSpool({ id: t.uid ? `s-b${t.uid}` : id('s'), label: [t.name ?? t.type, farbe].filter(Boolean).join(' '), material: t.type ?? 'PLA', brand: t.tag ? 'Bambu Lab' : '', colorName: farbe, colorHex: t.color ?? '#cccccc', initialGrams: g, remainingGrams: rest(t) ?? g, reservedGrams: 0, location: where, profile: t.tempMin && t.tempMax ? `${t.tempMin}–${t.tempMax} °C` : undefined, bambuUid: t.uid }); toast('Rolle ins Material übernommen'); };
+  const take = (t: BambuTray, where: string) => { const g = t.grams ?? 1000; const farbe = farbeVon(t.code, t.color); upsertSpool({ id: t.uid ? `s-b${t.uid}` : id('s'), label: [t.name ?? t.type, farbe].filter(Boolean).join(' '), material: t.type ?? 'PLA', brand: t.tag ? 'Bambu Lab' : '', colorName: farbe, colorHex: t.color ?? '#cccccc', initialGrams: g, remainingGrams: rest(t) ?? g, reservedGrams: 0, location: where, profile: t.tempMin && t.tempMax ? `${t.tempMin}–${t.tempMax} °C` : undefined, bambuUid: t.uid }); toast('Rolle ins Material übernommen'); };
   const offen = [...units.flatMap((u) => u.trays), ...(l.ext ? [l.ext] : [])].filter((t) => !t.empty && t.type && !known(t)).length;
   const alle = () => { const r = rollenUebernehmen('alle'); toast(r.neu || r.geaendert ? `${r.neu ? `${r.neu} ${r.neu === 1 ? 'Rolle' : 'Rollen'} angelegt` : ''}${r.neu && r.geaendert ? ', ' : ''}${r.geaendert ? `${r.geaendert} angeglichen` : ''}` : 'Das Material ist schon auf dem Stand der Drucker'); };
   const tray = (t: BambuTray, unit: number, active: boolean) => {

@@ -14,7 +14,7 @@ import { id as neueId } from './format';
 export { trayName, amsName, trayOrt, trayRest } from './bambuRollen';
 
 /** Ein Fach des AMS (oder der Rollenhalter außen, `slot` 254). `remain` in Prozent, nur bei Rollen mit Marke bekannt. */
-export interface BambuTray { slot: number; empty?: boolean; type?: string; name?: string; color?: string; remain?: number; grams?: number; tempMin?: number; tempMax?: number; tag?: boolean; /** Kennung einer Rolle mit Marke (nicht die Marke selbst) */ uid?: string; /** Trocknung, wie sie der Hersteller des Filaments angibt */ dryTemp?: number; dryHours?: number }
+export interface BambuTray { slot: number; empty?: boolean; type?: string; name?: string; color?: string; remain?: number; grams?: number; tempMin?: number; tempMax?: number; tag?: boolean; /** Kennung einer Rolle mit Marke (nicht die Marke selbst) */ uid?: string; /** Bambus Farbcode, z. B. „G00-N00“ */ code?: string; /** Trocknung, wie sie der Hersteller des Filaments angibt */ dryTemp?: number; dryHours?: number }
 /** Eine AMS-Einheit. `id` ab 128: ein AMS HT (ein Fach). `dryMin`: Die Einheit trocknet gerade, so viele Minuten noch. */
 export interface BambuAms { id: number; humidity?: number; humidityPct?: number; temp?: number; dryMin?: number; trays: BambuTray[] }
 /** Ein Druckauftrag aus der Liste der Bambu-Cloud. `cover`: der Server hat ein Vorschaubild dazu. */

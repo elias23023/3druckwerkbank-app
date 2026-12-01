@@ -27,6 +27,21 @@ export function farbname(hex?: string): string {
   return l < 0.22 ? `Dunkel${name.toLowerCase()}` : l > 0.78 ? `Hell${name.toLowerCase()}` : name;
 }
 
+/**
+ * Bambus eigene Farbnamen zu ihren Farbcodes (`tray_id_name` am Fach, `trayIdName` in der Bibliothek), so wie Bambu Handy sie zeigt.
+ * Bambu liefert den Namen nicht mit; hier stehen nur Codes, deren Name am Konto des Nutzers gesehen wurde (1.12.2026). Fehlt ein Code,
+ * gilt der einfache Farbname aus dem Farbwert. Neue Codes einfach ergänzen.
+ */
+const FARBEN: Record<string, string> = {
+  'A00-R0': 'Rot', 'A00-B3': 'Kobaltblau', 'A00-G2': 'Mistelzweig-Grün', 'A00-D0': 'Grau', 'A01-B3': 'Marineblau', 'A01-D0': 'Nardo-Grau', 'A01-D3': 'Aschgrau', 'A16-W0': 'Weiße Eiche', 'A50-K0': 'Schwarz',
+  'G00-N00': 'Rosewood', 'G00-K00': 'Schwarz', 'G00-W00': 'Weiß', 'G00-B00': 'Blau', 'G02-Y0': 'Gelb', 'U02-K0': 'Schwarz', 'S05-C0': 'Natur',
+};
+/** Der Farbname einer Rolle: Bambus Name zum Farbcode, sonst ein einfacher Name aus dem Farbwert. */
+export const farbeVon = (code: string | undefined, hex: string | undefined) => (code && FARBEN[code.toUpperCase()]) || farbname(hex);
+/** Ein Name, den eine frühere Fassung selbst vergeben hat („PETG Basic · AMS A1“): Er darf beim Zuordnen durch den richtigen ersetzt werden. */
+const ALTER_NAME = / · (AMS |Rollenhalter außen)/;
+const nummeriert = (basis: string, andere: Spool[]) => { const n = andere.filter((s) => s.label === basis || s.label.startsWith(`${basis} #`)).length; return n ? `${basis} #${n + 1}` : basis; };
+
 export interface RollenAbgleich { /** neue und geänderte Rollen, vollständig */ rollen: Spool[]; neu: number; geaendert: number }
 const gleich = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** Der Rest einer Rolle in Gramm, wenn der Drucker ihn kennt. */
@@ -56,7 +71,7 @@ export function rollenAbgleich(devices: BambuDevice[], spools: Spool[], opt: { a
         const next: Spool = { ...sp, location: ort, ...(t.uid && !sp.bambuUid ? { bambuUid: t.uid } : {}), ...(t.uid && rest !== undefined && Math.abs(rest - sp.remainingGrams) >= Math.max(1, gewicht / 100) ? { remainingGrams: Math.min(rest, Math.max(sp.initialGrams, rest)) } : {}) };
         if (next.location !== sp.location || next.bambuUid !== sp.bambuUid || next.remainingGrams !== sp.remainingGrams) out.set(sp.id, next);
       } else if (opt.anlegen === 'alle' || (opt.anlegen === 'marke' && t.uid)) {
-        const farbe = farbname(t.color); const idNeu = t.uid ? `s-b${t.uid}` : opt.newId(); if (cur(idNeu)) continue;
+        const farbe = farbeVon(t.code, t.color); const idNeu = t.uid ? `s-b${t.uid}` : opt.newId(); if (cur(idNeu)) continue;
         out.set(idNeu, { id: idNeu, label: [t.name ?? t.type, farbe].filter(Boolean).join(' '), material: t.type, brand: t.tag ? 'Bambu Lab' : '', colorName: farbe, colorHex: t.color ?? '#cccccc', initialGrams: gewicht, remainingGrams: rest ?? gewicht, reservedGrams: 0, location: ort, ...(t.tempMin && t.tempMax ? { profile: `${t.tempMin}–${t.tempMax} °C` } : {}), ...(t.uid ? { bambuUid: t.uid } : {}) });
         vergeben.add(idNeu); neu += 1;
       }
@@ -77,19 +92,23 @@ export function bibliothekAbgleich(lib: BambuFilament[], drucker: string[], spoo
   const out = new Map<string, Spool>(); let neu = 0; const vergeben = new Set<string>();
   const mehrere = new Set(lib.filter((f) => f.inPrinter && f.dev !== undefined).map((f) => f.dev)).size > 1;
   const alle = () => [...spools.filter((s) => !out.has(s.id)), ...out.values()];
-  for (const f of lib) {
+  // the spools in a printer first: they find the spool made by hand in the same tray before another of the same colour takes it
+  for (const f of [...lib.filter((x) => x.inPrinter), ...lib.filter((x) => !x.inPrinter)]) {
     if (!f.type || !f.id) continue; const key = f.uid ?? `lib${f.id}`; const gewicht = f.gewicht ?? 1000;
     const ort = !f.inPrinter ? undefined : f.ams !== undefined && f.slot !== undefined ? trayOrt(f.ams, f.slot) + (mehrere && f.dev !== undefined && drucker[f.dev] ? ` · ${drucker[f.dev]}` : '') : 'im Drucker';
-    const sp = alle().find((s) => s.bambuUid === key) ?? alle().find((s) => !s.bambuUid && !vergeben.has(s.id) && gleich(s.material, f.type!) && !!f.color && gleich(s.colorHex, f.color));
+    const farbe = farbeVon(f.code, f.color); const basis = [f.name ?? f.type, farbe].filter(Boolean).join(' ');
+    // known by its mark; else a spool made by hand: first the one that sits in the same tray, then one of the same material and colour
+    const frei = (s: Spool) => !s.bambuUid && !vergeben.has(s.id) && gleich(s.material, f.type!);
+    const sp = alle().find((s) => s.bambuUid === key) ?? (ort ? alle().find((s) => frei(s) && (s.location === ort || s.location.startsWith(`${trayOrt(f.ams ?? 0, f.slot ?? 0)} ·`) || s.location === trayOrt(f.ams ?? 0, f.slot ?? 0))) : undefined) ?? alle().find((s) => frei(s) && !!f.color && gleich(s.colorHex, f.color));
     if (sp) {
       vergeben.add(sp.id);
       const next: Spool = { ...sp, bambuUid: sp.bambuUid ?? key, location: ort ?? (IM_DRUCKER.test(sp.location) || sp.location === 'im Drucker' ? '' : sp.location),
+        ...(!sp.bambuUid && ALTER_NAME.test(sp.label) ? { label: nummeriert(basis, alle().filter((x) => x.id !== sp.id)), colorName: sp.colorName || farbe, ...(f.color ? { colorHex: f.color } : {}), brand: sp.brand || (f.vendor ?? '') } : {}),
         ...(f.rest !== undefined && Math.abs(f.rest - sp.remainingGrams) >= Math.max(1, gewicht / 100) ? { remainingGrams: f.rest, initialGrams: Math.max(sp.initialGrams, f.rest) } : {}) };
-      if (next.location !== sp.location || next.bambuUid !== sp.bambuUid || next.remainingGrams !== sp.remainingGrams) out.set(sp.id, next);
+      if (next.location !== sp.location || next.bambuUid !== sp.bambuUid || next.remainingGrams !== sp.remainingGrams || next.label !== sp.label) out.set(sp.id, next);
     } else if (opt.anlegen && !f.leer) {
       const idNeu = `s-b${key}`; if (alle().some((s) => s.id === idNeu)) continue;
-      const farbe = farbname(f.color); const basis = [f.name ?? f.type, farbe].filter(Boolean).join(' '); const gleiche = alle().filter((s) => s.label === basis || s.label.startsWith(`${basis} #`)).length;
-      out.set(idNeu, { id: idNeu, label: gleiche ? `${basis} #${gleiche + 1}` : basis, material: f.type, brand: f.vendor ?? '', colorName: farbe, colorHex: f.color ?? '#cccccc', initialGrams: Math.max(gewicht, f.rest ?? 0), remainingGrams: f.rest ?? gewicht, reservedGrams: 0, location: ort ?? '', ...(f.note ? { notes: f.note } : {}), bambuUid: key });
+      out.set(idNeu, { id: idNeu, label: nummeriert(basis, alle()), material: f.type, brand: f.vendor ?? '', colorName: farbe, colorHex: f.color ?? '#cccccc', initialGrams: Math.max(gewicht, f.rest ?? 0), remainingGrams: f.rest ?? gewicht, reservedGrams: 0, location: ort ?? '', ...(f.note ? { notes: f.note } : {}), bambuUid: key });
       vergeben.add(idNeu); neu += 1;
     }
   }

@@ -70,7 +70,7 @@ function trayOut(t, slot) {
   const lo = within(t.nozzle_temp_min, 1, 500), hi = within(t.nozzle_temp_max, 1, 500); if (lo !== undefined && hi !== undefined && hi >= lo) { out.tempMin = lo; out.tempMax = hi; }
   if (typeof t.tag_uid === 'string' && /[1-9a-f]/i.test(t.tag_uid)) out.tag = true;   // a spool with a tag (Bambu's own): its rest is measured
   // the same spool is known again in any tray: a mark made from its tag (never the tag itself)
-  put(out, 'uid', spoolMark(t.tray_uuid) ?? spoolMark(t.tag_uid));
+  put(out, 'uid', spoolMark(t.tray_uuid) ?? spoolMark(t.tag_uid)); put(out, 'code', text(t.tray_id_name, 16));   // code: Bambu's colour code of the spool, e.g. G00-N00
   return out;
 }
 /** The short form of the full picture. `at` is set by the caller. */
