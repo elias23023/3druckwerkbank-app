@@ -151,7 +151,10 @@ function ipKey(req) {
  * The attempt is written first and counted afterwards, so parallel requests cannot slip past the limit.
  */
 const LIMIT_WINDOW = 'INTERVAL 15 MINUTE';
-const keyOf = (action, value) => `${action}:${sha256(String(value).toLowerCase()).slice(0, 38)}`;
+// The key has to fit the column `attempts.ip` (45 bytes). A longer one (`loginfail:`, `resetreq:`, `confirm:` with 38 characters of the
+// hash) is refused by a strict database, so the request fails, or silently cut by a lenient one, so the count never finds it again.
+const KEY_BYTES = 45;
+const keyOf = (action, value) => `${action}:${sha256(String(value).toLowerCase()).slice(0, Math.min(38, KEY_BYTES - 1 - action.length))}`;
 async function hit(key, max) {
   await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key]);
   const r = await one(`SELECT COUNT(*) AS n FROM attempts WHERE ip = ? AND at > (NOW() - ${LIMIT_WINDOW})`, [key]);
