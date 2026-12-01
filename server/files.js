@@ -40,6 +40,8 @@ export function pickOrphans(files, texts, now, minAgeMs, cap = SWEEP_CAP) {
   return { remove, mark, clear };
 }
 
+let orphansReady = false; // set by migrateFiles
+
 function sniff(buf) {
   if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
   if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
@@ -58,7 +60,10 @@ function pickDir(env, here) {
 export async function migrateFiles(q) {
   await q(`CREATE TABLE IF NOT EXISTS files (id CHAR(32) PRIMARY KEY, workshop_id INT UNSIGNED NOT NULL, name VARCHAR(190) NOT NULL, mime VARCHAR(60) NOT NULL, size INT UNSIGNED NOT NULL, created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (workshop_id), FOREIGN KEY (workshop_id) REFERENCES workshops(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   // since when a file has had no entry pointing to it (written by the clean-up)
-  await q(`CREATE TABLE IF NOT EXISTS file_orphans (file_id CHAR(32) PRIMARY KEY, since DATETIME NOT NULL, FOREIGN KEY (file_id) REFERENCES files(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  // No foreign key and never fatal: this table only serves the clean-up. If it cannot be made, the clean-up stays off and
+  // everything else starts as before (a failing migration would also keep the private accounts and the printers from starting).
+  try { await q(`CREATE TABLE IF NOT EXISTS file_orphans (file_id CHAR(32) PRIMARY KEY, since DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); orphansReady = true; }
+  catch (e) { orphansReady = false; console.error('files clean-up is off (table):', e?.code ?? e?.name ?? 'error'); }
 }
 
 export function mountFiles(api, d) {
@@ -130,16 +135,18 @@ export function mountFiles(api, d) {
       // asked once more right before it goes: an entry saved since the list above keeps the file
       if (await one('SELECT 1 AS x FROM items WHERE workshop_id = ? AND deleted = 0 AND json LIKE ? LIMIT 1', [wid, `%/api/files/${id}%`])) continue;
       await q('DELETE FROM files WHERE id = ? AND workshop_id = ?', [id, wid]); // the row first: the used space is the sum of the rows
+      await q('DELETE FROM file_orphans WHERE file_id = ?', [id]);
       fs.rmSync(fileOf(wid, id), { force: true }); n += 1;
     }
     return n;
   }
   let sweeping = false;
   async function sweepAll() {
-    if (!dir || sweeping) return; sweeping = true;
+    if (!dir || !orphansReady || sweeping) return; sweeping = true;
     const days = Number(env.FILES_SWEEP_DAYS); const minAgeMs = (Number.isFinite(days) && days >= 1 ? days : SWEEP_DAYS) * DAY;
     let removed = 0, seen = 0;
     try {
+      await q('DELETE o FROM file_orphans o LEFT JOIN files f ON f.id = o.file_id WHERE f.id IS NULL'); // marks of files that went another way
       for (const r of await q('SELECT DISTINCT workshop_id AS id FROM files')) {
         if (removed >= SWEEP_CAP_ALL) break;
         removed += await sweepWorkshop(Number(r.id), minAgeMs, Math.min(SWEEP_CAP, SWEEP_CAP_ALL - removed)); seen += 1;
