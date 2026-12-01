@@ -359,3 +359,60 @@
 [data-wasser="desktop"] [data-w3].btn--primary { background: linear-gradient(180deg, #ffe0a8, #ffb866 55%, #f79a48) !important; color: #2a1606 !important; text-shadow: none !important; box-shadow: inset 0 1.5px 0 rgba(255,255,255,.7), inset 0 0 0 1px rgba(255,236,200,.7), 0 10px 20px -10px rgba(120,60,0,.7) !important; }
 [data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) [data-w3]:not(.btn--primary):not(.island__cta) { background: linear-gradient(180deg, rgba(255,214,150,.36), rgba(255,170,90,.12) 60%, rgba(255,190,110,.2)), rgba(46, 28, 14, .74) !important;
   box-shadow: inset 0 0 0 1px rgba(255,220,170,.55), inset 0 1.5px 0 rgba(255,240,210,.8), 0 8px 16px -10px rgba(0,10,30,.7), 0 0 12px rgba(255,190,110,.18) !important; color: #fff6e6 !important; }
+
+/* == 12. Feinschliff Knöpfe und Felder (1.12., owner: "noch mehr schöner die Buttons und Felder") ================== */
+/* One family: a soft rim instead of a hard white line, light from above, a quiet shadow below; what is chosen glows
+   warm (the accent of the app), what is pressed sinks. Even corners instead of the wobbling water shapes. Only colour,
+   shadow and corner radius change: no size moves. */
+[data-wasser="desktop"] { --fe-rim: inset 0 0 0 1px rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.62), inset 0 -1px 0 rgba(0,10,30,.22); --fe-drop: 0 1px 2px rgba(0,10,30,.3), 0 10px 20px -12px rgba(0,10,30,.75);
+  --fe-warm: 255, 196, 120; --fe-ease: .18s cubic-bezier(.3,.7,.3,1); }
+/* quiet buttons, also the ones that carry a drop */
+[data-wasser="desktop"] :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)) {
+  background: linear-gradient(180deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,.10) 55%, rgba(255,255,255,.14) 100%), rgba(var(--gl-tint), .66) !important;
+  box-shadow: var(--fe-rim), var(--fe-drop) !important; color: #fff !important; text-shadow: 0 1px 2px rgba(0,10,30,.55) !important;
+  transition: background var(--fe-ease), box-shadow var(--fe-ease), filter var(--fe-ease) !important; }
+[data-wasser="desktop"] :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)):hover {
+  background: linear-gradient(180deg, rgba(255,255,255,.40) 0%, rgba(255,255,255,.16) 55%, rgba(255,255,255,.22) 100%), rgba(var(--gl-tint), .66) !important;
+  box-shadow: var(--fe-rim), 0 0 0 3px rgba(255,255,255,.10), var(--fe-drop) !important; }
+[data-wasser="desktop"] :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)):active {
+  background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.16)), rgba(var(--gl-tint), .74) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.2), inset 0 2px 6px rgba(0,10,30,.5) !important; }
+[data-wasser="desktop"] .btn.btn.btn--ghost:not([data-w3]) { background: rgba(255,255,255,.07) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), inset 0 1px 0 rgba(255,255,255,.3) !important; }
+[data-wasser="desktop"] .btn.btn.btn--ghost:not([data-w3]):hover { background: rgba(255,255,255,.16) !important; }
+[data-wasser="desktop"] .btn.btn.btn--danger { color: #ffd9d4 !important; box-shadow: inset 0 0 0 1px rgba(255,140,130,.5), inset 0 1px 0 rgba(255,220,214,.5) !important; }
+/* the one warm button of a view */
+[data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary) { background: linear-gradient(180deg, #fff1d4 0%, #ffd08a 38%, #ffb25c 72%, #f59642 100%) !important; color: #2a1606 !important; text-shadow: 0 1px 0 rgba(255,244,220,.6) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.85), inset 0 0 0 1px rgba(255,238,206,.55), inset 0 -2px 0 rgba(170,84,14,.28), 0 1px 2px rgba(60,26,0,.4), 0 10px 22px -10px rgba(255,150,50,.75), 0 0 22px -4px rgba(255,176,88,.45) !important;
+  transition: box-shadow var(--fe-ease), filter var(--fe-ease) !important; }
+[data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):hover { filter: brightness(1.06) saturate(1.05);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 0 1px rgba(255,238,206,.6), inset 0 -2px 0 rgba(170,84,14,.28), 0 1px 2px rgba(60,26,0,.4), 0 12px 26px -10px rgba(255,150,50,.9), 0 0 30px -2px rgba(255,176,88,.6) !important; }
+[data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):active { filter: brightness(.95); box-shadow: inset 0 2px 5px rgba(120,56,0,.5), inset 0 0 0 1px rgba(255,238,206,.5) !important; }
+[data-wasser="desktop"] .btn.btn:disabled { filter: saturate(.55) brightness(.82) !important; }
+/* by night the quiet buttons keep the lantern warmth */
+[data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)) {
+  background: linear-gradient(180deg, rgba(255,218,160,.34) 0%, rgba(255,176,96,.12) 55%, rgba(255,190,110,.18) 100%), rgba(46, 28, 14, .72) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,220,170,.34), inset 0 1px 0 rgba(255,240,210,.7), inset 0 -1px 0 rgba(30,12,0,.3), var(--fe-drop), 0 0 14px -2px rgba(255,186,104,.28) !important; color: #fff6e6 !important; }
+[data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)):hover {
+  background: linear-gradient(180deg, rgba(255,226,176,.48) 0%, rgba(255,186,110,.2) 55%, rgba(255,196,120,.26) 100%), rgba(46, 28, 14, .72) !important; }
+[data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) .btn.btn.btn--ghost:not([data-w3]) { background: rgba(255,200,130,.10) !important; box-shadow: inset 0 0 0 1px rgba(255,220,170,.24), inset 0 1px 0 rgba(255,240,210,.3) !important; }
+/* filters, chips, selects, the arrows: small glass with a fine rim; the chosen filter glows warm */
+[data-wasser="desktop"] :is(.glass.glass.glass.pill, .glass.glass.glass.chip:not([data-w3]), .glass.glass.glass.select, .glass.glass.glass.carousel-nav) {
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.17), inset 0 1px 0 rgba(255,255,255,.5), 0 8px 18px -12px rgba(0,10,30,.7) !important; transition: background-color var(--fe-ease), box-shadow var(--fe-ease) !important; }
+[data-wasser="desktop"] :is(.pills > .pill, .seg > button, .tabs > button, .pill, .input, .select, .textarea) { border-radius: 999px !important; }
+[data-wasser="desktop"] :is(.seg > button, .tabs > button) { border-radius: 10px !important; }
+[data-wasser="desktop"] :is(.input, .select:not(.filter-select), .textarea) { border-radius: 12px !important; }
+[data-wasser="desktop"] :is(.glass.glass.glass.pill:not(.pill--on), .seg > button:not(.on)):hover { background-color: rgba(var(--gl-tint), .46) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), inset 0 1px 0 rgba(255,255,255,.6), 0 8px 18px -12px rgba(0,10,30,.7) !important; }
+[data-wasser="desktop"] :is(.glass.glass.glass.pill.pill--on, .seg.seg > button.on, .tabs.tabs > button.on) {
+  background-color: rgba(96, 54, 20, .62) !important; background-image: linear-gradient(180deg, rgba(var(--fe-warm), .55) 0%, rgba(var(--fe-warm), .26) 60%, rgba(var(--fe-warm), .34) 100%) !important; color: #fff8ea !important;
+  box-shadow: inset 0 0 0 1px rgba(255,230,190,.62), inset 0 1px 0 rgba(255,246,224,.9), 0 6px 16px -8px rgba(0,10,30,.7), 0 0 16px -2px rgba(var(--fe-warm), .5) !important; }
+[data-wasser="desktop"] .seg > button:not(.on) { background: rgba(255,255,255,.07) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) !important; }
+[data-wasser="desktop"] .pill--on > .pill { background: rgba(40,20,4,.34) !important; color: #fff3dc !important; }
+/* fields to write in: sunk into the glass, a warm ring while writing */
+[data-wasser="desktop"] :is(.input.input, .select.select:not(.filter-select), .textarea.textarea) { background-color: rgba(3, 9, 24, .44) !important; background-image: linear-gradient(180deg, rgba(0,6,20,.28), rgba(255,255,255,.03) 70%) !important; border-color: transparent !important;
+  box-shadow: inset 0 2px 5px rgba(0,6,20,.55), inset 0 0 0 1px rgba(255,255,255,.13), 0 1px 0 rgba(255,255,255,.2) !important; transition: box-shadow var(--fe-ease), background-color var(--fe-ease) !important; }
+[data-wasser="desktop"] :is(.input.input, .select.select:not(.filter-select), .textarea.textarea):hover { box-shadow: inset 0 2px 5px rgba(0,6,20,.55), inset 0 0 0 1px rgba(255,255,255,.26), 0 1px 0 rgba(255,255,255,.2) !important; }
+[data-wasser="desktop"] :is(.input.input, .select.select, .textarea.textarea):focus { outline: none !important; background-color: rgba(3, 9, 24, .56) !important;
+  box-shadow: inset 0 2px 5px rgba(0,6,20,.55), inset 0 0 0 1.5px rgba(255,214,150,.92), 0 0 0 4px rgba(var(--fe-warm), .22), 0 0 18px -2px rgba(var(--fe-warm), .4) !important; }
+[data-wasser="desktop"] :is(.input, .textarea)::placeholder { color: rgba(255,255,255,.5) !important; }
+[data-wasser="desktop"] :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: #ffb866; }
+[data-wasser="desktop"] [data-w3][data-w3] { border-radius: 999px !important; }   /* even, not the wobbling outline of a drop */
