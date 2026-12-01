@@ -26,12 +26,15 @@ export async function searchPlaces(query: string, signal?: AbortSignal): Promise
     .map((r) => ({ name: r.name!, detail: [r.admin2 !== r.name ? r.admin2 : undefined, r.admin1, r.country].filter(Boolean).join(', '), lat: Math.round(r.latitude! * 10000) / 10000, lon: Math.round(r.longitude! * 10000) / 10000, tz: r.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone }));
 }
 
+/** The set of fields asked for below. Raised when fields are added: a forecast stored with an older set is fetched again at
+ *  once (App.tsx), so the diagrams do not wait half an hour for felt temperature, humidity and wind direction. */
+export const WEATHER_FIELDS = 2;
 export async function fetchWeather(loc: Settings['location'], signal?: AbortSignal): Promise<WeatherData> {
   const p = new URLSearchParams({
     latitude: String(loc.lat), longitude: String(loc.lon), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || loc.tz, forecast_days: '7', // Zeiten immer in der Zeitzone des Geräts, passend zur Uhr der App
-    current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,wind_speed_10m,surface_pressure',
-    hourly: 'temperature_2m,precipitation_probability,precipitation,weather_code,cloud_cover,shortwave_radiation,is_day,wind_speed_10m,wind_gusts_10m,surface_pressure,uv_index',
-    daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,precipitation_sum,shortwave_radiation_sum,wind_gusts_10m_max,uv_index_max',
+    current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure',
+    hourly: 'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,precipitation,weather_code,cloud_cover,shortwave_radiation,is_day,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure,uv_index',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,precipitation_sum,precipitation_probability_max,shortwave_radiation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max',
   });
   // the message ends up in the weather panel: say it in the user's language, never as a raw script error
   let res: Response;
@@ -41,22 +44,28 @@ export async function fetchWeather(loc: Settings['location'], signal?: AbortSign
   const lists = (o: unknown, keys: string) => !!o && keys.split(',').every((k) => Array.isArray((o as Record<string, unknown>)[k]));
   if (!j || !j.current || !lists(j.hourly, 'time,temperature_2m,weather_code,precipitation_probability,precipitation,cloud_cover,shortwave_radiation,is_day,wind_speed_10m')
     || !lists(j.daily, 'time,weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,precipitation_sum,shortwave_radiation_sum')) throw new Error('unerwartete Antwort des Wetterdienstes');
+  // everything beyond the lists checked above is optional: a missing or empty value stays undefined and its diagram says so
+  const opt = (list: unknown, i: number): number | undefined => { const x = Array.isArray(list) ? list[i] : undefined; return typeof x === 'number' && Number.isFinite(x) ? x : undefined; };
+  const one = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
   const hourly: WeatherHour[] = j.hourly.time.map((t: string, i: number) => ({
     time: t, temp: j.hourly.temperature_2m[i], code: j.hourly.weather_code[i], precipProb: j.hourly.precipitation_probability[i] ?? 0,
     precip: j.hourly.precipitation[i] ?? 0, cloud: j.hourly.cloud_cover[i] ?? 0, ghi: j.hourly.shortwave_radiation[i] ?? 0,
     isDay: j.hourly.is_day[i] === 1, wind: j.hourly.wind_speed_10m[i] ?? 0, gust: j.hourly.wind_gusts_10m?.[i] ?? undefined, pressure: j.hourly.surface_pressure?.[i] ?? undefined, uv: j.hourly.uv_index?.[i] ?? undefined,
+    feels: opt(j.hourly.apparent_temperature, i), humidity: opt(j.hourly.relative_humidity_2m, i), windDir: opt(j.hourly.wind_direction_10m, i),
   }));
   const daily: WeatherDay[] = j.daily.time.map((d: string, i: number) => ({
     date: d, code: j.daily.weather_code[i], tmax: j.daily.temperature_2m_max[i], tmin: j.daily.temperature_2m_min[i],
     sunrise: j.daily.sunrise[i], sunset: j.daily.sunset[i], daylightSec: j.daily.daylight_duration[i], precipSum: j.daily.precipitation_sum[i] ?? 0,
     ghiSum: j.daily.shortwave_radiation_sum[i] ?? 0, gustMax: j.daily.wind_gusts_10m_max?.[i] ?? undefined, uvMax: j.daily.uv_index_max?.[i] ?? undefined,
+    precipProbMax: opt(j.daily.precipitation_probability_max, i), windMax: opt(j.daily.wind_speed_10m_max, i), windDir: opt(j.daily.wind_direction_10m_dominant, i),
   }));
   return {
     current: {
       time: j.current.time, temp: j.current.temperature_2m, feels: j.current.apparent_temperature, humidity: j.current.relative_humidity_2m,
       precip: j.current.precipitation, code: j.current.weather_code, cloud: j.current.cloud_cover, wind: j.current.wind_speed_10m, isDay: j.current.is_day === 1, pressure: j.current.surface_pressure ?? undefined, uv: hourly.find((h) => h.time.slice(0, 13) === String(j.current.time).slice(0, 13))?.uv,
+      gust: one(j.current.wind_gusts_10m), windDir: one(j.current.wind_direction_10m),
     },
-    hourly, daily,
+    hourly, daily, v: WEATHER_FIELDS,
   };
 }
 
@@ -126,4 +135,35 @@ export function weatherAlerts(data: WeatherData, from = new Date()): WeatherAler
 export function comfort(temp: number, humidity: number): number {
   const t = 100 - Math.min(100, Math.abs(temp - 21) * 6); const hum = 100 - Math.min(100, Math.abs(humidity - 45) * 1.6);
   return Math.round(t * 0.65 + hum * 0.35);
+}
+
+/* ---- for the diagrams (src/ui/WetterDiagramme.tsx) ---- */
+/** The hours of a diagram: `count` hours from the running one, with `back` hours before it (so the mark for "now" has a past). Fewer when the forecast ends. */
+export function hoursFrom(hourly: WeatherHour[], from: Date, count: number, back = 1): WeatherHour[] {
+  const t0 = Math.floor(from.getTime() / 3600_000) * 3600_000 - back * 3600_000;
+  const i = hourly.findIndex((h) => new Date(h.time).getTime() >= t0);
+  return i < 0 ? [] : hourly.slice(i, i + count);
+}
+/** Where the wind comes from, in the eight directions people say ("SW"). */
+export const compass = (deg: number) => ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+/** The words of the UV index (WHO). */
+export const uvLabel = (uv: number) => (uv < 3 ? 'niedrig' : uv < 6 ? 'mäßig' : uv < 8 ? 'hoch' : uv < 11 ? 'sehr hoch' : 'extrem');
+/** Estimated solar energy of each day in kWh: the hours' pvKw added up (one hour of x kW = x kWh). */
+export function dailyPvKwh(hourly: WeatherHour[], kwp: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const h of hourly) { const k = h.time.slice(0, 10); out[k] = (out[k] ?? 0) + pvKw(h.ghi, kwp); }
+  return out;
+}
+/** Height of the sun over the horizon in degrees, `hours` after its highest point of the day (negative: before). */
+export function sunElevation(lat: number, date: Date, hours: number): number {
+  const rad = Math.PI / 180;
+  const n = Math.floor((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(date.getFullYear(), 0, 0)) / 86400_000);
+  const decl = -23.44 * Math.cos((2 * Math.PI * (n + 10)) / 365) * rad;
+  return Math.asin(Math.sin(lat * rad) * Math.sin(decl) + Math.cos(lat * rad) * Math.cos(decl) * Math.cos(hours * 15 * rad)) / rad;
+}
+/** Where the air pressure goes within the next `span` hours (from the forecast): the change in hPa and its word; null without the values. */
+export function pressureTrend(hourly: WeatherHour[], from: Date, span = 3): { delta: number; label: 'steigt' | 'fällt' | 'gleichbleibend' } | null {
+  const h = hoursFrom(hourly, from, span + 1, 0); const a = h[0]?.pressure, b = h[span]?.pressure;
+  if (a === undefined || b === undefined) return null;
+  const delta = b - a; return { delta, label: delta >= 1 ? 'steigt' : delta <= -1 ? 'fällt' : 'gleichbleibend' };
 }

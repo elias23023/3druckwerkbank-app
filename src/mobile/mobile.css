@@ -71,3 +71,23 @@
 .m-row b.small { letter-spacing: .003em; }
 .m-back { letter-spacing: .02em; }
 .m-tabs button span { letter-spacing: .03em; }
+/* ---- Wetter-Diagramme ---- */
+/* the weather page of the phone (MWetter.tsx). The diagrams themselves: block „Wetter-Diagramme“ at the end of global.css */
+.m-wx-werte { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.m-wx-werte .m-stat { min-width: 0; gap: 2px; padding: 8px 11px 9px; }
+.m-wx-werte .m-stat > span { display: flex; align-items: center; gap: 5px; }
+.m-wx-werte .m-stat > span .ico { width: 13px; height: 13px; color: var(--accent); flex: none; }
+.m-wx-werte .m-stat b { font-size: 18px; line-height: 1.15; white-space: nowrap; }
+.m-wx-werte .m-stat small { display: block; min-height: 15px; font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-wx-werte .m-stat small .wx-windpfeil { vertical-align: -2px; margin-right: 3px; }
+.m-wx-fuss { display: flex; align-items: center; gap: 8px; min-height: 30px; margin: -4px 0 -6px; }
+.m-wx-fuss .btn--icon { margin-left: auto; width: 34px; height: 34px; padding: 0; flex: none; }
+.m-card h3 .m-wx-rechts { margin-left: auto; font-family: var(--font); font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--text-2); white-space: nowrap; }
+/* the views: one row of labels over the diagrams they choose */
+.m-main > .wx-tabs { flex: none; border-radius: 14px; padding: 4px; }
+.m-main > .wx-tabs button { flex: 1 1 auto; min-height: 40px; padding: 6px 8px; font-size: 13px; white-space: nowrap; }
+.hour .wx-risiko[data-nass] { color: #9fd4ff; }
+/* a day of „Die nächsten Tage“: day and weather, sign, lowest value, bar on the scale of the week, highest value */
+.wx-tag-zeile { gap: 8px; }
+.wx-tag-zeile .wx-spanne { width: 31%; }
+.wx-tag-zeile .wx-grad { width: 30px; text-align: right; font-variant-numeric: tabular-nums; flex: none; }

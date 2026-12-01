@@ -705,3 +705,94 @@ p { margin: 0; }
 .wartung__punkt:last-of-type { box-shadow: none; }
 .wartung__womit.input { margin-left: 28px; width: calc(100% - 28px); padding: 5px 9px; font-size: 12px; }
 .m-shell .wartung__womit.input { font-size: 16px; padding: 8px 10px; }
+/* ---- Wetter-Diagramme ---- */
+/* The diagrams of the weather page (src/ui/WetterDiagramme.tsx; phone: src/mobile/MWetter.tsx, desktop: src/worlds/Wetter.tsx).
+   Inline SVG, drawn 1:1 in CSS pixels. Colour by what is measured (--wx-ton): warm = temperature, sun and power,
+   wasser = rain and humidity, luft = wind, pressure and the felt temperature. Text keeps the text colours.
+   --wx-grund: the glass the diagrams lie on (rings around points, the halo of written values). */
+.wx, .wx-spanne { --wx-warm: #ffbd6b; --wx-wasser: #7cc6ff; --wx-luft: #dfe6f3; --wx-gut: #4ccf7a; --wx-grund: rgba(13,21,36,.94); --wx-gitter: rgba(255,255,255,.1); }
+.wx { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wx-t-warm { --wx-ton: var(--wx-warm); } .wx-t-wasser { --wx-ton: var(--wx-wasser); } .wx-t-luft { --wx-ton: var(--wx-luft); }
+/* the line of values over a diagram: the running hour, or the hour chosen by touch, mouse or keys */
+.wx-lese { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-height: 17px; font-size: 12px; line-height: 1.4; }
+.wx-wert { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; color: var(--text-2); }
+.wx-wert b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wx-key { display: inline-block; flex: none; align-self: center; background: var(--wx-ton); }
+.wx-key--linie { width: 14px; height: 2px; border-radius: 1px; }
+.wx-key--duenn { width: 14px; height: 2px; border-radius: 1px; opacity: .6; }
+.wx-key--balken { width: 8px; height: 8px; border-radius: 2px; }
+.wx-key--blass { opacity: .34; }
+.wx-leer { margin: 0; padding: 4px 0; font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
+.wx-plot { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; outline: none; }
+.wx-plot:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; border-radius: 8px; }
+.wx-plot text { font-family: var(--font); font-variant-numeric: tabular-nums; }
+/* axes and grid: hairlines, solid, quiet */
+.wx-gitter { stroke: var(--wx-gitter); stroke-width: 1; shape-rendering: crispEdges; }
+.wx-gitter--fuss { stroke: rgba(255,255,255,.22); }
+.wx-gitter--frost { stroke: rgba(124,198,255,.6); }
+.wx-gitter--horizont { stroke: rgba(255,255,255,.34); }
+.wx-tag { stroke: rgba(255,255,255,.18); stroke-width: 1; shape-rendering: crispEdges; }
+.wx-nacht { fill: rgba(3,7,16,.15); }
+.wx-achse, .wx-feldtitel { font-size: 10.5px; fill: var(--text-2); }
+.wx-achse--tag { fill: var(--text); font-weight: 600; }
+.wx-ruhig { font-size: 11.5px; fill: var(--text-2); }
+.wx-zeit { font-size: 10.5px; font-weight: 600; fill: var(--text); }
+.wx-zeit--jetzt { font-weight: 500; fill: var(--text-2); }
+.wx-marke { font-size: 11px; font-weight: 600; fill: var(--text); paint-order: stroke; stroke: var(--wx-grund); stroke-width: 3px; stroke-linejoin: round; }
+/* marks */
+.wx-linie { fill: none; stroke: var(--wx-ton); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: wx-zeichnen 1s var(--ease) both; }
+.wx-linie--duenn { stroke-width: 1.5; opacity: .6; }
+.wx-linie--nacht { stroke: rgba(255,255,255,.3); stroke-width: 1.5; stroke-dasharray: none; animation: none; }
+.wx-flaeche { fill: var(--wx-ton); stroke: none; opacity: .13; animation: wx-kommen .7s .25s ease-out both; }
+.wx-flaeche--spanne { opacity: .1; }
+.wx-flaeche--verlauf { opacity: 1; }   /* a wash that fades towards the base of its field (the gradient carries the strength) */
+.wx-verlauf stop { stop-color: var(--wx-ton); }
+.wx-balken { fill: var(--wx-ton); opacity: .9; transform-box: fill-box; transform-origin: 50% 100%; animation: wx-wachsen .55s var(--ease) both; animation-delay: calc(var(--i, 0) * 14ms); }
+.wx-balken.on { opacity: 1; filter: brightness(1.18); }
+.wx-balken--blass { opacity: .34; }
+.wx-punkt, .wx-kreuzpunkt { fill: var(--wx-ton); stroke: var(--wx-grund); stroke-width: 2; }
+.wx-kreuzlinie { stroke: rgba(255,255,255,.6); stroke-width: 1; shape-rendering: crispEdges; }
+.wx-jetzt { stroke: rgba(255,255,255,.34); stroke-width: 1; shape-rendering: crispEdges; }
+.wx-pfeil { fill: var(--text-2); } .wx-pfeil.on { fill: var(--text); }
+.wx-windpfeil { fill: currentColor; flex: none; }
+.wx-fenster { fill: var(--wx-gut); opacity: .13; }
+.wx-klammer { fill: none; stroke: var(--wx-gut); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.wx-spalte { fill: rgba(255,255,255,.07); }
+.wx-leise { opacity: .5; }
+.hour.wx-gewaehlt { outline: 1px solid rgba(255,255,255,.6); outline-offset: -1px; }   /* the hour chosen in the diagrams, in the row of hours */
+.wx-sonne { fill: #ffe08a; stroke: var(--wx-grund); stroke-width: 2; filter: drop-shadow(0 0 6px rgba(255,214,120,.85)); }
+.wx-sonne--unten { fill: var(--wx-grund); stroke: rgba(255,255,255,.6); stroke-width: 1.5; filter: none; }
+.wx-spaet { animation: wx-kommen .5s .7s ease-out both; }
+/* a day's lowest to highest temperature on the scale of the week: amber above 0 °C, light blue below, a gap where they meet */
+.wx-spanne { position: relative; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); flex: none; }
+.wx-spanne__teil { position: absolute; top: 0; bottom: 0; min-width: 6px; border-radius: 3px; background-clip: padding-box; transform-origin: 0 50%; animation: wx-breiten .6s var(--ease) both; }
+.wx-spanne__teil--warm { background-image: linear-gradient(90deg, #ffd08a, #f59642); }
+.wx-spanne__teil--kalt { background-color: var(--wx-wasser); }
+.wx-spanne__teil--innen-r { border-radius: 3px 0 0 3px; border-right: 1px solid transparent; }
+.wx-spanne__teil--innen-l { border-radius: 0 3px 3px 0; border-left: 1px solid transparent; }
+.wx-spanne__null { position: absolute; top: -4px; bottom: -4px; width: 1px; margin-left: -.5px; background: rgba(124,198,255,.7); }
+.wx-spanne__jetzt { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--wx-grund); }
+/* motion: once, on arrival. Nothing loops. */
+@keyframes wx-zeichnen { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes wx-kommen { from { opacity: 0; } }
+@keyframes wx-wachsen { from { transform: scaleY(0); } }
+@keyframes wx-breiten { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .wx *, .wx-spanne * { animation: none !important; } }
+:root[data-motion="reduziert"] .wx *, :root[data-motion="reduziert"] .wx-spanne * { animation: none !important; }
+/* the desktop's weather world: the views of the large panel, and the days with their spans */
+.wx-haupt > .panel__head { flex-wrap: wrap; row-gap: 6px; }
+.wx-haupt .wx-tabs { padding: 2px; flex: none; }
+.wx-haupt .wx-tabs button { padding: 3px 10px; white-space: nowrap; }
+.wx-raster { display: grid; gap: 8px 22px; min-height: 0; }
+.wx-raster--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wx-raster--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wx-raster--21 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.wx-zelle { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.wx-zelle h4 { margin: 0; display: flex; align-items: baseline; gap: 8px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; }
+.wx-zelle h4 span { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; overflow: hidden; text-overflow: ellipsis; }
+.wx-raster--3 .wx-lese { min-height: 36px; align-content: flex-start; }   /* two lines of values in a narrow column: the three diagrams keep one base line */
+.wx-zelle--stunden { position: relative; flex: none; }
+.wx-zelle--stunden .wx-notiz { position: absolute; right: 0; top: 0; line-height: 17px; }
+.wx-haupt .hours { flex: none; }
+.days--spanne > div { grid-template-columns: 38px 22px minmax(0, 1fr) 30px minmax(64px, .9fr) 30px 52px; }
+.days--spanne .wx-grad { text-align: right; font-variant-numeric: tabular-nums; }

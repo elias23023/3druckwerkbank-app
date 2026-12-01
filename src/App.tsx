@@ -7,7 +7,7 @@ import { Start } from './worlds/Start';
 import { navigate, useRoute } from './router';
 import { useStore, activeProjects, availableGrams, printProgress } from './store';
 import { dayPhase, useNow } from './lib/time';
-import { fetchWeather, todayDaily } from './lib/weather';
+import { fetchWeather, todayDaily, WEATHER_FIELDS } from './lib/weather';
 import { TopBar } from './ui/TopBar';
 import { Dock } from './ui/Dock';
 import { SheetHost } from './ui/SheetHost';
@@ -107,7 +107,8 @@ export function App() {
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible') setWeatherTick((n) => n + 1); }, 60_000); const on = () => { if (document.visibilityState === 'visible') setWeatherTick((n) => n + 1); }; document.addEventListener('visibilitychange', on); window.addEventListener('online', on); return () => { clearInterval(t); document.removeEventListener('visibilitychange', on); window.removeEventListener('online', on); }; }, []);
   useEffect(() => {
     const age = weather ? Date.now() - new Date(weather.fetchedAt).getTime() : Infinity;
-    const stale = !weather || age > 30 * 60_000 || (!!weather.error && age > 3 * 60_000);
+    // (a forecast stored before fields were added is asked again at once; after a failed try it waits like every failed try)
+    const stale = !weather || age > 30 * 60_000 || (!!weather.error && age > 3 * 60_000) || (!weather.error && (weather.data.v ?? 0) < WEATHER_FIELDS);
     if (!stale) return;
     const ac = new AbortController();
     fetchWeather(settings.location, ac.signal).then((data) => setWeather({ fetchedAt: new Date().toISOString(), data }))

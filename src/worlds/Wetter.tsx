@@ -1,21 +1,34 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
-import { useNow, hourOf } from '../lib/time';
+import { useNow } from '../lib/time';
 import { sunTurn } from '../lib/sun';
 import { fmtDayShort, fmtDuration, fmtNum, fmtTime, relTime } from '../lib/format';
-import { bestPvWindow, bestHours, comfort, dryWindow, pvKw, todayDaily, weatherAlerts, wmo } from '../lib/weather';
+import { bestPvWindow, bestHours, comfort, dailyPvKwh, dryWindow, hoursFrom, pvKw, todayDaily, uvLabel, weatherAlerts, wmo } from '../lib/weather';
 import { resolveSeason, SEASON_META, daysUntilNextSeason } from '../lib/season';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { PanelColumn, Panel, Stat } from '../ui/Glass';
 import { WeatherIcon } from '../ui/WeatherIcon';
+import { LuftVerlauf, NiederschlagVerlauf, Saeulen, SolarVerlauf, Sonnenbogen, Spanne, TemperaturVerlauf, UvVerlauf, WindVerlauf, naechteAus, niederschlagSumme, spanneBereich, tagesReihen, windAus, zahl } from '../ui/WetterDiagramme';
 import { ISun, IClock, ICal, IEnergy, IRefresh, IWind, IDrop, IThermo, IBolt, IInfo } from '../ui/Icons';
+
+/** The views of the large panel: what was always there (the next 24 hours, now with the temperature as a diagram), and the diagrams of src/ui/WetterDiagramme.tsx. */
+type Reiter = 'stunden' | 'regen' | 'wind' | 'tage' | 'sonne';
+const REITER: { id: Reiter; label: string; title: string }[] = [
+  { id: 'stunden', label: 'Stunden', title: 'Nächste 24 Stunden' }, { id: 'regen', label: 'Temperatur & Regen', title: 'Nächste 48 Stunden' }, { id: 'wind', label: 'Wind & Luft', title: 'Nächste 48 Stunden' },
+  { id: 'tage', label: '7 Tage', title: 'Die Woche' }, { id: 'sonne', label: 'Sonne & Strom', title: 'Sonne & Strom' },
+];
+const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function Wetter() {
   const now = useNow(1000);
   const { weather, settings, prints } = useStore(useShallow((s) => ({ weather: s.weather, settings: s.settings, prints: s.prints })));
   const setWeather = useStore((s) => s.setWeather);
   const [sortBy, setSortBy] = useState<'pv' | 'zeit'>('pv');
+  const [reiter, setReiter] = useState<Reiter>('stunden');
+  // what the mouse points at in the diagrams of a view: diagrams over the same hours or days share one choice
+  const [wahl, setWahl] = useState<number | null>(null); const [wahl2, setWahl2] = useState<number | null>(null);
+  const zeige = (r: Reiter) => { setReiter(r); setWahl(null); setWahl2(null); };
   const d = weather?.data; const cur = d?.hourly.length ? d.current : undefined; const today = todayDaily(d, now);
   const hours = useMemo(() => (d?.hourly ?? []).filter((h) => new Date(h.time).getTime() >= now.getTime() - 3600_000).slice(0, 24), [d, now]);
   const maxPv = Math.max(0.01, ...hours.map((h) => pvKw(h.ghi, settings.pvKwp)));
@@ -27,9 +40,21 @@ export function Wetter() {
   const alerts = d?.hourly.length ? weatherAlerts(d, now) : [];
   const refresh = () => { if (weather) setWeather({ ...weather, fetchedAt: new Date(0).toISOString() }); };
   const turn = sunTurn(d, now);   // "Sonnenuntergang in …": the same helper as the ring of the Heute island and the card of the day
-  const sunX = today ? ((now.getHours() + now.getMinutes() / 60 - hourOf(today.sunrise)) / Math.max(0.1, hourOf(today.sunset) - hourOf(today.sunrise))) : 0.5;
-  const tmin = Math.min(...hours.map((h) => h.temp), 0), tmax = Math.max(...hours.map((h) => h.temp), 1);
-  const curve = hours.map((h, i) => `${(i / Math.max(1, hours.length - 1)) * 200},${60 - ((h.temp - tmin) / Math.max(1, tmax - tmin)) * 50}`).join(' ');
+  // for the diagrams: they follow the clock by the minute, their hours change with the hour
+  const minute = Math.floor(now.getTime() / 60_000), hour = Math.floor(now.getTime() / 3600_000);
+  const jetzt = useMemo(() => new Date(minute * 60_000), [minute]);
+  const heute = dayKey(now);
+  const naechte = useMemo(() => naechteAus(d?.daily ?? []), [d]);
+  const h24 = useMemo(() => (d?.hourly.length ? hoursFrom(d.hourly, new Date(hour * 3600_000), 25, 1) : []), [d, hour]);
+  const h48 = useMemo(() => (d?.hourly.length ? hoursFrom(d.hourly, new Date(hour * 3600_000), 49, 1) : []), [d, hour]);
+  const dreiTage = useMemo(() => { const bis = dayKey(new Date(new Date(heute + 'T12:00').getTime() + 2 * 86400_000)); return (d?.hourly ?? []).filter((h) => h.time.slice(0, 10) >= heute && h.time.slice(0, 10) <= bis); }, [d, heute]);
+  const heuteStunden = useMemo(() => dreiTage.filter((h) => h.time.startsWith(heute)), [dreiTage, heute]);
+  const tage = useMemo(() => (d?.daily ?? []).filter((x) => x.date >= heute).slice(0, 7), [d, heute]);
+  const kwh = useMemo(() => dailyPvKwh(d?.hourly ?? [], settings.pvKwp), [d, settings.pvKwp]);
+  const je = useMemo(() => tagesReihen(tage, kwh), [tage, kwh]);
+  const fenster = useMemo(() => { if (!pv) return null; const von = dreiTage.findIndex((h) => h.time === pv.start), bis = dreiTage.findIndex((h) => h.time === pv.end); return von >= 0 && bis >= von ? { von, bis: bis + 1, text: 'bestes Fenster' } : null; }, [pv?.start, pv?.end, dreiTage]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [spLo, spHi] = spanneBereich(d?.daily ?? []);
+  const kopf = REITER.find((r) => r.id === reiter)!;
   const chip = (dx: number, dy: number, icon: React.ReactNode, v: string, l: string, delay: number) => <div className="glass wchip" style={{ left: `calc(50% + ${dx}cqw)`, top: `calc(50% + ${dy}cqw)`, ['--delay' as string]: `${delay}ms` }}>{icon}<b>{v}</b><span className="muted">{l}</span></div>;
 
   return (
@@ -38,7 +63,7 @@ export function Wetter() {
 
       {cur ? (
         <>
-          {chip(-15.6, -15.2, <IWind />, `${fmtNum(cur.wind)} km/h`, 'Wind', 80)}
+          {chip(-15.6, -15.2, <IWind />, `${fmtNum(cur.wind)} km/h`, cur.windDir !== undefined ? `Wind ${windAus(cur.windDir)}` : 'Wind', 80)}
           {chip(-12.9, -7.0, <IDrop />, `${cur.humidity} %`, 'Luftfeuchte', 140)}
           {chip(6.8, -19.3, <IThermo />, cur.pressure ? `${fmtNum(cur.pressure)} hPa` : '–', 'Luftdruck', 200)}
           {chip(10.9, -11.1, <ISun />, cur.uv !== undefined ? `UV ${fmtNum(cur.uv, 1)}` : 'UV –', 'UV-Index', 260)}
@@ -61,14 +86,9 @@ export function Wetter() {
       <Panel title="Tageslicht" icon={<IClock />} delay={120}>
         {today ? (
           <>
-            <svg className="sunarc" viewBox="0 0 200 70">
-              <path d="M10 60 Q100 -30 190 60" fill="none" stroke="rgba(255,255,255,.2)" strokeWidth="2" strokeDasharray="3 4" />
-              <path d="M10 60 Q100 -30 190 60" fill="none" stroke="#ffbd6b" strokeWidth="2" pathLength={1} strokeDasharray={`${Math.max(0, Math.min(1, sunX))} 1`} />
-              {sunX >= 0 && sunX <= 1 ? <circle cx={10 + sunX * 180} cy={60 - 4 * (1 - (2 * sunX - 1) ** 2) * 22.5} r="5" fill="#ffe08a" style={{ filter: 'drop-shadow(0 0 6px rgba(255,220,120,.9))' }} /> : null}
-              <text x="10" y="69" fontSize="8" fill="currentColor" opacity=".8">{fmtTime(today.sunrise)}</text><text x="190" y="69" fontSize="8" fill="currentColor" opacity=".8" textAnchor="end">{fmtTime(today.sunset)}</text>
-            </svg>
+            <Sonnenbogen tag={today} lat={settings.location.lat} jetzt={jetzt} hoehe={50} />
             {turn ? <p className="small feld-sonne"><ISun width={13} height={13} />{turn.text}</p> : null}
-            <div className="grid2"><Stat value={fmtDuration(today.daylightSec / 60)} label="Tageslicht" /><Stat value={`${fmtNum(today.ghiSum, 1)} MJ/m²`} label="Einstrahlung heute" /></div>
+            <div className="grid2"><Stat value={fmtDuration(today.daylightSec / 60)} label="Tageslicht" />{today.uvMax !== undefined ? <Stat value={`UV ${zahl(today.uvMax, 1)}`} label={`höchstens heute · ${uvLabel(today.uvMax)}`} /> : <Stat value={`${fmtNum(today.ghiSum, 1)} MJ/m²`} label="Einstrahlung heute" />}</div>
           </>
         ) : <p className="muted small">–</p>}
       </Panel>
@@ -77,12 +97,15 @@ export function Wetter() {
       </Panel>
       </PanelColumn>
 
-      <Panel title="Nächste 24 Stunden" icon={<IClock />} className="panel--haupt" style={{ left: '27%', top: '60%', bottom: '10.5%', width: '43.5%' }} delay={100} right={<span className="xs faint">Kurve: Temperatur · Balken: Solarstrom-Schätzung ({settings.pvKwp} kWp)</span>}>
+      <Panel title={kopf.title} icon={<IClock />} className="panel--haupt wx-haupt" style={{ left: '27%', top: '60%', bottom: '10.5%', width: '43.5%' }} delay={100}
+        right={<div className="tabs wx-tabs" role="tablist" aria-label="Ansicht der Diagramme">{REITER.map((r) => <button key={r.id} role="tab" aria-selected={reiter === r.id} className={reiter === r.id ? 'on' : ''} onClick={() => zeige(r.id)}>{r.label}</button>)}</div>}>
         {!hours.length ? <p className="muted small">{weather?.error ? 'Die Wetterdaten sind gerade nicht erreichbar. Ein neuer Versuch folgt automatisch in wenigen Minuten.' : 'Wetter wird geladen …'}</p> : null}
-        {hours.length ? <svg className="tcurve" viewBox="0 0 200 70" preserveAspectRatio="none"><polyline points={curve} fill="none" stroke="#ffbd6b" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /><circle cx="0" cy={60 - ((hours[0].temp - tmin) / Math.max(1, tmax - tmin)) * 50} r="2.5" fill="#fff" /></svg> : null}
+        {hours.length && reiter === 'stunden' ? (
+          <>
+            <div className="wx-zelle wx-zelle--stunden"><span className="xs faint wx-notiz">Kacheln: Regenrisiko in % · Balken: Solarstrom-Schätzung ({settings.pvKwp} kWp)</span><TemperaturVerlauf stunden={h24} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} naechte={naechte} hoehe={56} /></div>
         <div className="hours">
           {hours.map((h, i) => (
-            <div key={h.time} className={`hour${i === 0 ? ' now' : ''}`} title={`${wmo(h.code).label}, ${h.precipProb} % Regen, ${fmtNum(pvKw(h.ghi, settings.pvKwp), 1)} kW PV (Schätzung)`}>
+            <div key={h.time} className={`hour${i === 0 ? ' now' : ''}${reiter === 'stunden' && wahl !== null && h24[wahl]?.time === h.time ? ' wx-gewaehlt' : ''}`} onMouseEnter={() => { const k = h24.findIndex((x) => x.time === h.time); if (k >= 0) setWahl(k); }} onMouseLeave={() => setWahl(null)} title={`${wmo(h.code).label}, ${h.precipProb} % Regen, ${fmtNum(pvKw(h.ghi, settings.pvKwp), 1)} kW PV (Schätzung)`}>
               <span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time)}</span>
               <WeatherIcon code={h.code} isDay={h.isDay} size={18} />
               <b>{fmtNum(h.temp)}°</b>
@@ -91,13 +114,41 @@ export function Wetter() {
             </div>
           ))}
         </div>
+          </>
+        ) : null}
+        {hours.length && reiter === 'regen' ? (
+          <div className="wx-raster wx-raster--2">
+            <div className="wx-zelle"><h4>Temperatur</h4><TemperaturVerlauf stunden={h48} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} naechte={naechte} hoehe={140} /></div>
+            <div className="wx-zelle"><h4>Niederschlag<span>{zahl(niederschlagSumme(h48.slice(1)), 1)} mm in 48 h</span></h4><NiederschlagVerlauf stunden={h48} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} naechte={naechte} hoehe={62} /></div>
+          </div>
+        ) : null}
+        {hours.length && reiter === 'wind' ? (
+          <div className="wx-raster wx-raster--2">
+            <div className="wx-zelle"><h4>Wind<span>Pfeile: wohin der Wind weht</span></h4><WindVerlauf stunden={h48} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} naechte={naechte} hoehe={112} /></div>
+            <div className="wx-zelle"><h4>Luftdruck & Luftfeuchte</h4><LuftVerlauf stunden={h48} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} naechte={naechte} hoehe={56} /></div>
+          </div>
+        ) : null}
+        {hours.length && reiter === 'tage' ? (
+          <div className="wx-raster wx-raster--3">
+            <div className="wx-zelle"><h4>Niederschlag<span>mm je Tag</span></h4><Saeulen titel="Niederschlag je Tag in Millimetern" tage={tage} heute={heute} werte={je.regen} ton="wasser" name="Niederschlag" einheit="mm" stellen={1} hoehe={116} still="kein Niederschlag erwartet" zeile={je.risiko} aktiv={wahl} onAktiv={setWahl} /></div>
+            <div className="wx-zelle"><h4>Wind<span>km/h, Tagesmaximum</span></h4><Saeulen titel="Wind je Tag in Kilometern pro Stunde" tage={tage} heute={heute} werte={je.wind} auf={je.boeen} ton="luft" name="Wind" nameAuf="Böen" einheit="km/h" hoehe={116} zeile={je.richtung}
+              leer="Wind und Böen je Tag fehlen in der gespeicherten Vorhersage." aktiv={wahl} onAktiv={setWahl} /></div>
+            <div className="wx-zelle"><h4>Solarstrom<span>kWh je Tag, Schätzung</span></h4>{settings.pvKwp > 0 ? <Saeulen titel="Solarstrom je Tag in Kilowattstunden" tage={tage} heute={heute} werte={je.strom} ton="warm" name="Solarstrom" einheit="kWh" stellen={1} hoehe={116} still="keine Sonne erwartet" aktiv={wahl} onAktiv={setWahl} /> : <p className="wx-leer">Für die Schätzung fehlt die Leistung der Anlage (Einstellungen).</p>}</div>
+          </div>
+        ) : null}
+        {hours.length && reiter === 'sonne' ? (
+          <div className="wx-raster wx-raster--21">
+            <div className="wx-zelle"><h4>Solarstrom<span>Schätzung · {settings.pvKwp} kWp × Einstrahlung / 1000 × 0,82</span></h4>{settings.pvKwp > 0 ? <SolarVerlauf stunden={dreiTage} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} kwp={settings.pvKwp} fenster={fenster} hoehe={128} /> : <p className="wx-leer">Für die Schätzung fehlt die Leistung der Anlage (Einstellungen).</p>}</div>
+            <div className="wx-zelle"><h4>UV-Index heute{today?.uvMax !== undefined ? <span>höchstens {zahl(today.uvMax, 1)} · {uvLabel(today.uvMax)}</span> : null}</h4><UvVerlauf stunden={heuteStunden} jetzt={jetzt} aktiv={wahl2} onAktiv={setWahl2} hoehe={142} /></div>
+          </div>
+        ) : null}
       </Panel>
 
       <PanelColumn side="right" top="38%" bottom="2.5%" width="24%">
       <Panel title="7 Tage" icon={<ICal />} delay={140}>
         {!(d?.daily ?? []).length ? <p className="muted small">{weather?.error ? 'Keine Vorhersage verfügbar.' : 'Wird geladen …'}</p> : null}
-        <div className="days">
-          {(d?.daily ?? []).map((day, i) => <div key={day.date}><span className="muted">{i === 0 ? 'Heute' : fmtDayShort(day.date)}</span><WeatherIcon code={day.code} size={18} /><span className="xs muted ellipsis">{wmo(day.code).label}</span><span><b>{fmtNum(day.tmax)}°</b> <span className="muted">{fmtNum(day.tmin)}°</span></span><span className="xs muted" style={{ textAlign: 'right' }}>{fmtNum(day.precipSum, 1)} mm</span></div>)}
+        <div className="days days--spanne">
+          {(d?.daily ?? []).map((day, i) => <div key={day.date}><span className="muted">{i === 0 ? 'Heute' : fmtDayShort(day.date)}</span><WeatherIcon code={day.code} size={18} /><span className="xs muted ellipsis">{wmo(day.code).label}</span><span className="muted wx-grad">{zahl(day.tmin)}°</span><Spanne tmin={day.tmin} tmax={day.tmax} lo={spLo} hi={spHi} jetzt={day.date === heute ? cur?.temp : undefined} /><b className="wx-grad">{zahl(day.tmax)}°</b><span className="xs muted" style={{ textAlign: 'right' }}>{fmtNum(day.precipSum, 1)} mm</span></div>)}
         </div>
       </Panel>
 
