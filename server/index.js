@@ -444,5 +444,5 @@ async function ensurePrivateAccounts() {
     await q('INSERT INTO users (email, password_hash, name, email_verified) VALUES (?, ?, ?, 1)', [a.email, a.hash, a.email.split('@')[0].slice(0, 120)]);
   }
 }
-if (configured) migrate().then(ensurePrivateAccounts).then(() => bambu.startAll()).catch((e) => console.error('migrate failed:', e?.code ?? e?.name ?? 'error'));
+if (configured) migrate().then(ensurePrivateAccounts).then(() => { files.startSweep(); return bambu.startAll(); }).catch((e) => console.error('migrate failed:', e?.code ?? e?.name ?? 'error'));
 server.listen(Number(env.PORT) || 3000, () => console.log(`3druckwerkbank server on ${Number(env.PORT) || 3000}, configured=${configured}`));

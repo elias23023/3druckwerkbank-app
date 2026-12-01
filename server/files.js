@@ -11,6 +11,34 @@ import express from 'express';
 const MAX_FILE = 25 * 1024 * 1024;
 const QUOTA = 500 * 1024 * 1024; // per workshop
 export const FILE_URL = /^\/api\/files\/[a-f0-9]{32}$/;
+const DAY = 24 * 60 * 60 * 1000;
+const SWEEP_DAYS = 30;      // an orphaned file stays this long ("Rückgängig", browsers that come back with unsent changes)
+const SWEEP_CAP = 200;      // files removed per workshop and run
+const SWEEP_CAP_ALL = 1000; // files removed per run
+
+/** Ids of all stored files that the given texts (entries as stored) point to, wherever the address stands in them. */
+export function fileRefs(texts, into = new Set()) {
+  for (const t of texts) if (typeof t === 'string') for (const m of t.matchAll(/\/api\/files\/([a-f0-9]+)/g)) into.add(m[1]); // the whole run of hex digits: `12` is not found in `123`
+  return into;
+}
+/**
+ * Decides what the clean-up does with the files of one workshop. Nothing here touches disk or database.
+ * files: [{ id, created, orphanSince }] (times in ms, orphanSince null while nobody saw the file without a reference);
+ * texts: the stored entries as texts, or the Set from fileRefs. A file goes only if no entry points to it AND it was uploaded
+ * at least minAgeMs ago AND it has been seen without a reference for at least minAgeMs.
+ * Returns { remove, mark, clear }: ids to delete, ids seen without a reference for the first time, ids that are in use again.
+ */
+export function pickOrphans(files, texts, now, minAgeMs, cap = SWEEP_CAP) {
+  const refs = texts instanceof Set ? texts : fileRefs(texts);
+  const remove = [], mark = [], clear = [];
+  for (const f of files) {
+    if (refs.has(f.id)) { if (f.orphanSince != null) clear.push(f.id); continue; }
+    const since = f.orphanSince ?? now;
+    if (Number.isFinite(f.created) && now - f.created >= minAgeMs && now - since >= minAgeMs && remove.length < cap) remove.push(f.id);
+    else if (f.orphanSince == null) mark.push(f.id);
+  }
+  return { remove, mark, clear };
+}
 
 function sniff(buf) {
   if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
@@ -29,6 +57,8 @@ function pickDir(env, here) {
 
 export async function migrateFiles(q) {
   await q(`CREATE TABLE IF NOT EXISTS files (id CHAR(32) PRIMARY KEY, workshop_id INT UNSIGNED NOT NULL, name VARCHAR(190) NOT NULL, mime VARCHAR(60) NOT NULL, size INT UNSIGNED NOT NULL, created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (workshop_id), FOREIGN KEY (workshop_id) REFERENCES workshops(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  // since when a file has had no entry pointing to it (written by the clean-up)
+  await q(`CREATE TABLE IF NOT EXISTS file_orphans (file_id CHAR(32) PRIMARY KEY, since DATETIME NOT NULL, FOREIGN KEY (file_id) REFERENCES files(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
 }
 
 export function mountFiles(api, d) {
@@ -79,5 +109,47 @@ export function mountFiles(api, d) {
     res.json({ ok: true });
   }));
 
-  return { ready: !!dir, removeWorkshop: (wid) => { if (dir) fs.rmSync(path.join(dir, String(wid)), { recursive: true, force: true }); } };
+  // ---- clean-up: files that no entry points to any more ----
+  /** One workshop. Returns the number of removed files; throws on a database error (then nothing more is removed). */
+  async function sweepWorkshop(wid, minAgeMs, cap = SWEEP_CAP) {
+    const rows = await q('SELECT f.id, UNIX_TIMESTAMP(f.created_at) AS created, UNIX_TIMESTAMP(o.since) AS since, UNIX_TIMESTAMP() AS now FROM files f LEFT JOIN file_orphans o ON o.file_id = f.id WHERE f.workshop_id = ?', [wid]);
+    if (!rows.length) return 0;
+    // every entry of the workshop, the settings of each member included; one at a time, an entry can be 3 MB
+    const refs = new Set();
+    for (const k of await q("SELECT coll, id FROM items WHERE workshop_id = ? AND deleted = 0 AND json LIKE '%/api/files/%'", [wid])) {
+      const it = await one('SELECT json FROM items WHERE workshop_id = ? AND coll = ? AND id = ? AND deleted = 0', [wid, k.coll, k.id]);
+      if (it?.json) fileRefs([String(it.json)], refs);
+    }
+    const ms = (v) => (v === null || v === undefined ? null : Number(v) * 1000);
+    const plan = pickOrphans(rows.map((r) => ({ id: String(r.id), created: ms(r.created), orphanSince: ms(r.since) })), refs, ms(rows[0].now), minAgeMs, cap);
+    for (const id of plan.clear) await q('DELETE FROM file_orphans WHERE file_id = ?', [id]);
+    for (const id of plan.mark) await q('INSERT IGNORE INTO file_orphans (file_id, since) VALUES (?, NOW())', [id]);
+    let n = 0;
+    for (const id of plan.remove) {
+      if (!/^[a-f0-9]{32}$/.test(id)) continue;
+      // asked once more right before it goes: an entry saved since the list above keeps the file
+      if (await one('SELECT 1 AS x FROM items WHERE workshop_id = ? AND deleted = 0 AND json LIKE ? LIMIT 1', [wid, `%/api/files/${id}%`])) continue;
+      await q('DELETE FROM files WHERE id = ? AND workshop_id = ?', [id, wid]); // the row first: the used space is the sum of the rows
+      fs.rmSync(fileOf(wid, id), { force: true }); n += 1;
+    }
+    return n;
+  }
+  let sweeping = false;
+  async function sweepAll() {
+    if (!dir || sweeping) return; sweeping = true;
+    const days = Number(env.FILES_SWEEP_DAYS); const minAgeMs = (Number.isFinite(days) && days >= 1 ? days : SWEEP_DAYS) * DAY;
+    let removed = 0, seen = 0;
+    try {
+      for (const r of await q('SELECT DISTINCT workshop_id AS id FROM files')) {
+        if (removed >= SWEEP_CAP_ALL) break;
+        removed += await sweepWorkshop(Number(r.id), minAgeMs, Math.min(SWEEP_CAP, SWEEP_CAP_ALL - removed)); seen += 1;
+      }
+      console.log(`files clean-up: ${seen} workshops, ${removed} files removed`);
+    } catch (e) { console.error('files clean-up failed:', e?.code ?? e?.name ?? 'error', `(${removed} files removed before)`); }
+    finally { sweeping = false; }
+  }
+  /** Once a day per process, the first time a while after the start; never part of a request. */
+  const startSweep = () => { setTimeout(() => { void sweepAll(); setInterval(() => { void sweepAll(); }, DAY).unref(); }, (10 + Math.random() * 20) * 60_000).unref(); };
+
+  return { ready: !!dir, startSweep, removeWorkshop: (wid) => { if (dir) fs.rmSync(path.join(dir, String(wid)), { recursive: true, force: true }); } };
 }
