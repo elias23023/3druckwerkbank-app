@@ -10,7 +10,7 @@ import { useStore } from '../store';
 import { useNow } from '../lib/time';
 import { isDemo } from '../lib/workspace';
 import { fmtDuration, fmtNum, id, relTime } from '../lib/format';
-import { STATE, SPEED, bambuEta, bambuFor, bambuLine, bambuPhase, coverUrl, isBusy, trayName, wifiText, type BambuAms, type BambuDevice, type BambuJob, type BambuLive, type BambuState, type BambuTray } from '../lib/bambu';
+import { STATE, SPEED, amsName, bambuEta, bambuFor, bambuLine, bambuPhase, coverUrl, isBusy, trayActive, trayName, wifiText, type BambuAms, type BambuDevice, type BambuJob, type BambuLive, type BambuState, type BambuTray } from '../lib/bambu';
 import { Progress } from './Glass';
 import { IPlus } from './Icons';
 import type { Device, Spool } from '../types';
@@ -47,7 +47,7 @@ export function BambuKarte({ b, d, kompakt }: { b: BambuState; d: BambuDevice; k
         {facts.length ? <span className="small muted">{facts.join(' · ')}</span> : null}
         {!busy && l && !done && l.nozzle !== undefined ? <span className="small muted">Düse {l.nozzle} °C{l.bed !== undefined ? ` · Bett ${l.bed} °C` : ''}</span> : null}
         {(busy || done) && (job?.grams || fil.length) ? <div className="bl__fil">{fil.map((f, i) => <span key={i}><i style={{ background: f.color ?? '#888' }} />{[f.type, f.grams !== undefined ? `${fmtNum(f.grams, f.grams < 10 ? 1 : 0)} g` : null].filter(Boolean).join(' ')}</span>)}{job?.grams ? <span className="muted">≈ {fmtNum(job.grams, 0)} g geplant{job.minutes ? ` · ${fmtDuration(job.minutes)}` : ''}</span> : null}</div> : null}
-        {l?.error || l?.hms ? <span className="pill xs pill--bad" style={{ alignSelf: 'flex-start' }} title="Die genaue Meldung zeigt Bambu Handy oder das Display des Druckers.">Der Drucker meldet {l.error ? 'einen Fehler' : l.hms === 1 ? 'einen Hinweis' : `${l.hms} Hinweise`}</span> : null}
+        {l?.error || l?.hms ? <span className="pill xs pill--bad" style={{ alignSelf: 'flex-start' }} title="Die genaue Meldung zeigt Bambu Handy oder das Display des Druckers.">Der Drucker meldet {l.error ? 'einen Fehler' : l.hms === 1 ? 'einen Hinweis' : `${l.hms} Hinweise`}{l.hmsCodes?.length ? ` · HMS ${l.hmsCodes[0]}` : ''}</span> : null}
       </div>
     </div>
   );
@@ -57,7 +57,8 @@ export function BambuKarte({ b, d, kompakt }: { b: BambuState; d: BambuDevice; k
 export function BambuWerte({ l }: { l: BambuLive | null }) {
   if (!l) return null;
   const temp = (label: string, v?: number, ziel?: number) => (v === undefined ? null : <div className="bl-wert" key={label}><span>{label}</span><b>{v} °C</b>{ziel ? <><small>Ziel {ziel} °C</small><i><u style={{ width: `${Math.max(0, Math.min(100, (v / ziel) * 100))}%` }} /></i></> : <small>{ziel === 0 ? 'aus' : ' '}</small>}</div>);
-  const tiles = [temp('Düse', l.nozzle, l.nozzleTarget), temp('Bett', l.bed, l.bedTarget), l.chamber !== undefined ? <div className="bl-wert" key="k"><span>Kammer</span><b>{l.chamber} °C</b><small>{' '}</small></div> : null,
+  const duesen = l.nozzles && l.nozzles.length > 1 ? [...l.nozzles].sort((a, b) => b.id - a.id).map((n) => temp(`Düse ${n.id === 0 ? 'rechts' : n.id === 1 ? 'links' : n.id + 1}${n.active ? ' · aktiv' : ''}`, n.temp, n.target)) : [temp('Düse', l.nozzle, l.nozzleTarget)];
+  const tiles = [...duesen, temp('Bett', l.bed, l.bedTarget), l.chamber !== undefined ? <div className="bl-wert" key="k"><span>Kammer</span><b>{l.chamber} °C</b><small>{' '}</small></div> : null,
     l.speed ? <div className="bl-wert" key="t"><span>Tempo</span><b>{SPEED[l.speed] ?? l.speed}</b><small>{l.nozzleSize ? `Düse ${l.nozzleSize.replace('.', ',')} mm` : ' '}</small></div> : null,
     l.fan !== undefined ? <div className="bl-wert" key="f"><span>Lüfter</span><b>{l.fan} %</b><small>Bauteil</small></div> : null,
     l.wifi !== undefined ? <div className="bl-wert" key="w"><span>WLAN</span><b>{wifiText(l.wifi)}</b><small>{l.wifi} dBm</small></div> : null].filter(Boolean);
@@ -84,9 +85,9 @@ export function BambuAmsFeld({ d }: { d: BambuDevice }) {
   const rest = (t: BambuTray) => (t.remain !== undefined && t.grams ? Math.round((t.grams * t.remain) / 100) : undefined);
   const take = (t: BambuTray, where: string) => { const g = t.grams ?? 1000; upsertSpool({ id: id('s'), label: [t.name ?? t.type, where].filter(Boolean).join(' · '), material: t.type ?? 'PLA', brand: t.tag ? 'Bambu Lab' : '', colorName: '', colorHex: t.color ?? '#888888', initialGrams: g, remainingGrams: rest(t) ?? g, reservedGrams: 0, location: where, profile: t.tempMin && t.tempMax ? `${t.tempMin}–${t.tempMax} °C` : undefined }); toast('Rolle ins Material übernommen'); };
   const tray = (t: BambuTray, unit: number, active: boolean) => {
-    const where = t.slot >= 254 ? 'Rollenhalter außen' : `AMS ${trayName(unit, t.slot)}`; const sp = known(t); const g = rest(t);
+    const where = t.slot >= 254 ? 'Rollenhalter außen' : unit >= 128 ? amsName(unit) : `AMS ${trayName(unit, t.slot)}`; const sp = known(t); const g = rest(t);
     return (
-      <div key={`${unit}-${t.slot}`} className={active ? 'on' : ''} title={t.empty ? `${where}: leer` : [where, t.name ?? t.type, t.tempMin && t.tempMax ? `${t.tempMin}–${t.tempMax} °C` : '', sp ? `im Material: ${sp.label}` : ''].filter(Boolean).join(' · ')}>
+      <div key={`${unit}-${t.slot}`} className={active ? 'on' : ''} title={t.empty ? `${where}: leer` : [where, t.name ?? t.type, t.tempMin && t.tempMax ? `Düse ${t.tempMin}–${t.tempMax} °C` : '', t.dryTemp && t.dryHours ? `Trocknen laut Hersteller: ${t.dryTemp} °C, ${t.dryHours} h` : '', sp ? `im Material: ${sp.label}` : ''].filter(Boolean).join(' · ')}>
         <Rolle t={t} />
         <b>{trayName(unit, t.slot)}{active ? ' · aktiv' : ''}</b>
         <span className="ellipsis" style={{ maxWidth: '100%' }}>{t.empty ? 'leer' : t.name ?? t.type}</span>
@@ -100,11 +101,11 @@ export function BambuAmsFeld({ d }: { d: BambuDevice }) {
     <div className="bl-ams">
       {units.map((u) => (
         <div key={u.id} className="col" style={{ gap: 6 }}>
-          {units.length > 1 || u.humidityPct !== undefined || u.humidity !== undefined || u.temp !== undefined ? <span className="xs muted">{[units.length > 1 ? `AMS ${String.fromCharCode(65 + u.id)}` : null, u.humidityPct !== undefined ? `Feuchte ${u.humidityPct} %` : u.humidity !== undefined ? `Feuchte-Stufe ${u.humidity} von 5` : null, u.temp !== undefined ? `${u.temp} °C` : null].filter(Boolean).join(' · ')}</span> : null}
-          <div className="ams">{u.trays.map((t) => tray(t, u.id, l.trayNow === u.id * 4 + t.slot))}</div>
+          {units.length > 1 || u.humidityPct !== undefined || u.humidity !== undefined || u.temp !== undefined ? <span className="xs muted">{[units.length > 1 || u.id >= 128 ? amsName(u.id) : null, u.humidityPct !== undefined ? `Feuchte ${u.humidityPct} %` : u.humidity !== undefined ? `Feuchte-Stufe ${u.humidity} von 5` : null, u.temp !== undefined ? `${u.temp} °C` : null, u.dryMin ? `trocknet noch ${fmtDuration(u.dryMin)}` : null].filter(Boolean).join(' · ')}</span> : null}
+          <div className="ams">{u.trays.map((t) => tray(t, u.id, trayActive(l, u.id, t.slot)))}</div>
         </div>
       ))}
-      {l.ext ? <div className="ams bl-ams--aussen">{tray(l.ext, 0, l.trayNow === 254)}</div> : null}
+      {l.ext ? <div className="ams bl-ams--aussen">{tray(l.ext, 0, trayActive(l, 0, l.ext.slot))}</div> : null}
     </div>
   );
 }

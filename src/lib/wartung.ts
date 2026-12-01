@@ -6,7 +6,7 @@
  */
 import type { Device } from '../types';
 
-export interface Wartungspunkt { title: string; days: number }
+export interface Wartungspunkt { title: string; days: number; /** eigene Seite des Herstellers zu diesem Punkt, sonst die Seite des Modells */ url?: string }
 interface Vorlage { match: RegExp; url: string; seite: string; punkte: Wartungspunkt[] }
 const B = 'https://wiki.bambulab.com/en';
 const COREXY: Wartungspunkt[] = [
@@ -31,6 +31,7 @@ const VORLAGEN: Vorlage[] = [
   { match: /\ba1\b/, url: `${B}/a1/maintenance/basic-maintenance`, seite: 'Bambu Lab Wiki: A1 Maintenance Guidelines', punkte: BETTSCHUBSER },
   { match: /\bx1(c|e)?\b|x1[\s-]*carbon/, url: `${B}/x1/maintenance/basic-maintenance`, seite: 'Bambu Lab Wiki: X1 Maintenance Recommendation', punkte: [...COREXY.slice(0, 1), { title: 'Extruder-Zahnräder prüfen und reinigen', days: 7 }, ...COREXY.slice(1), { title: 'Lidar und Kammerkamera reinigen', days: 30 }] },
   { match: /\bp1(p|s)?\b/, url: `${B}/p1/maintenance/p1p-maintenance`, seite: 'Bambu Lab Wiki: P1 series Maintenance Recommendation', punkte: [...COREXY, { title: 'PTFE-Schlauch prüfen (nach etwa 10 Rollen)', days: 90 }] },
+  { match: /\bx2d\b/, url: `${B}/x2d`, seite: 'Bambu Lab Wiki: X2D', punkte: [{ title: 'XY-Achsen reinigen und schmieren', days: 60, url: `${B}/p2s/maintenance/lubricate-x-y-z-axis` }, { title: 'Z-Achse reinigen und schmieren', days: 120, url: `${B}/p2s/maintenance/lubricate-x-y-z-axis` }, { title: 'Filter tauschen', days: 60 }] },
   { match: /\bp2s\b/, url: `${B}/p2s/maintenance/period-maintenance`, seite: 'Bambu Lab Wiki: P2S Regular Cleaning and Maintenance', punkte: [{ title: 'XY-Achsen reinigen und schmieren', days: 30 }, { title: 'Z-Achse warten', days: 90 }, { title: 'Kamera reinigen', days: 180 }] },
   { match: /\bh2d\b/, url: `${B}/h2/maintenance/period-maintenance`, seite: 'Bambu Lab Wiki: H2D Regular cleaning and maintenance', punkte: [{ title: 'X-, Y- und Z-Achse reinigen und schmieren', days: 30 }, { title: 'Gehäuse, Heizbett, Werkzeugkopf und Kameras reinigen', days: 90 }] },
   { match: /\bh2s\b/, url: `${B}/h2s/maintenance/period-maintenance`, seite: 'Bambu Lab Wiki: H2S Regular Maintenance and Cleaning', punkte: [] },

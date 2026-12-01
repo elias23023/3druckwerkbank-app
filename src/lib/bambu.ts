@@ -11,13 +11,16 @@ import { useStore, printProgress, printRemainingMin } from '../store';
 import type { Device } from '../types';
 
 /** Ein Fach des AMS (oder der Rollenhalter außen, `slot` 254). `remain` in Prozent, nur bei Rollen mit Marke bekannt. */
-export interface BambuTray { slot: number; empty?: boolean; type?: string; name?: string; color?: string; remain?: number; grams?: number; tempMin?: number; tempMax?: number; tag?: boolean }
-export interface BambuAms { id: number; humidity?: number; humidityPct?: number; temp?: number; trays: BambuTray[] }
+export interface BambuTray { slot: number; empty?: boolean; type?: string; name?: string; color?: string; remain?: number; grams?: number; tempMin?: number; tempMax?: number; tag?: boolean; /** Trocknung, wie sie der Hersteller des Filaments angibt */ dryTemp?: number; dryHours?: number }
+/** Eine AMS-Einheit. `id` ab 128: ein AMS HT (ein Fach). `dryMin`: Die Einheit trocknet gerade, so viele Minuten noch. */
+export interface BambuAms { id: number; humidity?: number; humidityPct?: number; temp?: number; dryMin?: number; trays: BambuTray[] }
 /** Ein Druckauftrag aus der Liste der Bambu-Cloud. `cover`: der Server hat ein Vorschaubild dazu. */
 export interface BambuJob { id?: string; title?: string; grams?: number; minutes?: number; start?: string; end?: string; status?: number; cover?: boolean; filaments?: { type?: string; color?: string; grams?: number; slot?: number }[] }
 export interface BambuLive {
   at: number; state?: string; percent?: number; remainingMin?: number; file?: string; nozzle?: number; nozzleTarget?: number; bed?: number; bedTarget?: number; chamber?: number; layer?: number; layers?: number;
-  speed?: number; stage?: number; wifi?: number; fan?: number; nozzleSize?: string; error?: number; hms?: number; light?: boolean; ams?: BambuAms[]; trayNow?: number; ext?: BambuTray;
+  speed?: number; stage?: number; wifi?: number; fan?: number; nozzleSize?: string; error?: number; hms?: number; hmsCodes?: string[]; light?: boolean; ams?: BambuAms[]; trayNow?: number; ext?: BambuTray;
+  /** Drucker mit zwei Werkzeugköpfen: je Düse Temperatur und Ziel, eine davon arbeitet (0 = rechts, 1 = links, wie bei Bambus H2D) */
+  nozzles?: { id: number; temp: number; target: number; active?: boolean }[];
 }
 export interface BambuDevice { id: string; name: string; model: string; online: boolean; live: BambuLive | null; job?: BambuJob | null; recent?: BambuJob[] }
 export interface BambuState { wid: number | null; available: boolean; canManage: boolean; linked: boolean; account: string | null; status: 'aus' | 'verbindet' | 'verbunden' | 'getrennt' | 'anmeldung' | 'fehler'; devices: BambuDevice[] }
@@ -85,7 +88,11 @@ export function bambuEta(l: BambuLive | null | undefined, now: number): string |
   return `fertig ${same ? 'um' : `${t.toLocaleDateString('de-AT', { weekday: 'short' })} um`} ${t.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })}`;
 }
 /** Name eines Fachs: „A1“ = erstes AMS, erstes Fach; außen „Außen“. */
-export const trayName = (unit: number, slot: number) => (slot >= 254 ? 'Außen' : `${String.fromCharCode(65 + Math.min(unit, 25))}${slot + 1}`);
+export const trayName = (unit: number, slot: number) => (slot >= 254 ? 'Außen' : unit >= 128 ? `HT-${String.fromCharCode(65 + Math.min(unit - 128, 25))}` : `${String.fromCharCode(65 + Math.min(unit, 25))}${slot + 1}`);
+/** Name einer AMS-Einheit: „AMS A“, ein AMS HT (Kennung ab 128) „AMS HT A“. */
+export const amsName = (unit: number) => (unit >= 128 ? `AMS HT ${String.fromCharCode(65 + Math.min(unit - 128, 25))}` : `AMS ${String.fromCharCode(65 + Math.min(unit, 25))}`);
+/** Ob ein Fach gerade das aktive ist (`tray_now`: Einheit × 4 + Fach; beim AMS HT die Kennung der Einheit; außen 254/255). */
+export const trayActive = (l: BambuLive, unit: number, slot: number) => l.trayNow !== undefined && l.trayNow === (slot >= 254 ? slot : unit >= 128 ? unit : unit * 4 + slot);
 export const STATUS_TEXT: Record<BambuState['status'], string> = { aus: 'nicht verbunden', verbindet: 'verbindet …', verbunden: 'verbunden', getrennt: 'getrennt, neuer Versuch läuft', anmeldung: 'Anmeldung abgelaufen', fehler: 'Bambu-Cloud nicht erreichbar' };
 /** Eine Zeile für die Anzeige, z. B. „druckt 42 % · noch 1 h 10 min · Halter.3mf“. */
 export function bambuLine(d: BambuDevice | undefined): string | null {

@@ -39,7 +39,7 @@ try {
     await p.waitForSelector('.stage', { timeout: 30000 }).catch(() => {});
     ok(`${name}: angemeldet, die Bühne steht`, await p.locator('.stage').count() > 0);
     errors.length = 0; // the 401 of the wrong password above is wanted
-    await p.clock.install({ time: new Date(zeit) }); await p.goto(B + '/#/projekte', { waitUntil: 'networkidle' }); await p.reload({ waitUntil: 'networkidle' }); await p.clock.runFor(4000); await p.waitForTimeout(3000); await p.clock.runFor(3000); await p.waitForTimeout(1500);
+    await p.clock.install({ time: new Date(zeit) }); await p.goto(B + '/#/projekte', { waitUntil: 'load' }); await p.reload({ waitUntil: 'load' });   // not 'networkidle': a printer that reports keeps the live channel busy await p.clock.runFor(4000); await p.waitForTimeout(3000); await p.clock.runFor(3000); await p.waitForTimeout(1500);
     const s = await p.evaluate(() => ({ stand: document.querySelector('meta[name="wb-stand"]')?.content ?? '', look: document.documentElement.dataset.look ?? document.querySelector('[data-look]')?.getAttribute('data-look') ?? '', land: [...document.querySelectorAll('img')].filter((i) => /landschaft-/.test(i.currentSrc)).map((i) => `${i.currentSrc.split('/').pop().split('?')[0]} ${i.naturalWidth}`), broken: [...document.querySelectorAll('img')].filter((i) => i.complete && i.currentSrc && !i.naturalWidth).length }));
     if (name === 'Tag') { ok('Stand der Seite', !soll || s.stand === soll, `${s.stand || 'ohne Kennung'}${soll && s.stand !== soll ? ` statt ${soll}` : ''}`); console.log(`     Programm ${enc}`); }
     ok(`${name}: Landschaft geladen`, s.land.length > 0 && s.land.every((l) => !l.endsWith(' 0')), `${s.look} · ${s.land.join(', ')}`);

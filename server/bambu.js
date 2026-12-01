@@ -44,7 +44,8 @@ function trayOut(t, slot) {
   if (!type) return { slot, empty: true };
   const out = { slot, type };
   put(out, 'name', text(t.tray_sub_brands, 40));
-  if (typeof t.tray_color === 'string' && /^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(t.tray_color)) out.color = `#${t.tray_color.slice(0, 6).toLowerCase()}`;
+  if (typeof t.tray_color === 'string' && /^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(t.tray_color) && !/^[0-9a-f]{6}00$/i.test(t.tray_color)) out.color = `#${t.tray_color.slice(0, 6).toLowerCase()}`;   // ...00: fully transparent, the printer knows no colour (support material)
+  const dt = within(t.drying_temp, 1, 200), dh = within(t.drying_time, 1, 100); if (dt !== undefined && dh !== undefined) { out.dryTemp = dt; out.dryHours = dh; }   // the drying the maker of the filament advises
   put(out, 'remain', within(t.remain, 0, 100) === undefined ? undefined : Math.round(within(t.remain, 0, 100)));   // -1: the printer does not know (no tag on the spool)
   put(out, 'grams', within(t.tray_weight, 1, 10_000) === undefined ? undefined : Math.round(within(t.tray_weight, 1, 10_000)));
   const lo = within(t.nozzle_temp_min, 1, 500), hi = within(t.nozzle_temp_max, 1, 500); if (lo !== undefined && hi !== undefined && hi >= lo) { out.tempMin = lo; out.tempMax = hi; }
@@ -61,25 +62,41 @@ export function liveOf(print) {
   const round = (v, lo, hi) => { const n = within(v, lo, hi); return n === undefined ? undefined : Math.round(n); };
   put(o, 'nozzle', round(print.nozzle_temper, -50, 600)); put(o, 'nozzleTarget', round(print.nozzle_target_temper, 0, 600));
   put(o, 'bed', round(print.bed_temper, -50, 300)); put(o, 'bedTarget', round(print.bed_target_temper, 0, 300));
-  put(o, 'chamber', round(print.chamber_temper, -50, 200));
+  // newer printers (H2, X2, P2) report temperatures inside `device`, packed: the low 16 bits are the value, the high 16 bits the target
+  const packed = (v) => { const n = within(v, 0, 0xffffffff); return n === undefined ? undefined : { now: n & 0xffff, target: (n >>> 16) & 0xffff }; };
+  const dev = isObj(print.device) ? print.device : {};
+  put(o, 'chamber', round(print.chamber_temper, -50, 200) ?? (isObj(dev.ctc) && isObj(dev.ctc.info) ? within(packed(dev.ctc.info.temp)?.now, 0, 200) : undefined));
+  if (isObj(dev.extruder) && Array.isArray(dev.extruder.info) && dev.extruder.info.length > 1) {   // two tool heads: each with its own temperature, one of them at work
+    const st = within(dev.extruder.state, 0, 0xffffffff); const active = st === undefined ? undefined : (st >> 4) & 0xf;
+    const list = dev.extruder.info.filter(isObj).slice(0, 4).map((e, i) => { const t = packed(e.temp); const id = within(e.id, 0, 15) ?? i; return t && t.now <= 600 && t.target <= 600 ? { id, temp: t.now, target: t.target, ...(id === active ? { active: true } : {}) } : null; }).filter(Boolean);
+    if (list.length > 1) o.nozzles = list;
+  }
   put(o, 'layer', within(print.layer_num, 0, 1_000_000)); put(o, 'layers', within(print.total_layer_num, 0, 1_000_000));
   put(o, 'speed', within(print.spd_lvl, 1, 4)); put(o, 'stage', within(print.stg_cur, -1, 255));
   put(o, 'wifi', typeof print.wifi_signal === 'string' ? within(print.wifi_signal.replace(/dBm$/i, ''), -120, 0) : undefined);
   const fan = within(print.cooling_fan_speed, 0, 15); put(o, 'fan', fan === undefined ? undefined : Math.round((fan / 15) * 100));
   put(o, 'nozzleSize', text(String(print.nozzle_diameter ?? ''), 6));
   const err = within(print.print_error, 0, 4_294_967_295); if (err) o.error = err;
-  if (Array.isArray(print.hms) && print.hms.length) o.hms = Math.min(99, print.hms.length);
+  if (Array.isArray(print.hms) && print.hms.length) {
+    o.hms = Math.min(99, print.hms.length);
+    // the notice as Bambu writes it (HMS 0300-0300-0001-0001): two numbers of 32 bits, four groups of four hex digits
+    const hex = (n) => { const v = within(n, 0, 0xffffffff); return v === undefined ? null : [(v >>> 16) & 0xffff, v & 0xffff].map((x) => x.toString(16).toUpperCase().padStart(4, '0')).join('-'); };
+    const codes = print.hms.filter(isObj).slice(0, 4).map((h) => { const a = hex(h.attr), c = hex(h.code); return a && c ? `${a}-${c}` : null; }).filter(Boolean);
+    if (codes.length) o.hmsCodes = codes;
+  }
   if (Array.isArray(print.lights_report)) { const l = print.lights_report.find((x) => isObj(x) && x.node === 'chamber_light'); if (l) o.light = l.mode === 'on'; }
   const a = print.ams;
   if (isObj(a)) {
     if (Array.isArray(a.ams)) o.ams = a.ams.filter(isObj).slice(0, 4).map((u, i) => {
       const unit = { id: within(u.id, 0, 255) ?? i, trays: (Array.isArray(u.tray) ? u.tray : []).slice(0, 4).map((t, j) => trayOut(t, within(isObj(t) ? t.id : undefined, 0, 15) ?? j)) };
       put(unit, 'humidity', within(u.humidity, 1, 5)); put(unit, 'humidityPct', round(u.humidity_raw, 0, 100)); put(unit, 'temp', round(u.temp, -50, 120));
+      const dry = within(u.dry_time, 1, 100_000); if (dry !== undefined) unit.dryMin = Math.round(dry);   // the unit is drying its spools: minutes left
       return unit;
     });
     put(o, 'trayNow', within(a.tray_now, 0, 255));
   }
-  if (isObj(print.vt_tray)) { const ext = trayOut(print.vt_tray, 254); if (!ext.empty) o.ext = ext; }
+  // the spool holder outside: one (`vt_tray`) or, with two tool heads, a list (`vir_slot`); the first that holds something
+  for (const t of [print.vt_tray, ...(Array.isArray(print.vir_slot) ? print.vir_slot.slice(0, 4) : [])]) { if (!isObj(t) || o.ext) continue; const ext = trayOut(t, within(t.id, 254, 255) ?? 254); if (!ext.empty) o.ext = ext; }
   return o;
 }
 /** One entry of the cloud's list of print jobs as the browsers get it (no addresses). */
@@ -93,7 +110,7 @@ export function taskOut(t) {
   put(o, 'status', within(t.status, 0, 99));
   if (Array.isArray(t.amsDetailMapping)) {
     const fil = t.amsDetailMapping.filter(isObj).slice(0, 16).map((x) => {
-      const f = {}; put(f, 'type', text(x.filamentType, 20) ?? text(x.targetFilamentType, 20)); const c = String(x.sourceColor ?? x.targetColor ?? ''); if (/^#?[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c)) f.color = `#${c.replace('#', '').slice(0, 6).toLowerCase()}`;
+      const f = {}; put(f, 'type', text(x.filamentType, 20) ?? text(x.targetFilamentType, 20)); const c = String(x.targetColor ?? x.sourceColor ?? ''); /* target: the filament in the tray; source: the colour in the model */ if (/^#?[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c)) f.color = `#${c.replace('#', '').slice(0, 6).toLowerCase()}`;
       const g = within(x.weight, 0, 100_000); if (g !== undefined) f.grams = Math.round(g * 10) / 10; put(f, 'slot', within(x.ams, 0, 255)); return f;
     }).filter((f) => Object.keys(f).length);
     if (fil.length) o.filaments = fil;
@@ -119,7 +136,8 @@ export function scrub(v, depth = 0) {
   if (Array.isArray(v)) return v.slice(0, 16).map((x) => scrub(x, depth + 1));
   if (!isObj(v)) return typeof v === 'string' ? v.slice(0, 40) : v;
   const out = {};
-  for (const [k, x] of Object.entries(v).slice(0, 120)) out[k] = /sn|serial|ip|url|token|access|uid|uuid|user|mac|ssid|net|cam|upload|cover|path|file|name|title|id_name|account|mail/i.test(k) && !isObj(x) && !Array.isArray(x) ? (x === '' || x === null ? x : '…') : scrub(x, depth + 1);
+  const secret = (k, x) => /^sn$|_sn$|serial|ip|url|token|access|uid|uuid|user|mac|ssid|^net$|cam|upload|cover|path|file|name|title|account|mail|[a-z]Id$|_id$|^id_|_id_/.test(k) || /^(id|info)$/.test(k) && typeof x === 'string' && x.length > 12 || (k === 'id' && typeof x === 'number' && x > 99_999);
+  for (const [k, x] of Object.entries(v).slice(0, 120)) out[k] = !isObj(x) && !Array.isArray(x) && secret(k, x) ? (x === '' || x === null ? x : '…') : scrub(x, depth + 1);
   return out;
 }
 
@@ -176,7 +194,7 @@ export function mountBambu(api, d) {
       const list = hits.map((t) => { const o = taskOut(t); if (o.id && typeof t.cover === 'string' && coverOk(t.cover)) { l.covers.set(o.id, t.cover); o.cover = true; } return o; }).filter((o) => o.id || o.title);
       if (l.covers.size > 200) for (const k of [...l.covers.keys()].slice(0, l.covers.size - 200)) l.covers.delete(k);
       const raw = dev.raw ?? {}; const t = hits[0]; const first = list[0];
-      const same = first && ((raw.task_id !== undefined && String(raw.task_id) !== '0' && String(t.id) === String(raw.task_id)) || (typeof t.title === 'string' && t.title && (t.title === raw.subtask_name || t.title === dev.live?.file)));
+      const same = first && ([raw.job_id, raw.task_id].some((v) => v !== undefined && String(v) !== '0' && String(t.id) === String(v)) || (typeof t.title === 'string' && t.title && (t.title === raw.subtask_name || t.title === dev.live?.file)));
       dev.job = same ? first : undefined; dev.recent = list;
       tell(wid, { printers: true });
     } catch { /* the cloud did not answer: no weights, no list */ }
