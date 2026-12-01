@@ -43,6 +43,8 @@ export interface Store extends PersistedState {
   setMilestone: (pid: string, mid: string, patch: Partial<Milestone>) => void; addMilestone: (pid: string, title: string) => void; moveMilestone: (pid: string, mid: string, dir: -1 | 1) => void;
   addVersion: (pid: string, v: Omit<Version, 'id' | 'createdAt'>) => void; setVersionStatus: (pid: string, vid: string, status: VersionStatus) => void; updateVersion: (pid: string, vid: string, patch: Partial<Version>) => void;
   setNotes: (pid: string, notes: string) => void; addExperience: (pid: string, text: string) => void; addFile: (pid: string, f: Project['files'][number]) => void;
+  /** Umzug eines eingebetteten Fotos in eine Datei auf dem Server (src/lib/live.ts): ersetzt nur, wenn das Bild noch dasselbe ist. */
+  moveFilePicture: (pid: string, fid: string, from: string, to: string, size: number) => void;
   setRequiredSpool: (pid: string, spoolId: string, grams: number) => void;
   archiveProject: (pid: string, result: string, lessons: string[]) => void; projectFromTemplate: (pid: string) => string;
   // tasks
@@ -253,6 +255,8 @@ export const useStore = create<Store>()(
         setNotes: (pid, notes) => updProject(pid, (p) => ({ ...p, notes })),
         addExperience: (pid, text) => updProject(pid, (p) => ({ ...p, experiences: [...p.experiences, text], history: [ev('erfahrung', text), ...p.history] })),
         addFile: (pid, f) => updProject(pid, (p) => ({ ...p, files: [f, ...p.files] })),
+        // kein `touch`: der Umzug ist keine Bearbeitung, das Projekt soll nicht als „zuletzt geändert“ nach oben rücken
+        moveFilePicture: (pid, fid, from, to, size) => { if (!FILE_URL.test(to)) return; set((s) => ({ projects: s.projects.map((p) => (p.id === pid && p.files.some((f) => f.id === fid && f.dataUrl === from) ? { ...p, files: p.files.map((f) => (f.id === fid && f.dataUrl === from ? { ...f, dataUrl: to, size } : f)) } : p)) })); },
         setRequiredSpool: (pid, spoolId, grams) => updProject(pid, (p) => ({ ...p, requiredSpools: grams <= 0 ? p.requiredSpools.filter((r) => r.spoolId !== spoolId) : p.requiredSpools.some((r) => r.spoolId === spoolId) ? p.requiredSpools.map((r) => (r.spoolId === spoolId ? { ...r, grams } : r)) : [...p.requiredSpools, { spoolId, grams }] })),
         archiveProject: (pid, result, lessons) => {
           const s = get(); const p = s.projects.find((x) => x.id === pid); if (!p) return;

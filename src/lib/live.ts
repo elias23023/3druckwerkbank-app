@@ -10,6 +10,7 @@ import { loadBambu } from './bambu';
 import { useStore } from '../store';
 import type { PersistedState } from '../types';
 import { internals as c } from './cloud';
+import { isDemo } from './workspace';
 
 const COLLS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'energy'] as const;
 export type Role = 'owner' | 'editor' | 'reader';
@@ -36,7 +37,7 @@ const clientId = Math.random().toString(36).slice(2, 12);
 let userId = 0, wid = 0, rev = 0, gen = 0;
 let es: EventSource | null = null;
 let unsub: (() => void) | null = null;
-let timer: ReturnType<typeof setTimeout> | null = null, retry: ReturnType<typeof setTimeout> | null = null, pullTimer: ReturnType<typeof setTimeout> | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null, retry: ReturnType<typeof setTimeout> | null = null, pullTimer: ReturnType<typeof setTimeout> | null = null, moveTimer: ReturnType<typeof setTimeout> | null = null;
 let pushing: Promise<void> | null = null, again = false, applying = false, armed = false;
 const synced = new Map<string, string>();   // Eintrag -> zuletzt abgeglichener Inhalt (als Text), so wie er lokal aussieht
 let lastObj = new Map<string, unknown>();    // Eintrag -> Objekt, das zuletzt geprüft wurde (erspart das Vergleichen unveränderter Einträge)
@@ -161,6 +162,48 @@ function arm(g: number) {
     if (d.printers) void loadBambu(wid);
     if (d.rev && d.rev > rev && d.client !== clientId) { if (pullTimer) clearTimeout(pullTimer); pullTimer = setTimeout(() => { pullTimer = null; if (g === gen && !pushing) void pull(g); else if (g === gen) again = true; }, 150); }
   };
+  planMove(g, 25_000 + Math.random() * 15_000);
+}
+
+// ---- Umzug alter eingebetteter Fotos: aus den Bilddaten im Eintrag wird eine Datei auf dem Server ----
+// Leise, einzeln und langsam, nur in Ruhe (verbunden, alles gesendet). Jeder Fehler beendet den Umzug bis zum nächsten Start;
+// das eingebettete Bild bleibt dann, wie es ist. Das Inselbild (`island.photoDataUrl`) zieht nicht um: Es soll auch ohne Verbindung da sein.
+const MAX_UPLOAD = 25 * 1024 * 1024;
+const moveSkip = new Set<string>(); // Bilder, die in dieser Sitzung nicht umziehen (unlesbar, zu groß, vom Server nicht als Bild erkannt)
+function planMove(g: number, ms: number, moved = 0, waits = 0) {
+  if (moveTimer) clearTimeout(moveTimer);
+  moveTimer = setTimeout(() => { moveTimer = null; void moveNext(g, moved, waits); }, ms);
+}
+function embeddedPhoto() {
+  for (const p of useStore.getState().projects) for (const f of p.files ?? []) if (typeof f.dataUrl === 'string' && f.dataUrl.startsWith('data:image/') && !moveSkip.has(`${p.id}/${f.id}`)) return { pid: p.id, fid: f.id, name: f.name, data: f.dataUrl };
+  return null;
+}
+function dataToBlob(data: string): Blob | null {
+  const m = /^data:(image\/(?:jpeg|png|webp|gif|avif));base64,([A-Za-z0-9+/=]+)$/.exec(data); if (!m) return null;
+  try { const bin = atob(m[2]); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return new Blob([bytes], { type: m[1] }); } catch { return null; }
+}
+async function moveNext(g: number, moved: number, waits: number) {
+  if (g !== gen || isDemo || !armed || !wid || !live.role || live.role === 'reader') return;
+  const done = () => { if (moved > 0) toast(moved === 1 ? '1 Foto als Datei gespeichert' : `${moved} Fotos als Dateien gespeichert`); };
+  const next = embeddedPhoto(); if (!next) { done(); return; }
+  if (!live.online || pushing || timer || c.getSync().status !== 'bereit' || diff().length) { if (waits < 40) planMove(g, 30_000, moved, waits + 1); else done(); return; }
+  const key = `${next.pid}/${next.fid}`; const blob = dataToBlob(next.data);
+  if (!blob || blob.size > MAX_UPLOAD) { moveSkip.add(key); planMove(g, 500, moved); return; }
+  try {
+    const up = await uploadFile(blob, next.name || 'Foto');
+    if (g !== gen) return; // Werkstatt gewechselt: die Datei bleibt ohne Verweis und wird vom Server aufgeräumt
+    if (!up) return;
+    if (!up.image) moveSkip.add(key);
+    else {
+      // erst ersetzen, wenn die Datei wirklich lesbar auf dem Server liegt: danach gibt es das Bild nur noch dort
+      const back = await fetch(up.url, { credentials: 'same-origin' }); const got = back.ok ? await back.blob() : null;
+      if (g !== gen) return;
+      if (!got || got.size !== blob.size) throw new Error('Die Datei ist nicht lesbar.');
+      useStore.getState().moveFilePicture(next.pid, next.fid, next.data, up.url, up.size);
+      if (useStore.getState().projects.some((p) => p.id === next.pid && p.files.some((f) => f.id === next.fid && f.dataUrl === up.url))) moved += 1;
+    }
+  } catch { done(); return; } // voller Speicher, keine Verbindung, abgelehnt: aufhören, beim nächsten Start weiter
+  planMove(g, 4_000, moved);
 }
 
 /** Eine Werkstatt öffnen: vollständig laden, mit der lokalen Kopie abgleichen, Live-Kanal starten. */
@@ -240,7 +283,7 @@ export async function start(uid: number) {
 }
 export function stop(keepUser = false) {
   gen += 1; if (es) { es.close(); es = null; } if (unsub) { unsub(); unsub = null; }
-  for (const t of [timer, retry, pullTimer]) if (t) clearTimeout(t); timer = retry = pullTimer = null;
+  for (const t of [timer, retry, pullTimer, moveTimer]) if (t) clearTimeout(t); timer = retry = pullTimer = moveTimer = null;
   armed = false; again = false; pendingRemote = null; synced.clear(); lastObj = new Map(); wid = 0; rev = 0; if (!keepUser) userId = 0;
   setLive({ on: false, workshops: [], activeId: null, role: null, members: [], invites: [], online: false }); void loadBambu(null);
 }

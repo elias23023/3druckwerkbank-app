@@ -50,6 +50,12 @@ r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'projects', id: 'p-3'
 r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'projects', id: 'p-4', value: { id: 'p-4', files: [{ id: 'g', url: 'https://example.org/x.stl' }] } }] } }); ok('foreign file address refused', r.s === 400, String(r.s));
 r = await C(`/files/${f2.j.url.split('/').pop()}/delete`, { json: {} }); ok('stranger cannot delete a file', r.s === 404, String(r.s));
 r = await B(`/files/${f2.j.url.split('/').pop()}/delete`, { json: {} }); g = await get(cookieA, f2.j.url); ok('editor deletes a file', r.s === 200 && g.s === 404, `${r.s} ${g.s}`);
+// clean-up of files nobody points to (test variant: the owner starts it, without the waiting time); f1 stays in p-3 all the time
+const sweep = (who) => who(`/workshops/${W}/files/sweep`, { json: {} }); const f3 = await up(cookieB, Buffer.concat([png, Buffer.from('x')]), 'weg.png');
+r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'projects', id: 'p-5', value: { id: 'p-5', files: [{ id: 'f', dataUrl: f3.j.url }] } }] } }); const sw0 = await sweep(B); ok('only the owner starts the clean-up', r.s === 200 && sw0.s === 403, `${r.s} ${sw0.s}`);
+let sw = await sweep(A); g = await get(cookieA, f3.j.url); ok('clean-up keeps files an entry points to', sw.s === 200 && sw.j.removed === 0 && sw.j.used === 2 * png.length + 1 && g.s === 200 && (await get(cookieA, f1.j.url)).s === 200, `${JSON.stringify(sw.j)} ${g.s}`);
+r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'projects', id: 'p-5', value: null }] } }); sw = await sweep(A); g = await get(cookieA, f3.j.url); ok('clean-up removes a file nobody points to', r.s === 200 && sw.s === 200 && sw.j.removed === 1 && g.s === 404, `${JSON.stringify(sw.j)} ${g.s}`);
+ok('the used space shrinks, the other file stays', sw.j.used === png.length && (await get(cookieA, f1.j.url)).s === 200, JSON.stringify(sw.j));
 // printers through the Bambu cloud: only the rights, no real sign-in
 r = await B(`/workshops/${W}/bambu`); ok('member sees the printer link status', r.s === 200 && r.j.linked === false && r.j.canManage === false && r.j.status === 'aus', JSON.stringify(r.j));
 r = await B(`/workshops/${W}/bambu/login`, { json: { account: 'x@example.com', password: 'x' } }); ok('only the owner may link printers', r.s === 403, String(r.s));
