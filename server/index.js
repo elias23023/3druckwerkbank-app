@@ -160,15 +160,29 @@ const LIMIT_WINDOW = 'INTERVAL 15 MINUTE';
 // hash) is refused by a strict database, so the request fails, or silently cut by a lenient one, so the count never finds it again.
 const KEY_BYTES = 45;
 const keyOf = (action, value) => `${action}:${sha256(String(value).toLowerCase()).slice(0, Math.min(38, KEY_BYTES - 1 - action.length))}`;
+/**
+ * Keys that are known to be over their limit, remembered in memory for half a minute (one process). Whoever keeps knocking is turned away
+ * from here: every such request used to write one more row and count again, so a single sender could fill the table without end.
+ */
+const over = new Map(); const OVER_MS = 30_000;
+const isOver = (key) => { const until = over.get(key); if (until === undefined) return false; if (until > Date.now()) return true; over.delete(key); return false; };
+const tooMany = () => fail(429, 'Zu viele Versuche. Bitte in einigen Minuten noch einmal.', 'rate');
 async function hit(key, max) {
+  if (isOver(key)) tooMany();
   await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key]);
   const r = await one(`SELECT COUNT(*) AS n FROM attempts WHERE ip = ? AND at > (NOW() - ${LIMIT_WINDOW})`, [key]);
-  if (Number(r.n) > max) fail(429, 'Zu viele Versuche. Bitte in einigen Minuten noch einmal.', 'rate');
+  if (Number(r.n) > max) {
+    over.set(key, Date.now() + OVER_MS);
+    if (over.size > 10_000) { const now = Date.now(); for (const [k, until] of over) if (until <= now) over.delete(k); if (over.size > 20_000) over.clear(); }
+    tooMany();
+  }
 }
 const count = async (key, window = LIMIT_WINDOW) => Number((await one(`SELECT COUNT(*) AS n FROM attempts WHERE ip = ? AND at > (NOW() - ${window})`, [key])).n);
 async function throttle(req, action, max = 20) {
+  const key = keyOf(action, ipKey(req));
+  if (isOver(key)) tooMany(); // before the clean-up below, which reads the whole table
   if (Math.random() < 0.05) await q('DELETE FROM attempts WHERE at < (NOW() - INTERVAL 1 DAY)');
-  await hit(keyOf(action, ipKey(req)), max);
+  await hit(key, max);
 }
 const pwBytes = (pw) => Buffer.byteLength(pw, 'utf8');
 const checkNewPassword = (pw) => { if (pw.length < 8) fail(400, 'Das Passwort braucht mindestens 8 Zeichen.'); if (pwBytes(pw) > MAX_PW_BYTES) fail(400, 'Das Passwort darf höchstens 72 Zeichen lang sein.'); };
