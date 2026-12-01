@@ -8,6 +8,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useStore } from '../store';
 import type { PersistedState } from '../types';
 import { isDemo, storageName } from './workspace';
+import { clearFileCache, keepFileCacheFor } from './pwa';
 import { makeEmptySeed } from '../seed';
 
 export interface CloudUser { id: number; email: string; name?: string | null; avatar?: string | null; provider: 'google' | 'email' }
@@ -30,13 +31,16 @@ async function call<T = Record<string, unknown>>(path: string, init?: RequestIni
 export interface AuthState { ready: boolean; configured: boolean; google: boolean; googleClientId?: string | null; user: CloudUser | null }
 let auth: AuthState = { ready: false, configured: false, google: false, user: null };
 const authListeners = new Set<() => void>();
-const setAuth = (patch: Partial<AuthState>) => { auth = { ...auth, ...patch }; authListeners.forEach((l) => l()); };
+// Private pictures stored by the service worker (public/sw.js, `/api/files/…`) belong to the signed-in account: whenever the server names
+// an account, the store is checked against it (`setAuth`), and it is emptied whenever the account leaves (`forgetFiles`). Node build only.
+const forgetFiles = (): Promise<void> => (NODE_API ? clearFileCache() : Promise.resolve());
+const setAuth = (patch: Partial<AuthState>) => { auth = { ...auth, ...patch }; if (NODE_API && patch.user) keepFileCacheFor(patch.user.id); authListeners.forEach((l) => l()); };
 export function useAuth(): AuthState { return useSyncExternalStore((l) => { authListeners.add(l); return () => authListeners.delete(l); }, () => auth); }
 let privateSite = false; // private mode of the server: without a session there is only the sign-in page
 let healthPromise: Promise<void> | null = null;
 export function loadHealth(): Promise<void> {
   if (healthPromise) return healthPromise;
-  healthPromise = call<CloudHealth>('/health.php').then((h) => { privateSite = !!h.private; setAuth({ ready: true, configured: !!h.configured, google: !!h.google, googleClientId: h.googleClientId ?? null, user: h.user ?? null }); }).catch((e: Error & { kind?: string; status?: number }) => {
+  healthPromise = call<CloudHealth>('/health.php').then((h) => { privateSite = !!h.private; if (!h.user) void forgetFiles(); /* the server answers and knows no session */ setAuth({ ready: true, configured: !!h.configured, google: !!h.google, googleClientId: h.googleClientId ?? null, user: h.user ?? null }); }).catch((e: Error & { kind?: string; status?: number }) => {
     setAuth({ ready: true, configured: false, google: false, user: null });
     // Netzfehler (offline, Zeitüberschreitung) sind nicht endgültig: später noch einmal fragen. Ohne Server oder ohne Konfiguration bleibt es aus.
     if (e.kind === undefined) { healthPromise = null; const again = () => { window.removeEventListener('online', again); clearTimeout(t); void loadHealth(); }; const t = setTimeout(again, 30_000); window.addEventListener('online', again); }
@@ -65,13 +69,13 @@ function leavePrivate() {
     for (const k of Object.keys(localStorage)) if (k.startsWith('3druckwerkbank:') && !['3druckwerkbank:v1', '3druckwerkbank:bereich', '3druckwerkbank:inseln'].includes(k)) localStorage.removeItem(k); // everything but the demo workshop and two switches
     Storage.prototype.setItem = () => { /* leaving */ };
   } catch { /* no storage */ }
-  location.reload();
+  void forgetFiles().finally(() => location.reload()); // the stored private pictures first (at most 1.5 s), so the reload cannot overtake their removal
 }
-export async function signOut() { await flushSync(); const r = await call<{ private?: boolean }>('/auth.php?a=logout', { json: {} }); setAuth({ user: null }); stopSync(); if (r?.private) leavePrivate(); }
+export async function signOut() { await flushSync(); const r = await call<{ private?: boolean }>('/auth.php?a=logout', { json: {} }); setAuth({ user: null }); stopSync(); if (r?.private) leavePrivate(); else await forgetFiles(); }
 
 /** Überall abmelden: beendet die Sitzungen auf allen Geräten (nur mit dem Node.js-Server). */
 export const canSignOutEverywhere = NODE_API;
-export async function signOutEverywhere() { await flushSync(); const r = await call<{ private?: boolean }>('/auth.php?a=logout-all', { json: {} }); setAuth({ user: null }); stopSync(); if (r?.private) leavePrivate(); // private site: back to the sign-in page
+export async function signOutEverywhere() { await flushSync(); const r = await call<{ private?: boolean }>('/auth.php?a=logout-all', { json: {} }); setAuth({ user: null }); stopSync(); if (r?.private) leavePrivate(); else await forgetFiles(); // private site: back to the sign-in page
 }
 
 /** Google Identity Services laden und den offiziellen Knopf in ein Element rendern. */
@@ -317,4 +321,4 @@ export function stopSync() {
 export const liveMode = NODE_API;
 let liveLoaded = false;
 const liveMod = () => import('./live');
-export const internals = { call, hash, hasData, snapshot, backupLocal, setSync, getSync: () => syncState, signedOut: () => { const was = !!auth.user; setAuth({ user: null }); stopSync(); if (privateSite && was) leavePrivate(); } }; // private site: a session that ended elsewhere ("Überall abmelden", expired) must not leave the workshop on the screen
+export const internals = { call, hash, hasData, snapshot, backupLocal, setSync, getSync: () => syncState, signedOut: () => { const was = !!auth.user; setAuth({ user: null }); stopSync(); if (privateSite && was) leavePrivate(); else void forgetFiles(); } }; // private site: a session that ended elsewhere ("Überall abmelden", expired) must not leave the workshop on the screen

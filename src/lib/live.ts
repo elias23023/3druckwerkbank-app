@@ -11,6 +11,7 @@ import { useStore } from '../store';
 import type { PersistedState } from '../types';
 import { internals as c } from './cloud';
 import { isDemo } from './workspace';
+import { clearFileCache } from './pwa';
 
 const COLLS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'energy'] as const;
 export type Role = 'owner' | 'editor' | 'reader';
@@ -84,6 +85,8 @@ function saveMeta() {
 const settled = (k: string, local: unknown, remote: unknown) => k.startsWith('prints/') && !!(remote as { booked?: boolean } | null | undefined)?.booked && !(local as { booked?: boolean } | undefined)?.booked;
 const base = () => `/workshops/${wid}`;
 const toast = (t: string) => useStore.getState().toast(t);
+/** The opened workshop is gone for this account (deleted, removed, left): its pictures leave the service worker's store too (public/sw.js). */
+const dropPictures = () => { void clearFileCache(userId || undefined); };
 
 async function pushOnce(g: number) {
   const ops = diff(); if (!ops.length) { if (c.getSync().status === 'speichert') c.setSync({ status: 'bereit' }); return; }
@@ -105,7 +108,7 @@ async function pushOnce(g: number) {
     const err = e as Error & { kind?: string; status?: number };
     if (err.status === 401) { c.signedOut(); return; }
     if (err.status === 403 && err.kind === 'forbidden') { toast('Du hast in dieser Werkstatt nur Lesezugriff. Die Änderung wurde nicht gespeichert.'); await reload(g); return; }
-    if (err.status === 404) { toast('Diese Werkstatt gibt es für dich nicht mehr.'); void start(userId); return; }
+    if (err.status === 404) { toast('Diese Werkstatt gibt es für dich nicht mehr.'); dropPictures(); void start(userId); return; }
     if (err.status === 400 || err.status === 413) { c.setSync({ status: 'fehler', error: err.message }); return; } // ein Eintrag wird abgelehnt: nicht in Dauerschleife wiederholen
     c.setSync({ status: 'fehler', error: `${err.message} Neuer Versuch folgt automatisch.` });
     if (retry) clearTimeout(retry); retry = setTimeout(() => { retry = null; if (g === gen) void pull(g, true).then(() => { if (g === gen) void push(); }); }, 15_000); // nach einer Pause zuerst holen, was inzwischen geschah
@@ -131,7 +134,7 @@ async function pull(g: number, quiet = false) {
     }
     rev = Math.max(rev, r.rev); saveMeta();
     if (!quiet && c.getSync().status === 'fehler') c.setSync({ status: 'bereit', error: undefined });
-  } catch (e) { const err = e as { status?: number }; if (err.status === 401) c.signedOut(); else if (err.status === 404) void start(userId); }
+  } catch (e) { const err = e as { status?: number }; if (err.status === 401) c.signedOut(); else if (err.status === 404) { dropPictures(); void start(userId); } }
 }
 /** Alles neu vom Server (z. B. nach einer abgelehnten Änderung). */
 async function reload(g: number) {
@@ -157,7 +160,7 @@ function arm(g: number) {
   es.onerror = () => setLive({ online: false });
   es.onmessage = (m) => {
     if (g !== gen) return; let d: { rev?: number; client?: string; members?: boolean; gone?: boolean; removed?: number; printers?: boolean } = {}; try { d = JSON.parse(m.data); } catch { return; }
-    if (d.gone || d.removed === userId) { toast(d.gone ? 'Diese Werkstatt wurde gelöscht.' : 'Du bist nicht mehr Mitglied dieser Werkstatt.'); void start(userId); return; }
+    if (d.gone || d.removed === userId) { toast(d.gone ? 'Diese Werkstatt wurde gelöscht.' : 'Du bist nicht mehr Mitglied dieser Werkstatt.'); dropPictures(); void start(userId); return; }
     if (d.members) void loadMembers();
     if (d.printers) void loadBambu(wid);
     if (d.rev && d.rev > rev && d.client !== clientId) { if (pullTimer) clearTimeout(pullTimer); pullTimer = setTimeout(() => { pullTimer = null; if (g === gen && !pushing) void pull(g); else if (g === gen) again = true; }, 150); }
@@ -314,11 +317,11 @@ export async function switchWorkshop(id: number) {
 }
 export async function createWorkshop(name: string) { const r = await c.call<{ id: number }>('/workshops', { json: { name } }); await loadWorkshops(); await switchWorkshop(r.id); }
 export async function renameWorkshop(name: string) { await c.call(`${base()}/rename`, { json: { name } }); await loadWorkshops(); }
-export async function deleteWorkshop() { await c.call(`${base()}/delete`, { json: {} }); await start(userId); }
+export async function deleteWorkshop() { await c.call(`${base()}/delete`, { json: {} }); dropPictures(); await start(userId); }
 export async function invite(email: string, role: Role) { await c.call(`${base()}/invites`, { json: { email, role } }); await loadMembers(); }
 export async function revokeInvite(email: string) { await c.call(`${base()}/invites/revoke`, { json: { email } }); await loadMembers(); }
 export async function setRole(memberId: number, role: Role) { await c.call(`${base()}/members/${memberId}`, { json: { role } }); await loadMembers(); }
-export async function removeMember(memberId: number) { await c.call(`${base()}/members/${memberId}/remove`, { json: {} }); if (memberId === userId) await start(userId); else await loadMembers(); }
+export async function removeMember(memberId: number) { await c.call(`${base()}/members/${memberId}/remove`, { json: {} }); if (memberId === userId) { dropPictures(); await start(userId); } else await loadMembers(); }
 /** Link aus der Einladungs-Mail merken; angenommen wird, sobald jemand angemeldet ist. */
 export function rememberInvite(token: string) { try { sessionStorage.setItem(INVITE_KEY, token); } catch { /* ignore */ } if (userId) void start(userId); }
 export const hasPendingInvite = () => { try { return !!sessionStorage.getItem(INVITE_KEY); } catch { return false; } };

@@ -46,6 +46,35 @@ export function applyUpdate() {
   setTimeout(() => location.reload(), 4000); // in case the change never arrives
 }
 
+// ---- private pictures kept by the service worker (/api/files/…, see `file()` in public/sw.js) ----
+const FILES = 'wb-files-1';             // both names as in public/sw.js
+const FILES_OWNER = '/wb-files-owner';  // entry in the store: id of the account it is filled for; the worker stores nothing without it
+
+/**
+ * Deletes the store of private pictures. It is keyed by the address alone, so it must go whenever the account leaves: sign-out,
+ * a session that is gone, another account, a workshop the account has lost. Never throws and is done after 1.5 s at the latest;
+ * without `caches` (http, some private windows) there is nothing to delete.
+ * `stillFor`: this account is signed in: a new, empty store is made and noted as its own.
+ */
+export function clearFileCache(stillFor?: number): Promise<void> {
+  const work = (async () => {
+    if (typeof caches === 'undefined') return;
+    try { if ('serviceWorker' in navigator) navigator.serviceWorker.controller?.postMessage('wb-files-clear'); } catch { /* no worker */ } // answers still on their way are not stored
+    for (const key of await caches.keys()) if (key.startsWith('wb-files-')) await caches.delete(key);
+    if (stillFor !== undefined) await (await caches.open(FILES)).put(FILES_OWNER, new Response(String(stillFor)));
+  })().catch(() => { /* cache storage blocked */ });
+  return Promise.race([work, new Promise<void>((done) => setTimeout(done, 1500))]);
+}
+
+/** The server named the signed-in account: the stored pictures stay only if the store was made for this account. */
+export function keepFileCacheFor(userId: number) {
+  void (async () => {
+    let known: string | undefined;
+    try { known = await (await caches.match(FILES_OWNER, { cacheName: FILES }))?.text(); } catch { /* no cache storage */ }
+    if (known !== String(userId)) await clearFileCache(userId);
+  })();
+}
+
 export function registerServiceWorker() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   const sw = navigator.serviceWorker;
