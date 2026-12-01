@@ -454,6 +454,14 @@ app.use(express.static(pub, { index: false, setHeaders: (res, file) => { res.set
 // a missing file is a 404, not the start page: a script or picture that is gone must never be answered with HTML (second guard for the service worker and for pages loaded during a deploy)
 app.get(/^\/(assets|img|icons)\//, (_req, res) => res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('Nicht gefunden'));
 app.get('*', (_req, res) => { const index = path.join(pub, 'index.html'); if (!fs.existsSync(index)) return res.status(404).type('text/plain').send('3Druckwerkbank-Server läuft; die Oberfläche ist noch nicht ausgeliefert.'); res.set('Cache-Control', PRIVATE.on ? 'private, no-store' : 'no-cache').sendFile(index); });
+// errors outside /api (an address that cannot be decoded such as /%ff, a file that cannot be read): a short text. Without this Express
+// answers with its own page, and unless NODE_ENV is "production" that page carries the stack trace with the paths on the server.
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  const s = Number(err?.status ?? err?.statusCode); const status = s >= 400 && s < 600 ? s : 500;
+  if (status >= 500) console.error('page error:', err?.code ?? err?.name ?? 'error');
+  res.status(status).set('Cache-Control', 'no-store').type('text/plain').send(status < 500 ? 'Ungültige Anfrage.' : 'Fehler auf dem Server.');
+});
 
 const server = http.createServer(app);
 async function ensurePrivateAccounts() {
