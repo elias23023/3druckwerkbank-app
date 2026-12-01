@@ -76,6 +76,10 @@ const IMAGE_DATA = /^data:image\/(jpeg|png|webp|gif|avif);base64,/;
 const FILE_URL = /^\/api\/files\/[a-f0-9]{32}$/; // Datei auf dem eigenen Server
 const imageData = (v: unknown) => (typeof v === 'string' && (IMAGE_DATA.test(v) || FILE_URL.test(v)) ? v : undefined);
 const fileUrl = (v: unknown) => (typeof v === 'string' && FILE_URL.test(v) ? v : undefined);
+// A spool colour is written into the page as a `background` style. Only a plain hex colour may get there (the colour picker and the list of
+// manufacturer colours give nothing else): with `url(https://…)` in it, every browser that shows the spool would call that foreign address.
+const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const hexColor = (v: unknown, fallback: string) => (typeof v === 'string' && HEX_COLOR.test(v) ? v : fallback);
 const DEFAULT_ISLAND: Project['island'] = { kind: 'bibliothek', libraryId: 'werkstatt', frame: { ratio: 'quer', offsetX: 0, offsetY: 0, zoom: 1, style: 'holz' } };
 /** Fremde Daten (Import, Konto, alter Speicher) so ergänzen, dass die Oberfläche nie auf fehlende Felder trifft. */
 export function normalizeState(j: Partial<PersistedState> | null | undefined): Omit<PersistedState, 'weather'> {
@@ -88,7 +92,7 @@ export function normalizeState(j: Partial<PersistedState> | null | undefined): O
     history: arr<HistoryEvent>(p.history), requiredSpools: arr<{ spoolId: string; grams: number }>(p.requiredSpools), toolIds: Array.isArray(p.toolIds) ? p.toolIds.filter((x) => typeof x === 'string') : undefined,
   }));
   const devices = arr<Device>(o.devices).filter((d) => typeof d.id === 'string').map((d) => ({ ...d, name: str(d.name, 'Gerät'), model: str(d.model), location: str(d.location), kind: (['drucker', 'ams', 'trockner', 'werkzeug'].includes(d.kind) ? d.kind : 'werkzeug') as DeviceKind, hoursTotal: Math.max(0, num(d.hoursTotal)), maintenance: arr<Device['maintenance'][number]>(d.maintenance), slots: Array.isArray(d.slots) ? arr<{ index: number; spoolId?: string }>(d.slots) : undefined }));
-  const spools = arr<Spool>(o.spools).filter((x) => typeof x.id === 'string').map((x) => ({ ...x, label: str(x.label, 'Rolle'), material: str(x.material, 'PLA'), brand: str(x.brand), colorName: str(x.colorName), colorHex: str(x.colorHex, '#888888'), location: str(x.location), initialGrams: Math.max(1, num(x.initialGrams, 1000)), remainingGrams: Math.max(0, num(x.remainingGrams)), reservedGrams: Math.max(0, num(x.reservedGrams)) }));
+  const spools = arr<Spool>(o.spools).filter((x) => typeof x.id === 'string').map((x) => ({ ...x, label: str(x.label, 'Rolle'), material: str(x.material, 'PLA'), brand: str(x.brand), colorName: str(x.colorName), colorHex: hexColor(x.colorHex, '#888888'), location: str(x.location), initialGrams: Math.max(1, num(x.initialGrams, 1000)), remainingGrams: Math.max(0, num(x.remainingGrams)), reservedGrams: Math.max(0, num(x.reservedGrams)) }));
   const prints = arr<PrintJob>(o.prints).filter((x) => typeof x.id === 'string').map((x) => ({ ...x, name: str(x.name, 'Druck'), estimatedMinutes: Math.max(1, num(x.estimatedMinutes, 60)), gramsPlanned: Math.max(0, num(x.gramsPlanned)), queueOrder: num(x.queueOrder) }));
   return {
     version: 1, seededAt: typeof o.seededAt === 'string' ? o.seededAt : undefined, projects, devices, spools, prints,
