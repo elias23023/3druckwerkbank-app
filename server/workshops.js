@@ -41,6 +41,8 @@ export function mountWorkshops(api, d) {
   const { q, one, pool, requireUser, fail, wrap, sha256, str, validEmail, throttle, mayMail, sendMail, mailReady, BASE_URL, bigBody, writeLimit } = d;
   const listeners = new Map(); // workshop id -> Set of open event streams
   const tell = (wid, payload) => { for (const res of listeners.get(wid) ?? []) res.write(`data: ${JSON.stringify(payload)}\n\n`); };
+  /** Ends the open live channels of one member of one workshop (removed, or left): they are told nothing more about changes there. */
+  const hangUp = (workshopId, userId) => { for (const res of [...(listeners.get(workshopId) ?? [])]) if (res.wbUser === userId) { res.wbStop(); res.end(); } };
   const wid = (req) => { const n = Number(req.params.id); if (!Number.isInteger(n) || n < 1) fail(404, 'Werkstatt nicht gefunden.'); return n; };
   const roleOf = async (userId, workshopId) => (await one('SELECT role FROM members WHERE workshop_id = ? AND user_id = ?', [workshopId, userId]))?.role ?? null;
   const access = async (req, need = 'reader') => {
@@ -150,13 +152,19 @@ export function mountWorkshops(api, d) {
 
   // live channel: one small message per change, the browser then fetches what is new
   api.get('/workshops/:id/events', wrap(async (req, res) => {
-    const { id } = await access(req);
+    const { u, id } = await access(req);
+    if (res.destroyed) return; // closed while the session was checked: its 'close' is over, nothing may be registered for it
     res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' }); res.flushHeaders();
     const set = listeners.get(id) ?? new Set(); listeners.set(id, set);
     if (set.size >= 200) { res.end(); return; }
-    set.add(res); res.write(`data: ${JSON.stringify({ hello: true, rev: Number((await one('SELECT rev FROM workshops WHERE id = ?', [id])).rev) })}\n\n`);
-    const beat = setInterval(() => res.write(': ping\n\n'), 25_000);
-    req.on('close', () => { clearInterval(beat); set.delete(res); if (!set.size) listeners.delete(id); });
+    // registered before anything is awaited: a stream that closes (or is ended by hangUp) in the meantime must not stay in the list
+    let beat = null; set.add(res); res.wbUser = Number(u.id);
+    res.wbStop = () => { clearInterval(beat); set.delete(res); if (!set.size && listeners.get(id) === set) listeners.delete(id); };
+    req.on('close', res.wbStop);
+    const rev = Number((await one('SELECT rev FROM workshops WHERE id = ?', [id])).rev);
+    if (!set.has(res) || res.writableEnded) return;
+    res.write(`data: ${JSON.stringify({ hello: true, rev })}\n\n`);
+    beat = setInterval(() => res.write(': ping\n\n'), 25_000);
   }));
 
   api.get('/workshops/:id/members', wrap(async (req, res) => {
@@ -212,7 +220,7 @@ export function mountWorkshops(api, d) {
     const { u, id, role } = await access(req); const uid = Number(req.params.uid);
     if (uid !== Number(u.id) && role !== 'owner') fail(403, 'Das darf nur die Eigentümerin oder der Eigentümer.', 'forbidden');
     if ((await roleOf(uid, id)) === 'owner') fail(400, 'Die Eigentümerin oder der Eigentümer kann die Werkstatt nicht verlassen.');
-    await q('DELETE FROM members WHERE workshop_id = ? AND user_id = ?', [id, uid]); tell(id, { members: true, removed: uid }); res.json({ ok: true });
+    await q('DELETE FROM members WHERE workshop_id = ? AND user_id = ?', [id, uid]); tell(id, { members: true, removed: uid }); hangUp(id, uid); res.json({ ok: true });
   }));
   return { access, tell };
 }

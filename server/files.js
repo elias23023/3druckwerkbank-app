@@ -93,6 +93,12 @@ export function mountFiles(api, d) {
     fs.writeFileSync(fileOf(wid, id), body, { mode: 0o600 });
     try { await q('INSERT INTO files (id, workshop_id, name, mime, size, created_by) VALUES (?, ?, ?, ?, ?, ?)', [id, wid, name, mime, body.length, u.id]); }
     catch (e) { fs.rmSync(fileOf(wid, id), { force: true }); throw e; }
+    // The limit once more, counted after the row is written and with the real size: the check in `gate` runs before the file is read,
+    // so uploads sent at the same time all saw the same free space, and an upload without a declared length counted as empty.
+    if (Number((await one('SELECT COALESCE(SUM(size), 0) AS n FROM files WHERE workshop_id = ?', [wid])).n) > QUOTA) {
+      await q('DELETE FROM files WHERE id = ?', [id]); fs.rmSync(fileOf(wid, id), { force: true });
+      fail(413, 'Der Speicher dieser Werkstatt ist voll (500 MB). Bitte Dateien entfernen.');
+    }
     res.json({ ok: true, id, url: `/api/files/${id}`, mime, size: body.length, image: mime.startsWith('image/') });
   }));
 
