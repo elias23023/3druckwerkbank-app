@@ -27,9 +27,9 @@ const b = await chromium.launch();
 try {
   for (const [name, zeit] of [['Tag', '2026-11-27T12:30:00+01:00'], ['Nacht', '2026-11-27T22:00:00+01:00']]) {
     const c = await b.newContext({ viewport: { width: 2000, height: 993 }, timezoneId: 'Europe/Vienna', locale: 'de-AT', serviceWorkers: 'block' }); const p = await c.newPage();
-    const errors = [], failed = []; let enc = '';
+    const errors = [], failed = []; let enc = ''; let fremd = 0;   // fremd: answers of other services (the weather service) that failed; they are not the site's fault
     p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 120)); }); p.on('pageerror', (e) => errors.push(String(e).slice(0, 120)));
-    p.on('response', (r) => { const u = new URL(r.url()); if (u.origin === B && /^\/(img|assets|icons)\//.test(u.pathname) && r.status() >= 400) failed.push(`${r.status()} ${u.pathname}`); if (/\/assets\/index-.*\.js$/.test(u.pathname)) enc = r.headers()['content-encoding'] ?? 'unkomprimiert'; });
+    p.on('response', (r) => { const u = new URL(r.url()); if (u.origin !== B && r.status() >= 400) fremd += 1; if (u.origin === B && /^\/(img|assets|icons)\//.test(u.pathname) && r.status() >= 400) failed.push(`${r.status()} ${u.pathname}`); if (/\/assets\/index-.*\.js$/.test(u.pathname)) enc = r.headers()['content-encoding'] ?? 'unkomprimiert'; });
     await p.goto(B + '/', { waitUntil: 'networkidle' });
     if (name === 'Tag') {
       const wrong = await p.evaluate(async (email) => { const r = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: `sicher-falsch-${Math.random()}` }) }); return r.status; }, user);
@@ -44,7 +44,9 @@ try {
     const s = await p.evaluate(() => ({ stand: document.querySelector('meta[name="wb-stand"]')?.content ?? '', look: document.documentElement.dataset.look ?? document.querySelector('[data-look]')?.getAttribute('data-look') ?? '', land: [...document.querySelectorAll('img')].filter((i) => /landschaft-/.test(i.currentSrc)).map((i) => `${i.currentSrc.split('/').pop().split('?')[0]} ${i.naturalWidth}`), broken: [...document.querySelectorAll('img')].filter((i) => i.complete && i.currentSrc && !i.naturalWidth).length }));
     if (name === 'Tag') { ok('Stand der Seite', !soll || s.stand === soll, `${s.stand || 'ohne Kennung'}${soll && s.stand !== soll ? ` statt ${soll}` : ''}`); console.log(`     Programm ${enc}`); }
     ok(`${name}: Landschaft geladen`, s.land.length > 0 && s.land.every((l) => !l.endsWith(' 0')), `${s.look} · ${s.land.join(', ')}`);
-    ok(`${name}: keine fehlenden Bilder, keine Fehler`, !failed.length && !s.broken && !errors.length, [...failed.slice(0, 3), s.broken ? `${s.broken} kaputte Bilder` : '', ...errors.slice(0, 3)].filter(Boolean).join(' | '));
+    const eigene = errors.filter((e) => !(fremd && /status of (4|5)\d\d/.test(e) && !e.includes(B)));   // a failed answer of another service shows as a console line without an address
+    if (fremd) console.log(`     ${fremd} fehlgeschlagene Antwort(en) fremder Dienste (z. B. Wetterdienst überlastet), nicht gewertet`);
+    ok(`${name}: keine fehlenden Bilder, keine Fehler`, !failed.length && !s.broken && !eigene.length, [...failed.slice(0, 3), s.broken ? `${s.broken} kaputte Bilder` : '', ...eigene.slice(0, 3)].filter(Boolean).join(' | '));
     if (name === 'Nacht') {
       const f = await p.evaluate(async () => { const j = async (u, o) => { const r = await fetch(u, { credentials: 'same-origin', ...o }); return { s: r.status, j: await r.json().catch(() => null) }; };
         const ws = await j('/api/workshops'); const w = (ws.j?.workshops ?? []).find((x) => x.role === 'owner'); if (!w) return { skip: `keine eigene Werkstatt (${ws.s})` };
