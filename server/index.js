@@ -82,6 +82,12 @@ const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const validEmail = (e) => typeof e === 'string' && e.length <= 190 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 const str = (v, max = 300) => (typeof v === 'string' ? v.slice(0, max) : '');
+/**
+ * The address column compares without regard to case and accents (collation of the table): `WHERE email = ?` with `é` also finds `e`.
+ * A look-alike address (victim@exámple.com) must never count as the account of victim@example.com, or its owner gets that account's
+ * password mail. A row found by address only counts when the stored address is exactly the one asked for (both in lower case).
+ */
+const sameEmail = (row, email) => (row && String(row.email ?? '').toLowerCase() === email ? row : null);
 const TS = "DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%s.%f')";
 const iso = (t) => `${String(t).slice(0, 23)}Z`;
 
@@ -243,14 +249,15 @@ api.post('/auth/register', wrap(async (req, res) => {
   await throttle(req, 'reg', 10);
   if (!validEmail(email)) fail(400, 'Bitte eine gültige E-Mail-Adresse angeben.');
   checkNewPassword(pw);
-  const exists = async () => !!(await one('SELECT id FROM users WHERE email = ?', [email]));
+  // any: a row the database takes for this address (the unique index refuses a second one); same: the account of exactly this address
+  const lookup = async () => { const u = await one('SELECT email FROM users WHERE email = ?', [email]); return { any: !!u, same: !!sameEmail(u, email) }; };
   const hash = await hashPw(pw); // always computed, so the response time is the same for known and unknown addresses
   if (!allowed(email)) { if (mailReady) return res.json({ ok: true, pending: true }); fail(403, 'Diese Seite ist zurzeit privat. Neue Konten sind nicht möglich.', 'private'); }
   if (!mailReady) {
     // private site: an account is only made through the mailbox of a listed address (or from privat.json), never by whoever types that address first
     if (PRIVATE.on) fail(403, 'Diese Seite ist zurzeit privat. Neue Konten sind nicht möglich.', 'private');
     // no mail available: direct registration (an existing account never gets a password this way)
-    if (await exists()) fail(409, 'Für diese E-Mail gibt es schon ein Konto. Bitte anmelden oder „Passwort vergessen“ nutzen.', 'exists');
+    if ((await lookup()).any) fail(409, 'Für diese E-Mail gibt es schon ein Konto. Bitte anmelden oder „Passwort vergessen“ nutzen.', 'exists');
     const r = await q('INSERT INTO users (email, password_hash, name) VALUES (?, ?, ?)', [email, hash, email.split('@')[0].slice(0, 120)]);
     await setSession(req, res, r.insertId);
     return res.json({ ok: true, user: userOut(await userById(r.insertId)) });
@@ -259,7 +266,9 @@ api.post('/auth/register', wrap(async (req, res) => {
   res.json({ ok: true, pending: true });
   try {
     if (!(await mayMail(email))) return;
-    if (await exists()) { await sendMail(email, '3Druckwerkbank: Du hast schon ein Konto', `Hallo,\n\nfür diese Adresse gibt es bereits ein Konto bei 3Druckwerkbank. Melde dich einfach an:\n${BASE_URL}/\n\nPasswort vergessen? Im Konto-Panel gibt es dafür einen Link.\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n`); return; }
+    const have = await lookup();
+    if (have.any && !have.same) return; // look-alike of an existing address: no account possible, and no word about the other one
+    if (have.same) { await sendMail(email, '3Druckwerkbank: Du hast schon ein Konto', `Hallo,\n\nfür diese Adresse gibt es bereits ein Konto bei 3Druckwerkbank. Melde dich einfach an:\n${BASE_URL}/\n\nPasswort vergessen? Im Konto-Panel gibt es dafür einen Link.\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n`); return; }
     const token = crypto.randomBytes(32).toString('hex');
     await q('DELETE FROM pending WHERE email = ? OR expires_at < NOW()', [email]);
     await q('INSERT INTO pending (token_hash, email, password_hash, expires_at) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [sha256(token), email, hash]);
@@ -286,7 +295,7 @@ api.post('/auth/login', wrap(async (req, res) => {
   // per address only failed attempts count (30 in 15 minutes), separate from password mails, so a few wrong guesses by someone else do not lock the owner out
   const mailKey = keyOf('loginfail', email);
   if (await count(mailKey) >= 30) fail(429, 'Zu viele Versuche. Bitte in einigen Minuten noch einmal.', 'rate');
-  const u = await one('SELECT id, password_hash FROM users WHERE email = ?', [email]);
+  const u = sameEmail(await one('SELECT id, email, password_hash FROM users WHERE email = ?', [email]), email);
   // always compare a hash, so the response time does not reveal whether the address exists
   const valid = pwBytes(pw) <= 1000 && await bcrypt.compare(pw, u?.password_hash ?? DUMMY_HASH);
   if (!u || !u.password_hash || !valid || !allowed(email)) { await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [mailKey]); fail(401, 'E-Mail oder Passwort stimmen nicht.', 'credentials'); }
@@ -310,7 +319,8 @@ api.post('/auth/google', wrap(async (req, res) => {
   let id; let u = await one('SELECT id FROM users WHERE google_sub = ?', [sub]);
   if (u) { id = u.id; await q('UPDATE users SET name = COALESCE(name, ?), avatar_url = ?, email_verified = 1 WHERE id = ?', [name, pic, id]); }
   else {
-    u = await one('SELECT id, google_sub, password_hash, email_verified FROM users WHERE email = ?', [email]);
+    u = await one('SELECT id, email, google_sub, password_hash, email_verified FROM users WHERE email = ?', [email]);
+    if (u && !sameEmail(u, email)) fail(409, 'Mit dieser E-Mail-Adresse lässt sich hier kein Konto anlegen.', 'exists'); // look-alike of another account's address: never linked to it
     if (u && u.google_sub !== null) fail(409, 'Diese E-Mail ist bereits mit einem anderen Google-Konto verknüpft.', 'exists');
     if (u) {
       id = u.id;
@@ -330,7 +340,7 @@ api.post('/auth/reset-request', wrap(async (req, res) => {
   if (!validEmail(email)) return;
   try {
     if (!mailReady || !allowed(email) || !(await mayMail(email))) return;
-    const u = await one('SELECT id FROM users WHERE email = ?', [email]); if (!u) return;
+    const u = sameEmail(await one('SELECT id, email FROM users WHERE email = ?', [email]), email); if (!u) return; // exactly this address, see sameEmail
     const token = crypto.randomBytes(32).toString('hex');
     await q('DELETE FROM resets WHERE user_id = ? OR expires_at < NOW()', [u.id]);
     await q('INSERT INTO resets (token_hash, user_id, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [sha256(token), u.id]);
