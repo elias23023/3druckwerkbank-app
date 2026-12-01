@@ -7,6 +7,15 @@ const SHELL = `wb-shell-${BUILD}`;
 const IMAGES = `wb-img-${IMG_VERSION}`;
 const IMAGES_MAX = 120;              // images are cached as they are used, never all in advance (public/img has about 30 MB)
 const NAV_TIMEOUT = 3500;            // ms to wait for the network before an installed app starts from the cache
+// Private pictures of the signed-in account (/api/files/<id>). The name carries no build: the store stays when a new build takes over.
+// The page makes and deletes it (src/lib/pwa.ts): once the server has named the signed-in account, the page notes it in the entry
+// FILES_OWNER, and it deletes the whole store whenever the account leaves. The worker only fills a store that carries this entry.
+const FILES = 'wb-files-1';          // a new format gets a new number
+const FILES_OWNER = '/wb-files-owner';
+const FILES_MAX = 120;               // entries; the ones used least recently leave first
+const FILES_MAX_BYTES = 4 * 1024 * 1024; // one picture (photos are stored with at most 2000 px, far below this)
+const FILE_PATH = /^\/api\/files\/[a-f0-9]{32}$/;
+const FILE_TYPE = /^image\/(jpeg|png|gif|webp|avif)\s*(;|$)/i;
 const shellPaths = new Set(PRECACHE);
 
 /**
@@ -38,7 +47,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key.startsWith('wb-') && key !== SHELL && key !== IMAGES) await caches.delete(key);
+    for (const key of await caches.keys()) if (key.startsWith('wb-') && key !== SHELL && key !== IMAGES && key !== FILES) await caches.delete(key);
     await self.clients.claim();
   })());
 });
@@ -46,6 +55,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data === 'wb-skip-waiting') void self.skipWaiting();
   if (event.data === 'wb-info') event.ports[0]?.postMessage({ build: BUILD, files: PRECACHE });
+  // the page has deleted the store of private pictures (the account left): an answer still on its way is not stored any more
+  if (event.data === 'wb-files-clear') { filesGen += 1; touchedFiles.clear(); }
 });
 
 const fromShell = async (path) => (await caches.open(SHELL)).match(path);
@@ -82,14 +93,68 @@ async function image(request, url) {
   return res;
 }
 
+/**
+ * Private pictures (/api/files/<32 hex>, asked for by an <img>): cache first, stored on first use, so a photo that was seen once
+ * also shows without a connection. Stored is only a complete answer of our own server with a picture type, at most FILES_MAX_BYTES,
+ * and only into a store in which the page has noted the account (FILES_OWNER).
+ * The store is keyed by the address alone and the worker knows no account; the page deletes the store whenever the account leaves.
+ * Everything below works on the one handle opened at the start: if the page deletes the store meanwhile, the handle still points
+ * to the deleted store, and whatever is written through it is gone with it. `filesGen` is a second guard for the same case.
+ * `keep` holds the worker alive until the picture is written.
+ * The network is asked past the browser's HTTP cache ('no-store'): the server lets browsers keep these answers for a year, and a
+ * copy from there would come back after a sign-out, look like a fresh answer and be stored again.
+ */
+let filesGen = 0;                    // rises when the page says it has deleted the store
+const touchedFiles = new Set();
+async function file(request, path, keep) {
+  const network = () => fetch(request, { cache: 'no-store' });
+  if (!(await caches.has(FILES))) return network(); // nobody signed in, or the page has not checked the account yet
+  const gen = filesGen;
+  const cache = await caches.open(FILES);
+  const hit = await cache.match(path);
+  if (hit) {
+    // a hit moves to the end once per worker run, as in image()
+    if (!touchedFiles.has(path)) { touchedFiles.add(path); keep(cache.put(path, hit.clone()).then(() => (gen === filesGen ? undefined : cache.delete(path))).catch(() => {})); }
+    return hit;
+  }
+  const noted = !!(await cache.match(FILES_OWNER));
+  const res = await network();
+  const length = res.headers.get('content-length');
+  if (!noted || gen !== filesGen || res.status !== 200 || res.type !== 'basic' || res.redirected || !FILE_TYPE.test(res.headers.get('content-type') ?? '')) return res;
+  if (length !== null && !(Number(length) > 0 && Number(length) <= FILES_MAX_BYTES)) return res; // too large: not read a second time
+  const copy = res.clone();
+  keep((async () => {
+    const body = await copy.blob(); // measured, in case the length is missing on the way (a proxy may drop it)
+    if (body.size < 1 || body.size > FILES_MAX_BYTES || gen !== filesGen) return;
+    const headers = { 'Content-Length': String(body.size) };
+    for (const h of ['content-type', 'content-disposition', 'content-security-policy', 'x-content-type-options']) { const v = res.headers.get(h); if (v) headers[h] = v; }
+    touchedFiles.add(path);
+    await cache.put(path, new Response(body, { status: 200, headers }));
+    if (gen !== filesGen) { await cache.delete(path); return; }
+    const keys = (await cache.keys()).filter((k) => FILE_PATH.test(new URL(k.url).pathname)); // not the note of the account
+    for (const k of keys.slice(0, Math.max(0, keys.length - FILES_MAX))) await cache.delete(k);
+  })().catch(() => {}));
+  return res;
+}
+const forget = async (path) => { touchedFiles.delete(path); if (await caches.has(FILES)) await (await caches.open(FILES)).delete(path); };
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (req.method !== 'GET') {
+    // a file that is deleted on the server also leaves the store of private pictures; the request itself goes on untouched
+    const gone = req.method === 'POST' && url.origin === self.location.origin ? /^(\/api\/files\/[a-f0-9]{32})\/delete$/.exec(url.pathname) : null;
+    if (gone) event.waitUntil(forget(gone[1]).catch(() => {}));
+    return;
+  }
   // Never touched (no respondWith, the browser handles them as if there were no service worker):
-  // other origins (Open-Meteo, Google sign-in) and everything below /api/ (account, sync, live channel, private files).
+  // other origins (Open-Meteo, Google sign-in) and everything below /api/ (account, sync, live channel, downloads),
+  // with one exception: a private picture asked for by an <img> (see file()).
   if (url.origin !== self.location.origin) return;
-  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
+  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+    if (req.destination === 'image' && url.search === '' && !req.headers.has('range') && FILE_PATH.test(url.pathname)) event.respondWith(file(req, url.pathname, (work) => { try { event.waitUntil(work); } catch { /* the work goes on without it */ } })); // the worker stays until the picture is stored
+    return;
+  }
   if (req.mode === 'navigate') { const res = navigate(req); event.respondWith(res); event.waitUntil(res.then(refill, () => {})); return; }
   if (url.pathname.startsWith('/img/')) { event.respondWith(image(req, url)); return; }
   // files of this build (hash in the name) and the other shell files: cache first
