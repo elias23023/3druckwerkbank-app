@@ -134,6 +134,8 @@ export interface Spool {
   id: Id; label: string; material: string; brand: string; colorName: string; colorHex: string;
   initialGrams: number; remainingGrams: number; reservedGrams: number; price?: number; location: string;
   openedAt?: ISODate; lastDriedAt?: ISODate; profile?: string; notes?: string; reorderUrl?: string;
+  /** Kennung einer Rolle mit Marke aus dem AMS (vom Server aus der Marke gebildet): Daran erkennt der Abgleich sie wieder */
+  bambuUid?: string;
 }
 
 export interface ArchiveReport {
@@ -152,6 +154,8 @@ export interface Settings {
   location: { name: string; lat: number; lon: number; tz: string };
   pvKwp: number; pricePerKwh: number; printerWatts: number; userName?: string;
   parallax?: number; notifications?: 'alle' | 'wichtig' | 'aus'; defaultPrinterId?: Id; preferredMaterials?: string[];
+  /** Rollen im AMS laufend mit dem Material abgleichen (neue Rollen mit Marke anlegen, Rest und Fach nachführen) */
+  bambuSpoolSync?: boolean;
   /** Jahreszeit: automatisch nach Datum oder fest (Vorschau) */
   season?: 'auto' | 'fruehling' | 'sommer' | 'herbst' | 'winter';
 }

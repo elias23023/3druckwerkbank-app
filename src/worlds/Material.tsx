@@ -1,3 +1,5 @@
+import { BambuBibliothek } from '../ui/BambuLive';
+import { useBambu } from '../lib/bambu';
 import { useMemo, useState } from 'react';
 import { useStore, availableGrams, liveProjects } from '../store';
 import { weich } from '../ui/gehen';
@@ -52,6 +54,7 @@ export function Material() {
         {top.map((t) => <div key={t.m} className="row small"><span className="dot" style={{ background: MCOL[t.m] ?? '#aaa' }} /><b style={{ width: 44 }}>{t.m}</b><span className="muted grow">{fmtGrams(t.used)} verdruckt · {t.projects} Projekte</span>{settings.preferredMaterials?.includes(t.m) ? <span className="pill xs pill--acc">bevorzugt</span> : null}</div>)}
         <div className="row" style={{ gap: 6, marginTop: 4 }}><button className="btn btn--sm" onClick={() => openSheet({ kind: 'spule' })}><IPlus width={12} height={12} /> Neue Rolle</button><button className="btn btn--sm btn--ghost" onClick={() => setSort('label')}>Nach Name sortieren</button></div>
       </Panel>
+      <BambuBibliothekPanel />
       </PanelColumn>
 
       <Panel title="Rollen" icon={<ISpool />} className="panel--haupt" style={{ left: '27%', top: '60%', bottom: '10.5%', width: '43.5%' }} delay={100}
@@ -99,4 +102,10 @@ export function Material() {
       <Spruchfeld />
     </>
   );
+}
+
+/** Die Übernahme aus der Bambu-Bibliothek als eigenes Feld; nur mit verbundener Bambu-Cloud (nie in der Beispiel-Werkstatt). */
+function BambuBibliothekPanel() {
+  const b = useBambu(); if (!b.linked || !b.wid) return null;
+  return <Panel title="Bambu-Bibliothek" icon={<ISpool />} delay={160}><BambuBibliothek /></Panel>;
 }

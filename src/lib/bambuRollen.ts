@@ -1,0 +1,97 @@
+/**
+ * Rollen aus dem AMS ins Material übernehmen und aktuell halten (reine Rechnung, ohne Store und ohne React, damit sie sich ohne
+ * Browser prüfen lässt: scripts/rollen-test.mjs). Eine Rolle mit Marke (Bambus eigene) trägt eine Kennung (`uid`, vom Server aus der
+ * Marke gebildet, nie die Marke selbst): Daran wird sie wiedererkannt, egal in welchem Fach sie steckt, und ihr gemessener Rest
+ * übernommen. Rollen ohne Marke werden nur nach Material und Farbe einer vorhandenen Rolle zugeordnet; ihr Rest ist unbekannt.
+ */
+import type { Spool } from '../types';
+import type { BambuDevice, BambuFilament, BambuTray } from './bambu';
+
+/** Name eines Fachs: „A1“ = erstes AMS, erstes Fach; ein AMS HT (Kennung ab 128) „HT-A“; außen „Außen“. */
+export const trayName = (unit: number, slot: number) => (slot >= 254 ? 'Außen' : unit >= 128 ? `HT-${String.fromCharCode(65 + Math.min(unit - 128, 25))}` : `${String.fromCharCode(65 + Math.min(unit, 25))}${slot + 1}`);
+/** Name einer AMS-Einheit: „AMS A“, ein AMS HT „AMS HT A“. */
+export const amsName = (unit: number) => (unit >= 128 ? `AMS HT ${String.fromCharCode(65 + Math.min(unit - 128, 25))}` : `AMS ${String.fromCharCode(65 + Math.min(unit, 25))}`);
+/** Wo ein Fach ist, als Lagerort einer Rolle: „AMS A1“, „AMS HT A“, „Rollenhalter außen“. */
+export const trayOrt = (unit: number, slot: number) => (slot >= 254 ? 'Rollenhalter außen' : unit >= 128 ? amsName(unit) : `AMS ${trayName(unit, slot)}`);
+const IM_DRUCKER = /^(AMS |Rollenhalter außen)/;
+
+/** Ein einfacher Farbname zu einer Farbe (für den Namen einer neuen Rolle; die genaue Farbe steht im Farbfeld). */
+export function farbname(hex?: string): string {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex ?? ''); if (!m) return '';
+  const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16) / 255); const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  if (d < 0.08) return l > 0.9 ? 'Weiß' : l < 0.14 ? 'Schwarz' : l > 0.6 ? 'Hellgrau' : 'Grau';
+  const s = d / (1 - Math.abs(2 * l - 1)); let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360;
+  if (s < 0.22) return l > 0.6 ? 'Hellgrau' : 'Grau';
+  if (h < 45 && l < 0.34) return 'Braun';
+  const name = h < 15 || h >= 340 ? 'Rot' : h < 45 ? 'Orange' : h < 68 ? 'Gelb' : h < 160 ? 'Grün' : h < 195 ? 'Türkis' : h < 255 ? 'Blau' : h < 290 ? 'Violett' : 'Pink';
+  return l < 0.22 ? `Dunkel${name.toLowerCase()}` : l > 0.78 ? `Hell${name.toLowerCase()}` : name;
+}
+
+export interface RollenAbgleich { /** neue und geänderte Rollen, vollständig */ rollen: Spool[]; neu: number; geaendert: number }
+const gleich = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Der Rest einer Rolle in Gramm, wenn der Drucker ihn kennt. */
+export const trayRest = (t: BambuTray) => (t.remain !== undefined && t.grams ? Math.round((t.grams * t.remain) / 100) : undefined);
+
+/**
+ * Was am Material zu ändern ist, damit es zu den Rollen in den Druckern passt.
+ * `anlegen`: 'alle' legt jede unbekannte Rolle an (der Knopf), 'marke' nur Rollen mit Marke (der laufende Abgleich: eine Rolle ohne
+ * Marke ist nicht wiederzuerkennen und würde bei jeder Änderung am Fach doppelt entstehen), 'keine' ändert nur Bekanntes.
+ * Der gemessene Rest ersetzt den im Material erst ab einem Prozentschritt Unterschied, damit ein genauer von Hand gebuchter Wert
+ * nicht bei jedem Abgleich auf die Zehnerstufe des Druckers springt. Eine Rolle mit Marke, die in keinem Fach mehr steckt, verliert
+ * ihren Lagerort im Drucker (sonst stünden zwei Rollen im selben Fach).
+ */
+export function rollenAbgleich(devices: BambuDevice[], spools: Spool[], opt: { anlegen: 'alle' | 'marke' | 'keine'; newId: () => string }): RollenAbgleich {
+  const out = new Map<string, Spool>(); let neu = 0; const cur = (id: string) => out.get(id) ?? spools.find((s) => s.id === id);
+  const vergeben = new Set<string>(); const mehrere = devices.filter((d) => d.live?.ams?.length || d.live?.ext).length > 1; let vollstaendig = false;
+  for (const d of devices) {
+    const l = d.live; if (!l) continue; if (l.ams) vollstaendig = true;
+    const trays = [...(l.ams ?? []).flatMap((u) => u.trays.map((t) => ({ t, unit: u.id }))), ...(l.ext ? [{ t: l.ext, unit: 0 }] : [])];
+    for (const { t, unit } of trays) {
+      if (t.empty || !t.type) continue;
+      const ort = trayOrt(unit, t.slot) + (mehrere && d.name ? ` · ${d.name}` : ''); const gewicht = t.grams ?? 1000; const rest = trayRest(t);
+      const alle = [...spools.filter((s) => !out.has(s.id)), ...out.values()];
+      const sp = (t.uid ? alle.find((s) => s.bambuUid === t.uid) : undefined) ?? alle.find((s) => !s.bambuUid && !vergeben.has(s.id) && gleich(s.material, t.type!) && (!t.color || gleich(s.colorHex, t.color)));
+      if (sp) {
+        vergeben.add(sp.id);
+        const next: Spool = { ...sp, location: ort, ...(t.uid && !sp.bambuUid ? { bambuUid: t.uid } : {}), ...(t.uid && rest !== undefined && Math.abs(rest - sp.remainingGrams) >= Math.max(1, gewicht / 100) ? { remainingGrams: Math.min(rest, Math.max(sp.initialGrams, rest)) } : {}) };
+        if (next.location !== sp.location || next.bambuUid !== sp.bambuUid || next.remainingGrams !== sp.remainingGrams) out.set(sp.id, next);
+      } else if (opt.anlegen === 'alle' || (opt.anlegen === 'marke' && t.uid)) {
+        const farbe = farbname(t.color); const idNeu = t.uid ? `s-b${t.uid}` : opt.newId(); if (cur(idNeu)) continue;
+        out.set(idNeu, { id: idNeu, label: [t.name ?? t.type, farbe].filter(Boolean).join(' '), material: t.type, brand: t.tag ? 'Bambu Lab' : '', colorName: farbe, colorHex: t.color ?? '#cccccc', initialGrams: gewicht, remainingGrams: rest ?? gewicht, reservedGrams: 0, location: ort, ...(t.tempMin && t.tempMax ? { profile: `${t.tempMin}–${t.tempMax} °C` } : {}), ...(t.uid ? { bambuUid: t.uid } : {}) });
+        vergeben.add(idNeu); neu += 1;
+      }
+    }
+  }
+  // rolls with a tag that sit in no tray any more
+  if (vollstaendig) for (const s of spools) if (s.bambuUid && !vergeben.has(s.id) && IM_DRUCKER.test(s.location) && !out.has(s.id)) out.set(s.id, { ...s, location: '' });
+  return { rollen: [...out.values()], neu, geaendert: out.size - neu };
+}
+
+/**
+ * Dasselbe für die Filament-Bibliothek des Bambu-Kontos (die Liste aus Bambu Handy): jede Rolle der Bibliothek wird im Material
+ * wiedergefunden (an ihrer Kennung: Marke oder Nummer in der Bibliothek) oder, mit `anlegen`, angelegt. Rest und Gesamtgewicht kommen
+ * in Gramm aus der Cloud. Eine von Hand angelegte Rolle gleichen Materials und gleicher Farbe wird übernommen statt verdoppelt.
+ * Aufgebrauchte Rollen der Bibliothek werden nicht neu angelegt. Gleiche Namen bekommen eine Nummer („PETG Basic Schwarz #2“).
+ */
+export function bibliothekAbgleich(lib: BambuFilament[], drucker: string[], spools: Spool[], opt: { anlegen: boolean }): RollenAbgleich {
+  const out = new Map<string, Spool>(); let neu = 0; const vergeben = new Set<string>();
+  const mehrere = new Set(lib.filter((f) => f.inPrinter && f.dev !== undefined).map((f) => f.dev)).size > 1;
+  const alle = () => [...spools.filter((s) => !out.has(s.id)), ...out.values()];
+  for (const f of lib) {
+    if (!f.type || !f.id) continue; const key = f.uid ?? `lib${f.id}`; const gewicht = f.gewicht ?? 1000;
+    const ort = !f.inPrinter ? undefined : f.ams !== undefined && f.slot !== undefined ? trayOrt(f.ams, f.slot) + (mehrere && f.dev !== undefined && drucker[f.dev] ? ` · ${drucker[f.dev]}` : '') : 'im Drucker';
+    const sp = alle().find((s) => s.bambuUid === key) ?? alle().find((s) => !s.bambuUid && !vergeben.has(s.id) && gleich(s.material, f.type!) && !!f.color && gleich(s.colorHex, f.color));
+    if (sp) {
+      vergeben.add(sp.id);
+      const next: Spool = { ...sp, bambuUid: sp.bambuUid ?? key, location: ort ?? (IM_DRUCKER.test(sp.location) || sp.location === 'im Drucker' ? '' : sp.location),
+        ...(f.rest !== undefined && Math.abs(f.rest - sp.remainingGrams) >= Math.max(1, gewicht / 100) ? { remainingGrams: f.rest, initialGrams: Math.max(sp.initialGrams, f.rest) } : {}) };
+      if (next.location !== sp.location || next.bambuUid !== sp.bambuUid || next.remainingGrams !== sp.remainingGrams) out.set(sp.id, next);
+    } else if (opt.anlegen && !f.leer) {
+      const idNeu = `s-b${key}`; if (alle().some((s) => s.id === idNeu)) continue;
+      const farbe = farbname(f.color); const basis = [f.name ?? f.type, farbe].filter(Boolean).join(' '); const gleiche = alle().filter((s) => s.label === basis || s.label.startsWith(`${basis} #`)).length;
+      out.set(idNeu, { id: idNeu, label: gleiche ? `${basis} #${gleiche + 1}` : basis, material: f.type, brand: f.vendor ?? '', colorName: farbe, colorHex: f.color ?? '#cccccc', initialGrams: Math.max(gewicht, f.rest ?? 0), remainingGrams: f.rest ?? gewicht, reservedGrams: 0, location: ort ?? '', ...(f.note ? { notes: f.note } : {}), bambuUid: key });
+      vergeben.add(idNeu); neu += 1;
+    }
+  }
+  return { rollen: [...out.values()], neu, geaendert: out.size - neu };
+}

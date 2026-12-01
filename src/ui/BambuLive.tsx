@@ -10,7 +10,8 @@ import { useStore } from '../store';
 import { useNow } from '../lib/time';
 import { isDemo } from '../lib/workspace';
 import { fmtDuration, fmtNum, id, relTime } from '../lib/format';
-import { STATE, SPEED, amsName, bambuEta, bambuFor, bambuLine, bambuPhase, coverUrl, isBusy, trayActive, trayName, wifiText, type BambuAms, type BambuDevice, type BambuJob, type BambuLive, type BambuState, type BambuTray } from '../lib/bambu';
+import { farbname } from '../lib/bambuRollen';
+import { STATE, SPEED, amsName, bibliothekLaden, useBambu, bambuEta, bambuFor, bambuLine, bambuPhase, coverUrl, isBusy, rollenUebernehmen, trayActive, trayName, trayOrt, trayRest, wifiText, type BambuAms, type BambuDevice, type BambuJob, type BambuLive, type BambuState, type BambuTray } from '../lib/bambu';
 import { Progress } from './Glass';
 import { IPlus } from './Icons';
 import type { Device, Spool } from '../types';
@@ -81,11 +82,14 @@ function Rolle({ t }: { t: BambuTray }) {
 export function BambuAmsFeld({ d }: { d: BambuDevice }) {
   const { spools, upsertSpool, toast } = useStore(useShallow((s) => ({ spools: s.spools, upsertSpool: s.upsertSpool, toast: s.toast })));
   const l = d.live; const units: BambuAms[] = l?.ams ?? []; if (!l || (!units.length && !l.ext)) return null;
-  const known = (t: BambuTray): Spool | undefined => (t.type ? spools.find((sp) => norm(sp.material) === norm(t.type!) && (!t.color || norm(sp.colorHex) === t.color)) : undefined);
-  const rest = (t: BambuTray) => (t.remain !== undefined && t.grams ? Math.round((t.grams * t.remain) / 100) : undefined);
-  const take = (t: BambuTray, where: string) => { const g = t.grams ?? 1000; upsertSpool({ id: id('s'), label: [t.name ?? t.type, where].filter(Boolean).join(' · '), material: t.type ?? 'PLA', brand: t.tag ? 'Bambu Lab' : '', colorName: '', colorHex: t.color ?? '#888888', initialGrams: g, remainingGrams: rest(t) ?? g, reservedGrams: 0, location: where, profile: t.tempMin && t.tempMax ? `${t.tempMin}–${t.tempMax} °C` : undefined }); toast('Rolle ins Material übernommen'); };
+  // a spool with a tag is known by its mark, any other by material and colour
+  const known = (t: BambuTray): Spool | undefined => (t.uid ? spools.find((sp) => sp.bambuUid === t.uid) : undefined) ?? (t.type ? spools.find((sp) => !sp.bambuUid && norm(sp.material) === norm(t.type!) && (!t.color || norm(sp.colorHex) === t.color)) : undefined);
+  const rest = trayRest;
+  const take = (t: BambuTray, where: string) => { const g = t.grams ?? 1000; const farbe = farbname(t.color); upsertSpool({ id: t.uid ? `s-b${t.uid}` : id('s'), label: [t.name ?? t.type, farbe].filter(Boolean).join(' '), material: t.type ?? 'PLA', brand: t.tag ? 'Bambu Lab' : '', colorName: farbe, colorHex: t.color ?? '#cccccc', initialGrams: g, remainingGrams: rest(t) ?? g, reservedGrams: 0, location: where, profile: t.tempMin && t.tempMax ? `${t.tempMin}–${t.tempMax} °C` : undefined, bambuUid: t.uid }); toast('Rolle ins Material übernommen'); };
+  const offen = [...units.flatMap((u) => u.trays), ...(l.ext ? [l.ext] : [])].filter((t) => !t.empty && t.type && !known(t)).length;
+  const alle = () => { const r = rollenUebernehmen('alle'); toast(r.neu || r.geaendert ? `${r.neu ? `${r.neu} ${r.neu === 1 ? 'Rolle' : 'Rollen'} angelegt` : ''}${r.neu && r.geaendert ? ', ' : ''}${r.geaendert ? `${r.geaendert} angeglichen` : ''}` : 'Das Material ist schon auf dem Stand der Drucker'); };
   const tray = (t: BambuTray, unit: number, active: boolean) => {
-    const where = t.slot >= 254 ? 'Rollenhalter außen' : unit >= 128 ? amsName(unit) : `AMS ${trayName(unit, t.slot)}`; const sp = known(t); const g = rest(t);
+    const where = trayOrt(unit, t.slot); const sp = known(t); const g = rest(t);
     return (
       <div key={`${unit}-${t.slot}`} className={active ? 'on' : ''} title={t.empty ? `${where}: leer` : [where, t.name ?? t.type, t.tempMin && t.tempMax ? `Düse ${t.tempMin}–${t.tempMax} °C` : '', t.dryTemp && t.dryHours ? `Trocknen laut Hersteller: ${t.dryTemp} °C, ${t.dryHours} h` : '', sp ? `im Material: ${sp.label}` : ''].filter(Boolean).join(' · ')}>
         <Rolle t={t} />
@@ -106,6 +110,9 @@ export function BambuAmsFeld({ d }: { d: BambuDevice }) {
         </div>
       ))}
       {l.ext ? <div className="ams bl-ams--aussen">{tray(l.ext, 0, trayActive(l, 0, l.ext.slot))}</div> : null}
+      {isDemo ? null : <div className="row xs" style={{ gap: 10, flexWrap: 'wrap' }}>
+        {offen > 0 ? <button className="btn btn--sm" onClick={alle} title="Legt alle Rollen aus dem AMS im Material an (und gleicht bekannte an)">Alle {offen} {offen === 1 ? 'Rolle' : 'Rollen'} ins Material</button> : null}
+      </div>}
     </div>
   );
 }
@@ -153,4 +160,25 @@ export function BambuNeu({ b }: { b: BambuState }) {
       <button className="btn btn--sm" style={{ fontSize: 11 }} onClick={() => add(x)} title={t ? `Mit dem Gerät „${t.name}“ verknüpfen` : 'Als Gerät in der Werkstatt anlegen'}>{t ? 'Verknüpfen' : 'Übernehmen'}</button>
     </div>
   ); })}</>;
+}
+
+/** Die Filament-Bibliothek des Bambu-Kontos ins Material übernehmen (alle Rollen, nicht nur die im AMS) und auf Wunsch aktuell halten. */
+export function BambuBibliothek() {
+  const b = useBambu(); const [busy, setBusy] = useState(false);
+  const { verknuepft, sync, setSettings, toast } = useStore(useShallow((s) => ({ verknuepft: s.spools.filter((x) => x.bambuUid).length, sync: !!s.settings.bambuSpoolSync, setSettings: s.setSettings, toast: s.toast })));
+  if (isDemo || !b.linked || !b.wid) return null;
+  const holen = async () => {
+    setBusy(true);
+    try { const lib = await bibliothekLaden(true); const r = rollenUebernehmen('alle'); toast(lib.length === 0 ? 'Deine Bambu-Bibliothek ist leer; übernommen wurden die Rollen aus dem AMS.' : r.neu || r.geaendert ? `Bambu-Bibliothek: ${r.neu} neu angelegt, ${r.geaendert} angeglichen` : 'Das Material ist schon auf dem Stand der Bambu-Bibliothek'); }
+    catch (e) { toast(e instanceof Error ? e.message : 'Die Bambu-Bibliothek ließ sich nicht laden.'); } finally { setBusy(false); }
+  };
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <button className="btn btn--sm" disabled={busy} onClick={() => void holen()}>{busy ? 'Lädt …' : 'Bambu-Bibliothek übernehmen'}</button>
+        <label className="row xs" style={{ gap: 6, cursor: 'pointer' }} title="Neue Rollen der Bibliothek werden von selbst angelegt, Rest und Fach bekannter Rollen nachgeführt. Gebucht wird dabei nichts."><input type="checkbox" checked={sync} onChange={(e) => { setSettings({ bambuSpoolSync: e.target.checked }); if (e.target.checked) void holen(); }} /> laufend abgleichen</label>
+      </div>
+      <span className="xs muted">{b.library != null ? `${b.library} ${b.library === 1 ? 'Rolle' : 'Rollen'} in der Filament-Bibliothek deines Bambu-Kontos` : 'Alle Rollen aus der Filament-Bibliothek deines Bambu-Kontos'}{verknuepft ? ` · ${verknuepft} im Material verknüpft` : ''}</span>
+    </div>
+  );
 }

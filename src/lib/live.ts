@@ -6,7 +6,7 @@
  * Beim ersten Abgleich der persönlichen Werkstatt mit Daten auf beiden Seiten entscheidet der Nutzer.
  */
 import { useSyncExternalStore } from 'react';
-import { loadBambu } from './bambu';
+import { loadBambu, setLeseRolle } from './bambu';
 import { useStore } from '../store';
 import type { PersistedState } from '../types';
 import { internals as c } from './cloud';
@@ -21,6 +21,7 @@ export interface Member { id: number; email: string; name?: string | null; avata
 export interface LiveState { on: boolean; workshops: Workshop[]; activeId: number | null; role: Role | null; members: Member[]; invites: { email: string; role: Role }[]; online: boolean }
 
 let live: LiveState = { on: false, workshops: [], activeId: null, role: null, members: [], invites: [], online: false };
+setLeseRolle(() => live.role === 'reader');
 const subs = new Set<() => void>();
 const setLive = (p: Partial<LiveState>) => { live = { ...live, ...p }; subs.forEach((l) => l()); };
 export function useLive(): LiveState { return useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l); }, () => live); }

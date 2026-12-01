@@ -38,7 +38,26 @@ const fin = (v) => { const n = typeof v === 'string' && v.trim() !== '' ? Number
 const within = (v, lo, hi) => { const n = fin(v); return n !== undefined && n >= lo && n <= hi ? n : undefined; };
 const text = (v, max) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
 const put = (o, k, v) => { if (v !== undefined) o[k] = v; };
-/** One tray (or the spool holder outside) as the browsers get it. */
+/** The mark of a tagged spool: made from its tag (the tray reports it as `tray_uuid`, the cloud's filament library as `RFID`), never the tag itself. */
+export function spoolMark(tag) { return typeof tag === 'string' && /^[0-9a-f]{8,40}$/i.test(tag) && /[1-9a-f]/i.test(tag) ? crypto.createHash('sha256').update(`rolle:${tag.toUpperCase()}`).digest('hex').slice(0, 16) : undefined; }
+const hexColor = (v) => { const c = typeof v === 'string' ? v.replace('#', '') : ''; return /^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c) && !/^[0-9a-f]{6}00$/i.test(c) ? `#${c.slice(0, 6).toLowerCase()}` : undefined; };
+/**
+ * One spool of the cloud's filament library (the list Bambu Handy shows as „Filament-Bibliothek“) as the browsers get it.
+ * Weights in grams: `rest` is what is left (`netWeight`), `gewicht` the full spool (`totalNetWeight`). `uid` as on a tray, so a spool
+ * in the library and the same spool in an AMS are known as one. No serial numbers: the printer is given by its number in the list.
+ */
+export function filamentOut(f, deviceIds = []) {
+  const o = {}; if (!isObj(f)) return o; const id = within(f.id, 1, Number.MAX_SAFE_INTEGER); if (id === undefined) return o;
+  o.id = String(id);
+  put(o, 'vendor', text(f.filamentVendor, 40)); put(o, 'type', text(f.filamentType, 20)); put(o, 'name', text(f.filamentName, 60) ?? text(f.displayName, 60));
+  put(o, 'color', hexColor(f.color)); if (Array.isArray(f.colors)) { const cs = f.colors.map(hexColor).filter(Boolean).slice(0, 6); if (cs.length > 1) o.colors = cs; }
+  const rest = within(f.netWeight, 0, 100_000), total = within(f.totalNetWeight, 1, 100_000);
+  if (rest !== undefined) o.rest = Math.round(rest); if (total !== undefined) o.gewicht = Math.round(total);
+  if (f.isSupport === true) o.support = true; if (f.depleted === true || rest === 0) o.leer = true;
+  put(o, 'uid', spoolMark(f.RFID)); put(o, 'note', text(f.note, 120)); put(o, 'code', text(f.trayIdName, 16)); put(o, 'fid', text(f.filamentId, 12));
+  if (f.inPrinter === true) { o.inPrinter = true; const d = deviceIds.indexOf(String(f.devId ?? '')); if (d >= 0) o.dev = d; put(o, 'ams', within(f.amsId, 0, 255)); put(o, 'slot', within(f.slotId, 0, 255)); }
+  return o;
+}
 function trayOut(t, slot) {
   const type = isObj(t) ? text(t.tray_type, 20) : undefined;
   if (!type) return { slot, empty: true };
@@ -50,6 +69,8 @@ function trayOut(t, slot) {
   put(out, 'grams', within(t.tray_weight, 1, 10_000) === undefined ? undefined : Math.round(within(t.tray_weight, 1, 10_000)));
   const lo = within(t.nozzle_temp_min, 1, 500), hi = within(t.nozzle_temp_max, 1, 500); if (lo !== undefined && hi !== undefined && hi >= lo) { out.tempMin = lo; out.tempMax = hi; }
   if (typeof t.tag_uid === 'string' && /[1-9a-f]/i.test(t.tag_uid)) out.tag = true;   // a spool with a tag (Bambu's own): its rest is measured
+  // the same spool is known again in any tray: a mark made from its tag (never the tag itself)
+  put(out, 'uid', spoolMark(t.tray_uuid) ?? spoolMark(t.tag_uid));
   return out;
 }
 /** The short form of the full picture. `at` is set by the caller. */
@@ -136,7 +157,8 @@ export function scrub(v, depth = 0) {
   if (Array.isArray(v)) return v.slice(0, 16).map((x) => scrub(x, depth + 1));
   if (!isObj(v)) return typeof v === 'string' ? v.slice(0, 40) : v;
   const out = {};
-  const secret = (k, x) => /^sn$|_sn$|serial|ip|url|token|access|uid|uuid|user|mac|ssid|^net$|cam|upload|cover|path|file|name|title|account|mail|[a-z]Id$|_id$|^id_|_id_/.test(k) || /^(id|info)$/.test(k) && typeof x === 'string' && x.length > 12 || (k === 'id' && typeof x === 'number' && x > 99_999);
+  // words in any spelling (deviceName, designTitle, RFID …); numbers of things by their ending (devId, amsSn, job_id), which must keep its case: `humidity` is no id
+  const secret = (k, x) => /^sn$|_sn$|rfid|^note$|serial|ip|url|token|access|uid|uuid|user|mac|ssid|^net$|cam|upload|cover|path|file|name|title|account|mail/i.test(k) || /[a-z](Id|Sn)$|_id$|^id_|_id_/.test(k) || (/^(id|info)$/.test(k) && typeof x === 'string' && x.length > 12) || (k === 'id' && typeof x === 'number' && x > 99_999);
   for (const [k, x] of Object.entries(v).slice(0, 120)) out[k] = !isObj(x) && !Array.isArray(x) && secret(k, x) ? (x === '' || x === null ? x : '…') : scrub(x, depth + 1);
   return out;
 }
@@ -176,7 +198,7 @@ export function mountBambu(api, d) {
     cur.raw = mergeReport(cur.raw, print); cur.live = { ...liveOf(cur.raw), at: Date.now() }; cur.online = true; cur.job = pickJob(cur);
     // a new job (another file, or printing begins): ask the cloud once what it knows about it (weight, filaments)
     const busy = (st) => st === 'RUNNING' || st === 'PREPARE' || st === 'PAUSE';
-    if (cur.live.file !== before.file || busy(cur.live.state) !== busy(before.state)) void loadJob(l, wid, cur); // also when a print ends: the list of jobs has a new end
+    if (cur.live.file !== before.file || busy(cur.live.state) !== busy(before.state)) { void loadJob(l, wid, cur); if (!busy(cur.live.state) && busy(before.state)) void loadFilaments(l, 60_000).then(() => tell(wid, { printers: true })); } // a print ended: the weights in the library have changed // also when a print ends: the list of jobs has a new end
     if (!l.timer) l.timer = setTimeout(() => { l.timer = null; tell(wid, { printers: true }); }, 3000); // at most one notice every three seconds
   }
   /**
@@ -202,6 +224,27 @@ export function mountBambu(api, d) {
       tell(wid, { printers: true });
     } catch { /* the cloud did not answer: no weights, no list */ }
   }
+  /**
+   * The filament library of the account (GET design-user-service/my/filament/v2, pages of 100; described by community projects, not by
+   * Bambu). Kept in memory and asked again at most every five minutes (a button may ask after 30 seconds); a failure keeps the old list.
+   */
+  async function loadFilaments(l, minAgeMs = 300_000) {
+    const now = Date.now(); if (!l.token || (l.libAt && now - l.libAt < minAgeMs)) return; if (l.libBusy) return l.libBusy;
+    l.libBusy = (async () => {
+      try {
+        const ids = [...l.devices.keys()]; const list = []; let raw = null;
+        for (let page = 0, offset = 0; page < 10; page += 1) {
+          const r = await call(`/v1/design-user-service/my/filament/v2?offset=${offset}&limit=100`, { token: l.token });
+          if (r.status === 401 || r.status === 403) { l.libError = 'anmeldung'; return; } if (r.status >= 400) { l.libError = 'fehler'; return; }
+          const hits = (Array.isArray(r.j.hits) ? r.j.hits : []).filter(isObj); raw ??= hits[0] ?? null;
+          for (const f of hits) { const o = filamentOut(f, ids); if (o.id) list.push(o); }
+          offset += hits.length; const total = within(r.j.total, 0, 100_000); if (!hits.length || total === undefined || offset >= total || list.length >= 1000) break;
+        }
+        l.library = list; l.libAt = Date.now(); l.libError = null; l.libRaw = raw;
+      } catch { l.libError = 'fehler'; } finally { l.libBusy = null; }
+    })();
+    return l.libBusy;
+  }
   /** The newest entry of the cloud's list, if it is clearly the job the printer reports (same job number, or same title). */
   function pickJob(dev) {
     const t = dev.task, first = dev.first; if (!t || !first) return undefined; const raw = dev.raw ?? {};
@@ -216,7 +259,7 @@ export function mountBambu(api, d) {
     catch (e) { l.status = e.auth ? 'anmeldung' : 'fehler'; tell(wid, { printers: true }); return; }
     const client = mqtt.connect(BROKER, { username: `u_${row.uid}`, password: token, clientId: `wb_${crypto.randomBytes(6).toString('hex')}`, reconnectPeriod: 30_000, connectTimeout: 15_000, keepalive: 60, protocolVersion: 4 });
     l.client = client;
-    client.on('connect', () => { l.status = 'verbunden'; for (const [id, dev] of l.devices) { client.subscribe(`device/${id}/report`); client.publish(`device/${id}/request`, JSON.stringify({ pushing: { sequence_id: '0', command: 'pushall' } })); void loadJob(l, wid, dev); } tell(wid, { printers: true }); });
+    client.on('connect', () => { l.status = 'verbunden'; for (const [id, dev] of l.devices) { client.subscribe(`device/${id}/report`); client.publish(`device/${id}/request`, JSON.stringify({ pushing: { sequence_id: '0', command: 'pushall' } })); void loadJob(l, wid, dev); } void loadFilaments(l); tell(wid, { printers: true }); });
     client.on('message', (topic, payload) => { const m = /^device\/([^/]+)\/report$/.exec(topic); if (!m || payload.length > 200_000) return; let j = null; try { j = JSON.parse(payload.toString('utf8')); } catch { return; } merge(l, wid, m[1], j?.print); });
     client.on('error', (e) => { const auth = /not authorized|bad user|5/i.test(String(e?.message ?? '')) && e?.code === 5 || e?.code === 4; l.status = auth ? 'anmeldung' : 'fehler'; if (auth) { try { client.end(true); } catch { /* closed */ } } tell(wid, { printers: true }); });
     client.on('close', () => { if (l.status === 'verbunden') l.status = 'getrennt'; });
@@ -227,14 +270,21 @@ export function mountBambu(api, d) {
   api.get('/workshops/:id/bambu', wrap(async (req, res) => {
     const { id, role } = await access(req); const l = links.get(id);
     const row = l ? null : await one('SELECT account FROM bambu WHERE workshop_id = ?', [id]);
-    res.json({ ok: true, available: !!secret, canManage: role === 'owner', linked: !!(l || row), account: l || row ? mask(l?.account ?? row.account) : null, status: l?.status ?? (row ? 'getrennt' : 'aus'),
+    res.json({ ok: true, available: !!secret, canManage: role === 'owner', linked: !!(l || row), account: l || row ? mask(l?.account ?? row.account) : null, status: l?.status ?? (row ? 'getrennt' : 'aus'), library: l?.library ? l.library.length : null, libraryAt: l?.libAt ?? null,
       devices: l ? [...l.devices.values()].map((x) => ({ id: x.id, name: x.name, model: x.model, online: x.online, live: x.live ?? null, job: x.job ?? null, recent: x.recent ?? [] })) : [] });
+  }));
+
+  // the filament library of the Bambu account (all members read it; `frisch=1`: ask the cloud again if the list is older than 30 seconds)
+  api.get('/workshops/:id/bambu/filaments', wrap(async (req, res) => {
+    const { id } = await access(req); const l = links.get(id); if (!l) return res.json({ ok: true, linked: false, filaments: [], at: null });
+    await loadFilaments(l, req.query.frisch === '1' ? 30_000 : 300_000);
+    res.json({ ok: true, linked: true, filaments: l.library ?? [], at: l.libAt ?? null, error: l.libError ?? null });
   }));
 
   // what the printers really send, for finding out why something is not shown (owner only; names, numbers of devices, addresses and file names are blanked)
   api.get('/workshops/:id/bambu/diagnose', wrap(async (req, res) => {
     const { id } = await access(req, 'owner'); await throttle(req, 'bambu', 10); const l = links.get(id);
-    res.json({ ok: true, status: l?.status ?? 'aus', devices: l ? [...l.devices.values()].map((x) => ({ model: x.model, online: x.online, live: x.live ? { ...x.live, file: x.live.file ? '…' : undefined } : null, job: x.job ? { ...x.job, id: x.job.id ? '…' : undefined, title: x.job.title ? '…' : undefined } : null, recent: (x.recent ?? []).length, report: scrub(x.raw ?? null), task: scrub(x.task ?? null) })) : [] });
+    res.json({ ok: true, status: l?.status ?? 'aus', library: l?.library ? { count: l.library.length, error: l.libError ?? null, first: scrub(l.libRaw ?? null) } : { count: null, error: l?.libError ?? null }, devices: l ? [...l.devices.values()].map((x) => ({ model: x.model, online: x.online, live: x.live ? { ...x.live, file: x.live.file ? '…' : undefined } : null, job: x.job ? { ...x.job, id: x.job.id ? '…' : undefined, title: x.job.title ? '…' : undefined } : null, recent: (x.recent ?? []).length, report: scrub(x.raw ?? null), task: scrub(x.task ?? null) })) : [] });
   }));
 
   // the preview picture of a print job, fetched by the server from Bambu's store and handed on (the browser never calls a foreign address;

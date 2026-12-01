@@ -9,9 +9,12 @@ import { isDemo } from './workspace';
 import { useNow } from './time';
 import { useStore, printProgress, printRemainingMin } from '../store';
 import type { Device } from '../types';
+import { rollenAbgleich, bibliothekAbgleich } from './bambuRollen';
+import { id as neueId } from './format';
+export { trayName, amsName, trayOrt, trayRest } from './bambuRollen';
 
 /** Ein Fach des AMS (oder der Rollenhalter außen, `slot` 254). `remain` in Prozent, nur bei Rollen mit Marke bekannt. */
-export interface BambuTray { slot: number; empty?: boolean; type?: string; name?: string; color?: string; remain?: number; grams?: number; tempMin?: number; tempMax?: number; tag?: boolean; /** Trocknung, wie sie der Hersteller des Filaments angibt */ dryTemp?: number; dryHours?: number }
+export interface BambuTray { slot: number; empty?: boolean; type?: string; name?: string; color?: string; remain?: number; grams?: number; tempMin?: number; tempMax?: number; tag?: boolean; /** Kennung einer Rolle mit Marke (nicht die Marke selbst) */ uid?: string; /** Trocknung, wie sie der Hersteller des Filaments angibt */ dryTemp?: number; dryHours?: number }
 /** Eine AMS-Einheit. `id` ab 128: ein AMS HT (ein Fach). `dryMin`: Die Einheit trocknet gerade, so viele Minuten noch. */
 export interface BambuAms { id: number; humidity?: number; humidityPct?: number; temp?: number; dryMin?: number; trays: BambuTray[] }
 /** Ein Druckauftrag aus der Liste der Bambu-Cloud. `cover`: der Server hat ein Vorschaubild dazu. */
@@ -22,8 +25,10 @@ export interface BambuLive {
   /** Drucker mit zwei Werkzeugköpfen: je Düse Temperatur und Ziel, eine davon arbeitet (0 = rechts, 1 = links, wie bei Bambus H2D) */
   nozzles?: { id: number; temp: number; target: number; active?: boolean }[];
 }
+/** Eine Rolle der Filament-Bibliothek des Bambu-Kontos (Gewichte in Gramm; `dev`: Platz des Druckers in der Liste; `uid` wie am Fach). */
+export interface BambuFilament { id: string; vendor?: string; type?: string; name?: string; color?: string; colors?: string[]; rest?: number; gewicht?: number; support?: boolean; leer?: boolean; uid?: string; note?: string; code?: string; fid?: string; inPrinter?: boolean; dev?: number; ams?: number; slot?: number }
 export interface BambuDevice { id: string; name: string; model: string; online: boolean; live: BambuLive | null; job?: BambuJob | null; recent?: BambuJob[] }
-export interface BambuState { wid: number | null; available: boolean; canManage: boolean; linked: boolean; account: string | null; status: 'aus' | 'verbindet' | 'verbunden' | 'getrennt' | 'anmeldung' | 'fehler'; devices: BambuDevice[] }
+export interface BambuState { wid: number | null; available: boolean; canManage: boolean; linked: boolean; account: string | null; status: 'aus' | 'verbindet' | 'verbunden' | 'getrennt' | 'anmeldung' | 'fehler'; devices: BambuDevice[]; /** Rollen in der Filament-Bibliothek des Kontos, soweit der Server sie schon kennt */ library?: number | null; libraryAt?: number | null }
 
 const EMPTY: BambuState = { wid: null, available: false, canManage: false, linked: false, account: null, status: 'aus', devices: [] };
 let state = EMPTY; const subs = new Set<() => void>();
@@ -61,9 +66,40 @@ function useDemoBambu(): BambuState {
 /** Stand der Werkstatt laden; `null` trennt (abgemeldet, andere Werkstatt). */
 export async function loadBambu(wid: number | null = state.wid) {
   if (!wid) { set(EMPTY); return; }
-  if (wid !== state.wid) set({ ...EMPTY, wid });
-  try { const r = await internals.call<Omit<BambuState, 'wid'>>(`/workshops/${wid}/bambu`); if (state.wid === wid) set({ ...r, wid }); } catch { /* beim nächsten Hinweis des Servers */ }
+  if (wid !== state.wid) { set({ ...EMPTY, wid }); bibliothek = { wid: null, list: [], at: 0 }; }
+  try { const r = await internals.call<Omit<BambuState, 'wid'>>(`/workshops/${wid}/bambu`); if (state.wid === wid) { set({ ...r, wid }); if (useStore.getState().settings.bambuSpoolSync) void abgleichLaufend(); } } catch { /* beim nächsten Hinweis des Servers */ }
 }
+/**
+ * Die Rollen in den Druckern ins Material übernehmen (src/lib/bambuRollen.ts). 'alle': der Knopf, legt jede unbekannte Rolle an.
+ * 'marke': der laufende Abgleich (Einstellung `bambuSpoolSync`), legt nur Rollen mit Marke an und führt Rest und Fach nach.
+ * Nie in der Beispiel-Werkstatt, nie für Mitglieder, die nur lesen (deren Speichern lehnt der Server ohnehin ab).
+ */
+export function rollenUebernehmen(anlegen: 'alle' | 'marke'): { neu: number; geaendert: number } {
+  if (isDemo || !state.wid || leseRolle()) return { neu: 0, geaendert: 0 };
+  const st = useStore.getState();
+  // with the library of the account at hand it is the source (all spools, weights in grams); otherwise the trays of the printers
+  const r = bibliothek.wid === state.wid && bibliothek.list.length ? bibliothekAbgleich(bibliothek.list, state.devices.map((d) => d.name), st.spools, { anlegen: true }) : rollenAbgleich(state.devices, st.spools, { anlegen, newId: () => neueId('s') });
+  for (const sp of r.rollen) st.upsertSpool(sp);
+  return { neu: r.neu, geaendert: r.geaendert };
+}
+let bibliothek: { wid: number | null; list: BambuFilament[]; at: number } = { wid: null, list: [], at: 0 };
+/** Die Filament-Bibliothek des Bambu-Kontos vom Server holen (`frisch`: der Server fragt die Cloud neu, wenn seine Liste älter als 30 s ist). */
+export async function bibliothekLaden(frisch = false): Promise<BambuFilament[]> {
+  const wid = state.wid; if (!wid) throw new Error('Keine Werkstatt geöffnet.');
+  const r = await internals.call<{ linked: boolean; filaments: BambuFilament[]; error?: string | null }>(`/workshops/${wid}/bambu/filaments${frisch ? '?frisch=1' : ''}`);
+  if (r.error && !r.filaments.length) throw new Error(r.error === 'anmeldung' ? 'Die Anmeldung bei Bambu ist abgelaufen.' : 'Die Bambu-Cloud hat die Bibliothek nicht geliefert.');
+  if (state.wid === wid) { bibliothek = { wid, list: r.filaments, at: Date.now() }; set({ ...state, library: r.filaments.length }); }
+  return r.filaments;
+}
+/** Der laufende Abgleich: die Bibliothek höchstens alle fünf Minuten neu holen, dann das Material nachführen. */
+let laufend = false;
+async function abgleichLaufend() {
+  if (laufend || isDemo || leseRolle()) return; laufend = true;
+  try { if (bibliothek.wid !== state.wid || Date.now() - bibliothek.at > 300_000) await bibliothekLaden().catch(() => { /* dann nach den Fächern */ }); rollenUebernehmen('marke'); } finally { laufend = false; }
+}
+let leseRolle: () => boolean = () => false;
+/** Von src/lib/live.ts gesetzt (das diese Datei schon einbindet): ob das Mitglied in der geöffneten Werkstatt nur lesen darf. */
+export const setLeseRolle = (f: () => boolean) => { leseRolle = f; };
 const post = async <T = { ok: boolean }>(what: string, json: unknown) => { if (!state.wid) throw new Error('Keine Werkstatt geöffnet.'); return internals.call<T>(`/workshops/${state.wid}/bambu/${what}`, { json }); };
 /** Anmelden; `need: 'code'` heißt: Bambu hat einen Code an die Adresse geschickt. */
 export async function bambuLogin(account: string, password: string, code: string) { const r = await post<{ ok: boolean; need?: 'code'; devices?: number }>('login', { account, password: code ? '' : password, code }); if (!r.need) await loadBambu(); return r; }
@@ -87,10 +123,6 @@ export function bambuEta(l: BambuLive | null | undefined, now: number): string |
   if (!l || !isBusy(l) || !l.remainingMin) return null; const t = new Date(now + l.remainingMin * 60_000); const same = t.toDateString() === new Date(now).toDateString();
   return `fertig ${same ? 'um' : `${t.toLocaleDateString('de-AT', { weekday: 'short' })} um`} ${t.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })}`;
 }
-/** Name eines Fachs: „A1“ = erstes AMS, erstes Fach; außen „Außen“. */
-export const trayName = (unit: number, slot: number) => (slot >= 254 ? 'Außen' : unit >= 128 ? `HT-${String.fromCharCode(65 + Math.min(unit - 128, 25))}` : `${String.fromCharCode(65 + Math.min(unit, 25))}${slot + 1}`);
-/** Name einer AMS-Einheit: „AMS A“, ein AMS HT (Kennung ab 128) „AMS HT A“. */
-export const amsName = (unit: number) => (unit >= 128 ? `AMS HT ${String.fromCharCode(65 + Math.min(unit - 128, 25))}` : `AMS ${String.fromCharCode(65 + Math.min(unit, 25))}`);
 /** Ob ein Fach gerade das aktive ist (`tray_now`: Einheit × 4 + Fach; beim AMS HT die Kennung der Einheit; außen 254/255). */
 export const trayActive = (l: BambuLive, unit: number, slot: number) => l.trayNow !== undefined && l.trayNow === (slot >= 254 ? slot : unit >= 128 ? unit : unit * 4 + slot);
 export const STATUS_TEXT: Record<BambuState['status'], string> = { aus: 'nicht verbunden', verbindet: 'verbindet …', verbunden: 'verbunden', getrennt: 'getrennt, neuer Versuch läuft', anmeldung: 'Anmeldung abgelaufen', fehler: 'Bambu-Cloud nicht erreichbar' };
