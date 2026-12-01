@@ -4,6 +4,8 @@
 //   commit), day and night without failed pictures or errors, a wrong password is refused with 401, a file can be uploaded,
 //   read and deleted again. --ohne-konto: no sign-in at all, only what everybody may see (the page answers, the security
 //   headers are there, scripts are not handed out on a private site). Use only --ohne-konto against the live site.
+//   Behind a proxy (the cloud sessions): NODE_USE_ENV_PROXY=1 in front, as for scripts/ws-api.mjs. Without --stand the site is
+//   compared with the local commit: after a commit that was not uploaded, name the uploaded one.
 import { execSync } from 'node:child_process';
 const { chromium } = await import(process.env.PLAYWRIGHT ?? '/opt/node-tools/node_modules/playwright/index.js').then((m) => m.default ?? m);
 const args = process.argv.slice(2); const flag = (n) => args.includes(n); const opt = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
