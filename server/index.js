@@ -80,7 +80,12 @@ class ApiError extends Error { constructor(status, message, kind = 'error') { su
 const fail = (status, message, kind) => { throw new ApiError(status, message, kind); };
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const validEmail = (e) => typeof e === 'string' && e.length <= 190 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+// One mailbox, written plainly: no control characters and none of the characters the mail library reads as address syntax. With them the
+// mail went to another mailbox than the text names (`a<x@example.org>`, `b<x@example.org>`, `c,x@example.org`, `"x"@example.org`, `x(c)@…`),
+// each spelling with its own limit of mails per address, so one mailbox could be flooded and got accounts under a spelled-out name.
+const ADDR = '[^\\s@<>()\\[\\]\\\\,;:"\\u0000-\\u001f\\u007f]';
+const EMAIL = new RegExp(`^${ADDR}+@${ADDR}+\\.${ADDR}{2,}$`);
+const validEmail = (e) => typeof e === 'string' && e.length <= 190 && EMAIL.test(e);
 const str = (v, max = 300) => (typeof v === 'string' ? v.slice(0, max) : '');
 /**
  * The address column compares without regard to case and accents (collation of the table): `WHERE email = ?` with `é` also finds `e`.
