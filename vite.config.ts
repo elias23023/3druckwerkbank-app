@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 
 /**
  * Installable app (PWA): fills the service worker (public/sw.js is the template) with the files of this build and an id for them.
@@ -29,8 +30,22 @@ function pwaBuild(): Plugin {
   };
 }
 
+/**
+ * Which state this build is: the short commit and its date, a "+" when files were changed after that commit. Shown under
+ * „Über diesen Entwurf“ and written into the page as <meta name="wb-stand">, so a check can tell which state a site serves
+ * (scripts/baustelle-pruefen.mjs). Without git: "unbekannt".
+ */
+function stand(): { commit: string; datum: string } {
+  const git = (a: string) => execSync(`git ${a}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  try { const [commit, datum] = git('log -1 --format=%h/%cs').split('/'); return { commit: commit + (git('status --porcelain') ? '+' : ''), datum: datum.split('-').reverse().join('.') }; }
+  catch { return { commit: 'unbekannt', datum: '' }; }
+}
+const STAND = stand();
+const standMeta = (): Plugin => ({ name: 'wb-stand', transformIndexHtml: (html) => html.replace('</head>', `  <meta name="wb-stand" content="${STAND.commit}" />\n  </head>`) });
+
 export default defineConfig({
-  plugins: [react(), pwaBuild()],
+  plugins: [react(), standMeta(), pwaBuild()],
+  define: { __WB_STAND__: JSON.stringify(STAND) },
   base: '/',
   build: { target: 'es2022', sourcemap: false },
 });

@@ -8,3 +8,8 @@ screenshots/
 .env.local
 .env.*.local
 server/public/
+.env
+.env.*
+!.env.example
+werkbank-private/
+werkbank-files/

@@ -128,7 +128,7 @@ export function UeberSheet() {
   const s = useStore();
   return (
     <Sheet title="Über diesen Entwurf" icon={<IInfo />} onClose={s.closeSheet} foot={<button className="btn" onClick={() => s.openSheet({ kind: 'einstellungen' })}>Zurück zu den Einstellungen</button>}>
-      <p className="small">3Druckwerkbank, Stand November 2026. Die App läuft im Browser; „Meine Werkstatt“ lässt sich über ein Konto auf dem eigenen Webspace synchronisieren. Grundlage: Gesamtprompt, Bildreferenzen und der Gesamtplan (Nachtrag 30.09. + Fachübersicht 25.09.2026).</p>
+      <p className="small">3Druckwerkbank, Stand {__WB_STAND__.datum || 'unbekannt'} (<span title="Kennung dieses Stands">{__WB_STAND__.commit}</span>). Die App läuft im Browser; „Meine Werkstatt“ lässt sich über ein Konto auf dem eigenen Webspace synchronisieren. Grundlage: Gesamtprompt, Bildreferenzen und der Gesamtplan (Nachtrag 30.09. + Fachübersicht 25.09.2026).</p>
       <Field label="Funktioniert bereits">{OK.map((x) => <span key={x} className="small">✓ {x}</span>)}</Field>
       <Field label="Nur demonstriert">{DEMO.map((x) => <span key={x} className="small muted">◐ {x}</span>)}</Field>
       <Field label="Kommt später">{LATER.map((x) => <span key={x} className="small faint">○ {x}</span>)}</Field>

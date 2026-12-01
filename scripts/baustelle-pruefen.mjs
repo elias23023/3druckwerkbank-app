@@ -1,0 +1,57 @@
+// node scripts/baustelle-pruefen.mjs [<adresse>] [--stand <kennung>] [--ohne-konto]
+//   Checks a deployed site after an upload (default: the staging site). With the test account of that site (mail in WBUSER,
+//   password in WBPW; neither is printed): which state it serves (<meta name="wb-stand">, compared with --stand or the local
+//   commit), day and night without failed pictures or errors, a wrong password is refused with 401, a file can be uploaded,
+//   read and deleted again. --ohne-konto: no sign-in at all, only what everybody may see (the page answers, the security
+//   headers are there, scripts are not handed out on a private site). Use only --ohne-konto against the live site.
+import { execSync } from 'node:child_process';
+const { chromium } = await import(process.env.PLAYWRIGHT ?? '/opt/node-tools/node_modules/playwright/index.js').then((m) => m.default ?? m);
+const args = process.argv.slice(2); const flag = (n) => args.includes(n); const opt = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
+const B = (args.find((a) => a.startsWith('http')) ?? 'https://antiquewhite-falcon-428175.hostingersite.com').replace(/\/$/, '');
+let soll = opt('--stand'); if (!soll) { try { soll = execSync('git log -1 --format=%h', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { soll = ''; } }
+let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'ok  ' : 'FAIL'} ${name}${info ? `   ${info}` : ''}`); };
+
+const head = await fetch(B + '/', { redirect: 'manual' }); const h = (n) => head.headers.get(n) ?? '';
+ok('die Seite antwortet', head.status === 200, String(head.status));
+ok('Kopfzeilen: CSP, nosniff, HSTS', /default-src/.test(h('content-security-policy')) && h('x-content-type-options') === 'nosniff' && /max-age/.test(h('strict-transport-security')), [h('content-security-policy') ? '' : 'CSP fehlt', h('x-content-type-options') ? '' : 'nosniff fehlt', h('strict-transport-security') ? '' : 'HSTS fehlt'].filter(Boolean).join(', '));
+if (flag('--ohne-konto')) {
+  const page = await head.text(); const privat = !/name="wb-stand"/.test(page);
+  console.log(privat ? 'private Seite: ohne Anmeldung ist nur die Anmeldeseite zu sehen' : `offene Seite, Stand ${/name="wb-stand" content="([^"]*)"/.exec(page)?.[1]}`);
+  if (privat) { const r = await fetch(B + '/api/workshops'); ok('ohne Anmeldung keine Daten', r.status === 401 || r.status === 403, String(r.status)); }
+  console.log(bad ? `${bad} Prüfung(en) fehlgeschlagen` : 'alle Prüfungen bestanden'); process.exit(bad ? 1 : 0);
+}
+const user = process.env.WBUSER, pw = process.env.WBPW; if (!user || !pw) { console.error('WBUSER und WBPW (Testkonto dieser Seite) fehlen.'); process.exit(2); }
+const b = await chromium.launch();
+try {
+  for (const [name, zeit] of [['Tag', '2026-11-27T12:30:00+01:00'], ['Nacht', '2026-11-27T22:00:00+01:00']]) {
+    const c = await b.newContext({ viewport: { width: 2000, height: 993 }, timezoneId: 'Europe/Vienna', locale: 'de-AT', serviceWorkers: 'block' }); const p = await c.newPage();
+    const errors = [], failed = []; let enc = '';
+    p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 120)); }); p.on('pageerror', (e) => errors.push(String(e).slice(0, 120)));
+    p.on('response', (r) => { const u = new URL(r.url()); if (u.origin === B && /^\/(img|assets|icons)\//.test(u.pathname) && r.status() >= 400) failed.push(`${r.status()} ${u.pathname}`); if (/\/assets\/index-.*\.js$/.test(u.pathname)) enc = r.headers()['content-encoding'] ?? 'unkomprimiert'; });
+    await p.goto(B + '/', { waitUntil: 'networkidle' });
+    if (name === 'Tag') {
+      const wrong = await p.evaluate(async (email) => { const r = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: `sicher-falsch-${Math.random()}` }) }); return r.status; }, user);
+      ok('falsches Passwort wird abgelehnt (401)', wrong === 401, String(wrong));
+    }
+    if (await p.locator('#e').count()) { await p.fill('#e', user); await p.fill('#p', pw); await p.click('#b'); }
+    await p.waitForSelector('.stage', { timeout: 30000 }).catch(() => {});
+    ok(`${name}: angemeldet, die Bühne steht`, await p.locator('.stage').count() > 0);
+    errors.length = 0; // the 401 of the wrong password above is wanted
+    await p.clock.install({ time: new Date(zeit) }); await p.goto(B + '/#/projekte', { waitUntil: 'networkidle' }); await p.reload({ waitUntil: 'networkidle' }); await p.clock.runFor(4000); await p.waitForTimeout(3000); await p.clock.runFor(3000); await p.waitForTimeout(1500);
+    const s = await p.evaluate(() => ({ stand: document.querySelector('meta[name="wb-stand"]')?.content ?? '', look: document.documentElement.dataset.look ?? document.querySelector('[data-look]')?.getAttribute('data-look') ?? '', land: [...document.querySelectorAll('img')].filter((i) => /landschaft-/.test(i.currentSrc)).map((i) => `${i.currentSrc.split('/').pop().split('?')[0]} ${i.naturalWidth}`), broken: [...document.querySelectorAll('img')].filter((i) => i.complete && i.currentSrc && !i.naturalWidth).length }));
+    if (name === 'Tag') { ok('Stand der Seite', !soll || s.stand === soll, `${s.stand || 'ohne Kennung'}${soll && s.stand !== soll ? ` statt ${soll}` : ''}`); console.log(`     Programm ${enc}`); }
+    ok(`${name}: Landschaft geladen`, s.land.length > 0 && s.land.every((l) => !l.endsWith(' 0')), `${s.look} · ${s.land.join(', ')}`);
+    ok(`${name}: keine fehlenden Bilder, keine Fehler`, !failed.length && !s.broken && !errors.length, [...failed.slice(0, 3), s.broken ? `${s.broken} kaputte Bilder` : '', ...errors.slice(0, 3)].filter(Boolean).join(' | '));
+    if (name === 'Nacht') {
+      const f = await p.evaluate(async () => { const j = async (u, o) => { const r = await fetch(u, { credentials: 'same-origin', ...o }); return { s: r.status, j: await r.json().catch(() => null) }; };
+        const ws = await j('/api/workshops'); const w = (ws.j?.workshops ?? []).find((x) => x.role === 'owner'); if (!w) return { skip: `keine eigene Werkstatt (${ws.s})` };
+        const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (ch) => ch.charCodeAt(0));
+        const up = await j(`/api/workshops/${w.id}/files`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': 'pruefung.png' }, body: new Blob([png]) }); if (!up.j?.url) return { up: up.s };
+        const get = await fetch(up.j.url, { credentials: 'same-origin', cache: 'no-store' }); const del = await j(`${up.j.url}/delete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        return { up: up.s, image: up.j.image, get: get.status, type: get.headers.get('content-type'), del: del.s, after: (await fetch(up.j.url, { credentials: 'same-origin', cache: 'no-store' })).status }; });
+      if (f.skip) console.log(`     Datei-Probe übersprungen: ${f.skip}`); else ok('Datei: hochladen, lesen, löschen', f.up === 200 && f.image === true && f.get === 200 && f.type === 'image/png' && f.del === 200 && f.after === 404, JSON.stringify(f));
+    }
+    await c.close();
+  }
+} finally { await b.close(); }
+console.log(bad ? `${bad} Prüfung(en) fehlgeschlagen` : 'alle Prüfungen bestanden'); process.exit(bad ? 1 : 0);
