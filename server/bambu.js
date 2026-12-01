@@ -168,15 +168,15 @@ export function mountBambu(api, d) {
     throw new Error('uid');
   }
 
-  function stop(wid) { const l = links.get(wid); if (!l) return; clearTimeout(l.timer); try { l.client?.end(true); } catch { /* closed */ } links.delete(wid); }
+  function stop(wid) { const l = links.get(wid); if (!l) return; clearTimeout(l.timer); for (const dev of l.devices.values()) clearTimeout(dev.jobTimer); try { l.client?.end(true); } catch { /* closed */ } links.delete(wid); }
   /** Merge one status message; the printers send partial updates, so earlier values stay. */
   function merge(l, wid, devId, print) {
     const cur = l.devices.get(devId); if (!cur || !print || typeof print !== 'object') return;
     const before = cur.live ?? {};
-    cur.raw = mergeReport(cur.raw, print); cur.live = { ...liveOf(cur.raw), at: Date.now() }; cur.online = true;
+    cur.raw = mergeReport(cur.raw, print); cur.live = { ...liveOf(cur.raw), at: Date.now() }; cur.online = true; cur.job = pickJob(cur);
     // a new job (another file, or printing begins): ask the cloud once what it knows about it (weight, filaments)
     const busy = (st) => st === 'RUNNING' || st === 'PREPARE' || st === 'PAUSE';
-    if (cur.live.file !== before.file || busy(cur.live.state) !== busy(before.state)) { if (cur.live.file !== before.file) cur.job = undefined; void loadJob(l, wid, cur); } // also when a print ends: the list of jobs has a new end
+    if (cur.live.file !== before.file || busy(cur.live.state) !== busy(before.state)) void loadJob(l, wid, cur); // also when a print ends: the list of jobs has a new end
     if (!l.timer) l.timer = setTimeout(() => { l.timer = null; tell(wid, { printers: true }); }, 3000); // at most one notice every three seconds
   }
   /**
@@ -186,18 +186,27 @@ export function mountBambu(api, d) {
    * just leaves this out. The addresses of the pictures stay on the server (see the route `cover`).
    */
   async function loadJob(l, wid, dev) {
-    const now = Date.now(); if (!l.token || (dev.jobAt && now - dev.jobAt < 60_000)) return; dev.jobAt = now;
+    const now = Date.now(); if (!l.token) return;
+    if (dev.jobAt && now - dev.jobAt < 60_000) { // asked a moment ago: once more when the minute is over (a job that began in between)
+      if (!dev.jobTimer) dev.jobTimer = setTimeout(() => { dev.jobTimer = null; if (links.get(wid) === l) void loadJob(l, wid, dev); }, 60_000 - (now - dev.jobAt) + 500).unref();
+      return;
+    }
+    dev.jobAt = now;
     try {
       const r = await call(`/v1/user-service/my/tasks?deviceId=${encodeURIComponent(dev.id)}&limit=8`, { token: l.token });
       const hits = (Array.isArray(r.j.hits) ? r.j.hits : []).filter(isObj).slice(0, 8); if (!hits.length || links.get(wid) !== l) return;
       dev.task = hits[0]; // the newest entry as it came, for the diagnosis
       const list = hits.map((t) => { const o = taskOut(t); if (o.id && typeof t.cover === 'string' && coverOk(t.cover)) { l.covers.set(o.id, t.cover); o.cover = true; } return o; }).filter((o) => o.id || o.title);
       if (l.covers.size > 200) for (const k of [...l.covers.keys()].slice(0, l.covers.size - 200)) l.covers.delete(k);
-      const raw = dev.raw ?? {}; const t = hits[0]; const first = list[0];
-      const same = first && ([raw.job_id, raw.task_id].some((v) => v !== undefined && String(v) !== '0' && String(t.id) === String(v)) || (typeof t.title === 'string' && t.title && (t.title === raw.subtask_name || t.title === dev.live?.file)));
-      dev.job = same ? first : undefined; dev.recent = list;
+      dev.recent = list; dev.first = list[0] && (list[0].id === String(hits[0].id) || list[0].title) ? list[0] : undefined; dev.job = pickJob(dev);
       tell(wid, { printers: true });
     } catch { /* the cloud did not answer: no weights, no list */ }
+  }
+  /** The newest entry of the cloud's list, if it is clearly the job the printer reports (same job number, or same title). */
+  function pickJob(dev) {
+    const t = dev.task, first = dev.first; if (!t || !first) return undefined; const raw = dev.raw ?? {};
+    const same = [raw.job_id, raw.task_id].some((v) => v !== undefined && String(v) !== '0' && String(t.id) === String(v)) || (typeof t.title === 'string' && t.title && (t.title === raw.subtask_name || t.title === dev.live?.file));
+    return same ? first : undefined;
   }
   async function start(wid, row) {
     stop(wid); const l = { client: null, status: 'verbindet', devices: new Map(), timer: null, account: row.account, covers: new Map(), pictures: new Map() }; links.set(wid, l);
