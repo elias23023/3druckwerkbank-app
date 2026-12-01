@@ -206,5 +206,6 @@
   box-shadow: inset 0 0 0 1px rgba(255,230,190,.62), inset 0 1px 0 rgba(255,246,224,.9), 0 0 16px -2px rgba(var(--fe-warm), .5) !important; }
 [data-wasser="mobil"] :is(.input.input, .select.select, .textarea.textarea) { border-radius: 12px !important; background-color: rgba(3, 9, 24, .44) !important; background-image: linear-gradient(180deg, rgba(0,6,20,.28), rgba(255,255,255,.03) 70%) !important; border-color: transparent !important;
   box-shadow: inset 0 2px 5px rgba(0,6,20,.55), inset 0 0 0 1px rgba(255,255,255,.13), 0 1px 0 rgba(255,255,255,.2) !important; }
-[data-wasser="mobil"] :is(.input.input, .select.select, .textarea.textarea):focus { outline: none !important; box-shadow: inset 0 2px 5px rgba(0,6,20,.55), inset 0 0 0 1.5px rgba(255,214,150,.92), 0 0 0 4px rgba(var(--fe-warm), .22) !important; }
+[data-wasser="mobil"] :is(.input.input, .select.select, .textarea.textarea):focus { outline: none !important; box-shadow: inset 0 2px 5px rgba(0,6,20,.55), inset 0 0 0 1.5px rgba(255,214,150,.92), 0 0 0 3px rgba(var(--fe-warm), .16) !important; }
+[data-wasser="mobil"] .btn.btn { border-radius: 999px !important; }   /* even, not the wobbling outline of a drop */
 [data-wasser="mobil"] :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: #ffb866; }

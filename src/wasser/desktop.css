@@ -402,7 +402,7 @@
 [data-wasser="desktop"] :is(.seg > button, .tabs > button) { border-radius: 10px !important; }
 [data-wasser="desktop"] :is(.input, .select:not(.filter-select), .textarea) { border-radius: 12px !important; }
 [data-wasser="desktop"] :is(.glass.glass.glass.pill:not(.pill--on), .seg > button:not(.on)):hover { background-color: rgba(var(--gl-tint), .46) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), inset 0 1px 0 rgba(255,255,255,.6), 0 8px 18px -12px rgba(0,10,30,.7) !important; }
-[data-wasser="desktop"] :is(.glass.glass.glass.pill.pill--on, .seg.seg > button.on, .tabs.tabs > button.on) {
+[data-wasser="desktop"] :is(.glass.glass.glass.pill.pill--on, .pills.pills.pills > .pill.pill--on, .seg.seg > button.on, .tabs.tabs > button.on) {
   background-color: rgba(96, 54, 20, .62) !important; background-image: linear-gradient(180deg, rgba(var(--fe-warm), .55) 0%, rgba(var(--fe-warm), .26) 60%, rgba(var(--fe-warm), .34) 100%) !important; color: #fff8ea !important;
   box-shadow: inset 0 0 0 1px rgba(255,230,190,.62), inset 0 1px 0 rgba(255,246,224,.9), 0 6px 16px -8px rgba(0,10,30,.7), 0 0 16px -2px rgba(var(--fe-warm), .5) !important; }
 [data-wasser="desktop"] .seg > button:not(.on) { background: rgba(255,255,255,.07) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) !important; }
