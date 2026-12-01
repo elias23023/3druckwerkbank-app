@@ -76,6 +76,9 @@ const IMAGE_DATA = /^data:image\/(jpeg|png|webp|gif|avif);base64,/;
 const FILE_URL = /^\/api\/files\/[a-f0-9]{32}$/; // Datei auf dem eigenen Server
 const imageData = (v: unknown) => (typeof v === 'string' && (IMAGE_DATA.test(v) || FILE_URL.test(v)) ? v : undefined);
 const fileUrl = (v: unknown) => (typeof v === 'string' && FILE_URL.test(v) ? v : undefined);
+// A link on the shopping list: http(s) only and at most 2000 characters, exactly what the server stores (`checkItem`). Anything else is left
+// out here already: the server refuses the whole batch for one such entry, and the workshop would stop saving until the entry is gone.
+const httpUrl = (v: unknown) => (typeof v === 'string' && /^https?:\/\//i.test(v) && v.length <= 2000 ? v : undefined);
 // A spool colour is written into the page as a `background` style. Only a plain hex colour may get there (the colour picker and the list of
 // manufacturer colours give nothing else): with `url(https://…)` in it, every browser that shows the spool would call that foreign address.
 const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -98,7 +101,7 @@ export function normalizeState(j: Partial<PersistedState> | null | undefined): O
     version: 1, seededAt: typeof o.seededAt === 'string' ? o.seededAt : undefined, projects, devices, spools, prints,
     tasks: arr<Task>(o.tasks).filter((t) => typeof t.id === 'string').map((t) => ({ ...t, title: str(t.title, 'Aufgabe'), order: num(t.order), kind: t.kind ?? 'allgemein' })),
     reports: arr<ArchiveReport>(o.reports).map((r) => ({ ...r, lessons: Array.isArray(r.lessons) ? r.lessons : [], versionsUsed: Array.isArray(r.versionsUsed) ? r.versionsUsed : [] })),
-    appointments: arr<PersistedState['appointments'][number]>(o.appointments).filter((a) => typeof a.at === 'string'), shopping: arr<ShoppingItem>(o.shopping).map((x) => ({ ...x, title: str(x.title, 'Eintrag'), qty: str(x.qty, '1'), url: typeof x.url === 'string' && /^https?:\/\//i.test(x.url) ? x.url : undefined })),
+    appointments: arr<PersistedState['appointments'][number]>(o.appointments).filter((a) => typeof a.at === 'string'), shopping: arr<ShoppingItem>(o.shopping).map((x) => ({ ...x, title: str(x.title, 'Eintrag'), qty: str(x.qty, '1'), url: httpUrl(x.url) })),
     settings: { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? o.settings : {}), location: { ...DEFAULT_SETTINGS.location, ...(o.settings?.location ?? {}) } }, energy: arr<EnergyEntry>(o.energy),
   };
 }
@@ -361,7 +364,7 @@ export const useStore = create<Store>()(
         setProjectTools: (pid, toolIds) => updProject(pid, (p) => ({ ...p, toolIds })),
         setToolStatus: (toolId, status) => updDevice(toolId, (d) => ({ ...d, status })),
         toggleShopping: (sid) => set((s) => ({ shopping: s.shopping.map((x) => (x.id === sid ? { ...x, done: !x.done } : x)) })),
-        addShopping: (item) => set((s) => (s.shopping.some((x) => !x.done && x.title.trim().toLowerCase() === item.title.trim().toLowerCase()) ? {} : { shopping: [...s.shopping, { ...item, id: id('sh'), done: false }] })),
+        addShopping: (item) => set((s) => (s.shopping.some((x) => !x.done && x.title.trim().toLowerCase() === item.title.trim().toLowerCase()) ? {} : { shopping: [...s.shopping, { ...item, url: httpUrl(item.url), id: id('sh'), done: false }] })),
       };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const wrap = <K extends keyof Store>(key: K, label: (...a: any[]) => string) => { const orig = api[key] as unknown as (...a: unknown[]) => unknown; (api as unknown as Record<string, unknown>)[key] = (...a: unknown[]) => undoable(label(...a), () => orig(...a)); };
