@@ -802,9 +802,14 @@ p { margin: 0; }
 /* Start (2.12., owner: the dark name plates cover too much, the name should belong to the island): a small wooden board at
    the foot of each island, the whole island opens the world, no "Öffnen" button. Stand-in until a painted sign comes. */
 .island__label--schild { margin-top: -11%; gap: 0; }
-.island__label--schild > .island__name { display: flex; align-items: center; justify-content: center; padding: .32em 1.05em .42em; border-radius: 7px 9px 8px 6px / 8px 6px 9px 7px; transform: rotate(-1.2deg);
+.island__label--schild > .island__name { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: .32em 1.05em .42em; border-radius: 7px 9px 8px 6px / 8px 6px 9px 7px; transform: rotate(-1.2deg);
   background: radial-gradient(circle at 9px 50%, rgba(40,22,8,.75) 0 1.6px, rgba(40,22,8,0) 2.4px), radial-gradient(circle at calc(100% - 9px) 50%, rgba(40,22,8,.75) 0 1.6px, rgba(40,22,8,0) 2.4px),
     repeating-linear-gradient(92deg, rgba(60,32,10,0) 0 9px, rgba(60,32,10,.13) 9px 10px, rgba(255,224,176,.06) 10px 17px), linear-gradient(180deg, #b07a42 0%, #93612f 46%, #744822 100%);
   box-shadow: inset 0 1px 0 rgba(255,228,184,.6), inset 0 -2px 0 rgba(40,20,5,.45), inset 0 0 0 1px rgba(50,26,8,.45), 0 10px 18px -8px rgba(20,10,0,.7), 0 2px 3px rgba(20,10,0,.35); }
 .island__label--schild.island__label--big b { font-size: clamp(14px, 1.3cqw, 22px); color: #fff3dc; text-shadow: 0 -1px 0 rgba(40,20,5,.75), 0 1px 0 rgba(255,222,170,.28); letter-spacing: .01em; }
 .island--click:hover .island__label--schild > .island__name { filter: brightness(1.1); }
+/* the small signs of the neighbour islands and of the projects beside the open one (a state line below the name) */
+.island__label--schild.island__label--small { margin-top: -9%; }
+.island__label--schild.island__label--small > .island__name { padding: .22em .8em .3em; border-radius: 5px 6px 6px 4px / 6px 4px 6px 5px; }
+.island__label--schild.island__label--small b { font-size: clamp(11px, .92cqw, 15px); color: #fff3dc; text-shadow: 0 -1px 0 rgba(40,20,5,.75), 0 1px 0 rgba(255,222,170,.28); }
+.island__label--schild .island__status { font-size: clamp(9.5px, .68cqw, 11.5px); color: rgba(255,240,214,.94); text-shadow: 0 1px 1px rgba(40,20,5,.7); }

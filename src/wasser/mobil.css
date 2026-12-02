@@ -174,11 +174,12 @@
 [data-wasser="mobil"]:has(.sheet, .cmd-back) > :is(.m-head, .m-main, .m-tabs) { --wa-lauf: paused; }
 
 /* == Glas am Handy (30.11.): the same tinted glass and line of light as on the desktop (desktop.css, part 11) == */
-[data-wasser="mobil"] { --gl-tint: 14, 30, 60; --gl-a: .5; } [data-wasser="mobil"][data-nacht] { --gl-tint: 8, 16, 40; }
+/* 2.12.: lighter, see desktop.css part 11 */
+[data-wasser="mobil"] { --gl-tint: 30, 54, 92; --gl-a: .26; } [data-wasser="mobil"][data-nacht] { --gl-tint: 22, 34, 66; --gl-a: .3; }
 [data-wasser="mobil"] :is(.m-card, .glass) { background-color: rgba(var(--gl-tint), var(--gl-a)) !important;   /* not .m-hero: it lies inside a card (2.12.: it drew a second, angular pane around the title of a project) */
   background-image: linear-gradient(168deg, rgba(255,255,255,.18) 0%, rgba(255,255,255,.04) 28%, rgba(255,255,255,0) 55%, rgba(255,255,255,.05) 100%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(1.7) brightness(.64) !important; backdrop-filter: blur(18px) saturate(1.7) brightness(.64) !important;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.24), inset 0 1.5px 0 rgba(255,255,255,.55), inset 1px 0 0 rgba(255,255,255,.2), 0 18px 36px -20px rgba(0,10,30,.6) !important; }
+  -webkit-backdrop-filter: blur(22px) saturate(1.5) brightness(.7) !important; backdrop-filter: blur(22px) saturate(1.5) brightness(.7) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.26), inset 0 1px 0 rgba(255,255,255,.55), inset 1px 0 0 rgba(255,255,255,.18), 0 14px 30px -20px rgba(0,10,30,.45) !important; }
 [data-wasser="mobil"] .m-card::before, [data-wasser="mobil"] .m-card::after { opacity: .12 !important; }
 [data-wasser="mobil"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) .btn:not(.btn--primary) { background: linear-gradient(180deg, rgba(255,214,150,.3), rgba(255,170,90,.12)) !important; box-shadow: inset 0 0 0 1px rgba(255,220,170,.5), inset 0 1px 0 rgba(255,240,210,.7) !important; color: #fff6e6 !important; }
 

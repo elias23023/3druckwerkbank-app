@@ -46,7 +46,7 @@ export interface IslandProps {
   onClick?: () => void; cta?: string; sign?: boolean; children?: ReactNode; filter?: string; eager?: boolean; title?: string; halo?: string; spotlight?: boolean;
 }
 
-export function Island({ image: imageIn, x, y, size, depth, active, opacity, label, sub, status, labelSize = 'big', onClick, cta, sign, children, filter, eager, title, halo, spotlight }: IslandProps) {
+export function Island({ image: imageIn, x, y, size, depth, active, opacity, label, sub, status, labelSize = 'big', onClick, cta, sign = true, children, filter, eager, title, halo, spotlight }: IslandProps) {
   const s = 1 - 0.35 * depth;
   const par = (1 - depth) * 26 + 6;
   const image = knownIsland(imageIn);

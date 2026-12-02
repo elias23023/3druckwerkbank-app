@@ -160,7 +160,7 @@ export function App() {
       const hideMobile = mobile && !isActive && !isStart;
       return (
         <Island key={pl.key} image={WORLD_IMAGE[w]} x={pl.x} y={pl.y} size={hideMobile ? 0 : mobile ? Math.min(pl.size, 44) : pl.size} depth={pl.depth} active={isActive} opacity={hideMobile ? 0 : pl.opacity}
-          label={isActive ? undefined : pl.label} sub={isStart ? pl.sub : undefined} labelSize={pl.labelSize ?? 'big'} sign={isStart} eager={isActive || isStart} title={isStart && pl.sub ? `${pl.label}: ${pl.sub}` : `Zur Welt ${pl.label ?? w}`} filter={w === 'projekte' ? 'hue-rotate(-8deg)' : undefined}
+          label={isActive ? undefined : pl.label} sub={isStart ? pl.sub : undefined} labelSize={pl.labelSize ?? 'big'} eager={isActive || isStart} title={isStart && pl.sub ? `${pl.label}: ${pl.sub}` : `Zur Welt ${pl.label ?? w}`} filter={w === 'projekte' ? 'hue-rotate(-8deg)' : undefined}
           onClick={isActive ? undefined : () => navigate({ world: w })}>{(isActive || isStart) && w === 'heute' ? <Tagesportal compact={isStart} /> : null}</Island>
       );
     }

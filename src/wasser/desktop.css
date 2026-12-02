@@ -319,22 +319,30 @@
 /* The sheets of the stage are tinted glass instead of grey water: the scene behind keeps its colour (saturate > 1), the
    tint follows the time of day, a line of light lies on the upper and left rim. Sizes do not change (no border, no
    padding: lines are inset shadows), so "Nichts ist verrückt" holds. Both tones get the same glass. */
-[data-wasser="desktop"] { --gl-tint: 16, 34, 68; --gl-a: .64; }
-[data-wasser="desktop"]:is([data-look="golden"], [data-look="sonnenuntergang"], [data-look="sonnenaufgang"]) { --gl-tint: 70, 38, 20; --gl-a: .6; }
-[data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) { --gl-tint: 8, 16, 40; }
-[data-wasser="desktop"]:is([data-look="regen"], [data-look="bedeckt"], [data-look="nebel"]) { --gl-tint: 24, 32, 44; }
+/* 2.12., owner after the design check ("zu dunkel und schwer", choice "auf jeden Fall Glas"): the same glass about three times
+   lighter. Less tint, the scene behind a little brighter and softer; white text stays (floors are measured by pruefen). */
+/* --gl-schild: the tint of the name plate of a project. It cannot darken what lies behind it (its parent keeps an animation,
+   so the backdrop filter sees nothing), therefore it carries more colour of its own. */
+[data-wasser="desktop"] { --gl-tint: 32, 60, 106; --gl-a: .38; --gl-schild: 26, 48, 90; }
+[data-wasser="desktop"]:is([data-look="golden"], [data-look="sonnenuntergang"], [data-look="sonnenaufgang"]) { --gl-tint: 100, 58, 32; --gl-a: .38; --gl-schild: 84, 48, 26; }
+[data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) { --gl-tint: 26, 40, 78; --gl-a: .38; --gl-schild: 14, 24, 52; }
+[data-wasser="desktop"]:is([data-look="regen"], [data-look="bedeckt"], [data-look="nebel"]) { --gl-tint: 44, 54, 72; --gl-a: .38; --gl-schild: 34, 44, 60; }
 [data-wasser="desktop"] :is(.glass.glass:not(:has(> canvas.w3-drop)), .dock.dock, .island__label--feld > .island__name, .project-hero__schild, .feld-etikett:not(:has(> canvas.w3-drop))) {   /* not the drops: they keep their own water */
   background-color: rgba(var(--gl-tint), var(--gl-a)) !important;
-  background-image: linear-gradient(168deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.03) 22%, rgba(255,255,255,0) 50%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(1.75) brightness(.5) !important; backdrop-filter: blur(14px) saturate(1.75) brightness(.5) !important;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.26), inset 0 1.5px 0 rgba(255,255,255,.62), inset 1px 0 0 rgba(255,255,255,.22), inset 0 -18px 28px -22px rgba(255,255,255,.22), 0 22px 44px -22px rgba(0,10,30,.55), 0 2px 6px rgba(0,10,30,.18) !important; }
-[data-wasser="desktop"] :is(.island__label--feld > .island__name, .project-hero__schild) { background-color: rgba(var(--gl-tint), .68) !important; }
+  background-image: linear-gradient(168deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.04) 30%, rgba(255,255,255,0) 60%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.5) brightness(.54) !important; backdrop-filter: blur(22px) saturate(1.5) brightness(.54) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.28), inset 0 1px 0 rgba(255,255,255,.6), inset 1px 0 0 rgba(255,255,255,.2), 0 16px 34px -22px rgba(0,10,30,.4), 0 2px 5px rgba(0,10,30,.12) !important; }
+[data-wasser="desktop"] :is(.island__label--feld.island__label--feld.island__label--feld > .island__name, .project-hero .project-hero__schild.project-hero__schild.feld-etikett.feld-etikett) { background-color: rgba(var(--gl-schild), .76) !important; }   /* the classes are doubled on purpose: the glass rule above is heavier than a single class */
+[data-wasser="desktop"] .project-hero__schild .desc { color: rgba(255,255,255,.96) !important; }
 [data-wasser="desktop"] .glass.panel::before, [data-wasser="desktop"] .glass.panel::after { opacity: .12 !important; }
 [data-wasser="desktop"] .panel .item { background: transparent !important; box-shadow: inset 0 -1px 0 rgba(255,255,255,.12) !important; border-radius: 0 !important; }
 [data-wasser="desktop"] .panel .item:last-child { box-shadow: none !important; }
 [data-wasser="desktop"] .panel__head > svg.ico:first-child { box-sizing: content-box; padding: 6px; margin: -6px 2px -6px -6px; border-radius: 50%; background: rgba(255,255,255,.16); box-shadow: inset 0 1px 0 rgba(255,255,255,.4); }
 [data-wasser="desktop"] .panel, [data-wasser="desktop"] .panel .muted { text-shadow: 0 1px 3px rgba(0,10,30,.7); }
 [data-wasser="desktop"] .panel :is(.muted, .xs, .small) { color: rgba(255,255,255,.9) !important; }
+/* on the lighter glass (2.12.) the quiet lines and the state pills need more hold: measured with small text over white clouds */
+[data-wasser="desktop"] .panel :is(.muted, .xs, .small, .faint, .bl-wert span, .bl-wert small) { color: rgba(255,255,255,.94) !important; }
+[data-wasser="desktop"] .pill.pill.pill:is(.pill--ok, .pill--warn, .pill--bad, .pill--acc) { background-color: rgba(8, 20, 44, .46) !important; }
 [data-wasser="desktop"] .island__name b { text-shadow: 0 1px 4px rgba(0,10,30,.8); }
 [data-wasser="desktop"] .island__name span { color: rgba(255,255,255,.92) !important; text-shadow: 0 1px 3px rgba(0,10,30,.8); }
 /* buttons: clear glass with a rim; the quiet ones fainter; "Öffnen" under an island glass with a warm lower edge */
