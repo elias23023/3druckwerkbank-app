@@ -539,8 +539,6 @@ p { margin: 0; }
 
 .tk__quote { border-top: 0; background: linear-gradient(90deg, rgba(255,255,255,.3), rgba(255,255,255,0) 85%) 0 0 / 100% 1px no-repeat; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
 .tk.tk--himmel .tk-fact.tk-fact.tk-fact.tk-fact {   /* (no selector that begins like the look's own: scripts/wasser checks that the look comes last) */  background: rgba(10,14,22,.34); -webkit-backdrop-filter: blur(10px) saturate(1.25); backdrop-filter: blur(10px) saturate(1.25); border: 1px solid rgba(255,255,255,.14); box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 6px 16px -8px rgba(0,0,0,.6); }
-/* phone (2.12., the user): the two tiles of the day card were darker than every other field; there they take the card's own glass, a little lighter */
-.m-today.tk.tk--himmel .tk-fact.tk-fact.tk-fact.tk-fact { background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.05)), rgba(30,54,92,.22); border-color: rgba(255,255,255,.2); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 6px 16px -10px rgba(0,0,0,.5); }
 .tk--desk .tk-day__lbl { top: 13px; }
 
 .tk--desk .tk__temp .wb { margin: -4px 0; filter: drop-shadow(0 2px 4px rgba(0,0,0,.35)); }

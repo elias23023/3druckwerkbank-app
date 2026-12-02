@@ -187,6 +187,8 @@
 /* rows of a card: lines instead of boxes, like the panels of the desktop */
 [data-wasser="mobil"] .m-card > .m-row { background: transparent !important; background-image: none !important; border-radius: 0 !important; box-shadow: inset 0 -1px 0 rgba(255,255,255,.13) !important; }
 [data-wasser="mobil"] .m-card > .m-row:last-child, [data-wasser="mobil"] .m-card > .m-row:has(+ :not(.m-row)) { box-shadow: none !important; }
+/* the two tiles of the day card on Start (Winter, Solarfenster; 2.12., the user): no dark trough, the light glass of the other fields */
+[data-wasser="mobil"] .m-today .m-row.tk-fact { background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.05)), rgba(var(--gl-tint), .22) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.2), 0 6px 16px -10px rgba(0,0,0,.5) !important; -webkit-backdrop-filter: blur(10px) saturate(1.25); backdrop-filter: blur(10px) saturate(1.25); }
 /* under the finger a warm light blooms where it touches (src/ui/lichtspur.ts writes the place as --lx / --ly) */
 [data-wasser="mobil"] .m-card > .m-row--click:active { background: radial-gradient(170px circle at var(--lx, 50%) var(--ly, 50%), rgba(255,224,178,.24), rgba(255,224,178,0) 72%) !important; }
 /* the drops of the head and of the buttons: calm glass (the bead of the bar stays water). The drop lives on unseen. */
