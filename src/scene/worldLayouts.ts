@@ -11,8 +11,9 @@ export const LABELS: Record<WorldId, [string, string]> = {
 /** Start world: six large islands in two rows. */
 export const START_POS: Record<WorldId, [number, number, number, number]> = {
   // Heute in the middle, the five others small on an ellipse around it (pentagon, point down)
-  heute: [50, 34, 38, 0], projekte: [22, 41.5, 14, 0.1], druck: [78, 41.5, 14, 0.1],
-  material: [23, 69.5, 14, 0.1], wetter: [50, 76, 9, 0.1], archiv: [77, 69.5, 14, 0.1],
+  // 2.12.: the six closer in size (owner: "Heute ist riesig, Wetter winzig")
+  heute: [50, 32, 29, 0], projekte: [24, 46, 18, 0], druck: [77, 46, 18, 0],
+  material: [25, 76, 18, 0], wetter: [50, 77.5, 17, 0], archiv: [75.5, 76, 18, 0],
 };
 export function startIslands(): Placement[] {
   return ORDER.map((w) => { const [x, y, size, depth] = START_POS[w]; return { key: `w-${w}`, x, y, size, depth, world: w, label: LABELS[w][0], sub: LABELS[w][1] }; });
@@ -46,7 +47,7 @@ const FAR: [number, number, number, number][] = [[8, 24, 7, 0.9], [92, 24, 7, 0.
 
 export function projectCarousel(projects: Project[], activeIndex: number): Placement[] {
   const out: Placement[] = [];
-  ORDER.forEach((w, i) => { const [x, y, size, depth] = FAR[i]; out.push({ key: `w-${w}`, x, y, size, depth, world: w, opacity: 0.55 }); });
+  ORDER.forEach((w, i) => { const [x, y, size, depth] = FAR[i]; out.push({ key: `w-${w}`, x, y, size, depth, world: w, opacity: 0 }); });
   const n = projects.length;
   if (n === 0) return out;
   const rel = (i: number) => { let r = i - activeIndex; if (r > n / 2) r -= n; if (r < -n / 2) r += n; return r; };
@@ -57,15 +58,15 @@ export function projectCarousel(projects: Project[], activeIndex: number): Place
     else if (r === 1) out.push({ key: `p-${p.id}`, x: 84, y: 52, size: 17, depth: 0.4, projectId: p.id, label: p.name, labelSize: 'small' });
     else if (r === -2) out.push({ key: `p-${p.id}`, x: 6.5, y: 35.5, size: 9, depth: 0.7, projectId: p.id, label: p.name, labelSize: 'small' });
     else if (r === 2) out.push({ key: `p-${p.id}`, x: 93.5, y: 35.5, size: 9, depth: 0.7, projectId: p.id, label: p.name, labelSize: 'small' });
-    else out.push({ key: `p-${p.id}`, x: 50 + (r < 0 ? -34 : 34), y: 22, size: 6, depth: 0.92, projectId: p.id, opacity: 0.35 });
+    else out.push({ key: `p-${p.id}`, x: 50 + (r < 0 ? -34 : 34), y: 22, size: 6, depth: 0.92, projectId: p.id, opacity: 0 });
   });
   return out;
 }
 
 export function projectInner(project: Project, others: Project[]): Placement[] {
   const out: Placement[] = [];
-  ORDER.forEach((w, i) => { const [x, y, size, depth] = FAR[i]; out.push({ key: `w-${w}`, x, y, size, depth, world: w, opacity: 0.25 }); });
+  ORDER.forEach((w, i) => { const [x, y, size, depth] = FAR[i]; out.push({ key: `w-${w}`, x, y, size, depth, world: w, opacity: 0 }); });
   out.push({ key: `p-${project.id}`, x: 50, y: 55, size: 26, depth: 0, projectId: project.id });
-  others.slice(0, 4).forEach((p, i) => out.push({ key: `p-${p.id}`, x: [6, 94, 18, 82][i], y: [42, 44, 24, 26][i], size: 7, depth: 0.9, projectId: p.id, opacity: 0.2 }));
+  others.slice(0, 4).forEach((p, i) => out.push({ key: `p-${p.id}`, x: [6, 94, 18, 82][i], y: [42, 44, 24, 26][i], size: 7, depth: 0.9, projectId: p.id, opacity: 0 }));
   return out;
 }

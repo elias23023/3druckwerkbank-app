@@ -57,7 +57,7 @@ export const SEASON_META: Record<Season, SeasonMeta> = {
   },
   winter: {
     label: 'Winter', next: 'Frühling', particles: 'flake',
-    islandFilter: 'saturate(.8) hue-rotate(8deg) brightness(1.06) contrast(1.02)',
+    islandFilter: 'saturate(1.04) hue-rotate(5deg) brightness(1.05) contrast(1.03)',   // 2.12.: winter no longer takes the colour out of the islands (was saturate(.8): the owner found them pale)
     tint: 'linear-gradient(180deg, rgba(200,220,255,.3) 0%, rgba(220,235,255,.3) 60%, rgba(240,246,255,.45) 100%)',
     tips: ['Zugluft vermeiden: ABS und ASA brauchen ein geschlossenes Gehäuse.', 'Kalte Werkstatt: Druckbett vorheizen, erste Schicht langsamer.', 'Filament trocken lagern, Heizungsluft hilft gegen Feuchte.'],
     motto: 'Warm bleiben, weiterbauen.',

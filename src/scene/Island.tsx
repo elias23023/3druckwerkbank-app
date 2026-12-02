@@ -43,18 +43,18 @@ const islandNightSrc = (id: LibraryIsland, w: 1254 | 640 | 256) => `/img/insel-$
 export interface IslandProps {
   image: LibraryIsland; x: number; y: number; size: number; depth: number; active?: boolean; opacity?: number;
   label?: string; sub?: string; status?: { text: string; color: string }; labelSize?: 'big' | 'small';
-  onClick?: () => void; cta?: string; children?: ReactNode; filter?: string; eager?: boolean; title?: string; halo?: string; spotlight?: boolean;
+  onClick?: () => void; cta?: string; sign?: boolean; children?: ReactNode; filter?: string; eager?: boolean; title?: string; halo?: string; spotlight?: boolean;
 }
 
-export function Island({ image: imageIn, x, y, size, depth, active, opacity, label, sub, status, labelSize = 'big', onClick, cta, children, filter, eager, title, halo, spotlight }: IslandProps) {
+export function Island({ image: imageIn, x, y, size, depth, active, opacity, label, sub, status, labelSize = 'big', onClick, cta, sign, children, filter, eager, title, halo, spotlight }: IslandProps) {
   const s = 1 - 0.35 * depth;
   const par = (1 - depth) * 26 + 6;
   const image = knownIsland(imageIn);
   const meta = ISLAND_META[image];
   const style: CSSProperties = {
     left: `${x}%`, top: `${y}%`, width: `${size}cqw`, zIndex: Math.round((1 - depth) * 100),
-    opacity: opacity ?? 1 - 0.25 * depth,
-    filter: `${filter ?? ''} blur(${(depth * 1.1).toFixed(2)}px) brightness(${(1 - depth * 0.2).toFixed(2)}) saturate(${(1 - depth * 0.2).toFixed(2)})`,
+    // no haze on islands further back (2.12., owner: "die Inseln sind so blass"): size alone tells the distance, every island keeps its full colour
+    opacity: opacity ?? 1, filter: filter || undefined, pointerEvents: opacity === 0 ? 'none' : undefined,
     ['--s' as string]: s, ['--par' as string]: `${par}px`, ['--halo' as string]: halo ?? 'transparent',
   };
   const w = size > 22 ? 1254 : size > 9 ? 640 : 256;
@@ -69,7 +69,7 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   const [nightReady, setNightReady] = useState(false);
   useEffect(() => { if (!night) setNightReady(false); }, [night]);
   return (
-    <div className={`island${active ? ' island--active' : ''}${onClick ? ' island--click' : ''}${halo ? ' island--halo' : ''}${spotlight ? ' island--spot' : ''}`} style={style} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : -1} aria-label={title ?? label}
+    <div className={`island${active ? ' island--active' : ''}${onClick ? ' island--click' : ''}${halo ? ' island--halo' : ''}${spotlight ? ' island--spot' : ''}`} style={style} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick && opacity !== 0 ? 0 : -1} aria-hidden={opacity === 0 ? true : undefined} aria-label={title ?? label}
       onKeyDown={(e) => { if (onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }}>
       <div className="island__body" style={{ position: 'relative', width: '100%', aspectRatio: `${meta.w} / ${meta.h}` }}>
         <img className={`island__img${night && nightReady ? ' island__img--weg' : ''}`} src={src} srcSet={srcSet} sizes={sizes} alt="" width={meta.w} height={meta.h} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} />
@@ -77,10 +77,10 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
         {children ? <div className="island__props" style={FRAME_BOX[image]}>{children}</div> : null}
       </div>
       {label ? (
-        <div className={`island__label island__label--${labelSize}${LABEL_FIELD ? ' island__label--feld' : ''}`}>
+        <div className={`island__label island__label--${labelSize}${sign ? ' island__label--schild' : LABEL_FIELD ? ' island__label--feld' : ''}`}>
           <div className="island__name">
             <b>{label}</b>
-            {sub ? <span>{sub}</span> : null}
+            {sub && !sign ? <span>{sub}</span> : null}
             {status ? <span className="island__status"><i className="dot" style={{ background: status.color }} />{status.text}</span> : null}
           </div>
           {cta ? <span className="btn btn--sm island__cta">{cta} <IArrowR width={12} height={12} /></span> : null}
