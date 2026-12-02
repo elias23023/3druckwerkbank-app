@@ -53,3 +53,20 @@ Outdoor photograph of one single object against a plain, shadowless mid-grey stu
 ```
 Edit the attached photograph. Keep everything exactly as it is: the same floating limestone island, the same alpine meadow, flowers, path and pines, the same larch pavilion with its stone wall, geraniums, sheepskins and lanterns, the same name panel in the rock, the same camera, framing, warm late-afternoon light from the upper left and the same plain mid-grey backdrop. Change only the large round blank disc in the pavilion's gable: it becomes the dial of a real, beautiful old clock, like a cherished antique railway-station clock that has been built into the gable. [...] The clock hands have been taken off for restoration: no hour hand, no minute hand, no second hand, only a small polished brass centre boss in the exact middle of the dial. [...]
 ```
+
+## Nachtbilder (2.12. abends, Nano Banana 2, 2K, 3:2, Vorlage = `island-nacht.mjs vorlage`)
+
+Wunsch des Nutzers: nachts mit großen Laternen und Leuchten, der Arbeitsplatz darf nicht zu dunkel sein. Gemeinsamer Prompt
+(für jede Insel ergänzt um ihre Lichtquellen: Pavillon, Werkstattfenster und Werkbank, Glasfront mit Druckern, Kornkasten mit
+Spulen, Turmfenster und Instrumente, Hüttenfenster und Laternen im Baum):
+
+```text
+Relight this exact floating island as a warm, cozy night scene. Keep every object, shape, position, proportion and the
+framing exactly identical; only the lighting changes. The workplace must be brightly lit and clearly readable: add several
+large glowing lanterns on posts and warm string lights around the buildings and paths, golden light (2700K) pooling on the
+wood, the plants and the rock, windows and glass glowing warmly from inside. Not dark. Rock underside stays darker with soft
+warm bounce light. Natural colours, no blue or purple colour cast, no fog. The blank name panel on the front stays blank and
+is softly lit by a small lamp above it. Pure white background around the island, nothing cropped, no text, no letters, no watermark.
+```
+
+Danach `island-nacht.mjs einbauen` (Deckung mit dem Tagbild 97,9 bis 98,6 %) und `scripts/nacht-saum.mjs` (weißer Saum).

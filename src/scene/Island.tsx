@@ -40,7 +40,7 @@ export const FRAME_BOX: Partial<Record<LibraryIsland, CSSProperties>> = {
 };
 /** Bump when an image under /img changes its content (islands, landscapes, phone backgrounds): the CDN and browsers cache
  *  /img/* for a year (immutable), so the URL must change; it also names the image cache of the installed app (sw.js). */
-export const ASSET_VERSION = '20261202b';
+export const ASSET_VERSION = '20261202c';
 /** Desktop: name and subtitle under an island stand on a small label of smoke glass (block „Felder“ in global.css, class
  *  `island__label--feld`). false = the names stand free on the landscape as before (only the text shadow). */
 const LABEL_FIELD = true;
@@ -50,8 +50,9 @@ export const knownIsland = (id: LibraryIsland): LibraryIsland => (Object.prototy
 export const islandSrc = (id: LibraryIsland, w: 1254 | 640 | 256) => `/img/insel-${knownIsland(id)}-${w}.webp?v=${ASSET_VERSION}`;
 /** The main islands that have a picture of their own for the night (same frame as the day picture: scripts/island-nacht.mjs). */
 // the six main islands and, since 29 Nov, the 38 library islands; an island without a night picture is only dimmed
-// the six main islands of 2 Dec 2026 have no night picture yet: by night they are only dimmed (global.css, .island__body--dunkel)
-const OHNE_NACHT = new Set<string>(['heute', 'projekte', 'druck', 'material', 'wetter', 'archiv']);
+// an island listed here has no night picture: by night it is only dimmed (global.css, .island__body--dunkel); since the
+// evening of 2 Dec 2026 the six main islands have theirs again (lit with lanterns, scripts/island-nacht.mjs)
+const OHNE_NACHT = new Set<string>([]);
 const NACHT_INSELN = { has: (id: string) => !OHNE_NACHT.has(id) };
 const islandNightSrc = (id: LibraryIsland, w: 1254 | 640 | 256) => `/img/insel-${knownIsland(id)}-nacht-${w}.webp?v=${ASSET_VERSION}`;
 
@@ -93,7 +94,7 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
       onKeyDown={(e) => { if (onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }}>
       <div className={`island__body${nachtZeit && !night ? ' island__body--dunkel' : ''}`} style={{ position: 'relative', width: '100%', aspectRatio: `${meta.w} / ${meta.h}` }}>
         <img className={`island__img${neu ? ' island__img--neu' : ''}${night && nightReady ? ' island__img--weg' : ''}`} src={src} srcSet={srcSet} sizes={sizes} alt="" width={meta.w} height={meta.h} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} />
-        {night ? <img className={`island__img island__img--nacht${neu ? ' island__img--neu' : ''}${nightReady ? ' is-da' : ''}`} src={islandNightSrc(image, w)} alt="" width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setNightReady(true); }} onLoad={() => setNightReady(true)} /> : null}
+        {night ? <img className={`island__img island__img--nacht${neu ? ' island__img--neu' : ''}${nightReady ? ' is-da' : ''}`} src={islandNightSrc(image, w)} srcSet={gross && neu ? `${islandNightSrc(image, 1254)} 1254w, /img/insel-${image}-nacht-2048.webp?v=${ASSET_VERSION} ${Math.min(meta.w, 2048)}w` : undefined} sizes={sizes} alt="" width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setNightReady(true); }} onLoad={() => setNightReady(true)} /> : null}
         {children ? <div className="island__props" style={FRAME_BOX[image]}>{children}</div> : null}
         {aufTafel ? <div className="island__tafel" style={SCHILD_BOX[image]}><b>{tafel}</b></div> : null}
       </div>
