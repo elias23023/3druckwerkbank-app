@@ -23,7 +23,7 @@ const valid = (iso?: string) => { if (!iso) return undefined; const d = new Date
  * The single calculation behind every "Sonnenuntergang in …" of the app (ring of the Heute island, weather panels, card of the day),
  * so all of them say the same and tick with the same clock. Without weather data (no sunrise and sunset known) it returns null:
  * the weather panels and the card of the day then show nothing, never a made-up time.
- * `fallback`: only the ring of the Heute island, which without data draws its daylight from 07:00 to 17:00 (Tagesportal.tsx)
+ * `fallback`: a daylight of 07:00 to 17:00 for callers that must draw something without weather data
  * and says the same in words, as it always did.
  */
 export function sunTurn(data: WeatherData | undefined, now: Date, fallback?: { rise: number; set: number }): SunTurn | null {

@@ -18,13 +18,14 @@ check('Open-Meteo response', !!res && res.ok(), res ? String(res.status()) : 'no
 await page.waitForFunction(() => /°C/.test(document.querySelector('.tk')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {});
 check('Weather chip shows °C', /°C/.test(await page.locator('.tk').textContent()));
 check('Scene ready', (await page.getAttribute('.stage', 'data-scene-ready')) === 'true');
-check('Start world shows 6 islands with titles', (await page.locator('.island__label--big b').count()) === 6);
+check('Start world shows 6 islands with their names on the panels', (await page.locator('.island__tafel b').count()) === 6);
 check('Start world has no status cards', (await page.locator('.minicard').count()) === 0);
 check('Hints bell has a badge', (await page.locator('.topbar .badge').count()) === 1);
 await page.mouse.move(960, 540); await page.mouse.wheel(0, 400); await page.waitForTimeout(600);
 check('Wheel on start dives into Heute', (await page.evaluate(() => location.hash)) === '#/heute');
-check('Heute portal sits inside the island', (await page.locator('.island--active .portal').count()) === 1);
-check('Portal shows the clock and the next light change', await page.evaluate(() => { const c = document.querySelector('.portal__centre b'); const l = document.querySelector('.portal__centre span'); return !!c && /\d{2}:\d{2}/.test(c.textContent || '') && /Sonnen(aufgang|untergang)/.test(l?.textContent || ''); }));
+check('Heute clock sits inside the island', (await page.locator('.island--active .inseluhr').count()) === 1);
+check('Clock shows the time with twelve numbers', await page.evaluate(() => document.querySelectorAll('.island--active .inseluhr__zahl').length === 12 && /Uhr: \d{2}:\d{2}/.test(document.querySelector('.island--active .inseluhr')?.getAttribute('aria-label') || '')));
+check('Names stand on the panels of the main islands', (await page.locator('.island__tafel b').count()) >= 1);
 for (const w of ['projekte', 'druck', 'material', 'wetter', 'archiv']) { await page.goto(`${base}/#/${w}`); await page.waitForTimeout(400); check(`World ${w} title`, (await page.locator('.feld-kopf h1').count()) === 1); }
 await page.goto(`${base}/#/druck`); await page.waitForTimeout(500);
 check('Druck: Eingang shows imported print', (await page.getByText('Kabelclip_v2.gcode').count()) > 0);
@@ -240,17 +241,17 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
   check('Season back to auto', (await pg.evaluate(() => document.querySelector('.stage')?.getAttribute('data-season'))) === SEASON);
   await c.close();
 }
-// ---- info ring: sun by day, moon at night ----
+// ---- the clock of the Heute island follows the time ----
 {
-  const marks = {};
+  const hands = {};
   for (const [iso, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag'], [`${TODAY}T22:00:00+01:00`, 'nacht']]) {
     const c = await browser.newContext(ctxOpts); const pg = await c.newPage();
     await pg.clock.install({ time: new Date(iso) });
     await pg.goto(`${base}/#/heute`, { waitUntil: 'networkidle' }); await pg.waitForTimeout(2000);
-    marks[key] = await pg.evaluate(() => document.querySelector('.portal .portal__now')?.getAttribute('data-kind'));
+    hands[key] = await pg.evaluate(() => Number(document.querySelector('.island--active .inseluhr')?.getAttribute('data-h')));
     await c.close();
   }
-  check('Sun marker by day, moon at night', marks.mittag === 'sonne' && marks.nacht === 'mond', JSON.stringify(marks));
+  check('Clock hands: 12:30 and 22:00', Math.abs(hands.mittag - 0.5) < 0.05 && Math.abs(hands.nacht - 10) < 0.05, JSON.stringify(hands));
 }
 // ---- mobile companion (iPhone viewport) ----
 const ctxM = await browser.newContext({ ...devices['iPhone 13'], timezoneId: 'Europe/Vienna', locale: 'de-AT' });

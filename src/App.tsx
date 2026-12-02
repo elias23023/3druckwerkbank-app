@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Stage } from './scene/Stage';
 import { sceneLook, DARK_LOOKS } from './scene/looks';
 import { Island } from './scene/Island';
-import { projectCarousel, projectInner, worldIslands, startIslands, type Placement } from './scene/worldLayouts';
+import { projectCarousel, projectInner, worldIslands, startIslands, LABELS, type Placement } from './scene/worldLayouts';
 import { Start } from './worlds/Start';
 import { navigate, useRoute } from './router';
 import { useStore, activeProjects, availableGrams, printProgress } from './store';
@@ -23,7 +23,7 @@ import { Wetter } from './worlds/Wetter';
 import { Archiv } from './worlds/Archiv';
 import { Mobile } from './mobile/Mobile';
 import { useWasser } from './wasser/wasser'; // nach Mobile (dort nach mobile.css): die Stylesheets des Looks kommen zuletzt
-import { Tagesportal } from './ui/Tagesportal';
+import { Inseluhr } from './ui/Inseluhr';
 import { useAuth, useCloudBoot, startSync, stopSync, confirmEmail, liveMode, useAuthUser } from './lib/cloud';
 import { resolveSeason } from './lib/season';
 import { isDemo, switchWorkspace } from './lib/workspace';
@@ -160,8 +160,8 @@ export function App() {
       const hideMobile = mobile && !isActive && !isStart;
       return (
         <Island key={pl.key} image={WORLD_IMAGE[w]} x={pl.x} y={pl.y} size={hideMobile ? 0 : mobile ? Math.min(pl.size, 44) : pl.size} depth={pl.depth} active={isActive} opacity={hideMobile ? 0 : pl.opacity}
-          label={isActive ? undefined : pl.label} sub={isStart ? pl.sub : undefined} labelSize={pl.labelSize ?? 'big'} eager={isActive || isStart} title={isStart && pl.sub ? `${pl.label}: ${pl.sub}` : `Zur Welt ${pl.label ?? w}`} filter={w === 'projekte' ? 'hue-rotate(-8deg)' : undefined}
-          onClick={isActive ? undefined : () => navigate({ world: w })}>{(isActive || isStart) && w === 'heute' ? <Tagesportal compact={isStart} /> : null}</Island>
+          label={isActive ? undefined : pl.label} sub={isStart ? pl.sub : undefined} labelSize={pl.labelSize ?? 'big'} tafel={LABELS[w][0]} eager={isActive || isStart} title={isStart && pl.sub ? `${pl.label}: ${pl.sub}` : `Zur Welt ${pl.label ?? w}`} filter={w === 'projekte' ? 'hue-rotate(-8deg)' : undefined}
+          onClick={isActive ? undefined : () => navigate({ world: w })}>{w === 'heute' && (isActive || isStart || pl.size >= 12) ? <Inseluhr /> : null}</Island>
       );
     }
     const p = projects.find((x) => x.id === pl.projectId); if (!p) return null;

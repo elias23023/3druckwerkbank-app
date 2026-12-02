@@ -12,8 +12,9 @@ export const LABELS: Record<WorldId, [string, string]> = {
 export const START_POS: Record<WorldId, [number, number, number, number]> = {
   // Heute in the middle, the five others small on an ellipse around it (pentagon, point down)
   // 2.12.: the six closer in size (owner: "Heute ist riesig, Wetter winzig")
-  heute: [50, 32, 29, 0], projekte: [24, 46, 18, 0], druck: [77, 46, 18, 0],
-  material: [25, 76, 18, 0], wetter: [50, 77.5, 17, 0], archiv: [75.5, 76, 18, 0],
+  // since the new islands (2.12., round 2) a little larger, so the names on their panels stay readable (about 11 px and more)
+  heute: [50, 31, 30, 0], projekte: [23, 46, 21, 0], druck: [77, 46, 21, 0],
+  material: [25, 76.5, 21, 0], wetter: [50, 78, 21, 0], archiv: [75, 76.5, 21, 0],
 };
 export function startIslands(): Placement[] {
   return ORDER.map((w) => { const [x, y, size, depth] = START_POS[w]; return { key: `w-${w}`, x, y, size, depth, world: w, label: LABELS[w][0], sub: LABELS[w][1] }; });

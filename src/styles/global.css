@@ -392,32 +392,10 @@ p { margin: 0; }
 /* ---------- Heute info ring: floating glass ring over the island platform ---------- */
 /* standing ring: laid into the painted gold ring of the Heute island (measured: centre 43.5 % / 30.7 %, height 37.4 % of the island) */
 
-/* ---- Tagesportal: light and scale laid onto the painted wooden ring of the Heute island. Ring measured in the sprite (2048 × 1531, photographic image of 27 Nov 2026):
-   centre 964.5 / 476 px, opening 548 × 571 px, outer edge 663 × 685 px, seen from the front (no turn, no lean). The box is the outer edge less 1 %: the sun's path (r 87)
-   and the scale (r 91.6 to 99) lie on the wood band, which reaches from 83 to 101 of the 100 units. ---- */
-.portal { position: absolute; left: 30.91%; top: 8.72%; width: 32.37%; height: 44.74%; pointer-events: none; animation: fade var(--t-mid) var(--ease) both; container-type: inline-size; }
-.portal__tilt { position: absolute; inset: 0; transform-origin: 50% 50%; }
-/* light of the ring spilling onto the pedestal and the terrace */
-.portal__pool { position: absolute; left: 10%; right: 10%; top: 84%; height: 34%; border-radius: 50%; background: radial-gradient(50% 50% at 50% 45%, rgba(255,196,110,.3), rgba(255,170,80,.1) 45%, transparent 72%); filter: blur(5px); animation: portal-breathe 6s ease-in-out infinite; }
-.portal[data-day="false"] .portal__pool { background: radial-gradient(50% 50% at 50% 45%, rgba(170,195,255,.26), rgba(140,170,255,.08) 45%, transparent 72%); }
-.portal__centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%); text-align: center; white-space: nowrap; }
-/* the clock: warm golden gradient by day, moonlit silver-blue by night, with a soft coloured glow */
-.portal__centre b { display: block; font-size: clamp(12px, 17cqw, 40px); font-weight: 800; letter-spacing: -.02em; line-height: 1; background: linear-gradient(180deg, #fff8e6 0%, #ffdc8a 45%, #f3a63f 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 6px rgba(0,0,0,.65)) drop-shadow(0 0 14px rgba(255,190,90,.45)); }
-.portal[data-day="false"] .portal__centre b { background: linear-gradient(180deg, #ffffff 0%, #d6e4ff 45%, #8fb2ff 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 2px 6px rgba(0,0,0,.7)) drop-shadow(0 0 14px rgba(150,180,255,.5)); }
-.portal__centre span { display: block; font-size: clamp(6px, 5.6cqw, 11px); font-weight: 600; margin-top: 4px; color: #ffe2b0; text-shadow: 0 1px 4px rgba(0,0,0,.8), 0 0 10px rgba(255,170,80,.35); }
-.portal__centre .portal__sub { margin-top: 1px; font-weight: 500; color: #ffbf78; }
-.portal[data-day="false"] .portal__centre span { color: #dbe6ff; text-shadow: 0 1px 4px rgba(0,0,0,.8), 0 0 10px rgba(140,170,255,.4); }
-.portal[data-day="false"] .portal__centre .portal__sub { color: #9db8ff; }
-.portal--compact .portal__centre b { font-size: clamp(12px, 19cqw, 40px); }
-.portal__halo { animation: portal-pulse 4s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
-.portal__rays { animation: portal-rays 60s linear infinite; }
-.portal__star { animation: portal-twinkle 3.2s ease-in-out infinite; }
-.portal__star:nth-child(odd) { animation-delay: 1.4s; }
-@keyframes portal-pulse { 0%, 100% { opacity: .7; transform: scale(1); } 50% { opacity: 1; transform: scale(1.18); } }
-@keyframes portal-breathe { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
-@keyframes portal-rays { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-@keyframes portal-twinkle { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
-:root[data-motion="reduziert"] .portal * { animation: none !important; }
+/* ---- Inseluhr: the clock of the Heute island (src/ui/Inseluhr.tsx), a matte anthracite dial with numbers laid into the brass bezel painted in the picture ---- */
+.inseluhr-box { position: absolute; pointer-events: none; animation: fade var(--t-mid) var(--ease) both; }
+.inseluhr { display: block; width: 100%; height: 100%; overflow: visible; }
+.inseluhr__zahl { font-family: var(--font); font-weight: 500; font-size: 17.5px; fill: #f1ebe0; text-anchor: middle; dominant-baseline: central; letter-spacing: -.02em; }
 
 /* ---- Konto ---- */
 .topbar__konto img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
@@ -808,6 +786,16 @@ p { margin: 0; }
   box-shadow: inset 0 1px 0 rgba(255,228,184,.6), inset 0 -2px 0 rgba(40,20,5,.45), inset 0 0 0 1px rgba(50,26,8,.45), 0 10px 18px -8px rgba(20,10,0,.7), 0 2px 3px rgba(20,10,0,.35); }
 .island__label--schild.island__label--big b { font-size: clamp(14px, 1.3cqw, 22px); color: #fff3dc; text-shadow: 0 -1px 0 rgba(40,20,5,.75), 0 1px 0 rgba(255,222,170,.28); letter-spacing: .01em; }
 .island--click:hover .island__label--schild > .island__name { filter: brightness(1.1); }
+/* the name on the glass of the panel in the rock of a main island (2.12.): the box is the glass measured in the picture (SCHILD_BOX in
+   Island.tsx); Fraunces, the same size on all six (--fs), dark ink on the glass */
+.island__tafel { position: absolute; display: grid; place-items: center; container-type: size; pointer-events: none; }
+.island__tafel b { font-family: var(--display); font-weight: 600; font-size: var(--fs, 15cqw); line-height: 1; letter-spacing: .005em; white-space: nowrap; color: #3b2413; mix-blend-mode: multiply; text-shadow: 0 .04em 0 rgba(255,248,230,.6); }
+/* by night the main islands of 2 Dec 2026 (no night picture yet) are dimmed as a whole: picture, name and clock */
+.island__body.island__body--dunkel { filter: var(--season-filter,) brightness(.55) saturate(.8); }
+/* the main islands of 2 Dec 2026 need neither the colour boost by day nor the brightening of the older, dark night pictures */
+.island__img.island__img--neu { --kraft: saturate(1.03) contrast(1.02); }
+.island .island__img.island__img--nacht.island__img--nacht.island__img--neu { filter: brightness(1.06) saturate(1.02) drop-shadow(0 30px 40px rgba(0, 0, 0, .35)); }
+.island--click:hover .island__img.island__img--nacht.island__img--nacht.island__img--neu { filter: brightness(1.14) saturate(1.02) drop-shadow(0 30px 40px rgba(0, 0, 0, .35)); }
 /* the small signs of the neighbour islands and of the projects beside the open one (a state line below the name) */
 .island__label--schild.island__label--small { margin-top: -9%; }
 .island__label--schild.island__label--small > .island__name { padding: .22em .8em .3em; border-radius: 5px 6px 6px 4px / 6px 4px 6px 5px; }

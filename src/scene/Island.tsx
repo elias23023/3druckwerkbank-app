@@ -8,7 +8,9 @@ export const ISLAND_META: Record<LibraryIsland, { w: number; h: number; disc?: {
   werkstatt: { w: 1988, h: 2256 }, elektronik: { w: 2026, h: 2241 }, ideen: { w: 1994, h: 2263 },
   rahmen: { w: 2048, h: 2167 }, staffelei: { w: 2048, h: 1890 },
   // the six main islands (wide format): the user's pictures of Nov 2026, redone as photographs through his picture AI on 27 Nov (source 2048 px)
-  heute: { w: 2048, h: 1531 }, projekte: { w: 2048, h: 1506 }, druck: { w: 2048, h: 1385 }, material: { w: 2048, h: 1493 }, wetter: { w: 2048, h: 1386 }, archiv: { w: 2048, h: 1523 },
+  // since 2 Dec 2026 ("Gipfelkronen", round 2): the flat top of a limestone summit with an alpine meadow and one landmark each, a blank name panel in the rock
+  // (owner's Higgsfield account, Nano Banana Pro 4K; panels enlarged and the clock numerals of Heute set by script; prompts: docs/Prompts-Hauptinseln-2026-12.md)
+  heute: { w: 2048, h: 1412 }, projekte: { w: 2048, h: 1590 }, druck: { w: 2048, h: 1335 }, material: { w: 2048, h: 1425 }, wetter: { w: 2048, h: 1583 }, archiv: { w: 2048, h: 1421 },
   drucker: { w: 2016, h: 2210 },
   'projekt-garten': { w: 2048, h: 2205 }, 'projekt-haushalt': { w: 2045, h: 2223 }, 'projekt-fahrzeug': { w: 1974, h: 2231 }, 'projekt-buero': { w: 2017, h: 2206 },
   'projekt-hobby': { w: 2002, h: 2211 }, 'projekt-technik': { w: 2006, h: 2214 }, 'projekt-deko': { w: 2035, h: 2206 }, 'projekt-modell': { w: 2005, h: 2209 },
@@ -19,6 +21,18 @@ export const ISLAND_META: Record<LibraryIsland, { w: number; h: number; disc?: {
   'art-gehaeuse': { w: 2048, h: 1391 }, 'art-halterung': { w: 2048, h: 1410 }, 'art-organizer': { w: 2048, h: 1383 }, 'art-reparatur': { w: 2048, h: 1427 },
   'bereich-smarthome': { w: 2048, h: 1407 }, 'bereich-garten': { w: 2048, h: 1386 }, 'bereich-haushalt': { w: 2048, h: 1392 }, 'bereich-technik': { w: 2048, h: 1404 }, 'bereich-werkstatt': { w: 2048, h: 1393 },
 };
+/** The blank glass of the name panel in the rock of each main island (percent of the sprite box, measured: scripts in the
+ *  scratchpad of 2 Dec, see docs/Prompts-Hauptinseln-2026-12.md). The app writes the name onto it in Fraunces. `--fs` sets the
+ *  letters to 3.1 % of the island's width on every island (cqw of the panel box), so all six names have the same size. */
+const schild = (left: number, top: number, width: number, height: number): CSSProperties => ({ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%`, ['--fs' as string]: `${(310 / width).toFixed(2)}cqw` });
+export const SCHILD_BOX: Partial<Record<LibraryIsland, CSSProperties>> = {
+  heute: schild(40.04, 61.9, 19.14, 7.58), projekte: schild(40.53, 61.45, 21.09, 7.55), druck: schild(39.6, 57.75, 21.14, 9.06),
+  material: schild(39.6, 60.21, 21.29, 6.81), wetter: schild(38.09, 62.22, 21.14, 8.28), archiv: schild(39.79, 64.11, 21.09, 7.32),
+};
+/** The clock face of the Heute island: centre 35.89 % / 18.83 % of the sprite, radius 4.86 % of its width (up to the painted brass bezel). */
+export const UHR_BOX: CSSProperties = { left: `${35.89 - 4.86}%`, top: `${18.83 - 4.86 * 2048 / 1412}%`, width: `${2 * 4.86}%`, aspectRatio: '1' };
+/** below this width (cqw of the stage) the name on the panel would be smaller than about 11 px: the drawn sign below the island takes over */
+const TAFEL_AB = 19;
 /** Where a photo goes on the two frame islands (percent of the sprite box): the board face / the opening of the easel frame. */
 export const FRAME_BOX: Partial<Record<LibraryIsland, CSSProperties>> = {
   rahmen: { left: '26.2%', right: '22.9%', top: '5%', bottom: '65.3%' },
@@ -26,7 +40,7 @@ export const FRAME_BOX: Partial<Record<LibraryIsland, CSSProperties>> = {
 };
 /** Bump when an image under /img changes its content (islands, landscapes, phone backgrounds): the CDN and browsers cache
  *  /img/* for a year (immutable), so the URL must change; it also names the image cache of the installed app (sw.js). */
-export const ASSET_VERSION = '20261130a';
+export const ASSET_VERSION = '20261202b';
 /** Desktop: name and subtitle under an island stand on a small label of smoke glass (block „Felder“ in global.css, class
  *  `island__label--feld`). false = the names stand free on the landscape as before (only the text shadow). */
 const LABEL_FIELD = true;
@@ -36,17 +50,18 @@ export const knownIsland = (id: LibraryIsland): LibraryIsland => (Object.prototy
 export const islandSrc = (id: LibraryIsland, w: 1254 | 640 | 256) => `/img/insel-${knownIsland(id)}-${w}.webp?v=${ASSET_VERSION}`;
 /** The main islands that have a picture of their own for the night (same frame as the day picture: scripts/island-nacht.mjs). */
 // the six main islands and, since 29 Nov, the 38 library islands; an island without a night picture is only dimmed
-const OHNE_NACHT = new Set<string>([]);
+// the six main islands of 2 Dec 2026 have no night picture yet: by night they are only dimmed (global.css, .island__body--dunkel)
+const OHNE_NACHT = new Set<string>(['heute', 'projekte', 'druck', 'material', 'wetter', 'archiv']);
 const NACHT_INSELN = { has: (id: string) => !OHNE_NACHT.has(id) };
 const islandNightSrc = (id: LibraryIsland, w: 1254 | 640 | 256) => `/img/insel-${knownIsland(id)}-nacht-${w}.webp?v=${ASSET_VERSION}`;
 
 export interface IslandProps {
   image: LibraryIsland; x: number; y: number; size: number; depth: number; active?: boolean; opacity?: number;
   label?: string; sub?: string; status?: { text: string; color: string }; labelSize?: 'big' | 'small';
-  onClick?: () => void; cta?: string; sign?: boolean; children?: ReactNode; filter?: string; eager?: boolean; title?: string; halo?: string; spotlight?: boolean;
+  onClick?: () => void; cta?: string; sign?: boolean; tafel?: string; children?: ReactNode; filter?: string; eager?: boolean; title?: string; halo?: string; spotlight?: boolean;
 }
 
-export function Island({ image: imageIn, x, y, size, depth, active, opacity, label, sub, status, labelSize = 'big', onClick, cta, sign = true, children, filter, eager, title, halo, spotlight }: IslandProps) {
+export function Island({ image: imageIn, x, y, size, depth, active, opacity, label, sub, status, labelSize = 'big', onClick, cta, sign = true, tafel, children, filter, eager, title, halo, spotlight }: IslandProps) {
   const s = 1 - 0.35 * depth;
   const par = (1 - depth) * 26 + 6;
   const image = knownIsland(imageIn);
@@ -61,22 +76,28 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   const src = islandSrc(image, w);
   // an island whose source is 2048 px wide also has insel-<name>-2048.webp (scripts/optimize-island.mjs): the browser takes
   // it where the island is drawn wider than 1254 device pixels
-  const gross = w === 1254 && meta.w >= 2048;
-  const srcSet = gross ? `${src} 1254w, /img/insel-${image}-2048.webp?v=${ASSET_VERSION} 2048w` : undefined;
+  const gross = w === 1254 && meta.w >= 1700;
+  const srcSet = gross ? `${src} 1254w, /img/insel-${image}-2048.webp?v=${ASSET_VERSION} ${Math.min(meta.w, 2048)}w` : undefined;
   const sizes = gross ? `${Math.round(size * 1.1)}vw` : undefined;
   // by night the island's night picture fades in over the day picture, which goes once the night picture has loaded
-  const night = useContext(NachtContext) && NACHT_INSELN.has(image);
+  // the name stands on the painted board when the island has one and is large enough to read it
+  const aufTafel = !!tafel && !!SCHILD_BOX[image] && size >= TAFEL_AB;
+  // the pictures of 2 Dec 2026 are strong in colour and well lit by night on their own: they get no boost (global.css, .island__img--neu)
+  const neu = !!SCHILD_BOX[image];
+  const nachtZeit = useContext(NachtContext);
+  const night = nachtZeit && NACHT_INSELN.has(image);
   const [nightReady, setNightReady] = useState(false);
   useEffect(() => { if (!night) setNightReady(false); }, [night]);
   return (
     <div className={`island${active ? ' island--active' : ''}${onClick ? ' island--click' : ''}${halo ? ' island--halo' : ''}${spotlight ? ' island--spot' : ''}`} style={style} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick && opacity !== 0 ? 0 : -1} aria-hidden={opacity === 0 ? true : undefined} aria-label={title ?? label}
       onKeyDown={(e) => { if (onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }}>
-      <div className="island__body" style={{ position: 'relative', width: '100%', aspectRatio: `${meta.w} / ${meta.h}` }}>
-        <img className={`island__img${night && nightReady ? ' island__img--weg' : ''}`} src={src} srcSet={srcSet} sizes={sizes} alt="" width={meta.w} height={meta.h} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} />
-        {night ? <img className={`island__img island__img--nacht${nightReady ? ' is-da' : ''}`} src={islandNightSrc(image, w)} alt="" width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setNightReady(true); }} onLoad={() => setNightReady(true)} /> : null}
+      <div className={`island__body${nachtZeit && !night ? ' island__body--dunkel' : ''}`} style={{ position: 'relative', width: '100%', aspectRatio: `${meta.w} / ${meta.h}` }}>
+        <img className={`island__img${neu ? ' island__img--neu' : ''}${night && nightReady ? ' island__img--weg' : ''}`} src={src} srcSet={srcSet} sizes={sizes} alt="" width={meta.w} height={meta.h} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} />
+        {night ? <img className={`island__img island__img--nacht${neu ? ' island__img--neu' : ''}${nightReady ? ' is-da' : ''}`} src={islandNightSrc(image, w)} alt="" width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setNightReady(true); }} onLoad={() => setNightReady(true)} /> : null}
         {children ? <div className="island__props" style={FRAME_BOX[image]}>{children}</div> : null}
+        {aufTafel ? <div className="island__tafel" style={SCHILD_BOX[image]}><b>{tafel}</b></div> : null}
       </div>
-      {label ? (
+      {label && !aufTafel ? (
         <div className={`island__label island__label--${labelSize}${sign ? ' island__label--schild' : LABEL_FIELD ? ' island__label--feld' : ''}`}>
           <div className="island__name">
             <b>{label}</b>
