@@ -352,21 +352,13 @@
   background: linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,.06) 55%, rgba(255,200,120,.30)), rgba(var(--gl-tint), .72) !important;
   box-shadow: inset 0 0 0 1px rgba(255,236,200,.8), inset 0 1.5px 0 rgba(255,255,255,.85), inset 0 -8px 12px -8px rgba(255,214,150,.5), 0 8px 18px -8px rgba(0,10,30,.7), 0 0 14px rgba(255,214,150,.22) !important; text-shadow: 0 1px 3px rgba(0,10,30,.7) !important; }
 [data-wasser="desktop"] .island__cta > canvas.w3-drop { opacity: 0 !important; }   /* the drop stays (it lives and rests as before), only its picture gives way to the glass */
-/* by night the buttons are warm, like the lantern light on the islands (owner's wish, 30.11.: "nicht so kalt") */
-[data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) .btn:not(.btn--primary) { background: linear-gradient(180deg, rgba(255,214,150,.34), rgba(255,170,90,.14)) !important; box-shadow: inset 0 0 0 1px rgba(255,220,170,.55), inset 0 1px 0 rgba(255,240,210,.75), 0 6px 14px -8px rgba(0,10,30,.6), 0 0 12px rgba(255,190,110,.18) !important; color: #fff6e6 !important; }
-[data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) .btn.btn--ghost { background: rgba(255,200,130,.12) !important; box-shadow: inset 0 0 0 1px rgba(255,220,170,.32), inset 0 1px 0 rgba(255,240,210,.35) !important; }
+/* by night "Öffnen" under an island is warm, like the lantern light on the islands (owner's wish, 30.11.: "nicht so kalt"); the other buttons: part 12 */
 [data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) .island__cta.btn { background: linear-gradient(180deg, rgba(255,226,170,.5), rgba(255,180,100,.22) 55%, rgba(255,160,70,.42)), rgba(60, 34, 14, .7) !important; box-shadow: inset 0 0 0 1px rgba(255,226,180,.9), inset 0 1.5px 0 rgba(255,246,220,.9), 0 8px 18px -8px rgba(0,10,30,.7), 0 0 18px rgba(255,180,90,.4) !important; }
 
 /* the drops (owner, 30.11.: content with the glass sheets and the bead in the dock, not with the water bubbles): every
    button that carries a drop shows calm glass instead. The drop itself stays and lives as before (wasser.js, the checks),
    only its picture is hidden; no backdrop-filter here, so nothing moves behind a resting button. */
 [data-wasser="desktop"] [data-w3] > canvas.w3-drop { opacity: 0 !important; }
-[data-wasser="desktop"] [data-w3]:not(.btn--primary):not(.island__cta) { background: linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,.08) 60%, rgba(255,255,255,.14)), rgba(var(--gl-tint), .72) !important;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.42), inset 0 1.5px 0 rgba(255,255,255,.8), inset 0 -6px 10px -8px rgba(255,255,255,.35), 0 8px 16px -10px rgba(0,10,30,.7) !important; color: #fff !important; }
-[data-wasser="desktop"] [data-w3]:not(.btn--primary):not(.island__cta):hover { background: linear-gradient(180deg, rgba(255,255,255,.40), rgba(255,255,255,.14) 60%, rgba(255,255,255,.20)), rgba(var(--gl-tint), .72) !important; }
-[data-wasser="desktop"] [data-w3].btn--primary { background: linear-gradient(180deg, #ffe0a8, #ffb866 55%, #f79a48) !important; color: #2a1606 !important; text-shadow: none !important; box-shadow: inset 0 1.5px 0 rgba(255,255,255,.7), inset 0 0 0 1px rgba(255,236,200,.7), 0 10px 20px -10px rgba(120,60,0,.7) !important; }
-[data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) [data-w3]:not(.btn--primary):not(.island__cta) { background: linear-gradient(180deg, rgba(255,214,150,.36), rgba(255,170,90,.12) 60%, rgba(255,190,110,.2)), rgba(46, 28, 14, .74) !important;
-  box-shadow: inset 0 0 0 1px rgba(255,220,170,.55), inset 0 1.5px 0 rgba(255,240,210,.8), 0 8px 16px -10px rgba(0,10,30,.7), 0 0 12px rgba(255,190,110,.18) !important; color: #fff6e6 !important; }
 
 /* == 12. Feinschliff Knöpfe und Felder (1.12., owner: "noch mehr schöner die Buttons und Felder") ================== */
 /* One family: a soft rim instead of a hard white line, light from above, a quiet shadow below; what is chosen glows
@@ -374,47 +366,53 @@
    shadow and corner radius change: no size moves. */
 [data-wasser="desktop"] { --fe-rim: inset 0 0 0 1px rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.62), inset 0 -1px 0 rgba(0,10,30,.22); --fe-drop: 0 1px 2px rgba(0,10,30,.3), 0 10px 20px -12px rgba(0,10,30,.75);
   --fe-warm: 255, 196, 120; --fe-ease: .18s cubic-bezier(.3,.7,.3,1); }
-/* quiet buttons, also the ones that carry a drop */
+/* the buttons, also the ones that carry a drop: clear glass (3.12., the owner: "wieder eher mehr Glas bei den Knöpfen und
+   weniger Wassertropfen"; the tokens --gk-* in kern.css part 2, warm by night there) */
 [data-wasser="desktop"] :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)) {
-  --fe-licht: radial-gradient(76px circle at var(--lx, 50%) var(--ly, 0px), rgba(var(--li), calc(.62 * var(--lo))), rgba(var(--li), 0) 78%);   /* the light under the pointer (part 13) */
-  background: var(--fe-licht), linear-gradient(180deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,.10) 55%, rgba(255,255,255,.14) 100%), rgba(var(--gl-tint), .66) !important;
-  box-shadow: var(--fe-rim), var(--fe-drop) !important; color: #fff !important; text-shadow: 0 1px 2px rgba(0,10,30,.55) !important;
+  --fe-licht: radial-gradient(76px circle at var(--lx, 50%) var(--ly, 0px), rgba(var(--li), calc(.5 * var(--lo))), rgba(var(--li), 0) 78%);   /* the light under the pointer (part 13) */
+  background: var(--fe-licht), var(--gk-fill), var(--gk-under) !important;
+  box-shadow: var(--gk-rim), var(--gk-drop) !important; color: var(--gk-ink) !important; text-shadow: var(--gk-shade) !important;
   transition: background var(--fe-ease), box-shadow var(--fe-ease), filter var(--fe-ease), --lo .3s ease !important; }
 [data-wasser="desktop"] :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)):hover { --lo: 1;
-  background: var(--fe-licht), linear-gradient(180deg, rgba(255,255,255,.36) 0%, rgba(255,255,255,.14) 55%, rgba(255,255,255,.20) 100%), rgba(var(--gl-tint), .66) !important;
-  box-shadow: var(--fe-rim), 0 0 0 3px rgba(255,255,255,.10), var(--fe-drop) !important; }
+  background: var(--fe-licht), var(--gk-fill-hover), var(--gk-under) !important;
+  box-shadow: var(--gk-rim-hover), 0 0 0 3px rgba(255,255,255,.08), var(--gk-drop) !important; }
 [data-wasser="desktop"] :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)):active {
-  background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.16)), rgba(var(--gl-tint), .74) !important;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.2), inset 0 2px 6px rgba(0,10,30,.5) !important; }
+  background: var(--gk-fill-press), var(--gk-under) !important; box-shadow: var(--gk-press) !important; }
+/* free over the stage (the round buttons of the top bar, the buttons under a project): the glass blurs what lies behind
+   it and carries a little more tint, so its label holds over a white cloud */
+[data-wasser="desktop"] :is(.btn.btn, [data-w3][data-w3]):not(.btn--primary, .btn--ghost, .island__cta):not(:where(.panel, .sheet, .cmd, .glass:not(.btn)) *) {
+  --gk-under: rgba(var(--gl-tint), .56); -webkit-backdrop-filter: blur(14px) saturate(1.4) brightness(.72) !important; backdrop-filter: blur(14px) saturate(1.4) brightness(.72) !important; }
 [data-wasser="desktop"] .btn.btn.btn--ghost:not([data-w3]) { background: rgba(255,255,255,.07) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), inset 0 1px 0 rgba(255,255,255,.3) !important; }
 [data-wasser="desktop"] .btn.btn.btn--ghost:not([data-w3]):hover { background: rgba(255,255,255,.16) !important; }
-[data-wasser="desktop"] .btn.btn.btn--danger { color: #ffd9d4 !important; box-shadow: inset 0 0 0 1px rgba(255,140,130,.5), inset 0 1px 0 rgba(255,220,214,.5) !important; }
+[data-wasser="desktop"] .btn.btn.btn--danger { color: var(--gk-red-ink) !important; box-shadow: var(--gk-red-rim), var(--gk-drop) !important; }
 /* the one warm button of a view */
-[data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary) { background: linear-gradient(105deg, rgba(255,255,255,0) 43%, rgba(255,255,255,.78) 50%, rgba(255,255,255,0) 57%) no-repeat 180% 0 / 220% 100%, linear-gradient(180deg, #fff1d4 0%, #ffd08a 38%, #ffb25c 72%, #f59642 100%) !important; color: #2a1606 !important; text-shadow: 0 1px 0 rgba(255,244,220,.6) !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.85), inset 0 0 0 1px rgba(255,238,206,.55), inset 0 -2px 0 rgba(170,84,14,.28), 0 1px 2px rgba(60,26,0,.4), 0 10px 22px -10px rgba(255,150,50,.75), 0 0 22px -4px rgba(255,176,88,.45) !important;
+[data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary) { background: linear-gradient(105deg, rgba(255,255,255,0) 43%, rgba(255,255,255,.7) 50%, rgba(255,255,255,0) 57%) no-repeat 180% 0 / 220% 100%, var(--gk-amber-fill) !important; color: var(--gk-amber-ink) !important; text-shadow: var(--gk-amber-shade) !important;
+  box-shadow: var(--gk-amber-rim), var(--gk-amber-glow) !important;
   transition: box-shadow var(--fe-ease), filter var(--fe-ease), background-position 0s !important; }
-[data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):hover { filter: brightness(1.06) saturate(1.05); background-position: -80% 0, 0 0 !important; transition: box-shadow var(--fe-ease), filter var(--fe-ease), background-position .8s cubic-bezier(.3,.6,.3,1) !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 0 1px rgba(255,238,206,.6), inset 0 -2px 0 rgba(170,84,14,.28), 0 1px 2px rgba(60,26,0,.4), 0 12px 26px -10px rgba(255,150,50,.9), 0 0 30px -2px rgba(255,176,88,.6) !important; }
+[data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):hover { filter: brightness(1.04); background-position: -80% 0, 0 0 !important; transition: box-shadow var(--fe-ease), filter var(--fe-ease), background-position .8s cubic-bezier(.3,.6,.3,1) !important;
+  background-image: linear-gradient(105deg, rgba(255,255,255,0) 43%, rgba(255,255,255,.7) 50%, rgba(255,255,255,0) 57%), var(--gk-amber-fill-hover) !important;
+  box-shadow: var(--gk-amber-rim), 0 1px 2px rgba(60,26,0,.3), 0 12px 24px -10px rgba(255,150,50,.75), 0 0 26px -4px rgba(255,176,88,.5) !important; }
 [data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):active { filter: brightness(.95); box-shadow: inset 0 2px 5px rgba(120,56,0,.5), inset 0 0 0 1px rgba(255,238,206,.5) !important; }
 [data-wasser="desktop"] .btn.btn:disabled { filter: saturate(.55) brightness(.82) !important; }
-/* by night the quiet buttons keep the lantern warmth */
-[data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)) {
-  background: var(--fe-licht), linear-gradient(180deg, rgba(255,218,160,.34) 0%, rgba(255,176,96,.12) 55%, rgba(255,190,110,.18) 100%), rgba(46, 28, 14, .72) !important;
-  box-shadow: inset 0 0 0 1px rgba(255,220,170,.34), inset 0 1px 0 rgba(255,240,210,.7), inset 0 -1px 0 rgba(30,12,0,.3), var(--fe-drop), 0 0 14px -2px rgba(255,186,104,.28) !important; color: #fff6e6 !important; }
-[data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) :is(.btn.btn:not(.btn--primary):not(.island__cta), [data-w3][data-w3]:not(.btn--primary):not(.island__cta)):hover {
-  background: var(--fe-licht), linear-gradient(180deg, rgba(255,226,176,.44) 0%, rgba(255,186,110,.18) 55%, rgba(255,196,120,.24) 100%), rgba(46, 28, 14, .72) !important; }
+/* by night the quiet buttons keep the lantern warmth: their tokens are warm then (kern.css, "Glasknopf by night") */
 [data-wasser="desktop"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) .btn.btn.btn--ghost:not([data-w3]) { background: rgba(255,200,130,.10) !important; box-shadow: inset 0 0 0 1px rgba(255,220,170,.24), inset 0 1px 0 rgba(255,240,210,.3) !important; }
-/* filters, chips, selects, the arrows: small glass with a fine rim; the chosen filter glows warm */
+/* filters, chips, selects, the arrows: small glass with a fine rim; a chosen filter is the bubble (below) */
 [data-wasser="desktop"] :is(.glass.glass.glass.pill, .glass.glass.glass.chip:not([data-w3]), .glass.glass.glass.select, .glass.glass.glass.carousel-nav) {
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.17), inset 0 1px 0 rgba(255,255,255,.5), 0 8px 18px -12px rgba(0,10,30,.7) !important; transition: background-color var(--fe-ease), box-shadow var(--fe-ease) !important; }
 [data-wasser="desktop"] :is(.pills > .pill, .seg > button, .tabs > button, .pill, .input, .select, .textarea) { border-radius: 999px !important; }
-[data-wasser="desktop"] :is(.seg > button, .tabs > button) { border-radius: 10px !important; }
 [data-wasser="desktop"] :is(.input, .select:not(.filter-select), .textarea) { border-radius: 12px !important; }
-[data-wasser="desktop"] :is(.glass.glass.glass.pill:not(.pill--on), .seg > button:not(.on)):hover { background-color: rgba(var(--gl-tint), .46) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), inset 0 1px 0 rgba(255,255,255,.6), 0 8px 18px -12px rgba(0,10,30,.7) !important; }
-[data-wasser="desktop"] :is(.glass.glass.glass.pill.pill--on, .pills.pills.pills > .pill.pill--on, .seg.seg > button.on, .tabs.tabs > button.on) {
+[data-wasser="desktop"] .glass.glass.glass.pill:not(.pill--on):hover { background-color: rgba(var(--gl-tint), .46) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), inset 0 1px 0 rgba(255,255,255,.6), 0 8px 18px -12px rgba(0,10,30,.7) !important; }
+[data-wasser="desktop"] .glass.glass.glass.pill.pill--on:not(.pills > .pill) {
   background-color: rgba(96, 54, 20, .62) !important; background-image: linear-gradient(180deg, rgba(var(--fe-warm), .55) 0%, rgba(var(--fe-warm), .26) 60%, rgba(var(--fe-warm), .34) 100%) !important; color: #fff8ea !important;
   box-shadow: inset 0 0 0 1px rgba(255,230,190,.62), inset 0 1px 0 rgba(255,246,224,.9), 0 6px 16px -8px rgba(0,10,30,.7), 0 0 16px -2px rgba(var(--fe-warm), .5) !important; }
-[data-wasser="desktop"] .seg > button:not(.on) { background: rgba(255,255,255,.07) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) !important; }
+/* Reiter (3.12., the owner: "auf jeden Fall bei den Reitern als Blase, die hin und her geht ... bei jedem Reiter"): a row
+   of tabs or options is a small pool like the dock; the chosen one carries the bubble of the dock (block "Wahl",
+   --wa-wahl-on) and it flows over to the next one (wasser.js, Teil 3). A chosen filter is the same bubble. */
+[data-wasser="desktop"] :is(.tabs.tabs, .seg.seg) { gap: 2px; padding: 3px; border-radius: 14px; background: linear-gradient(180deg, rgba(0,6,20,.34), rgba(0,6,20,.22)) !important;
+  box-shadow: inset 0 1px 3px rgba(0,6,20,.5), inset 0 0 0 1px rgba(255,255,255,.1), 0 1px 0 rgba(255,255,255,.14) !important; }
+[data-wasser="desktop"] :is(.seg.seg > button, .tabs.tabs > button) { border-radius: 11px !important; background: transparent !important; box-shadow: none !important; color: rgba(244,246,251,.8) !important; }
+[data-wasser="desktop"] :is(.seg.seg > button, .tabs.tabs > button):not(.on):hover { background: rgba(255,255,255,.08) !important; color: #fff !important; }
+[data-wasser="desktop"] :is(.pills.pills.pills > .pill.pill--on, .seg.seg > button.on, .tabs.tabs > button.on) { background: transparent !important; background-image: none !important; box-shadow: none !important; color: #fff !important; text-shadow: var(--wa-tab-halo) !important; }
 [data-wasser="desktop"] .pill--on > .pill { background: rgba(40,20,4,.34) !important; color: #fff3dc !important; }
 /* fields to write in: sunk into the glass, a warm ring while writing */
 [data-wasser="desktop"] :is(.input.input, .select.select:not(.filter-select), .textarea.textarea) { background-color: rgba(3, 9, 24, .44) !important; background-image: linear-gradient(180deg, rgba(0,6,20,.28), rgba(255,255,255,.03) 70%) !important; background-size: 100% 100% !important; background-position: 0 0 !important; background-repeat: no-repeat !important; border-color: transparent !important;

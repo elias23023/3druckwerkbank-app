@@ -272,6 +272,31 @@
   /* a ghost button: a film of water under the finger */
   --wa-film: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.08));
   --wa-film-rim: inset 0 1px 1px rgba(255,255,255,.45), inset 0 -1px 1px rgba(255,255,255,.2);
+  /* -- Glasknopf (3.12., the owner: "wieder eher mehr Glas bei den Knöpfen und weniger Wassertropfen"): a button is a
+        pane of clear glass. The card or the scene shows through, a fine line of light runs around it, the light comes
+        from above and gathers at its foot. Used by the shells (mobil.css part 8, desktop.css part 12); by night the
+        line of light is lantern-warm (the same tokens, set again further down). -- */
+  --gk-fill: linear-gradient(180deg, rgba(255,255,255,.26) 0%, rgba(255,255,255,.09) 45%, rgba(255,255,255,.03) 72%, rgba(255,255,255,.11) 100%);
+  --gk-fill-hover: linear-gradient(180deg, rgba(255,255,255,.34) 0%, rgba(255,255,255,.14) 45%, rgba(255,255,255,.07) 72%, rgba(255,255,255,.16) 100%);
+  --gk-fill-press: linear-gradient(180deg, rgba(255,255,255,.05) 0%, rgba(255,255,255,.12) 100%);
+  --gk-under: rgba(10, 16, 28, .16);            /* a breath of shade in the glass, so a label over a bright scene stays readable */
+  --gk-rim: inset 0 0 0 1px rgba(255,255,255,.36), inset 0 1px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(255,255,255,.12), inset 0 -10px 14px -12px rgba(255,255,255,.45);
+  --gk-rim-hover: inset 0 0 0 1px rgba(255,255,255,.5), inset 0 1px 0 rgba(255,255,255,.85), inset 0 -1px 0 rgba(255,255,255,.16), inset 0 -10px 14px -11px rgba(255,255,255,.55);
+  --gk-press: inset 0 0 0 1px rgba(255,255,255,.28), inset 0 2px 6px rgba(0,10,30,.42);
+  --gk-drop: 0 1px 2px rgba(0,10,30,.22), 0 8px 18px -12px rgba(0,10,30,.6);
+  --gk-ink: #fff;
+  --gk-shade: 0 1px 2px rgba(0,10,30,.65), 0 0 6px rgba(0,10,30,.25);
+  --gk-blur: blur(14px) saturate(1.45) brightness(.84);   /* only where a button lies FREE over the scene (the round buttons of the head, the top bar) */
+  /* the one warm button: amber glass, the label dark on it */
+  --gk-amber-fill: linear-gradient(180deg, rgba(255,240,214,.9) 0%, rgba(255,206,140,.8) 42%, rgba(255,178,98,.78) 74%, rgba(255,192,120,.86) 100%);
+  --gk-amber-fill-hover: linear-gradient(180deg, rgba(255,246,226,.94) 0%, rgba(255,214,152,.86) 42%, rgba(255,186,108,.84) 74%, rgba(255,200,130,.9) 100%);
+  --gk-amber-rim: inset 0 0 0 1px rgba(255,236,204,.85), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -10px 14px -12px rgba(255,246,226,.9);
+  --gk-amber-glow: 0 1px 2px rgba(60,26,0,.3), 0 8px 20px -10px rgba(255,140,40,.55), 0 0 18px -6px rgba(255,176,88,.4);
+  --gk-amber-ink: #2a1606;
+  --gk-amber-shade: 0 1px 0 rgba(255,246,228,.6);
+  /* danger: the same clear glass, its line of light red */
+  --gk-red-rim: inset 0 0 0 1px rgba(255,150,140,.62), inset 0 1px 0 rgba(255,214,208,.6), inset 0 -10px 14px -12px rgba(255,170,160,.45);
+  --gk-red-ink: #ffe0da;
   /* the badge on a drop */
   --wa-badge-line: rgba(255,255,255,.75);
   --wa-badge-lift: 0 2px 6px rgba(120,10,10,.45);
@@ -375,10 +400,20 @@
   --wa-wahl-ink: var(--wa-ink-2);
   --wa-wahl-on-ink: #fff;
   --wa-wahl-on-shade: 0 1px 2px rgba(var(--wa-dark), .55);   /* the chosen label's own shade, on its lit bead */
-  --wa-wahl-on: linear-gradient(168deg, rgba(var(--wa-core), .1), rgba(var(--wa-core), .22));      /* the bead of the chosen one: its fill stays low (the label keeps its contrast), */
-  --wa-wahl-on-rim: inset 0 0 0 1.5px rgba(var(--wa-core), .8),              /* its rim is a full line of light - that is what tells it from the others at arm's length - */
-    inset 0 1px .5px rgba(var(--wa-core), .9), inset -3px -4px 5px -3px rgba(var(--wa-core), .48),  /* with the crescent of gathered light inside the far side (kept low: the label lies over it), */
-    0 0 9px rgba(var(--wa-light), .36), 0 2px 5px -2px rgba(var(--wa-dark), .7);                    /* a soft glow around it and its shadow */
+  /* the chosen one is the BUBBLE of the tab bar, small (3.12., the owner: "bei den Reitern als Blase, die hin und her geht
+     ... bei jedem Reiter"): the white comma of light on its lit side, the lens on its far side, clear body, its rim */
+  --wa-wahl-on:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 12'%3E%3Cpath d='M2 10C2.6 5.2 7.5 2 15.5 2.2 17 2.3 17 3.6 15.6 3.9 10 5 6.2 6.8 4.2 10.4 3.4 11.6 1.8 11.4 2 10Z' fill='%23fff'/%3E%3C/svg%3E") 4px 2px / 8px 4.5px no-repeat,
+    var(--wa-bead-lens),
+    linear-gradient(170deg, rgba(var(--wa-core), .07), rgba(var(--wa-core), .15));
+  --wa-wahl-on-rim:
+    inset 0 1px .5px rgba(var(--wa-core), .6),
+    inset 0 0 0 1px rgba(var(--wa-core), .3),                       /* a full line of light: found at arm's length */
+    inset -1px -1px 1px rgba(var(--wa-core), .45),                  /* the rim catches light on the far side */
+    inset -4px -5px 6px -4px rgba(var(--wa-core), .8),              /* crescent of gathered light inside the far side */
+    inset 3px 4px 6px -4px rgba(var(--wa-dark), .55),               /* the lit side stays dark */
+    2px 5px 6px -4px rgba(var(--wa-light), .4),                     /* glint on the floor below */
+    1px 4px 8px -2px rgba(var(--wa-dark), .7);
   /* -- Haken: a check circle -- */
   --wa-haken-ring: rgba(var(--wa-core), .46);   /* rim of the empty hollow */
   --wa-haken-hollow: inset 0 2px 3px rgba(var(--wa-dark), .6), inset 0 -1px 0 rgba(var(--wa-core), .16);
@@ -401,6 +436,14 @@
   /* -- Stufe 0 -- */
   --wa-jetzt: rgba(var(--wa-core), .14);        /* the hours strip: the current hour is lit instead of blue */
   --wa-akzent: var(--accent);                   /* accent of the two native controls (slider, checkbox): the app's amber */
+}
+/* Glasknopf by night (the lantern hours): the same clear glass, its line of light lantern-warm */
+[data-wasser]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) {
+  --gk-fill: linear-gradient(180deg, rgba(255,234,204,.24) 0%, rgba(255,216,174,.08) 45%, rgba(255,204,150,.03) 72%, rgba(255,214,170,.11) 100%);
+  --gk-fill-hover: linear-gradient(180deg, rgba(255,236,208,.32) 0%, rgba(255,218,176,.13) 45%, rgba(255,206,152,.06) 72%, rgba(255,216,172,.16) 100%);
+  --gk-rim: inset 0 0 0 1px rgba(255,228,190,.4), inset 0 1px 0 rgba(255,242,218,.78), inset 0 -1px 0 rgba(255,222,182,.12), inset 0 -10px 14px -12px rgba(255,214,160,.5);
+  --gk-rim-hover: inset 0 0 0 1px rgba(255,230,194,.56), inset 0 1px 0 rgba(255,244,222,.88), inset 0 -1px 0 rgba(255,222,182,.16), inset 0 -10px 14px -11px rgba(255,214,160,.6);
+  --gk-ink: #fff8ec;
 }
 
 /* == 3. Bewegung: die Sprache - every duration and easing of the look, declared once ============================= */

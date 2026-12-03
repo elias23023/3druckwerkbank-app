@@ -21,7 +21,7 @@ Alle Befehle laufen aus dem Projektordner. Ausgaben gehen nach `screenshots/` (n
 
 ## 1. Was der Look ist
 
-1. **Knöpfe sind Tropfen aus klarem Wasser.** Frei über der Landschaft brechen sie das Bild dahinter. Auf einer Karte zeigen sie das Wasser der Karte.
+1. **Knöpfe sind klares Glas** (seit 3.12., Entscheidung 15; Werte `--gk-*` in `kern.css` Teil 2). Der lebende Tropfen liegt unsichtbar darunter. Die Wasserblase gibt es nur bei Reitern: in Leiste und Dock und bei jeder Reihe von Reitern, Umschaltern und Filtern (`--wa-wahl-on`).
 2. **Karten und Panels sind flache Becken aus stillem Wasser:** am Rand klar, in der Mitte tiefer. Unter jedem Tropfen sammelt sich Licht.
 3. **Eine Berührung** beantwortet das Becken mit einem dünnen Ring.
 4. **Menüleiste (Handy) und Dock (Desktop)** sind dichtes Wasser. Eine Perle fließt zum aktiven Reiter.
@@ -66,6 +66,7 @@ Quelle: `docs/wasser-look/entwurf/entscheidungen.md`. Bei Widerspruch gilt die E
 11. **Erster Lauf am echten Handy** (14.11., Baustelle): „läuft … alles sehr schön flüssig“. Offen: Nach dem Tipp auf einen Reiter dauert es einen Moment, bis der Bildschirm wechselt – ansehen und kürzen, oder wenigstens sofort unter dem Finger beantworten.
 12. **Die Tageskarte, am Handy und am Desktop** (14.11.): Begrüßung, Uhr, Datum, Wetter, Tageslicht, Jahreszeit, Solarfenster und Spruch stehen auf „Start“ in einer Karte statt in losen Zeilen über der Szene (`src/ui/Tageskarte.tsx`).
 13. **Der Desktop darf live gehen; der Feinschliff folgt am Abend** (14.11., 13:05): Tempo, „klar“ durchsichtiger, weiches Gehen und der Reiterwechsel kommen zuerst auf die Baustelle, dann live – mit Bildern vorher/nachher für ihn. Rückweg der Live-Seite: `65b1e44`.
+14. **Knöpfe aus Glas, die Blase bei jedem Reiter** (3.12.): „wieder eher mehr Glas bei den Knöpfen und weniger Wassertropfen, aber auf jeden Fall bei den Reitern als Blase, die hin und her geht … bei jedem Reiter“.
 
 Dazu die Regeln des Projekts (`CLAUDE.md`): Nur der Hauptchat baut, deployt und führt `main` zusammen. Deutsche Oberfläche, englischer Code. Layout immer in 1920 × 1080 und 2000 × 993 prüfen. Neues muss in beiden Bereichen laufen, auch im leeren „Meine Werkstatt“. Bilder erzeugt nur der Besitzer – der Look braucht keine neuen.
 

@@ -14,6 +14,10 @@ Richtung: **ruhiger** und **heller und luftiger**. Die Kästen bleiben Glas („
 - Glas am Desktop und am Handy deutlich heller, Nebentexte und Zustands-Pillen kräftiger.
 - Handy: kein zweiter Rahmen um den Projekttitel.
 
+## Umgesetzt am 3. 12.
+- Knöpfe als klares Glas (nachts mit warmer Lichtkante), der Hauptknopf als ruhigeres Bernsteinglas.
+- Reiter, Umschalter und Filter: kleine Becken, die Wahl ist die Wasserblase der unteren Leiste und wandert hin und her.
+
 ## Offen (stört ihn)
 - Knöpfe: zu viele Arten, am Desktop zu klein, der orange Hauptknopf zu knallig, anklickbare und anzeigende Pillen sehen gleich aus.
 - Formular rechts: große leere Fläche. Eingabefelder zu dunkel.
