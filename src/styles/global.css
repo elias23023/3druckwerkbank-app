@@ -72,7 +72,7 @@ p { margin: 0; }
 .panel__head h3 { font-size: 14px; font-weight: 600; flex: 1; }
 .panel__head .ico { width: 18px; height: 18px; color: var(--accent); flex: none; }
 .panel__body { display: flex; flex-direction: column; gap: 8px; overflow: auto; min-height: 0; scrollbar-width: thin; }
-.panel__foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.panel__foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: auto; }   /* (auto: in a panel of fixed height the foot stays at the foot - the filter under the roll list jumped up by up to 140 px when the list got shorter) */
 .muted { color: var(--text-2); }
 .faint { color: var(--text-3); }
 .small { font-size: 12px; }
@@ -125,6 +125,10 @@ p { margin: 0; }
 .tabs { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(0,0,0,.25); }
 .tabs button { padding: 5px 11px; border-radius: 999px; font-size: 12px; color: var(--text-2); }
 .tabs button.on { background: rgba(255,255,255,.14); color: var(--text); }
+/* many tabs (the nine of a project's detail sheet): an even grid instead of a ragged wrap */
+.tabs--raster { display: grid; grid-template-columns: repeat(5, auto); border-radius: 18px; }   /* (auto: a column is as wide as its longest label, the rest of the row is shared out) */
+.tabs--raster button { padding-inline: 6px; text-align: center; white-space: nowrap; }
+.tab-ruhe { gap: 8px; min-height: 68px; }   /* the content under a row of tabs inside a panel: one height for every tab, so the row stays under the pointer (inner world: it hopped by 20 px) */
 .hr { height: 1px; background: var(--glass-border); margin: 2px 0; }
 
 /* fields */
@@ -160,7 +164,7 @@ p { margin: 0; }
 .sheet__head { display: flex; align-items: center; gap: 10px; padding: 16px 18px 10px; }
 .sheet__head h2 { font-size: 18px; flex: 1; }
 .sheet__body { flex: 1; overflow: auto; padding: 4px 18px 18px; display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; }
-.sheet__foot { display: flex; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--glass-border); flex-wrap: wrap; }
+.sheet__foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--glass-border); flex-wrap: wrap; }   /* (centred: beside a field the buttons keep their own height - they were stretched to 40 px in the print sheet) */
 @keyframes slide { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
@@ -196,8 +200,8 @@ p { margin: 0; }
 .project-card { position: absolute; left: 33%; bottom: 11%; width: 34%; }
 .project-card h2 { font-size: 20px; }
 .island-lib { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.island-lib button { border-radius: 12px; padding: 6px; background: rgba(255,255,255,.06); border: 1px solid transparent; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; }
-.island-lib button.on { border-color: var(--accent); background: rgba(255,189,107,.15); }
+.island-lib :is(button, label) { border-radius: 12px; padding: 6px; background: rgba(255,255,255,.06); border: 1px solid transparent; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; }
+.island-lib :is(button, label).on { border-color: var(--accent); background: rgba(255,189,107,.15); }
 .island-lib img { width: 100%; height: auto; }
 .frame-preview { position: relative; width: 100%; aspect-ratio: 1167 / 597; }
 .frame-preview > img { width: 100%; height: auto; display: block; }
@@ -336,6 +340,12 @@ p { margin: 0; }
 /* ---------- shared mobile rules (sheets, command bar, toast) ---------- */
 @media (max-width: 900px) {
   .sheet { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 88vh; border-radius: var(--radius) var(--radius) 0 0; animation-name: up; }
+  /* a sheet with tabs keeps its height and a one-line title: the row of tabs stays under the finger when the tab changes
+     (the sheet followed its content before: the row jumped by up to 356 px) */
+  .sheet:has(.sheet__body > .tabs), .sheet:has(.sheet__body > .feld-wechsel) { height: 88vh; }   /* (feld-wechsel: a row of options that changes the fields below it - "Art" in the device form) */
+  .sheet:has(.sheet__body > .tabs) .sheet__head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .tabs--raster { grid-template-columns: repeat(3, auto); }
+  .grid2--wahl { grid-template-columns: 1fr; }   /* rows of options side by side: on the phone each on its own line (five seasons broke into three lines in half the width) */
   .sheet-back, .cmd-back { position: fixed; background: rgba(3,7,16,.55); }
   .sheet { background: rgba(12,19,33,.97); }
   .cmd-back { padding-top: 8vh; }

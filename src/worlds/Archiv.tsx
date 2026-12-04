@@ -23,7 +23,7 @@ export function Archiv() {
   const rediscover = useMemo(() => [...all].sort((a, b) => (a.archivedAt ?? '').localeCompare(b.archivedAt ?? '')).slice(0, 3), [all]);
   const templates = liveProjects(projects).filter((p) => p.isTemplate);
   const opts = (xs: string[]) => [...new Set(xs)].filter(Boolean);
-  const sel = (label: string, key: keyof typeof f, values: string[]) => <select className="select" style={{ width: 'auto', padding: '3px 6px', fontSize: 11 }} value={f[key] ?? ''} onChange={(e) => setF({ ...f, [key]: e.target.value || undefined })}><option value="">{label}</option>{values.map((v) => <option key={v}>{v}</option>)}</select>;
+  const sel = (label: string, key: keyof typeof f, values: string[]) => <select className={`glass select filter-select${f[key] ? ' on' : ''}`} aria-label={label} style={{ maxWidth: 'none', fontSize: 11 }} value={f[key] ?? ''} onChange={(e) => setF({ ...f, [key]: e.target.value || undefined })}><option value="">{label}</option>{values.map((v) => <option key={v}>{v}</option>)}</select>;
 
   return (
     <>
@@ -36,14 +36,14 @@ export function Archiv() {
       </Panel>
 
       <Panel title="Beliebte Tags" icon={<IStar />} delay={120}>
-        <div className="pills">{tags.map(([t, n]) => <button key={t} className={`pill xs${tag === t ? ' pill--on' : ''}`} onClick={() => setTag(tag === t ? null : t)}>#{t} <span className="faint">{n}</span></button>)}{tags.length === 0 ? <span className="muted small">Noch keine Tags.</span> : null}</div>
+        <div className="pills pills--frei">{tags.map(([t, n]) => <button key={t} aria-pressed={tag === t} className={`pill xs${tag === t ? ' pill--on' : ''}`} onClick={() => setTag(tag === t ? null : t)}>#{t} <span className="faint">{n}</span></button>)}{tags.length === 0 ? <span className="muted small">Noch keine Tags.</span> : null}</div>
         <b className="small" style={{ marginTop: 4 }}>Wiederentdecken</b>
         {rediscover.map((p) => <div key={p.id} className="sim-item" onClick={() => { const r = reports.find((x) => x.projectId === p.id); if (r) openSheet({ kind: 'bericht', reportId: r.id }); }}><img src={islandSrc(p.island.libraryId, 256)} alt="" /><div className="col grow" style={{ gap: 0 }}><b className="small ellipsis">{p.name}</b><span className="xs muted">{fmtDate(p.archivedAt)}</span></div></div>)}
       </Panel>
       </PanelColumn>
 
       <Panel title="Galerie" icon={<IImage />} className="panel--haupt" style={{ left: '27%', top: '60%', bottom: '10.5%', width: '43.5%' }} delay={100}
-        right={<div className="row" style={{ gap: 6 }}><input className="input" style={{ width: 150, padding: '4px 8px', fontSize: 12 }} placeholder="Suchen …" value={q} onChange={(e) => setQ(e.target.value)} /><button className={`pill${fav ? ' pill--on' : ''}`} onClick={() => setFav(!fav)}><IStar width={12} height={12} /> Favoriten</button></div>}>
+        right={<div className="row" style={{ gap: 6 }}><input className="input" style={{ width: 150, padding: '4px 8px', fontSize: 12 }} placeholder="Suchen …" value={q} onChange={(e) => setQ(e.target.value)} /><div className="pills pills--frei" style={{ flex: 'none' }}><button aria-pressed={fav} className={`pill${fav ? ' pill--on' : ''}`} onClick={() => setFav(!fav)}><IStar width={12} height={12} /> Favoriten</button></div></div>}>
         <div className="pills archiv-filter">{sel('Projektart', 'typ', opts(all.map((p) => p.type)))}{sel('Bereich', 'bereich', opts(all.flatMap((p) => p.areas)))}{sel('Material', 'material', opts(all.flatMap((p) => matOf(p.id))))}{sel('Drucker', 'drucker', opts(all.flatMap((p) => devOf(p.id))))}{sel('Jahr', 'jahr', opts(all.map((p) => p.archivedAt?.slice(0, 4) ?? '')))}</div>
         {arch.length === 0 ? <p className="muted small">Nichts gefunden. Schließe ein Projekt bewusst ab, dann landet es hier mit Bericht.</p> : (
           <div className="gallery">

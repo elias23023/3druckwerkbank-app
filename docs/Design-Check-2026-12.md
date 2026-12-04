@@ -18,8 +18,20 @@ Richtung: **ruhiger** und **heller und luftiger**. Die Kästen bleiben Glas („
 - Knöpfe als klares Glas (nachts mit warmer Lichtkante), der Hauptknopf als ruhigeres Bernsteinglas.
 - Reiter, Umschalter und Filter: kleine Becken, die Wahl ist die Wasserblase der unteren Leiste und wandert hin und her.
 
+## Umgesetzt am 4. 12. (Überarbeitung mit Fable)
+- Glasknöpfe mit mehr Körper, die Blase der Reiter als kleine Linse wie in der unteren Leiste.
+- Jede Reihe mit genau einer Wahl ist ein Becken, auch Filterreihen. Reihen mit mehreren möglichen (Tags, bevorzugte Materialien, Favoriten) sind lose Marken, jede gewählte mit Blase.
+- Anzeigende Schilder sind flach, anklickbare Marken sind kleine Glasknöpfe.
+- Neun Reiter im Projekt stehen im Raster. Am Handy springt die Reiterreihe beim Wechsel nicht mehr.
+- „Eigenes Bild“ und „Favoriten“ im Archiv zeigen die Wahl. Ein gesetzter Filter im Archiv ist warm umrandet.
+- Knöpfe sind überall eine gleichmäßige Pille, auch ohne WebGL. Kein doppelter Rand, ein Druckbild.
+- Der Hauptknopf ist klares Glas mit Bernsteinlicht statt deckendem Orange. Löschen und Fehldruck sind rotes Glas. „Abbrechen“ ist überall der leise Knopf, am Handy nicht mehr bloßer Text.
+- Gesperrte Knöpfe antworten nicht mehr auf Zeiger und Druck. Der Zeiger wäscht die Schrift nicht mehr aus.
+- Die Blase wandert nur auf freiem Weg, sonst schrumpft die alte und die neue quillt auf. Nach schnellem Tippen springt sie nicht mehr. Sie liegt unter der Schrift.
+- Reihen bleiben beim Wechsel stehen: Geräteformular und Projektbogen am Handy, Bilder-Kasten im Projekt, Filter unter der Rollenliste. Die Jahreszeiten stehen am Handy in einer Zeile („Auto“ statt „Automatisch“).
+
 ## Offen (stört ihn)
-- Knöpfe: zu viele Arten, am Desktop zu klein, der orange Hauptknopf zu knallig, anklickbare und anzeigende Pillen sehen gleich aus.
+- Knöpfe: zu viele Arten (etwa 20 anklickbare Formen), am Desktop zu klein (viele unter 26 px). Die gewählte Blase und ein Glasknopf sehen sich in Lesegröße ähnlich.
 - Formular rechts: große leere Fläche. Eingabefelder zu dunkel.
 - 3D-Druck überladen. Im Projekt zehn Kästen: weniger zeigen, Rest aufklappen. Kästen unten abgeschnitten. Insel geht zwischen den Kästen unter.
 - Heute: Wichtiges (laufender Druck, nächste Aufgabe) sticht nicht heraus. Leere Fläche in Kästen.

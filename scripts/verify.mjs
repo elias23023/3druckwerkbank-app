@@ -237,7 +237,7 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
   check('Season override Winter: snow dust + island filter', w.s === 'winter' && w.fx >= 20 && /saturate/.test(w.filter), JSON.stringify(w));
   await pg.waitForTimeout(600);
   check('Season override Winter: winter landscape', (await pg.locator('.land img[src*="landschaft-wolken-winter-"]').count()) >= 1, await pg.locator('.land img').last().getAttribute('src') ?? '');
-  await pg.locator('.sheet .seg', { hasText: 'Winter' }).locator('button', { hasText: 'Automatisch' }).click(); await pg.waitForTimeout(300);
+  await pg.locator('.sheet .seg', { hasText: 'Winter' }).locator('button', { hasText: 'Auto' }).click(); await pg.waitForTimeout(300);
   check('Season back to auto', (await pg.evaluate(() => document.querySelector('.stage')?.getAttribute('data-season'))) === SEASON);
   await c.close();
 }

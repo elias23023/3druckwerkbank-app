@@ -63,8 +63,8 @@ export function GeraetForm({ deviceId, deviceKind, projectId, returnTo }: { devi
   const statuses = d.status === 'druckt' ? (['druckt'] as Device['status'][]) : STATUS_BY_KIND[d.kind];
   return (
     <Sheet title={existing ? `${existing.name} bearbeiten` : `${KIND_LABEL[d.kind].split(' ')[0]} anlegen`} icon={<DeviceIcon kind={d.kind} />} onClose={s.closeSheet}
-      foot={<><button className="btn btn--primary" onClick={save} disabled={!name}>Speichern</button><button className="btn" onClick={back}>Abbrechen</button>{existing ? <button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} onClick={remove} aria-label="Löschen" title="Löschen"><ITrash width={13} height={13} /> Löschen</button> : null}</>}>
-      {!existing ? <Field label="Art"><Seg value={d.kind} options={[{ v: 'drucker', l: 'Drucker' }, { v: 'ams', l: 'AMS' }, { v: 'trockner', l: 'Trockner' }, { v: 'werkzeug', l: 'Werkzeug' }]} onChange={setKind} /></Field> : null}
+      foot={<><button className="btn btn--primary" onClick={save} disabled={!name}>Speichern</button><button className="btn btn--ghost" onClick={back}>Abbrechen</button>{existing ? <button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} onClick={remove} aria-label="Löschen" title="Löschen"><ITrash width={13} height={13} /> Löschen</button> : null}</>}>
+      {!existing ? <Field label="Art" className="feld-wechsel"><Seg value={d.kind} options={[{ v: 'drucker', l: 'Drucker' }, { v: 'ams', l: 'AMS' }, { v: 'trockner', l: 'Trockner' }, { v: 'werkzeug', l: 'Werkzeug' }]} onChange={setKind} /></Field> : null}
       <Field label="Name"><input className="input" value={d.name} maxLength={60} onChange={(e) => upd({ name: e.target.value })} placeholder={ph[0]} autoFocus={!existing} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} /></Field>
       <div className="grid2">
         <Field label={d.kind === 'werkzeug' ? 'Typ / Hersteller' : 'Modell'}><input className="input" value={d.model} maxLength={80} onChange={(e) => upd({ model: e.target.value })} placeholder={ph[1]} /></Field>
@@ -96,14 +96,14 @@ export function GeraeteSheet({ tab: initial }: { tab?: 'geraete' | 'werkzeuge' }
   return (
     <Sheet title="Geräte & Werkzeuge" icon={<IPrinter />} onClose={s.closeSheet}
       foot={tab === 'geraete' ? <><button className="btn btn--primary" onClick={() => add('drucker')}><IPlus width={13} height={13} /> Drucker</button><button className="btn" onClick={() => add('ams')}><IPlus width={13} height={13} /> AMS</button><button className="btn" onClick={() => add('trockner')}><IPlus width={13} height={13} /> Trockner</button></> : <button className="btn btn--primary" onClick={() => add('werkzeug')}><IPlus width={13} height={13} /> Werkzeug anlegen</button>}>
-      <div className="tabs"><button className={tab === 'geraete' ? 'on' : ''} onClick={() => setTab('geraete')}>Drucker &amp; Geräte ({machines.length})</button><button className={tab === 'werkzeuge' ? 'on' : ''} onClick={() => setTab('werkzeuge')}>Werkzeuge ({tools.length})</button></div>
+      <div className="tabs"><button aria-pressed={tab === 'geraete'} className={tab === 'geraete' ? 'on' : ''} onClick={() => setTab('geraete')}>Drucker &amp; Geräte ({machines.length})</button><button aria-pressed={tab === 'werkzeuge'} className={tab === 'werkzeuge' ? 'on' : ''} onClick={() => setTab('werkzeuge')}>Werkzeuge ({tools.length})</button></div>
       {tab === 'geraete' ? (
         <div className="list">
           {machines.length === 0 ? <p className="muted small">Noch kein Gerät angelegt. Leg zuerst deinen Drucker an, danach kannst du Drucke planen.</p> : machines.map((d) => (
             <div key={d.id} className="item" style={{ padding: '6px 8px' }}>
               <span className="dot" style={{ background: STATUS_COLOR[d.status] ?? '#8a8f96' }} />
               <button className="grow col dev-row" style={{ gap: 0 }} onClick={() => s.openSheet({ kind: 'geraet', deviceId: d.id })}>
-                <span className="row" style={{ gap: 6 }}><b className="small">{d.name}</b><span className="pill xs">{KIND_LABEL[d.kind].split(' ')[0]}</span>{s.settings.defaultPrinterId === d.id ? <span className="pill xs pill--on">Standard</span> : null}</span>
+                <span className="row" style={{ gap: 6 }}><b className="small">{d.name}</b><span className="pill xs">{KIND_LABEL[d.kind].split(' ')[0]}</span>{s.settings.defaultPrinterId === d.id ? <span className="pill xs pill--acc">Standard</span> : null}</span>
                 <span className="xs muted ellipsis">{[d.model, d.location, d.status].filter(Boolean).join(' · ')}</span>
               </button>
               <button className="btn btn--sm btn--ghost" onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: d.id, returnTo: 'geraete' })}>Bearbeiten</button>

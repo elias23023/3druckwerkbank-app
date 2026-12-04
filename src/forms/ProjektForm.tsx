@@ -116,7 +116,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
 
       {(step === 2 || existing) ? (
         <Field label="Projektart (genau eine)">
-          <div className="tiles">{(showAll ? PROJECT_TYPES : PROJECT_TYPES.slice(0, 6)).map((t) => <button key={t} type="button" className={`tile${d.type === t ? ' on' : ''}`} onClick={() => upd({ type: t })}><b>{t}</b><small>{TYPE_HINT[t]}</small></button>)}</div>
+          <div className="tiles">{(showAll ? PROJECT_TYPES : PROJECT_TYPES.slice(0, 6)).map((t) => <button key={t} type="button" aria-pressed={d.type === t} className={`tile${d.type === t ? ' on' : ''}`} onClick={() => upd({ type: t })}><b>{t}</b><small>{TYPE_HINT[t]}</small></button>)}</div>
           <div className="row" style={{ gap: 6 }}>{!showAll ? <button className="btn btn--sm btn--ghost" onClick={() => setShowAll(true)}>Weitere Arten</button> : null}<input className="input" style={{ flex: 1, padding: '5px 8px', fontSize: 12 }} placeholder="Eigene Projektart … (Enter)" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && custom.trim()) { upd({ type: custom.trim() }); setCustom(''); } }} /></div>
           {d.type && !PROJECT_TYPES.includes(d.type) ? <span className="pill pill--acc xs" style={{ alignSelf: 'flex-start' }}>Eigene Art: {d.type}</span> : null}
         </Field>
@@ -124,7 +124,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
 
       {(step === 3 || existing) ? (
         <Field label="Einsatzbereiche (mehrere möglich)">
-          <div className="tiles">{AREAS.slice(0, showMore ? AREAS.length : 6).map((a) => <button key={a} type="button" className={`tile${d.areas.includes(a) ? ' on' : ''}`} onClick={() => upd({ areas: d.areas.includes(a) ? d.areas.filter((x) => x !== a) : [...d.areas, a] })}><b>{a}</b></button>)}</div>
+          <div className="tiles">{AREAS.slice(0, showMore ? AREAS.length : 6).map((a) => <button key={a} type="button" aria-pressed={d.areas.includes(a)} className={`tile${d.areas.includes(a) ? ' on' : ''}`} onClick={() => upd({ areas: d.areas.includes(a) ? d.areas.filter((x) => x !== a) : [...d.areas, a] })}><b>{a}</b></button>)}</div>
           <div className="row" style={{ gap: 6 }}>{!showMore ? <button className="btn btn--sm btn--ghost" onClick={() => setShowMore(true)}>Weitere Bereiche</button> : null}<input className="input" style={{ flex: 1, padding: '5px 8px', fontSize: 12 }} placeholder="Eigener Bereich … (Enter)" value={customArea} onChange={(e) => setCustomArea(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && customArea.trim()) { upd({ areas: [...d.areas, customArea.trim()] }); setCustomArea(''); } }} /></div>
           {d.areas.filter((a) => !AREAS.includes(a)).map((a) => <span key={a} className="pill pill--acc xs" style={{ alignSelf: 'flex-start' }}>Eigener Bereich: {a}</span>)}
         </Field>
@@ -134,7 +134,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
         <>
           <Field label={existing ? 'Projektwelt' : 'Vorgeschlagene Projektwelten'}>
             <div className="island-lib">
-              {(existing ? LIB.filter((l) => l.id !== 'rahmen' && l.id !== 'staffelei') : suggested).map((l) => <button key={l.id} type="button" className={d.island.kind === 'bibliothek' && d.island.libraryId === l.id ? 'on' : ''} onClick={() => upd({ island: { ...d.island, kind: 'bibliothek', libraryId: l.id } })}><img src={islandSrc(l.id, 256)} alt="" />{l.name}<small className="xs muted">{l.hint}</small></button>)}
+              {(existing ? LIB.filter((l) => l.id !== 'rahmen' && l.id !== 'staffelei') : suggested).map((l) => <button key={l.id} type="button" aria-pressed={d.island.kind === 'bibliothek' && d.island.libraryId === l.id} className={d.island.kind === 'bibliothek' && d.island.libraryId === l.id ? 'on' : ''} onClick={() => upd({ island: { ...d.island, kind: 'bibliothek', libraryId: l.id } })}><img src={islandSrc(l.id, 256)} alt="" />{l.name}<small className="xs muted">{l.hint}</small></button>)}
               <label className={`${d.island.kind === 'eigenes' ? 'on' : ''}`} style={{ cursor: 'pointer' }}><img src={islandSrc('rahmen', 256)} alt="" />Eigenes Bild<input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) readPhoto(f, (u) => upd({ island: { ...d.island, kind: 'eigenes', libraryId: d.island.libraryId === 'staffelei' ? 'staffelei' : 'rahmen', photoDataUrl: u } })); }} /></label>
             </div>
             <span className="xs faint">Vorschläge nach Projektart und Bereich. Individuell generierte Welten folgen später.</span>

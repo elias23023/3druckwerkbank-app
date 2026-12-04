@@ -184,6 +184,10 @@
 
 /* == Feinschliff am Handy (1.12.): the same calm family as on the desktop (desktop.css, part 12) ================== */
 [data-wasser="mobil"] { --fe-warm: 255, 196, 120; --fe-ease: .18s cubic-bezier(.3,.7,.3,1); }
+/* glass, not drops (4.12.): a button has the even outline of a pill whether its drop is painted or not (before the first
+   picture of the water, and where there is no WebGL, it showed the lopsided outline of a drop), and ONE press for all of
+   them: the body sinks, nothing is squeezed (the squeeze belonged to the drop) */
+[data-wasser="mobil"] { --wa-r-tropfen-1: 999px; --wa-r-tropfen-2: 999px; --wa-r-tropfen-3: 999px; --wa-r-tropfen-rund-1: 50%; --wa-r-tropfen-rund-2: 50%; --wa-glass-press: none; --wa-glass-press-light: none; }
 /* rows of a card: lines instead of boxes, like the panels of the desktop */
 [data-wasser="mobil"] .m-card > .m-row { background: transparent !important; background-image: none !important; border-radius: 0 !important; box-shadow: inset 0 -1px 0 rgba(255,255,255,.13) !important; }
 [data-wasser="mobil"] .m-card > .m-row:last-child, [data-wasser="mobil"] .m-card > .m-row:has(+ :not(.m-row)) { box-shadow: none !important; }
@@ -194,25 +198,44 @@
 /* the drops of the head and of the buttons: clear glass (3.12., the owner: "wieder eher mehr Glas bei den Knöpfen und weniger
    Wassertropfen"; the tokens --gk-* in kern.css part 2). The drop lives on unseen; the bubble of the bar stays water. */
 [data-wasser="mobil"] :is(.m-head, .m-main, .sheet) [data-w3] > canvas.w3-drop { opacity: 0 !important; }
-[data-wasser="mobil"] :is(.btn.btn:not(.btn--primary):not(.btn--ghost), :is(.m-head, .m-main, .sheet) [data-w3][data-w3]:not(.btn--primary)) { border-radius: 999px !important;
+[data-wasser="mobil"] :is(.btn.btn:not(.btn--primary):not(.btn--ghost), .m-ico.m-ico, :is(.m-head, .m-main, .sheet) [data-w3][data-w3]:not(.btn--primary)) { border-radius: 999px !important; border-color: transparent !important;
   background: var(--gk-fill), var(--gk-under) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   box-shadow: var(--gk-rim), var(--gk-drop) !important; color: var(--gk-ink) !important; text-shadow: var(--gk-shade) !important; }
-[data-wasser="mobil"] :is(.btn.btn:not(.btn--primary):not(.btn--ghost), :is(.m-head, .m-main, .sheet) [data-w3][data-w3]:not(.btn--primary)):active { background: radial-gradient(80px circle at var(--lx, 50%) var(--ly, 50%), rgba(255,236,200,.36), rgba(255,236,200,0) 75%), var(--gk-fill-press), var(--gk-under) !important; box-shadow: var(--gk-press) !important; }
+[data-wasser="mobil"] :is(.btn.btn:not(.btn--primary):not(.btn--ghost), .m-ico.m-ico, :is(.m-head, .m-main, .sheet) [data-w3][data-w3]:not(.btn--primary)):active:not(:disabled) { background: radial-gradient(80px circle at var(--lx, 50%) var(--ly, 50%), rgba(255,236,200,.36), rgba(255,236,200,0) 75%), var(--gk-fill-press), var(--gk-under) !important; box-shadow: var(--gk-press) !important; }
 /* free over the scene (the round buttons of the head): the glass blurs what lies behind it */
-[data-wasser="mobil"] .m-head [data-w3][data-w3]:not(.btn--primary) { --gk-under: rgba(var(--gl-tint), .3); -webkit-backdrop-filter: var(--gk-blur) !important; backdrop-filter: var(--gk-blur) !important; }
-[data-wasser="mobil"] .btn.btn.btn--danger:not(.btn--primary) { box-shadow: var(--gk-red-rim), var(--gk-drop) !important; color: var(--gk-red-ink) !important; }
-/* the one warm button: amber glass */
-[data-wasser="mobil"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary) { border-radius: 999px !important; background: var(--gk-amber-fill) !important; color: var(--gk-amber-ink) !important; text-shadow: var(--gk-amber-shade) !important;
+[data-wasser="mobil"] .m-head :is(.m-ico.m-ico, [data-w3][data-w3]:not(.btn--primary)) { --gk-under: rgba(var(--gl-tint), .3); -webkit-backdrop-filter: var(--gk-blur) !important; backdrop-filter: var(--gk-blur) !important; }
+/* a quiet button with a label (Abbrechen, Mein Standort): the faintest glass, like on the desktop - not bare text */
+[data-wasser="mobil"] .btn.btn.btn--ghost:not(.btn--icon) { border-radius: 999px !important; border-color: transparent !important; background: rgba(255,255,255,.07) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), inset 0 1px 0 rgba(255,255,255,.3) !important; color: var(--gk-ink) !important; text-shadow: var(--gk-shade) !important; }
+[data-wasser="mobil"] .btn.btn.btn--ghost:not(.btn--icon):active:not(:disabled) { background: var(--gk-fill-press), var(--gk-under) !important; box-shadow: var(--gk-press) !important; transform: none; }
+[data-wasser="mobil"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) .btn.btn.btn--ghost:not(.btn--icon) { background: rgba(255,200,130,.10) !important; box-shadow: inset 0 0 0 1px rgba(255,220,170,.24), inset 0 1px 0 rgba(255,240,210,.3) !important; }
+/* danger: red glass (tint, line of light, label); the quiet one keeps its faint glass and only reads red */
+[data-wasser="mobil"] .btn.btn.btn--danger:not(.btn--primary):not(.btn--ghost) { background: var(--gk-red-fill), var(--gk-under) !important; box-shadow: var(--gk-red-rim), var(--gk-drop) !important; color: var(--gk-red-ink) !important; }
+[data-wasser="mobil"] .btn.btn.btn--danger:not(.btn--primary):not(.btn--ghost):active:not(:disabled) { background: var(--gk-fill-press), var(--gk-under) !important; box-shadow: var(--gk-red-rim), inset 0 2px 6px rgba(40,0,0,.45) !important; }
+[data-wasser="mobil"] .btn.btn.btn.btn.btn--ghost.btn--danger { color: var(--gk-red-ink) !important; box-shadow: inset 0 0 0 1px rgba(255,150,140,.34), inset 0 1px 0 rgba(255,214,208,.3) !important; }
+/* the one warm button: the same glass, lit amber (kern.css, --gk-amber-*) */
+[data-wasser="mobil"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary) { border-radius: 999px !important; border-color: transparent !important; background: var(--gk-amber-fill), var(--gk-amber-under) !important; color: var(--gk-amber-ink) !important; text-shadow: var(--gk-amber-shade) !important; font-weight: 600;
   box-shadow: var(--gk-amber-rim), var(--gk-amber-glow) !important; }
-[data-wasser="mobil"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):active { filter: brightness(.95); box-shadow: inset 0 2px 5px rgba(120,56,0,.45), inset 0 0 0 1px rgba(255,238,206,.6) !important; }
+[data-wasser="mobil"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):active:not(:disabled) { background: var(--gk-amber-fill-press), var(--gk-amber-under) !important; box-shadow: var(--gk-amber-press) !important; }
+/* free over the scene (a main action outside a card): the glass blurs what lies behind it, more shade for the label */
+[data-wasser="mobil"] .m-main :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):not(:where(.m-card, .glass:not(.btn)) *) { --gk-amber-under: rgba(var(--gl-tint), .72); -webkit-backdrop-filter: blur(14px) saturate(1.4) brightness(.62) !important; backdrop-filter: blur(14px) saturate(1.4) brightness(.62) !important; }
+/* not to be had right now: plain dim glass, no amber (it was a muddy bronze pill, louder than "Abbrechen" beside it) */
+[data-wasser="mobil"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):disabled { background: var(--gk-fill), var(--gk-under) !important; box-shadow: var(--gk-rim) !important; color: var(--gk-ink) !important; text-shadow: var(--gk-shade) !important; }
 /* filters and fields */
 [data-wasser="mobil"] :is(.pills > .pill, .pill) { border-radius: 999px !important; }
 /* Reiter (3.12., the owner: "auf jeden Fall bei den Reitern als Blase, die hin und her geht ... bei jedem Reiter"): a row
    of tabs or options is a small pool like the tab bar; the chosen one carries the bubble of the bar (block "Wahl",
    --wa-wahl-on) and it flows over to the next one (wasser.js, Teil 3). A chosen filter is the same bubble. */
-[data-wasser="mobil"] :is(.tabs.tabs, .seg.seg) { gap: 2px; padding: 3px; border-radius: 15px; background: linear-gradient(180deg, rgba(0,6,20,.34), rgba(0,6,20,.22)) !important;
+[data-wasser="mobil"] :is(.tabs.tabs, .seg.seg, .pills.pills:has(> button.pill):not(.pills--frei)) { gap: 2px; padding: 4px; border-radius: 24px; background: linear-gradient(180deg, rgba(0,6,20,.4), rgba(0,6,20,.24)) !important;
   box-shadow: inset 0 1px 3px rgba(0,6,20,.5), inset 0 0 0 1px rgba(255,255,255,.1), 0 1px 0 rgba(255,255,255,.14) !important; }
-[data-wasser="mobil"] :is(.seg.seg > button, .tabs.tabs > button) { border-radius: 12px !important; background: transparent !important; box-shadow: none !important; color: rgba(244,246,251,.78) !important; }
+/* a pool of options or filters is as wide as its labels; where it has to wrap, the labels share each line evenly (no ragged
+   right edge). Rows where SEVERAL can be chosen or the choice can be switched off (.pills--frei: tags, preferred
+   materials) stay loose labels: in a pool exactly one bubble lies. */
+[data-wasser="mobil"] :is(.seg.seg, .pills.pills:has(> button.pill):not(.pills--frei)) { width: fit-content; max-width: 100%; }
+[data-wasser="mobil"] :is(.seg.seg, .pills.pills:has(> button.pill):not(.pills--frei)) > button { flex: 1 1 auto; justify-content: center; text-align: center; }
+/* big enough for a finger: an option 36 px high, a filter 34 px (they were 29 and 25) */
+[data-wasser="mobil"] .seg.seg > button { min-height: 36px; }
+[data-wasser="mobil"] .pills > button.pill { min-height: 34px; }
+[data-wasser="mobil"] :is(.seg.seg > button, .tabs.tabs > button, .pills.pills:has(> button.pill):not(.pills--frei) > button.pill) { border-radius: 999px !important; background: transparent !important; box-shadow: none !important; color: rgba(244,246,251,.78) !important; }
 [data-wasser="mobil"] :is(.pills > .pill.pill--on, .seg.seg > button.on, .tabs.tabs > button.on) { background: transparent !important; background-image: none !important; box-shadow: none !important; color: #fff !important; text-shadow: var(--wa-tab-halo) !important; }
 [data-wasser="mobil"] :is(.input.input, .select.select, .textarea.textarea) { border-radius: 12px !important; background-color: rgba(3, 9, 24, .44) !important; background-image: linear-gradient(180deg, rgba(0,6,20,.28), rgba(255,255,255,.03) 70%) !important; background-size: 100% 100% !important; background-position: 0 0 !important; background-repeat: no-repeat !important; border-color: transparent !important;
   box-shadow: inset 0 2px 5px rgba(0,6,20,.55), inset 0 0 0 1px rgba(255,255,255,.13), 0 1px 0 rgba(255,255,255,.2) !important; }

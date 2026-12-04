@@ -1320,8 +1320,11 @@
      motion. Durations and easings are read from the custom properties of kern.css (lists T and E below), so they are
      declared in one place only:
      1. Wahl: when the choice in a group of labels moves from one label to another, the bead of the new one (its
-        ::before) FLOWS over from the place of the old one - it stretches on the way and settles. A label that is
-        chosen in addition (several may be chosen) wells up in place.
+        ::before) FLOWS over from the place of the old one - it stretches on the way and settles. After quick taps it
+        goes on from where it is at that moment. It only flows where
+        its way is free: along one line, or to the label right below or above. Across the lines of a group that wraps
+        it would cross other labels: there the old bead shrinks away (a helper, class wa-wahl-geht) and the new one
+        wells up. So does a label that is chosen in addition or switched off (several may be chosen).
      2. Tropfen-Hinweis: the app removes a toast from one moment to the next; a copy of it stays for a quarter of a
         second and leaves like a drop (class wa-geht, keyframes in kern.css). It is put where the toast stood, so a new
         toast that replaces it lies on top (inert and aria-hidden: its button cannot be reached). (Sheets and rows the APP
@@ -1354,23 +1357,58 @@
       return canPseudo;
     }
     function isOn(cls) { cls = ' ' + (cls || '') + ' '; for (var i = 0; i < ON.length; i++) if (cls.indexOf(' ' + ON[i] + ' ') >= 0) return true; return false; }
+    function hasBead(el) { var c = getComputedStyle(el, '::before').content; return !!c && c !== 'none' && c !== 'normal'; }   // a chosen thing the look draws no bead for (a filter select with class "on") has nothing to animate
+    function seen(el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth; }
+    // Quick taps: the bead that is still on its way goes on from where it IS, not from where it would have come to rest.
+    // The flow that runs is kept (its label, its animation, its steps); a further choice reads the bead's box from it.
+    var flying = null;
+    function clock(f) {                                              // ms the flow has run (the animation's own clock; it stops counting when the label lost its bead)
+      var ct = null; try { ct = f.anim.currentTime; } catch (err) {}
+      return typeof ct === 'number' ? ct : performance.now() - f.t0;
+    }
+    function where(f, ct, r) {                                       // the box of the bead at that moment (r: the box of its label at rest); null when it has arrived
+      if (!(ct >= 0) || !(ct < f.dur)) return null;
+      var p = ct / f.dur * FLOW_STEPS, i = Math.min(FLOW_STEPS - 1, Math.floor(p)), u = p - i, s0 = f.steps[i], s1 = f.steps[i + 1];
+      var w = r.width * (s0[2] + (s1[2] - s0[2]) * u), h = r.height * (s0[3] + (s1[3] - s0[3]) * u);
+      var cx = (r.left + r.right) / 2 + (s0[0] + (s1[0] - s0[0]) * u) * f.z, cy = (r.top + r.bottom) / 2 + (s0[1] + (s1[1] - s0[1]) * u) * f.z;
+      return { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2, width: w, height: h };
+    }
     function flow(from, to) {
+      var f = flying && flying.to === from ? flying : null, ct = f ? clock(f) : -1;   // (read before anything asks for layout: with the new style the old bead is gone)
       var a = from.getBoundingClientRect(), b = to.getBoundingClientRect(); if (!a.width || !b.width || !to.offsetWidth) return;
+      if (f) { a = where(f, ct, a) || a; try { f.anim.cancel(); } catch (err) {} }
       var z = b.width / to.offsetWidth;                              // CSS zoom or a transform on an ancestor
       var dx = ((a.left + a.right) - (b.left + b.right)) / 2 / z, dy = ((a.top + a.bottom) - (b.top + b.bottom)) / 2 / z;
       var sx = a.width / b.width, sy = a.height / b.height, far = Math.sqrt(dx * dx + dy * dy), wx = Math.abs(dx) / (far || 1), wy = Math.abs(dy) / (far || 1);
-      var long = Math.min(0.5, far / (b.width / z) * 0.16), frames = [], k, t, e, s, rest, fx, fy;
+      var long = Math.min(0.5, far / (b.width / z) * 0.16), frames = [], steps = [], k, t, e, s, rest, fx, fy, D, an, fl;
       for (k = 0; k <= FLOW_STEPS; k++) {
         t = k / FLOW_STEPS;
-        e = 1 - Math.pow(1 - t, 3) + 0.045 * Math.sin(Math.min(1, t / 0.8) * Math.PI) * t;      // runs off at once, a little past, settles
+        e = 1 - Math.pow(1 - t, 3) + 0.045 * Math.sin(Math.min(1, t / 0.8) * Math.PI) * t;      // runs off at once and settles; it does not swing past (a small bubble that swings reads as a wobble - the bead of the bar does)
         s = Math.sin(Math.PI * Math.min(1, t / 0.7)) * (1 - t);                                  // stretched along the way while it flows
         rest = 1 - Math.min(1, e);
         fx = (sx + (1 - sx) * Math.min(1, e)) * (1 + long * s * wx) * (1 - 0.1 * s * wy);
         fy = (sy + (1 - sy) * Math.min(1, e)) * (1 + long * s * wy) * (1 - 0.14 * s * wx);
         frames.push({ transform: 'translate(' + (dx * (1 - e)).toFixed(2) + 'px,' + (dy * (1 - e)).toFixed(2) + 'px) scale(' + fx.toFixed(4) + ',' + fy.toFixed(4) + ')', opacity: 1 });
+        steps.push([dx * (1 - e), dy * (1 - e), fx, fy]);
       }
-      frames[FLOW_STEPS] = { transform: 'none', opacity: 1 };
-      to.animate(frames, { pseudoElement: '::before', duration: dur(T.flow) + FLOW_FAR * Math.min(1, far / 220), easing: 'linear' });
+      frames[FLOW_STEPS] = { transform: 'none', opacity: 1 }; steps[FLOW_STEPS] = [0, 0, 1, 1];
+      D = dur(T.flow) + FLOW_FAR * Math.min(1, far / 220);
+      an = to.animate(frames, { pseudoElement: '::before', duration: D, easing: 'linear' });
+      fl = flying = { to: to, anim: an, steps: steps, z: z, dur: D, t0: performance.now() };
+      if (an.ready && an.ready.then) an.ready.then(function () { fl.t0 = performance.now(); }, function () {});   // the clock of the fallback starts when the animation does
+    }
+    // the straight way from one label to the other crosses no third one: both on one line, or one right below the other
+    function near(from, to) {
+      var a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), h = Math.min(a.height, b.height), w = Math.min(a.width, b.width);
+      var dy = Math.abs((a.top + a.bottom) - (b.top + b.bottom)) / 2, dx = Math.abs((a.left + a.right) - (b.left + b.right)) / 2;
+      return dy < h * 0.6 || (dx < w * 0.6 && dy < h * 1.6);
+    }
+    // a bubble that is switched off shrinks away: a helper where it lay (the label itself is bare at once; kern.css, .wa-wahl-geht)
+    function drain(el) {
+      var g = document.createElement('span'), t = dur(T.leave) * 0.85; g.className = 'wa-wahl-geht'; g.setAttribute('aria-hidden', 'true'); el.appendChild(g);
+      var off = function () { if (g.parentNode) g.parentNode.removeChild(g); };
+      try { var a = g.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.62)', opacity: 0 }], { duration: t, easing: ease(E.flow), fill: 'forwards' }); a.onfinish = off; a.oncancel = off; } catch (err) { off(); }
+      setTimeout(off, t + 200);
     }
     function well(el) {
       el.animate([{ transform: 'scale(.55)', opacity: 0 }, { transform: 'scale(1.06)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], { pseudoElement: '::before', duration: dur(T.flow) * WELL, easing: ease(E.flow) });
@@ -1387,9 +1425,13 @@
         (now ? won[g] : lost[g]).push(t);
       }
       for (g = 0; g < groups.length; g++) {
-        if (!inRoot(groups[g]) || still() || !won[g].length || !pseudoOk(won[g][0])) continue;
-        if (won[g].length === 1 && lost[g].length === 1) flow(lost[g][0], won[g][0]);
-        else for (i = 0; i < won[g].length; i++) well(won[g][i]);
+        if (!inRoot(groups[g]) || still() || !pseudoOk(won[g][0] || lost[g][0])) continue;
+        // from one label to the next the bead flows - when the way is free (the old label outside the window, a long list of
+        // pictures: it does not fly in from afar; another line of a row that wraps: it does not cross the labels between).
+        // Otherwise the old one shrinks away and the new one wells up; so does a choice that is only switched on or off.
+        if (won[g].length === 1 && lost[g].length === 1 && hasBead(won[g][0]) && seen(lost[g][0]) && near(lost[g][0], won[g][0])) { flow(lost[g][0], won[g][0]); continue; }
+        for (i = 0; i < lost[g].length; i++) if (seen(lost[g][i])) drain(lost[g][i]);
+        for (i = 0; i < won[g].length; i++) if (hasBead(won[g][i])) well(won[g][i]);
       }
     }
 

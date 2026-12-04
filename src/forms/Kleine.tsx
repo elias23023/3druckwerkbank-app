@@ -39,7 +39,7 @@ export function GeraetSheet({ deviceId }: { deviceId: string }) {
         </Field>
       ) : null}
       {d.kind !== 'werkzeug' ? <WartungFeld d={d} /> : null}
-      {d.kind === 'drucker' ? <Field label="Kalibrierung planen (fällig in einer Woche, Referenzzeiten)"><div className="pills">{CALIBRATIONS.map((c) => <button key={c.title} className="pill xs" onClick={() => { s.addMaintenance(d.id, `${c.title} (≈ ${c.minutes} min)`, inWeek()); s.toast('Kalibrierung eingeplant'); }}>+ {c.title} · {c.minutes} min</button>)}</div></Field> : null}
+      {d.kind === 'drucker' ? <Field label="Kalibrierung planen (fällig in einer Woche, Referenzzeiten)"><div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{CALIBRATIONS.map((c) => <button key={c.title} type="button" className="btn btn--sm" onClick={() => { s.addMaintenance(d.id, `${c.title} (≈ ${c.minutes} min)`, inWeek()); s.toast('Kalibrierung eingeplant'); }}>+ {c.title} · {c.minutes} min</button>)}</div></Field> : null}
       {history.length ? <Field label="Letzte Drucke">{history.map((p) => <div key={p.id} className="row small"><span className={`pill xs ${p.result === 'erfolg' ? 'pill--ok' : p.result === 'fehldruck' ? 'pill--bad' : 'pill--warn'}`}>{p.result}</span><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.finishedAt)}</span></div>)}</Field> : null}
       {d.kind === 'drucker' && bd ? <p className="xs faint">Der Live-Stand kommt aus der Bambu-Cloud und wird nur gelesen: Gesteuert wird nichts, das Ergebnis eines Drucks buchst du weiter selbst.</p> : d.kind === 'drucker' ? <p className="xs faint">Es besteht keine Verbindung zum Drucker. Der Fortschritt wird aus der geschätzten Druckzeit berechnet, das Ergebnis buchst du selbst.</p> : null}
     </Sheet>
@@ -90,13 +90,13 @@ function NeuerDruckInner({ p }: { p: Project }) {
   const printerId = printers.some((x) => x.id === d.printerId) ? d.printerId : printers[0]?.id ?? '';
   const valid = !!d.name.trim() && !!printerId && d.minutes >= 1 && d.grams >= 0;
   if (printers.length === 0) return (
-    <Sheet title="Druck planen" icon={<IPrinter />} onClose={s.closeSheet} foot={<><button className="btn btn--primary" onClick={() => s.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}>Drucker anlegen</button><button className="btn" onClick={s.closeSheet}>Später</button></>}>
+    <Sheet title="Druck planen" icon={<IPrinter />} onClose={s.closeSheet} foot={<><button className="btn btn--primary" onClick={() => s.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}>Drucker anlegen</button><button className="btn btn--ghost" onClick={s.closeSheet}>Später</button></>}>
       <p className="small">Für einen Druck brauchst du zuerst einen Drucker. Leg deinen Drucker mit Name und Modell an, danach kannst du Drucke planen und in die Warteschlange legen.</p>
     </Sheet>
   );
   return (
     <Sheet title="Druck planen" icon={<IPrinter />} onClose={s.closeSheet}
-      foot={<><button className="btn btn--primary" disabled={!valid} onClick={() => { s.enqueuePrint({ projectId, versionId: d.versionId, printerId, spoolId: sp?.id, name: d.name.trim(), kind: d.kind, estimatedMinutes: Math.max(1, Math.round(d.minutes)), gramsPlanned: Math.max(0, Math.round(d.grams)) }); s.closeSheet(); }}>In Warteschlange</button><button className="btn" onClick={s.closeSheet}>Abbrechen</button></>}>
+      foot={<><button className="btn btn--primary" disabled={!valid} onClick={() => { s.enqueuePrint({ projectId, versionId: d.versionId, printerId, spoolId: sp?.id, name: d.name.trim(), kind: d.kind, estimatedMinutes: Math.max(1, Math.round(d.minutes)), gramsPlanned: Math.max(0, Math.round(d.grams)) }); s.closeSheet(); }}>In Warteschlange</button><button className="btn btn--ghost" onClick={s.closeSheet}>Abbrechen</button></>}>
       <Field label="Bezeichnung"><input className="input" value={d.name} maxLength={80} onChange={(e) => setD({ ...d, name: e.target.value })} /></Field>
       <Field label="Art"><Seg value={d.kind} options={[{ v: 'test', l: 'Testdruck' }, { v: 'final', l: 'Finaldruck' }]} onChange={(v) => setD({ ...d, kind: v })} /></Field>
       <div className="grid2">
@@ -122,7 +122,7 @@ function VersionInner({ p, versionId }: { p: Project; versionId?: string }) {
   const [d, setD] = useState({ label: ex?.label ?? `v${p.versions.length + 1}`, status: (ex?.status ?? 'aktuell') as VersionStatus, changes: ex?.changes.join(', ') ?? '', dims: ex?.dims ?? '', material: ex?.material ?? '', settings: ex?.settings ?? '', notes: ex?.notes ?? '' });
   return (
     <Sheet title={ex ? `Version ${ex.label}` : 'Neue Version'} icon={<IGit />} onClose={s.closeSheet}
-      foot={<><button className="btn btn--primary" disabled={!d.label.trim()} onClick={() => { const v = { label: d.label.trim(), status: d.status, changes: d.changes.split(',').map((x) => x.trim()).filter(Boolean), dims: d.dims || undefined, material: d.material || undefined, settings: d.settings || undefined, notes: d.notes || undefined }; if (ex) s.updateVersion(projectId, ex.id, v); else s.addVersion(projectId, v); s.closeSheet(); }}>Speichern</button><button className="btn" onClick={s.closeSheet}>Abbrechen</button></>}>
+      foot={<><button className="btn btn--primary" disabled={!d.label.trim()} onClick={() => { const v = { label: d.label.trim(), status: d.status, changes: d.changes.split(',').map((x) => x.trim()).filter(Boolean), dims: d.dims || undefined, material: d.material || undefined, settings: d.settings || undefined, notes: d.notes || undefined }; if (ex) s.updateVersion(projectId, ex.id, v); else s.addVersion(projectId, v); s.closeSheet(); }}>Speichern</button><button className="btn btn--ghost" onClick={s.closeSheet}>Abbrechen</button></>}>
       <div className="grid2"><Field label="Bezeichnung"><input className="input" value={d.label} onChange={(e) => setD({ ...d, label: e.target.value })} /></Field><Field label="Status"><select className="select" value={d.status} onChange={(e) => setD({ ...d, status: e.target.value as VersionStatus })}><option value="aktuell">aktuell</option><option value="beste">beste</option><option value="final">final</option><option value="verworfen">verworfen</option></select></Field></div>
       <Field label="Änderungen (Komma-getrennt)"><input className="input" value={d.changes} onChange={(e) => setD({ ...d, changes: e.target.value })} placeholder="Klemmung 1,5 mm dicker, Kabelkanal" /></Field>
       <div className="grid2"><Field label="Maße"><input className="input" value={d.dims} onChange={(e) => setD({ ...d, dims: e.target.value })} placeholder="48 × 34 × 22 mm" /></Field><Field label="Material"><input className="input" value={d.material} onChange={(e) => setD({ ...d, material: e.target.value })} /></Field></div>
@@ -143,7 +143,7 @@ function AbschliessenInner({ p }: { p: Project }) {
   const running = s.prints.some((pr) => pr.projectId === p.id && (pr.status === 'läuft' || pr.status === 'wartend'));
   return (
     <Sheet title="Projekt abschließen" icon={<IArchive />} onClose={s.closeSheet}
-      foot={<><button className="btn btn--primary" disabled={!result.trim()} onClick={() => { s.archiveProject(p.id, result.trim(), lessons.split('\n').map((x) => x.trim()).filter(Boolean)); if (asTemplate) s.setTemplate(p.id, true); s.spotlight(p.id); s.closeSheet(); navigate({ world: 'archiv' }); }}>Bewusst abschließen</button><button className="btn" onClick={s.closeSheet}>Noch nicht</button></>}>
+      foot={<><button className="btn btn--primary" disabled={!result.trim()} onClick={() => { s.archiveProject(p.id, result.trim(), lessons.split('\n').map((x) => x.trim()).filter(Boolean)); if (asTemplate) s.setTemplate(p.id, true); s.spotlight(p.id); s.closeSheet(); navigate({ world: 'archiv' }); }}>Bewusst abschließen</button><button className="btn btn--ghost" onClick={s.closeSheet}>Noch nicht</button></>}>
       <p className="small">„{p.name}“ wird abgeschlossen und ins Archiv übernommen. Es entsteht ein Bericht mit Versionen, Drucken, Material, Zeit und Kosten. Das Projekt bleibt vollständig erhalten.</p>
       {open ? <span className="pill pill--warn xs">{open} offene Aufgabe(n) bleiben offen</span> : null}
       {running ? <span className="pill pill--warn xs">Wartende Drucke werden beim Abschluss aus der Warteschlange entfernt, ein laufender Druck bleibt bestehen</span> : null}

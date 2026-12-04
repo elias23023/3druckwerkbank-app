@@ -102,7 +102,7 @@ export function PrintsFull({ p }: { p: Project }) {
         {prints.length === 0 ? <p className="muted small">Noch kein Druck.</p> : prints.map((pr) => (
           <div key={pr.id} className="item item--click" style={{ padding: '6px 8px' }} onClick={() => s.openSheet({ kind: 'druck', printId: pr.id })}>
             <div className="grow col" style={{ gap: 2 }}>
-              <div className="row"><span className="small ellipsis grow">{pr.name}</span><span className={`pill xs ${pr.status === 'läuft' ? 'pill--on' : pr.result === 'erfolg' ? 'pill--ok' : pr.result === 'fehldruck' ? 'pill--bad' : pr.result === 'nacharbeit' ? 'pill--warn' : ''}`}>{pr.status === 'fertig' ? pr.result : pr.status}</span></div>
+              <div className="row"><span className="small ellipsis grow">{pr.name}</span><span className={`pill xs ${pr.status === 'läuft' ? 'pill--acc' : pr.result === 'erfolg' ? 'pill--ok' : pr.result === 'fehldruck' ? 'pill--bad' : pr.result === 'nacharbeit' ? 'pill--warn' : ''}`}>{pr.status === 'fertig' ? pr.result : pr.status}</span></div>
               {pr.status === 'läuft' ? <Progress value={printProgress(pr, now.getTime()) * 100} /> : <span className="xs muted">{pr.kind === 'test' ? 'Testdruck' : 'Finaldruck'} · {s.devices.find((d) => d.id === pr.printerId)?.name ?? 'Drucker'} · {fmtDuration(pr.estimatedMinutes)} · {pr.gramsUsed ?? pr.gramsPlanned} g{pr.finishedAt ? ` · ${relTime(pr.finishedAt, now.getTime())}` : ''}{pr.notes ? ` · ${pr.notes}` : ''}</span>}
             </div>
           </div>
@@ -255,7 +255,7 @@ export function ProjektDetailSheet({ projectId, tab: initial }: { projectId: str
   const t = TABS.find((x) => x.id === tab)!;
   return (
     <Sheet title={`${p.name} · ${t.label}`} icon={t.icon} onClose={s.closeSheet}>
-      <div className="tabs" style={{ flexWrap: 'wrap' }}>{TABS.map((x) => <button key={x.id} className={x.id === tab ? 'on' : ''} onClick={() => setTab(x.id)}>{x.label}</button>)}</div>
+      <div className="tabs tabs--raster">{TABS.map((x) => <button key={x.id} aria-pressed={x.id === tab} className={x.id === tab ? 'on' : ''} onClick={() => setTab(x.id)}>{x.label}</button>)}</div>
       {tab === 'meilensteine' ? <MilestonesFull p={p} /> : tab === 'aufgaben' ? <TasksFull p={p} /> : tab === 'versionen' ? <VersionsFull p={p} /> : tab === 'drucke' ? <PrintsFull p={p} /> : tab === 'dateien' ? <FilesFull p={p} /> : tab === 'material' ? <MaterialFull p={p} /> : tab === 'werkzeuge' ? <ToolsFull p={p} /> : tab === 'notizen' ? <NotesFull p={p} /> : <HistoryFull p={p} />}
     </Sheet>
   );

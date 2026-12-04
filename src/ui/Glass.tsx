@@ -26,12 +26,12 @@ export function Check({ on, skip, onClick, label }: { on: boolean; skip?: boolea
   );
 }
 
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="field"><label>{label}</label>{children}</div>;
+export function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return <div className={`field${className ? ' ' + className : ''}`}><label>{label}</label>{children}</div>;
 }
 
 export function Seg<T extends string>({ value, options, onChange }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void }) {
-  return <div className="seg">{options.map((o) => <button key={o.v} type="button" className={o.v === value ? 'on' : ''} onClick={() => onChange(o.v)}>{o.l}</button>)}</div>;
+  return <div className="seg">{options.map((o) => <button key={o.v} type="button" aria-pressed={o.v === value} className={o.v === value ? 'on' : ''} onClick={() => onChange(o.v)}>{o.l}</button>)}</div>;
 }
 
 export function Stat({ value, label }: { value: ReactNode; label: string }) {

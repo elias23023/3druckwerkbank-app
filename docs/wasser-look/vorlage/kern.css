@@ -276,27 +276,35 @@
         pane of clear glass. The card or the scene shows through, a fine line of light runs around it, the light comes
         from above and gathers at its foot. Used by the shells (mobil.css part 8, desktop.css part 12); by night the
         line of light is lantern-warm (the same tokens, set again further down). -- */
-  --gk-fill: linear-gradient(180deg, rgba(255,255,255,.26) 0%, rgba(255,255,255,.09) 45%, rgba(255,255,255,.03) 72%, rgba(255,255,255,.11) 100%);
-  --gk-fill-hover: linear-gradient(180deg, rgba(255,255,255,.34) 0%, rgba(255,255,255,.14) 45%, rgba(255,255,255,.07) 72%, rgba(255,255,255,.16) 100%);
-  --gk-fill-press: linear-gradient(180deg, rgba(255,255,255,.05) 0%, rgba(255,255,255,.12) 100%);
+  --gk-fill: linear-gradient(180deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,.17) 42%, rgba(255,255,255,.12) 70%, rgba(255,255,255,.19) 100%);
+  --gk-fill-hover: linear-gradient(180deg, rgba(255,255,255,.40) 0%, rgba(255,255,255,.24) 42%, rgba(255,255,255,.18) 70%, rgba(255,255,255,.26) 100%);
+  --gk-fill-press: linear-gradient(180deg, rgba(255,255,255,.08) 0%, rgba(255,255,255,.16) 100%);
   --gk-under: rgba(10, 16, 28, .16);            /* a breath of shade in the glass, so a label over a bright scene stays readable */
-  --gk-rim: inset 0 0 0 1px rgba(255,255,255,.36), inset 0 1px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(255,255,255,.12), inset 0 -10px 14px -12px rgba(255,255,255,.45);
-  --gk-rim-hover: inset 0 0 0 1px rgba(255,255,255,.5), inset 0 1px 0 rgba(255,255,255,.85), inset 0 -1px 0 rgba(255,255,255,.16), inset 0 -10px 14px -11px rgba(255,255,255,.55);
+  --gk-rim: inset 0 0 0 1px rgba(255,255,255,.38), inset 0 1px 0 rgba(255,255,255,.85), inset 0 -1px 0 rgba(255,255,255,.2), inset 0 -9px 12px -10px rgba(255,255,255,.5), inset 0 10px 10px -10px rgba(255,255,255,.35);
+  --gk-rim-hover: inset 0 0 0 1px rgba(255,255,255,.52), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.26), inset 0 -9px 12px -9px rgba(255,255,255,.6), inset 0 10px 10px -10px rgba(255,255,255,.45);
   --gk-press: inset 0 0 0 1px rgba(255,255,255,.28), inset 0 2px 6px rgba(0,10,30,.42);
-  --gk-drop: 0 1px 2px rgba(0,10,30,.22), 0 8px 18px -12px rgba(0,10,30,.6);
+  --gk-drop: 0 1px 2px rgba(0,10,30,.3), 0 7px 16px -9px rgba(0,10,30,.7);
   --gk-ink: #fff;
   --gk-shade: 0 1px 2px rgba(0,10,30,.65), 0 0 6px rgba(0,10,30,.25);
   --gk-blur: blur(14px) saturate(1.45) brightness(.84);   /* only where a button lies FREE over the scene (the round buttons of the head, the top bar) */
-  /* the one warm button: amber glass, the label dark on it */
-  --gk-amber-fill: linear-gradient(180deg, rgba(255,240,214,.9) 0%, rgba(255,206,140,.8) 42%, rgba(255,178,98,.78) 74%, rgba(255,192,120,.86) 100%);
-  --gk-amber-fill-hover: linear-gradient(180deg, rgba(255,246,226,.94) 0%, rgba(255,214,152,.86) 42%, rgba(255,186,108,.84) 74%, rgba(255,200,130,.9) 100%);
-  --gk-amber-rim: inset 0 0 0 1px rgba(255,236,204,.85), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -10px 14px -12px rgba(255,246,226,.9);
-  --gk-amber-glow: 0 1px 2px rgba(60,26,0,.3), 0 8px 20px -10px rgba(255,140,40,.55), 0 0 18px -6px rgba(255,176,88,.4);
-  --gk-amber-ink: #2a1606;
-  --gk-amber-shade: 0 1px 0 rgba(255,246,228,.6);
-  /* danger: the same clear glass, its line of light red */
+  /* the one warm button (4.12.): the SAME clear glass, lit amber - an amber line of light around it, the light gathers
+     warm at its foot, the label is light like on every other button. It differs by its colour, not by its material
+     (before: an almost opaque cream-orange pill with a dark label; the owner, 2.12.: "der orange Hauptknopf zu knallig"). */
+  --gk-amber-fill: linear-gradient(180deg, rgba(255,222,170,.44) 0%, rgba(255,170,76,.20) 38%, rgba(255,150,50,.24) 64%, rgba(255,160,60,.72) 100%);
+  --gk-amber-fill-hover: linear-gradient(180deg, rgba(255,228,182,.54) 0%, rgba(255,178,88,.27) 38%, rgba(255,158,60,.31) 64%, rgba(255,166,68,.82) 100%);
+  --gk-amber-fill-press: linear-gradient(180deg, rgba(255,160,64,.14) 0%, rgba(255,176,90,.32) 100%);
+  --gk-amber-under: rgba(12, 20, 38, .44);      /* neutral shade in the glass (a warm one turned the body brown): the light label holds on it */
+  --gk-amber-rim: inset 0 0 0 1px rgba(255,206,136,.8), inset 0 1px 0 rgba(255,246,226,.92), inset 0 -1px 0 rgba(255,196,120,.5), inset 0 -10px 13px -9px rgba(255,172,78,.85), inset 0 10px 10px -10px rgba(255,236,204,.4);
+  --gk-amber-rim-hover: inset 0 0 0 1px rgba(255,216,152,.95), inset 0 1px 0 rgba(255,250,236,1), inset 0 -1px 0 rgba(255,200,128,.6), inset 0 -10px 13px -8px rgba(255,178,86,.95), inset 0 10px 10px -10px rgba(255,236,204,.5);
+  --gk-amber-glow: 0 1px 2px rgba(40,16,0,.3), 0 7px 16px -9px rgba(0,10,30,.6), 0 0 16px -5px rgba(255,170,80,.5);
+  --gk-amber-press: inset 0 0 0 1px rgba(255,206,136,.55), inset 0 2px 6px rgba(40,14,0,.5);
+  --gk-amber-ink: #fff6e4;
+  --gk-amber-shade: 0 1px 2px rgba(48,18,0,.75), 0 0 6px rgba(48,18,0,.3);
+  /* danger: the same clear glass, tinted red, its line of light red */
+  --gk-red-fill: linear-gradient(180deg, rgba(255,150,138,.34) 0%, rgba(255,104,92,.19) 42%, rgba(255,92,80,.15) 70%, rgba(255,116,104,.26) 100%);
+  --gk-red-fill-hover: linear-gradient(180deg, rgba(255,158,146,.44) 0%, rgba(255,112,100,.27) 42%, rgba(255,100,88,.22) 70%, rgba(255,124,112,.34) 100%);
   --gk-red-rim: inset 0 0 0 1px rgba(255,150,140,.62), inset 0 1px 0 rgba(255,214,208,.6), inset 0 -10px 14px -12px rgba(255,170,160,.45);
-  --gk-red-ink: #ffe0da;
+  --gk-red-ink: #ffd9d2;
   /* the badge on a drop */
   --wa-badge-line: rgba(255,255,255,.75);
   --wa-badge-lift: 0 2px 6px rgba(120,10,10,.45);
@@ -402,18 +410,20 @@
   --wa-wahl-on-shade: 0 1px 2px rgba(var(--wa-dark), .55);   /* the chosen label's own shade, on its lit bead */
   /* the chosen one is the BUBBLE of the tab bar, small (3.12., the owner: "bei den Reitern als Blase, die hin und her geht
      ... bei jedem Reiter"): the white comma of light on its lit side, the lens on its far side, clear body, its rim */
+  --wa-wahl-glanz: 5px 3px / 9px 5.4px;         /* place and size of the white comma of light on the bubble (the desktop's labels are lower: desktop.css, part 12) */
   --wa-wahl-on:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 12'%3E%3Cpath d='M2 10C2.6 5.2 7.5 2 15.5 2.2 17 2.3 17 3.6 15.6 3.9 10 5 6.2 6.8 4.2 10.4 3.4 11.6 1.8 11.4 2 10Z' fill='%23fff'/%3E%3C/svg%3E") 4px 2px / 8px 4.5px no-repeat,
-    var(--wa-bead-lens),
-    linear-gradient(170deg, rgba(var(--wa-core), .07), rgba(var(--wa-core), .15));
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 12'%3E%3Cpath d='M2 10C2.6 5.2 7.5 2 15.5 2.2 17 2.3 17 3.6 15.6 3.9 10 5 6.2 6.8 4.2 10.4 3.4 11.6 1.8 11.4 2 10Z' fill='%23fff'/%3E%3C/svg%3E") var(--wa-wahl-glanz) no-repeat,
+    radial-gradient(86% 64% at 64% 112%, rgba(var(--wa-light), .56) 0%, rgba(var(--wa-light), .22) 46%, rgba(var(--wa-light), 0) 84%),   /* the far side glows: a lens (drawn for a low bead) */
+    radial-gradient(70% 90% at 16% -6%, rgba(var(--wa-dark), .34) 0%, rgba(var(--wa-dark), 0) 72%),                                     /* the lit side stays dark and clear */
+    linear-gradient(170deg, rgba(var(--wa-core), .03), rgba(var(--wa-core), .10));
   --wa-wahl-on-rim:
-    inset 0 1px .5px rgba(var(--wa-core), .6),
-    inset 0 0 0 1px rgba(var(--wa-core), .3),                       /* a full line of light: found at arm's length */
-    inset -1px -1px 1px rgba(var(--wa-core), .45),                  /* the rim catches light on the far side */
-    inset -4px -5px 6px -4px rgba(var(--wa-core), .8),              /* crescent of gathered light inside the far side */
-    inset 3px 4px 6px -4px rgba(var(--wa-dark), .55),               /* the lit side stays dark */
-    2px 5px 6px -4px rgba(var(--wa-light), .4),                     /* glint on the floor below */
-    1px 4px 8px -2px rgba(var(--wa-dark), .7);
+    inset 0 1px .5px rgba(var(--wa-core), .55),
+    inset 0 0 0 1px rgba(var(--wa-core), .2),                       /* a fine full line: found at arm's length */
+    inset -1px -1.5px 1px rgba(var(--wa-core), .5),                 /* the rim catches light on the far side */
+    inset -5px -6px 7px -5px rgba(var(--wa-core), .9),              /* crescent of gathered light inside the far side */
+    inset 4px 5px 7px -5px rgba(var(--wa-dark), .7),                /* the lit side stays dark */
+    3px 6px 7px -5px rgba(var(--wa-light), .45),                    /* glint on the floor below */
+    1px 5px 9px -2px rgba(var(--wa-dark), .8);
   /* -- Haken: a check circle -- */
   --wa-haken-ring: rgba(var(--wa-core), .46);   /* rim of the empty hollow */
   --wa-haken-hollow: inset 0 2px 3px rgba(var(--wa-dark), .6), inset 0 -1px 0 rgba(var(--wa-core), .16);
@@ -439,10 +449,10 @@
 }
 /* Glasknopf by night (the lantern hours): the same clear glass, its line of light lantern-warm */
 [data-wasser]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) {
-  --gk-fill: linear-gradient(180deg, rgba(255,234,204,.24) 0%, rgba(255,216,174,.08) 45%, rgba(255,204,150,.03) 72%, rgba(255,214,170,.11) 100%);
-  --gk-fill-hover: linear-gradient(180deg, rgba(255,236,208,.32) 0%, rgba(255,218,176,.13) 45%, rgba(255,206,152,.06) 72%, rgba(255,216,172,.16) 100%);
-  --gk-rim: inset 0 0 0 1px rgba(255,228,190,.4), inset 0 1px 0 rgba(255,242,218,.78), inset 0 -1px 0 rgba(255,222,182,.12), inset 0 -10px 14px -12px rgba(255,214,160,.5);
-  --gk-rim-hover: inset 0 0 0 1px rgba(255,230,194,.56), inset 0 1px 0 rgba(255,244,222,.88), inset 0 -1px 0 rgba(255,222,182,.16), inset 0 -10px 14px -11px rgba(255,214,160,.6);
+  --gk-fill: linear-gradient(180deg, rgba(255,236,208,.28) 0%, rgba(255,224,190,.16) 42%, rgba(255,216,176,.11) 70%, rgba(255,222,184,.18) 100%);
+  --gk-fill-hover: linear-gradient(180deg, rgba(255,238,212,.38) 0%, rgba(255,226,194,.23) 42%, rgba(255,218,180,.17) 70%, rgba(255,224,188,.25) 100%);
+  --gk-rim: inset 0 0 0 1px rgba(255,228,190,.42), inset 0 1px 0 rgba(255,244,222,.86), inset 0 -1px 0 rgba(255,224,186,.2), inset 0 -9px 12px -10px rgba(255,214,160,.55), inset 0 10px 10px -10px rgba(255,236,208,.32);
+  --gk-rim-hover: inset 0 0 0 1px rgba(255,230,194,.58), inset 0 1px 0 rgba(255,246,226,.95), inset 0 -1px 0 rgba(255,224,186,.26), inset 0 -9px 12px -9px rgba(255,214,160,.66), inset 0 10px 10px -10px rgba(255,236,208,.42);
   --gk-ink: #fff8ec;
 }
 
@@ -681,6 +691,9 @@
   contain: layout paint style;
 }
 [data-wasser] [data-w3="on"] > .w3-drop { visibility: visible; }
+
+/* a link that is a button (a.btn) is a button: no underline in the glass */
+[data-wasser] a.btn { text-decoration: none; }
 
 /* -- Film: a ghost button stays chrome-free; a film of water only appears under the finger -- */
 [data-wasser] .btn.btn--ghost {
@@ -1193,6 +1206,7 @@
   &:is(.wa-feld--auswahl, .select /* selects: add further ones here */) {
     -webkit-appearance: none; appearance: none;
     padding-right: 34px;                        /* room for the arrow: 13 px from the edge + 12 px wide + 9 px before the text */
+    &[style*="padding"] { padding-right: 30px !important; }   /* (a small select with its own inline padding keeps that room: its longest option ran under the arrow) */
     background-image: var(--wa-feld-line), var(--wa-feld-pfeil);
     background-position: 0 100%, right 13px center;
     background-size: 0% var(--wa-feld-line-h), 12px 8px;   /* the waterline (0 % wide at rest), the arrow (12 x 8 px) */
@@ -1209,7 +1223,7 @@
       list names the LABELS (children of the group). They need their own padding; the group may wrap. -- */
 [data-wasser] :is(
   .wa-wahl > *,
-  .pills > .pill, .seg > button, .tabs > button, .tile, .island-lib > button   /* both shells */
+  .pills > .pill, .seg > button, .tabs > button, .tile, .island-lib > :is(button, label)   /* both shells (the last picture of the row, "Eigenes Bild", is a label around a file field) */
   /* apply this block to further elements here (and name their group in wasser.js, option "groups") */
 ) {
   position: relative;
@@ -1243,7 +1257,7 @@
 /* -- Wahl in Mulden: large labels and picture tiles are troughs to choose from (the chosen one is the bead of "Wahl").
       Written after "Wahl" and with its weight (three classes). -- */
 [data-wasser] :is(
-  .tiles > .tile, .island-lib > button          /* both shells: the tiles of the project form */
+  .tiles > .tile, .island-lib > :is(button, label)   /* both shells: the tiles of the project form */
   /* apply this block to further elements here */
 ) {
   border-radius: var(--wa-r-mulde); background: var(--wa-trough); box-shadow: var(--wa-trough-walls), var(--wa-trough-line); color: var(--text);
@@ -1251,7 +1265,30 @@
   &.on { background: none; box-shadow: none; }
 }
 /* options and tabs are small: taps count a little beyond them */
-[data-wasser] :is(.seg > button, .tabs > button)::after { content: ""; position: absolute; inset: -5px -2px; }
+[data-wasser] :is(.seg > button, .tabs > button, .pills > button.pill)::after { content: ""; position: absolute; inset: -5px -2px; }
+/* ... but where the labels stand in several lines (a row of options or filters that wraps, tabs in a grid) the lines lie
+   2 px apart: there the zone ends 1 px outside the label, or the lowest 2 px of a label opened the one below it */
+[data-wasser] :is(.seg > button, .tabs--raster > button, .pills > button.pill)::after { inset: -1px; }
+/* the keyboard focus on a label to choose from is warm and close: a white line around it read as a second bubble */
+[data-wasser] :is(.seg > button, .tabs > button, .pills > button.pill):focus-visible { outline: 2px solid rgba(255,206,136,.96); outline-offset: 1px; }
+/* a bubble that is switched off (wasser.js, Teil 3: a helper that shrinks away where the bubble lay) */
+[data-wasser] .wa-wahl-geht { display: none; }
+/* -- In a pool (a row with exactly one choice and plain labels: tabs, options, filters) the bubble lies UNDER the text of
+      every label, also while it flows past them: the labels that are not chosen are stacked above the chosen one, which
+      owns the bubble (before, it crossed the letters of the labels in front of it and went under the ones behind). The
+      pool keeps this order to itself. -- */
+[data-wasser] :is(.seg, .tabs, .pills:has(> button.pill):not(.pills--frei)) { isolation: isolate; }
+[data-wasser] :is(.seg, .tabs, .pills:has(> button.pill):not(.pills--frei)) > :not(.on, .pill--on) { z-index: 1; }
+[data-wasser] :is(.wa-wahl > *, .pills > .pill, .seg > button, .tabs > button, .tile, .island-lib > :is(button, label)) > .wa-wahl-geht { display: block; position: absolute; inset: -1px; z-index: -1; pointer-events: none; border-radius: inherit; background: var(--wa-wahl-on); box-shadow: var(--wa-wahl-on-rim); }
+/* -- Loose labels (.pills--frei: several may be chosen, or none - tags, preferred materials, "Favoriten"): each
+      unchosen one a flat chip with a fine rim, each chosen one its own bead (it wells up; nothing flows between them). -- */
+[data-wasser] .pills--frei > button.pill:not(.pill--on) { box-shadow: inset 0 0 0 1px rgba(255,255,255,.17); }
+/* -- A label that is a button and stands alone (it does something, it is no choice: "+ tag", "-> Projekt"): the small
+      glass button (--gk-*), so that what can be pressed reads as glass everywhere. Labels inside a group are choices. -- */
+[data-wasser] button.pill:not(:where(.pills, .seg, .tabs, .wa-wahl) > *) {
+  border-color: transparent; background: var(--gk-fill), var(--gk-under); box-shadow: var(--gk-rim), var(--gk-drop); color: var(--gk-ink); text-shadow: var(--gk-shade);
+  &:active:not(:disabled) { background: var(--gk-fill-press), var(--gk-under); box-shadow: var(--gk-press); }
+}
 
 /* -- Haken (.wa-haken): a check circle. Empty: a small hollow. Ticked (class "check--on" or "on"): a drop of green water
       fills it from the middle and swings into place; unticked again, it drains. The drop is the ::before; ::after is
@@ -1411,7 +1448,7 @@
 ):focus-visible { outline: var(--wa-focus); outline-offset: var(--wa-focus-gap); }
 [data-wasser] :is(
   .check, .seg > button, .tabs > button, .tile, .island-lib > button, .item--click, .toast__undo, .place-hit, .ms__btn, .dev-row, .sim-item, .link, .cmd__item,
-  .m-row--click, .m-back,                       /* mobil */
+  .m-row--click, .m-back, .m-tabs button,       /* mobil */
   .dock button, .gcard, .back, :where(.topbar) .brand, .island, .scroll-hint   /* desktop */
   /* add everything else that can take the keyboard focus here */
 ):focus-visible { outline: var(--wa-focus); outline-offset: var(--wa-focus-gap-nah); }
@@ -1601,8 +1638,9 @@
 [data-wasser] input[type="checkbox"]:hover { box-shadow: inset 0 0 0 1px rgba(255,226,180,.8), inset 0 1px 2px rgba(0,6,20,.6), 0 0 0 3px rgba(255,196,120,.18); }
 [data-wasser] input[type="checkbox"]:checked { background-color: #ffb866; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.4l2.3 2.3 4.5-5.1' fill='none' stroke='%232a1606' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"), linear-gradient(180deg, #ffe6b8, #f59a48); background-size: 11px 11px, 100% 100%; box-shadow: inset 0 0 0 1px rgba(255,240,210,.85), 0 0 8px rgba(255,186,104,.5); }
 [data-wasser] input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
-/* status labels: small tinted glass with a rim in their colour */
-[data-wasser] .pill.pill--ok { background: linear-gradient(180deg, rgba(110,230,150,.30), rgba(60,180,110,.15)) !important; box-shadow: inset 0 0 0 1px rgba(130,235,165,.42), inset 0 1px 0 rgba(255,255,255,.2) !important; color: #d9ffe5 !important; }
-[data-wasser] .pill.pill--warn { background: linear-gradient(180deg, rgba(255,200,96,.32), rgba(240,160,50,.16)) !important; box-shadow: inset 0 0 0 1px rgba(255,208,120,.46), inset 0 1px 0 rgba(255,255,255,.2) !important; color: #fff0d2 !important; }
-[data-wasser] .pill.pill--bad { background: linear-gradient(180deg, rgba(255,128,118,.32), rgba(230,80,74,.16)) !important; box-shadow: inset 0 0 0 1px rgba(255,150,140,.48), inset 0 1px 0 rgba(255,255,255,.2) !important; color: #ffe4e0 !important; }
-[data-wasser] .pill.pill--acc { background: linear-gradient(180deg, rgba(255,200,124,.32), rgba(245,150,66,.16)) !important; box-shadow: inset 0 0 0 1px rgba(255,214,150,.48), inset 0 1px 0 rgba(255,255,255,.2) !important; color: #fff2da !important; }
+/* status labels: a flat tint with a fine rim in their colour - they only SHOW a state, so no line of light on top (that
+   belongs to what can be pressed; with it and a stronger rim they read as small bronze buttons, 4.12.) */
+[data-wasser] .pill.pill--ok { background: linear-gradient(180deg, rgba(110,230,150,.30), rgba(60,180,110,.15)) !important; box-shadow: inset 0 0 0 1px rgba(130,235,165,.34) !important; color: #d9ffe5 !important; }
+[data-wasser] .pill.pill--warn { background: linear-gradient(180deg, rgba(255,200,96,.32), rgba(240,160,50,.16)) !important; box-shadow: inset 0 0 0 1px rgba(255,208,120,.34) !important; color: #fff0d2 !important; }
+[data-wasser] .pill.pill--bad { background: linear-gradient(180deg, rgba(255,128,118,.32), rgba(230,80,74,.16)) !important; box-shadow: inset 0 0 0 1px rgba(255,150,140,.36) !important; color: #ffe4e0 !important; }
+[data-wasser] .pill.pill--acc { background: linear-gradient(180deg, rgba(255,200,124,.32), rgba(245,150,66,.16)) !important; box-shadow: inset 0 0 0 1px rgba(255,214,150,.34) !important; color: #fff2da !important; }
