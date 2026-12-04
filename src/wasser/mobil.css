@@ -27,7 +27,7 @@
   /* the tab bar */
   --wa-bar-lift: max(8px, calc(env(safe-area-inset-bottom) - 12px));   /* how far the bar floats above the bottom edge (iPhone: just above the home indicator) */
   --wa-bar-side: 8px;                           /* ... and how far from the side edges */
-  --wa-r-bar: 29px 33px 30px 27px / 30px 28px 32px 30px;
+  --wa-r-bar: 32px;
   --wa-r-tab: 22px;
   --wa-scrim-over: 76px;                        /* how far above the bar's foot the page begins to sink into the dark */
   --wa-tab-time: var(--wa-t-leave);             /* icon and label of a tab spring back ... */
@@ -178,9 +178,9 @@
 /* 2.12.: lighter, see desktop.css part 11 */
 [data-wasser="mobil"] { --gl-tint: 30, 54, 92; --gl-a: .26; } [data-wasser="mobil"][data-nacht] { --gl-tint: 22, 34, 66; --gl-a: .3; }
 [data-wasser="mobil"] :is(.m-card, .glass) { background-color: rgba(var(--gl-tint), var(--gl-a)) !important;   /* not .m-hero: it lies inside a card (2.12.: it drew a second, angular pane around the title of a project) */
-  background-image: linear-gradient(168deg, rgba(255,255,255,.18) 0%, rgba(255,255,255,.04) 28%, rgba(255,255,255,0) 55%, rgba(255,255,255,.05) 100%) !important;
+  background-image: radial-gradient(120% 70% at 0% 0%, rgba(var(--gl-kante), .16), rgba(var(--gl-kante), 0) 50%), radial-gradient(100% 60% at 100% 100%, rgba(var(--gl-glut), .17), rgba(var(--gl-glut), 0) 62%), linear-gradient(168deg, rgba(255,255,255,.13) 0%, rgba(255,255,255,.03) 28%, rgba(255,255,255,0) 55%) !important;
   -webkit-backdrop-filter: blur(22px) saturate(1.5) brightness(.7) !important; backdrop-filter: blur(22px) saturate(1.5) brightness(.7) !important;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.26), inset 0 1px 0 rgba(255,255,255,.55), inset 1px 0 0 rgba(255,255,255,.18), 0 14px 30px -20px rgba(0,10,30,.45) !important; }
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.24), inset 0 1px 0 rgba(var(--gl-kante), .66), inset 1px 0 0 rgba(var(--gl-kante), .2), inset 0 -1px 0 rgba(var(--gl-glut), .24), 0 18px 36px -22px rgba(0,10,30,.5) !important; }
 [data-wasser="mobil"] .m-card::before, [data-wasser="mobil"] .m-card::after { opacity: .12 !important; }
 
 /* == Feinschliff am Handy (1.12.): the same calm family as on the desktop (desktop.css, part 12) ================== */
@@ -252,3 +252,8 @@
 [data-wasser="mobil"] :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: #ffb866; }
 [data-wasser="mobil"] .select.select.select.select { background-image: var(--wa-feld-pfeil), linear-gradient(180deg, rgba(0,6,20,.28), rgba(255,255,255,.03) 70%) !important; background-size: 12px 8px, 100% 100% !important; background-position: right 13px center, 0 0 !important; background-repeat: no-repeat !important; }
 [data-wasser="mobil"] .cmd__item.on { background: linear-gradient(90deg, rgba(var(--fe-warm), .26), rgba(var(--fe-warm), .06)) !important; box-shadow: inset 2px 0 0 rgba(255,214,150,.9) !important; }
+
+/* == Gleichmäßige Ecken und Tageslicht im Glas (4.12.): see desktop.css part 14. The phone knows day and night. ====== */
+[data-wasser="mobil"] { --gl-kante: 255, 255, 255; --gl-glut: 255, 226, 186; } [data-wasser="mobil"][data-nacht] { --gl-kante: 196, 216, 255; --gl-glut: 255, 190, 116; }
+[data-wasser="mobil"] .m-card > h3:first-child { position: relative; }
+[data-wasser="mobil"] .m-card > h3:first-child::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 1px; pointer-events: none; background: linear-gradient(90deg, rgba(var(--gl-kante), .4), rgba(var(--gl-kante), .13) 38%, rgba(var(--gl-kante), 0) 86%); }

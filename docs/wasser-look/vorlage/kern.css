@@ -313,7 +313,7 @@
   --wa-focus-gap: 5px;                          /* around a drop or a pill: outside the flowing outline */
   --wa-focus-gap-nah: 2px;                      /* around everything else */
   /* -- Etikett (pill) free over the scene: a small glass bead; the selected one is lit, not blue -- */
-  --wa-r-pill: 12px 15px 11px 14px / 52% 46% 54% 48%;
+  --wa-r-pill: 13px;
   --wa-pill-frei-line: rgba(255,255,255,.22);
   --wa-pill-frei-rim: inset 0 1px .5px rgba(255,255,255,.4), inset -2px -4px 6px -4px rgba(255,255,255,.35), 0 2px 6px -2px rgba(0,0,0,.45);
   --wa-pill-on-ink: #fff;
@@ -332,18 +332,18 @@
   --wa-pill-bad-edge: rgba(255, 150, 150, .32);
   --wa-pill-acc-edge: rgba(255, 210, 150, .32);
   /* -- Becken: a pool that has settled, not a box - four different corners, four variants -- */
-  --wa-r-becken-1: 26px 41px 30px 46px / 34px 26px 41px 30px;
-  --wa-r-becken-2: 42px 27px 46px 30px / 27px 37px 30px 41px;
-  --wa-r-becken-3: 30px 36px 26px 44px / 30px 34px 28px 40px;
-  --wa-r-becken-4: 38px 30px 44px 27px / 30px 28px 38px 36px;
+  --wa-r-becken-1: 30px;
+  --wa-r-becken-2: 30px;
+  --wa-r-becken-3: 30px;
+  --wa-r-becken-4: 30px;
   --wa-shelf-inset: 22px;                       /* where the first step down begins, measured from the rim */
   --wa-shelf-soft: 14px;                        /* ... and how softly (blur = spread of its shadow: no visible seam where the box ends) */
-  --wa-r-shelf: 9px 14px 11px 16px / 12px 8px 15px 10px;
+  --wa-r-shelf: 12px;
   --wa-deep-inset: 46px 44px 50px 40px;         /* where the deep middle begins */
   --wa-deep-soft: 34px;
-  --wa-r-deep: 22px 30px 26px 34px / 28px 22px 32px 24px;
-  --wa-r-wasser: 21px 27px 22px 25px / 25px 21px 27px 22px;   /* small still sheet */
-  --wa-r-mulde: 15px 19px 14px 18px / 18px 14px 19px 15px;    /* trough */
+  --wa-r-deep: 26px;
+  --wa-r-wasser: 22px;   /* small still sheet */
+  --wa-r-mulde: 16px;    /* trough */
   /* a trough under the finger */
   --wa-press-in: var(--wa-t-touch);             /* lights up at once ... */
   --wa-press-out: var(--wa-t-settle);           /* ... and settles slowly */
@@ -364,7 +364,7 @@
   --wa-bead-time: calc(var(--wa-t-flow) + .1s); /* the marker's way to the next child: a flow over a longer distance (wasser.js reads this for the flight; without the script it is the glide) */
   --wa-bead-ease: var(--wa-ease-settle);        /* ... with a small overshoot */
   /* -- Bogen: a sheet of dense water that rises from the bottom edge -- */
-  --wa-r-bogen: 30px 36px 0 0 / 26px 32px 0 0;  /* a soft, slightly uneven shoulder; square at the bottom edge of the screen */
+  --wa-r-bogen: 30px 30px 0 0;  /* a soft, slightly uneven shoulder; square at the bottom edge of the screen */
   --wa-bogen-rim: inset 0 1px 0 rgba(var(--wa-core), .5), inset 0 18px 22px -18px rgba(var(--wa-light), .2);   /* meniscus on the top edge, and the shallow water just below it catches light */
   --wa-bogen-lift: 0 -14px 36px -6px rgba(var(--wa-dark), .6);
   --wa-bogen-fuss: 0 30px 0 0 var(--wa-sheet);  /* water below its bottom edge: no gap while the wave runs past its place. (A sheet that does not stand on the edge of the screen - the desktop's drawer - sets this to "0 0 0 0 transparent") */
@@ -389,7 +389,7 @@
   --wa-leer-kommt: wa-leer-kommt;               /* when the LAST row leaves, the list's empty text waits unseen until the row has gone, then
                                                    fades in (keyframes of the block). "none": it stands at once, beside the leaving row */
   /* -- Tropfen-Hinweis: the toast -- */
-  --wa-r-hinweis: 19px 24px 18px 22px / 22px 18px 24px 19px;
+  --wa-r-hinweis: 20px;
   --wa-hinweis-fall: 14px;                      /* it falls this far */
   --wa-hinweis-rose: 255, 150, 158;             /* an error is told by the rim line (and by the icon the app puts into the text), never by a red surface */
   /* -- Feld: a trough you can type into -- */
@@ -403,7 +403,7 @@
   --wa-feld-pfeil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23f4f6fb' stroke-opacity='.82' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E");   /* the arrow of a select (data: image, allowed by the app's CSP like the bead's highlight) */
   --wa-feld-rest: inset 0 -1px 0 rgba(var(--wa-core), .17), inset 0 0 0 1px rgba(var(--wa-core), .05);   /* at rest: the far wall catches a little light, so an empty field is found at a glance */
   /* -- Wahl: labels of which one is chosen -- */
-  --wa-r-wahl: 11px 14px 10px 13px / 13px 10px 14px 11px;
+  --wa-r-wahl: 12px;
   --wa-wahl-bg: rgba(var(--wa-core), .055);     /* a label that can be chosen: flat tinted water, no rim - it steps back */
   --wa-wahl-ink: var(--wa-ink-2);
   --wa-wahl-on-ink: #fff;
