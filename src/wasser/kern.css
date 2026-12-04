@@ -278,7 +278,7 @@
         from above and gathers at its foot. Used by the shells (mobil.css part 8, desktop.css part 12); by night the
         line of light is lantern-warm (the same tokens, set again further down). -- */
   --gk-fill: linear-gradient(180deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,.17) 42%, rgba(255,255,255,.12) 70%, rgba(255,255,255,.19) 100%);
-  --gk-fill-hover: linear-gradient(180deg, rgba(255,255,255,.40) 0%, rgba(255,255,255,.24) 42%, rgba(255,255,255,.18) 70%, rgba(255,255,255,.26) 100%);
+  --gk-fill-hover: linear-gradient(180deg, rgba(255,255,255,.38) 0%, rgba(255,255,255,.18) 42%, rgba(255,255,255,.13) 70%, rgba(255,255,255,.25) 100%);   /* under the pointer: more light at the top and at the foot, the body behind the label as at rest (it turned pale there and the label lost its hold) */
   --gk-fill-press: linear-gradient(180deg, rgba(255,255,255,.08) 0%, rgba(255,255,255,.16) 100%);
   --gk-under: rgba(10, 16, 28, .16);            /* a breath of shade in the glass, so a label over a bright scene stays readable */
   --gk-rim: inset 0 0 0 1px rgba(255,255,255,.38), inset 0 1px 0 rgba(255,255,255,.85), inset 0 -1px 0 rgba(255,255,255,.2), inset 0 -9px 12px -10px rgba(255,255,255,.5), inset 0 10px 10px -10px rgba(255,255,255,.35);
@@ -292,7 +292,7 @@
      warm at its foot, the label is light like on every other button. It differs by its colour, not by its material
      (before: an almost opaque cream-orange pill with a dark label; the owner, 2.12.: "der orange Hauptknopf zu knallig"). */
   --gk-amber-fill: linear-gradient(180deg, rgba(255,222,170,.44) 0%, rgba(255,170,76,.20) 38%, rgba(255,150,50,.24) 64%, rgba(255,160,60,.72) 100%);
-  --gk-amber-fill-hover: linear-gradient(180deg, rgba(255,228,182,.54) 0%, rgba(255,178,88,.27) 38%, rgba(255,158,60,.31) 64%, rgba(255,166,68,.82) 100%);
+  --gk-amber-fill-hover: linear-gradient(180deg, rgba(255,228,182,.52) 0%, rgba(255,172,78,.21) 38%, rgba(255,152,52,.25) 64%, rgba(255,166,68,.82) 100%);
   --gk-amber-fill-press: linear-gradient(180deg, rgba(255,160,64,.14) 0%, rgba(255,176,90,.32) 100%);
   --gk-amber-under: rgba(12, 20, 38, .44);      /* neutral shade in the glass (a warm one turned the body brown): the light label holds on it */
   --gk-amber-rim: inset 0 0 0 1px rgba(255,206,136,.8), inset 0 1px 0 rgba(255,246,226,.92), inset 0 -1px 0 rgba(255,196,120,.5), inset 0 -10px 13px -9px rgba(255,172,78,.85), inset 0 10px 10px -10px rgba(255,236,204,.4);
@@ -451,7 +451,7 @@
 /* Glasknopf by night (the lantern hours): the same clear glass, its line of light lantern-warm */
 [data-wasser]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) {
   --gk-fill: linear-gradient(180deg, rgba(255,236,208,.28) 0%, rgba(255,224,190,.16) 42%, rgba(255,216,176,.11) 70%, rgba(255,222,184,.18) 100%);
-  --gk-fill-hover: linear-gradient(180deg, rgba(255,238,212,.38) 0%, rgba(255,226,194,.23) 42%, rgba(255,218,180,.17) 70%, rgba(255,224,188,.25) 100%);
+  --gk-fill-hover: linear-gradient(180deg, rgba(255,238,212,.36) 0%, rgba(255,226,194,.17) 42%, rgba(255,218,180,.12) 70%, rgba(255,224,188,.24) 100%);
   --gk-rim: inset 0 0 0 1px rgba(255,228,190,.42), inset 0 1px 0 rgba(255,244,222,.86), inset 0 -1px 0 rgba(255,224,186,.2), inset 0 -9px 12px -10px rgba(255,214,160,.55), inset 0 10px 10px -10px rgba(255,236,208,.32);
   --gk-rim-hover: inset 0 0 0 1px rgba(255,230,194,.58), inset 0 1px 0 rgba(255,246,226,.95), inset 0 -1px 0 rgba(255,224,186,.26), inset 0 -9px 12px -9px rgba(255,214,160,.66), inset 0 10px 10px -10px rgba(255,236,208,.42);
   --gk-ink: #fff8ec;
@@ -1286,8 +1286,9 @@
 [data-wasser] .pills--frei > button.pill:not(.pill--on) { box-shadow: inset 0 0 0 1px rgba(255,255,255,.17); }
 /* -- A label that is a button and stands alone (it does something, it is no choice: "+ tag", "-> Projekt"): the small
       glass button (--gk-*), so that what can be pressed reads as glass everywhere. Labels inside a group are choices. -- */
-[data-wasser] button.pill:not(:where(.pills, .seg, .tabs, .wa-wahl) > *) {
+[data-wasser] button.pill.pill:not(:where(.pills, .seg, .tabs, .wa-wahl) > *) {   /* (.pill twice: on a sheet the list of flat pills - "Etikett", three classes - took its rim and its shadow away) */
   border-color: transparent; background: var(--gk-fill), var(--gk-under); box-shadow: var(--gk-rim), var(--gk-drop); color: var(--gk-ink); text-shadow: var(--gk-shade);
+  @media (hover: hover) { &:hover:not(:disabled) { background: var(--gk-fill-hover), var(--gk-under); box-shadow: var(--gk-rim-hover), var(--gk-drop); } }
   &:active:not(:disabled) { background: var(--gk-fill-press), var(--gk-under); box-shadow: var(--gk-press); }
 }
 
@@ -1380,7 +1381,7 @@
   background: var(--wa-perle-bg);
   box-shadow: var(--wa-perle-rim);
   transition: transform var(--wa-t-flow) var(--wa-ease-settle), background-color var(--wa-press-out);
-  &:active {
+  &:active:not(:disabled) {
     background: var(--wa-perle-press);
     box-shadow: var(--wa-perle-rim);
     transform: scale(.92);                      /* gives way under the finger, springs back with --wa-ease-settle */
@@ -1389,6 +1390,7 @@
   @media (prefers-reduced-motion: reduce) { & { transition: none !important; } }
   :root[data-motion="reduziert"] & { transition: none !important; }
 }
+[data-wasser] :is(.btn, .wa-perle):disabled:active { transform: none; }   /* what cannot be had answers nothing (the app shrinks every pressed .btn) */
 /* -- Perle mit Schrift: buttons that repeat per list row are no drops (wasser.js, option "drops", leaves them out):
       they keep the plain glass, a touch lighter and without the heavy shadow. The list names the ROWS. -- */
 [data-wasser] :is(

@@ -26,7 +26,7 @@
 // measured and the table (kontrast-<engine>.txt); without it nothing is kept.
 // --look: head of lib.mjs. Default auto: the app is measured with the look it has BUILT IN, the harness page with the template.
 import fs from 'fs'; import os from 'os'; import path from 'path';
-import { session, rgb, args, outDir, lookArg, sayLook, geheZu, fail, TOENE, ENGINES, SZENEN, ZEITEN } from './lib.mjs';
+import { session, rgb, sharp, args, outDir, lookArg, sayLook, geheZu, fail, TOENE, ENGINES, SZENEN, ZEITEN } from './lib.mjs';
 import { openDesktop } from './desktop-lib.mjs';
 const a = args({ look: 'auto', toene: 'dunkel,klar', engine: 'chromium', szenen: 'start,wetter,innen', out: '', css: '', welt: '', bogen: '', klick: '', art: 'text', name: '', grenze: '', format: '2000', zeiten: '' },
   { flags: ['app', 'desktop'], choices: { toene: TOENE, engine: ENGINES, szenen: SZENEN, art: ['text', 'platzhalter', 'wert'], zeiten: [...Object.keys(ZEITEN), '<iso>'], format: ['2000', '1920', '<WxH>'] } });
@@ -37,6 +37,15 @@ const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 
 const lum = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 const parse = (col) => { const v = (col.match(/[\d.]+/g) || []).map(Number); const f = col.startsWith('color(srgb') ? 255 : 1; return [v[0] * f, v[1] * f, v[2] * f, v.length > 3 ? v[3] : 1]; };
 const CSS = '.__pt::placeholder{color:transparent!important;-webkit-text-fill-color:transparent!important} .__pm::placeholder{color:#ff00ff!important;-webkit-text-fill-color:#ff00ff!important;opacity:1!important} .__vt{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;caret-color:transparent!important} .__vm{color:#ff00ff!important;-webkit-text-fill-color:#ff00ff!important;text-shadow:none!important;caret-color:transparent!important} .__vt svg,.__vm svg{visibility:hidden!important}';
+// The picture of one label: the WHOLE viewport is photographed and the label cut out of it. A screenshot with a clip
+// draws glass differently (the backdrop filter of the panel behind the label is partly lost): the ground came out
+// brighter than the page shows it and the tool read too low (a label measured 3.4 that is 4.8 on the page, 4.12.).
+async function cut(p, file, clip) {
+  const buf = await p.screenshot(), m = await sharp(buf).metadata(), k = m.width / p.viewportSize().width;
+  const left = Math.max(0, Math.round(clip.x * k)), top = Math.max(0, Math.round(clip.y * k));
+  const width = Math.max(1, Math.min(m.width - left, Math.round(clip.width * k))), height = Math.max(1, Math.min(m.height - top, Math.round(clip.height * k)));
+  await sharp(buf).extract({ left, top, width, height }).png().toFile(file);
+}
 async function probe(p, col, name, loc, kind = 'text', floor = 0, must = false) {
   try {
     const el = loc.first(); if (must && !(await el.count())) { missing++; console.log('!!', col, name, 'the selector matches nothing here'); return; }
@@ -44,8 +53,8 @@ async function probe(p, col, name, loc, kind = 'text', floor = 0, must = false) 
     const info = await el.evaluate((e, kind) => { const cs = getComputedStyle(e, kind === 'placeholder' ? '::placeholder' : null); const b = e.getBoundingClientRect(); return { color: cs.color, x: b.x, y: b.y, w: b.width, h: b.height }; }, kind);
     const clip = { x: Math.max(0, info.x - 2), y: Math.max(0, info.y - 2), width: Math.min(vw - Math.max(0, info.x - 2), info.w + 4), height: info.h + 4 };
     const [t, m] = kind === 'placeholder' ? ['__pt', '__pm'] : ['__vt', '__vm']; const f = `${out}/${col}_${name}`.replace(/[^\w/.-]+/g, '-');
-    await el.evaluate((e, c) => e.classList.add(c), t); await p.waitForTimeout(120); await p.screenshot({ path: f + '_B.png', clip });
-    await el.evaluate((e, c) => { e.classList.remove(c[0]); e.classList.add(c[1]); }, [t, m]); await p.waitForTimeout(120); await p.screenshot({ path: f + '_C.png', clip });
+    await el.evaluate((e, c) => e.classList.add(c), t); await p.waitForTimeout(120); await cut(p, f + '_B.png', clip);
+    await el.evaluate((e, c) => { e.classList.remove(c[0]); e.classList.add(c[1]); }, [t, m]); await p.waitForTimeout(120); await cut(p, f + '_C.png', clip);
     await el.evaluate((e, c) => e.classList.remove(c), m);
     const B = await rgb(f + '_B.png'), C = await rgb(f + '_C.png'), [r, g, b, al] = parse(info.color), cr = [];
     for (let i = 0; i < B.data.length; i += 3) {

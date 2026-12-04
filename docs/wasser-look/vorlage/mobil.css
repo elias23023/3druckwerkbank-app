@@ -159,6 +159,7 @@
 /* == 6. Antworten ================================================================================================ */
 /* What had no answer to a touch besides the browser's own flash (off in the whole look): the back link and the brand give
    way a little under the finger and spring back, like a tab of the bar. */
+[data-wasser="mobil"] .m-back { transform-origin: 0 50%; }   /* (the row is as wide as the page, its label stands at the left: shrinking around the middle threw the label 7 px to the right) */
 [data-wasser="mobil"] :is(.m-back, .brand) {
   transition: transform var(--wa-tab-time) var(--wa-tab-ease);
   &:active { transform: scale(.96); transition-duration: var(--wa-tab-in); }
@@ -234,7 +235,14 @@
 /* big enough for a finger: an option 36 px high, a filter 34 px (they were 29 and 25) */
 [data-wasser="mobil"] .seg.seg > button { min-height: 36px; }
 [data-wasser="mobil"] .pills > button.pill { min-height: 34px; }
-[data-wasser="mobil"] :is(.seg.seg > button, .tabs.tabs > button, .pills.pills:has(> button.pill):not(.pills--frei) > button.pill) { border-radius: 999px !important; background: transparent !important; box-shadow: none !important; color: rgba(244,246,251,.78) !important; }
+[data-wasser="mobil"] .tabs.tabs > button { min-height: 34px; }   /* tabs in a sheet were 29 px */
+/* a label that stands alone (the small glass button: "+ tag", "-> Projekt") stays 25 px high; taps count 4 px beyond it */
+[data-wasser="mobil"] button.pill:not(:where(.pills, .seg, .tabs, .wa-wahl) > *) { position: relative; }
+[data-wasser="mobil"] button.pill:not(:where(.pills, .seg, .tabs, .wa-wahl) > *)::after { content: ""; position: absolute; inset: -4px -2px; }
+[data-wasser="mobil"] :is(.seg.seg > button, .tabs.tabs > button, .pills.pills:has(> button.pill):not(.pills--frei) > button.pill) { border-radius: 999px !important; background: transparent !important; box-shadow: none !important; }
+/* the quieter ink only for the labels that are NOT chosen: this rule weighs more than the one of the chosen label below
+   (:is() takes the weight of its heaviest argument), so written for all labels it took the white from the chosen one */
+[data-wasser="mobil"] :is(.seg.seg > button, .tabs.tabs > button, .pills.pills:has(> button.pill):not(.pills--frei) > button.pill):not(.on, .pill--on) { color: rgba(244,246,251,.78) !important; }
 [data-wasser="mobil"] :is(.pills > .pill.pill--on, .seg.seg > button.on, .tabs.tabs > button.on) { background: transparent !important; background-image: none !important; box-shadow: none !important; color: #fff !important; text-shadow: var(--wa-tab-halo) !important; }
 [data-wasser="mobil"] :is(.input.input, .select.select, .textarea.textarea) { border-radius: 12px !important; background-color: rgba(3, 9, 24, .44) !important; background-image: linear-gradient(180deg, rgba(0,6,20,.28), rgba(255,255,255,.03) 70%) !important; background-size: 100% 100% !important; background-position: 0 0 !important; background-repeat: no-repeat !important; border-color: transparent !important;
   box-shadow: inset 0 2px 5px rgba(0,6,20,.55), inset 0 0 0 1px rgba(255,255,255,.13), 0 1px 0 rgba(255,255,255,.2) !important; }

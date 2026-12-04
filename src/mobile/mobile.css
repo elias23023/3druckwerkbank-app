@@ -48,6 +48,7 @@
 .m-shell .input, .m-shell .select, .m-shell .textarea { font-size: 16px; padding: 10px 12px; }
 .m-shell .btn { padding: 10px 14px; font-size: 14px; }
 .m-shell .btn--sm { padding: 7px 11px; font-size: 13px; }
+.m-shell .sheet__foot .btn:not(.btn--sm) { min-height: 42px; min-width: 42px; justify-content: center; }   /* one height in the foot of a sheet (the icon-only "Rolle löschen" was 35 px beside 42) */
 /* ---- Handy-Optik (22.11.) ---- */
 /* an opened project: the island large and free over the picture */
 .m-insel { flex: none; display: flex; justify-content: center; margin: -6px 0 -18px; pointer-events: none; }

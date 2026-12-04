@@ -135,7 +135,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
           <Field label={existing ? 'Projektwelt' : 'Vorgeschlagene Projektwelten'}>
             <div className="island-lib">
               {(existing ? LIB.filter((l) => l.id !== 'rahmen' && l.id !== 'staffelei') : suggested).map((l) => <button key={l.id} type="button" aria-pressed={d.island.kind === 'bibliothek' && d.island.libraryId === l.id} className={d.island.kind === 'bibliothek' && d.island.libraryId === l.id ? 'on' : ''} onClick={() => upd({ island: { ...d.island, kind: 'bibliothek', libraryId: l.id } })}><img src={islandSrc(l.id, 256)} alt="" />{l.name}<small className="xs muted">{l.hint}</small></button>)}
-              <label className={`${d.island.kind === 'eigenes' ? 'on' : ''}`} style={{ cursor: 'pointer' }}><img src={islandSrc('rahmen', 256)} alt="" />Eigenes Bild<input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) readPhoto(f, (u) => upd({ island: { ...d.island, kind: 'eigenes', libraryId: d.island.libraryId === 'staffelei' ? 'staffelei' : 'rahmen', photoDataUrl: u } })); }} /></label>
+              <label className={`${d.island.kind === 'eigenes' ? 'on' : ''}`} style={{ cursor: 'pointer' }}><img src={islandSrc('rahmen', 256)} alt="" />Eigenes Bild<input type="file" accept="image/*" className="datei-leise" aria-label="Eigenes Bild wählen" onChange={(e) => { const f = e.target.files?.[0]; if (f) readPhoto(f, (u) => upd({ island: { ...d.island, kind: 'eigenes', libraryId: d.island.libraryId === 'staffelei' ? 'staffelei' : 'rahmen', photoDataUrl: u } })); }} /></label>
             </div>
             <span className="xs faint">Vorschläge nach Projektart und Bereich. Individuell generierte Welten folgen später.</span>
           </Field>
@@ -149,7 +149,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
                   <div style={{ width: '100%', height: '100%', overflow: 'hidden', background: '#222' }}><img src={d.island.photoDataUrl} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${fr.offsetX}%, ${fr.offsetY}%) scale(${fr.zoom})` }} /></div>
                 </div>
               </div>
-              {easel ? null : <div className="grid2">
+              {easel ? null : <div className="grid2 grid2--wahl">
                 <Field label="Format"><Seg value={fr.ratio} options={[{ v: 'quer', l: 'Quer' }, { v: 'hoch', l: 'Hoch' }, { v: 'quadrat', l: 'Quadrat' }]} onChange={(v) => upd({ island: { ...d.island, frame: { ...fr, ratio: v } } })} /></Field>
                 <Field label="Rahmen"><Seg value={fr.style} options={[{ v: 'holz', l: 'Holz' }, { v: 'metall', l: 'Metall' }]} onChange={(v) => upd({ island: { ...d.island, frame: { ...fr, style: v } } })} /></Field>
               </div>}
@@ -173,7 +173,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
           <details>
             <summary className="small muted" style={{ cursor: 'pointer' }}>Weitere Details (Priorität, Schwierigkeit, Termine)</summary>
             <div className="col" style={{ gap: 10, marginTop: 8 }}>
-              <div className="grid2">
+              <div className="grid2 grid2--wahl">
                 <Field label="Priorität"><Seg value={String(d.priority) as '1' | '2' | '3'} options={[{ v: '1', l: 'hoch' }, { v: '2', l: 'mittel' }, { v: '3', l: 'niedrig' }]} onChange={(v) => upd({ priority: Number(v) as 1 | 2 | 3 })} /></Field>
                 <Field label={`Schwierigkeit: ${['Sehr leicht', 'Leicht', 'Mittel', 'Schwer', 'Sehr schwer'][d.difficulty - 1]}`}><input className="range" type="range" style={fuell(d.difficulty, 1, 5)} min={1} max={5} value={d.difficulty} onChange={(e) => upd({ difficulty: Number(e.target.value) as Draft['difficulty'] })} /></Field>
               </div>

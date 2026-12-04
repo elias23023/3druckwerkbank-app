@@ -176,6 +176,7 @@
 [data-wasser="desktop"] .glass.dock {
   --wa-bar-tabs: 7;
   --wa-bar-pad: 6px;
+  --wa-tab-ink: rgba(244, 246, 251, .92);       /* the dock lies on the open landscape: with the .76 of the phone bar the other worlds read under 4.5:1 by day (3.9 on a winter noon); the bead and the white of the chosen one still tell them apart */
   display: grid;                                /* the bead is exactly one child wide: seven equal columns, side by side - */
   grid-auto-flow: column;                       /* each as wide as the longest label needs (in the app's own flex row "3D-Druck" was 5 px wider than the others) */
   grid-auto-columns: 1fr;
@@ -373,7 +374,7 @@
 /* the buttons, also the ones that carry a drop: clear glass (3.12., the owner: "wieder eher mehr Glas bei den Knöpfen und
    weniger Wassertropfen"; the tokens --gk-* in kern.css part 2, warm by night there) */
 [data-wasser="desktop"] :is(.btn.btn:not(.btn--primary):not(.island__cta), .chip.chip.btn--icon, [data-w3][data-w3]:not(.btn--primary):not(.island__cta)) {
-  --fe-licht: radial-gradient(76px circle at var(--lx, 50%) var(--ly, 0px), rgba(var(--li), calc(.2 * var(--lo))), rgba(var(--li), 0) 78%);   /* the light under the pointer (part 13): a breath, the label keeps its hold */
+  --fe-licht: radial-gradient(76px circle at var(--lx, 50%) var(--ly, 0px), rgba(var(--li), calc(.13 * var(--lo))), rgba(var(--li), 0) 78%);   /* the light under the pointer (part 13): a breath, the label keeps its hold */
   background: var(--fe-licht), var(--gk-fill), var(--gk-under) !important; border-color: transparent !important;
   box-shadow: var(--gk-rim), var(--gk-drop) !important; color: var(--gk-ink) !important; text-shadow: var(--gk-shade) !important;
   transition: background var(--fe-ease), box-shadow var(--fe-ease), filter var(--fe-ease), --lo .3s ease !important; }
@@ -392,6 +393,7 @@
 [data-wasser="desktop"] .btn.btn.btn--ghost:not([data-w3]) { background: rgba(255,255,255,.07) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), inset 0 1px 0 rgba(255,255,255,.3) !important; }
 [data-wasser="desktop"] .btn.btn.btn--ghost:not(.btn--icon):active { transform: none; }   /* (the app shrinks a pressed button: the film is the answer of this one) */
 [data-wasser="desktop"] .btn.btn.btn--ghost:not([data-w3]):hover:not(:disabled) { background: rgba(255,255,255,.16) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), inset 0 1px 0 rgba(255,255,255,.45) !important; }
+[data-wasser="desktop"] .btn.btn.btn--ghost:not([data-w3]):not(.btn--icon):active:not(:disabled) { background: var(--gk-fill-press), var(--gk-under) !important; box-shadow: var(--gk-press) !important; }   /* (pressed looked exactly like the pointer: it sinks like every glass button, as on the phone) */
 /* danger: red glass (tint, line of light, label). These rules weigh more than the glass block above - the old one lost
    against it and "Löschen" was as white as "Abbrechen". The quiet one keeps its faint glass and only reads red. */
 [data-wasser="desktop"] .btn.btn.btn.btn.btn--danger:not(.btn--primary):not(.btn--ghost):not(.island__cta) { background: var(--fe-licht), var(--gk-red-fill), var(--gk-under) !important; color: var(--gk-red-ink) !important; box-shadow: var(--gk-red-rim), var(--gk-drop) !important; }
@@ -424,7 +426,7 @@
    flat label, no pane with body: the line of light and the shadow belong to what can be pressed (the owner, 2.12.:
    "anklickbare und anzeigende Pillen sehen gleich aus"). Free over the sky it gets more ground and a shade behind its letters
    (measured over a white cloud: 3.1 before, 7.5 now). */
-[data-wasser="desktop"] :is(span, div).glass.glass.glass:is(.chip, .pill):not([data-w3]) { background-image: none !important; background-color: rgba(var(--gl-tint), .58) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) !important; text-shadow: var(--gk-shade) !important; }
+[data-wasser="desktop"] :is(span, div).glass.glass.glass.glass:is(.chip, .pill):not([data-w3]) { background-image: none !important; background-color: rgba(var(--gl-tint), .58) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) !important; text-shadow: var(--gk-shade) !important; }
 [data-wasser="desktop"] .glass.glass.glass.pill:not(.pill--on):hover { background-color: rgba(var(--gl-tint), .46) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), inset 0 1px 0 rgba(255,255,255,.6), 0 8px 18px -12px rgba(0,10,30,.7) !important; }
 [data-wasser="desktop"] .glass.glass.glass.pill.pill--on:not(.pills > .pill) {
   background-color: rgba(96, 54, 20, .62) !important; background-image: linear-gradient(180deg, rgba(var(--fe-warm), .55) 0%, rgba(var(--fe-warm), .26) 60%, rgba(var(--fe-warm), .34) 100%) !important; color: #fff8ea !important;
@@ -438,10 +440,15 @@
 [data-wasser="desktop"] :is(.seg.seg, .pills.pills:has(> button.pill):not(.pills--frei)) { width: fit-content; max-width: 100%; }
 [data-wasser="desktop"] :is(.seg.seg, .pills.pills:has(> button.pill):not(.pills--frei)) > button { flex: 1 1 auto; justify-content: center; text-align: center; }
 [data-wasser="desktop"] { --wa-wahl-glanz: 4px 2.5px / 6.5px 3.9px; }   /* the comma of light on a bubble 22 px high: smaller, so it is no apostrophe before the label */
-[data-wasser="desktop"] :is(.seg.seg > button, .tabs.tabs > button, .pills.pills:has(> button.pill):not(.pills--frei) > button.pill) { border-radius: 999px !important; border-color: transparent !important; background: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; color: rgba(244,246,251,.8) !important; }
+[data-wasser="desktop"] :is(.seg.seg > button, .tabs.tabs > button, .pills.pills:has(> button.pill):not(.pills--frei) > button.pill) { border-radius: 999px !important; border-color: transparent !important; background: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* the quieter ink only for the labels that are NOT chosen (see mobil.css: written for all, this heavier rule took the
+   white from the chosen label, and a label under the pointer was brighter than the chosen one) */
+[data-wasser="desktop"] :is(.seg.seg > button, .tabs.tabs > button, .pills.pills:has(> button.pill):not(.pills--frei) > button.pill):not(.on, .pill--on) { color: rgba(244,246,251,.8) !important; }
 [data-wasser="desktop"] :is(.seg.seg > button, .tabs.tabs > button, .pills.pills:has(> button.pill):not(.pills--frei) > button.pill.pill):not(.on, .pill--on):hover { background: rgba(255,255,255,.08) !important; box-shadow: none !important; color: #fff !important; }
 [data-wasser="desktop"] :is(.pills.pills.pills > .pill.pill--on, .seg.seg > button.on, .tabs.tabs > button.on) { background: transparent !important; background-image: none !important; box-shadow: none !important; color: #fff !important; text-shadow: var(--wa-tab-halo) !important; }
 [data-wasser="desktop"] .pill--on > .pill { background: rgba(40,20,4,.34) !important; color: #fff3dc !important; }
+/* a loose label (tags, "Favoriten", preferred materials) answers the pointer like a label in a pool */
+[data-wasser="desktop"] .pills--frei > button.pill.pill:not(.pill--on):hover { background-color: rgba(255,255,255,.1) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.32) !important; color: #fff !important; }
 /* fields to write in: sunk into the glass, a warm ring while writing */
 [data-wasser="desktop"] :is(.input.input, .select.select:not(.filter-select), .textarea.textarea) { background-color: rgba(3, 9, 24, .44) !important; background-image: linear-gradient(180deg, rgba(0,6,20,.28), rgba(255,255,255,.03) 70%) !important; background-size: 100% 100% !important; background-position: 0 0 !important; background-repeat: no-repeat !important; border-color: transparent !important;
   box-shadow: inset 0 2px 5px rgba(0,6,20,.55), inset 0 0 0 1px rgba(255,255,255,.13), 0 1px 0 rgba(255,255,255,.2) !important; transition: box-shadow var(--fe-ease), background-color var(--fe-ease) !important; }
@@ -449,7 +456,7 @@
 [data-wasser="desktop"] :is(.input.input, .select.select, .textarea.textarea):focus { outline: none !important; background-color: rgba(3, 9, 24, .56) !important;
   box-shadow: inset 0 2px 5px rgba(0,6,20,.55), inset 0 0 0 1.5px rgba(255,214,150,.92), 0 0 0 4px rgba(var(--fe-warm), .22), 0 0 18px -2px rgba(var(--fe-warm), .4) !important; }
 [data-wasser="desktop"] .glass.glass.glass.select.select.select.select:focus-visible { outline: none !important; box-shadow: inset 0 0 0 1.5px rgba(255,214,150,.92), 0 0 0 4px rgba(var(--fe-warm), .22), 0 0 18px -2px rgba(var(--fe-warm), .4) !important; }   /* (a glass select, the filters: its own shadow weighed more and no focus showed) */
-[data-wasser="desktop"] .glass.glass.glass.select:hover { box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), inset 0 1px 0 rgba(255,255,255,.6), 0 8px 18px -12px rgba(0,10,30,.7) !important; }
+[data-wasser="desktop"] .glass.glass.glass.select.select:hover { box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), inset 0 1px 0 rgba(255,255,255,.6), 0 8px 18px -12px rgba(0,10,30,.7) !important; }
 [data-wasser="desktop"] :is(.input, .textarea)::placeholder { color: rgba(255,255,255,.5) !important; }
 [data-wasser="desktop"] :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: #ffb866; }
 [data-wasser="desktop"] [data-w3][data-w3] { border-radius: 999px !important; }   /* even, not the wobbling outline of a drop */
@@ -474,7 +481,13 @@
 [data-wasser="desktop"] :is(.panel .item.item--click, .panel .sim-item, .panel .dev-row, .place-hit, .cmd__item):hover { background: radial-gradient(240px circle at var(--lx, 0px) var(--ly, 50%), rgba(var(--li), .13), rgba(var(--li), 0) 72%), linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,0) 85%) !important; }
 [data-wasser="desktop"] .cmd__item.on { background: linear-gradient(90deg, rgba(var(--fe-warm), .26), rgba(var(--fe-warm), .06)) !important; box-shadow: inset 2px 0 0 rgba(255,214,150,.9) !important; }
 [data-wasser="desktop"] .dock button:not(.on):hover { background-image: radial-gradient(54px circle at var(--lx, 50%) var(--ly, 50%), rgba(var(--li), .22), rgba(var(--li), 0) 75%) !important; }
+[data-wasser="desktop"] .glass.glass.glass.carousel-nav.carousel-nav { background-image: radial-gradient(40px circle at var(--lx, 50%) var(--ly, 0px), rgba(var(--li), calc(.16 * var(--lo))), rgba(var(--li), 0) 80%) !important; }   /* the arrows beside the island: the wide light of a sheet filled the whole disc and it turned pale - a small light, the glyph keeps its ground */
 /* the key in the search field: a small key cap */
 [data-wasser="desktop"] kbd.pill.pill { border-radius: 7px !important; background: linear-gradient(180deg, rgba(255,255,255,.24), rgba(255,255,255,.08)) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.26), inset 0 -2px 0 rgba(0,10,30,.38), 0 1px 0 rgba(255,255,255,.12) !important; }
 @media (prefers-reduced-motion: reduce) { [data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):hover { background-position: 180% 0, 0 0 !important; } }
 :root[data-motion="reduziert"] [data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):hover, :root[data-motion="reduziert"][data-wasser="desktop"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):hover { background-position: 180% 0, 0 0 !important; }
+
+/* No motion wanted (the app's switch): the fades of light and colour on buttons, chips, selects and the arrows stop as
+   well. Their rules in parts 12 and 13 weigh up to seven classes and carry !important - the switches further up lost
+   against them (found on 4.12.: on the phone nothing faded any more, here everything still did). */
+:root[data-motion="reduziert"] [data-wasser="desktop"][data-wasser][data-wasser] :is(.btn.btn.btn, .chip.chip.chip, .glass.glass.glass.pill, .glass.glass.glass.select, .glass.glass.glass.carousel-nav, [data-w3][data-w3][data-w3], .brand.brand.brand, .select.select.select, button.pill.pill.pill) { transition: none !important; }
