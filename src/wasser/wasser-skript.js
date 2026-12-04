@@ -75,6 +75,7 @@
     /* Teil 3: changes of state */
     groups: '.pills, .seg, .tabs, .tiles, .island-lib, .wa-wahl',   // groups of labels to choose from (block "Wahl"); the labels are their direct children
     chosen: ['on', 'pill--on'],       // CLASSES of a chosen label
+    loose: '.pills--frei',            // groups in which several labels or none may be chosen: nothing flows between them, each bead wells up and shrinks away in place
     levels: '.progress, .wa-pegel',   // tubes (block "Pegel"): the water is their first child, its inline width in % is the level
     toasts: '.toast, .wa-hinweis',    // what leaves like a drop when the app removes it (block "Tropfen-Hinweis")
     /* Teil 4: light and pull */
@@ -1338,6 +1339,7 @@
   function partChange(cfg) {
     var GROUP = cfg.groups;                                          // groups of labels; the labels are their direct children
     var ON = cfg.chosen;                                             // classes that mark a chosen label (its bead is its ::before)
+    var LOOSE = cfg.loose || '';                                     // groups of loose labels: no flow from one to the other
     var T = { flow: ['--wa-t-flow', 360], settle: ['--wa-t-settle', 620], leave: ['--wa-t-leave', 260] };   // durations: custom property on the root (kern.css, "Bewegung: die Sprache") and the ms used when it is missing
     var E = { flow: ['--wa-ease-flow', 'cubic-bezier(.3,.7,.2,1)'], settle: ['--wa-ease-settle', 'cubic-bezier(.3,1.45,.5,1)'] };   // easings, the same way
     var FLOW_FAR = 160, FLOW_STEPS = 14;                             // the bead's flow takes --wa-t-flow, plus up to this many ms for a long way; number of keyframes
@@ -1406,9 +1408,18 @@
     }
     // a bubble that is switched off shrinks away: a helper where it lay (the label itself is bare at once; kern.css, .wa-wahl-geht)
     function drain(el) {
+      // quick taps: a bead that was still on its way to this label shrinks away where it IS (the helper lay at the label's
+      // place at rest: the bead jumped there and only then shrank)
+      var f = flying && flying.to === el ? flying : null, ct = f ? clock(f) : -1, r = f ? el.getBoundingClientRect() : null;
+      var box = f && r.width && el.offsetWidth ? where(f, ct, r) : null, at = '', sx = 1, sy = 1, z;
+      if (f) { try { f.anim.cancel(); } catch (err) {} flying = null; }
+      if (box) {
+        z = r.width / el.offsetWidth; sx = box.width / r.width; sy = box.height / r.height;
+        at = 'translate(' + (((box.left + box.right) - (r.left + r.right)) / 2 / z).toFixed(2) + 'px,' + (((box.top + box.bottom) - (r.top + r.bottom)) / 2 / z).toFixed(2) + 'px) ';
+      }
       var g = document.createElement('span'), t = dur(T.leave) * 0.85; g.className = 'wa-wahl-geht'; g.setAttribute('aria-hidden', 'true'); el.appendChild(g);
       var off = function () { if (g.parentNode) g.parentNode.removeChild(g); };
-      try { var a = g.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.62)', opacity: 0 }], { duration: t, easing: ease(E.flow), fill: 'forwards' }); a.onfinish = off; a.oncancel = off; } catch (err) { off(); }
+      try { var a = g.animate([{ transform: at + 'scale(' + sx.toFixed(4) + ',' + sy.toFixed(4) + ')', opacity: 1 }, { transform: at + 'scale(' + (sx * 0.62).toFixed(4) + ',' + (sy * 0.62).toFixed(4) + ')', opacity: 0 }], { duration: t, easing: ease(E.flow), fill: 'forwards' }); a.onfinish = off; a.oncancel = off; } catch (err) { off(); }
       setTimeout(off, t + 200);
     }
     function well(el) {
@@ -1430,7 +1441,8 @@
         // from one label to the next the bead flows - when the way is free (the old label outside the window, a long list of
         // pictures: it does not fly in from afar; another line of a row that wraps: it does not cross the labels between).
         // Otherwise the old one shrinks away and the new one wells up; so does a choice that is only switched on or off.
-        if (won[g].length === 1 && lost[g].length === 1 && hasBead(won[g][0]) && seen(lost[g][0]) && near(lost[g][0], won[g][0])) { flow(lost[g][0], won[g][0]); continue; }
+        // Loose labels never flow (the app may still allow only one of them: a change of tag is one lost, one won).
+        if (!(LOOSE && groups[g].matches(LOOSE)) && won[g].length === 1 && lost[g].length === 1 && hasBead(won[g][0]) && seen(lost[g][0]) && near(lost[g][0], won[g][0])) { flow(lost[g][0], won[g][0]); continue; }
         for (i = 0; i < lost[g].length; i++) if (seen(lost[g][i])) drain(lost[g][i]);
         for (i = 0; i < won[g].length; i++) if (hasBead(won[g][i])) well(won[g][i]);
       }

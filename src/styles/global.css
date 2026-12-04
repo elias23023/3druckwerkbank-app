@@ -71,7 +71,7 @@ p { margin: 0; }
 .panel__head { display: flex; align-items: center; gap: 8px; }
 .panel__head h3 { font-size: 14px; font-weight: 600; flex: 1; }
 .panel__head .ico { width: 18px; height: 18px; color: var(--accent); flex: none; }
-.panel__body { display: flex; flex-direction: column; gap: 8px; overflow: auto; min-height: 0; scrollbar-width: thin; }
+.panel__body { display: flex; flex-direction: column; gap: 8px; overflow: auto; min-height: 0; scrollbar-width: thin; padding: 3px; margin: -3px; }   /* (3 px of room inside the scroll box, taken back outside, nothing moves: the keyboard's focus line around a tag or button at the edge of the body was cut off at the top and left) */
 .panel__foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: auto; }   /* (auto: in a panel of fixed height the foot stays at the foot - the filter under the roll list jumped up by up to 140 px when the list got shorter) */
 .muted { color: var(--text-2); }
 .faint { color: var(--text-3); }
@@ -195,6 +195,7 @@ p { margin: 0; }
 :root[data-motion="reduziert"] { --t-slow: 1ms; --t-mid: 1ms; --t-fast: 1ms; }
 :root[data-motion="reduziert"] .island__body { animation: none !important; }
 :root[data-motion="reduziert"] .island { --par: 0px !important; }
+:root[data-motion="reduziert"] .cloudbank { animation: none !important; }   /* (the five veils kept drifting endlessly; 4.12.) */
 .carousel-nav { position: absolute; top: 52%; transform: translateY(-50%); width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
 .carousel-mobile { display: flex; gap: 8px; justify-content: center; }
 .mobile-only.carousel-mobile { display: none; }
@@ -378,13 +379,13 @@ p { margin: 0; }
 .panel-col { position: absolute; display: flex; flex-direction: column; gap: 12px; pointer-events: none; z-index: 2; }
 .panel-col > .panel { position: static; width: auto; flex: 0 1 auto; min-height: 0; max-height: none; pointer-events: auto; overflow: hidden; padding: 12px 14px; gap: 8px; }
 /* when a column runs out of room, every panel keeps at least one row of content visible; the rest scrolls */
-.panel-col > .panel > .panel__body { overflow: auto; min-height: 58px; flex: 1 1 auto; scrollbar-width: thin; }
+.panel-col > .panel > .panel__body { overflow: auto; min-height: 64px; flex: 1 1 auto; scrollbar-width: thin; }   /* (64 = the 58 px of one row plus the 3 px of room on each side, see .panel__body) */
 /* panels scale with the screen (see App: --ui-scale); a soft fade marks content that continues below instead of a hard cut */
 .panel-col, .bottom-row, .ui > .panel { zoom: var(--ui-scale, 1); }
-.panel-col > .panel > .panel__body, .bottom-row .panel > .panel__body { padding-bottom: 8px; -webkit-mask-image: linear-gradient(#000 calc(100% - 12px), transparent); mask-image: linear-gradient(#000 calc(100% - 12px), transparent); }
+.panel-col > .panel > .panel__body, .bottom-row .panel > .panel__body { padding-bottom: 11px; -webkit-mask-image: linear-gradient(#000 calc(100% - 12px), transparent); mask-image: linear-gradient(#000 calc(100% - 12px), transparent); }
 .panel-col > .panel > .panel__foot, .panel-col > .panel > .panel__head { flex: none; }
 /* wird es eng, gibt zuerst das letzte Panel der Spalte nach (es scrollt), die oberen bleiben vollständig */
-.panel-col > .panel:last-child:not(:first-child) { flex-shrink: 30; }
+.panel-col > .panel:last-child:not(:first-child) { flex-shrink: 1000; }   /* (1000, not 30: with 30 the upper panels still gave 2 to 4 px - their bodies scrolled by that much, and the tabs in the head of the last panel hopped 3 px when its content changed) */
 .filter-select { width: auto; max-width: 48%; padding: 5px 10px; font-size: 12px; border-radius: 999px; text-overflow: ellipsis; }
 .filter-select.on { border-color: rgba(124,198,255,.6); background: rgba(124,198,255,.2); }
 .druck-stats { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--glass-border); }
@@ -561,7 +562,7 @@ p { margin: 0; }
 /* Desktop start world: the same card, tighter. It must end above the Projekte island (the column's bottom edge in Start.tsx), which leaves about 280 px
    of height at 17cqw of width: enough for a quote of two lines. Whatever is longer than that scrolls inside the card instead of covering the island.
    The greeting gets a line of its own over the full width (a long name ends in "…"), weather and the sentence of the day stand beside clock and date. */
-.panel-col > .tk--desk > .panel__body { gap: 0; padding-bottom: 1px; overflow: hidden; -webkit-mask-image: none; mask-image: none; }   /* never scrolls: Tageskarte.tsx shrinks .tk__fit to the room */
+.panel-col > .tk--desk > .panel__body { gap: 0; padding: 0 0 1px; margin: 0; overflow: hidden; -webkit-mask-image: none; mask-image: none; }   /* never scrolls: Tageskarte.tsx shrinks .tk__fit to the room */
 .tk__fit { display: flex; flex-direction: column; gap: 6px; }
 .tk.tk--desk .tk__wx { max-width: 152px; }
 .tk.tk--desk .tk-fact { padding: 3px 9px; }

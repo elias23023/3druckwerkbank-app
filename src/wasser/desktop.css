@@ -221,7 +221,7 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: var(--wa-perle-rim), 0 2px 8px -2px rgba(var(--wa-dark), .5);
-  &:active { transform: translateY(-50%) scale(.92); background: var(--wa-frei); }
+  &:active:not(:disabled) { transform: translateY(-50%) scale(.92); background: var(--wa-frei); }   /* (:not(:disabled) as in the press of "Perle": since 4.12. that press carries it, weighed one more than this rule, and the arrows hopped again - "desktop.mjs pruefen" caught it) */
 }
 /* the weather signs stand ON the island on purpose: small still sheets (their blur sees the island) */
 [data-wasser="desktop"] .glass.wchip {
@@ -301,7 +301,7 @@
      button: over snow or sky that turned the glass pale and the white glyph lost its hold (4.4:1 at rest, 1.9:1 under
      the pointer; 4.12.) */
   [data-wasser="desktop"] .btn.btn--ghost:not(.btn--icon):not(:disabled):hover { background: var(--wa-zeiger-film); }
-  [data-wasser="desktop"] .glass.glass.glass.carousel-nav:not(:disabled):hover { box-shadow: inset 0 0 0 1px rgba(255,255,255,.46), inset 0 1px 0 rgba(255,255,255,.8), 0 0 0 3px rgba(255,255,255,.08), 0 8px 18px -12px rgba(0,10,30,.7) !important; }
+  [data-wasser="desktop"] .glass.glass.glass.carousel-nav.carousel-nav:not(:disabled):hover { box-shadow: inset 0 0 0 1px rgba(255,255,255,.46), inset 0 1px 0 rgba(255,255,255,.8), 0 0 0 3px rgba(255,255,255,.08), 0 8px 18px -12px rgba(0,10,30,.7) !important; }
   [data-wasser="desktop"] [data-w3="on"]:not(:disabled):hover > .w3-drop { filter: var(--wa-zeiger-licht); }
   /* chips that are buttons, the dock */
   [data-wasser="desktop"] button.glass.chip:not(.btn--icon):hover { border-color: var(--wa-pill-on-line); }
@@ -491,4 +491,4 @@
 /* No motion wanted (the app's switch): the fades of light and colour on buttons, chips, selects and the arrows stop as
    well. Their rules in parts 12 and 13 weigh up to seven classes and carry !important - the switches further up lost
    against them (found on 4.12.: on the phone nothing faded any more, here everything still did). */
-:root[data-motion="reduziert"] [data-wasser="desktop"][data-wasser][data-wasser] :is(.btn.btn.btn, .chip.chip.chip, .glass.glass.glass.pill, .glass.glass.glass.select, .glass.glass.glass.carousel-nav, [data-w3][data-w3][data-w3], .brand.brand.brand, .select.select.select, button.pill.pill.pill) { transition: none !important; }
+:root[data-motion="reduziert"] [data-wasser="desktop"][data-wasser][data-wasser] :is(.btn.btn.btn, .chip.chip.chip, .glass.glass.glass.pill, .glass.glass.glass.select, .glass.glass.glass.carousel-nav, [data-w3][data-w3][data-w3], .brand.brand.brand, .select.select.select, button.pill.pill.pill, .input.input.input, .textarea.textarea.textarea) { transition: none !important; }
