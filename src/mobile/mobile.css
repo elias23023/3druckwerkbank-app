@@ -17,7 +17,7 @@
 .m-main { position: relative; z-index: 1; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 14px calc(84px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; scrollbar-width: none; }
 .m-main::-webkit-scrollbar { display: none; }
 .m-tabs { background: rgba(10,16,30,.97); border-top: 1px solid rgba(255,255,255,.12); position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
-.m-tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px 4px; font-size: 11px; color: var(--text-2); border-radius: 12px; min-height: 52px; }
+.m-tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 3px; font-size: 11px; color: var(--text-2); border-radius: 12px; min-height: 46px; }   /* (11.12.: 46 instead of 52 px, design check "the bar is too high"; the tap area still reaches the screen edge) */
 .m-tabs button.on { color: #cfeaff; background: rgba(124,198,255,.16); }
 .m-tabs .ico { width: 22px; height: 22px; }
 .m-card { padding: 14px; display: flex; flex-direction: column; gap: 10px; animation: rise var(--t-mid) var(--ease) both; }
@@ -92,3 +92,10 @@
 .wx-tag-zeile { gap: 8px; }
 .wx-tag-zeile .wx-spanne { width: 31%; }
 .wx-tag-zeile .wx-grad { width: 30px; text-align: right; font-variant-numeric: tabular-nums; flex: none; }
+
+/* ---- Mehr: Kacheln ---- (11.12.) the pages behind "Mehr" as four tiles at the top */
+.m-kacheln { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.m-kachel { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 10px; row-gap: 1px; padding: 12px 14px; min-height: 64px; text-align: left; color: var(--text); cursor: pointer; }
+.m-kachel > svg { grid-row: 1 / span 2; width: 22px; height: 22px; color: #ffcf8f; }
+.m-kachel > b { font-size: 14.5px; font-weight: 600; align-self: end; }
+.m-kachel > span { font-size: 11.5px; color: var(--text-2); align-self: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

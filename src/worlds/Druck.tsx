@@ -24,11 +24,14 @@ export function Druck() {
   const running = prints.filter((p) => p.status === 'läuft');
   const queue = prints.filter((p) => p.status === 'wartend').sort((x, y) => x.queueOrder - y.queueOrder);
   const [pick, setPick] = useState<string | undefined>();
+  // (11.12., design check: "3D-Druck is overloaded") while a print is shown, the statistics wait behind their heading; undefined = follow that rule
+  const [statsOpen, setStatsOpen] = useState<boolean | undefined>();
   const main = running.find((p) => p.id === pick) ?? running.find((p) => p.printerId === settings.defaultPrinterId) ?? running[0];
   const mainSpool = main ? spools.find((sp) => sp.id === main.spoolId) : undefined;
   // the printer whose live state (Bambu cloud) this world shows: the one of the running print, else the standard printer, else whichever prints or reports
   const mainLive = bambu.linked ? bambuFor(bambu, devices.find((d) => d.id === main?.printerId)) : undefined;
   const liveDev = bambu.linked ? mainLive ?? bambuFor(bambu, devices.find((d) => d.id === settings.defaultPrinterId)) ?? bambu.devices.find((x) => isBusy(x.live)) ?? bambu.devices.find((x) => x.live) ?? bambu.devices[0] : undefined;
+  const statsShown = statsOpen ?? !(main || liveDev);
   const prog = main ? printProgress(main, now.getTime()) : 0;
   const amsAll = devices.filter((d) => d.kind === 'ams');
   const ams = amsAll.find((d) => d.parentId && d.parentId === (main?.printerId ?? settings.defaultPrinterId)) ?? amsAll[0];
@@ -118,12 +121,12 @@ export function Druck() {
         </>) : liveDev ? <><BambuKarte b={bambu} d={liveDev} /><BambuWerte l={liveDev.live} /></> : <><h2 style={{ fontSize: 18 }}>{printers.length === 0 ? 'Richte deine Druckecke ein' : 'Kein Druck läuft'}</h2><p className="small muted">{printers.length === 0 ? 'Leg zuerst deinen Drucker an. Danach kannst du aus jedem Projekt heraus Drucke planen, die hier in der Warteschlange erscheinen.' : queue.length ? `${queue.length} in der Warteschlange.` : 'Plane einen Druck aus einem Projekt heraus: Projekt öffnen, dann „Neuen Druck planen“.'}</p></>}
         {printers.length > 0 ? (
           <div className="druck-stats">
-            <div className="row" style={{ gap: 6 }}><IBolt width={14} height={14} className="muted" /><b className="small">Statistiken (30 Tage)</b></div>
-            <div className="druck-stats__row">
+            <button className="druck-stats__kopf" aria-expanded={statsShown} onClick={() => setStatsOpen(!statsShown)}><IBolt width={14} height={14} className="muted" /><b className="small">Statistiken (30 Tage)</b><IDown width={13} height={13} className="druck-stats__pfeil" /></button>
+            {statsShown ? <><div className="druck-stats__row">
               <Stat value={stats.parts} label="Gedruckte Teile" /><Stat value={`${fmtNum(stats.hours)} h`} label="Druckzeit" /><Stat value={fmtGrams(stats.grams)} label="Material" /><Stat value={stats.parts ? `${stats.ok} %` : '–'} label="Erfolgsquote" />
               <div className="bars" style={{ height: 36 }} title="Fertige Drucke je Woche, letzte acht Wochen">{weeks.map((n, i) => <div key={i}><i style={{ height: `${Math.max(3, (n / Math.max(1, ...weeks)) * 28)}px` }} /><span>W{i + 1}</span></div>)}</div>
             </div>
-            <span className="xs muted">Energie: {fmtNum(kwhMeasured, 2)} kWh gemessen · {fmtNum(kwhEst, 2)} kWh geschätzt · ≈ {fmtNum((kwhMeasured + kwhEst) * settings.pricePerKwh, 2)} €</span>
+            <span className="xs muted">Energie: {fmtNum(kwhMeasured, 2)} kWh gemessen · {fmtNum(kwhEst, 2)} kWh geschätzt · ≈ {fmtNum((kwhMeasured + kwhEst) * settings.pricePerKwh, 2)} €</span></> : null}
           </div>
         ) : null}
       </Panel>
@@ -138,7 +141,7 @@ export function Druck() {
               <span className="xs muted">{devices.find((d) => d.id === q.printerId)?.name ?? 'Drucker fehlt'} · {fmtDuration(q.estimatedMinutes)} · {q.gramsPlanned} g</span>
               <div className="row" style={{ gap: 4 }}><span className={`pill xs ${r.ok ? 'pill--ok' : 'pill--warn'}`}>{r.text}</span><select className="select xs" style={{ width: 'auto', padding: '1px 4px', fontSize: 10 }} value={q.waitReason ?? ''} onChange={(e) => a.setWaitReason(q.id, e.target.value || undefined)} title="Wartegrund"><option value="">Wartegrund …</option>{REASONS.map((x) => <option key={x}>{x}</option>)}</select></div>
             </div>
-            <div className="col" style={{ gap: 0 }}><button className="btn btn--icon btn--ghost" style={{ width: 22, height: 22 }} disabled={i === 0} aria-label="Nach vorne" title="Nach vorne" onClick={() => a.movePrint(q.id, -1)}><IUp width={11} height={11} /></button><button className="btn btn--icon btn--ghost" style={{ width: 22, height: 22 }} disabled={i === queue.length - 1} aria-label="Nach hinten" title="Nach hinten" onClick={() => a.movePrint(q.id, 1)}><IDown width={11} height={11} /></button><button className="btn btn--icon btn--ghost" style={{ width: 22, height: 22 }} title="Aus Warteschlange entfernen" aria-label="Aus Warteschlange entfernen" onClick={() => { if (confirm(`„${q.name}“ aus der Warteschlange entfernen?`)) a.cancelPrint(q.id); }}><IX width={11} height={11} /></button></div>
+            <div className="row" style={{ gap: 4, alignSelf: 'flex-start' }}><button className="btn btn--icon btn--ghost" style={{ width: 22, height: 22 }} disabled={i === 0} aria-label="Nach vorne" title="Nach vorne" onClick={() => a.movePrint(q.id, -1)}><IUp width={11} height={11} /></button><button className="btn btn--icon btn--ghost" style={{ width: 22, height: 22 }} disabled={i === queue.length - 1} aria-label="Nach hinten" title="Nach hinten" onClick={() => a.movePrint(q.id, 1)}><IDown width={11} height={11} /></button><button className="btn btn--icon btn--ghost" style={{ width: 22, height: 22 }} title="Aus Warteschlange entfernen" aria-label="Aus Warteschlange entfernen" onClick={() => { if (confirm(`„${q.name}“ aus der Warteschlange entfernen?`)) a.cancelPrint(q.id); }}><IX width={11} height={11} /></button></div>
           </div>
         ); })}
       </Panel>

@@ -39,7 +39,9 @@ export function Spruchfeld() {
   return (
     <PanelColumn side="right" top="max(7.7%, calc(68px / var(--ui-scale, 1)))" bottom="auto" width="15%">
       <aside className="glass panel feld-spruch" aria-label="Spruch des Tages">
-        <p className="feld-spruch__text">„{quoteOfDay(now)}“</p>
+        <span className="feld-spruch__marke" aria-hidden>“</span>
+        <p className="feld-spruch__text">{quoteOfDay(now)}</p>
+        <span className="feld-spruch__fuss" aria-hidden>Spruch des Tages</span>
       </aside>
     </PanelColumn>
   );

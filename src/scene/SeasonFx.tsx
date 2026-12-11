@@ -15,13 +15,14 @@ export function SeasonFx({ season, night, reduced }: { season: Season; night: bo
   const kind = SEASON_META[season].particles === 'pollen' && night ? 'firefly' : SEASON_META[season].particles;
   const items = useMemo(() => {
     const r = rng(season.length * 7919 + (night ? 17 : 3));
-    const n = kind === 'firefly' ? 16 : kind === 'pollen' ? 18 : 26;
+    // (11.12., design check: "the flying leaves distract") few, small and slow: leaves and petals are a hint of the season, not weather
+    const n = kind === 'firefly' ? 16 : kind === 'pollen' ? 18 : kind === 'flake' ? 26 : 8;
     return Array.from({ length: n }, (_, i) => {
-      const size = kind === 'leaf' ? 9 + r() * 8 : kind === 'petal' ? 6 + r() * 5 : kind === 'firefly' ? 3 + r() * 2 : 2 + r() * 2.5;
+      const size = kind === 'leaf' ? 7 + r() * 5 : kind === 'petal' ? 6 + r() * 5 : kind === 'firefly' ? 3 + r() * 2 : 2 + r() * 2.5;
       return {
-        i, left: r() * 100, top: r() * 100, size, dur: (kind === 'firefly' ? 6 : kind === 'pollen' ? 14 : 16) + r() * (kind === 'leaf' ? 14 : 10), delay: -r() * 30,
+        i, left: r() * 100, top: r() * 100, size, dur: (kind === 'firefly' ? 6 : kind === 'pollen' ? 14 : kind === 'flake' ? 16 : 26) + r() * (kind === 'leaf' ? 14 : 10), delay: -r() * 30,
         dx: (20 + r() * 60) * (r() > 0.5 ? 1 : -1), rot: Math.round(r() * 360), colour: kind === 'leaf' ? LEAF_COLOURS[i % LEAF_COLOURS.length] : kind === 'petal' ? PETAL_COLOURS[i % PETAL_COLOURS.length] : kind === 'firefly' ? '#e8ff8a' : kind === 'pollen' ? '#ffe9a8' : '#ffffff',
-        op: kind === 'flake' ? .55 + r() * .4 : kind === 'pollen' ? .5 + r() * .4 : .85,
+        op: kind === 'flake' ? .55 + r() * .4 : kind === 'pollen' ? .5 + r() * .4 : .7,
       };
     });
   }, [season, night, kind]);

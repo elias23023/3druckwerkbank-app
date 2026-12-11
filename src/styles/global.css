@@ -391,6 +391,9 @@ p { margin: 0; }
 .druck-stats { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--glass-border); }
 .druck-stats__row { display: grid; grid-template-columns: repeat(4, auto) minmax(140px, 1fr); gap: 8px 22px; align-items: end; }
 .druck-stats .stat b { font-size: 17px; }
+.druck-stats__kopf { display: flex; align-items: center; gap: 6px; align-self: flex-start; padding: 2px 6px 2px 0; border-radius: 8px; color: inherit; cursor: pointer; }
+.druck-stats__pfeil { opacity: .7; transition: transform var(--t-fast); }
+.druck-stats__kopf[aria-expanded="true"] .druck-stats__pfeil { transform: rotate(180deg); }
 .ms__btn { display: flex; background: none; border: 0; padding: 0; border-radius: 50%; cursor: pointer; }
 .ms__btn i { display: block; }
 .ms__btn:focus-visible, .dev-row:focus-visible, .item--click:focus-visible, .sim-item:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
@@ -605,8 +608,15 @@ p { margin: 0; }
 .feld-kopf--projekt h1 { font-size: 26px; }
 .feld-kopf--projekt .feld-kopf__sub { font-size: 13px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .feld-kopf--gruss h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* a long name ends in "…" instead of growing the field */
-.panel-col > .feld-spruch { padding: 13px 18px 14px; }
-.feld-spruch__text { margin: 0; font-family: var(--hand); font-size: 24px; line-height: 1.12; color: #fff; text-wrap: balance; }
+/* (11.12.: the quote as a small page of its own: a large amber mark from the display face, the line in the hand, a quiet
+   caption with a hairline. Mark and caption are decoration (aria-hidden); the field's label names it.) */
+.panel-col > .feld-spruch { position: relative; gap: 0; padding: 15px 18px 12px 20px; overflow: hidden; }
+.feld-spruch__marke, .tk__quote-marke { font-family: var(--display); font-weight: 600; font-size: 54px; line-height: .8; height: 24px; color: rgba(255, 196, 120, .92); text-shadow: 0 1px 10px rgba(255, 170, 80, .35); pointer-events: none; user-select: none; }
+.feld-spruch__marke { display: block; margin-left: -3px; }
+.feld-spruch__text { margin: 0; font-family: var(--hand); font-size: 25px; line-height: 1.1; color: #fff; text-wrap: balance; text-shadow: 0 1px 8px rgba(0, 10, 30, .35); }
+.feld-spruch__fuss, .tk__quote-fuss { display: flex; align-items: center; gap: 8px; margin-top: 9px; font-family: var(--font); font-size: 10px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: rgba(255, 255, 255, .62); text-shadow: none; white-space: nowrap; }
+.feld-spruch__fuss::before, .tk__quote-fuss::before { content: ""; flex: 0 0 18px; height: 1px; background: rgba(255, 196, 120, .8); }
+.tk__quote-marke { display: block; margin: 2px 0 0 -2px; font-size: 46px; height: 20px; }
 /* (27.11.: rounder than the look's small pill - on fields this tall its corners read as edges; a soft, slightly uneven pebble) */
 .feld-etikett, .island__label--feld > .island__name {
   border: 1px solid var(--wa-pill-frei-line, rgba(255,255,255,.18));
@@ -635,6 +645,9 @@ p { margin: 0; }
 .topbar .topbar__clock.chip { margin-left: 0; gap: 9px; padding: 5px 13px; align-self: flex-start; margin-top: 4px; text-align: left; white-space: nowrap; }   /* 30 px high and up at the top edge of the buttons, not 40: the small island right of the search field reaches up to y 51 (2000 x 993) */
 .topbar .topbar__clock.chip b { display: inline; font-size: 16px; font-weight: 600; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; }   /* the chip keeps its width when the minute changes */
 .topbar .topbar__clock.chip span { font-size: 12.5px; line-height: 18px; color: rgba(244,246,251,.86); }
+.topbar .topbar__clock.chip .topbar__wx { display: inline-flex; align-items: center; gap: 5px; padding-left: 10px; border-left: 1px solid rgba(255,255,255,.22); color: #f4f6fb; font-weight: 600; font-variant-numeric: tabular-nums; }
+.topbar .topbar__clock.chip .topbar__wx .ico { width: 16px; height: 16px; }
+.topbar .topbar__clock.chip .topbar__wx--aus { font-weight: 400; font-size: 12px; color: rgba(244,246,251,.8); }
 .feld-sonne { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; }
 .feld-sonne .ico { color: #ffd77a; flex: none; }
 .archiv-filter { gap: 6px; flex: none; }
@@ -817,3 +830,23 @@ p { margin: 0; }
 .island__label--schild.island__label--small > .island__name { padding: .22em .8em .3em; border-radius: 5px 6px 6px 4px / 6px 4px 6px 5px; }
 .island__label--schild.island__label--small b { font-size: clamp(11px, .92cqw, 15px); color: #fff3dc; text-shadow: 0 -1px 0 rgba(40,20,5,.75), 0 1px 0 rgba(255,222,170,.28); }
 .island__label--schild .island__status { font-size: clamp(9.5px, .68cqw, 11.5px); color: rgba(255,240,214,.94); text-shadow: 0 1px 1px rgba(40,20,5,.7); }
+
+/* ---- Wichtige Zahlen ---- (11.12., design check: "percent, remaining time, temperature too small") */
+.zahl-gross { font-family: var(--display); font-size: 19px; font-weight: 600; letter-spacing: -.02em; line-height: 1; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.panel .bl-wert b { font-size: 17px; }
+
+/* ---- Größere Knöpfe am Desktop ---- (11.12., design check: "am Desktop zu klein, viele unter 26 px")
+   Only minimums, so nothing that is already large changes. The panels are zoomed with --ui-scale (0.92 on a 2000x993
+   screen), so 30 px here are about 27.5 px there. Inline sizes of single buttons (22 px arrows) lose against min-*.
+   Sizes are the app's business, not the look's: these rules must not name data-wasser (desktop.mjs "Nichts ist verrückt"
+   compares the app with and without the look, and the look has to come last in the stylesheet). .stage = desktop only. */
+.stage :is(.panel, .sheet) .btn--sm { min-height: 30px; padding-inline: 12px; font-size: 12.5px; }
+.stage :is(.panel, .sheet) .btn--icon { min-width: 28px; min-height: 28px; }
+.stage :is(.panel, .sheet) :is(button.pill, .tabs button, .seg button) { min-height: 29px; }
+.stage :is(.panel, .sheet) :is(select.xs, select.select--sm) { min-height: 27px; }
+.stage :is(.panel, .sheet) .check { width: 23px; height: 23px; }
+
+/* ---- Etiketten ---- (11.12.) a state that only shows (span/div with a state colour) carries a dot in front; the look
+   colours it. Size and padding stand here, not in the look (see "Größere Knöpfe" above). */
+:is(span, div, b, i).pill:is(.pill--ok, .pill--warn, .pill--bad, .pill--acc) { padding-inline: 7px 8px; }
+:is(span, div, b, i).pill:is(.pill--ok, .pill--warn, .pill--bad, .pill--acc)::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }

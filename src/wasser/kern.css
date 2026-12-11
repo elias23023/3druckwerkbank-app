@@ -1647,3 +1647,10 @@
 [data-wasser] .pill.pill--warn { background: linear-gradient(180deg, rgba(255,200,96,.32), rgba(240,160,50,.16)) !important; box-shadow: inset 0 0 0 1px rgba(255,208,120,.34) !important; color: #fff0d2 !important; }
 [data-wasser] .pill.pill--bad { background: linear-gradient(180deg, rgba(255,128,118,.32), rgba(230,80,74,.16)) !important; box-shadow: inset 0 0 0 1px rgba(255,150,140,.36) !important; color: #ffe4e0 !important; }
 [data-wasser] .pill.pill--acc { background: linear-gradient(180deg, rgba(255,200,124,.32), rgba(245,150,66,.16)) !important; box-shadow: inset 0 0 0 1px rgba(255,214,150,.34) !important; color: #fff2da !important; }
+/* (11.12., design check: "gold-rimmed status labels look like choices") A state that cannot be pressed is a label, not a
+   pill: no rim, a plain corner, a dot in its colour in front. A button with a state colour keeps the pill. */
+[data-wasser] :is(span, div, b, i).pill.pill:is(.pill--ok, .pill--warn, .pill--bad, .pill--acc) { box-shadow: none !important; border-color: transparent !important; border-radius: 7px !important; }
+[data-wasser] :is(span, div, b, i).pill:is(.pill--ok, .pill--warn, .pill--bad, .pill--acc)::before { background: var(--etikett-punkt, #ffc266); box-shadow: 0 0 6px -1px var(--etikett-punkt, #ffc266); }   /* (the dot itself, its size and the padding are the app's: global.css, "Etiketten") */
+[data-wasser] .pill.pill--ok { --etikett-punkt: #6fe39a; }
+[data-wasser] .pill.pill--bad { --etikett-punkt: #ff8d84; }
+[data-wasser] .pill.pill--acc { --etikett-punkt: #ffcf8f; }

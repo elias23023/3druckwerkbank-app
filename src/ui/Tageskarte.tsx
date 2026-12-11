@@ -144,7 +144,7 @@ export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: str
         <div className={tile}><SeasonIcon /><div><b>{SEASON_META[season].label}</b><span>{SEASON_META[season].next} in {days} {days === 1 ? 'Tag' : 'Tagen'}</span></div></div>
         {cur ? <div className={tile}><IEnergy /><div><b>Solarfenster</b><span>{pvStart ? `${sameDay(new Date(pvStart), now) ? 'heute' : 'morgen'} ab ${fmtTime(pvStart)}` : 'keines in 48 h'}</span></div></div> : null}
       </div>
-      {settings.showQuote && !desktop ? <p className="tk__quote">„{quoteOfDay(now)}“</p> : null}
+      {settings.showQuote && !desktop ? <p className="tk__quote"><span className="tk__quote-marke" aria-hidden>“</span>{quoteOfDay(now)}<span className="tk__quote-fuss" aria-hidden>Spruch des Tages</span></p> : null}
     </>
   );
   return desktop

@@ -51,7 +51,7 @@ export function Heute({ phase }: { phase: DayPhase }) {
           <div key={p.id} className="item item--click" onClick={() => openSheet({ kind: 'druck', printId: p.id })}>
             <div className="thumb--part"><ICube width={28} height={28} style={{ color: '#9fd4ff' }} /></div>
             <div className="grow col" style={{ gap: 4 }}>
-              <div className="row row--between"><b className="small ellipsis">{p.name}</b><b className="small">{fmtNum(printProgress(p, now.getTime()) * 100)} %</b></div>
+              <div className="row row--between"><b className="small ellipsis">{p.name}</b><b className="zahl-gross">{fmtNum(printProgress(p, now.getTime()) * 100)} %</b></div>
               <Progress value={printProgress(p, now.getTime()) * 100} />
               <span className="xs muted ellipsis">{[p.resultDue ? 'Ergebnis buchen' : `noch ${fmtDuration(printRemainingMin(p, now.getTime()))}`, devices.find((d) => d.id === p.printerId)?.name, spools.find((s) => s.id === p.spoolId)?.label ?? pname(p.projectId)].filter(Boolean).join(' · ')}</span>
             </div>

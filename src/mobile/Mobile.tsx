@@ -320,6 +320,13 @@ function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
   );
   return (
     <>
+      {/* (11.12., design check: "Mehr is a catch-all") the pages behind "Mehr" first, as four tiles; what belongs to printing follows below */}
+      <nav className="m-kacheln" aria-label="Weitere Seiten">
+        <button className="glass m-kachel m-row--click" onClick={() => navigate({ world: 'material' })}><ILayers /><b>Material</b><span>{spoolCount === 0 ? 'Noch keine Rolle' : `${spoolCount} ${spoolCount === 1 ? 'Rolle' : 'Rollen'}`}</span></button>
+        <button className="glass m-kachel m-row--click" onClick={() => navigate({ world: 'archiv' })}><IArchive /><b>Archiv</b><span>{arch.length === 0 ? 'Noch nichts abgeschlossen' : `${arch.length} abgeschlossen`}</span></button>
+        <button className="glass m-kachel" onClick={() => openSheet({ kind: 'geraete' })}><IPrinter /><b>Geräte</b><span>{devices.length === 0 ? 'Noch keines angelegt' : `${devices.length} angelegt`}</span></button>
+        <button className="glass m-kachel" onClick={() => openSheet({ kind: 'einstellungen' })}><IGear /><b>Einstellungen</b><span>Ort, Ansicht, Daten</span></button>
+      </nav>
       <BambuCard />
       <Card title="Drucker & Warteschlange" icon={<IPrinter />} onMore={() => openSheet({ kind: 'geraete' })}>
         {devices.every((d) => d.kind === 'werkzeug') ? <span className="muted small">Noch kein Gerät angelegt.</span> : null}
@@ -327,16 +334,12 @@ function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
         {queue.map((q, i) => <div key={q.id} className="m-row m-row--click" onClick={() => openSheet({ kind: 'druck', printId: q.id })}><span className="xs muted" style={{ width: 16 }}>{i + 1}</span><div className="col grow" style={{ gap: 1 }}><span className="small">{q.name}</span><span className="xs muted">{devices.find((d) => d.id === q.printerId)?.name ?? 'Drucker fehlt'} · {fmtDuration(q.estimatedMinutes)} · {q.gramsPlanned} g</span></div></div>)}
         <button className="btn" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /> Gerät hinzufügen</button>
       </Card>
-      <Card title="Weitere Seiten" icon={<IList />}>
-        <div className="m-row m-row--click" onClick={() => navigate({ world: 'material' })}><ILayers /><div className="col grow" style={{ gap: 1 }}><b className="small">Material</b><span className="xs muted">{spoolCount === 0 ? 'Noch keine Rolle angelegt' : `${spoolCount} ${spoolCount === 1 ? 'Rolle' : 'Rollen'}`}</span></div><IChevR className="muted" /></div>
-        <div className="m-row m-row--click" onClick={() => navigate({ world: 'archiv' })}><IArchive /><div className="col grow" style={{ gap: 1 }}><b className="small">Archiv</b><span className="xs muted">{arch.length === 0 ? 'Noch nichts abgeschlossen' : `${arch.length} ${arch.length === 1 ? 'abgeschlossenes Projekt' : 'abgeschlossene Projekte'}`}</span></div><IChevR className="muted" /></div>
-      </Card>
       <Card title="Werkzeuge" icon={<IWrench />} onMore={() => openSheet({ kind: 'geraete', tab: 'werkzeuge' })}>
         {devices.every((d) => d.kind !== 'werkzeug') ? <span className="muted small">Noch kein Werkzeug angelegt.</span> : null}
         {devices.filter((d) => d.kind === 'werkzeug').map((t) => <div key={t.id} className="m-row m-row--click" onClick={() => openSheet({ kind: 'geraetForm', deviceId: t.id })}><i className="dot" style={{ background: STATUS_COLOR[t.status] ?? '#ffb547' }} /><span className="grow small">{t.name}</span><span className="xs muted">{t.status}</span><IChevR className="muted" /></div>)}
         <button className="btn" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'werkzeug' })}><IPlus width={14} height={14} /> Werkzeug anlegen</button>
       </Card>
-      <div className="row" style={{ gap: 8 }}><button className="btn grow" onClick={() => openSheet({ kind: 'einstellungen' })}><IGear width={14} height={14} /> Einstellungen</button><button className="btn grow" onClick={() => openSheet({ kind: 'ueber' })}>Über diesen Entwurf</button></div>
+      <button className="btn btn--ghost" onClick={() => openSheet({ kind: 'ueber' })}>Über diesen Entwurf</button>
       <p className="xs faint" style={{ textAlign: 'center', padding: '4px 0' }}>Mobiler Begleiter: Status, Aufgaben, Projekte, Material. Die vollständige räumliche Werkstatt gibt es am Desktop.</p>
     </>
   );

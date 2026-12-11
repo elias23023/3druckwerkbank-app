@@ -36,10 +36,11 @@ export function TopBar() {
       <button className="glass chip topbar__search desktop-only" onClick={() => setCommand(true)} aria-label="Suche öffnen (Strg+K)">
         <ISearch /> <span className="muted">Befehl eingeben oder suchen …</span> <kbd className="pill xs" style={{ marginLeft: 'auto' }}>Strg K</kbd>
       </button>
-      {/* clock and date on a chip of their own (they stood loose on the sky); in Heute the ring of the island shows the clock, the chip only the date */}
-      {onStart ? null : <div className="glass chip topbar__clock">{world === 'heute' ? null : <b>{fmtTime(now)}</b>}<span>{fmtLongDate(now)}</span></div>}
-      {onStart ? null : <div className="glass chip" title={weather ? `Open-Meteo, aktualisiert ${fmtTime(weather.fetchedAt)}` : 'Wetter wird geladen'}>
-        {cur ? <><WeatherIcon code={cur.code} isDay={cur.isDay} /> <span>{fmtNum(cur.temp)} °C</span><span className="muted small desktop-only">{wmo(cur.code).label}</span></> : weather?.error ? <span className="muted small">Wetter nicht verfügbar</span> : <span className="muted small">Wetter …</span>}
+      {/* one chip for clock, date and weather (11.12.: two chips made the bar full). In Heute the ring of the island shows the clock,
+          in Wetter the world itself shows the weather; while the weather loads the chip simply ends after the date; a failure is said. */}
+      {onStart ? null : <div className="glass chip topbar__clock" title={weather && cur ? `Open-Meteo, aktualisiert ${fmtTime(weather.fetchedAt)}` : undefined}>
+        {world === 'heute' ? null : <b>{fmtTime(now)}</b>}<span>{fmtLongDate(now)}</span>
+        {cur && world !== 'wetter' ? <span className="topbar__wx" aria-label={`${fmtNum(cur.temp)} °C, ${wmo(cur.code).label}`}><WeatherIcon code={cur.code} isDay={cur.isDay} />{fmtNum(cur.temp)} °C</span> : !cur && weather?.error ? <span className="topbar__wx topbar__wx--aus">Wetter nicht verfügbar</span> : null}
       </div>}
       <button className="glass chip btn--icon" onClick={() => openSheet({ kind: 'hinweise' })} aria-label={`Hinweise (${shown.length})`} style={{ width: 40, height: 40, position: 'relative' }}><IBolt />{shown.length ? <span className="badge">{shown.length}</span> : null}</button>
       <button className="glass chip btn--icon topbar__konto" onClick={() => openSheet({ kind: 'konto' })} aria-label={session ? `Konto: ${session.email}` : 'Konto'} title={session ? session.email : auth.configured ? 'Anmelden' : 'Konto'} style={{ width: 40, height: 40 }}>{avatar ? <img src={avatar} alt="" referrerPolicy="no-referrer" /> : session ? <span className="topbar__initial">{(session.name || session.email || 'K').slice(0, 1).toUpperCase()}</span> : <IUser />}</button>
