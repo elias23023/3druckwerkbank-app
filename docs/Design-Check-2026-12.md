@@ -31,6 +31,16 @@ Richtung: **ruhiger** und **heller und luftiger**. Die Kästen bleiben Glas („
 - Reihen bleiben beim Wechsel stehen: Geräteformular und Projektbogen am Handy, Bilder-Kasten im Projekt, Filter unter der Rollenliste. Die Jahreszeiten stehen am Handy in einer Zeile („Auto“ statt „Automatisch“).
 - Schlussprüfung (unabhängige Prüfer für Reiter, Knöpfe, Bewegung, Code, Kontrast): Das Gewählte im Becken ist wieder weiß, Anzeige-Schilder am Desktop sind wirklich flach, einzelne Pillen-Knöpfe sind auch in Kästen Glas. Unter dem Zeiger bleibt die Schrift lesbar, die Pfeile neben der Insel werden nicht mehr blass, der leise Textknopf sinkt beim Drücken. Mit „Bewegung reduziert“ blenden die Knöpfe am Desktop nicht mehr. Die anderen Welten im Dock sind heller beschriftet. Am Handy: Reiter in Bögen 34 px hoch, ein Maß im Fuß eines Bogens, Format und Priorität untereinander. Nach dem Bericht zur Bewegung: Lose Marken (Tags im Archiv) fließen nicht mehr, jede hat ihre eigene Blase. Schnelles Tippen über zwei Zeilen lässt die Blase dort schrumpfen, wo sie gerade ist. Die Reiter im Kasten „Eingang“ hüpfen nicht mehr um 3 px (die oberen Kästen einer vollen Spalte geben nicht mehr nach und lassen sich nicht mehr um 2 bis 4 px rollen). Der Fokusrand der Tags im Archiv wird nicht mehr abgeschnitten. Mit „Bewegung reduziert“ stehen am Desktop auch die Wolkenschleier still.
 
+## Umgesetzt am 11./12. 12.
+- Der Spruch des Tages ist ein kleines Blatt: großes Anführungszeichen in Bernstein, die Zeile in der Schreibschrift, leise Unterzeile „Spruch des Tages“ (Desktop-Feld und Tageskarte am Handy).
+- Knöpfe am Desktop haben Mindestgrößen (28 bis 30 px statt 20 bis 26 px). Die Regeln stehen im Stylesheet der App (`/* ---- Größere Knöpfe am Desktop ---- */`), nicht im Look.
+- Status-Schilder, die nur anzeigen, sind flache Etiketten mit farbigem Punkt (kein goldener Rand mehr).
+- Kopfzeile: Uhr, Datum und Wetter stehen in einer Marke. In „Heute“ ohne Uhr (die Insel zeigt sie), in „Wetter“ ohne Wetter.
+- 3D-Druck: Die Statistik ist eingeklappt, solange ein Druck gezeigt wird. Die Pfeile der Warteschlange stehen nebeneinander.
+- Wichtige Zahlen größer: Prozent des laufenden Drucks in „Heute“, Werte-Kacheln des Druckers.
+- Blätter und Blüten: 8 statt 26, kleiner, langsamer, blasser.
+- Handy: Leiste 56 statt 62 px hoch. „Mehr“ beginnt mit vier Kacheln (Material, Archiv, Geräte, Einstellungen).
+
 ## Offen (stört ihn)
 - Knöpfe: zu viele Arten (etwa 20 anklickbare Formen), am Desktop zu klein (viele unter 26 px). Die gewählte Blase und ein Glasknopf sehen sich in Lesegröße ähnlich.
 - Knöpfe, aus der Schlussprüfung offen gelassen: Der weiße Tastatur-Ring ist über hellen Wolken und Schnee kaum zu sehen (älter als der Umbau). Ein gesperrter Glasknopf und der leise Knopf sehen sich ähnlich. Goldgeränderte Status-Schilder („Standard“, „überfällig“, „Beste Stunden“) wirken wie Wahlmöglichkeiten. Der Statusfilter der Projekte steht am Desktop in zwei Zeilen (drei und zwei). Im Projektformular steht die neu gewählte Kachel (Projektart, Projektwelt) etwa 0,2 s ohne Grund da, bis die Blase ankommt (älter als der Umbau). Die Blase ändert ihre Form sichtbar, wenn zwei Marken sehr verschieden breit sind. Der Fokusrand ist in den verkleinerten Welten am Desktop nur 1 Bildpunkt dick. In der Innenwelt lassen sich zwei Kästen noch um 1 px rollen.
