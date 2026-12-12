@@ -1,4 +1,4 @@
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { WeatherDay, WeatherHour } from '../types';
 import { fmtDayShort, fmtTime } from '../lib/format';
 import { compass, pvKw, sunElevation, wmo } from '../lib/weather';
@@ -552,5 +552,3 @@ export function WindPfeil({ grad, size = 14 }: { grad: number; size?: number }) 
 }
 /** "aus SW": where the wind comes from, in words. */
 export const windAus = (grad: number | undefined) => (da(grad) ? `aus ${compass(grad)}` : '');
-/** A card or panel part that only says something in words (no values at all). */
-export function Leer({ children }: { children: ReactNode }) { return <p className="wx-leer">{children}</p>; }

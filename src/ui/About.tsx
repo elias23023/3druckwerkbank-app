@@ -1,5 +1,5 @@
 import { fuell } from './lichtspur';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { Field, Seg } from './Glass';
@@ -54,7 +54,8 @@ export function EinstellungenSheet() {
   const [en, setEn] = useState({ wh: '', projectId: '', source: 'messung' as 'messung' | 'schaetzung', note: '' });
   const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-export-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   const trash = s.projects.filter((p) => p.deletedAt);
-  const bytes = storageBytes();
+  // the scan reads the whole stored state: only when the data changed, not on every keystroke in this sheet
+  const bytes = useMemo(storageBytes, [s.projects, s.spools, s.prints, s.devices, s.tasks, s.reports, s.energy]);
   const energy = s.energy ?? [];
   const mats = [...new Set(s.spools.map((x) => x.material))];
   return (

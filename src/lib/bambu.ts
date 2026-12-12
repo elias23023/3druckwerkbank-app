@@ -71,7 +71,8 @@ export async function loadBambu(wid: number | null = state.wid) {
 }
 /**
  * Die Rollen in den Druckern ins Material übernehmen (src/lib/bambuRollen.ts). 'alle': der Knopf, legt jede unbekannte Rolle an.
- * 'marke': der laufende Abgleich (Einstellung `bambuSpoolSync`), legt nur Rollen mit Marke an und führt Rest und Fach nach.
+ * 'marke': der laufende Abgleich (Einstellung `bambuSpoolSync`). Mit geladener Bibliothek legt er jede neue Rolle der Bibliothek an (so steht es
+ * am Schalter; eine im Material gelöschte Rolle kommt also wieder, solange sie dort steht), ohne Bibliothek nur Rollen mit Marke; Rest und Fach werden nachgeführt.
  * Nie in der Beispiel-Werkstatt, nie für Mitglieder, die nur lesen (deren Speichern lehnt der Server ohnehin ab).
  */
 export function rollenUebernehmen(anlegen: 'alle' | 'marke'): { neu: number; geaendert: number } {

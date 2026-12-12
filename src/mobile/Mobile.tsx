@@ -1,9 +1,9 @@
 import { useBambu } from '../lib/bambu';
 import { BambuKarte, BambuWerte, BambuAmsFeld, BambuNeu, BambuBibliothek } from '../ui/BambuLive';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './mobile.css';
 import { useWasser } from '../wasser/wasser'; // nach mobile.css: die Stylesheets des Looks kommen zuletzt
-import { useStore, availableGrams, activeProjects, archivedProjects, printProgress, printRemainingMin, liveProjects } from '../store';
+import { useStore, availableGrams, activeProjects, archivedProjects, printProgress, printRemainingMin, liveProjects, STAGE_COLOR, isProjectBlocked } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { navigate, useRoute } from '../router';
 import { useNow, sameDay } from '../lib/time';
@@ -33,13 +33,17 @@ function dayLabel(iso: string, now: Date): string {
   const d = new Date(iso); if (sameDay(d, now)) return fmtTime(iso);
   return sameDay(d, new Date(now.getTime() + 86400_000)) ? 'Morgen' : `${fmtDayShort(iso)} ${d.getDate()}.${d.getMonth() + 1}.`;
 }
-const STAGE_COLOR: Record<string, string> = { Idee: '#c59bff', Konstruktion: '#7cc6ff', Planung: '#7cc6ff', Vorbereitung: '#ffe29a', Druck: '#4ccf7a', Nacharbeit: '#ffb547', 'Qualität': '#ffb547', Abgeschlossen: '#8a8f96' };
 
 function Card({ title, icon, count, children, onMore }: { title?: string; icon?: React.ReactNode; count?: number | string; children: React.ReactNode; onMore?: () => void }) {
   return <section className="glass m-card">{title ? <h3>{icon}{title}{count !== undefined ? <span className="cnt pill xs">{count}</span> : null}{onMore ? <button className="btn btn--icon btn--ghost" style={{ marginLeft: count === undefined ? 'auto' : 0 }} onClick={onMore} aria-label={`${title}: alles anzeigen`}><IChevR /></button> : null}</h3> : null}{children}</section>;
 }
 
-/** The picture behind the phone shell: one per page, whatever the time of day and the weather (the user's own portrait
+/** The small island of a row (project list, archive): the project's own photo, or its library island. */
+function InselMini({ p }: { p: Project }) {
+  return p.island.kind === 'eigenes' && p.island.photoDataUrl ? <div className="thumb m-insel-mini m-insel-mini--foto"><img src={p.island.photoDataUrl} alt="" /></div> : <div className="m-insel-mini"><img src={islandSrc(p.island.libraryId, 256)} alt="" /></div>;
+}
+
+/** The picture behind the phone shell: one per page, by day and by night (seite-<key>-nacht), whatever the weather (the user's own portrait
  *  pictures, 830x1896; scripts/optimize-scenes.mjs makes the widths). The same address in the page and in the preloading
  *  below (the browser picks one candidate of the srcset for both). ?v= because the CDN and browsers keep /img/* for a year
  *  (ASSET_VERSION, Island.tsx). Keys also in scripts/check-hintergruende.mjs. */
@@ -48,8 +52,8 @@ type Scene = 'start' | 'heute' | 'projekte' | 'innen' | 'druck' | 'material' | '
 const sceneFile = (k: Scene, night: boolean, w: number) => `/img/seite-${k}${night ? '-nacht' : ''}-${w}.webp?v=${ASSET_VERSION}`;
 const sceneSrc = (k: Scene, night = false) => sceneFile(k, night, 830);
 const sceneSrcSet = (k: Scene, night = false) => `${sceneFile(k, night, 540)} 540w, ${sceneSrc(k, night)} 830w, ${sceneFile(k, night, 1290)} 1290w`;
-const TAB_SCENES: Scene[] = ['start', 'heute', 'projekte', 'material', 'druck', 'wetter', 'archiv'];   // the pictures of the five tabs ("Mehr" opens on "druck") and of the two pages behind "Mehr"
-/** Loads the pictures of the other tabs in a quiet moment after the start - once per start of the phone view, not when the
+const TAB_SCENES: Scene[] = ['start', 'heute', 'projekte', 'material', 'druck', 'wetter', 'archiv'];   // the pictures of the five tabs ("Mehr" opens on "druck") and of material and archive behind "Mehr"
+/** Loads the pictures of the other tabs in a quiet moment after the start - once per start of the phone view and once more when day turns to night or back, not when the
  *  connection asks to save data - and hands them to the water look, which makes them ready for its drops (Wasser.warm).
  *  So the first visit of a tab waits neither for the network nor for the picture inside the drops. */
 function usePreloadScenes(current: Scene, night: boolean) {
@@ -70,7 +74,7 @@ function usePreloadScenes(current: Scene, night: boolean) {
     };
     const t = window.setTimeout(() => { idle = w.requestIdleCallback ? w.requestIdleCallback(load, { timeout: 3000 }) : window.setTimeout(load, 0); }, 1200);   // after the first pictures of the start
     return () => { window.clearTimeout(t); if (idle) { if (w.cancelIdleCallback) w.cancelIdleCallback(idle); else window.clearTimeout(idle); } };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [night]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 type Bg = { src: string; srcSet?: string };
@@ -144,7 +148,7 @@ export function Mobile() {
         <button className="glass m-ico" onClick={() => openSheet({ kind: 'menue' })} aria-label="Konto und Einstellungen"><IUser /></button>
       </header>
       <main className="m-main" data-seite={scene} key={scene + (project?.id ?? '')}>
-        {tab === 'start' ? <MStart now={now} /> : tab === 'heute' ? <MHeute now={now} /> : tab === 'projekte' ? (project ? <MProjekt p={project} now={now} /> : <MProjekte />) : route.world === 'material' ? <><button className="m-back" onClick={() => navigate({ world: 'druck' })}><IArrowL width={16} height={16} /> Mehr</button><MMaterial /></> : <MMehr now={now} world={route.world} />}
+        {tab === 'start' ? <MStart now={now} /> : tab === 'heute' ? <MHeute now={now} /> : tab === 'projekte' ? (project ? <MProjekt p={project} now={now} /> : <MProjekte />) : tab === 'wetter' ? <MWetter now={now} /> : route.world === 'material' ? <><button className="m-back" onClick={() => navigate({ world: 'druck' })}><IArrowL width={16} height={16} /> Mehr</button><MMaterial /></> : <MMehr now={now} world={route.world} />}
       </main>
       <nav className="glass glass--strong m-tabs" aria-label="Bereiche">
         {TABS.map((t) => <button key={t.id} className={t.id === tab ? 'on' : ''} onClick={() => go(t.id)} aria-current={t.id === tab ? 'page' : undefined}>{t.icon}<span>{t.label}</span></button>)}
@@ -161,14 +165,12 @@ function MStart({ now }: { now: Date }) {
   const openSheet = useStore((st) => st.openSheet);
   const running = prints.filter((p) => p.status === 'läuft');
   const pv = weather?.data.hourly.length ? bestPvWindow(weather.data.hourly, settings.pvKwp, 3, now) : null;
-  const events = useMemo(() => {
-    const ev: { at: number; t: string; text: string; color: string }[] = [];
-    running.filter((p) => p.startedAt).forEach((p) => { const end = new Date(p.startedAt!).getTime() + p.estimatedMinutes * 60_000; ev.push({ at: end, t: p.resultDue ? 'Jetzt' : fmtTime(new Date(end)), text: p.resultDue ? `Ergebnis buchen: ${p.name}` : `Druck fertig: ${p.name}`, color: '#7cc6ff' }); });
-    appointments.filter((a) => new Date(a.at).getTime() > now.getTime() - 3600_000).forEach((a) => ev.push({ at: new Date(a.at).getTime(), t: dayLabel(a.at, now), text: a.title, color: '#c59bff' }));
-    devices.forEach((d) => d.maintenance.filter((m) => !m.done && new Date(m.due).getTime() < now.getTime() + 86400_000).forEach((m) => ev.push({ at: Math.max(now.getTime(), new Date(m.due).getTime()), t: 'Heute', text: `${d.name}: ${m.title}`, color: '#ffb547' })));
-    tasks.filter((t) => !t.done && !t.skipped && t.due && sameDay(new Date(t.due), now)).forEach((t) => ev.push({ at: new Date(t.due!).getTime(), t: fmtTime(t.due!), text: t.title, color: '#4ccf7a' }));
-    return ev.sort((a, b) => a.at - b.at).slice(0, 3);
-  }, [running, appointments, devices, tasks, now]);
+  const ev: { at: number; t: string; text: string; color: string }[] = [];
+  running.filter((p) => p.startedAt).forEach((p) => { const end = new Date(p.startedAt!).getTime() + p.estimatedMinutes * 60_000; ev.push({ at: end, t: p.resultDue ? 'Jetzt' : fmtTime(new Date(end)), text: p.resultDue ? `Ergebnis buchen: ${p.name}` : `Druck fertig: ${p.name}`, color: '#7cc6ff' }); });
+  appointments.filter((a) => new Date(a.at).getTime() > now.getTime() - 3600_000).forEach((a) => ev.push({ at: new Date(a.at).getTime(), t: dayLabel(a.at, now), text: a.title, color: '#c59bff' }));
+  devices.forEach((d) => d.maintenance.filter((m) => !m.done && new Date(m.due).getTime() < now.getTime() + 86400_000).forEach((m) => ev.push({ at: Math.max(now.getTime(), new Date(m.due).getTime()), t: 'Heute', text: `${d.name}: ${m.title}`, color: '#ffb547' })));
+  tasks.filter((t) => !t.done && !t.skipped && t.due && sameDay(new Date(t.due), now)).forEach((t) => ev.push({ at: new Date(t.due!).getTime(), t: fmtTime(t.due!), text: t.title, color: '#4ccf7a' }));
+  const events = ev.sort((a, b) => a.at - b.at).slice(0, 3);
   return (
     <>
       <Tageskarte now={now} pvStart={pv?.start} variant="mobil" />
@@ -218,15 +220,15 @@ function MHeute({ now }: { now: Date }) {
 }
 
 function MProjekte() {
-  const projects = useStore((st) => st.projects); const spools = useStore((st) => st.spools); const openSheet = useStore((st) => st.openSheet);
+  const projects = useStore((st) => st.projects); const spools = useStore((st) => st.spools); const prints = useStore((st) => st.prints); const devices = useStore((st) => st.devices); const openSheet = useStore((st) => st.openSheet);
   const list = activeProjects(projects);
-  const blocked = (p: Project) => p.requiredSpools.some((r) => { const sp = spools.find((x) => x.id === r.spoolId); return sp && availableGrams(sp) < r.grams; });
+  const blocked = (p: Project) => isProjectBlocked(p, { spools, prints, devices }, Date.now());   // the one rule of the store, as on the desktop
   return (
     <Card title="Projekte" icon={<IFlag />} count={list.length}>
       {list.length === 0 ? <span className="muted small">Noch kein Projekt. Leg dein erstes Projekt an: eine Idee und ein Name reichen für den Anfang.</span> : null}
       {list.map((p) => (
         <div key={p.id} className="m-row m-row--click" onClick={() => navigate({ world: 'projekte', projectId: p.id })}>
-          {p.island.kind === 'eigenes' && p.island.photoDataUrl ? <div className="thumb m-insel-mini m-insel-mini--foto"><img src={p.island.photoDataUrl} alt="" /></div> : <div className="m-insel-mini"><img src={islandSrc(p.island.libraryId, 256)} alt="" /></div>}
+          <InselMini p={p} />
           <div className="col grow" style={{ gap: 4, minWidth: 0 }}><div className="row"><b className="small ellipsis grow">{p.name}</b>{p.favorite ? <span style={{ color: '#ffd77a' }}>★</span> : null}</div><Progress value={p.progress} /><span className="xs" style={{ color: blocked(p) ? '#ff9a9a' : 'var(--text-2)' }}><i className="dot" style={{ background: blocked(p) ? '#ff6b6b' : STAGE_COLOR[p.stage], marginRight: 5 }} />{blocked(p) ? 'Blockiert' : p.stage} · {p.progress} %</span></div>
           <IChevR className="muted" />
         </div>
@@ -280,14 +282,15 @@ function MMaterial() {
   const addBuy = () => { if (!buy.trim()) return; sh.add({ title: buy.trim(), qty: '1' }); setBuy(''); };
   const openItems = shopping.filter((x) => !x.done).length;
   const mats = [...new Set(spools.map((x) => x.material))];
-  const list = spools.filter((x) => mat === 'alle' || x.material === mat).sort((a, b) => a.material.localeCompare(b.material) || a.label.localeCompare(b.label));
+  const wahl = mats.includes(mat) ? mat : 'alle';   // the chosen material may be gone (last roll deleted or renamed)
+  const list = spools.filter((x) => wahl === 'alle' || x.material === wahl).sort((a, b) => a.material.localeCompare(b.material) || a.label.localeCompare(b.label));
   const shortages = liveProjects(projects).filter((p) => !p.archivedAt).flatMap((p) => p.requiredSpools.map((r) => { const sp = spools.find((x) => x.id === r.spoolId); return sp && availableGrams(sp) < r.grams ? { sp, p, missing: r.grams - availableGrams(sp) } : null; }).filter((x): x is NonNullable<typeof x> => !!x));
   return (
     <>
       <div className="m-grid2"><div className="glass m-stat"><b>{spools.length}</b><span>Rollen</span></div><div className="glass m-stat"><b>{fmtGrams(spools.reduce((a, x) => a + availableGrams(x), 0))}</b><span>verfügbar</span></div></div>
       {shortages.length ? <Card title="Fehlmengen" icon={<IBolt />}>{shortages.map((x, i) => { const title = `${x.sp.label} nachkaufen`; const listed = shopping.some((it) => !it.done && it.title === title); return <div key={i} className="m-row"><div className="col grow" style={{ gap: 1 }}><span className="small" style={{ color: '#ffb0b0' }}>{x.sp.label}: fehlen {fmtGrams(x.missing)}</span><span className="xs muted">{x.p.name}</span></div><button className="btn btn--sm" disabled={listed} onClick={() => sh.add({ title, qty: '1', price: x.sp.price, projectId: x.p.id, url: x.sp.reorderUrl })}>{listed ? 'Auf der Liste' : '+ Liste'}</button></div>; })}</Card> : null}
       <Card title="Rollen" icon={<ISpool />}>
-        {mats.length > 1 ? <div className="pills"><button aria-pressed={mat === 'alle'} className={`pill${mat === 'alle' ? ' pill--on' : ''}`} onClick={() => setMat('alle')}>Alle</button>{mats.map((m) => <button key={m} aria-pressed={mat === m} className={`pill${mat === m ? ' pill--on' : ''}`} onClick={() => setMat(m)}>{m}</button>)}</div> : null}
+        {mats.length > 1 ? <div className="pills"><button aria-pressed={wahl === 'alle'} className={`pill${wahl === 'alle' ? ' pill--on' : ''}`} onClick={() => setMat('alle')}>Alle</button>{mats.map((m) => <button key={m} aria-pressed={wahl === m} className={`pill${wahl === m ? ' pill--on' : ''}`} onClick={() => setMat(m)}>{m}</button>)}</div> : null}
         {spools.length === 0 ? <span className="muted small">Noch keine Rolle angelegt. Mit deinen Rollen behältst du Bestand und Verbrauch im Blick.</span> : null}
         {list.map((x) => <div key={x.id} className="m-row m-row--click" onClick={() => openSheet({ kind: 'spule', spoolId: x.id })}><span className="swatch" style={{ background: x.colorHex }} /><div className="col grow" style={{ gap: 3 }}><div className="row row--between"><b className="small">{x.label}</b><span className="xs muted">{x.brand}</span></div><Stack parts={[{ value: availableGrams(x), color: '#4ccf7a' }, { value: x.reservedGrams, color: '#ffb547' }, { value: x.initialGrams - x.remainingGrams, color: 'rgba(255,255,255,.15)' }]} /><span className="xs muted">{fmtGrams(availableGrams(x))} frei · {x.location}</span></div><IChevR className="muted" /></div>)}
         <button className="btn" onClick={() => openSheet({ kind: 'spule' })}><IPlus width={14} height={14} /> Neue Rolle</button>
@@ -308,13 +311,12 @@ function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
   const openSheet = useStore((st) => st.openSheet); const spoolCount = useStore((st) => st.spools.length);
   const arch = archivedProjects(projects).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? ''));
   const queue = prints.filter((p) => p.status === 'wartend').sort((a, b) => a.queueOrder - b.queueOrder);
-  if (world === 'wetter') return <MWetter now={now} />;   // the weather page with its diagrams: MWetter.tsx
   if (world === 'archiv') return (
     <>
       <button className="m-back" onClick={() => navigate({ world: 'druck' })}><IArrowL width={16} height={16} /> Mehr</button>
       <Card title="Archiv" icon={<IArchive />} count={arch.length}>
         {arch.length === 0 ? <span className="muted small">Noch nichts abgeschlossen. Fertige Projekte landen mit Bericht hier.</span> : null}
-        {arch.map((p) => { const r = reports.find((x) => x.projectId === p.id); return <div key={p.id} className="m-row m-row--click" onClick={() => r ? openSheet({ kind: 'bericht', reportId: r.id }) : navigate({ world: 'projekte', projectId: p.id })}><div className="m-insel-mini"><img src={islandSrc(p.island.libraryId, 256)} alt="" /></div><div className="col grow" style={{ gap: 1 }}><b className="small">{p.name}</b><span className="xs muted">{fmtDate(p.archivedAt)}{r ? ` · ${r.result}` : ''}</span></div><IChevR className="muted" /></div>; })}
+        {arch.map((p) => { const r = reports.find((x) => x.projectId === p.id); return <div key={p.id} className="m-row m-row--click" onClick={() => r ? openSheet({ kind: 'bericht', reportId: r.id }) : navigate({ world: 'projekte', projectId: p.id })}><InselMini p={p} /><div className="col grow" style={{ gap: 1 }}><b className="small">{p.name}</b><span className="xs muted">{fmtDate(p.archivedAt)}{r ? ` · ${r.result}` : ''}</span></div><IChevR className="muted" /></div>; })}
       </Card>
     </>
   );

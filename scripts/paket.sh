@@ -21,5 +21,5 @@ BAD="$(find server/public \( -name '*.php' -o -name '.env*' -o -name '*.map' \) 
 (cd server && npm audit --omit=dev)
 for f in server/*.js; do node --check "$f"; done
 rm -f "$OUT"; (cd server && zip -q -r "$OUT" package.json package-lock.json ./*.js public)
-STAND="$(grep -o 'name="wb-stand" content="[^"]*"' server/public/index.html | cut -d'"' -f4)"
+STAND="$(grep -o 'name="wb-stand" content="[^"]*"' server/public/index.html | cut -d'"' -f4 || true)"
 echo "Paket: $OUT ($(du -h "$OUT" | cut -f1)), Stand $STAND, Programm $(ls server/public/assets | grep -o 'index-[A-Za-z0-9_-]*\.js' | head -1)"

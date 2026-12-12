@@ -11,7 +11,7 @@
    the template's tokens. */
 .m-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,12,24,.58) 0%, rgba(8,12,24,.15) 30%, rgba(8,12,24,.55) 70%, rgba(8,12,24,.85) 100%); }
 .m-head { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 14px 8px; }
-.m-head .brand b { font-size: 14px; } .m-head .brand span { display: none; }
+.m-head .brand span { display: none; }
 .m-head .spacer { flex: 1; }
 .m-ico { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; position: relative; }
 .m-main { position: relative; z-index: 1; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 14px calc(84px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; scrollbar-width: none; }
@@ -21,7 +21,7 @@
 .m-tabs button.on { color: #cfeaff; background: rgba(124,198,255,.16); }
 .m-tabs .ico { width: 22px; height: 22px; }
 .m-card { padding: 14px; display: flex; flex-direction: column; gap: 10px; animation: rise var(--t-mid) var(--ease) both; }
-.m-card h3 { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.m-card h3 { font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .m-card h3 .ico { width: 18px; height: 18px; color: var(--accent); }
 .m-card h3 .cnt { margin-left: auto; font-weight: 500; }
 .m-card h3 .btn--icon { color: var(--text-2); background: rgba(255,255,255,.08); padding: 0; width: 34px; height: 34px; }
@@ -37,7 +37,7 @@
 .m-big { font-size: 28px; font-weight: 600; line-height: 1; }
 .m-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .m-stat { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.06); display: flex; flex-direction: column; gap: 2px; }
-.m-stat b { font-size: 20px; } .m-stat span { font-size: 11px; color: var(--text-2); }
+.m-stat span { color: var(--text-2); }
 .m-back { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-2); padding: 6px 0; }
 .m-hero { display: flex; gap: 12px; align-items: center; }
 .m-hero img { width: 96px; height: 96px; object-fit: contain; }

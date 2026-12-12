@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 import { HAKEN_SVG } from './haken';
 
 export function Panel({ title, icon, children, style, foot, className, delay = 0, strong, right }: { title?: string; icon?: ReactNode; children: ReactNode; style?: CSSProperties; foot?: ReactNode; className?: string; delay?: number; strong?: boolean; right?: ReactNode }) {
@@ -11,13 +11,13 @@ export function Panel({ title, icon, children, style, foot, className, delay = 0
   );
 }
 
-export function Progress({ value, acc }: { value: number; acc?: boolean }) {
-  return <div className={`progress${acc ? ' progress--acc' : ''}`}><i style={{ width: `${Math.max(0, Math.min(100, value))}%` }} /></div>;
+export function Progress({ value }: { value: number }) {
+  return <div className="progress"><i style={{ width: `${Math.max(0, Math.min(100, value))}%` }} /></div>;
 }
 
 export function Stack({ parts }: { parts: { value: number; color: string; title?: string }[] }) {
-  const total = parts.reduce((a, p) => a + p.value, 0) || 1;
-  return <div className="stack">{parts.map((p, i) => <i key={i} style={{ width: `${(p.value / total) * 100}%`, background: p.color }} title={p.title} />)}</div>;
+  const total = parts.reduce((a, p) => a + Math.max(0, p.value), 0) || 1; // (foreign data: a rest above the new weight gave negative widths)
+  return <div className="stack">{parts.map((p, i) => <i key={i} style={{ width: `${(Math.max(0, p.value) / total) * 100}%`, background: p.color }} title={p.title} />)}</div>;
 }
 
 export function Check({ on, skip, onClick, label }: { on: boolean; skip?: boolean; onClick?: () => void; label?: string }) {
@@ -27,7 +27,9 @@ export function Check({ on, skip, onClick, label }: { on: boolean; skip?: boolea
 }
 
 export function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
-  return <div className={`field${className ? ' ' + className : ''}`}><label>{label}</label>{children}</div>;
+  // the label stands beside its controls (often several: a row, a Seg), so it names them as a group
+  const id = useId();
+  return <div className={`field${className ? ' ' + className : ''}`} role="group" aria-labelledby={id}><label id={id}>{label}</label>{children}</div>;
 }
 
 export function Seg<T extends string>({ value, options, onChange }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void }) {

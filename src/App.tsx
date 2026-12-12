@@ -5,7 +5,7 @@ import { Island } from './scene/Island';
 import { projectCarousel, projectInner, worldIslands, startIslands, LABELS, type Placement } from './scene/worldLayouts';
 import { Start } from './worlds/Start';
 import { navigate, useRoute } from './router';
-import { useStore, activeProjects, availableGrams, printProgress } from './store';
+import { useStore, activeProjects, isProjectBlocked, printProgress, STAGE_COLOR } from './store';
 import { dayPhase, useNow } from './lib/time';
 import { fetchWeather, todayDaily, WEATHER_FIELDS } from './lib/weather';
 import { TopBar } from './ui/TopBar';
@@ -29,7 +29,6 @@ import { resolveSeason } from './lib/season';
 import { isDemo, switchWorkspace } from './lib/workspace';
 import type { LibraryIsland, WorldId } from './types';
 
-const STAGE_COLOR: Record<string, string> = { Idee: '#c59bff', Konstruktion: '#7cc6ff', Planung: '#7cc6ff', Vorbereitung: '#ffe29a', Druck: '#4ccf7a', Nacharbeit: '#ffb547', 'Qualität': '#ffb547', Abgeschlossen: '#8a8f96' };
 const WORLD_IMAGE: Record<WorldId, LibraryIsland> = { heute: 'heute', projekte: 'projekte', druck: 'druck', material: 'material', wetter: 'wetter', archiv: 'archiv' };
 
 function useMedia(q: string) {
@@ -106,16 +105,21 @@ export function App() {
   const [weatherTick, setWeatherTick] = useState(0);
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible') setWeatherTick((n) => n + 1); }, 60_000); const on = () => { if (document.visibilityState === 'visible') setWeatherTick((n) => n + 1); }; document.addEventListener('visibilitychange', on); window.addEventListener('online', on); return () => { clearInterval(t); document.removeEventListener('visibilitychange', on); window.removeEventListener('online', on); }; }, []);
   useEffect(() => {
-    const age = weather ? Date.now() - new Date(weather.fetchedAt).getTime() : Infinity;
+    const loc = settings.location;
+    // the cache belongs to a place: the place also changes without `setLocation` (live sync, import, undo). An older cache without place still counts.
+    const here = !!weather && (weather.lat === undefined || (weather.lat === loc.lat && weather.lon === loc.lon));
+    // `fetchedAt` is the date of the data and is shown as such; a failed try only moves `triedAt`
+    const last = weather ? Date.now() - new Date(weather.triedAt ?? weather.fetchedAt).getTime() : Infinity;
     // (a forecast stored before fields were added is asked again at once; after a failed try it waits like every failed try)
-    const stale = !weather || age > 30 * 60_000 || (!!weather.error && age > 3 * 60_000) || (!weather.error && (weather.data.v ?? 0) < WEATHER_FIELDS);
+    const stale = !weather || !here || last > (weather.error ? 3 : 30) * 60_000 || (!weather.error && (weather.data.v ?? 0) < WEATHER_FIELDS);
     if (!stale) return;
     const ac = new AbortController();
-    fetchWeather(settings.location, ac.signal).then((data) => setWeather({ fetchedAt: new Date().toISOString(), data }))
-      .catch((e) => { if (e.name !== 'AbortError') setWeather(weather?.data ? { ...weather, fetchedAt: new Date().toISOString(), error: String(e.message || e) } : { fetchedAt: new Date().toISOString(), data: emptyWeather(), error: String(e.message || e) }); });
+    fetchWeather(loc, ac.signal).then((data) => setWeather({ fetchedAt: new Date().toISOString(), data, lat: loc.lat, lon: loc.lon }))
+      // (wrong place and no answer: an empty forecast for the new place, never the old one under the new name; it also ends the asking for 3 minutes)
+      .catch((e) => { if (e.name !== 'AbortError') setWeather(here && weather?.data ? { ...weather, triedAt: new Date().toISOString(), error: String(e.message || e) } : { fetchedAt: new Date().toISOString(), data: emptyWeather(), error: String(e.message || e), lat: loc.lat, lon: loc.lon }); });
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.location.lat, settings.location.lon, weather?.fetchedAt, weatherTick]);
+  }, [settings.location.lat, settings.location.lon, weather?.fetchedAt, weather?.triedAt, weatherTick]);
 
   useEffect(() => { tickPrints(now.getTime()); }, [now, tickPrints]);
 
@@ -148,7 +152,7 @@ export function App() {
     return worldIslands(route.world, mobile ? [50, 50, 70] : undefined);
   }, [route.world, current, active, carousel, mobile]);
 
-  const blocked = (pid: string) => { const p = projects.find((x) => x.id === pid); return !!p && p.requiredSpools.some((r) => { const sp = spools.find((x) => x.id === r.spoolId); return sp && availableGrams(sp) < r.grams; }); };
+  const blocked = (pid: string) => { const p = projects.find((x) => x.id === pid); return !!p && isProjectBlocked(p, { spools, prints, devices }, now.getTime()); };
   const islands = placements.map((pl) => {
     if (pl.key === 'd-p1s') {
       const d = devices.find((x) => x.kind === 'drucker' && x.id !== settings.defaultPrinterId) ?? devices.find((x) => x.kind === 'drucker');
@@ -177,7 +181,7 @@ export function App() {
   if (mobile) return <Mobile />;
 
   return (
-    <Stage phase={phase} look={look} world={route.world} parallax={!motionReduced && !coarse && !sheet && !mobile && (settings.parallax ?? 1) > 0} parallaxStrength={settings.parallax ?? 1} season={season} weatherCode={weather?.data.hourly.length ? weather.data.current.code : undefined} islands={islands}>
+    <Stage phase={phase} look={look} world={route.world} still={motionReduced} parallax={!motionReduced && !coarse && !sheet && !mobile && (settings.parallax ?? 1) > 0} parallaxStrength={settings.parallax ?? 1} season={season} weatherCode={weather?.data.hourly.length ? weather.data.current.code : undefined} islands={islands}>
       <div className="ui">
         <TopBar />
         {route.world === 'start' ? <Start /> : null}

@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useStore } from '../store';
 import { useNow, quoteOfDay } from '../lib/time';
 import { PanelColumn } from './Glass';
@@ -14,12 +14,12 @@ import { PanelColumn } from './Glass';
  * Same place in every world: top left, under the top bar, where the card of the day stands on Start.
  * `width` is the column's width (percent of the stage); keep it clear of the small islands top left (measured: docs/NACHSEHEN-FABLE-felder.md).
  */
-export function Weltkopf({ title, sub, children, width = '17.5%', className, titleStyle, before }: { title: ReactNode; sub?: ReactNode; children?: ReactNode; width?: string; className?: string; titleStyle?: CSSProperties; before?: ReactNode }) {
+export function Weltkopf({ title, sub, children, width = '17.5%', className, before }: { title: ReactNode; sub?: ReactNode; children?: ReactNode; width?: string; className?: string; before?: ReactNode }) {
   return (
     <PanelColumn side="left" top="max(7.7%, calc(68px / var(--ui-scale, 1)))" bottom="auto" width={width}>
       <header className={`glass panel feld-kopf${className ? ' ' + className : ''}`}>
         {before}
-        <h1 style={titleStyle}>{title}</h1>
+        <h1>{title}</h1>
         {sub ? <p className="feld-kopf__sub">{sub}</p> : null}
         {children}
       </header>

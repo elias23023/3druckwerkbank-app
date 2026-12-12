@@ -159,8 +159,8 @@ export function FilesFull({ p }: { p: Project }) {
         </div>
       )}
       <div className="row" style={{ flexWrap: 'wrap' }}>
-        <label className="btn btn--sm"><IImage width={12} height={12} /> Foto hinzufügen<input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) addPhoto(f); e.currentTarget.value = ''; }} /></label>
-        {liveMode ? <label className="btn btn--sm"><IFile width={12} height={12} /> Datei hinzufügen<input type="file" aria-label="Datei hinzufügen" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void addFile(f); e.currentTarget.value = ''; }} /></label> : null}
+        <label className="btn btn--sm"><IImage width={12} height={12} /> Foto hinzufügen<input type="file" accept="image/*" className="datei-leise" aria-label="Foto hinzufügen" onChange={(e) => { const f = e.target.files?.[0]; if (f) addPhoto(f); e.currentTarget.value = ''; }} /></label>
+        {liveMode ? <label className="btn btn--sm"><IFile width={12} height={12} /> Datei hinzufügen<input type="file" aria-label="Datei hinzufügen" className="datei-leise" onChange={(e) => { const f = e.target.files?.[0]; if (f) void addFile(f); e.currentTarget.value = ''; }} /></label> : null}
       </div>
       <p className="xs faint">{liveMode ? 'Mit Konto liegen Fotos und Dateien (STL, 3MF, bis 25 MB) auf dem Server. Eine 3D-Ansicht folgt später.' : 'STL/3MF-Ansicht folgt später; Modelle sind hier Platzhalter.'}</p>
     </>
@@ -218,9 +218,11 @@ export function ToolsFull({ p }: { p: Project }) {
 export function NotesField({ p, minHeight }: { p: Project; minHeight?: number }) {
   const [notes, setNotes] = useState(p.notes);
   const ref = useRef(notes); ref.current = notes;
-  const save = () => { const cur = useStore.getState().projects.find((x) => x.id === p.id); if (cur && cur.notes !== ref.current) useStore.getState().setNotes(p.id, ref.current); };
+  const dirty = useRef(false);   // only what was typed here is written back: an untouched field must not overwrite newer notes (sheet, other member)
+  const save = () => { if (!dirty.current) return; dirty.current = false; const cur = useStore.getState().projects.find((x) => x.id === p.id); if (cur && cur.notes !== ref.current) useStore.getState().setNotes(p.id, ref.current); };
   useEffect(() => save, [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <textarea className="textarea" value={notes} placeholder="Notizen zum Projekt …" onChange={(e) => setNotes(e.target.value)} onBlur={save} style={minHeight ? { minHeight } : undefined} />;
+  useEffect(() => { if (!dirty.current) setNotes(p.notes); }, [p.notes]);   // follow the store while nothing is typed here
+  return <textarea className="textarea" value={notes} placeholder="Notizen zum Projekt …" onChange={(e) => { dirty.current = true; setNotes(e.target.value); }} onBlur={save} style={minHeight ? { minHeight } : undefined} />;
 }
 
 export function NotesFull({ p }: { p: Project }) {

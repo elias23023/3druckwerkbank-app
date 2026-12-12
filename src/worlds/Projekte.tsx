@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Project } from '../types';
-import { useStore, availableGrams, printProgress, printRemainingMin } from '../store';
+import { useStore, availableGrams, printProgress, printRemainingMin, STAGE_COLOR, isProjectBlocked } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { navigate } from '../router';
 import { Panel } from '../ui/Glass';
@@ -13,7 +13,6 @@ import { bestPvWindow } from '../lib/weather';
 
 type StatusF = 'alle' | 'aktiv' | 'geplant' | 'blockiert' | 'fav';
 type Filter = { status: StatusF; typ?: string; bereich?: string };
-const STAGE_COLOR: Record<string, string> = { Idee: '#c59bff', Konstruktion: '#7cc6ff', Planung: '#7cc6ff', Vorbereitung: '#ffe29a', Druck: '#4ccf7a', Nacharbeit: '#ffb547', 'Qualität': '#ffb547', Abgeschlossen: '#8a8f96' };
 
 export function Projekte({ index, setIndex, projects }: { index: number; setIndex: (i: number) => void; projects: Project[] }) {
   const now = useNow(1000);
@@ -22,7 +21,7 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
   const [filter, setFilter] = useState<Filter>({ status: 'alle' });
   const types = useMemo(() => [...new Set(projects.map((p) => p.type))], [projects]);
   const areas = useMemo(() => [...new Set(projects.flatMap((p) => p.areas))], [projects]);
-  const isBlocked = (p: Project) => p.requiredSpools.some((r) => { const sp = spools.find((x) => x.id === r.spoolId); return sp && availableGrams(sp) < r.grams; }) || prints.some((pr) => pr.projectId === p.id && pr.status === 'wartend' && devices.find((d) => d.id === pr.printerId)?.maintenance.some((m) => !m.done && new Date(m.due).getTime() < now.getTime()));
+  const isBlocked = (p: Project) => isProjectBlocked(p, { spools, prints, devices }, now.getTime());   // the one rule of the store: island, list, filter and pill agree
   const isPlanned = (p: Project) => p.stage === 'Idee' || p.stage === 'Planung';
   const matches = (p: Project) => (filter.status === 'alle' ? true : filter.status === 'fav' ? p.favorite : filter.status === 'blockiert' ? isBlocked(p) : filter.status === 'geplant' ? isPlanned(p) : !isPlanned(p)) && (!filter.typ || p.type === filter.typ) && (!filter.bereich || p.areas.includes(filter.bereich));
   const p = projects[index];

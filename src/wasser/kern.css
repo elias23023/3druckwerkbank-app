@@ -597,6 +597,9 @@
 
 /* ---------------------------------------------------------------------------------------------------- Stufe 3 --- */
 
+/* (In the app both shells lay their glass over this block, the Film and the Perle mit Schrift: colour, ground, rim and
+   shadow of a button come from --gk-* - desktop.css part 12, the end of mobil.css - with !important. The looks below show
+   where no shell rule reaches: the harness, a button outside head, page and sheet on the phone.) */
 /* -- Tropfen (.wa-tropfen): a button as a drop of clear water. Two layers, nothing in between:
       1. these rules alone = the plain glass (no script, no WebGL): a still, water-shaped pane of see-through glass. No
          filter, no backdrop-filter, no animation - it costs nothing and stays readable.
@@ -1181,7 +1184,9 @@
       causes any effect. A field cannot carry a pseudo-element, so the waterline is a background layer whose WIDTH is
       animated (the one paint animation of the look: one small box, .36 s, only on focus).
       It needs: padding, font size 16 px (iOS zooms below that). Do not give it a border; its 1 px transparent border is
-      the app's space. -- */
+      the app's space.
+      (In the app both shells sink the field into the glass with !important - desktop.css part 12, the end of mobil.css:
+      ground, rim and the size of the background layers are theirs, so the waterline does not run there.) -- */
 [data-wasser] :is(
   .wa-feld,
   .input, .select, .textarea                    /* both shells */
@@ -1265,10 +1270,10 @@
   &:active { background: var(--wa-trough-press); }
   &.on { background: none; box-shadow: none; }
 }
-/* options and tabs are small: taps count a little beyond them */
+/* tabs in one line are small: taps count a little beyond them */
 [data-wasser] :is(.seg > button, .tabs > button, .pills > button.pill)::after { content: ""; position: absolute; inset: -5px -2px; }
-/* ... but where the labels stand in several lines (a row of options or filters that wraps, tabs in a grid) the lines lie
-   2 px apart: there the zone ends 1 px outside the label, or the lowest 2 px of a label opened the one below it */
+/* ... but where the labels may stand in several lines (options and filters ALWAYS: their row wraps; tabs only in a grid)
+   the lines lie 2 px apart: there the zone ends 1 px outside the label, or the lowest 2 px of a label opened the one below it */
 [data-wasser] :is(.seg > button, .tabs--raster > button, .pills > button.pill)::after { inset: -1px; }
 /* the keyboard focus on a label to choose from is warm and close: a white line around it read as a second bubble */
 [data-wasser] :is(.seg > button, .tabs > button, .pills > button.pill):focus-visible { outline: 2px solid rgba(255,206,136,.96); outline-offset: 1px; }

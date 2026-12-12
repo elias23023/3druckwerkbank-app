@@ -43,7 +43,8 @@ export function loadHealth(): Promise<void> {
   healthPromise = call<CloudHealth>('/health.php').then((h) => { privateSite = !!h.private; if (!h.user) void forgetFiles(); /* the server answers and knows no session */ setAuth({ ready: true, configured: !!h.configured, google: !!h.google, googleClientId: h.googleClientId ?? null, user: h.user ?? null }); }).catch((e: Error & { kind?: string; status?: number }) => {
     setAuth({ ready: true, configured: false, google: false, user: null });
     // Netzfehler (offline, Zeitüberschreitung) sind nicht endgültig: später noch einmal fragen. Ohne Server oder ohne Konfiguration bleibt es aus.
-    if (e.kind === undefined) { healthPromise = null; const again = () => { window.removeEventListener('online', again); clearTimeout(t); void loadHealth(); }; const t = setTimeout(again, 30_000); window.addEventListener('online', again); }
+    // (a 5xx is not final either: the CDN's 502/503 or the server restarting while a new build goes in. A 200 without JSON, the static site, stays final.)
+    if (e.kind === undefined || (e.status ?? 0) >= 500) { healthPromise = null; const again = () => { window.removeEventListener('online', again); clearTimeout(t); void loadHealth(); }; const t = setTimeout(again, 30_000); window.addEventListener('online', again); }
   });
   return healthPromise;
 }
@@ -117,11 +118,14 @@ const refs = () => { const s = useStore.getState(); return [s.projects, s.device
 const hasData = (s: PersistedState | null | undefined) => !!s && [s.projects, s.spools, s.prints, s.tasks, s.devices, s.reports, s.appointments, s.shopping].some((a) => Array.isArray(a) && a.length > 0);
 const counts = (s: PersistedState, updatedAt?: string | null): SyncCounts => ({ projects: (s.projects ?? []).filter((p) => !p.deletedAt).length, spools: (s.spools ?? []).length, devices: (s.devices ?? []).length, updatedAt: updatedAt ?? undefined });
 /** Kopie des lokalen Standes, bevor er durch den Stand aus dem Konto ersetzt wird (eine Kopie, wird überschrieben). */
-function backupLocal(reason: string) {
+type Place = { userId: number; wid: number };
+let place: Place | null = null; // Node build: account and workshop that src/lib/live.ts has opened
+/** `where`: the workshop this state belongs to (Node build). Without it the copy belongs to no workshop of the account and can only be looked at. */
+function backupLocal(reason: string, where?: Place) {
   const state = snapshot(); if (!hasData(state)) return;
-  try { localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: new Date().toISOString(), reason, state })); } catch { /* Speicher voll: ohne Kopie weiter */ }
+  try { localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: new Date().toISOString(), reason, state, place: where })); } catch { /* Speicher voll: ohne Kopie weiter */ }
 }
-export function readBackup(): { at: string; reason: string; state: PersistedState } | null { try { const b = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? 'null'); return b && b.state ? b : null; } catch { return null; } }
+export function readBackup(): { at: string; reason: string; state: PersistedState; place?: Place } | null { try { const b = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? 'null'); return b && b.state ? b : null; } catch { return null; } }
 
 type Remote = { state: PersistedState | null; updatedAt: string | null };
 let unsubscribe: (() => void) | null = null;
@@ -292,9 +296,12 @@ export async function takeRemote() {
 /** Die Sicherung zurückholen (ersetzt den aktuellen Stand; im Konto landet er beim nächsten Speichern). */
 export function restoreBackup(): boolean {
   const b = readBackup(); if (!b) return false;
+  // Node build: the live sync would send the copy into the opened workshop and delete there what the copy lacks. Only a copy taken from
+  // exactly this workshop may come back ("Kontowechsel" and "Werkstatt gewechselt" were taken because the state did NOT belong here).
+  if (NODE_API && (!b.place || !place || b.place.userId !== place.userId || b.place.wid !== place.wid)) { useStore.getState().toast('Nicht wiederhergestellt: Diese Sicherung gehört nicht zur geöffneten Werkstatt.'); return false; }
   const cur = snapshot();
   useStore.getState().applyCloudState(b.state);
-  try { localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: new Date().toISOString(), reason: 'vor dem Wiederherstellen', state: cur })); } catch { /* ignore */ }
+  try { localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: new Date().toISOString(), reason: 'vor dem Wiederherstellen', state: cur, place: b.place })); } catch { /* ignore */ }
   return true;
 }
 /** Vor dem Abmelden: Ungespeichertes noch hochschieben (ohne Erfolgsgarantie). */
@@ -321,4 +328,4 @@ export function stopSync() {
 export const liveMode = NODE_API;
 let liveLoaded = false;
 const liveMod = () => import('./live');
-export const internals = { call, hash, hasData, snapshot, backupLocal, setSync, getSync: () => syncState, signedOut: () => { const was = !!auth.user; setAuth({ user: null }); stopSync(); if (privateSite && was) leavePrivate(); else void forgetFiles(); } }; // private site: a session that ended elsewhere ("Überall abmelden", expired) must not leave the workshop on the screen
+export const internals = { call, hash, hasData, snapshot, backupLocal, setPlace: (p: Place | null) => { place = p; }, setSync, getSync: () => syncState, signedOut: () => { const was = !!auth.user; setAuth({ user: null }); stopSync(); if (privateSite && was) leavePrivate(); else void forgetFiles(); } }; // private site: a session that ended elsewhere ("Überall abmelden", expired) must not leave the workshop on the screen

@@ -1,8 +1,8 @@
 /**
  * 3Druckwerkbank – Node.js server on Hostinger. Serves the built React app (./public) and the API under /api.
  * Step 1 of the move away from PHP: same MySQL database, same tables, same cookie and password format as public/api/*.php,
- * so existing accounts and saved workshops keep working. Configuration comes from environment variables (never from the repository):
- * DB_NAME, DB_USER, DB_PASS, GOOGLE_CLIENT_ID, MAIL_FROM, BASE_URL, optional SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS.
+ * so existing accounts and saved workshops keep working. Configuration: environment variables first, otherwise
+ * werkbank-private/config.php (see loadConfig); never from the repository.
  */
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -14,7 +14,7 @@ import mysql from 'mysql2/promise';
 import bcrypt from 'bcryptjs';
 import nodemailer from 'nodemailer';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { migrateWorkshops, mountWorkshops } from './workshops.js';
+import { migrateWorkshops, mountWorkshops, IMAGE_DATA } from './workshops.js';
 import { migrateFiles, mountFiles } from './files.js';
 import { migrateBambu, mountBambu } from './bambu.js';
 
@@ -189,16 +189,15 @@ const checkNewPassword = (pw) => { if (pw.length < 8) fail(400, 'Das Passwort br
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), BCRYPT_COST);
 const hashPw = (pw) => bcrypt.hash(pw, BCRYPT_COST);
 const needsRehash = (hash) => { const m = /^\$2[aby]\$(\d\d)\$/.exec(hash ?? ''); return !m || Number(m[1]) < BCRYPT_COST; };
-/** Writes per account and minute, kept in memory (one process). */
+/** Writes per account, action and minute, kept in memory (one process); per action, so uploads do not use up the saves. */
 const writes = new Map();
-function writeLimit(userId, max = 30) {
-  const now = Date.now(); const list = (writes.get(userId) ?? []).filter((t) => now - t < 60_000);
+function writeLimit(userId, max = 30, action = 'state') {
+  const k = `${action}:${userId}`; const now = Date.now(); const list = (writes.get(k) ?? []).filter((t) => now - t < 60_000);
   if (list.length >= max) fail(429, 'Zu viele Speichervorgänge. Bitte kurz warten.', 'rate');
-  list.push(now); writes.set(userId, list);
+  list.push(now); writes.set(k, list);
   if (writes.size > 5000) for (const [k, v] of writes) if (!v.some((t) => now - t < 60_000)) writes.delete(k);
 }
-/** Only inline images may be stored as pictures; anything else would make every viewer's browser call a foreign address. */
-const IMAGE_DATA = /^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/;
+/** Only inline images (IMAGE_DATA) may be stored as pictures; anything else would make every viewer's browser call a foreign address. */
 const LISTS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'energy'];
 function checkState(state) {
   const bad = (why) => fail(400, `Kein gültiger Werkstatt-Stand (${why}).`);
@@ -219,11 +218,15 @@ let mailReady = false;
 const checkMail = () => { if (mailer) mailer.verify().then(() => { mailReady = true; }).catch((e) => { mailReady = false; console.error('mail not ready:', e?.code ?? e?.name ?? 'error'); }); };
 checkMail(); setInterval(checkMail, 30 * 60_000).unref();
 const mailFrom = () => `3Druckwerkbank <${validEmail(env.MAIL_FROM) ? env.MAIL_FROM : env.SMTP_USER}>`;
-/** One mail per address in 5 minutes and three per hour, whatever the reason and whoever asks. */
+/**
+ * One mail per address in 5 minutes and three per hour, whatever the reason and whoever asks. Written first and counted afterwards (as in
+ * `hit`), so parallel requests cannot both pass; a refused request takes its row back, or every retry would lengthen the wait.
+ */
 async function mayMail(email) {
   const key = keyOf('mail', email);
-  if (await count(key, 'INTERVAL 5 MINUTE') >= 1 || await count(key, 'INTERVAL 1 HOUR') >= 3) return false;
-  await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key]); return true;
+  await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key]);
+  if (await count(key, 'INTERVAL 5 MINUTE') > 1 || await count(key, 'INTERVAL 1 HOUR') > 3) { await q('DELETE FROM attempts WHERE ip = ? ORDER BY at DESC LIMIT 1', [key]); return false; }
+  return true;
 }
 const sendMail = (to, subject, text) => mailer.sendMail({ from: mailFrom(), to, subject, text });
 
@@ -439,8 +442,6 @@ app.use('/api', api);
 
 // ---- the built React app ----
 const pub = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
-// sw.js is the one script without a hash in its name: never cache it for long, or the CDN keeps handing out an old service worker (the manifest and icons fall under 'no-cache' anyway).
-// .avif: express 4 does not know the type and would send application/octet-stream (the service worker only stores pictures with an image type)
 // ---- private mode: without a session of a listed address there is only the sign-in page ----
 const GATE_HTML = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="dark"><title>3Druckwerkbank – Anmelden</title><link rel="icon" type="image/png" href="/icons/favicon-32.png"><link rel="stylesheet" href="/privat.css"></head><body><main><img src="/icons/icon-192.png" alt="" width="72" height="72"><h1>3Druckwerkbank</h1><p id="t">Diese Seite ist zurzeit privat. Bitte melde dich an.</p><form id="f" autocomplete="on"><label id="le">E-Mail<input id="e" type="email" name="email" autocomplete="username" required></label><label id="lp"><span id="lpt">Passwort</span><input id="p" type="password" name="password" autocomplete="current-password" required></label><button type="submit" id="b">Anmelden</button><p id="m" role="alert"></p><button type="button" id="v">Passwort vergessen?</button></form></main><script src="/privat.js"></script></body></html>`;
 const GATE_CSS = `*{box-sizing:border-box}html,body{height:100%;margin:0}body{background:#0b1220;color:#e8edf5;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:grid;place-items:center;padding:20px}main{width:100%;max-width:360px;text-align:center}img{border-radius:18px}h1{font-size:24px;margin:14px 0 4px}p{color:#aab4c5;margin:0 0 18px}form{display:grid;gap:12px;text-align:left}label{display:grid;gap:5px;font-size:13px;color:#aab4c5}input{font:inherit;color:#e8edf5;background:#131c30;border:1px solid #2a3654;border-radius:10px;padding:11px 12px}input:focus{outline:2px solid #6fa8ff;outline-offset:1px}button{font:inherit;font-weight:600;color:#1b1203;background:#f0b35a;border:0;border-radius:10px;padding:12px;cursor:pointer}button:disabled{opacity:.6;cursor:default}#m{min-height:1.4em;margin:0;color:#ff9c8f;font-size:14px;text-align:center}#m.ok{color:#9be0a8}#v{background:none;color:#aab4c5;font-weight:400;font-size:14px;padding:6px;text-decoration:underline}[hidden]{display:none!important}`;
@@ -464,7 +465,10 @@ if (PRIVATE.on) app.use((req, res, next) => {
 });
 // private mode: 'private' keeps the files out of the CDN's store, so nobody gets them from there without a session
 const LONG = PRIVATE.on ? 'private, max-age=31536000, immutable' : 'public, max-age=31536000, immutable';
-app.use(express.static(pub, { index: false, setHeaders: (res, file) => { res.set('Cache-Control', /\.(js|css|avif|webp|woff2?)$/.test(file) && path.basename(file) !== 'sw.js' ? LONG : 'no-cache'); if (file.endsWith('.avif')) res.type('image/avif'); } }));
+const SHORT = PRIVATE.on ? 'private, no-cache' : 'no-cache'; // icons, .png/.jpg, films, manifest, sw.js
+// sw.js is the one script without a hash in its name: never cache it for long, or the CDN keeps handing out an old service worker (the manifest and icons fall under 'no-cache' anyway).
+// .avif: express 4 does not know the type and would send application/octet-stream (the service worker only stores pictures with an image type)
+app.use(express.static(pub, { index: false, setHeaders: (res, file) => { res.set('Cache-Control', /\.(js|css|avif|webp|woff2?)$/.test(file) && path.basename(file) !== 'sw.js' ? LONG : SHORT); if (file.endsWith('.avif')) res.type('image/avif'); } }));
 // a missing file is a 404, not the start page: a script or picture that is gone must never be answered with HTML (second guard for the service worker and for pages loaded during a deploy)
 app.get(/^\/(assets|img|icons)\//, (_req, res) => res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('Nicht gefunden'));
 app.get('*', (_req, res) => { const index = path.join(pub, 'index.html'); if (!fs.existsSync(index)) return res.status(404).type('text/plain').send('3Druckwerkbank-Server läuft; die Oberfläche ist noch nicht ausgeliefert.'); res.set('Cache-Control', PRIVATE.on ? 'private, no-store' : 'no-cache').sendFile(index); });

@@ -12,7 +12,7 @@ export function Archiv() {
   const { projects, reports, spools, prints, devices } = useStore(useShallow((s) => ({ projects: s.projects, reports: s.reports, spools: s.spools, prints: s.prints, devices: s.devices })));
   const openSheet = useStore((s) => s.openSheet); const toggleFavorite = useStore((s) => s.toggleFavorite); const projectFromTemplate = useStore((s) => s.projectFromTemplate);
   const [q, setQ] = useState(''); const [fav, setFav] = useState(false); const [tag, setTag] = useState<string | null>(null); const [f, setF] = useState<{ typ?: string; bereich?: string; material?: string; drucker?: string; jahr?: string }>({});
-  const all = archivedProjects(projects);
+  const all = useMemo(() => archivedProjects(projects), [projects]);
   const matOf = (pid: string) => [...new Set(prints.filter((p) => p.projectId === pid).map((p) => spools.find((s) => s.id === p.spoolId)?.material).filter(Boolean))] as string[];
   const devOf = (pid: string) => [...new Set(prints.filter((p) => p.projectId === pid).map((p) => devices.find((d) => d.id === p.printerId)?.name).filter(Boolean))] as string[];
   const arch = useMemo(() => all.filter((p) => (!fav || p.favorite) && (!tag || p.tags.includes(tag)) && (!f.typ || p.type === f.typ) && (!f.bereich || p.areas.includes(f.bereich)) && (!f.material || matOf(p.id).includes(f.material)) && (!f.drucker || devOf(p.id).includes(f.drucker)) && (!f.jahr || p.archivedAt?.slice(0, 4) === f.jahr) && (!q || fold(`${p.name} ${p.type} ${p.tags.join(' ')} ${p.areas.join(' ')}`).includes(fold(q)))).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')), [all, q, fav, tag, f]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -38,7 +38,7 @@ export function Archiv() {
       <Panel title="Beliebte Tags" icon={<IStar />} delay={120}>
         <div className="pills pills--frei">{tags.map(([t, n]) => <button key={t} aria-pressed={tag === t} className={`pill xs${tag === t ? ' pill--on' : ''}`} onClick={() => setTag(tag === t ? null : t)}>#{t} <span className="faint">{n}</span></button>)}{tags.length === 0 ? <span className="muted small">Noch keine Tags.</span> : null}</div>
         <b className="small" style={{ marginTop: 4 }}>Wiederentdecken</b>
-        {rediscover.map((p) => <div key={p.id} className="sim-item" onClick={() => { const r = reports.find((x) => x.projectId === p.id); if (r) openSheet({ kind: 'bericht', reportId: r.id }); }}><img src={islandSrc(p.island.libraryId, 256)} alt="" /><div className="col grow" style={{ gap: 0 }}><b className="small ellipsis">{p.name}</b><span className="xs muted">{fmtDate(p.archivedAt)}</span></div></div>)}
+        {rediscover.map((p) => <div key={p.id} className="sim-item" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }} onClick={() => { const r = reports.find((x) => x.projectId === p.id); if (r) openSheet({ kind: 'bericht', reportId: r.id }); }}><img src={islandSrc(p.island.libraryId, 256)} alt="" /><div className="col grow" style={{ gap: 0 }}><b className="small ellipsis">{p.name}</b><span className="xs muted">{fmtDate(p.archivedAt)}</span></div></div>)}
       </Panel>
       </PanelColumn>
 
@@ -48,9 +48,9 @@ export function Archiv() {
         {arch.length === 0 ? <p className="muted small">Nichts gefunden. Schließe ein Projekt bewusst ab, dann landet es hier mit Bericht.</p> : (
           <div className="gallery">
             {arch.map((p) => { const r = reports.find((x) => x.projectId === p.id); return (
-              <div key={p.id} className="gcard" onClick={() => r ? openSheet({ kind: 'bericht', reportId: r.id }) : navigate({ world: 'projekte', projectId: p.id })}>
+              <div key={p.id} className="gcard" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }} onClick={() => r ? openSheet({ kind: 'bericht', reportId: r.id }) : navigate({ world: 'projekte', projectId: p.id })}>
                 <img src={p.island.kind === 'eigenes' && p.island.photoDataUrl ? p.island.photoDataUrl : islandSrc(p.island.libraryId, 256)} alt="" loading="lazy" />
-                <div><div className="row"><b className="small ellipsis grow">{p.name}</b><button className="btn btn--icon btn--ghost" style={{ width: 20, height: 20, color: p.favorite ? '#ffd77a' : undefined }} onClick={(e) => { e.stopPropagation(); toggleFavorite(p.id); }}><IStar width={12} height={12} fill={p.favorite ? 'currentColor' : 'none'} /></button></div><span className="xs muted">{p.type.split(' / ')[0]} · {fmtDate(p.archivedAt)}</span>{r ? <span className="xs ellipsis">{r.result}</span> : null}</div>
+                <div><div className="row"><b className="small ellipsis grow">{p.name}</b><button className="btn btn--icon btn--ghost" aria-label={p.favorite ? 'Favorit entfernen' : 'Als Favorit merken'} aria-pressed={!!p.favorite} style={{ width: 20, height: 20, color: p.favorite ? '#ffd77a' : undefined }} onClick={(e) => { e.stopPropagation(); toggleFavorite(p.id); }}><IStar width={12} height={12} fill={p.favorite ? 'currentColor' : 'none'} /></button></div><span className="xs muted">{p.type.split(' / ')[0]} · {fmtDate(p.archivedAt)}</span>{r ? <span className="xs ellipsis">{r.result}</span> : null}</div>
               </div>
             ); })}
           </div>
@@ -59,7 +59,7 @@ export function Archiv() {
 
       <PanelColumn side="right" top="38%" bottom="2.5%" width="24%">
       <Panel title="Vorlagen" icon={<ICopy />} delay={140}>
-        {templates.length === 0 ? <p className="muted small">Noch keine Vorlage. Speichere ein Projekt in der Innenwelt oder beim Abschluss als Vorlage.</p> : templates.map((p) => <div key={p.id} className="sim-item" onClick={() => { const nid = projectFromTemplate(p.id); navigate({ world: 'projekte', projectId: nid }); }}><img src={islandSrc(p.island.libraryId, 256)} alt="" /><div className="col grow" style={{ gap: 0 }}><b className="small ellipsis">{p.name}</b><span className="xs muted">{p.type.split(' / ')[0]} · {p.milestones.length} Meilensteine · {p.tags.length} Tags</span></div><span className="xs muted">Neu daraus</span></div>)}
+        {templates.length === 0 ? <p className="muted small">Noch keine Vorlage. Speichere ein Projekt in der Innenwelt oder beim Abschluss als Vorlage.</p> : templates.map((p) => <div key={p.id} className="sim-item" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }} onClick={() => { const nid = projectFromTemplate(p.id); navigate({ world: 'projekte', projectId: nid }); }}><img src={islandSrc(p.island.libraryId, 256)} alt="" /><div className="col grow" style={{ gap: 0 }}><b className="small ellipsis">{p.name}</b><span className="xs muted">{p.type.split(' / ')[0]} · {p.milestones.length} Meilensteine · {p.tags.length} Tags</span></div><span className="xs muted">Neu daraus</span></div>)}
       </Panel>
 
       <Panel title="Erfahrungen" icon={<ISparkle />} delay={200}>

@@ -7,7 +7,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { loadBambu, setLeseRolle } from './bambu';
-import { useStore } from '../store';
+import { useStore, storeWriteFailed } from '../store';
 import type { PersistedState } from '../types';
 import { internals as c } from './cloud';
 import { isDemo } from './workspace';
@@ -75,6 +75,9 @@ function diff(): Op[] {
   return ops;
 }
 function saveMeta() {
+  // the store itself could not be written (storage full): without this record the next start takes the safe way (ask, or take the server's state)
+  // instead of sending the old stored copy as own changes and deletions
+  if (storeWriteFailed) { try { localStorage.removeItem(META_KEY); } catch { /* ignore */ } return; }
   const hashes: Record<string, string> = {}; for (const [k, v] of synced) hashes[k] = c.hash(v);
   try { localStorage.setItem(META_KEY, JSON.stringify({ userId, wid, rev, hashes } satisfies Meta)); } catch { /* voll: beim nächsten Start wird vollständig verglichen */ }
 }
@@ -213,7 +216,7 @@ async function moveNext(g: number, moved: number, waits: number) {
 /** Eine Werkstatt öffnen: vollständig laden, mit der lokalen Kopie abgleichen, Live-Kanal starten. */
 async function open(id: number, g: number) {
   if (es) { es.close(); es = null; } armed = false; pendingRemote = null; synced.clear(); lastObj = new Map();
-  wid = id; setLive({ activeId: id, members: [], invites: [], online: false }); void loadBambu(id);
+  wid = id; c.setPlace(null); setLive({ activeId: id, members: [], invites: [], online: false }); void loadBambu(id);
   try { localStorage.setItem(activeKey(userId), String(id)); } catch { /* ignore */ }
   c.setSync({ status: 'lädt', error: undefined, local: undefined, remote: undefined });
   let r: ItemsAnswer;
@@ -225,15 +228,19 @@ async function open(id: number, g: number) {
     if (retry) clearTimeout(retry); retry = setTimeout(() => { retry = null; if (g === gen) void open(id, g); }, 15_000); return;
   }
   if (g !== gen) return;
-  rev = r.rev; setLive({ role: r.role }); void loadMembers();
+  rev = r.rev; c.setPlace({ userId, wid: id }); setLive({ role: r.role }); void loadMembers();
   const remote = fromAnswer(r); const local = items(); const meta = readMeta(); const ws = live.workshops.find((w) => w.id === id);
   if (meta && meta.userId === userId && meta.wid === id) {
     // bekannte Werkstatt auf diesem Gerät: was hier seit dem letzten Abgleich geändert wurde (auch ohne Verbindung), bleibt und wird gesendet
     const mine = new Set<string>();
     for (const [k, v] of local) if (meta.hashes[k] !== c.hash(JSON.stringify(v)) && !settled(k, v, remote.get(k))) mine.add(k);
     for (const k of Object.keys(meta.hashes)) if (!local.has(k)) mine.add(k);
+    // own settings the server never got (see the end of `open`): they stay, and are sent unless this member only reads (the server refuses a reader's ops)
+    const sk = `settings/u${userId}`; const lost = !remote.has(sk) && local.has(sk);
+    if (lost && r.role !== 'reader') mine.add(sk);
     const merged: Values = new Map(remote);
     for (const k of mine) { if (local.has(k)) merged.set(k, local.get(k)); else merged.delete(k); }
+    if (lost) merged.set(sk, local.get(sk));
     apply(merged, mine);
     for (const k of mine) { if (local.has(k)) { if (remote.has(k)) synced.set(k, '\u0000'); else synced.delete(k); } else if (remote.has(k)) synced.set(k, '\u0000'); }
     arm(g); c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString() });
@@ -251,8 +258,10 @@ async function open(id: number, g: number) {
   }
   if (ws?.personal && localHas && !remoteHas) { arm(g); await push(); if (g === gen && c.getSync().status === 'bereit') toast('Deine Werkstatt ist jetzt in deinem Konto gespeichert'); return; }
   if (localHas && !ws?.personal) c.backupLocal('Werkstatt gewechselt');
-  if (!remote.has(`settings/u${userId}`)) remote.set(`settings/u${userId}`, useStore.getState().settings); // eigene Einstellungen in eine neue Werkstatt mitnehmen
-  apply(remote); arm(g); saveMeta();
+  const sk = `settings/u${userId}`; const carried = !remote.has(sk);
+  if (carried) remote.set(sk, useStore.getState().settings); // eigene Einstellungen in eine neue Werkstatt mitnehmen
+  apply(remote); if (carried && r.role !== 'reader') synced.delete(sk); // not on the server yet: the push below sends them
+  arm(g); saveMeta();
   c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString() });
   if (diff().length) void push();
 }
@@ -288,7 +297,7 @@ export async function start(uid: number) {
 export function stop(keepUser = false) {
   gen += 1; if (es) { es.close(); es = null; } if (unsub) { unsub(); unsub = null; }
   for (const t of [timer, retry, pullTimer, moveTimer]) if (t) clearTimeout(t); timer = retry = pullTimer = moveTimer = null;
-  armed = false; again = false; pendingRemote = null; synced.clear(); lastObj = new Map(); wid = 0; rev = 0; if (!keepUser) userId = 0;
+  armed = false; again = false; pendingRemote = null; synced.clear(); lastObj = new Map(); wid = 0; rev = 0; c.setPlace(null); if (!keepUser) userId = 0;
   setLive({ on: false, workshops: [], activeId: null, role: null, members: [], invites: [], online: false }); void loadBambu(null);
 }
 /** Ungespeichertes jetzt senden (vor Abmelden oder Werkstattwechsel). */
@@ -303,7 +312,7 @@ export async function keepLocal() {
 /** Konflikt beim ersten Abgleich: den Stand aus dem Konto übernehmen (der Stand des Browsers wird vorher gesichert). */
 export function takeRemote() {
   if (!pendingRemote) return; const g = gen; const remote = pendingRemote; pendingRemote = null;
-  c.backupLocal('Stand aus dem Konto übernommen'); synced.clear(); apply(remote); arm(g); saveMeta();
+  c.backupLocal('Stand aus dem Konto übernommen', { userId, wid }); synced.clear(); apply(remote); arm(g); saveMeta();
   c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString(), error: undefined, local: undefined, remote: undefined });
   toast('Stand aus dem Konto übernommen. Der vorige Stand dieses Browsers ist gesichert.');
 }

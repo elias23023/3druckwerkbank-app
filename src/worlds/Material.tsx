@@ -27,7 +27,7 @@ export function Material() {
   const list = useMemo(() => spools.filter((s) => (mat === 'alle' || s.material === mat) && (!q || fold(`${s.label} ${s.brand} ${s.colorName} ${s.location}`).includes(fold(q)))).sort((a, b) => sort === 'label' ? a.label.localeCompare(b.label) : sort === 'avail' ? availableGrams(b) - availableGrams(a) : a.material.localeCompare(b.material) || a.label.localeCompare(b.label)), [spools, sort, mat, q]);
   const totalKg = spools.reduce((a, s) => a + s.remainingGrams, 0) / 1000;
   const byMat = mats.map((m) => ({ m, n: spools.filter((s) => s.material === m).length, g: spools.filter((s) => s.material === m).reduce((a, s) => a + s.remainingGrams, 0) }));
-  const live = liveProjects(projects);
+  const live = useMemo(() => liveProjects(projects), [projects]);
   const shortages = live.filter((p) => !p.archivedAt).flatMap((p) => p.requiredSpools.map((r) => { const sp = spools.find((x) => x.id === r.spoolId); return sp && availableGrams(sp) < r.grams ? { p, sp, missing: r.grams - availableGrams(sp) } : null; }).filter(Boolean) as { p: typeof projects[number]; sp: typeof spools[number]; missing: number }[]);
   const low = spools.filter((s) => availableGrams(s) < 150);
   const top = useMemo(() => mats.map((m) => ({ m, used: prints.filter((p) => p.status === 'fertig' && spools.find((s) => s.id === p.spoolId)?.material === m).reduce((a, p) => a + (p.gramsUsed ?? 0), 0), projects: live.filter((p) => p.requiredSpools.some((r) => spools.find((s) => s.id === r.spoolId)?.material === m)).length })).sort((a, b) => b.used - a.used).slice(0, 3), [mats, prints, spools, live]);

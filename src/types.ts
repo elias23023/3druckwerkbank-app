@@ -168,7 +168,8 @@ export interface WeatherData {
   /** which set of fields the answer was asked with (WEATHER_FIELDS, lib/weather.ts): an older stored forecast is fetched again at once */
   v?: number;
 }
-export interface WeatherCache { fetchedAt: ISODate; data: WeatherData; error?: string }
+/** fetchedAt: date of the data. triedAt: last try, set only after a failed one (or to ask again at once). lat/lon: the place the data belongs to (missing in an older cache). */
+export interface WeatherCache { fetchedAt: ISODate; data: WeatherData; error?: string; triedAt?: ISODate; lat?: number; lon?: number }
 
 export interface PersistedState {
   version: number; seededAt?: ISODate;

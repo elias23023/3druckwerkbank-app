@@ -23,8 +23,9 @@ export function Heute({ phase }: { phase: DayPhase }) {
   const printers = devices.filter((d) => d.kind === 'drucker');
   const pname = (id?: string) => projects.find((p) => p.id === id)?.name;
 
-  const pv = useMemo(() => (weather?.data.hourly.length ? bestPvWindow(weather.data.hourly, settings.pvKwp, 3, now) : null), [weather, settings.pvKwp, now]);
-  const dry = useMemo(() => (weather?.data.hourly.length ? dryWindow(weather.data.hourly, 3, now) : null), [weather, now]);
+  const minute = Math.floor(now.getTime() / 60_000);   // the windows move with the minute, not with every tick of the clock
+  const pv = useMemo(() => (weather?.data.hourly.length ? bestPvWindow(weather.data.hourly, settings.pvKwp, 3, now) : null), [weather, settings.pvKwp, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dry = useMemo(() => (weather?.data.hourly.length ? dryWindow(weather.data.hourly, 3, now) : null), [weather, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const cur = weather?.data.hourly.length ? weather.data.current : undefined;
   const turn = sunTurn(weather?.data, now);   // "Sonnenuntergang in …": the same helper as the ring
   const nextHours = (weather?.data.hourly ?? []).filter((h) => new Date(h.time).getTime() >= now.getTime() - 3600_000).slice(0, 6);
@@ -48,7 +49,7 @@ export function Heute({ phase }: { phase: DayPhase }) {
       <Panel title="Aktive Drucke" icon={<IPrinter />} right={<span className="pill xs">{running.length}</span>} delay={60}
         foot={<>{printers.length === 0 ? <button className="btn btn--sm btn--primary" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}>Drucker anlegen</button> : null}{printers.filter((d) => d.status === 'bereit' && queued.some((p) => p.printerId === d.id) && !prints.some((p) => p.printerId === d.id && p.status === 'läuft')).slice(0, 2).map((d) => <button key={d.id} className="btn btn--sm" title={`Nächsten Druck auf ${d.name} starten`} onClick={() => startNextPrint(d.id)}><IPlay width={12} height={12} /> {d.name}</button>)}<button className="btn btn--sm btn--ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate({ world: 'druck' })}>Alle</button></>}>
         {running.length === 0 ? <p className="muted small">{printers.length === 0 ? 'Noch kein Drucker angelegt.' : `Kein Druck läuft gerade.${queued[0] ? ` Nächster: ${queued[0].name}.` : ''}`}</p> : running.map((p) => (
-          <div key={p.id} className="item item--click" onClick={() => openSheet({ kind: 'druck', printId: p.id })}>
+          <div key={p.id} className="item item--click" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }} onClick={() => openSheet({ kind: 'druck', printId: p.id })}>
             <div className="thumb--part"><ICube width={28} height={28} style={{ color: '#9fd4ff' }} /></div>
             <div className="grow col" style={{ gap: 4 }}>
               <div className="row row--between"><b className="small ellipsis">{p.name}</b><b className="zahl-gross">{fmtNum(printProgress(p, now.getTime()) * 100)} %</b></div>

@@ -71,7 +71,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
   // Entwurf nur für neue Projekte merken (ohne Fotos, zeitversetzt): beim Bearbeiten gelten immer die aktuellen Werte des Projekts
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (draftTimer.current) clearTimeout(draftTimer.current); }, []);
-  const upd = (patch: Partial<Draft>) => { const nd = { ...d, ...patch }; setD(nd); if (existing) return; if (draftTimer.current) clearTimeout(draftTimer.current); draftTimer.current = setTimeout(() => useStore.getState().setDraft(key, { ...nd, photoDataUrl: undefined, island: { ...nd.island, photoDataUrl: undefined, kind: nd.island.photoDataUrl ? 'bibliothek' : nd.island.kind } }), 500); };
+  const upd = (patch: Partial<Draft>) => { const nd = { ...d, ...patch }; setD(nd); if (existing) return; if (draftTimer.current) clearTimeout(draftTimer.current); draftTimer.current = setTimeout(() => useStore.getState().setDraft(key, { ...nd, photoDataUrl: undefined, island: nd.island.kind === 'eigenes' ? { ...nd.island, photoDataUrl: undefined, kind: 'bibliothek', libraryId: 'ideen' } : { ...nd.island, photoDataUrl: undefined } }), 500); };   // an own picture is not kept: the draft falls back to the default island, not to the empty frame
   const close = () => s.closeSheet();
   const suggested = useMemo(() => {
     // type match 2, each area match 1; an island painted for exactly this type or area gets 3 more, so it leads
@@ -82,7 +82,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
   const suggestedTags = useMemo(() => { const t = new Set<string>(); if (d.areas.includes('Garten & Outdoor')) { t.add('wetterfest'); t.add('ASA'); } if (d.type === 'Gehäuse / Elektronik') { t.add('Gehäuse'); t.add('PETG'); } if (d.type === 'Halterung / Befestigung') t.add('Wandmontage'); if (d.type === 'Reparatur / Ersatzteil') t.add('Ersatzteil'); return [...t].filter((x) => !d.tags.includes(x)); }, [d.areas, d.type, d.tags]);
   const save = () => {
     if (!d.name.trim()) return;
-    const tags = tagText.split(',').map((t) => t.trim()).filter(Boolean);
+    const tags = [...new Set(tagText.split(',').map((t) => t.trim()).filter(Boolean))];
     const { printerId, photoDataUrl, ...rest } = d; void printerId;
     const tmpl = MILESTONE_TEMPLATES[d.type] ?? MILESTONE_TEMPLATES.default;
     const files = photoDataUrl ? [{ id: id('f'), name: 'Idee.jpg', kind: 'skizze' as const, createdAt: nowIso(), dataUrl: photoDataUrl }] : [];
@@ -110,7 +110,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
         <>
           <Field label="Projektname *"><input className="input" value={d.name} onChange={(e) => upd({ name: e.target.value })} placeholder="z. B. Sensorhalter Garten" autoFocus={!existing} /></Field>
           <Field label="Kurze Beschreibung"><textarea className="textarea" value={d.description} onChange={(e) => upd({ description: e.target.value })} placeholder="Was soll entstehen, wofür, welche Anforderungen?" /></Field>
-          {!existing ? <Field label="Foto, Screenshot oder Skizze (optional)"><div className="row"><label className="btn btn--sm">Bild wählen …<input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) readPhoto(f, (u) => upd({ photoDataUrl: u })); }} /></label>{d.photoDataUrl ? <img src={d.photoDataUrl} alt="" style={{ height: 48, borderRadius: 8 }} /> : null}</div></Field> : null}
+          {!existing ? <Field label="Foto, Screenshot oder Skizze (optional)"><div className="row"><label className="btn btn--sm">Bild wählen …<input type="file" accept="image/*" className="datei-leise" aria-label="Bild wählen" onChange={(e) => { const f = e.target.files?.[0]; if (f) readPhoto(f, (u) => upd({ photoDataUrl: u })); }} /></label>{d.photoDataUrl ? <img src={d.photoDataUrl} alt="" style={{ height: 48, borderRadius: 8 }} /> : null}</div></Field> : null}
         </>
       ) : null}
 
@@ -144,8 +144,8 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
               <Field label="Rahmen-Insel"><Seg value={easel ? 'staffelei' : 'rahmen'} options={[{ v: 'rahmen', l: 'Holztafel' }, { v: 'staffelei', l: 'Staffelei' }]} onChange={(v) => upd({ island: { ...d.island, libraryId: v } })} /></Field>
               <div className="frame-preview">
                 <img src={islandSrc(easel ? 'staffelei' : 'rahmen', 640)} alt="" width={meta.w} height={meta.h} />
-                <div style={easel ? { position: 'absolute', left: '28%', top: '21.5%', width: '44%', height: '32%', background: '#1a1a1a', cursor: 'move' } : { position: 'absolute', left: '51.5%', top: '21%', transform: 'translate(-50%, -50%)', width: fr.ratio === 'hoch' ? '21%' : fr.ratio === 'quadrat' ? '28%' : '44%', aspectRatio: fr.ratio === 'quer' ? '4/3' : fr.ratio === 'hoch' ? '3/4' : '1/1', padding: '2.5%', background: fr.style === 'holz' ? 'linear-gradient(135deg,#8a5a2b,#5a391a)' : 'linear-gradient(135deg,#b9bec7,#6c737d)', boxShadow: '0 8px 20px rgba(0,0,0,.45)', cursor: 'move' }}
-                  onPointerDown={(e) => { const sx = e.clientX, sy = e.clientY, ox = fr.offsetX, oy = fr.offsetY; const el = e.currentTarget; el.setPointerCapture(e.pointerId); const mv = (ev: PointerEvent) => upd({ island: { ...d.island, frame: { ...fr, offsetX: ox + (ev.clientX - sx) / 2, offsetY: oy + (ev.clientY - sy) / 2 } } }); const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); }; el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); }}>
+                <div style={easel ? { position: 'absolute', left: '28%', top: '21.5%', width: '44%', height: '32%', background: '#1a1a1a', cursor: 'move', touchAction: 'none' } : { position: 'absolute', left: '51.5%', top: '21%', transform: 'translate(-50%, -50%)', width: fr.ratio === 'hoch' ? '21%' : fr.ratio === 'quadrat' ? '28%' : '44%', aspectRatio: fr.ratio === 'quer' ? '4/3' : fr.ratio === 'hoch' ? '3/4' : '1/1', padding: '2.5%', background: fr.style === 'holz' ? 'linear-gradient(135deg,#8a5a2b,#5a391a)' : 'linear-gradient(135deg,#b9bec7,#6c737d)', boxShadow: '0 8px 20px rgba(0,0,0,.45)', cursor: 'move', touchAction: 'none' }}
+                  onPointerDown={(e) => { const sx = e.clientX, sy = e.clientY, ox = fr.offsetX, oy = fr.offsetY; const el = e.currentTarget; el.setPointerCapture(e.pointerId); const mv = (ev: PointerEvent) => upd({ island: { ...d.island, frame: { ...fr, offsetX: ox + (ev.clientX - sx) / 2, offsetY: oy + (ev.clientY - sy) / 2 } } }); const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); }; el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }}>
                   <div style={{ width: '100%', height: '100%', overflow: 'hidden', background: '#222' }}><img src={d.island.photoDataUrl} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${fr.offsetX}%, ${fr.offsetY}%) scale(${fr.zoom})` }} /></div>
                 </div>
               </div>
@@ -162,10 +162,11 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
       {(step === 5 || existing) ? (
         <>
           <div className="grid2">
-            <Field label="Tags (Komma-getrennt)"><input className="input" value={tagText} onChange={(e) => setTagText(e.target.value)} placeholder="PETG, wetterfest, Wandmontage" /></Field>
+            <Field label="Tags (Komma-getrennt)"><input className="input" value={tagText} onChange={(e) => { setTagText(e.target.value); upd({ tags: e.target.value.split(',').map((t) => t.trim()).filter(Boolean) }); }} placeholder="PETG, wetterfest, Wandmontage" /></Field>
           </div>
           {suggestedTags.length ? <div className="row small" style={{ gap: 6, flexWrap: 'wrap' }}><span className="muted xs">Vorschläge:</span>{suggestedTags.map((t) => <button key={t} className="pill xs" onClick={() => { const nt = [...tagText.split(',').map((x) => x.trim()).filter(Boolean), t]; setTagText(nt.join(', ')); upd({ tags: nt }); }}>+ {t}</button>)}</div> : null}
           <Field label="Materialbedarf (g je Rolle)">
+            {s.spools.length === 0 ? <span className="xs muted">Noch keine Rollen angelegt. Den Bedarf kannst du später nachtragen.</span> : null}
             {s.spools.map((sp) => { const r = d.requiredSpools.find((x) => x.spoolId === sp.id); return (
               <div key={sp.id} className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 14, height: 14 }} /><span className="grow ellipsis">{sp.label}</span><input className="input" type="number" min={0} style={{ width: 80, padding: '3px 6px' }} value={r?.grams ?? ''} placeholder="0" onChange={(e) => { const g = Number(e.target.value); upd({ requiredSpools: g > 0 ? (r ? d.requiredSpools.map((x) => (x.spoolId === sp.id ? { ...x, grams: g } : x)) : [...d.requiredSpools, { spoolId: sp.id, grams: g }]) : d.requiredSpools.filter((x) => x.spoolId !== sp.id) }); }} /></div>
             ); })}

@@ -4,11 +4,11 @@
  * Each account owns one personal workshop; the former single-document state (`werkstatt`) is taken over into it on first use.
  */
 import crypto from 'node:crypto';
+import { FILE_URL } from './files.js'; // a file stored by files.js
 
 export const COLLECTIONS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'energy', 'settings'];
 const ROLES = ['owner', 'editor', 'reader'];
-const FILE_URL = /^\/api\/files\/[a-f0-9]{32}$/; // a file stored by files.js
-const IMAGE_DATA = /^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/;
+export const IMAGE_DATA = /^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/;
 const MAX_ITEM_BYTES = 3 * 1024 * 1024;
 const MAX_OPS = 2000;
 
@@ -41,6 +41,8 @@ export function mountWorkshops(api, d) {
   const { q, one, pool, requireUser, fail, wrap, sha256, str, validEmail, throttle, mayMail, sendMail, mailReady, BASE_URL, bigBody, writeLimit } = d;
   const listeners = new Map(); // workshop id -> Set of open event streams
   const tell = (wid, payload) => { for (const res of listeners.get(wid) ?? []) res.write(`data: ${JSON.stringify(payload)}\n\n`); };
+  /** Ends every open live channel of a workshop (it was deleted). */
+  const hangUpAll = (workshopId) => { for (const res of [...(listeners.get(workshopId) ?? [])]) { res.wbStop(); res.end(); } };
   /** Ends the open live channels of one member of one workshop (removed, or left): they are told nothing more about changes there. */
   const hangUp = (workshopId, userId) => { for (const res of [...(listeners.get(workshopId) ?? [])]) if (res.wbUser === userId) { res.wbStop(); res.end(); } };
   const wid = (req) => { const n = Number(req.params.id); if (!Number.isInteger(n) || n < 1) fail(404, 'Werkstatt nicht gefunden.'); return n; };
@@ -77,9 +79,10 @@ export function mountWorkshops(api, d) {
       const [[old]] = await conn.execute('SELECT state FROM werkstatt WHERE user_id = ?', [u.id]);
       if (old) {
         let state = null; try { state = JSON.parse(old.state); } catch { state = null; }
-        const ops = [];
-        for (const coll of COLLECTIONS) if (coll !== 'settings') for (const it of Array.isArray(state?.[coll]) ? state[coll] : []) { try { if (it && typeof it.id === 'string') { checkItem(coll, it.id, it, () => { throw new Error('skip'); }); ops.push({ coll, id: it.id, value: it }); } } catch { /* a damaged entry is left out, the rest moves */ } }
+        const ops = []; let skipped = 0;
+        for (const coll of COLLECTIONS) if (coll !== 'settings') for (const it of Array.isArray(state?.[coll]) ? state[coll] : []) { try { if (it && typeof it.id === 'string') { checkItem(coll, it.id, it, () => { throw new Error('skip'); }); ops.push({ coll, id: it.id, value: it }); } } catch { skipped += 1; /* a damaged entry is left out, the rest moves */ } }
         if (state?.settings && typeof state.settings === 'object') ops.push({ coll: 'settings', id: `u${u.id}`, value: state.settings });
+        if (skipped) console.error(`personal workshop: ${skipped} entries left out`); // a number only, so the loss is not silent
         if (ops.length) await writeItems(conn, id, u.id, ops);
       }
       return id;
@@ -108,15 +111,16 @@ export function mountWorkshops(api, d) {
   api.post('/workshops/:id/delete', wrap(async (req, res) => {
     const { id } = await access(req, 'owner');
     if (Number((await one('SELECT personal FROM workshops WHERE id = ?', [id])).personal)) fail(400, 'Die persönliche Werkstatt lässt sich nicht löschen.');
-    await q('DELETE FROM workshops WHERE id = ?', [id]); tell(id, { gone: true }); for (const fn of d.gone ?? []) { try { fn(id); } catch { /* cleanup only */ } } res.json({ ok: true });
+    await q('DELETE FROM workshops WHERE id = ?', [id]); tell(id, { gone: true }); hangUpAll(id); /* told, then ended: no stream and no heartbeat stays for a workshop that is gone */ for (const fn of d.gone ?? []) { try { fn(id); } catch { /* cleanup only */ } } res.json({ ok: true });
   }));
 
   // entries changed since a revision (0 = everything that exists)
   api.get('/workshops/:id/items', wrap(async (req, res) => {
     const { u, id, role } = await access(req);
     const since = Math.max(0, Number(req.query.since) || 0);
-    const rows = await q(`SELECT coll, id, json, rev, deleted FROM items WHERE workshop_id = ? AND rev > ? ${since === 0 ? 'AND deleted = 0' : ''} ORDER BY rev`, [id, since]);
+    // the revision first: a change committed between the two reads is then delivered again with the next pull instead of being skipped
     const rev = Number((await one('SELECT rev FROM workshops WHERE id = ?', [id])).rev);
+    const rows = await q(`SELECT coll, id, json, rev, deleted FROM items WHERE workshop_id = ? AND rev > ? ${since === 0 ? 'AND deleted = 0' : ''} ORDER BY rev`, [id, since]);
     // settings are personal: every member only sees and writes the own entry
     const mine = `u${u.id}`;
     const parts = rows.filter((r) => r.coll !== 'settings' || r.id === mine).map((r) => `{"coll":"${r.coll}","id":${JSON.stringify(r.id)},"rev":${Number(r.rev)},"value":${Number(r.deleted) || r.json === null ? 'null' : r.json}}`);
@@ -124,7 +128,7 @@ export function mountWorkshops(api, d) {
   }));
 
   // session, role and write limit before the (possibly large) body is read
-  const gate = async (req, res, next) => { try { const a = await access(req, 'editor'); req.ws = a; if (Number(req.headers['content-length'] ?? 0) > 13 * 1024 * 1024) fail(413, 'Die Änderung ist zu groß.'); writeLimit(a.u.id, 60); } catch (e) { return next(e); } bigBody(req, res, next); };
+  const gate = async (req, res, next) => { try { const a = await access(req, 'editor'); req.ws = a; if (Number(req.headers['content-length'] ?? 0) > 13 * 1024 * 1024) fail(413, 'Die Änderung ist zu groß.'); writeLimit(a.u.id, 60, 'ops'); } catch (e) { return next(e); } bigBody(req, res, next); };
   api.post('/workshops/:id/ops', gate, wrap(async (req, res) => {
     const { u, id } = req.ws; const ops = req.body?.ops;
     if (!Array.isArray(ops) || ops.length < 1 || ops.length > MAX_OPS) fail(400, 'Ungültige Änderung.');

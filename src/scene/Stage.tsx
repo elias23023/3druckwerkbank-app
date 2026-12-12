@@ -19,7 +19,7 @@ const TINTS: Record<WorldId | 'start', string> = {
   archiv: 'radial-gradient(70% 60% at 50% 60%, rgba(220,180,110,.55), transparent 70%)',
 };
 
-export function Stage({ phase, look, world, parallax, islands, children, weatherCode, parallaxStrength = 1, season = 'herbst' }: { phase: DayPhase; look: Look; world: WorldId | 'start'; parallax: boolean; islands: ReactNode; children: ReactNode; weatherCode?: number; parallaxStrength?: number; season?: Season }) {
+export function Stage({ phase, look, world, parallax, islands, children, weatherCode, parallaxStrength = 1, season = 'herbst', still }: { phase: DayPhase; look: Look; world: WorldId | 'start'; parallax: boolean; islands: ReactNode; children: ReactNode; weatherCode?: number; parallaxStrength?: number; season?: Season; /** particles stand still (reduced motion); not given: as before, they follow `parallax` */ still?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const onReady = useCallback(() => setReady(true), []);
@@ -43,8 +43,8 @@ export function Stage({ phase, look, world, parallax, islands, children, weather
         <div className="rays" style={{ opacity: m.rays }} />
         <div className="tint" style={{ background: TINTS[world] }} />
         <div className="season-tint" style={{ background: SEASON_META[season].tint }} />
-        <SeasonFx season={season} night={night} reduced={!parallax} />
-        <WeatherFx code={weatherCode} reduced={!parallax} look={look} />
+        <SeasonFx season={season} night={night} reduced={still ?? !parallax} />
+        <WeatherFx code={weatherCode} reduced={still ?? !parallax} look={look} />
       </div>
       <div className="frame"><div className="islands"><NachtContext.Provider value={night}>{islands}</NachtContext.Provider></div></div>
       <div className="ground-mist" />

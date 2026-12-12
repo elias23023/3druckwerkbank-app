@@ -85,26 +85,30 @@ const httpUrl = (v: unknown) => (typeof v === 'string' && /^https?:\/\//i.test(v
 // manufacturer colours give nothing else): with `url(https://…)` in it, every browser that shows the spool would call that foreign address.
 const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const hexColor = (v: unknown, fallback: string) => (typeof v === 'string' && HEX_COLOR.test(v) ? v : fallback);
+// An entry without a usable id (1 to 80 characters, as the server checks it) would stop the whole workshop from saving: the lists the app
+// filters drop it, the four others are the user's own notes and get a new id instead.
+const okId = (v: unknown): v is string => typeof v === 'string' && v.length >= 1 && v.length <= 80;
+const withId = <T extends { id: string }>(list: T[], prefix: string): T[] => list.map((x) => (okId(x.id) ? x : { ...x, id: id(prefix) }));
 const DEFAULT_ISLAND: Project['island'] = { kind: 'bibliothek', libraryId: 'werkstatt', frame: { ratio: 'quer', offsetX: 0, offsetY: 0, zoom: 1, style: 'holz' } };
 /** Fremde Daten (Import, Konto, alter Speicher) so ergänzen, dass die Oberfläche nie auf fehlende Felder trifft. */
 export function normalizeState(j: Partial<PersistedState> | null | undefined): Omit<PersistedState, 'weather'> {
   const o = (j ?? {}) as Partial<PersistedState>;
-  const projects = arr<Project>(o.projects).filter((p) => typeof p.id === 'string').map((p) => ({
+  const projects = arr<Project>(o.projects).filter((p) => okId(p.id)).map((p) => ({
     ...p, name: str(p.name, 'Ohne Namen'), description: str(p.description), type: str(p.type, 'Sonstiges / Universal'), areas: arr<string>(undefined).concat(Array.isArray(p.areas) ? p.areas.filter((x) => typeof x === 'string') : []), tags: Array.isArray(p.tags) ? p.tags.filter((x) => typeof x === 'string') : [],
     stage: (STAGES.includes(p.stage) ? p.stage : 'Idee') as Project['stage'], progress: clamp(num(p.progress), 0, 100), favorite: !!p.favorite, createdAt: str(p.createdAt, nowIso()), updatedAt: str(p.updatedAt, nowIso()),
     island: p.island && typeof p.island === 'object' && typeof p.island.libraryId === 'string' ? { ...DEFAULT_ISLAND, ...p.island, photoDataUrl: imageData(p.island.photoDataUrl), kind: (p.island.kind === 'eigenes' && imageData(p.island.photoDataUrl) ? 'eigenes' : 'bibliothek') as Project['island']['kind'], frame: { ...DEFAULT_ISLAND.frame, ...(p.island.frame ?? {}) } } : DEFAULT_ISLAND,
     milestones: arr<Milestone>(p.milestones), versions: arr<Version>(p.versions).map((v) => ({ ...v, changes: Array.isArray(v.changes) ? v.changes : [] })), files: arr<Project['files'][number]>(p.files).map((f) => ({ ...f, name: str(f.name, 'Datei'), dataUrl: imageData(f.dataUrl), url: fileUrl(f.url) })), notes: str(p.notes), experiences: Array.isArray(p.experiences) ? p.experiences.filter((x) => typeof x === 'string') : [],
     history: arr<HistoryEvent>(p.history), requiredSpools: arr<{ spoolId: string; grams: number }>(p.requiredSpools), toolIds: Array.isArray(p.toolIds) ? p.toolIds.filter((x) => typeof x === 'string') : undefined,
   }));
-  const devices = arr<Device>(o.devices).filter((d) => typeof d.id === 'string').map((d) => ({ ...d, name: str(d.name, 'Gerät'), model: str(d.model), location: str(d.location), kind: (['drucker', 'ams', 'trockner', 'werkzeug'].includes(d.kind) ? d.kind : 'werkzeug') as DeviceKind, hoursTotal: Math.max(0, num(d.hoursTotal)), maintenance: arr<Device['maintenance'][number]>(d.maintenance).filter((m) => typeof m.id === 'string').map((m) => ({ ...m, title: str(m.title, 'Wartung'), due: typeof m.due === 'string' ? m.due : new Date().toISOString(), done: !!m.done, note: typeof m.note === 'string' ? m.note.slice(0, 200) : undefined, url: httpUrl(m.url), everyDays: typeof m.everyDays === 'number' && m.everyDays > 0 && m.everyDays < 3660 ? Math.round(m.everyDays) : undefined })), maintenanceUrl: httpUrl(d.maintenanceUrl), slots: Array.isArray(d.slots) ? arr<{ index: number; spoolId?: string }>(d.slots) : undefined }));
-  const spools = arr<Spool>(o.spools).filter((x) => typeof x.id === 'string').map((x) => ({ ...x, label: str(x.label, 'Rolle'), material: str(x.material, 'PLA'), brand: str(x.brand), colorName: str(x.colorName), colorHex: hexColor(x.colorHex, '#888888'), location: str(x.location), initialGrams: Math.max(1, num(x.initialGrams, 1000)), remainingGrams: Math.max(0, num(x.remainingGrams)), reservedGrams: Math.max(0, num(x.reservedGrams)) }));
-  const prints = arr<PrintJob>(o.prints).filter((x) => typeof x.id === 'string').map((x) => ({ ...x, name: str(x.name, 'Druck'), estimatedMinutes: Math.max(1, num(x.estimatedMinutes, 60)), gramsPlanned: Math.max(0, num(x.gramsPlanned)), queueOrder: num(x.queueOrder) }));
+  const devices = arr<Device>(o.devices).filter((d) => okId(d.id)).map((d) => ({ ...d, name: str(d.name, 'Gerät'), model: str(d.model), location: str(d.location), kind: (['drucker', 'ams', 'trockner', 'werkzeug'].includes(d.kind) ? d.kind : 'werkzeug') as DeviceKind, hoursTotal: Math.max(0, num(d.hoursTotal)), maintenance: arr<Device['maintenance'][number]>(d.maintenance).filter((m) => typeof m.id === 'string').map((m) => ({ ...m, title: str(m.title, 'Wartung'), due: typeof m.due === 'string' ? m.due : new Date().toISOString(), done: !!m.done, note: typeof m.note === 'string' ? m.note.slice(0, 200) : undefined, url: httpUrl(m.url), everyDays: typeof m.everyDays === 'number' && m.everyDays > 0 && m.everyDays < 3660 ? Math.round(m.everyDays) : undefined })), maintenanceUrl: httpUrl(d.maintenanceUrl), slots: Array.isArray(d.slots) ? arr<{ index: number; spoolId?: string }>(d.slots) : undefined }));
+  const spools = arr<Spool>(o.spools).filter((x) => okId(x.id)).map((x) => ({ ...x, label: str(x.label, 'Rolle'), material: str(x.material, 'PLA'), brand: str(x.brand), colorName: str(x.colorName), colorHex: hexColor(x.colorHex, '#888888'), location: str(x.location), initialGrams: Math.max(1, num(x.initialGrams, 1000)), remainingGrams: Math.max(0, num(x.remainingGrams)), reservedGrams: Math.max(0, num(x.reservedGrams)) }));
+  const prints = arr<PrintJob>(o.prints).filter((x) => okId(x.id)).map((x) => ({ ...x, name: str(x.name, 'Druck'), estimatedMinutes: Math.max(1, num(x.estimatedMinutes, 60)), gramsPlanned: Math.max(0, num(x.gramsPlanned)), queueOrder: num(x.queueOrder) }));
   return {
     version: 1, seededAt: typeof o.seededAt === 'string' ? o.seededAt : undefined, projects, devices, spools, prints,
-    tasks: arr<Task>(o.tasks).filter((t) => typeof t.id === 'string').map((t) => ({ ...t, title: str(t.title, 'Aufgabe'), order: num(t.order), kind: t.kind ?? 'allgemein' })),
-    reports: arr<ArchiveReport>(o.reports).map((r) => ({ ...r, lessons: Array.isArray(r.lessons) ? r.lessons : [], versionsUsed: Array.isArray(r.versionsUsed) ? r.versionsUsed : [] })),
-    appointments: arr<PersistedState['appointments'][number]>(o.appointments).filter((a) => typeof a.at === 'string'), shopping: arr<ShoppingItem>(o.shopping).map((x) => ({ ...x, title: str(x.title, 'Eintrag'), qty: str(x.qty, '1'), url: httpUrl(x.url) })),
-    settings: { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? o.settings : {}), location: { ...DEFAULT_SETTINGS.location, ...(o.settings?.location ?? {}) } }, energy: arr<EnergyEntry>(o.energy),
+    tasks: arr<Task>(o.tasks).filter((t) => okId(t.id)).map((t) => ({ ...t, title: str(t.title, 'Aufgabe'), order: num(t.order), kind: t.kind ?? 'allgemein' })),
+    reports: withId(arr<ArchiveReport>(o.reports), 'r').map((r) => ({ ...r, lessons: Array.isArray(r.lessons) ? r.lessons : [], versionsUsed: Array.isArray(r.versionsUsed) ? r.versionsUsed : [] })),
+    appointments: withId(arr<PersistedState['appointments'][number]>(o.appointments).filter((a) => typeof a.at === 'string'), 'a'), shopping: withId(arr<ShoppingItem>(o.shopping), 'sh').map((x) => ({ ...x, title: str(x.title, 'Eintrag'), qty: str(x.qty, '1'), url: httpUrl(x.url) })),
+    settings: { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? o.settings : {}), location: { ...DEFAULT_SETTINGS.location, ...(o.settings?.location ?? {}) } }, energy: withId(arr<EnergyEntry>(o.energy), 'e'),
   };
 }
 
@@ -116,11 +120,13 @@ export function suggestedProgress(p: Project): number {
 
 /** localStorage, das bei vollem Speicher nicht die laufende Aktion abbricht, sondern einmal deutlich warnt. */
 let quotaWarned = 0;
+/** The last write of the store did not reach the browser's storage (full). src/lib/live.ts then keeps no record of what is synced: an old stored copy next to a fresh record would be sent as own changes at the next start. */
+export let storeWriteFailed = false;
 const safeStorage = {
   getItem: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
   setItem: (k: string, v: string) => {
-    try { localStorage.setItem(k, v); }
-    catch { if (Date.now() - quotaWarned > 60_000) { quotaWarned = Date.now(); setTimeout(() => useStore.getState().toast('Speicher des Browsers ist voll: Änderungen werden nicht mehr gesichert. Bitte Fotos entfernen oder Daten exportieren.'), 0); } }
+    try { localStorage.setItem(k, v); storeWriteFailed = false; }
+    catch { storeWriteFailed = true; if (Date.now() - quotaWarned > 60_000) { quotaWarned = Date.now(); setTimeout(() => useStore.getState().toast('Speicher des Browsers ist voll: Änderungen werden nicht mehr gesichert. Bitte Fotos entfernen oder Daten exportieren.'), 0); } }
   },
   removeItem: (k: string) => { try { localStorage.removeItem(k); } catch { /* ignore */ } },
 };
@@ -135,13 +141,14 @@ export const useStore = create<Store>()(
       const showToast = (text: string, ms = 3200, undo = false) => { toastN += 1; const n = toastN; set((s) => ({ ui: { ...s.ui, toast: { id: n, text, undo: undo || undefined } } })); setTimeout(() => set((s) => (s.ui.toast?.id === n ? { ui: { ...s.ui, toast: undefined } } : {})), ms); return n; };
       // Löschen und Abbrechen lassen sich einige Sekunden lang zurücknehmen: der Stand davor wird als Ganzes gemerkt (unveränderliche Listen, also nur Verweise)
       const UNDO_KEYS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'settings', 'energy'] as const;
-      let undoSnap: { id: number; data: Partial<PersistedState> } | null = null; let undoDepth = 0;
+      let undoSnap: { id: number; data: Partial<PersistedState>; after: Record<string, unknown> } | null = null; let undoDepth = 0;
       const undoable = <T,>(label: string, fn: () => T): T => {
         if (undoDepth > 0) return fn();
         const before = get(); const data: Record<string, unknown> = {}; for (const k of UNDO_KEYS) data[k] = before[k];
         undoDepth += 1; let r: T; try { r = fn(); } finally { undoDepth -= 1; }
         const after = get(); if (UNDO_KEYS.every((k) => after[k] === data[k])) return r; // nichts geändert (z. B. abgelehnt)
-        undoSnap = { id: showToast(label, 8000, true), data: data as Partial<PersistedState> };
+        const aft: Record<string, unknown> = {}; for (const k of UNDO_KEYS) aft[k] = after[k];
+        undoSnap = { id: showToast(label, 8000, true), data: data as Partial<PersistedState>, after: aft };
         return r;
       };
       const api: Store = {
@@ -155,16 +162,21 @@ export const useStore = create<Store>()(
         clearDraft: (key) => set((s) => { const drafts = { ...s.ui.drafts }; delete drafts[key]; return { ui: { ...s.ui, drafts } }; }),
         toast: (text) => { showToast(text); },
         // Rückgängig: gilt nur, solange der Hinweis mit dem Knopf sichtbar ist
-        undo: () => { const t = get().ui.toast; if (!undoSnap || !t || t.id !== undoSnap.id) return; const data = undoSnap.data; undoSnap = null; set((s) => ({ ...data, ui: { ...s.ui, toast: undefined } })); showToast('Wiederhergestellt'); },
+        // All or nothing: the state from before comes back only while nothing else changed since (own edits, another member's change over the
+        // live channel). Otherwise it would throw those away, and the live sync would send the old state to everybody as an own change.
+        undo: () => { const t = get().ui.toast; if (!undoSnap || !t || t.id !== undoSnap.id) return; const { data, after } = undoSnap; undoSnap = null;
+          const cur = get(); if (!UNDO_KEYS.every((k) => cur[k] === after[k])) { showToast('Inzwischen geändert: Rückgängig ist nicht mehr möglich'); return; }
+          set((s) => ({ ...data, ui: { ...s.ui, toast: undefined } })); showToast('Wiederhergestellt'); },
         setLocation: (location) => set((s) => ({ settings: { ...s.settings, location }, weather: undefined })),
 
         setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
-        setWeather: (weather) => set({ weather }),
+        // "Aktualisieren" (Wetter.tsx, MWetter.tsx) asks again by handing in the forecast dated 1970: the date of the data stays, only the last try is forgotten
+        setWeather: (weather) => set((s) => ({ weather: s.weather && new Date(weather.fetchedAt).getTime() === 0 && new Date(s.weather.fetchedAt).getTime() !== 0 ? { ...s.weather, triedAt: weather.fetchedAt } : weather })),
         resetDemo: () => {
           const seed = isDemo ? makeSeed() : makeEmptySeed();
           // „Meine Werkstatt“ leeren: eigene Geräte, Werkzeuge und Einstellungen bleiben, nur Belegung und Status werden zurückgesetzt
           const keep = isDemo ? {} : { settings: get().settings, devices: get().devices.map((d) => ({ ...d, status: d.kind === 'werkzeug' ? d.status : ('bereit' as const), slots: d.slots?.map((sl) => ({ index: sl.index })) })) };
-          set({ ...seed, ...keep, weather: get().weather, ui: { commandOpen: false, drafts: {}, recent: [] } }); get().toast(isDemo ? 'Demodaten zurückgesetzt' : 'Werkstatt geleert');
+          set({ ...seed, ...keep, weather: get().weather, ui: { commandOpen: false, drafts: {}, recent: [] } });
         },
         exportJson: () => {
           const s = get();
@@ -178,7 +190,6 @@ export const useStore = create<Store>()(
           try {
             const j = JSON.parse(text);
             if (!j || j.version !== 1 || !Array.isArray(j.projects)) return { ok: false, error: 'Keine gültige 3Druckwerkbank-Datei (version 1 erwartet).' };
-            try { localStorage.setItem(`${storageName}:vor-import`, get().exportJson()); } catch { /* Speicher voll: ohne Kopie */ }
             if (mode === 'hinzufuegen') {
               // zusammenführen: nur Einträge, deren Kennung es noch nicht gibt; Einstellungen bleiben
               const n = normalizeState(j); const cur = get(); let added = 0;
@@ -196,7 +207,7 @@ export const useStore = create<Store>()(
           const np = touch(exists ? p : { ...p, history: [ev('angelegt', 'Projekt angelegt'), ...p.history] });
           return { projects: exists ? s.projects.map((x) => (x.id === p.id ? np : x)) : [np, ...s.projects] };
         }),
-        deleteProject: (pid) => { for (const pr of get().prints) if (pr.projectId === pid && (pr.status === 'wartend' || pr.status === 'geplant')) get().cancelPrint(pr.id); updProject(pid, (p) => ({ ...p, deletedAt: nowIso() })); get().toast('In den Papierkorb verschoben'); },
+        deleteProject: (pid) => { for (const pr of get().prints) if (pr.projectId === pid && (pr.status === 'wartend' || pr.status === 'geplant')) get().cancelPrint(pr.id); updProject(pid, (p) => ({ ...p, deletedAt: nowIso() })); },
         restoreProject: (pid) => updProject(pid, (p) => ({ ...p, deletedAt: undefined, history: [ev('entscheidung', 'Aus dem Papierkorb wiederhergestellt'), ...p.history] })),
         purgeProject: (pid) => {
           // offene Drucke des Projekts abbrechen (gibt Reservierungen frei), fertige wandern ohne Projekt in den Eingang
@@ -278,7 +289,6 @@ export const useStore = create<Store>()(
           const kwh = (hours * s.settings.printerWatts) / 1000;
           const report: ArchiveReport = { id: id('r'), projectId: pid, completedAt: nowIso(), result, versionsUsed: p.versions.filter((v) => v.status !== 'verworfen').map((v) => v.label), printsTotal: prints.length, printsFailed: prints.filter((pr) => pr.result === 'fehldruck').length, gramsUsed: grams, hours: Math.round(hours * 10) / 10, costEur: Math.round((matCost + kwh * s.settings.pricePerKwh) * 100) / 100, lessons };
           set((st) => ({ reports: [report, ...st.reports], projects: st.projects.map((x) => (x.id === pid ? touch({ ...x, stage: 'Abgeschlossen', progress: 100, archivedAt: nowIso(), experiences: [...x.experiences, ...lessons], history: [ev('abgeschlossen', 'Projekt abgeschlossen', result), ...x.history] }) : x)) }));
-          get().toast('Projekt abgeschlossen und archiviert');
         },
         projectFromTemplate: (pid) => {
           const src = get().projects.find((p) => p.id === pid); if (!src) return ''; const nid = id('p');
@@ -291,8 +301,10 @@ export const useStore = create<Store>()(
         toggleTask: (tid) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === tid ? { ...t, done: !t.done, skipped: false } : t)) })),
         skipTask: (tid) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === tid ? { ...t, skipped: !t.skipped, done: false } : t)) })),
         moveTask: (tid, dir) => set((s) => {
-          const arr = [...s.tasks].sort((a, b) => a.order - b.order); const i = arr.findIndex((t) => t.id === tid); const j = i + dir;
-          if (i < 0 || j < 0 || j >= arr.length) return {}; [arr[i], arr[j]] = [arr[j], arr[i]]; return { tasks: arr.map((t, k) => ({ ...t, order: k })) };
+          // swap with the neighbour in the same project: the list on screen shows one project only
+          const all = [...s.tasks].sort((a, b) => a.order - b.order); const me = all.find((t) => t.id === tid); if (!me) return {};
+          const own = all.filter((t) => t.projectId === me.projectId); const other = own[own.indexOf(me) + dir]; if (!other) return {};
+          const a = all.indexOf(me), b = all.indexOf(other); [all[a], all[b]] = [all[b], all[a]]; return { tasks: all.map((t, k) => ({ ...t, order: k })) };
         }),
         deleteTask: (tid) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== tid) })),
 
@@ -345,7 +357,7 @@ export const useStore = create<Store>()(
         deleteSpool: (sid) => set((s) => ({ spools: s.spools.filter((x) => x.id !== sid), devices: s.devices.map((d) => (d.slots?.some((sl) => sl.spoolId === sid) ? { ...d, slots: d.slots.map((sl) => (sl.spoolId === sid ? { index: sl.index } : sl)) } : d)), projects: s.projects.map((p) => (p.requiredSpools.some((r) => r.spoolId === sid) ? { ...p, requiredSpools: p.requiredSpools.filter((r) => r.spoolId !== sid) } : p)), prints: s.prints.map((p) => (p.spoolId === sid ? { ...p, spoolId: undefined } : p)) })),
         bookConsumption: (sid, grams, note) => { if (!(grams > 0)) return; updSpool(sid, (sp) => ({ ...sp, remainingGrams: Math.max(0, sp.remainingGrams - grams), notes: note ? `${sp.notes ? sp.notes + '\n' : ''}${new Date().toLocaleDateString('de-AT')}: ${grams} g gebucht – ${note}` : sp.notes })); get().toast(`${grams} g verbucht`); },
         markDried: (sid) => updSpool(sid, (sp) => ({ ...sp, lastDriedAt: nowIso() })),
-        assignSlot: (deviceId, index, spoolId) => { set((s) => ({ devices: s.devices.map((d) => (d.id === deviceId ? { ...d, slots: (d.slots ?? []).map((sl) => (sl.index === index ? { ...sl, spoolId } : sl)) } : spoolId && d.slots?.some((sl) => sl.spoolId === spoolId) ? { ...d, slots: d.slots.map((sl) => (sl.spoolId === spoolId ? { index: sl.index } : sl)) } : d)) })); if (spoolId) { const d = get().devices.find((x) => x.id === deviceId); updSpool(spoolId, (sp) => ({ ...sp, location: `${d?.name ?? 'AMS'} Slot ${index}` })); } },
+        assignSlot: (deviceId, index, spoolId) => { set((s) => ({ devices: s.devices.map((d) => (d.id === deviceId ? { ...d, slots: (d.slots ?? []).map((sl) => (sl.index === index ? { ...sl, spoolId } : spoolId && sl.spoolId === spoolId ? { index: sl.index } : sl)) } : spoolId && d.slots?.some((sl) => sl.spoolId === spoolId) ? { ...d, slots: d.slots.map((sl) => (sl.spoolId === spoolId ? { index: sl.index } : sl)) } : d)) })); if (spoolId) { const d = get().devices.find((x) => x.id === deviceId); updSpool(spoolId, (sp) => ({ ...sp, location: `${d?.name ?? 'AMS'} Slot ${index}` })); } },
         upsertDevice: (dev) => set((s) => ({ devices: s.devices.some((x) => x.id === dev.id) ? s.devices.map((x) => (x.id === dev.id ? dev : x)) : [...s.devices, dev] })),
         deleteDevice: (deviceId) => {
           const s = get(); const dev = s.devices.find((x) => x.id === deviceId); if (!dev) return { ok: false, error: 'Gerät nicht gefunden.' };
@@ -357,7 +369,6 @@ export const useStore = create<Store>()(
             tasks: st.tasks.map((t) => (t.deviceId === deviceId ? { ...t, deviceId: undefined } : t)),
             settings: st.settings.defaultPrinterId === deviceId ? { ...st.settings, defaultPrinterId: st.devices.find((d) => d.kind === 'drucker' && d.id !== deviceId)?.id } : st.settings,
           }));
-          get().toast(`„${dev.name}“ gelöscht`);
           return { ok: true };
         },
         deleteMaintenance: (deviceId, mid) => updDevice(deviceId, (d) => ({ ...d, maintenance: d.maintenance.filter((m) => m.id !== mid) })),
@@ -419,7 +430,13 @@ export const useStore = create<Store>()(
   ),
 );
 
+// Until 12/2026 every import left a second full copy of the workshop here that nothing ever read (undo runs over `wrap('importJson')`).
+try { localStorage.removeItem(`${storageName}:vor-import`); } catch { /* no storage */ }
+
 export const availableGrams = (sp: Spool) => Math.max(0, sp.remainingGrams - sp.reservedGrams);
+export const STAGE_COLOR: Record<string, string> = { Idee: '#c59bff', Konstruktion: '#7cc6ff', Planung: '#7cc6ff', Vorbereitung: '#ffe29a', Druck: '#4ccf7a', Nacharbeit: '#ffb547', 'Qualität': '#ffb547', Abgeschlossen: '#8a8f96' };
+/** Blocked: material is missing, or a print waits for a printer with overdue maintenance. One rule for island, list, filter and pill. */
+export const isProjectBlocked = (p: Project, d: { spools: Spool[]; prints: PrintJob[]; devices: Device[] }, now: number) => p.requiredSpools.some((r) => { const sp = d.spools.find((x) => x.id === r.spoolId); return !!sp && availableGrams(sp) < r.grams; }) || d.prints.some((pr) => pr.projectId === p.id && pr.status === 'wartend' && !!d.devices.find((x) => x.id === pr.printerId)?.maintenance.some((m) => !m.done && new Date(m.due).getTime() < now));
 export const activeProjects = (projects: Project[]) => projects.filter((p) => !p.archivedAt && !p.deletedAt);
 export const archivedProjects = (projects: Project[]) => projects.filter((p) => !!p.archivedAt && !p.deletedAt);
 export const liveProjects = (projects: Project[]) => projects.filter((p) => !p.deletedAt);

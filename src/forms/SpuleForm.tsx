@@ -23,7 +23,7 @@ export function SpuleForm({ spoolId }: { spoolId?: string }) {
     const fresh = useStore.getState().spools.find((x) => x.id === d.id);
     const next: Spool = fresh ? { ...fresh, ...(Object.fromEntries(touched.map((k) => [k, d[k]])) as Partial<Spool>) } : d;
     const initial = Math.max(1, Number(next.initialGrams) || 1000);
-    s.upsertSpool({ ...next, label: d.label.trim(), initialGrams: initial, remainingGrams: Math.min(Math.max(0, Number(next.remainingGrams) || 0), Math.max(initial, Number(next.remainingGrams) || 0)), reservedGrams: Math.max(0, next.reservedGrams || 0), reorderUrl: next.reorderUrl?.trim() || undefined });
+    s.upsertSpool({ ...next, label: d.label.trim(), initialGrams: initial, remainingGrams: Math.min(initial, Math.max(0, Number(next.remainingGrams) || 0)), reservedGrams: Math.max(0, next.reservedGrams || 0), reorderUrl: next.reorderUrl?.trim() || undefined });
     close(); s.toast('Rolle gespeichert');
   };
   const usedBy = s.projects.filter((p) => !p.archivedAt && p.requiredSpools.some((r) => r.spoolId === d.id));

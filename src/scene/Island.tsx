@@ -41,9 +41,6 @@ export const FRAME_BOX: Partial<Record<LibraryIsland, CSSProperties>> = {
 /** Bump when an image under /img changes its content (islands, landscapes, phone backgrounds): the CDN and browsers cache
  *  /img/* for a year (immutable), so the URL must change; it also names the image cache of the installed app (sw.js). */
 export const ASSET_VERSION = '20261202c';
-/** Desktop: name and subtitle under an island stand on a small label of smoke glass (block „Felder“ in global.css, class
- *  `island__label--feld`). false = the names stand free on the landscape as before (only the text shadow). */
-const LABEL_FIELD = true;
 /** Stored projects may name an island this build does not know (data from a newer or older app version): draw the
  *  default island instead of a missing image or a crash. The stored id stays untouched, so nothing is overwritten. */
 export const knownIsland = (id: LibraryIsland): LibraryIsland => (Object.prototype.hasOwnProperty.call(ISLAND_META, id) ? id : 'werkstatt');
@@ -59,10 +56,10 @@ const islandNightSrc = (id: LibraryIsland, w: 1254 | 640 | 256) => `/img/insel-$
 export interface IslandProps {
   image: LibraryIsland; x: number; y: number; size: number; depth: number; active?: boolean; opacity?: number;
   label?: string; sub?: string; status?: { text: string; color: string }; labelSize?: 'big' | 'small';
-  onClick?: () => void; cta?: string; sign?: boolean; tafel?: string; children?: ReactNode; filter?: string; eager?: boolean; title?: string; halo?: string; spotlight?: boolean;
+  onClick?: () => void; cta?: string; tafel?: string; children?: ReactNode; filter?: string; eager?: boolean; title?: string; halo?: string; spotlight?: boolean;
 }
 
-export function Island({ image: imageIn, x, y, size, depth, active, opacity, label, sub, status, labelSize = 'big', onClick, cta, sign = true, tafel, children, filter, eager, title, halo, spotlight }: IslandProps) {
+export function Island({ image: imageIn, x, y, size, depth, active, opacity, label, status, labelSize = 'big', onClick, cta, tafel, children, filter, eager, title, halo, spotlight }: IslandProps) {
   const s = 1 - 0.35 * depth;
   const par = (1 - depth) * 26 + 6;
   const image = knownIsland(imageIn);
@@ -77,7 +74,7 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   const src = islandSrc(image, w);
   // an island whose source is 2048 px wide also has insel-<name>-2048.webp (scripts/optimize-island.mjs): the browser takes
   // it where the island is drawn wider than 1254 device pixels
-  const gross = w === 1254 && meta.w >= 1700;
+  const gross = w === 1254 && meta.w >= 2048;
   const srcSet = gross ? `${src} 1254w, /img/insel-${image}-2048.webp?v=${ASSET_VERSION} ${Math.min(meta.w, 2048)}w` : undefined;
   const sizes = gross ? `${Math.round(size * 1.1)}vw` : undefined;
   // by night the island's night picture fades in over the day picture, which goes once the night picture has loaded
@@ -99,10 +96,9 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
         {aufTafel ? <div className="island__tafel" style={SCHILD_BOX[image]}><b>{tafel}</b></div> : null}
       </div>
       {label && !aufTafel ? (
-        <div className={`island__label island__label--${labelSize}${sign ? ' island__label--schild' : LABEL_FIELD ? ' island__label--feld' : ''}`}>
+        <div className={`island__label island__label--${labelSize} island__label--schild`}>
           <div className="island__name">
             <b>{label}</b>
-            {sub && !sign ? <span>{sub}</span> : null}
             {status ? <span className="island__status"><i className="dot" style={{ background: status.color }} />{status.text}</span> : null}
           </div>
           {cta ? <span className="btn btn--sm island__cta">{cta} <IArrowR width={12} height={12} /></span> : null}

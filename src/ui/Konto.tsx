@@ -10,7 +10,7 @@ import { WerkstattFeld } from './Werkstatt';
 
 /**
  * Konto: Anmelden mit Google oder E-Mail, Registrieren, Passwort vergessen / zurücksetzen; angemeldet: Stand der Synchronisation,
- * Konfliktauflösung, jetzt speichern, abmelden. Backend: /api auf derselben Domain (Hostinger, PHP + MySQL).
+ * Konfliktauflösung, jetzt speichern, abmelden. Backend: /api auf derselben Domain (Hostinger; live der Node-Server aus `server/`, im PHP-Build die Dateien in `public/api/`).
  */
 const describe = (c?: SyncCounts) => (c ? `${c.projects} Projekte · ${c.spools} Rollen · ${c.devices} Geräte${c.updatedAt ? ` · gespeichert ${fmtDate(c.updatedAt)} ${fmtTime(c.updatedAt)}` : ''}` : 'Stand unbekannt');
 
@@ -66,8 +66,8 @@ export function KontoSheet({ resetToken }: { resetToken?: string }) {
               <span className="xs muted">Solange du nicht gewählt hast, wird nichts überschrieben. Beim Übernehmen aus dem Konto wird der Stand dieses Browsers vorher gesichert.</span>
             </div> : null}
             {sync.status === 'fehler' ? <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => { void syncNow(); }}>Noch einmal versuchen</button> : null}
-            {backup ? <div className="row xs" style={{ gap: 8, flexWrap: 'wrap' }}><span className="muted">Sicherung vom {fmtDate(backup.at)} {fmtTime(backup.at)} ({backup.reason}).</span><button className="link" type="button" onClick={() => { if (confirm('Die Sicherung zurückholen? Der aktuelle Stand wird dabei selbst gesichert.')) { restoreBackup(); toast('Sicherung wiederhergestellt'); } }}>Wiederherstellen</button></div> : null}
-            <span className="xs muted">{liveMode ? 'Jede Änderung wird sofort je Eintrag gespeichert und erscheint live bei allen Mitgliedern. ' : ''}Jede Änderung wird kurz danach in deinem Konto gespeichert. Auf einem anderen Gerät genügt dort die Anmeldung, der neueste Stand wird geladen. Eigene Fotos zählen mit; große Fotos machen das Speichern langsamer.</span>
+            {backup ? <div className="row xs" style={{ gap: 8, flexWrap: 'wrap' }}><span className="muted">Sicherung vom {fmtDate(backup.at)} {fmtTime(backup.at)} ({backup.reason}).</span><button className="link" type="button" onClick={() => { if (confirm('Die Sicherung zurückholen? Der aktuelle Stand wird dabei selbst gesichert.')) { if (restoreBackup()) toast('Sicherung wiederhergestellt'); } }}>Wiederherstellen</button></div> : null}
+            <span className="xs muted">{liveMode ? 'Jede Änderung wird sofort je Eintrag gespeichert und erscheint live bei allen Mitgliedern. ' : 'Jede Änderung wird kurz danach in deinem Konto gespeichert. '}Auf einem anderen Gerät genügt dort die Anmeldung, der neueste Stand wird geladen. Eigene Fotos zählen mit; große Fotos machen das Speichern langsamer.</span>
           </Field>
         )}
         {!isDemo && liveMode ? <WerkstattFeld userId={u.id} /> : null}

@@ -367,7 +367,7 @@ Animations - and the Schwappen transitions) never read it.
   `--wa-panel-shelf`, `-deep` and their softness: the depth of a shallow basin; `--wa-panel-ruhe`: the rim light at
   rest), free labels (`--wa-frei`, `--wa-frei-ink-2`, `--wa-frei-feld`, `--wa-r-chip`), the dock (`--wa-r-dock`,
   `--wa-r-tab`, `--wa-tab-lens`), the drawer (the Bogen tokens re-declared, `--wa-bogen-zug`, `--wa-scrim`,
-  `--wa-scrim-blur: none`), the pointer (`--wa-zeiger`, `--wa-zeiger-film`, `--wa-zeiger-licht`, `--wa-haken-hit`).
+  `--wa-scrim-blur: none`), the pointer (`--wa-zeiger`, `--wa-haken-hit`).
 - **The four tone tokens of a wide stage** (`kern.css` part 1, last four of each tone; read by `desktop.css` only):
   `--wa-weit-tiefe` (how much of a basin's depth is left where the painted scene is the star: dunkel .7, klar 1),
   `--wa-weit-grund` (what a sheet does to the scene seen THROUGH it, a filter function added to its blur: dunkel

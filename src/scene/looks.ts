@@ -3,8 +3,6 @@ export type Look = 'daemmerung' | 'sonnenaufgang' | 'morgen' | 'mittag' | 'nachm
 export const LOOKS: Look[] = ['daemmerung', 'sonnenaufgang', 'morgen', 'mittag', 'nachmittag', 'golden', 'sonnenuntergang', 'blau', 'nacht', 'bedeckt', 'nebel', 'regen'];
 export const NIGHT_LOOKS = new Set<Look>(['blau', 'nacht']);
 export const DARK_LOOKS = new Set<Look>(['blau', 'nacht', 'sonnenuntergang', 'regen', 'daemmerung', 'sonnenaufgang']);
-/** There is a morning image (phase 'morgen'): the look 'morgen' is used after sunrise instead of 'nachmittag'. */
-export const HAS_MORGEN = true;
 
 /** sx/sy: where the sun (or moon) glow and the rays start, in % of the stage. The Alpensee pictures have little sky (the peaks
  *  reach the top edge, the shore lies at about 38 % of the height), so the light sits at the top edge, on the side the
@@ -32,7 +30,6 @@ export const LOOK_META: Record<Look, { sx: string; sy: string; glow: number; ray
  *             of 27 Nov 2026, winter, spring and summer derived from it on 29 Nov; made through the user's picture AI at his wish).
  *  'alpensee' the painted lake, one set per season (<set> = the season), 1672 px. */
 export type LandscapePhase = 'daemmerung' | 'morgen' | 'mittag' | 'abend' | 'blau' | 'nacht' | 'regen';
-export const LANDSCAPE_PHASES: LandscapePhase[] = ['daemmerung', 'morgen', 'mittag', 'abend', 'blau', 'nacht', 'regen'];
 export const LOOK_PHASE: Record<Look, LandscapePhase> = {
   daemmerung: 'daemmerung', sonnenaufgang: 'morgen', morgen: 'morgen', mittag: 'mittag', nachmittag: 'mittag', golden: 'abend', sonnenuntergang: 'abend',
   blau: 'blau', nacht: 'nacht', bedeckt: 'regen', nebel: 'regen', regen: 'regen',
@@ -52,7 +49,7 @@ export function timeLook(now: Date, sunrise?: string, sunset?: string): Look {
   if (t < sr - 70 * MIN) return 'nacht';
   if (t < sr - 20 * MIN) return 'daemmerung';
   if (t < sr + 35 * MIN) return 'sonnenaufgang';
-  if (t < sr + 150 * MIN) return HAS_MORGEN ? 'morgen' : 'nachmittag';
+  if (t < sr + 150 * MIN) return 'morgen';
   if (t > ss + 110 * MIN) return 'nacht';
   if (t > ss + 50 * MIN) return 'blau';
   if (t > ss + 12 * MIN) return 'sonnenuntergang';

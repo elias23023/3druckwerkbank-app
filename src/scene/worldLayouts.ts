@@ -8,7 +8,7 @@ export const LABELS: Record<WorldId, [string, string]> = {
   material: ['Material', 'Filamente. Werkstoffe. Möglichkeiten.'], wetter: ['Wetter', 'Bedingungen. Energie. Gute Zeiten.'], archiv: ['Archiv', 'Fertige Projekte. Bleibende Ideen.'],
 };
 
-/** Start world: six large islands in two rows. */
+/** Start world: where the six main islands stand. */
 export const START_POS: Record<WorldId, [number, number, number, number]> = {
   // Heute in the middle, the five others small on an ellipse around it (pentagon, point down)
   // 2.12.: the six closer in size (owner: "Heute ist riesig, Wetter winzig")

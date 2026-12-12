@@ -198,7 +198,10 @@ export function mountBambu(api, d) {
     cur.raw = mergeReport(cur.raw, print); cur.live = { ...liveOf(cur.raw), at: Date.now() }; cur.online = true; cur.job = pickJob(cur);
     // a new job (another file, or printing begins): ask the cloud once what it knows about it (weight, filaments)
     const busy = (st) => st === 'RUNNING' || st === 'PREPARE' || st === 'PAUSE';
-    if (cur.live.file !== before.file || busy(cur.live.state) !== busy(before.state)) { void loadJob(l, wid, cur); if (!busy(cur.live.state) && busy(before.state)) void loadFilaments(l, 60_000).then(() => tell(wid, { printers: true })); } // a print ended: the weights in the library have changed // also when a print ends: the list of jobs has a new end
+    if (cur.live.file !== before.file || busy(cur.live.state) !== busy(before.state)) {
+      void loadJob(l, wid, cur); // also when a print ends: the list of jobs has a new end
+      if (!busy(cur.live.state) && busy(before.state)) void loadFilaments(l, 60_000).then(() => tell(wid, { printers: true })); // a print ended: the weights in the library have changed
+    }
     if (!l.timer) l.timer = setTimeout(() => { l.timer = null; tell(wid, { printers: true }); }, 3000); // at most one notice every three seconds
   }
   /**
@@ -226,10 +229,13 @@ export function mountBambu(api, d) {
   }
   /**
    * The filament library of the account (GET design-user-service/my/filament/v2, pages of 100; described by community projects, not by
-   * Bambu). Kept in memory and asked again at most every five minutes (a button may ask after 30 seconds); a failure keeps the old list.
+   * Bambu). Kept in memory and asked again at most every five minutes (a button may ask after 30 seconds); a failure keeps the old list
+   * and is tried again after a minute at the earliest (otherwise every request would ask the cloud again while the error lasts).
    */
   async function loadFilaments(l, minAgeMs = 300_000) {
-    const now = Date.now(); if (!l.token || (l.libAt && now - l.libAt < minAgeMs)) return; if (l.libBusy) return l.libBusy;
+    const now = Date.now(); if (!l.token) return; if (l.libBusy) return l.libBusy; // a running question first: whoever asks meanwhile waits for its answer
+    if ((l.libAt && now - l.libAt < minAgeMs) || (l.libTriedAt && now - l.libTriedAt < Math.min(minAgeMs, 60_000))) return;
+    l.libTriedAt = now;
     l.libBusy = (async () => {
       try {
         const ids = [...l.devices.keys()]; const list = []; let raw = null;
@@ -256,12 +262,13 @@ export function mountBambu(api, d) {
     let token; try { token = open(row.token_enc); } catch { l.status = 'anmeldung'; return; }
     l.token = token; // in memory only, for the questions about a job (loadJob)
     try { for (const dev of await listDevices(token)) l.devices.set(dev.id, dev); }
-    catch (e) { l.status = e.auth ? 'anmeldung' : 'fehler'; tell(wid, { printers: true }); return; }
+    catch (e) { if (links.get(wid) === l) { l.status = e.auth ? 'anmeldung' : 'fehler'; tell(wid, { printers: true }); } return; }
+    if (links.get(wid) !== l) return; // stopped or replaced while the cloud was asked: a connection opened now could never be ended
     const client = mqtt.connect(BROKER, { username: `u_${row.uid}`, password: token, clientId: `wb_${crypto.randomBytes(6).toString('hex')}`, reconnectPeriod: 30_000, connectTimeout: 15_000, keepalive: 60, protocolVersion: 4 });
     l.client = client;
     client.on('connect', () => { l.status = 'verbunden'; for (const [id, dev] of l.devices) { client.subscribe(`device/${id}/report`); client.publish(`device/${id}/request`, JSON.stringify({ pushing: { sequence_id: '0', command: 'pushall' } })); void loadJob(l, wid, dev); } void loadFilaments(l); tell(wid, { printers: true }); });
     client.on('message', (topic, payload) => { const m = /^device\/([^/]+)\/report$/.exec(topic); if (!m || payload.length > 200_000) return; let j = null; try { j = JSON.parse(payload.toString('utf8')); } catch { return; } merge(l, wid, m[1], j?.print); });
-    client.on('error', (e) => { const auth = /not authorized|bad user|5/i.test(String(e?.message ?? '')) && e?.code === 5 || e?.code === 4; l.status = auth ? 'anmeldung' : 'fehler'; if (auth) { try { client.end(true); } catch { /* closed */ } } tell(wid, { printers: true }); });
+    client.on('error', (e) => { const auth = e?.code === 4 || e?.code === 5; /* CONNACK: bad user name or password, not authorized */ l.status = auth ? 'anmeldung' : 'fehler'; if (auth) { try { client.end(true); } catch { /* closed */ } } tell(wid, { printers: true }); });
     client.on('close', () => { if (l.status === 'verbunden') l.status = 'getrennt'; });
   }
   /** Connect every linked workshop when the server starts. */
@@ -298,7 +305,8 @@ export function mountBambu(api, d) {
       try {
         const r = await fetch(address, { redirect: 'error', headers: { 'User-Agent': UA, Accept: 'image/*' }, signal: AbortSignal.timeout(10_000) });
         const len = Number(r.headers.get('content-length') ?? 0);
-        if (r.ok && len <= 3_000_000) { const buf = Buffer.from(await r.arrayBuffer()); const type = buf.length <= 3_000_000 ? pictureType(buf) : null; if (type) pic = { type, buf }; }
+        // counted while reading: an answer without Content-Length must not be read into memory as a whole (leaving the loop cancels it)
+        if (r.ok && len <= 3_000_000 && r.body) { const parts = []; let n = 0; for await (const c of r.body) { n += c.length; if (n > 3_000_000) { parts.length = 0; break; } parts.push(c); } const buf = Buffer.concat(parts); const type = buf.length ? pictureType(buf) : null; if (type) pic = { type, buf }; }
       } catch { /* not reachable, or a redirect */ }
       if (!pic) fail(404, 'Kein Vorschaubild.');
       l.pictures.set(task, pic); if (l.pictures.size > 24) l.pictures.delete(l.pictures.keys().next().value);
@@ -310,7 +318,8 @@ export function mountBambu(api, d) {
   api.post('/workshops/:id/bambu/code', wrap(async (req, res) => {
     await access(req, 'owner'); await throttle(req, 'bambu', 10); if (!secret) fail(503, 'Die Bambu-Anbindung ist auf dem Server nicht eingerichtet.', 'not_configured');
     const account = str(req.body?.account).trim().toLowerCase(); if (!validEmail(account)) fail(400, 'Bitte die E-Mail-Adresse des Bambu-Kontos angeben.');
-    const r = await call('/v1/user-service/user/sendemail/code', { json: { email: account, type: 'codeLogin' } });
+    let r; try { r = await call('/v1/user-service/user/sendemail/code', { json: { email: account, type: 'codeLogin' } }); }
+    catch { fail(502, 'Die Bambu-Cloud ist gerade nicht erreichbar.', 'bambu'); }
     if (r.status >= 400) fail(502, 'Bambu hat den Code nicht verschickt. Bitte später noch einmal.', 'bambu');
     res.json({ ok: true });
   }));

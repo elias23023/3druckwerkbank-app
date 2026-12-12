@@ -77,7 +77,7 @@ export function mountFiles(api, d) {
       if (!dir) fail(503, 'Der Dateispeicher ist auf dem Server nicht verfügbar.', 'no_files');
       req.ws = await access(req, 'editor');
       const len = Number(req.headers['content-length'] ?? 0); if (len > MAX_FILE) fail(413, 'Die Datei ist zu groß (über 25 MB).');
-      writeLimit(req.ws.u.id, 60);
+      writeLimit(req.ws.u.id, 60, 'files');
       const used = Number((await one('SELECT COALESCE(SUM(size), 0) AS n FROM files WHERE workshop_id = ?', [req.ws.id])).n);
       if (used + len > QUOTA) fail(413, 'Der Speicher dieser Werkstatt ist voll (500 MB). Bitte Dateien entfernen.');
     } catch (e) { return next(e); }

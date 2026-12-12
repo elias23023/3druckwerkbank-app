@@ -30,18 +30,18 @@ export function Wetter() {
   const [wahl, setWahl] = useState<number | null>(null); const [wahl2, setWahl2] = useState<number | null>(null);
   const zeige = (r: Reiter) => { setReiter(r); setWahl(null); setWahl2(null); };
   const d = weather?.data; const cur = d?.hourly.length ? d.current : undefined; const today = todayDaily(d, now);
-  const hours = useMemo(() => (d?.hourly ?? []).filter((h) => new Date(h.time).getTime() >= now.getTime() - 3600_000).slice(0, 24), [d, now]);
+  // they follow the clock by the minute, their hours change with the hour (not with every tick of the clock)
+  const minute = Math.floor(now.getTime() / 60_000), hour = Math.floor(now.getTime() / 3600_000);
+  const hours = useMemo(() => (d?.hourly ?? []).filter((h) => new Date(h.time).getTime() >= now.getTime() - 3600_000).slice(0, 24), [d, hour]); // eslint-disable-line react-hooks/exhaustive-deps
   const maxPv = Math.max(0.01, ...hours.map((h) => pvKw(h.ghi, settings.pvKwp)));
   const queued = prints.filter((p) => p.status === 'wartend');
   const dur = Math.max(2, Math.ceil((queued[0]?.estimatedMinutes ?? 120) / 60));
   const pv = d?.hourly.length ? bestPvWindow(d.hourly, settings.pvKwp, dur, now) : null;
   const dry = d?.hourly.length ? dryWindow(d.hourly, 3, now) : null;
-  const best = useMemo(() => { const b = d?.hourly.length ? bestHours(d.hourly, settings.pvKwp, 8, now) : []; return sortBy === 'zeit' ? [...b].sort((a, c) => a.time.localeCompare(c.time)) : b; }, [d, settings.pvKwp, now, sortBy]);
+  const best = useMemo(() => { const b = d?.hourly.length ? bestHours(d.hourly, settings.pvKwp, 8, now) : []; return sortBy === 'zeit' ? [...b].sort((a, c) => a.time.localeCompare(c.time)) : b; }, [d, settings.pvKwp, minute, sortBy]); // eslint-disable-line react-hooks/exhaustive-deps
   const alerts = d?.hourly.length ? weatherAlerts(d, now) : [];
   const refresh = () => { if (weather) setWeather({ ...weather, fetchedAt: new Date(0).toISOString() }); };
   const turn = sunTurn(d, now);   // "Sonnenuntergang in …": the same helper as the ring of the Heute island and the card of the day
-  // for the diagrams: they follow the clock by the minute, their hours change with the hour
-  const minute = Math.floor(now.getTime() / 60_000), hour = Math.floor(now.getTime() / 3600_000);
   const jetzt = useMemo(() => new Date(minute * 60_000), [minute]);
   const heute = dayKey(now);
   const naechte = useMemo(() => naechteAus(d?.daily ?? []), [d]);

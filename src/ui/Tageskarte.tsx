@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { greeting, quoteOfDay, sameDay } from '../lib/time';
@@ -71,8 +71,9 @@ function Tagesbogen({ rise, set, at, marks, flach }: { rise: number; set: number
  * over 24 hours, season and solar window, quote – one sheet instead of loose lines over the scene.
  * `variant="mobil"`: a `.glass.m-card` with `.m-row` tiles (the phone's blocks of the Wasser-Look: Becken, Mulde).
  * `variant="desktop"`: a `.glass.panel` with `.item` tiles (the desktop's blocks), meant for a `PanelColumn`; it also carries the
- * sentence of the day that used to hang loose under the weather on the right. The quote of the day is not in it on the desktop:
- * there it has a field of its own at the right edge (`src/ui/Spruchfeld.tsx`). Below the daylight track: the next change of light.
+ * short line about the day (`motto`) that used to hang loose under the weather on the right. The quote of the day is not in it on
+ * the desktop: there it has a field of its own at the right edge (`Spruchfeld` in `src/ui/Felder.tsx`). Below the daylight track:
+ * the next change of light.
  * Rules: block „Tageskarte“ in `src/styles/global.css` (`.tk*`); the phone's own spacing stays in `mobile.css` (`.m-today`).
  */
 export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: string; variant: 'mobil' | 'desktop' }) {
@@ -113,11 +114,10 @@ export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: str
   // zoomed browser) that is less than the card needs. It never scrolls and never cuts: its contents are laid out wider and
   // shown smaller (CSS zoom) until they fit.
   const fitBody = useRef<HTMLDivElement>(null), fitInner = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const body = fitBody.current, inner = fitInner.current; if (!desktop || !body || !inner) return;
-    const fit = () => { inner.style.zoom = '1'; const need = inner.scrollHeight, have = body.clientHeight; inner.style.zoom = need > have + 1 ? String(Math.max(.55, have / need)) : '1'; };
-    fit(); const ro = new ResizeObserver(fit); ro.observe(body); return () => ro.disconnect();
-  });
+  const fit = useCallback(() => { const body = fitBody.current, inner = fitInner.current; if (!desktop || !body || !inner) return; inner.style.zoom = '1'; const need = inner.scrollHeight, have = body.clientHeight; inner.style.zoom = need > have + 1 ? String(Math.max(.55, have / need)) : '1'; }, [desktop]);
+  useLayoutEffect(() => { const body = fitBody.current; if (!desktop || !body) return; const ro = new ResizeObserver(fit); ro.observe(body); return () => ro.disconnect(); }, [desktop, fit]);
+  // the card shows no seconds: its contents change with the minute, the weather, the settings - not with every tick of the clock
+  useLayoutEffect(fit, [fit, hh, mm, weather, settings, pvStart]);
   const tile = desktop ? 'item tk-fact' : 'm-row tk-fact';
   const motto = !desktop || !cur ? null : cur.precip > 0 ? 'Drinnen ist heute Werkstatt-Wetter.' : pvStart ? 'Ein guter Tag für neue Projekte.' : 'Ein ruhiger Tag zum Planen.';
   const inner = (

@@ -9,7 +9,7 @@ import { CALIBRATIONS, type Project, type VersionStatus } from '../types';
 import { fmtDate, fmtDuration, fmtEur, fmtGrams, fmtNum, fmtTime } from '../lib/format';
 import { useNow } from '../lib/time';
 import { navigate } from '../router';
-import { IPrinter, IGit, IArchive, IWrench } from '../ui/Icons';
+import { IPrinter, IGit, IArchive } from '../ui/Icons';
 import { DeviceIcon } from './GeraetForm';
 
 export function GeraetSheet({ deviceId }: { deviceId: string }) {
@@ -169,5 +169,3 @@ export function BerichtSheet({ reportId }: { reportId: string }) {
     </Sheet>
   );
 }
-
-export function WartungIcon() { return <IWrench />; }

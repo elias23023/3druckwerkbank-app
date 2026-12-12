@@ -15,6 +15,8 @@ export function Sheet({ title, onClose, children, foot, icon }: { title: string;
     // focus moves into the dialog (unless a field asked for it via autoFocus) and returns to the opener afterwards
     if (el && !el.contains(document.activeElement)) el.focus();
     const on = (e: KeyboardEvent) => {
+      // keys from the search dialog (opened over the sheet with Ctrl+K) are not the sheet's: neither Escape nor Tab
+      if ((e.target as HTMLElement | null)?.closest?.('.cmd')) return;
       if (e.key === 'Escape') { e.stopPropagation(); close.current(); return; }
       if (e.key !== 'Tab' || !el) return;
       const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((x) => x.offsetParent !== null);

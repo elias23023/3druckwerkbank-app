@@ -27,6 +27,7 @@ export function ProjektInnen({ project: p }: { project: Project }) {
   const more = (t: DetailTab) => <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} title="Alles anzeigen" onClick={() => open(t)}><IChevR width={14} height={14} /></button>;
   const tools = s.devices.filter((d) => d.kind === 'werkzeug' && (p.toolIds ?? []).includes(d.id));
   const toolCol: Record<string, string> = { 'verfügbar': '#4ccf7a', 'im Einsatz': '#ffb547', fehlt: '#ff6b6b' };
+  const docs = p.files.filter((f) => !f.dataUrl);   // the Dateien panel lists what is not a picture
   const photos = p.files.filter((f) => f.dataUrl || f.kind === 'foto' || f.kind === 'skizze');
 
   return (
@@ -81,7 +82,7 @@ export function ProjektInnen({ project: p }: { project: Project }) {
         ))}
       </Panel>
       <Panel title="Dateien" icon={<IFile />} right={more('dateien')} style={{ right: '3.2%', top: '53%', width: '22%' }} delay={140}>
-        {p.files.length === 0 ? <p {...leer()} className="muted small">Noch keine Dateien.</p> : p.files.filter((f) => !f.dataUrl).slice(0, 3).map((f) => <div key={f.id} {...weich(f.id, () => !useStore.getState().projects.some((x) => x.files.some((y) => y.id === f.id)))} className="row small"><IFile width={14} height={14} className="muted" />{f.url ? <a className="grow ellipsis" href={f.url} download={f.name}>{f.name}</a> : <span className="grow ellipsis">{f.name}</span>}<span className="xs muted">{f.size ? `${(f.size / 1e6).toFixed(1)} MB` : f.kind}</span></div>)}
+        {docs.length === 0 ? <p {...leer()} className="muted small">Noch keine Dateien.</p> : docs.slice(0, 3).map((f) => <div key={f.id} {...weich(f.id, () => !useStore.getState().projects.some((x) => x.files.some((y) => y.id === f.id)))} className="row small"><IFile width={14} height={14} className="muted" />{f.url ? <a className="grow ellipsis" href={f.url} download={f.name}>{f.name}</a> : <span className="grow ellipsis">{f.name}</span>}<span className="xs muted">{f.size ? `${(f.size / 1e6).toFixed(1)} MB` : f.kind}</span></div>)}
         <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => open('dateien')}>Dateien verwalten <IChevR width={12} height={12} /></button>
       </Panel>
 
@@ -99,7 +100,7 @@ export function ProjektInnen({ project: p }: { project: Project }) {
           <div className="col tab-ruhe">{tab === 'bilder' ? (
             <div className="row" style={{ gap: 6, overflow: 'auto' }}>
               {photos.slice(0, 4).map((f) => <div key={f.id} className="thumb" style={{ width: 50, height: 50 }} title={f.name}>{f.dataUrl ? <img src={f.dataUrl} alt="" /> : <IImage width={18} height={18} className="muted" />}</div>)}
-              <label className="thumb" style={{ width: 50, height: 50, cursor: 'pointer' }} title="Foto hinzufügen"><IPlus width={18} height={18} /><input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) addPhoto(f); e.currentTarget.value = ''; }} /></label>
+              <label className="thumb" role="button" tabIndex={0} aria-label="Foto hinzufügen" style={{ width: 50, height: 50, cursor: 'pointer' }} title="Foto hinzufügen" onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input')?.click(); } }}><IPlus width={18} height={18} /><input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) addPhoto(f); e.currentTarget.value = ''; }} /></label>
             </div>
           ) : tab === '3d' ? <p className="muted small" style={{ maxHeight: 54, overflow: 'hidden' }}>STL/3MF-Betrachter folgt später. {p.files.filter((f) => f.kind === 'stl' || f.kind === '3mf').map((f) => f.name).join(', ') || 'Kein Modell hinterlegt.'}</p> : (
             <><p className="small ellipsis" style={{ whiteSpace: 'normal', maxHeight: 36, overflow: 'hidden' }}>{p.notes || 'Keine Notizen.'}</p><div className="row" style={{ gap: 8 }}>{p.experiences[0] ? <span className="xs muted grow ellipsis"><ISparkle width={11} height={11} style={{ color: '#ffe29a' }} /> {p.experiences[p.experiences.length - 1]}</span> : <span className="grow" />}<button className="btn btn--sm btn--ghost" style={{ flex: 'none' }} onClick={() => open('notizen')}>Bearbeiten</button></div></>
