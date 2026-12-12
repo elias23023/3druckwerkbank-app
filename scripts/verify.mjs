@@ -210,6 +210,7 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
 {
   const c = await browser.newContext(ctxOpts); const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
   await pg.goto(`${base}/#/projekte/p-zahnrad`, { waitUntil: 'networkidle' }); await pg.waitForTimeout(500);
+  await pg.locator('.bottom-row .panel', { hasText: 'Werkzeuge' }).locator('.falt__kopf[aria-expanded="false"]').click(); await pg.waitForTimeout(250); // (the panel is folded)
   await pg.locator('.bottom-row .panel', { hasText: 'Werkzeuge' }).locator('button', { hasText: 'Werkzeug zuordnen' }).click(); await pg.waitForTimeout(250);
   await pg.locator('.sheet button', { hasText: 'Neues Werkzeug' }).click(); await pg.waitForTimeout(250);
   await pg.locator('.sheet input[placeholder="z. B. Seitenschneider"]').fill('Zahnradlehre');

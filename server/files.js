@@ -122,6 +122,7 @@ export function mountFiles(api, d) {
     const u = await requireUser(req); const fid = String(req.params.fid);
     const f = /^[a-f0-9]{32}$/.test(fid) ? await one("SELECT f.id, f.workshop_id FROM files f JOIN members m ON m.workshop_id = f.workshop_id AND m.user_id = ? AND m.role IN ('owner', 'editor') WHERE f.id = ?", [u.id, fid]) : null;
     if (!f) fail(404, 'Datei nicht gefunden.');
+    writeLimit(u.id, 60, 'files'); // the check below reads every entry of the workshop
     // not while an entry of the workshop still shows it (the app itself never calls this route: removed files wait for the clean-up below)
     if (await one('SELECT 1 AS x FROM items WHERE workshop_id = ? AND deleted = 0 AND json LIKE ? LIMIT 1', [f.workshop_id, `%/api/files/${f.id}%`])) fail(409, 'Die Datei wird noch verwendet.', 'in_use');
     await q('DELETE FROM files WHERE id = ?', [f.id]); if (dir) fs.rmSync(fileOf(f.workshop_id, f.id), { force: true });

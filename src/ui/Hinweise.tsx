@@ -14,7 +14,10 @@ export interface Hint { id: string; level: 'warn' | 'bad' | 'info'; title: strin
 // The mark goes as soon as the printer is seen at work again, so the next end shows up even for the same file.
 const ENDE_KEY = '3druckwerkbank:bambu-ende:v1';
 const mark = (text: string) => { let h = 5381; for (let i = 0; i < text.length; i += 1) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0; return h.toString(36); };
-const endeMark = (d: BambuDevice) => mark([d.id, d.live?.state, d.live?.file ?? '', d.job?.id ?? ''].join('|'));
+// Three parts: state, file, job. File and job arrive late (the job comes from the cloud's list after the first report, and again after every
+// restart of the server), so a part that one side does not know yet counts as the same: a put away note must not come back for that.
+const endeMark = (d: BambuDevice) => [d.live?.state ?? '', d.live?.file ? mark(d.live.file) : '', d.job?.id ? mark(d.job.id) : ''].join('.');
+const sameEnde = (a: string | undefined, b: string) => { if (!a) return false; const x = a.split('.'), y = b.split('.'); return x.length === 3 && y.length === 3 && x[0] === y[0] && [1, 2].every((i) => !x[i] || !y[i] || x[i] === y[i]); };
 const readEnde = (): Record<string, string> => { try { const v: unknown = JSON.parse(localStorage.getItem(ENDE_KEY) ?? '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, x]) => typeof x === 'string').slice(0, 50)) as Record<string, string> : {}; } catch { return {}; } };
 let ende = readEnde(); const endeSubs = new Set<() => void>();
 const setEnde = (next: Record<string, string>) => { ende = next; try { localStorage.setItem(ENDE_KEY, JSON.stringify(next)); } catch { /* then only until the page is reloaded */ } endeSubs.forEach((f) => f()); };
@@ -37,7 +40,7 @@ export function useHints(): Hint[] {
     devices.filter((d) => d.kind === 'werkzeug' && d.status === 'fehlt').forEach((t) => { const used = projects.filter((p) => !p.archivedAt && !p.deletedAt && p.toolIds?.includes(t.id)).map((p) => p.name); out.push({ id: `tool-${t.id}`, level: used.length ? 'warn' : 'info', title: `Werkzeug fehlt: ${t.name}`, detail: [t.notes, used.length ? `gebraucht für ${used.join(', ')}` : ''].filter(Boolean).join(' · '), go: () => openSheet({ kind: 'geraetForm', deviceId: t.id, returnTo: 'werkzeuge' }) }); });
     prints.filter((pr) => pr.status === 'läuft' && pr.resultDue).forEach((pr) => out.unshift({ id: `due-${pr.id}`, level: 'warn', title: 'Druckzeit abgelaufen', detail: `${pr.name}: bitte Ergebnis buchen`, go: () => openSheet({ kind: 'druck', printId: pr.id }) }));
     bambu.devices.forEach((d) => {
-      const end = bambuEnde(d); if (!end || weg[mark(d.id)] === endeMark(d)) return;
+      const end = bambuEnde(d); if (!end || sameEnde(weg[mark(d.id)], endeMark(d))) return;
       const name = devices.find((x) => x.bambuId === d.id || `demo:${x.id}` === d.id)?.name ?? (d.name || d.model || 'Drucker');
       out.unshift({ id: `bambu-${d.id}`, level: end === 'fertig' ? 'info' : 'warn', title: `${end === 'fertig' ? 'Druck fertig' : 'Druck abgebrochen'}: ${name}`, detail: d.live?.file ?? d.job?.title ?? 'Meldung des Druckers', go: () => navigate({ world: 'druck' }), dismiss: () => setEnde({ ...ende, [mark(d.id)]: endeMark(d) }) });
     });

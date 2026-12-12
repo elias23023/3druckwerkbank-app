@@ -6,7 +6,7 @@
 //   app -> look); a stylesheet in a late file would be appended AFTER the look and win against it.
 // - Parts are made here, at module level, never inside a component.
 // - The service worker precaches every script of the build (pwaBuild in vite.config.ts), so parts also work offline.
-import { lazy, Suspense, useState, type ComponentType, type ReactElement } from 'react';
+import { useEffect, useState, type ComponentType, type ReactElement } from 'react';
 import type { Route } from '../router';
 
 type Shell = 'handy' | 'desktop';
@@ -23,11 +23,19 @@ function part<P extends object>(load: () => Promise<ComponentType<P>>, shell?: S
   let job: Promise<ComponentType<P>> | undefined;
   // a failed fetch (no connection) is forgotten, so the idle preload or the next start can try again
   const preload = () => (job ??= load().then((c) => (ready = c), (e) => { job = undefined; throw e; }));
-  const Late = lazy(() => preload().then((c) => ({ default: c })));
-  // the choice is made once per mount: switching from `Late` to `ready` in a later render would be a new component type and remount the part
-  function Part(props: P): ReactElement {
-    const [C] = useState<ComponentType<P>>(() => ready ?? Late);
-    return <Suspense fallback={null}><C {...props} /></Suspense>;
+  // No React.lazy: it keeps a failed fetch for good and would take the whole app down (connection gone for a moment, file of an
+  // older build gone after a deploy). Here a failed fetch is tried again every 3 s; until the file is there nothing is shown.
+  // The type is set once per mount (nothing -> C), a mounted part is never swapped for another type.
+  function Part(props: P): ReactElement | null {
+    const [C, setC] = useState<ComponentType<P> | undefined>(() => ready);
+    useEffect(() => {
+      if (C) return;
+      let live = true; let timer = 0;
+      const go = () => { preload().then((c) => { if (live) setC(() => c); }, () => { if (live) timer = window.setTimeout(go, 3000); }); };
+      go();
+      return () => { live = false; window.clearTimeout(timer); };
+    }, [C]);
+    return C ? <C {...props} /> : null;
   }
   loaders.push({ load: preload, shell });
   return Object.assign(Part, { preload });
@@ -66,8 +74,9 @@ const isMobile = () => window.matchMedia(MOBILE_QUERY).matches;
  */
 export function firstParts(route: Route): Promise<unknown> {
   const need: Array<{ preload: () => Promise<unknown> }> = [];
-  if (isMobile()) { need.push(Mobile); if (route.world === 'wetter') need.push(MWetter); }
-  else if (route.world !== 'start') need.push({ heute: Heute, projekte: route.projectId ? ProjektInnen : Projekte, druck: Druck, material: Material, wetter: Wetter, archiv: Archiv }[route.world]);
+  if (isMobile()) { need.push(Mobile); if (route.world === 'wetter') need.push(MWetter); if (route.world === 'druck') need.push(BambuKarte); if (route.world === 'projekte' && route.projectId) need.push(NotesField); }
+  else if (route.world === 'projekte' && route.projectId) need.push(ProjektInnen, Projekte); // (an unknown project shows the list)
+  else if (route.world !== 'start') need.push({ heute: Heute, projekte: Projekte, druck: Druck, material: Material, wetter: Wetter, archiv: Archiv }[route.world]);
   if (!need.length) return Promise.resolve();
   const all = Promise.all(need.map((p) => p.preload())).catch(() => {});
   return Promise.race([all, new Promise((done) => setTimeout(done, 4000))]);
@@ -83,7 +92,7 @@ export function preloadParts() {
   const idle = (cb: () => void) => { if (w.requestIdleCallback) w.requestIdleCallback(cb, { timeout: 3000 }); else window.setTimeout(cb, 200); };
   const other: Shell = isMobile() ? 'desktop' : 'handy';
   const queue = loaders.filter((l) => l.shell !== other);
-  const next = () => { const l = queue.shift(); if (l) void l.load().then(() => idle(next), () => { /* no connection: the part is fetched when it is used */ }); };
+  const next = () => { const l = queue.shift(); if (l) void l.load().then(() => idle(next), () => idle(next)); }; // (a failed one is fetched when it is used)
   // after the first picture and its images
   window.setTimeout(() => idle(next), 800);
 }

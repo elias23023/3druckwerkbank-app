@@ -345,9 +345,9 @@ function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
   );
 }
 
-/** Der Live-Stand der Bambu-Drucker (Reiter „Mehr“): je Drucker zuerst Zustand und Zeit (die Karte), Werte und Rollen hinter einem Tipp; nichts, solange keine Bambu-Cloud verbunden ist. */
 const LIVE_KEY = '3druckwerkbank:live-auf';   // which printers show their values and spools: remembered for this session
 const readLive = (): string[] => { try { const v: unknown = JSON.parse(sessionStorage.getItem(LIVE_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
+/** Der Live-Stand der Bambu-Drucker (Reiter „Mehr“): je Drucker zuerst Zustand und Zeit (die Karte), Werte und Rollen hinter einem Tipp; nichts, solange keine Bambu-Cloud verbunden ist. */
 function BambuCard() {
   const b = useBambu(); const [auf, setAuf] = useState<string[]>(readLive);
   if (!b.linked || !b.devices.length) return null;
