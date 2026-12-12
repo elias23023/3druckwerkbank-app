@@ -35,6 +35,9 @@ const quick = (page, sel, nth, i, j, at) => page.evaluate(async ({ sel, nth, i, 
   const g = __row(sel, nth); if (!g) return { err: 'no row ' + sel };
   const kids = __kids(g); if (!kids[i] || !kids[j]) return { err: 'only ' + kids.length + ' labels' };
   const rest = (k) => { const r = k.getBoundingClientRect(); return { cx: (r.left + r.right) / 2, w: r.width }; };
+  // the row has to be at rest first: a flow still on its way from an earlier tap (slow machine) would pass label i and make the
+  // measure at `at` ms read as "already there"
+  for (let w = 0; w < 40 && __flows(g).length; w++) await new Promise((r) => setTimeout(r, 50));
   kids[i].click(); await __tick();
   let an = __flows(g); if (!an.length) return { err: 'no flow after the first tap' };
   an.forEach((x) => { x.pause(); x.currentTime = at; }); await __frame();
