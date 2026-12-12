@@ -10,19 +10,12 @@ import { dayPhase, useNow } from './lib/time';
 import { fetchWeather, todayDaily, WEATHER_FIELDS } from './lib/weather';
 import { TopBar } from './ui/TopBar';
 import { Dock } from './ui/Dock';
-import { SheetHost } from './ui/SheetHost';
 import { CommandBar } from './ui/CommandBar';
 import { Toast } from './ui/Toast';
 import { leaving } from './ui/gehen';
-import { Heute } from './worlds/Heute';
-import { Projekte } from './worlds/Projekte';
-import { ProjektInnen } from './worlds/ProjektInnen';
-import { Druck } from './worlds/Druck';
-import { Material } from './worlds/Material';
-import { Wetter } from './worlds/Wetter';
-import { Archiv } from './worlds/Archiv';
-import { Mobile } from './mobile/Mobile';
-import { useWasser } from './wasser/wasser'; // nach Mobile (dort nach mobile.css): die Stylesheets des Looks kommen zuletzt
+// the worlds besides the start, the sheets and the phone shell come as their own files (src/ui/Lazy.tsx)
+import { Heute, Projekte, ProjektInnen, Druck, Material, Wetter, Archiv, Mobile, SheetHost, MOBILE_QUERY } from './ui/Lazy';
+import { useWasser } from './wasser/wasser'; // brings every stylesheet in the order app -> look (the parts above carry none)
 import { Inseluhr } from './ui/Inseluhr';
 import { useAuth, useCloudBoot, startSync, stopSync, confirmEmail, liveMode, useAuthUser } from './lib/cloud';
 import { resolveSeason } from './lib/season';
@@ -56,7 +49,7 @@ export function App() {
 
   const reducedPref = useMedia('(prefers-reduced-motion: reduce)');
   const coarse = useMedia('(pointer: coarse)');
-  const mobile = useMedia('(max-width: 900px), (orientation: portrait) and (max-width: 1100px)');
+  const mobile = useMedia(MOBILE_QUERY);
   const motionReduced = settings.motion === 'reduziert' || (settings.motion === 'auto' && reducedPref);
   useEffect(() => { document.documentElement.dataset.motion = motionReduced ? 'reduziert' : 'voll'; }, [motionReduced]);
   // Panels sind für 1920×1080 gesetzt: auf flacheren oder kleineren Bildschirmen werden sie als Ganzes kleiner, statt Inhalte abzuschneiden

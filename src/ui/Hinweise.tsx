@@ -1,16 +1,31 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useStore, availableGrams } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { Sheet } from './Sheet';
 import { navigate } from '../router';
 import { IBolt } from './Icons';
 import { fmtGrams, relTime } from '../lib/format';
+import { useBambu, bambuEnde, isBusy, type BambuDevice } from '../lib/bambu';
 
-export interface Hint { id: string; level: 'warn' | 'bad' | 'info'; title: string; detail: string; go: () => void }
+export interface Hint { id: string; level: 'warn' | 'bad' | 'info'; title: string; detail: string; go: () => void; /** only for notes the user may put away */ dismiss?: () => void }
+
+// ---- end of a print at a Bambu printer: one note per printer, from the reported state only (nothing is booked or created) ----
+// Put away notes are remembered in this browser as a short mark per printer (no file name, no serial number in the clear).
+// The mark goes as soon as the printer is seen at work again, so the next end shows up even for the same file.
+const ENDE_KEY = '3druckwerkbank:bambu-ende:v1';
+const mark = (text: string) => { let h = 5381; for (let i = 0; i < text.length; i += 1) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0; return h.toString(36); };
+const endeMark = (d: BambuDevice) => mark([d.id, d.live?.state, d.live?.file ?? '', d.job?.id ?? ''].join('|'));
+const readEnde = (): Record<string, string> => { try { const v: unknown = JSON.parse(localStorage.getItem(ENDE_KEY) ?? '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, x]) => typeof x === 'string').slice(0, 50)) as Record<string, string> : {}; } catch { return {}; } };
+let ende = readEnde(); const endeSubs = new Set<() => void>();
+const setEnde = (next: Record<string, string>) => { ende = next; try { localStorage.setItem(ENDE_KEY, JSON.stringify(next)); } catch { /* then only until the page is reloaded */ } endeSubs.forEach((f) => f()); };
+const useEnde = () => useSyncExternalStore((l) => { endeSubs.add(l); return () => endeSubs.delete(l); }, () => ende);
 
 export function useHints(): Hint[] {
   const { devices, spools, projects, prints, tasks } = useStore(useShallow((s) => ({ devices: s.devices, spools: s.spools, projects: s.projects, prints: s.prints, tasks: s.tasks })));
   const openSheet = useStore((s) => s.openSheet);
+  const bambu = useBambu(); const weg = useEnde();
+  // a printer at work again: its put away note is forgotten
+  useEffect(() => { const busy = bambu.devices.filter((d) => isBusy(d.live) && ende[mark(d.id)]); if (busy.length) { const next = { ...ende }; busy.forEach((d) => { delete next[mark(d.id)]; }); setEnde(next); } }, [bambu.devices]);
   return useMemo(() => {
     const now = Date.now(); const out: Hint[] = [];
     devices.forEach((d) => d.maintenance.filter((m) => !m.done && new Date(m.due).getTime() < now).forEach((m) => out.push({ id: `m-${m.id}`, level: 'warn', title: `Wartung überfällig: ${d.name}`, detail: `${m.title} · ${relTime(m.due, now)}`, go: () => { navigate({ world: 'druck' }); openSheet({ kind: 'geraet', deviceId: d.id }); } })));
@@ -21,8 +36,13 @@ export function useHints(): Hint[] {
     projects.filter((p) => !p.archivedAt && !p.deletedAt && p.versions.some((v) => v.status === 'final')).forEach((p) => out.push({ id: `fin-${p.id}`, level: 'info', title: `Abschluss vorschlagen: ${p.name}`, detail: 'Eine Version ist als final markiert', go: () => { navigate({ world: 'projekte', projectId: p.id }); openSheet({ kind: 'abschliessen', projectId: p.id }); } }));
     devices.filter((d) => d.kind === 'werkzeug' && d.status === 'fehlt').forEach((t) => { const used = projects.filter((p) => !p.archivedAt && !p.deletedAt && p.toolIds?.includes(t.id)).map((p) => p.name); out.push({ id: `tool-${t.id}`, level: used.length ? 'warn' : 'info', title: `Werkzeug fehlt: ${t.name}`, detail: [t.notes, used.length ? `gebraucht für ${used.join(', ')}` : ''].filter(Boolean).join(' · '), go: () => openSheet({ kind: 'geraetForm', deviceId: t.id, returnTo: 'werkzeuge' }) }); });
     prints.filter((pr) => pr.status === 'läuft' && pr.resultDue).forEach((pr) => out.unshift({ id: `due-${pr.id}`, level: 'warn', title: 'Druckzeit abgelaufen', detail: `${pr.name}: bitte Ergebnis buchen`, go: () => openSheet({ kind: 'druck', printId: pr.id }) }));
+    bambu.devices.forEach((d) => {
+      const end = bambuEnde(d); if (!end || weg[mark(d.id)] === endeMark(d)) return;
+      const name = devices.find((x) => x.bambuId === d.id || `demo:${x.id}` === d.id)?.name ?? (d.name || d.model || 'Drucker');
+      out.unshift({ id: `bambu-${d.id}`, level: end === 'fertig' ? 'info' : 'warn', title: `${end === 'fertig' ? 'Druck fertig' : 'Druck abgebrochen'}: ${name}`, detail: d.live?.file ?? d.job?.title ?? 'Meldung des Druckers', go: () => navigate({ world: 'druck' }), dismiss: () => setEnde({ ...ende, [mark(d.id)]: endeMark(d) }) });
+    });
     return out;
-  }, [devices, spools, projects, prints, tasks, openSheet]);
+  }, [devices, spools, projects, prints, tasks, openSheet, bambu.devices, weg]);
 }
 
 export function HinweiseSheet() {
@@ -31,12 +51,13 @@ export function HinweiseSheet() {
   return (
     <Sheet title="Hinweise" icon={<IBolt />} onClose={s.closeSheet}>
       {hints.length === 0 ? <p className="muted small">Alles in Ordnung. Keine Konflikte, nichts überfällig.</p> : hints.map((h) => (
-        <div key={h.id} className="item item--click" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') { s.closeSheet(); h.go(); } }} onClick={() => { s.closeSheet(); h.go(); }}>
+        <div key={h.id} className="item item--click" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { s.closeSheet(); h.go(); } }} onClick={() => { s.closeSheet(); h.go(); }}>
           <span className={`pill xs ${col[h.level]}`}>{h.level === 'bad' ? 'Konflikt' : h.level === 'warn' ? 'Achtung' : 'Hinweis'}</span>
           <div className="col grow" style={{ gap: 0 }}><b className="small">{h.title}</b><span className="xs muted">{h.detail}</span></div>
+          {h.dismiss ? <button className="btn btn--sm btn--ghost" type="button" aria-label={`${h.title} ausblenden`} onClick={(e) => { e.stopPropagation(); h.dismiss?.(); }}>Ausblenden</button> : null}
         </div>
       ))}
-      <p className="xs faint">Hinweise entstehen aus Wartung, Materialbedarf, Fehldrucken, Rollenbestand und dem Eingang.</p>
+      <p className="xs faint">Hinweise entstehen aus Wartung, Materialbedarf, Fehldrucken, Rollenbestand, dem Eingang und den Meldungen der Drucker.</p>
     </Sheet>
   );
 }

@@ -1,5 +1,4 @@
-import { useBambu } from '../lib/bambu';
-import { BambuKarte, BambuWerte, BambuAmsFeld, BambuNeu, BambuBibliothek } from '../ui/BambuLive';
+import { useBambu, isBusy } from '../lib/bambu';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './mobile.css';
 import { useWasser } from '../wasser/wasser'; // nach mobile.css: die Stylesheets des Looks kommen zuletzt
@@ -8,7 +7,6 @@ import { useShallow } from 'zustand/react/shallow';
 import { navigate, useRoute } from '../router';
 import { useNow, sameDay } from '../lib/time';
 import { fmtTime, fmtNum, fmtGrams, fmtDuration, relTime, fmtDate, fmtDayShort } from '../lib/format';
-import { NotesField } from '../forms/ProjektDetail';
 import { STATUS_COLOR } from '../forms/GeraetForm';
 import { bestPvWindow, todayDaily } from '../lib/weather';
 import { sceneLook, type Look } from '../scene/looks';
@@ -17,9 +15,9 @@ import { islandSrc, ASSET_VERSION } from '../scene/Island';
 import { workspace, WORKSPACE_META } from '../lib/workspace';
 import { Logo } from '../ui/TopBar';
 import { Check, Progress, Stack } from '../ui/Glass';
-import { MWetter } from './MWetter';
 import { Tageskarte } from '../ui/Tageskarte';
-import { SheetHost } from '../ui/SheetHost';
+// parts that come as their own files: sheets, weather page, notes, Bambu cards (src/ui/Lazy.tsx)
+import { SheetHost, MWetter, NotesField, BambuKarte, BambuWerte, BambuAmsFeld, BambuNeu, BambuBibliothek } from '../ui/Lazy';
 import { CommandBar } from '../ui/CommandBar';
 import { Toast } from '../ui/Toast';
 import { weich, leer } from '../ui/gehen';
@@ -347,8 +345,29 @@ function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
   );
 }
 
-/** Der Live-Stand der Bambu-Drucker (Reiter „Mehr“): Karte, Werte und Rollen je Drucker; nichts, solange keine Bambu-Cloud verbunden ist. */
+/** Der Live-Stand der Bambu-Drucker (Reiter „Mehr“): je Drucker zuerst Zustand und Zeit (die Karte), Werte und Rollen hinter einem Tipp; nichts, solange keine Bambu-Cloud verbunden ist. */
+const LIVE_KEY = '3druckwerkbank:live-auf';   // which printers show their values and spools: remembered for this session
+const readLive = (): string[] => { try { const v: unknown = JSON.parse(sessionStorage.getItem(LIVE_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
 function BambuCard() {
-  const b = useBambu(); if (!b.linked || !b.devices.length) return null;
-  return <Card title="Drucker live" icon={<IPrinter />}>{b.devices.map((d) => <div key={d.id} className="col" style={{ gap: 10 }}><BambuKarte b={b} d={d} kompakt /><BambuWerte l={d.live} /><BambuAmsFeld d={d} /></div>)}<BambuNeu b={b} /></Card>;
+  const b = useBambu(); const [auf, setAuf] = useState<string[]>(readLive);
+  if (!b.linked || !b.devices.length) return null;
+  const toggle = (k: string) => { const n = auf.includes(k) ? auf.filter((x) => x !== k) : [...auf, k]; setAuf(n); try { sessionStorage.setItem(LIVE_KEY, JSON.stringify(n)); } catch { /* private mode: remembered until the page is left */ } };
+  return (
+    <Card title="Drucker live" icon={<IPrinter />}>
+      {b.devices.map((d) => {
+        const l = d.live; const on = auf.includes(d.id); const rollen = l ? [...(l.ams ?? []).flatMap((u) => u.trays), ...(l.ext ? [l.ext] : [])].filter((t) => !t.empty).length : 0;
+        // the line under the card says in short what is behind it (what the card itself already shows is left out)
+        const zeigtTemp = !!l && !isBusy(l) && l.state !== 'FINISH';   // an idle printer's card already names nozzle and bed
+        const kurz = l ? [!zeigtTemp && l.nozzle !== undefined ? `Düse ${l.nozzle} °C` : null, !zeigtTemp && l.bed !== undefined ? `Bett ${l.bed} °C` : null, l.chamber !== undefined ? `Kammer ${l.chamber} °C` : null, rollen ? `${rollen} ${rollen === 1 ? 'Rolle' : 'Rollen'}` : null].filter(Boolean) : [];
+        return (
+          <div key={d.id} className="m-live">
+            <BambuKarte b={b} d={d} kompakt />
+            {l ? <button className="m-row m-row--click m-live__mehr" aria-expanded={on} onClick={() => toggle(d.id)}><span className="col grow" style={{ gap: 1 }}><b className="small">Werte und Rollen</b>{kurz.length && !on ? <span className="xs muted">{kurz.join(' · ')}</span> : null}</span><IChevR className="muted" /></button> : null}
+            {on ? <><BambuWerte l={l} /><BambuAmsFeld d={d} /></> : null}
+          </div>
+        );
+      })}
+      <BambuNeu b={b} />
+    </Card>
+  );
 }

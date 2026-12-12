@@ -19,8 +19,16 @@ import { App } from './App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { registerServiceWorker } from './lib/pwa';
 import { startLichtspur } from './ui/lichtspur';
+import { firstParts, preloadParts } from './ui/Lazy';
+import { parseHash } from './router';
 
-createRoot(document.getElementById('root')!).render(<StrictMode><ErrorBoundary><App /></ErrorBoundary></StrictMode>);
+// The app comes in parts (src/ui/Lazy.tsx): the first picture waits for the part it shows (phone shell, or the world of the
+// address), so nothing comes in late; all other parts follow when the browser is idle.
+const root = createRoot(document.getElementById('root')!);
+void firstParts(parseHash(location.hash)).then(() => {
+  root.render(<StrictMode><ErrorBoundary><App /></ErrorBoundary></StrictMode>);
+  preloadParts();
+});
 // Installierbare App: Service Worker nur im gebauten Stand, nach dem ersten Bild (src/lib/pwa.ts)
 registerServiceWorker();
 startLichtspur();

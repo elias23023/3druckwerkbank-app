@@ -49,7 +49,11 @@ r = await up(cookieB, Buffer.alloc(0), 'leer.bin'); ok('empty file refused', r.s
 r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'projects', id: 'p-3', value: { id: 'p-3', files: [{ id: 'f', dataUrl: f1.j.url }, { id: 'g', url: f2.j.url }] } }] } }); ok('entry may point to stored files', r.s === 200, JSON.stringify(r.j));
 r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'projects', id: 'p-4', value: { id: 'p-4', files: [{ id: 'g', url: 'https://example.org/x.stl' }] } }] } }); ok('foreign file address refused', r.s === 400, String(r.s));
 r = await C(`/files/${f2.j.url.split('/').pop()}/delete`, { json: {} }); ok('stranger cannot delete a file', r.s === 404, String(r.s));
-r = await B(`/files/${f2.j.url.split('/').pop()}/delete`, { json: {} }); g = await get(cookieA, f2.j.url); ok('editor deletes a file', r.s === 200 && g.s === 404, `${r.s} ${g.s}`);
+r = await B(`/files/${f2.j.url.split('/').pop()}/delete`, { json: {} }); g = await get(cookieA, f2.j.url); ok('a file an entry points to is not deleted', r.s === 409 && r.j.kind === 'in_use' && g.s === 200, `${r.s} ${JSON.stringify(r.j)} ${g.s}`);
+r = await B(`/workshops/${W}/files/usage`); ok('member sees the used space', r.s === 200 && r.j.used === png.length + 38 && r.j.quota === 500 * 1024 * 1024, JSON.stringify(r.j));
+r = await C(`/workshops/${W}/files/usage`); ok('stranger does not see the used space', r.s === 404, String(r.s));
+r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'projects', id: 'p-3', value: { id: 'p-3', files: [{ id: 'f', dataUrl: f1.j.url }] } }] } }); // f2 is no longer in p-3
+r = await B(`/files/${f2.j.url.split('/').pop()}/delete`, { json: {} }); g = await get(cookieA, f2.j.url); ok('editor deletes a file no entry points to', r.s === 200 && g.s === 404, `${r.s} ${g.s}`);
 // clean-up of files nobody points to (test variant: the owner starts it, without the waiting time); f1 stays in p-3 all the time
 const sweep = (who) => who(`/workshops/${W}/files/sweep`, { json: {} }); const f3 = await up(cookieB, Buffer.concat([png, Buffer.from('x')]), 'weg.png');
 r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'projects', id: 'p-5', value: { id: 'p-5', files: [{ id: 'f', dataUrl: f3.j.url }] } }] } }); const sw0 = await sweep(B); ok('only the owner starts the clean-up', r.s === 200 && sw0.s === 403, `${r.s} ${sw0.s}`);

@@ -48,7 +48,9 @@ export function BambuKarte({ b, d, kompakt }: { b: BambuState; d: BambuDevice; k
         {facts.length ? <span className="small muted">{facts.join(' · ')}</span> : null}
         {!busy && l && !done && l.nozzle !== undefined ? <span className="small muted">Düse {l.nozzle} °C{l.bed !== undefined ? ` · Bett ${l.bed} °C` : ''}</span> : null}
         {(busy || done) && (job?.grams || fil.length) ? <div className="bl__fil">{fil.map((f, i) => <span key={i}><i style={{ background: f.color ?? '#888' }} />{[f.type, f.grams !== undefined ? `${fmtNum(f.grams, f.grams < 10 ? 1 : 0)} g` : null].filter(Boolean).join(' ')}</span>)}{job?.grams ? <span className="muted">≈ {fmtNum(job.grams, 0)} g geplant{job.minutes ? ` · ${fmtDuration(job.minutes)}` : ''}</span> : null}</div> : null}
-        {l?.error || l?.hms ? <span className="pill xs pill--bad bl__hinweis" style={{ alignSelf: 'flex-start' }} title="Die genaue Meldung zeigt Bambu Handy oder das Display des Druckers.">Der Drucker meldet {l.error ? 'einen Fehler' : l.hms === 1 ? 'einen Hinweis' : `${l.hms} Hinweise`}{l.hmsCodes?.length ? ` · HMS ${l.hmsCodes[0]}` : ''}</span> : null}
+        {l?.error || l?.hms ? <span className="pill xs pill--bad bl__hinweis" style={{ alignSelf: 'flex-start' }} title="Die genaue Meldung zeigt Bambu Handy oder das Display des Druckers.">Der Drucker meldet {l.error ? 'einen Fehler' : l.hms === 1 ? 'einen Hinweis' : `${l.hms} Hinweise`}</span> : null}
+        {/* the codes as the printer reports them, without a meaning of our own and without a link: no address of Bambu's wiki is known to stay the same for every model */}
+        {l?.hmsCodes?.length ? <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{l.hmsCodes.map((c) => <span key={c} className="pill xs pill--warn">Meldung {c}</span>)}</div> : null}
       </div>
     </div>
   );

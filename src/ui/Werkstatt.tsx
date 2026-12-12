@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../store';
-import { Field } from './Glass';
+import { Field, Progress } from './Glass';
+import { internals } from '../lib/cloud';
+import { fmtNum } from '../lib/format';
 import { ITrash } from './Icons';
 import { useBambu, bambuLogin, bambuSendCode, bambuLogout, bambuLine, bambuDiagnose, STATUS_TEXT } from '../lib/bambu';
 import { useLive, switchWorkshop, createWorkshop, renameWorkshop, deleteWorkshop, invite, revokeInvite, setRole, removeMember, ROLE_LABEL, type Role } from '../lib/live';
@@ -51,8 +53,28 @@ export function WerkstattFeld({ userId }: { userId: number }) {
         {err ? <span className="pill pill--bad xs" style={{ alignSelf: 'flex-start', whiteSpace: 'normal' }}>{err}</span> : null}
         {owner ? <span className="xs muted">Die Person bekommt einen Link per E-Mail, gültig sieben Tage. Bearbeiter dürfen alles ändern, Leser nur ansehen.</span> : null}
       </Field>
+      <SpeicherFeld wid={active.id} />
       <BambuFeld />
     </>
+  );
+}
+
+/** Megabyte für die Anzeige: unter 10 MB mit einer Stelle, damit die ersten Fotos nicht als 0 MB dastehen. */
+const mb = (bytes: number) => { const v = bytes / (1024 * 1024); return `${fmtNum(v, v > 0 && v < 10 ? 1 : 0)} MB`; };
+/** Wie voll der Dateispeicher der geöffneten Werkstatt ist (der Server zählt, jedes Mitglied darf es sehen). Ohne Antwort steht hier nichts. */
+function SpeicherFeld({ wid }: { wid: number }) {
+  const [stand, setStand] = useState<{ wid: number; used: number; quota: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    internals.call<{ used: number; quota: number }>(`/workshops/${wid}/files/usage`).then((r) => { if (alive && Number.isFinite(r.used) && r.quota > 0) setStand({ wid, used: Math.max(0, r.used), quota: r.quota }); }).catch(() => { /* older server or no connection: no number */ });
+    return () => { alive = false; };
+  }, [wid]);
+  if (!stand || stand.wid !== wid) return null;
+  return (
+    <Field label="Speicher">
+      <span className="small">Fotos und Dateien: {mb(stand.used)} von {mb(stand.quota)}</span>
+      <Progress value={(stand.used / stand.quota) * 100} />
+    </Field>
   );
 }
 

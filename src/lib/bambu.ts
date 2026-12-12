@@ -21,7 +21,7 @@ export interface BambuAms { id: number; humidity?: number; humidityPct?: number;
 export interface BambuJob { id?: string; title?: string; grams?: number; minutes?: number; start?: string; end?: string; status?: number; cover?: boolean; filaments?: { type?: string; color?: string; grams?: number; slot?: number }[] }
 export interface BambuLive {
   at: number; state?: string; percent?: number; remainingMin?: number; file?: string; nozzle?: number; nozzleTarget?: number; bed?: number; bedTarget?: number; chamber?: number; layer?: number; layers?: number;
-  speed?: number; stage?: number; wifi?: number; fan?: number; nozzleSize?: string; error?: number; hms?: number; hmsCodes?: string[]; light?: boolean; ams?: BambuAms[]; trayNow?: number; ext?: BambuTray;
+  speed?: number; stage?: number; wifi?: number; fan?: number; nozzleSize?: string; error?: number; hms?: number; /** Meldungen des Druckers als Codes in Bambus Schreibweise (HMS_0300_0100_0001_0004), höchstens 8; ohne Deutung */ hmsCodes?: string[]; light?: boolean; ams?: BambuAms[]; trayNow?: number; ext?: BambuTray;
   /** Drucker mit zwei Werkzeugköpfen: je Düse Temperatur und Ziel, eine davon arbeitet (0 = rechts, 1 = links, wie bei Bambus H2D) */
   nozzles?: { id: number; temp: number; target: number; active?: boolean }[];
 }
@@ -109,6 +109,8 @@ export async function bambuLogout() { await post('logout', {}); await loadBambu(
 
 export const STATE: Record<string, string> = { RUNNING: 'druckt', PREPARE: 'bereitet vor', SLICING: 'bereitet vor', PAUSE: 'pausiert', FINISH: 'fertig', FAILED: 'Fehler', IDLE: 'bereit', INIT: 'startet', OFFLINE: 'offline' };
 export const isBusy = (l: BambuLive | null | undefined) => !!l && (l.state === 'RUNNING' || l.state === 'PAUSE' || l.state === 'PREPARE' || l.state === 'SLICING');
+/** Ob der letzte Druck zu Ende ist und wie: der Zustand bleibt stehen, bis der Drucker etwas Neues beginnt. Nur gelesen, nichts wird gebucht. */
+export const bambuEnde = (d: BambuDevice): 'fertig' | 'abgebrochen' | null => (d.live?.state === 'FINISH' ? 'fertig' : d.live?.state === 'FAILED' ? 'abgebrochen' : null);
 /** Was der Drucker gerade tut (Feld `stg_cur` der Meldung; Liste nach den bekannten Werten, unbekannte bleiben ohne Text). */
 const STAGE: Record<number, string> = { 0: 'druckt', 1: 'vermisst das Druckbett', 2: 'heizt das Druckbett', 3: 'prüft die Mechanik', 4: 'wechselt das Filament', 5: 'pausiert', 6: 'Pause: Filament ist aus', 7: 'heizt die Düse', 8: 'kalibriert den Materialfluss', 9: 'prüft die Druckplatte', 10: 'prüft die erste Schicht', 11: 'erkennt die Druckplatte', 12: 'kalibriert den Sensor', 13: 'fährt in die Grundstellung', 14: 'reinigt die Düse', 15: 'prüft die Düsentemperatur', 16: 'von dir pausiert', 17: 'Pause: Frontklappe', 18: 'kalibriert den Sensor', 19: 'kalibriert den Materialfluss', 20: 'Pause: Düsentemperatur', 21: 'Pause: Betttemperatur', 22: 'zieht das Filament zurück', 23: 'pausiert', 24: 'lädt das Filament', 25: 'kalibriert die Motoren', 26: 'Pause: AMS nicht erreichbar', 27: 'Pause: Lüfter der Düse', 28: 'Pause: Kammertemperatur', 29: 'kühlt die Kammer ab', 30: 'pausiert (im Druck vorgesehen)', 31: 'prüft die Motoren', 32: 'Pause: Düse verklebt', 33: 'Pause: Schneidemesser', 34: 'Pause: erste Schicht', 35: 'Pause: Düse verstopft' };
 /** Der Zustand in Worten: beim Drucken die genaue Phase, sonst der Zustand. */

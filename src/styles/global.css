@@ -840,3 +840,18 @@ p { margin: 0; }
    colours it. Size and padding stand here, not in the look (see "Größere Knöpfe" above). */
 :is(span, div, b, i).pill:is(.pill--ok, .pill--warn, .pill--bad, .pill--acc) { padding-inline: 7px 8px; }
 :is(span, div, b, i).pill:is(.pill--ok, .pill--warn, .pill--bad, .pill--acc)::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+/* ---- Projekt innen: Faltkästen ---- (12.12., design check: "im Projekt zehn Kästen: weniger zeigen, Rest aufklappen")
+   A folded panel is its header line: the title is the button (aria-expanded), the count stands beside it. The two side
+   columns stand on the bottom row and grow upwards; in the bottom row a folded panel lies at the foot of the row. */
+.innen-spalte { justify-content: flex-end; }
+.falt > .panel__head { position: relative; }
+.falt__kopf { display: inline-flex; align-items: center; gap: 9px; font: inherit; letter-spacing: inherit; text-align: left; }
+.falt__kopf::after { content: ""; position: absolute; inset: -8px -10px; }   /* the whole header line takes the click */
+.falt__zahl { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.12); font-family: var(--font); font-size: 11.5px; font-weight: 600; line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.falt__pfeil { flex: none; color: var(--text-2); pointer-events: none; transition: transform var(--t-fast); }
+.falt:not(.falt--zu) .falt__pfeil { transform: rotate(90deg); }
+.falt > .panel__head > .btn { position: relative; z-index: 1; }
+.bottom-row--innen { align-items: end; }
+.bottom-row--innen > .panel:not(.falt--zu) { align-self: stretch; }
+

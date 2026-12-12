@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Project } from '../types';
 import { STAGES } from '../types';
 import { useStore, availableGrams, printProgress } from '../store';
@@ -12,6 +12,12 @@ import { useNow } from '../lib/time';
 import { HCOL, VSTAT, useAddPhoto, type DetailTab } from '../forms/ProjektDetail';
 import { Check } from '../ui/Glass';
 
+// The panels that are rarely needed are folded into their header line (title and count); which of them stand open is
+// remembered for this session, the same for every project.
+type Falt = 'versionen' | 'dateien' | 'werkzeuge' | 'historie';
+const FALT_KEY = '3druckwerkbank:innen-auf';
+const readFalt = (): Falt[] => { try { const v: unknown = JSON.parse(sessionStorage.getItem(FALT_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is Falt => typeof x === 'string') : []; } catch { return []; } };
+
 export function ProjektInnen({ project: p }: { project: Project }) {
   const now = useNow(1000);
   const s = useStore();
@@ -19,12 +25,21 @@ export function ProjektInnen({ project: p }: { project: Project }) {
   const prints = s.prints.filter((pr) => pr.projectId === p.id).sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? '') || a.queueOrder - b.queueOrder);
   const [tab, setTab] = useState<'bilder' | '3d' | 'notizen'>('bilder');
   const [newTask, setNewTask] = useState('');
+  const [auf, setAuf] = useState<Falt[]>(readFalt);
+  const toggle = (k: Falt) => { const n = auf.includes(k) ? auf.filter((x) => x !== k) : [...auf, k]; setAuf(n); try { sessionStorage.setItem(FALT_KEY, JSON.stringify(n)); } catch { /* private mode: it is then remembered until the page is left */ } };
   const addPhoto = useAddPhoto(p);
   const ms = [...p.milestones].sort((a, b) => a.order - b.order);
   const curMs = ms.find((m) => !m.done && !m.skipped);
   const open = (t: DetailTab) => s.openSheet({ kind: 'projektDetail', projectId: p.id, tab: t });
   // a plain function, not a component: a component defined in here would be a new one at every render (the clock ticks every second), and its button would be mounted anew and lose the focus
   const more = (t: DetailTab) => <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} title="Alles anzeigen" onClick={() => open(t)}><IChevR width={14} height={14} /></button>;
+  // a folding panel (a plain function as well): the header line is the button, the content is only there while it is open
+  const falt = (k: Falt, title: string, icon: ReactNode, count: number, tab: DetailTab, delay: number, body: () => ReactNode) => { const on = auf.includes(k); return (
+    <section className={`glass panel falt${on ? '' : ' falt--zu'}`} style={{ ['--delay' as string]: `${delay}ms` }}>
+      <div className="panel__head">{icon}<h3><button className="falt__kopf" aria-expanded={on} aria-controls={on ? `falt-${k}` : undefined} title={on ? 'Einklappen' : 'Aufklappen'} onClick={() => toggle(k)}>{title}<span className="falt__zahl">{count}</span></button></h3>{on ? more(tab) : null}<IChevR className="falt__pfeil" width={14} height={14} aria-hidden="true" /></div>
+      {on ? <div className="panel__body" id={`falt-${k}`}>{body()}</div> : null}
+    </section>
+  ); };
   const tools = s.devices.filter((d) => d.kind === 'werkzeug' && (p.toolIds ?? []).includes(d.id));
   const toolCol: Record<string, string> = { 'verfügbar': '#4ccf7a', 'im Einsatz': '#ffb547', fehlt: '#ff6b6b' };
   const docs = p.files.filter((f) => !f.dataUrl);   // the Dateien panel lists what is not a picture
@@ -54,49 +69,50 @@ export function ProjektInnen({ project: p }: { project: Project }) {
         <Progress value={p.progress} />
       </Panel>
 
-      {/* left column */}
-      <Panel title="Versionen" icon={<IGit />} right={more('versionen')} style={{ left: '3.2%', top: '40%', width: '22%' }} delay={80}>
+      {/* left column, standing on the bottom row: versions folded, material open */}
+      <div className="panel-col panel-col--left innen-spalte" style={{ left: '3.2%', top: '40%', bottom: '26.5%', width: '22%' }}>
+        {falt('versionen', 'Versionen', <IGit />, p.versions.length, 'versionen', 80, () => <>
         {p.versions.length === 0 ? <p className="muted small">Noch keine Version.</p> : (
           <div className="row" style={{ gap: 6 }}>
             {p.versions.slice(-3).map((v) => <button key={v.id} className={`col glass${v.status === 'aktuell' ? ' col--aktuell' : ''}`} style={{ flex: 1, padding: 8, borderRadius: 10, alignItems: 'center', gap: 3 }} onClick={() => open('versionen')}><IGit width={18} height={18} /><b className="small">{v.label}</b><span className={`pill xs ${VSTAT[v.status]}`}>{v.status}</span></button>)}
           </div>
         )}
         <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => open('versionen')}>Versionen vergleichen <IChevR width={12} height={12} /></button>
-      </Panel>
-      <Panel title="Material" icon={<ILayers />} right={more('material')} style={{ left: '3.2%', top: '62%', width: '22%' }} delay={120}>
-        {p.requiredSpools.length === 0 ? <p className="muted small">Kein Bedarf hinterlegt.</p> : p.requiredSpools.slice(0, 2).map((r) => { const sp = s.spools.find((x) => x.id === r.spoolId); if (!sp) return null; const avail = availableGrams(sp); const short = avail < r.grams; return (
-          <div key={r.spoolId} className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 30, height: 30 }} /><div className="col grow" style={{ gap: 2 }}><b>{sp.label}</b><span className="xs muted">{fmtGrams(avail)} verfügbar · {r.grams} g benötigt</span><Stack parts={[{ value: avail, color: '#4ccf7a' }, { value: sp.reservedGrams, color: '#ffb547' }, { value: sp.initialGrams - sp.remainingGrams, color: 'rgba(255,255,255,.15)' }]} /><span className={`pill xs ${short ? 'pill--bad' : 'pill--ok'}`} style={{ alignSelf: 'flex-start' }}>{short ? `fehlen ${fmtGrams(r.grams - avail)}` : 'reserviert für Druck'}</span></div></div>
-        ); })}
-      </Panel>
+        </>)}
+        <Panel title="Material" icon={<ILayers />} right={more('material')} delay={120}>
+          {p.requiredSpools.length === 0 ? <p className="muted small">Kein Bedarf hinterlegt.</p> : p.requiredSpools.slice(0, 2).map((r) => { const sp = s.spools.find((x) => x.id === r.spoolId); if (!sp) return null; const avail = availableGrams(sp); const short = avail < r.grams; return (
+            <div key={r.spoolId} className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 30, height: 30 }} /><div className="col grow" style={{ gap: 2 }}><b>{sp.label}</b><span className="xs muted">{fmtGrams(avail)} verfügbar · {r.grams} g benötigt</span><Stack parts={[{ value: avail, color: '#4ccf7a' }, { value: sp.reservedGrams, color: '#ffb547' }, { value: sp.initialGrams - sp.remainingGrams, color: 'rgba(255,255,255,.15)' }]} /><span className={`pill xs ${short ? 'pill--bad' : 'pill--ok'}`} style={{ alignSelf: 'flex-start' }}>{short ? `fehlen ${fmtGrams(r.grams - avail)}` : 'reserviert für Druck'}</span></div></div>
+          ); })}
+        </Panel>
+      </div>
 
-      {/* right column */}
-      <Panel title="Drucke" icon={<IPrinter />} right={more('drucke')} style={{ right: '3.2%', top: '28%', width: '22%' }} delay={100}
-        foot={<button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPlus width={12} height={12} /> Neuen Druck planen</button>}>
-        {prints.length === 0 ? <p className="muted small">Noch kein Druck.</p> : prints.slice(0, 3).map((pr) => (
-          <div key={pr.id} className="row small item--click" style={{ gap: 8 }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') s.openSheet({ kind: 'druck', printId: pr.id }); }} onClick={() => s.openSheet({ kind: 'druck', printId: pr.id })}>
-            <span className="dot" style={{ background: pr.status === 'läuft' ? '#7cc6ff' : pr.result === 'erfolg' ? '#4ccf7a' : pr.result === 'fehldruck' ? '#ff6b6b' : pr.result === 'nacharbeit' ? '#ffb547' : '#8a8f96' }} />
-            <span className="grow ellipsis">{pr.name}</span>
-            <span className="xs muted" style={{ flex: 'none', whiteSpace: 'nowrap' }}>{pr.status === 'läuft' ? (pr.resultDue ? 'Ergebnis buchen' : `${Math.round(printProgress(pr, now.getTime()) * 100)} %`) : pr.status === 'fertig' ? fmtDate(pr.finishedAt).slice(0, 6) : pr.status}</span>
-            <span className="xs faint" style={{ flex: 'none', whiteSpace: 'nowrap', textAlign: 'right' }}>{fmtDuration(pr.estimatedMinutes)}</span>
-          </div>
-        ))}
-      </Panel>
-      <Panel title="Dateien" icon={<IFile />} right={more('dateien')} style={{ right: '3.2%', top: '53%', width: '22%' }} delay={140}>
+      {/* right column: files folded, prints open */}
+      <div className="panel-col panel-col--right innen-spalte" style={{ right: '3.2%', top: '24%', bottom: '26.5%', width: '22%' }}>
+        {falt('dateien', 'Dateien', <IFile />, docs.length, 'dateien', 140, () => <>
         {docs.length === 0 ? <p {...leer()} className="muted small">Noch keine Dateien.</p> : docs.slice(0, 3).map((f) => <div key={f.id} {...weich(f.id, () => !useStore.getState().projects.some((x) => x.files.some((y) => y.id === f.id)))} className="row small"><IFile width={14} height={14} className="muted" />{f.url ? <a className="grow ellipsis" href={f.url} download={f.name}>{f.name}</a> : <span className="grow ellipsis">{f.name}</span>}<span className="xs muted">{f.size ? `${(f.size / 1e6).toFixed(1)} MB` : f.kind}</span></div>)}
         <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => open('dateien')}>Dateien verwalten <IChevR width={12} height={12} /></button>
-      </Panel>
+        </>)}
+        <Panel title="Drucke" icon={<IPrinter />} right={more('drucke')} delay={100}
+          foot={<button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPlus width={12} height={12} /> Neuen Druck planen</button>}>
+          {prints.length === 0 ? <p className="muted small">Noch kein Druck.</p> : prints.slice(0, 3).map((pr) => (
+            <div key={pr.id} className="row small item--click" style={{ gap: 8 }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') s.openSheet({ kind: 'druck', printId: pr.id }); }} onClick={() => s.openSheet({ kind: 'druck', printId: pr.id })}>
+              <span className="dot" style={{ background: pr.status === 'läuft' ? '#7cc6ff' : pr.result === 'erfolg' ? '#4ccf7a' : pr.result === 'fehldruck' ? '#ff6b6b' : pr.result === 'nacharbeit' ? '#ffb547' : '#8a8f96' }} />
+              <span className="grow ellipsis">{pr.name}</span>
+              <span className="xs muted" style={{ flex: 'none', whiteSpace: 'nowrap' }}>{pr.status === 'läuft' ? (pr.resultDue ? 'Ergebnis buchen' : `${Math.round(printProgress(pr, now.getTime()) * 100)} %`) : pr.status === 'fertig' ? fmtDate(pr.finishedAt).slice(0, 6) : pr.status}</span>
+              <span className="xs faint" style={{ flex: 'none', whiteSpace: 'nowrap', textAlign: 'right' }}>{fmtDuration(pr.estimatedMinutes)}</span>
+            </div>
+          ))}
+        </Panel>
+      </div>
 
       {/* bottom row */}
-      <div className="bottom-row">
+      <div className="bottom-row bottom-row--innen">
         <Panel title="Aufgaben" icon={<ICheck />} right={more('aufgaben')} delay={180}
           foot={<input className="input" style={{ padding: '4px 8px', fontSize: 12 }} placeholder="Aufgabe hinzufügen … (Enter)" value={newTask} onChange={(e) => setNewTask(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && newTask.trim()) { s.addTask({ projectId: p.id, title: newTask.trim(), kind: 'allgemein' }); setNewTask(''); } }} />}>
           {tasks.filter((t) => !t.done && !t.skipped).slice(0, 3).map((t) => <div key={t.id} {...weich(t.id, () => !useStore.getState().tasks.some((x) => x.id === t.id && !x.done && !x.skipped))} className="row small"><Check on={t.done} onClick={() => s.toggleTask(t.id)} /><span className="grow ellipsis">{t.title}</span>{t.due ? <span className="xs muted" style={{ flex: 'none' }}>{fmtDate(t.due).slice(0, 6)}</span> : null}</div>)}
           {tasks.filter((t) => !t.done && !t.skipped).length === 0 ? <p {...leer()} className="muted small">Keine offenen Aufgaben.</p> : null}
         </Panel>
-        <Panel title="Werkzeuge" icon={<IWrench />} right={more('werkzeuge')} delay={220}>
-          {tools.length === 0 ? <div className="col" style={{ gap: 4 }}><p className="muted small">Keine Werkzeuge zugeordnet.</p><button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => open('werkzeuge')}><IPlus width={12} height={12} /> Werkzeug zuordnen</button></div> : tools.slice(0, 3).map((t) => <div key={t.id} className="row small"><IWrench width={14} height={14} className="muted" /><span className="grow ellipsis">{t.name}</span><span className="row xs" style={{ gap: 4 }}><i className="dot" style={{ background: toolCol[t.status] ?? '#8a8f96' }} />{t.status}</span></div>)}
-        </Panel>
-        <Panel title={tab === 'bilder' ? 'Bilder' : tab === '3d' ? '3D-Ansicht' : 'Notizen'} icon={tab === 'notizen' ? <ISparkle /> : <IImage />} right={<div className="tabs" style={{ padding: 2 }}><button aria-pressed={tab === 'bilder'} className={tab === 'bilder' ? 'on' : ''} onClick={() => setTab('bilder')} style={{ padding: '2px 8px' }}>Bilder</button><button aria-pressed={tab === '3d'} className={tab === '3d' ? 'on' : ''} onClick={() => setTab('3d')} style={{ padding: '2px 8px' }}>3D</button><button aria-pressed={tab === 'notizen'} className={tab === 'notizen' ? 'on' : ''} onClick={() => setTab('notizen')} style={{ padding: '2px 8px' }}>Notizen</button></div>} delay={260}>
+        <Panel title={tab === 'bilder' ? 'Bilder' : tab === '3d' ? '3D-Ansicht' : 'Notizen'} icon={tab === 'notizen' ? <ISparkle /> : <IImage />} right={<div className="tabs" style={{ padding: 2 }}><button aria-pressed={tab === 'bilder'} className={tab === 'bilder' ? 'on' : ''} onClick={() => setTab('bilder')} style={{ padding: '2px 8px' }}>Bilder</button><button aria-pressed={tab === '3d'} className={tab === '3d' ? 'on' : ''} onClick={() => setTab('3d')} style={{ padding: '2px 8px' }}>3D</button><button aria-pressed={tab === 'notizen'} className={tab === 'notizen' ? 'on' : ''} onClick={() => setTab('notizen')} style={{ padding: '2px 8px' }}>Notizen</button></div>} delay={220}>
           <div className="col tab-ruhe">{tab === 'bilder' ? (
             <div className="row" style={{ gap: 6, overflow: 'auto' }}>
               {photos.slice(0, 4).map((f) => <div key={f.id} className="thumb" style={{ width: 50, height: 50 }} title={f.name}>{f.dataUrl ? <img src={f.dataUrl} alt="" /> : <IImage width={18} height={18} className="muted" />}</div>)}
@@ -106,9 +122,12 @@ export function ProjektInnen({ project: p }: { project: Project }) {
             <><p className="small ellipsis" style={{ whiteSpace: 'normal', maxHeight: 36, overflow: 'hidden' }}>{p.notes || 'Keine Notizen.'}</p><div className="row" style={{ gap: 8 }}>{p.experiences[0] ? <span className="xs muted grow ellipsis"><ISparkle width={11} height={11} style={{ color: '#ffe29a' }} /> {p.experiences[p.experiences.length - 1]}</span> : <span className="grow" />}<button className="btn btn--sm btn--ghost" style={{ flex: 'none' }} onClick={() => open('notizen')}>Bearbeiten</button></div></>
           )}</div>
         </Panel>
-        <Panel title="Historie" icon={<IHistory />} right={more('historie')} delay={300}>
+        {falt('werkzeuge', 'Werkzeuge', <IWrench />, tools.length, 'werkzeuge', 260, () => <>
+          {tools.length === 0 ? <div className="col" style={{ gap: 4 }}><p className="muted small">Keine Werkzeuge zugeordnet.</p><button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => open('werkzeuge')}><IPlus width={12} height={12} /> Werkzeug zuordnen</button></div> : tools.slice(0, 3).map((t) => <div key={t.id} className="row small"><IWrench width={14} height={14} className="muted" /><span className="grow ellipsis">{t.name}</span><span className="row xs" style={{ gap: 4 }}><i className="dot" style={{ background: toolCol[t.status] ?? '#8a8f96' }} />{t.status}</span></div>)}
+        </>)}
+        {falt('historie', 'Historie', <IHistory />, p.history.length, 'historie', 300, () => <>
           {p.history.slice(0, 3).map((h) => <div key={h.id} className="row small"><span className="dot" style={{ background: HCOL[h.type] ?? '#fff' }} /><span className="grow ellipsis">{h.title}</span><span className="xs muted" style={{ flex: 'none' }}>{fmtDate(h.at).slice(0, 6)}</span></div>)}
-        </Panel>
+        </>)}
       </div>
       <Spruchfeld />
     </>

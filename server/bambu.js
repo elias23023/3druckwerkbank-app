@@ -100,9 +100,11 @@ export function liveOf(print) {
   const err = within(print.print_error, 0, 4_294_967_295); if (err) o.error = err;
   if (Array.isArray(print.hms) && print.hms.length) {
     o.hms = Math.min(99, print.hms.length);
-    // the notice as Bambu writes it (HMS 0300-0300-0001-0001): two numbers of 32 bits, four groups of four hex digits
-    const hex = (n) => { const v = within(n, 0, 0xffffffff); return v === undefined ? null : [(v >>> 16) & 0xffff, v & 0xffff].map((x) => x.toString(16).toUpperCase().padStart(4, '0')).join('-'); };
-    const codes = print.hms.filter(isObj).slice(0, 4).map((h) => { const a = hex(h.attr), c = hex(h.code); return a && c ? `${a}-${c}` : null; }).filter(Boolean);
+    // The notices of the printer's health system as Bambu writes them in its wiki and app: HMS_0300_0100_0001_0004, four groups of four
+    // hex digits from two numbers of 32 bits (`attr`, then `code`). The field names `hms`, `attr` and `code` come from descriptions by
+    // third parties, not from Bambu. Only the code goes out (numbers, nothing personal), each once, at most 8; no meaning is added here.
+    const hex = (n) => { const v = within(n, 0, 0xffffffff); return v === undefined || !Number.isInteger(v) ? null : [(v >>> 16) & 0xffff, v & 0xffff].map((x) => x.toString(16).toUpperCase().padStart(4, '0')).join('_'); };
+    const codes = [...new Set(print.hms.filter(isObj).slice(0, 32).map((h) => { const a = hex(h.attr), c = hex(h.code); return a && c ? `HMS_${a}_${c}` : null; }).filter(Boolean))].slice(0, 8);
     if (codes.length) o.hmsCodes = codes;
   }
   if (Array.isArray(print.lights_report)) { const l = print.lights_report.find((x) => isObj(x) && x.node === 'chamber_light'); if (l) o.light = l.mode === 'on'; }

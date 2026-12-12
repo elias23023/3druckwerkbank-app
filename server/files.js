@@ -102,6 +102,12 @@ export function mountFiles(api, d) {
     res.json({ ok: true, id, url: `/api/files/${id}`, mime, size: body.length, image: mime.startsWith('image/') });
   }));
 
+  // how full the store of the workshop is (every member): the sum of the rows, as the limit above counts it
+  api.get('/workshops/:id/files/usage', wrap(async (req, res) => {
+    const { id } = await access(req);
+    res.json({ ok: true, used: Number((await one('SELECT COALESCE(SUM(size), 0) AS n FROM files WHERE workshop_id = ?', [id])).n), quota: QUOTA });
+  }));
+
   api.get('/files/:fid', wrap(async (req, res) => {
     const u = await requireUser(req); const fid = String(req.params.fid);
     const f = /^[a-f0-9]{32}$/.test(fid) ? await one('SELECT f.id, f.workshop_id, f.name, f.mime, f.size FROM files f JOIN members m ON m.workshop_id = f.workshop_id AND m.user_id = ? WHERE f.id = ?', [u.id, fid]) : null;
@@ -116,6 +122,8 @@ export function mountFiles(api, d) {
     const u = await requireUser(req); const fid = String(req.params.fid);
     const f = /^[a-f0-9]{32}$/.test(fid) ? await one("SELECT f.id, f.workshop_id FROM files f JOIN members m ON m.workshop_id = f.workshop_id AND m.user_id = ? AND m.role IN ('owner', 'editor') WHERE f.id = ?", [u.id, fid]) : null;
     if (!f) fail(404, 'Datei nicht gefunden.');
+    // not while an entry of the workshop still shows it (the app itself never calls this route: removed files wait for the clean-up below)
+    if (await one('SELECT 1 AS x FROM items WHERE workshop_id = ? AND deleted = 0 AND json LIKE ? LIMIT 1', [f.workshop_id, `%/api/files/${f.id}%`])) fail(409, 'Die Datei wird noch verwendet.', 'in_use');
     await q('DELETE FROM files WHERE id = ?', [f.id]); if (dir) fs.rmSync(fileOf(f.workshop_id, f.id), { force: true });
     res.json({ ok: true });
   }));

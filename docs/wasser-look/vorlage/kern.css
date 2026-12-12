@@ -312,6 +312,7 @@
   --wa-focus: 2px solid rgba(255,255,255,.92);
   --wa-focus-gap: 5px;                          /* around a drop or a pill: outside the flowing outline */
   --wa-focus-gap-nah: 2px;                      /* around everything else */
+  --wa-focus-sitz: rgba(4,16,38,.62);           /* the dark seat of the line: under it and 1.5 px beyond it, so it shows over bright clouds and snow (see the end of this file) */
   /* -- Etikett (pill) free over the scene: a small glass bead; the selected one is lit, not blue -- */
   --wa-r-pill: 13px;
   --wa-pill-frei-line: rgba(255,255,255,.22);
@@ -1275,7 +1276,7 @@
    the lines lie 2 px apart: there the zone ends 1 px outside the label, or the lowest 2 px of a label opened the one below it */
 [data-wasser] :is(.seg > button, .tabs--raster > button, .pills > button.pill)::after { inset: -1px; }
 /* the keyboard focus on a label to choose from is warm and close: a white line around it read as a second bubble */
-[data-wasser] :is(.seg > button, .tabs > button, .pills > button.pill):focus-visible { outline: 2px solid rgba(255,206,136,.96); outline-offset: 1px; }
+[data-wasser] :is(.seg > button, .tabs > button, .pills > button.pill):focus-visible { outline: 2px solid rgba(255,206,136,.96); outline-offset: 1px; --wa-fg: 1px; }
 /* a bubble that is switched off (wasser.js, Teil 3: a helper that shrinks away where the bubble lay) */
 [data-wasser] .wa-wahl-geht { display: none; }
 /* -- In a pool (a row with exactly one choice and plain labels: tabs, options, filters) the bubble lies UNDER the text of
@@ -1452,13 +1453,13 @@
   .m-ico,                                       /* mobil */
   .chip, .carousel-nav                          /* desktop */
   /* add further drops and pills here */
-):focus-visible { outline: var(--wa-focus); outline-offset: var(--wa-focus-gap); }
+):focus-visible { outline: var(--wa-focus); outline-offset: var(--wa-focus-gap); --wa-fg: var(--wa-focus-gap); }
 [data-wasser] :is(
   .check, .seg > button, .tabs > button, .tile, .island-lib > button, .item--click, .toast__undo, .place-hit, .ms__btn, .dev-row, .sim-item, .link, .cmd__item,
   .m-row--click, .m-back, .m-tabs button,       /* mobil */
   .dock button, .gcard, .back, :where(.topbar) .brand, .island, .scroll-hint   /* desktop */
   /* add everything else that can take the keyboard focus here */
-):focus-visible { outline: var(--wa-focus); outline-offset: var(--wa-focus-gap-nah); }
+):focus-visible { outline: var(--wa-focus); outline-offset: var(--wa-focus-gap-nah); --wa-fg: var(--wa-focus-gap-nah); }
 
 /* --------------------------------------------------------------------------------------------- Leben in Ruhe --- */
 
@@ -1658,3 +1659,19 @@
 [data-wasser] .pill.pill--ok { --etikett-punkt: #6fe39a; }
 [data-wasser] .pill.pill--bad { --etikett-punkt: #ff8d84; }
 [data-wasser] .pill.pill--acc { --etikett-punkt: #ffcf8f; }
+
+/* == Wasserlinie auf hellem Grund, gesperrte Knöpfe (12.12., design check) ============================================
+   Colour and shadow only, no size changes. Both rules carry the weight of an id (:not(#wa-nie), an id that never
+   exists): they must win against every glass rule of the shells without joining any of their lists. */
+/* -- The focus line sits on a dark seat. The line itself stays the outline (white, warm on a label to choose from); the
+      seat is one shadow from the element's edge to 1.5 px beyond the line (--wa-fg = the line's distance, set where the
+      distance is set). Over dark glass it is not seen, over bright clouds and snow it carries the line. While the focus
+      is there the element's own shadow gives way to it; a glass button keeps its rim (--wa-fokus-rand). Fields have
+      their own ring ("Feld"). -- */
+[data-wasser] :focus-visible:not(#wa-nie):not(input):not(textarea):not(select):not([tabindex="-1"]) { box-shadow: var(--wa-fokus-rand, 0 0 0 0 transparent), 0 0 0 calc(var(--wa-fg, 2px) + 3.5px) var(--wa-focus-sitz) !important; }
+[data-wasser] :is(.btn, .m-ico, .carousel-nav, .chip.btn--icon, button.pill:not(:where(.pills, .seg, .tabs, .wa-wahl) > *)):focus-visible { --wa-fokus-rand: var(--gk-rim); }
+[data-wasser] :is(.btn.btn--ghost, .chip:not(.btn--icon)):focus-visible { --wa-fokus-rand: inset 0 0 0 1px rgba(255,255,255,.3), inset 0 1px 0 rgba(255,255,255,.4); }
+/* -- Not to be had: matt, not glass. No fill of light, no light edge, no shade, a broken line instead of the rim (an
+      outline drawn inside: nothing changes its size), dim letters. The leise Knopf (ghost) keeps its fine closed rim and
+      its white letters, so the two no longer look alike. -- */
+[data-wasser] .btn:disabled:not(#wa-nie) { opacity: 1 !important; filter: none !important; background: rgba(255,255,255,.035) !important; box-shadow: none !important; outline: 1px dashed rgba(255,255,255,.36) !important; outline-offset: -1px !important; color: rgba(255,255,255,.56) !important; text-shadow: none !important; cursor: not-allowed; }
