@@ -9,6 +9,8 @@ a="  if (!mailReady) {\n    // private site:"; assert s.count(a)==1; s=s.replace
 p=d+'/workshops.js'; s=open(p,encoding='utf-8').read()
 a="    try { await sendMail(email, `3Druckwerkbank: Einladung"; assert s.count(a)==1
 s=s.replace(a,"    try { if (email.endsWith('@example.com')) throw Object.assign(new Error('skip'), { skip: true }); await sendMail(email, `3Druckwerkbank: Einladung")
+a="    if (!mailReady()) fail(503, 'Einladungen brauchen"; assert s.count(a)==1
+s=s.replace(a,"    if (!mailReady() && !email.endsWith('@example.com')) fail(503, 'Einladungen brauchen") # TEST VARIANT: runs without a mail server too (local)
 a="    catch (e) { await q('DELETE FROM invites WHERE token_hash = ?', [sha256(token)]);"; assert s.count(a)==1
 s=s.replace(a,"    catch (e) { if (e.skip) { tell(id, { members: true }); return res.json({ ok: true, testToken: token }); } await q('DELETE FROM invites WHERE token_hash = ?', [sha256(token)]);")
 open(p,'w',encoding='utf-8').write(s)
