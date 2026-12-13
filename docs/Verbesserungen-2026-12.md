@@ -147,6 +147,24 @@ Die Bilder und Protokolle der Prüfer lagen im Scratch-Ordner der Sitzung und si
 
 ## 4. Entscheidungen des Nutzers
 
+**Entschieden am 13.12. (Auftrag: „alles fertig machen“):**
+- F7: der alte Abgleich über PHP wird entfernt.
+- C9: Beim Abmelden wird die lokale Kopie einer fremden Werkstatt entfernt, die eigene bleibt.
+- C6: Eine neue Werkstatt startet ohne Ort und ohne Solar. Bestehende behalten ihren Ort.
+- G10: Konto löschen und eine kurze Seite zum Datenschutz werden jetzt gebaut.
+- H7: Hell und Dunkel bleiben zwei Modi, der helle ist heller (gebaut, siehe unten).
+- D7: Die Szene ruht mit dem Wasser (gebaut in Stufe 1, Teil von Design-Richtung A).
+- D11 und E9: Der Hinweis auf eine neue Fassung kommt früher und größer, der Kontrastmodus bekommt einen Block
+  („Entscheide du“).
+- F1: eine automatische Prüfung bei jedem Hochladen wird eingerichtet. F8: der Formatierer läuft einmal, ganz am Ende.
+- Einspielen: nur auf die Baustelle. Live erst auf sein Wort.
+- Design: Richtung A und aus B die Messgeräte. Schilder nur, wenn etwas los ist (höchstens zwei). Zeichen für: Druck
+  läuft, Ergebnis buchen, Rolle fast leer, Wartung überfällig. Licht und warme Luft an der Druck-Insel. Das Tagwerk
+  wendet sich mit der blauen Stunde am Ort.
+- Offen bleibt nur D8 (Tropfen am echten Handy messen).
+
+Die Punkte darunter sind der Stand vor diesen Entscheidungen.
+
 - **D7 Die Szene am Desktop ruht nie.** Wolken, Schnee, schwebende Inseln und der Film zeichnen dauernd 60 Bilder
   je Sekunde, auch unter einem offenen Bogen und im versteckten Fenster. Soll die Szene mit dem Wasser ruhen?
 - **F7 Der alte Abgleich lebt weiter** (`/state` am Node-Server mit lockereren Regeln, PHP-Dateien in jedem Build,
