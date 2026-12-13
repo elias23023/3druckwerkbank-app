@@ -176,10 +176,12 @@
 /* == Glas am Handy (30.11.): the same tinted glass and line of light as on the desktop (desktop.css, part 11) == */
 /* 2.12.: lighter, see desktop.css part 11 */
 /* night by the look of the hour, like the buttons - not by data-nacht: that is absent at full night (the cards had the day's tint and rim then) */
-[data-wasser="mobil"] { --gl-tint: 30, 54, 92; --gl-a: .26; } [data-wasser="mobil"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) { --gl-tint: 22, 34, 66; --gl-a: .3; }
+[data-wasser="mobil"] { --gl-tint: 30, 54, 92; --gl-a: .26; --gl-dunkel: .7; } [data-wasser="mobil"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) { --gl-tint: 22, 34, 66; --gl-a: .3; }
+/* 13.12.: the light mode is really lighter, as on the desktop (desktop.css, part 11) */
+:root[data-wa-ton="klar"] [data-wasser="mobil"] { --gl-a: .2; --gl-dunkel: .82; }
 [data-wasser="mobil"] :is(.m-card, .glass) { background-color: rgba(var(--gl-tint), var(--gl-a)) !important;   /* not .m-hero: it lies inside a card (2.12.: it drew a second, angular pane around the title of a project). Caught as well, as .glass: the sheet, the tab bar, the toast, the search - their materials in kern.css (--wa-sheet, --wa-dense, --wa-bogen-fuss) do not show */
   background-image: radial-gradient(120% 70% at 0% 0%, rgba(var(--gl-kante), .16), rgba(var(--gl-kante), 0) 50%), radial-gradient(100% 60% at 100% 100%, rgba(var(--gl-glut), .17), rgba(var(--gl-glut), 0) 62%), linear-gradient(168deg, rgba(255,255,255,.13) 0%, rgba(255,255,255,.03) 28%, rgba(255,255,255,0) 55%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(1.5) brightness(.7) !important; backdrop-filter: blur(22px) saturate(1.5) brightness(.7) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.5) brightness(var(--gl-dunkel)) !important; backdrop-filter: blur(22px) saturate(1.5) brightness(var(--gl-dunkel)) !important;
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.24), inset 0 1px 0 rgba(var(--gl-kante), .66), inset 1px 0 0 rgba(var(--gl-kante), .2), inset 0 -1px 0 rgba(var(--gl-glut), .24), 0 18px 36px -22px rgba(0,10,30,.5) !important; }
 [data-wasser="mobil"] .m-card::before, [data-wasser="mobil"] .m-card::after { opacity: .12 !important; }
 

@@ -168,7 +168,9 @@ Die Bilder und Protokolle der Prüfer lagen im Scratch-Ordner der Sitzung und si
   .54 (Vorlage `desktop.css`, Teil 11, Zeilen um 310 bis 316). **Noch nicht gebaut.** Beim Bau: in der Vorlage ändern,
   `uebernehmen.mjs`, dieselbe Richtung am Handy (`mobil.css`), danach den Kontrast kleiner Schrift über hellen Wolken
   von Hand messen (Ziel im Mittel 6 zu 1, nichts unter 4; sonst Schatten der Schrift verstärken oder etwas weniger
-  hell). Offen: Soll das für alle gelten, oder bleibt „Dunkel“ als Wahl in den Einstellungen?
+  hell). **Gebaut am 13.12.:** Hell und Dunkel bleiben zwei Modi, heller wird nur der helle (`data-wa-ton="klar"`).
+  Die genaue Mitte war am Tag zu schwach lesbar (3,6 bis 4,5 zu 1), gebaut ist eine Spur dunkler: Desktop `--gl-a: .24`,
+  `--gl-dunkel: .72` (kleine Schrift am Tag 4,6 bis 5,1 zu 1, nachts 5,3 bis 6,5), Handy `.2` und `.82` (6,4 zu 1).
 - **D8 Tropfen am Handy:** In der Software-Grafik gehört die Skriptzeit beim Start fast ganz den Tropfen
   (Lighthouse 71, ohne WebGL 87). Das ist eine Obergrenze. Erst am echten Handy messen.
 
