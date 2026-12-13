@@ -162,6 +162,13 @@ Die Bilder und Protokolle der Prüfer lagen im Scratch-Ordner der Sitzung und si
   (`src/App.tsx:92`, 19 tote Regeln). Was soll „Hell“ sein?
   **Antwort des Nutzers (13.12.): Die App ist ihm noch zu dunkel. „Hell“ soll deutlich heller werden.** Offen ist nur
   noch das Wie (helles Milchglas mit dunkler Schrift oder hellere Tönung mit weißer Schrift).
+  **Zweite Antwort (13.12.): „Grundlegend sind mir die Felder zu dunkel.“ Gewählt: „eher Mitte“** aus dem Bild
+  `docs/design-weiter-2026-12/d1-felder-heller-drei-stufen.jpg` (oben heute, Mitte heller mit weißer Schrift, unten
+  Milchglas). Die Mitte war im Bild: `--gl-a: .20` statt .38 und im Hintergrundfilter der Felder `brightness(.9)` statt
+  .54 (Vorlage `desktop.css`, Teil 11, Zeilen um 310 bis 316). **Noch nicht gebaut.** Beim Bau: in der Vorlage ändern,
+  `uebernehmen.mjs`, dieselbe Richtung am Handy (`mobil.css`), danach den Kontrast kleiner Schrift über hellen Wolken
+  von Hand messen (Ziel im Mittel 6 zu 1, nichts unter 4; sonst Schatten der Schrift verstärken oder etwas weniger
+  hell). Offen: Soll das für alle gelten, oder bleibt „Dunkel“ als Wahl in den Einstellungen?
 - **D8 Tropfen am Handy:** In der Software-Grafik gehört die Skriptzeit beim Start fast ganz den Tropfen
   (Lighthouse 71, ohne WebGL 87). Das ist eine Obergrenze. Erst am echten Handy messen.
 
