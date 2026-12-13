@@ -947,11 +947,12 @@ p { margin: 0; }
 .panel__head > .ort-knopf { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-2); }
 .tk__wx .kein-ort { align-items: flex-end; text-align: right; }
 .tk--desk .tk__wx .kein-ort { gap: 6px; }
+.tk.tk--desk .tk__wx:has(.kein-ort) { max-width: 46%; }   /* (a narrow window: the sentence breaks instead of pushing into the clock) */
 .wx-ohne-ort .kein-ort { margin-top: 2px; }
 .bottom-row--drei { grid-template-columns: repeat(3, 1fr); }   /* Heute without appointments: three fields share the row */
 
 /* ---- Erste Schritte ---- (13.12., src/ui/ErsteSchritte.tsx) the way into an empty workshop of one's own, on Start: at the desktop a
-   panel under the card of the day (same column, so it covers no island), on the phone a card. Its rows are the shell's own
+   panel beside the card of the day (column .start-neben below, it covers no island), on the phone a card. Its rows are the shell's own
    rows (.item, .m-row); an open one is a button, a done one a line with a tick. */
 .es-liste { display: flex; flex-direction: column; gap: 4px; }
 .es-zeile { width: 100%; text-align: left; font: inherit; color: inherit; border: 0; }
@@ -969,11 +970,16 @@ p { margin: 0; }
 .stage .es .es-haken { width: 16px; height: 16px; }
 
 /* ---- Erster Start ---- (13.12., src/ui/Erststart.tsx) the very first start lands in the example workshop: one sentence and the
-   two ways on. Desktop: bottom left on Start, clear of the islands; phone: the first card (mobile.css). */
+   two ways on. Desktop: a panel in the column beside the card of the day (.start-neben); phone: the first card (mobile.css). */
 .erststart { display: flex; flex-direction: column; gap: 9px; }
 .erststart__satz { margin: 0; font-size: 13.5px; font-weight: 500; }
 .erststart__wahl { display: flex; flex-wrap: wrap; gap: 8px; }
-.stage .erststart { position: absolute; left: 3.2%; bottom: 2.6%; z-index: 2; max-width: min(27cqw, 520px); padding: 11px 14px 12px; animation: rise var(--t-mid) var(--ease) both; }
+.stage .erststart .erststart__satz { font-size: 13px; text-wrap: balance; }
+/* The column beside the card of the day on Start (first steps, first start). It begins where the card's column ends (3.2 % + 17cqw,
+   a gap of 12 px) and is as wide as the sky allows: the picture of the Heute island begins at 35 % of the stage (36.75 % at 2:1).
+   The column is zoomed like every column (--ui-scale), so the room is reckoned back into its own measure. It ends at 30 % of the
+   height, above the tree of the Projekte island (its picture begins at 31.3 %). Measured from 1280x720 to 2560x1440. */
+.start-neben { left: calc(3.2% + 17cqw + 12px); top: max(7.7%, calc(68px / var(--ui-scale, 1))); bottom: 70%; width: min(280px, calc((31.8cqw - 10px) / var(--ui-scale, 1) - 17cqw - 12px)); }
 
 /* ---- Eingaben verwerfen ---- (13.12., src/ui/Sheet.tsx) a sheet with typed, unsaved input asks before it is left with Escape,
    a click beside it, the X or the browser's back button: a bar over the foot of the sheet. */

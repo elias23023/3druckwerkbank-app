@@ -74,8 +74,7 @@ export function MWetter({ now }: { now: Date }) {
   // no place chosen yet (a new workshop): one card that says so and leads to the search
   if (!hasPlace(settings.location)) return (
     <Karte title="Wetter" icon={<ISun />}>
-      <span className="small">Wetter, Tageslicht und Zeitfenster gelten für einen Ort. Such deinen Ort nach Name oder Postleitzahl, oder nimm deinen Standort.</span>
-      <KeinOrt />
+      <KeinOrt text="Noch kein Ort gewählt. Wetter, Tageslicht und Zeitfenster gelten für einen Ort: Such ihn nach Name oder Postleitzahl, oder nimm deinen Standort." />
     </Karte>
   );
 

@@ -15,25 +15,26 @@ const isField = (t: unknown): t is FieldEl => (t instanceof HTMLInputElement || 
  *
  * Typed input must not get lost: a sheet remembers what each field held when it was first seen. Leaving the sheet without its own
  * buttons (Escape, a click beside it, the X, the browser's back button) asks „Eingaben verwerfen?“ while a field holds something
- * else. Saving and the form's own „Abbrechen“ close through the store and never ask. A field that an action emptied again
- * („Verbrauch buchen“, a line added with Enter) holds what it held before and does not count.
+ * else AND was typed into. Saving and the form's own „Abbrechen“ close through the store and never ask. A field that an action
+ * emptied again („Verbrauch buchen“, a line added with Enter) holds what it held before and does not count; neither does a field
+ * the form itself rewrote (the rest of a spool after a booking).
  */
 export function Sheet({ title, onClose, children, foot, icon, sofort }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; icon?: ReactNode; sofort?: boolean }) {
   const ref = useRef<HTMLElement>(null);
   const close = useRef(onClose); close.current = onClose;
   const direct = useRef(!!sofort); direct.current = !!sofort;
   const [ask, setAsk] = useState(false); const asking = useRef(false); asking.current = ask;
-  const seen = useRef(new Map<FieldEl, { was: string; changed: boolean }>());
+  const seen = useRef(new Map<FieldEl, { was: string; typed: boolean; changed: boolean }>());
   const lastField = useRef<FieldEl | null>(null);
   const note = (e: SyntheticEvent, typed: boolean) => {
     const t = e.target; if (direct.current || !isField(t)) return;
     lastField.current = t;
     const s = seen.current.get(t);
-    if (!s) seen.current.set(t, typed ? { was: '\u0000', changed: true } : { was: valueOf(t), changed: false });   // (typed into before it was ever seen: what it held is unknown, it counts)
-    else if (typed) s.changed = valueOf(t) !== s.was;
+    if (!s) seen.current.set(t, typed ? { was: '\u0000', typed: true, changed: true } : { was: valueOf(t), typed: false, changed: false });   // (typed into before it was ever seen: what it held is unknown, it counts)
+    else if (typed) { s.typed = true; s.changed = valueOf(t) !== s.was; }
   };
   // (a changed field that is not on the page any more - another step, another tab - still counts: its input lives on in the form)
-  const unsaved = () => !direct.current && [...seen.current].some(([el, s]) => (el.isConnected ? valueOf(el) !== s.was : s.changed));
+  const unsaved = () => !direct.current && [...seen.current].some(([el, s]) => s.typed && (el.isConnected ? valueOf(el) !== s.was : s.changed));
   const leave = useCallback(() => { if (unsaved()) { setAsk(true); return false; } close.current(); return true; }, []);
   const stay = () => { setAsk(false); const f = lastField.current; if (f && f.isConnected) f.focus(); else ref.current?.focus(); };
   // soft leaving (Wasser-Look): the sheet and its scrim stay as a picture for the look's leaving time (src/ui/gehen.ts)
@@ -44,7 +45,7 @@ export function Sheet({ title, onClose, children, foot, icon, sofort }: { title:
     // focus moves into the dialog (unless a field asked for it via autoFocus) and returns to the opener afterwards
     if (el && !el.contains(document.activeElement)) el.focus();
     // what the fields hold at the start (a field that comes later is noted when it gets the focus)
-    if (el && !direct.current) el.querySelectorAll<HTMLElement>('input, textarea, select').forEach((f) => { if (isField(f) && !seen.current.has(f)) seen.current.set(f, { was: valueOf(f), changed: false }); });
+    if (el && !direct.current) el.querySelectorAll<HTMLElement>('input, textarea, select').forEach((f) => { if (isField(f) && !seen.current.has(f)) seen.current.set(f, { was: valueOf(f), typed: false, changed: false }); });
     const on = (e: KeyboardEvent) => {
       // keys from the search dialog (opened over the sheet with Ctrl+K) are not the sheet's: neither Escape nor Tab
       if ((e.target as HTMLElement | null)?.closest?.('.cmd')) return;

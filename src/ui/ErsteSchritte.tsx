@@ -10,7 +10,8 @@ import { ICheck, IChevR, IFlag } from './Icons';
 type Step = { key: string; label: string; done: boolean; go: () => void };
 
 /**
- * „Erste Schritte“: the way into an empty workshop of one's own, on Start (desktop: under the card of the day, phone: first card).
+ * „Erste Schritte“: the way into an empty workshop of one's own, on Start (desktop: a panel beside the card of the day, in the
+ * column .start-neben of src/worlds/Start.tsx; phone: the card right under the card of the day).
  * Four lines that tick themselves from what is there: a place for the weather, a printer, a spool, a project (an archived one
  * counts). After all four one line leads on to the first print; with the first print the card goes for good. „Ausblenden“ puts
  * it away at once (settings.firstStepsHidden, kept with the workshop of this member). Never in the example workshop.
