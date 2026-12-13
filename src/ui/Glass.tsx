@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import { HAKEN_SVG } from './haken';
 
 export function Panel({ title, icon, children, style, foot, className, delay = 0, strong, right }: { title?: string; icon?: ReactNode; children: ReactNode; style?: CSSProperties; foot?: ReactNode; className?: string; delay?: number; strong?: boolean; right?: ReactNode }) {
@@ -28,8 +28,14 @@ export function Check({ on, skip, onClick, label }: { on: boolean; skip?: boolea
 
 export function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   // the label stands beside its controls (often several: a row, a Seg), so it names them as a group
-  const id = useId();
-  return <div className={`field${className ? ' ' + className : ''}`} role="group" aria-labelledby={id}><label id={id}>{label}</label>{children}</div>;
+  const id = useId(); const box = useRef<HTMLDivElement>(null);
+  // exactly one text control inside: the label is ITS label (a click on it sets the cursor, a screen reader names the field)
+  useEffect(() => {
+    const el = box.current; const lab = el?.querySelector<HTMLLabelElement>(':scope > label'); if (!el || !lab) return;
+    const c = el.querySelectorAll<HTMLElement>('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea');
+    if (c.length === 1) { if (!c[0].id) c[0].id = `${id}-feld`; lab.htmlFor = c[0].id; } else lab.removeAttribute('for');
+  });
+  return <div ref={box} className={`field${className ? ' ' + className : ''}`} role="group" aria-labelledby={id}><label id={id}>{label}</label>{children}</div>;
 }
 
 export function Seg<T extends string>({ value, options, onChange }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void }) {

@@ -17,12 +17,12 @@ import { PanelColumn } from './Glass';
 export function Weltkopf({ title, sub, children, width = '17.5%', className, before }: { title: ReactNode; sub?: ReactNode; children?: ReactNode; width?: string; className?: string; before?: ReactNode }) {
   return (
     <PanelColumn side="left" top="max(7.7%, calc(68px / var(--ui-scale, 1)))" bottom="auto" width={width}>
-      <header className={`glass panel feld-kopf${className ? ' ' + className : ''}`}>
+      <div className={`glass panel feld-kopf${className ? ' ' + className : ''}`}>
         {before}
         <h1>{title}</h1>
         {sub ? <p className="feld-kopf__sub">{sub}</p> : null}
         {children}
-      </header>
+      </div>
     </PanelColumn>
   );
 }

@@ -1,3 +1,4 @@
+import { tipp } from '../ui/tipp';
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
@@ -92,7 +93,7 @@ export function MWetter({ now }: { now: Date }) {
           <Karte title="Temperatur" icon={<IThermo />} right={lang ? '48 Stunden' : '24 Stunden'}><TemperaturVerlauf key={ansicht} {...gemeinsam} /></Karte>
           {!lang ? (
             <Karte title="Stunde für Stunde" icon={<IClock />}>
-              <div className="m-hours hours">{strip.map((h, i) => <div key={h.time} className={`hour${i === 0 ? ' now' : ''}${wahl !== null && stunden[wahl]?.time === h.time ? ' wx-gewaehlt' : ''}`} onClick={() => { const k = stunden.findIndex((x) => x.time === h.time); setWahl(k >= 0 && k !== wahl ? k : null); }}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><span className="muted wx-risiko" data-nass={h.precipProb >= 50 || undefined}>{h.precipProb} %</span><div className="pvbar"><i style={{ height: `${(pvKw(h.ghi, settings.pvKwp) / maxPv) * 100}%` }} /></div></div>)}</div>
+              <div className="m-hours hours">{strip.map((h, i) => <div key={h.time} className={`hour${i === 0 ? ' now' : ''}${wahl !== null && stunden[wahl]?.time === h.time ? ' wx-gewaehlt' : ''}`} {...tipp(() => { const k = stunden.findIndex((x) => x.time === h.time); setWahl(k >= 0 && k !== wahl ? k : null); })}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><span className="muted wx-risiko" data-nass={h.precipProb >= 50 || undefined}>{h.precipProb} %</span><div className="pvbar"><i style={{ height: `${(pvKw(h.ghi, settings.pvKwp) / maxPv) * 100}%` }} /></div></div>)}</div>
               <span className="xs faint">Prozent: Regenrisiko · Balken: Solarstrom-Schätzung</span>
             </Karte>
           ) : null}

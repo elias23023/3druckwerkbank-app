@@ -1,5 +1,5 @@
 import { fuell } from './lichtspur';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { Field, Seg } from './Glass';
@@ -8,6 +8,8 @@ import { fmtDate, fmtNum } from '../lib/format';
 import { searchPlaces, type Place } from '../lib/weather';
 import { workspace, WORKSPACE_META, isDemo, storageName } from '../lib/workspace';
 
+/** The state of this build stands in the page itself (vite.config.ts writes it as <meta>), not in the scripts. */
+const standMeta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? '';
 function storageBytes(): { total: number; photos: number } {
   try { const raw = localStorage.getItem(storageName) ?? ''; const photos = (raw.match(/data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+/g) ?? []).reduce((a, m) => a + m.length, 0); return { total: raw.length, photos }; } catch { return { total: 0, photos: 0 }; }
 }
@@ -49,10 +51,11 @@ function OrtFeld() {
 export function EinstellungenSheet() {
   const s = useStore();
   const st = s.settings;
-  const file = useRef<HTMLInputElement>(null); const addFile = useRef<HTMLInputElement>(null);
   const [err, setErr] = useState('');
   const [en, setEn] = useState({ wh: '', projectId: '', source: 'messung' as 'messung' | 'schaetzung', note: '' });
-  const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-export-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+  const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-export-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Sicherung gespeichert: ${a.download}`); };
+  // what a chosen file is, before anything is asked or replaced
+  const fileError = (t: string) => { try { const j = JSON.parse(t); return j && j.version === 1 && Array.isArray(j.projects) ? '' : 'Das ist keine Sicherung der 3Druckwerkbank.'; } catch { return 'Die Datei ist kein gültiges JSON.'; } };
   const trash = s.projects.filter((p) => p.deletedAt);
   // the scan reads the whole stored state: only when the data changed, not on every keystroke in this sheet
   const bytes = useMemo(storageBytes, [s.projects, s.spools, s.prints, s.devices, s.tasks, s.reports, s.energy]);
@@ -105,17 +108,15 @@ export function EinstellungenSheet() {
       <Field label="Daten">
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           <button className="btn btn--sm" onClick={exportJson}><IDownload width={13} height={13} /> JSON exportieren</button>
-          <button className="btn btn--sm" onClick={() => file.current?.click()}><IUpload width={13} height={13} /> JSON importieren</button>
-          <input ref={file} type="file" accept="application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; f.text().then((t) => { if (confirm('Import ersetzt alle aktuellen Daten in diesem Browser. Fortfahren?')) { const r = s.importJson(t); setErr(r.ok ? '' : r.error ?? 'Fehler'); } }); e.currentTarget.value = ''; }} />
-          <button className="btn btn--sm" title="Fügt die Einträge einer Datei zu deinen Daten hinzu, ohne etwas zu ersetzen" onClick={() => addFile.current?.click()}><IUpload width={13} height={13} /> Aus Datei hinzufügen</button>
-          <input ref={addFile} type="file" accept="application/json" aria-label="Aus Datei hinzufügen" hidden onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; f.text().then((t) => { const r = s.importJson(t, 'hinzufuegen'); setErr(r.ok ? '' : r.error ?? 'Fehler'); }); e.currentTarget.value = ''; }} />
+          <label className="btn btn--sm"><IUpload width={13} height={13} /> JSON importieren<input type="file" accept="application/json" className="datei-leise" aria-label="JSON importieren" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; f.text().then((t) => { const bad = fileError(t); if (bad) { setErr(bad); return; } if (confirm('Import ersetzt alle aktuellen Daten in diesem Browser. Fortfahren?')) { const r = s.importJson(t); setErr(r.ok ? '' : r.error ?? 'Fehler'); } }); e.currentTarget.value = ''; }} /></label>
+          <label className="btn btn--sm" title="Fügt die Einträge einer Datei zu deinen Daten hinzu, ohne etwas zu ersetzen"><IUpload width={13} height={13} /> Aus Datei hinzufügen<input type="file" accept="application/json" className="datei-leise" aria-label="Aus Datei hinzufügen" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; f.text().then((t) => { const r = s.importJson(t, 'hinzufuegen'); setErr(r.ok ? '' : r.error ?? 'Fehler'); if (r.ok && !r.added) s.toast('Nichts Neues in der Datei'); }); e.currentTarget.value = ''; }} /></label>
           <button className="btn btn--sm btn--ghost btn--danger" onClick={() => { if (confirm(isDemo ? 'Alle Daten durch die Demodaten ersetzen?' : 'Wirklich alle Projekte, Rollen, Drucke und Termine in „Meine Werkstatt“ löschen? Deine Geräte, Werkzeuge und Einstellungen bleiben. Bist du angemeldet, wird der leere Stand auch in dein Konto übernommen.')) s.resetDemo(); }}><IRefresh width={13} height={13} /> {isDemo ? 'Demodaten zurücksetzen' : 'Werkstatt leeren'}</button>
         </div>
         {err ? <span className="pill pill--bad xs">{err}</span> : null}
         <span className="xs muted">Speicher: {fmtNum(bytes.total / 1024)} KB von ≈ 5 MB belegt, davon {fmtNum(bytes.photos / 1024)} KB Fotos. {isDemo ? 'Die Beispiel-Werkstatt liegt nur in diesem Browser.' : 'Die Daten liegen in diesem Browser. Bist du angemeldet, zusätzlich in deinem Konto.'}{bytes.total > 4_000_000 ? ' Der Speicher ist fast voll: Fotos entfernen oder exportieren.' : ''}</span>
       </Field>
       <Field label={`Papierkorb (${trash.length})`}>
-        {trash.length === 0 ? <span className="xs muted">Leer.</span> : trash.map((p) => <div key={p.id} className="row small"><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.deletedAt)}</span><button className="btn btn--sm" onClick={() => s.restoreProject(p.id)}>Wiederherstellen</button><button className="btn btn--sm btn--ghost btn--danger" onClick={() => { if (confirm(`„${p.name}“ endgültig löschen? Aufgaben und offene Drucke des Projekts werden entfernt, fertige Drucke bleiben im Eingang erhalten.`)) s.purgeProject(p.id); }}>Endgültig</button></div>)}
+        {trash.length === 0 ? <span className="xs muted">Leer.</span> : trash.map((p) => <div key={p.id} className="row small"><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.deletedAt)}</span><button className="btn btn--sm" onClick={() => { s.restoreProject(p.id); s.toast(`„${p.name}“ wiederhergestellt`); }}>Wiederherstellen</button><button className="btn btn--sm btn--ghost btn--danger" onClick={() => { if (confirm(`„${p.name}“ endgültig löschen? Aufgaben und offene Drucke des Projekts werden entfernt, fertige Drucke bleiben im Eingang erhalten.`)) s.purgeProject(p.id); }}>Endgültig</button></div>)}
       </Field>
     </Sheet>
   );
@@ -129,7 +130,7 @@ export function UeberSheet() {
   const s = useStore();
   return (
     <Sheet title="Über diesen Entwurf" icon={<IInfo />} onClose={s.closeSheet} foot={<button className="btn" onClick={() => s.openSheet({ kind: 'einstellungen' })}>Zurück zu den Einstellungen</button>}>
-      <p className="small">3Druckwerkbank, Stand {__WB_STAND__.datum || 'unbekannt'} (<span title="Kennung dieses Stands">{__WB_STAND__.commit}</span>). Die App läuft im Browser; „Meine Werkstatt“ lässt sich über ein Konto auf dem eigenen Webspace synchronisieren. Grundlage: Gesamtprompt, Bildreferenzen und der Gesamtplan (Nachtrag 30.09. + Fachübersicht 25.09.2026).</p>
+      <p className="small">3Druckwerkbank, Stand {standMeta('wb-stand-datum') || 'unbekannt'} (<span title="Kennung dieses Stands">{standMeta('wb-stand') || 'unbekannt'}</span>). Die App läuft im Browser; „Meine Werkstatt“ lässt sich über ein Konto auf dem eigenen Webspace synchronisieren. Grundlage: Gesamtprompt, Bildreferenzen und der Gesamtplan (Nachtrag 30.09. + Fachübersicht 25.09.2026).</p>
       <Field label="Funktioniert bereits">{OK.map((x) => <span key={x} className="small">✓ {x}</span>)}</Field>
       <Field label="Nur demonstriert">{DEMO.map((x) => <span key={x} className="small muted">◐ {x}</span>)}</Field>
       <Field label="Kommt später">{LATER.map((x) => <span key={x} className="small faint">○ {x}</span>)}</Field>

@@ -1,0 +1,21 @@
+// node scripts/config-test.mjs
+//   The reader of werkbank-private/config.php (phpPairs in server/index.js) on its own, without starting the server:
+//   comments, double quotes, joined strings, a key given twice. Importing server/index.js would start the server, so the
+//   function is taken out of the file as text.
+import fs from 'node:fs';
+const src = fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8');
+const a = src.indexOf('function phpPairs'); const b = src.indexOf('\nfunction loadConfig');
+if (a < 0 || b < a) { console.error('phpPairs nicht gefunden'); process.exit(1); }
+const phpPairs = new Function(src.slice(a, b).replace('function phpPairs', 'return function phpPairs'))();
+let bad = 0;
+const t = (name, php, want) => { const got = phpPairs(php); const ok = JSON.stringify(got) === JSON.stringify(want); console.log(ok ? 'OK  ' : 'FAIL', name, ok ? '' : JSON.stringify(got)); if (!ok) bad += 1; };
+t('einfach', "<?php return ['db_pass' => 'neu', 'db_name' => 'x'];", { db_pass: 'neu', db_name: 'x' });
+t('alter Wert als Kommentar', "<?php return [\n // 'db_pass' => 'alt',\n 'db_pass' => 'neu',\n];", { db_pass: 'neu' });
+t('Raute und Block', "<?php return [\n # 'a' => '1',\n /* 'a' => '2', */ 'a' => '3' ];", { a: '3' });
+t('doppelter Schlüssel: der letzte gilt', "['a' => '1', 'a' => '2']", { a: '2' });
+t('doppelte Anführungszeichen', '["a" => "b c"]', { a: 'b c' });
+t('Hochkomma und Rückstrich', "['a' => 'x\\'y\\\\z']", { a: "x'y\\z" });
+t('zusammengesetzt', "['a' => 'eins' . 'zwei']", { a: 'einszwei' });
+t('Adresse mit //', "['base_url' => 'https://example.com/x'] // Ende", { base_url: 'https://example.com/x' });
+t('array()', "<?php return array('a' => 'b');", { a: 'b' });
+console.log(bad ? `${bad} FEHLER` : '9 OK'); process.exit(bad ? 1 : 0);

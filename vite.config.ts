@@ -32,7 +32,9 @@ function pwaBuild(): Plugin {
 
 /**
  * Which state this build is: the short commit and its date, a "+" when files were changed after that commit. Shown under
- * „Über diesen Entwurf“ and written into the page as <meta name="wb-stand">, so a check can tell which state a site serves
+ * „Über diesen Entwurf“ and written into the page as <meta name="wb-stand"> (and its date as wb-stand-datum), never into the
+ * scripts: a build without a change in the code keeps the names of its files, so visitors do not fetch them again.
+ * A check can tell from the page which state a site serves
  * (scripts/baustelle-pruefen.mjs). Without git: "unbekannt".
  */
 function stand(): { commit: string; datum: string } {
@@ -41,11 +43,10 @@ function stand(): { commit: string; datum: string } {
   catch { return { commit: 'unbekannt', datum: '' }; }
 }
 const STAND = stand();
-const standMeta = (): Plugin => ({ name: 'wb-stand', transformIndexHtml: (html) => html.replace('</head>', `  <meta name="wb-stand" content="${STAND.commit}" />\n  </head>`) });
+const standMeta = (): Plugin => ({ name: 'wb-stand', transformIndexHtml: (html) => html.replace('</head>', `  <meta name="wb-stand" content="${STAND.commit}" />\n    <meta name="wb-stand-datum" content="${STAND.datum}" />\n  </head>`) });
 
 export default defineConfig({
   plugins: [react(), standMeta(), pwaBuild()],
-  define: { __WB_STAND__: JSON.stringify(STAND) },
   base: '/',
   build: { target: 'es2022', sourcemap: false },
 });

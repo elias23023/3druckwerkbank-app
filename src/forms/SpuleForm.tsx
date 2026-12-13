@@ -24,12 +24,12 @@ export function SpuleForm({ spoolId }: { spoolId?: string }) {
     const next: Spool = fresh ? { ...fresh, ...(Object.fromEntries(touched.map((k) => [k, d[k]])) as Partial<Spool>) } : d;
     const initial = Math.max(1, Number(next.initialGrams) || 1000);
     s.upsertSpool({ ...next, label: d.label.trim(), initialGrams: initial, remainingGrams: Math.min(initial, Math.max(0, Number(next.remainingGrams) || 0)), reservedGrams: Math.max(0, next.reservedGrams || 0), reorderUrl: next.reorderUrl?.trim() || undefined });
-    close(); s.toast('Rolle gespeichert');
+    close(); s.toast(fresh ? 'Rolle gespeichert' : `Rolle „${d.label.trim()}“ angelegt`);
   };
   const usedBy = s.projects.filter((p) => !p.archivedAt && p.requiredSpools.some((r) => r.spoolId === d.id));
   return (
     <Sheet title={existing ? existing.label : 'Neue Rolle'} icon={<ISpool />} onClose={close}
-      foot={<><button className="btn btn--primary" onClick={save} disabled={!d.label.trim()}>Speichern</button><button className="btn btn--ghost" onClick={close}>Abbrechen</button>{existing ? <button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} aria-label="Rolle löschen" title="Rolle löschen" onClick={() => { if (confirm(`Rolle „${existing.label}“ löschen? Sie wird auch aus AMS-Slots und dem Materialbedarf der Projekte entfernt.`)) { s.deleteSpool(existing.id); close(); } }}><ITrash width={13} height={13} /></button> : null}</>}>
+      foot={<><button className="btn btn--primary" onClick={save} disabled={!d.label.trim()}>Speichern</button><button className="btn btn--ghost" onClick={close}>Abbrechen</button>{!d.label.trim() ? <span className="xs muted grund" role="status">Bezeichnung fehlt</span> : null}{existing ? <button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} aria-label="Rolle löschen" title="Rolle löschen" onClick={() => { if (confirm(`Rolle „${existing.label}“ löschen? Sie wird auch aus AMS-Slots und dem Materialbedarf der Projekte entfernt.`)) { s.deleteSpool(existing.id); close(); } }}><ITrash width={13} height={13} /></button> : null}</>}>
       {existing ? (
         <div className="col" style={{ gap: 6 }}>
           <Stack parts={[{ value: availableGrams(existing), color: '#4ccf7a' }, { value: existing.reservedGrams, color: '#ffb547' }, { value: Math.max(0, existing.initialGrams - existing.remainingGrams), color: 'rgba(255,255,255,.14)' }]} />
@@ -49,7 +49,7 @@ export function SpuleForm({ spoolId }: { spoolId?: string }) {
           <div className="hr" />
         </div>
       ) : null}
-      <Field label="Bezeichnung"><input className="input" value={d.label} onChange={(e) => upd({ label: e.target.value })} placeholder="PETG Schwarz #3" autoFocus={!existing} /></Field>
+      <Field label="Bezeichnung *"><input className="input" value={d.label} onChange={(e) => upd({ label: e.target.value })} placeholder="PETG Schwarz #3" autoFocus={!existing} /></Field>
       <div className="grid2">
         <Field label="Material"><select className="select" value={d.material} onChange={(e) => upd({ material: e.target.value })}>{[...new Set([...MATS, d.material])].map((m) => <option key={m}>{m}</option>)}</select></Field>
         <Field label="Marke"><input className="input" value={d.brand} onChange={(e) => upd({ brand: e.target.value })} /></Field>

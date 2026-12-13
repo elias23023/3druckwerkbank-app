@@ -38,6 +38,7 @@ p { margin: 0; }
 .island__img { --kraft: saturate(1.2) contrast(1.06); position: relative; width: 100%; height: auto; display: block; filter: var(--kraft) drop-shadow(0 0 1px rgba(20, 10, 0, .25)) drop-shadow(0 30px 40px rgba(0, 0, 0, .35)); }
 .island__img--nacht { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity 1.4s var(--ease); }   /* the night picture of a main island, exactly over the day picture (Island.tsx) */
 .island__img--nacht.is-da { opacity: 1; }
+.island__img--sofort { transition: none; }   /* an island born by night shows its night picture at once, there is no day picture under it to fade from */
 /* owner's choice of 30 Nov ("zu trüb und düster"): the night pictures brighter and with more colour */
 /* stronger than the shadow rules of the active, hovered and halo island below, which would otherwise take the brightening away (the island went grey under the mouse and as the large island of a world) */
 .island .island__img.island__img--nacht.island__img--nacht { filter: brightness(1.58) saturate(1.4) contrast(1.05) drop-shadow(0 30px 40px rgba(0, 0, 0, .35)); }
@@ -195,7 +196,16 @@ p { margin: 0; }
 :root[data-motion="reduziert"] { --t-slow: 1ms; --t-mid: 1ms; --t-fast: 1ms; }
 :root[data-motion="reduziert"] .island__body { animation: none !important; }
 :root[data-motion="reduziert"] .island { --par: 0px !important; }
-:root[data-motion="reduziert"] .cloudbank { animation: none !important; }   /* (the five veils kept drifting endlessly; 4.12.) */
+:root[data-motion="reduziert"] .cloudbank { animation: none !important; }
+/* ---- Die Szene ruht mit dem Wasser ---- the look sets --wa-lauf to paused after about 30 s without input: clouds, falling leaves or
+   snow, the floating islands and the scroll hint then stand still like everything else, and go on where they stopped with the next touch */
+.stage :is(.island__body, .cloudbank, .season-fx i, .scroll-hint) { animation-play-state: var(--wa-lauf, running) !important; }
+/* a part of the app that could not be fetched or drawn (src/ui/Lazy.tsx): a small notice above everything else, which stays usable */
+.teil-fehler { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 400; display: flex; align-items: center; gap: 12px; max-width: min(92vw, 520px); padding: 12px 16px; border-radius: 16px; background: #141b29; color: #fff; font-size: 14px; line-height: 1.35; box-shadow: 0 0 0 1px rgba(255,255,255,.16), 0 18px 40px rgba(0,0,0,.45); }
+.teil-fehler .btn { flex: none; }
+/* the three results of a print stand apart (a slip of the finger books material) */
+.ergebnis { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 900px), (orientation: portrait) and (max-width: 1100px) { .ergebnis { gap: 16px; } }   /* (the five veils kept drifting endlessly; 4.12.) */
 .carousel-nav { position: absolute; top: 52%; transform: translateY(-50%); width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
 .carousel-mobile { display: flex; gap: 8px; justify-content: center; }
 .mobile-only.carousel-mobile { display: none; }
@@ -333,7 +343,7 @@ p { margin: 0; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 11px; }
 .tbl th, .tbl td { text-align: left; padding: 3px 5px; border-bottom: 1px solid rgba(255,255,255,.08); white-space: nowrap; }
 .tbl th { color: var(--text-2); font-weight: 500; }
-.badge { position: absolute; top: -3px; right: -3px; min-width: 17px; height: 17px; border-radius: 999px; background: #ff5f5f; color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 4px; border: 2px solid rgba(12,19,33,.9); }
+.badge { position: absolute; top: -3px; right: -3px; min-width: 17px; height: 17px; border-radius: 999px; background: #c62f2c; color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 4px; border: 2px solid rgba(12,19,33,.9); }
 .topbar .brand { text-align: left; }
 .topbar__search { margin-left: auto; margin-right: auto; width: min(520px, 32vw); justify-content: flex-start; }
 /* Start: clock, date, greeting and weather stand in the card of the day, so the bar is short on the right - the search is centred on the screen there, not between the two groups (the other worlds keep their bar as it is) */
@@ -466,7 +476,7 @@ p { margin: 0; }
 .tk-fact span { font-size: 11px; color: var(--text-2); }
 /* ---- Wetterbild ---- (src/ui/WetterBild.tsx: the small living picture of the weather in the card of the day and on the phone's weather page) */
 .wb { flex: none; display: block; overflow: visible; filter: drop-shadow(0 4px 8px rgba(0,0,0,.35)); }
-.wb * { animation-play-state: var(--wa-lauf, running); }
+.wb * { animation-play-state: var(--wa-lauf, running) !important; }   /* (!important: the shorthand `animation:` of the rules below would set it back to running) */
 .wb__rays { animation: wb-turn 28s linear infinite; }
 .wb__glow { animation: wb-breathe 5s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .wb__star { animation: wb-twinkle 3.6s ease-in-out infinite; }
@@ -494,6 +504,7 @@ p { margin: 0; }
 .tk-himmel__weit { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 0%; }
 .tk-himmel::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 34% 26% at 84% 39%, rgba(8,11,18,.42) 0%, rgba(8,11,18,0) 100%), linear-gradient(98deg, rgba(8,11,18,.62) 0%, rgba(8,11,18,.42) 46%, rgba(8,11,18,.06) 74%, rgba(8,11,18,0) 100%), linear-gradient(180deg, rgba(8,11,18,0) 30%, rgba(8,11,18,.5) 58%, rgba(8,11,18,.66) 100%); }
 .tk--himmel :is(.tk__temp, .tk__wx > span, .tk__hello, .tk__date, .tk-day__lbl, .tk-day__turn) { text-shadow: 0 1px 3px rgba(0,0,0,.85), 0 0 14px rgba(0,0,0,.55); }
+.tk--himmel .tk__temp b { text-shadow: 0 1px 2px rgba(0,0,0,.95), 0 0 9px rgba(0,0,0,.8), 0 0 20px rgba(0,0,0,.6); }   /* (the number stands over the brightest part of the sky film; measured 2.3:1 before) */
 .tk__luft { display: block; width: 88px; height: 72px; }
 /* ---- Tageskarte: Feinschliff (26.11.) ---- the same contents, finer made: a lit rim of glass, a clock with depth, a daylight
    track whose light shows how much sun really shines (its colours come from the forecast, Tageskarte.tsx), glass tiles */
@@ -530,7 +541,7 @@ p { margin: 0; }
 .tk--desk .tk-day__turn { font-size: 13px; }
 /* the day as a curve (Tagesbogen, Tageskarte.tsx) */
 .tb { display: block; width: 100%; height: auto; overflow: visible; margin-top: -6px; filter: saturate(1.25); }
-.tb * { animation-play-state: var(--wa-lauf, running); }
+.tb * { animation-play-state: var(--wa-lauf, running) !important; }
 .tb__grund { stroke: rgba(255,255,255,.2); stroke-width: 1; }
 .tb__stunde { stroke: rgba(255,255,255,.26); stroke-width: 1; }
 .tb__nacht { fill: none; stroke: rgba(170,196,255,.5); stroke-width: 1.6; stroke-dasharray: 1.5 4.5; stroke-linecap: round; }

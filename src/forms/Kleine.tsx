@@ -6,7 +6,7 @@ import { useStore, printProgress, printRemainingMin, availableGrams } from '../s
 import { Sheet } from '../ui/Sheet';
 import { Field, Progress, Seg, Stat } from '../ui/Glass';
 import { CALIBRATIONS, type Project, type VersionStatus } from '../types';
-import { fmtDate, fmtDuration, fmtEur, fmtGrams, fmtNum, fmtTime } from '../lib/format';
+import { fmtDate, fmtDuration, fmtEur, fmtGrams, fmtNum, fmtTime, mehr, resultLabel } from '../lib/format';
 import { useNow } from '../lib/time';
 import { navigate } from '../router';
 import { IPrinter, IGit, IArchive } from '../ui/Icons';
@@ -59,11 +59,11 @@ export function DruckSheet({ printId }: { printId: string }) {
   return (
     <Sheet title={p.name} icon={<IPrinter />} onClose={s.closeSheet}
       foot={p.status === 'läuft' || p.status === 'wartend' ? <>
-        {p.status === 'läuft' ? <><input className="input" type="number" min={0} style={{ width: 80 }} value={grams} onChange={(e) => setGrams(e.target.value)} title="tatsächlich verbrauchte Gramm" aria-label="Tatsächlich verbrauchte Gramm" /><button className="btn btn--primary btn--sm" onClick={() => { s.finishPrint(p.id, 'erfolg', used); s.closeSheet(); }}>Erfolg</button><button className="btn btn--sm" onClick={() => { s.finishPrint(p.id, 'nacharbeit', used); s.closeSheet(); }}>Nacharbeit nötig</button><button className="btn btn--sm btn--danger" onClick={() => { s.finishPrint(p.id, 'fehldruck', used); s.closeSheet(); }}>Fehldruck</button></> : null}
-        {p.status === 'wartend' && dev ? <button className="btn btn--primary btn--sm" disabled={busy || !first} title={busy ? `${dev.name} druckt gerade` : !first ? 'Davor stehen noch andere Drucke in der Warteschlange' : undefined} onClick={() => { s.startNextPrint(p.printerId); s.closeSheet(); }}>Jetzt starten</button> : null}
+        {p.status === 'läuft' ? <><label className="row xs muted" style={{ gap: 6 }}>Verbraucht (g)<input className="input" type="number" min={0} style={{ width: 80 }} value={grams} onChange={(e) => setGrams(e.target.value)} title="tatsächlich verbrauchte Gramm" /></label><span className="ergebnis"><button className="btn btn--primary btn--sm" onClick={() => { s.finishPrint(p.id, 'erfolg', used); s.closeSheet(); }}>Erfolg</button><button className="btn btn--sm" onClick={() => { s.finishPrint(p.id, 'nacharbeit', used); s.closeSheet(); }}>Nacharbeit nötig</button><button className="btn btn--sm btn--danger" onClick={() => { s.finishPrint(p.id, 'fehldruck', used); s.closeSheet(); }}>Fehldruck</button></span></> : null}
+        {p.status === 'wartend' && dev ? <button className="btn btn--primary btn--sm" disabled={busy || !first} title={busy ? `${dev.name} druckt gerade` : !first ? 'Davor stehen noch andere Drucke in der Warteschlange' : undefined} onClick={() => { s.startNextPrint(p.printerId); s.closeSheet(); s.toast(`Druck gestartet: ${p.name}`); }}>Jetzt starten</button> : null}
         <button className="btn btn--sm btn--ghost btn--danger" style={{ marginLeft: 'auto' }} onClick={cancel}>{p.status === 'läuft' ? 'Druck abbrechen' : 'Aus Warteschlange entfernen'}</button>
       </> : undefined}>
-      <div className="grid3"><Stat value={p.status === "fertig" ? (p.result ?? "fertig") : p.status} label="Status" /><Stat value={fmtDuration(p.estimatedMinutes)} label="Dauer" /><Stat value={`${p.gramsUsed ?? p.gramsPlanned} g`} label={p.booked ? 'verbraucht' : 'geplant'} /></div>
+      <div className="grid3"><Stat value={p.status === "fertig" ? (resultLabel(p.result) || "fertig") : p.status} label="Status" /><Stat value={fmtDuration(p.estimatedMinutes)} label="Dauer" /><Stat value={`${p.gramsUsed ?? p.gramsPlanned} g`} label={p.booked ? 'verbraucht' : 'geplant'} /></div>
       {p.status === 'läuft' ? <><Progress value={printProgress(p, now.getTime()) * 100} /><span className="xs muted">Start {p.startedAt ? fmtTime(p.startedAt) : '–'} · {p.resultDue ? 'geschätzte Druckzeit abgelaufen. Bitte unten das Ergebnis buchen.' : `noch ${fmtDuration(printRemainingMin(p, now.getTime()))} (Schätzung)`}</span></> : null}
       <div className="col small" style={{ gap: 4 }}>
         <span>{p.kind === 'test' ? 'Testdruck' : 'Finaldruck'} auf <b>{dev?.name ?? 'gelöschtem Drucker'}</b></span>
@@ -143,14 +143,14 @@ function AbschliessenInner({ p }: { p: Project }) {
   const running = s.prints.some((pr) => pr.projectId === p.id && (pr.status === 'läuft' || pr.status === 'wartend'));
   return (
     <Sheet title="Projekt abschließen" icon={<IArchive />} onClose={s.closeSheet}
-      foot={<><button className="btn btn--primary" disabled={!result.trim()} onClick={() => { s.archiveProject(p.id, result.trim(), lessons.split('\n').map((x) => x.trim()).filter(Boolean)); if (asTemplate) s.setTemplate(p.id, true); s.spotlight(p.id); s.closeSheet(); navigate({ world: 'archiv' }); }}>Bewusst abschließen</button><button className="btn btn--ghost" onClick={s.closeSheet}>Noch nicht</button></>}>
+      foot={<><button className="btn btn--primary" disabled={!result.trim()} onClick={() => { s.archiveProject(p.id, result.trim(), lessons.split('\n').map((x) => x.trim()).filter(Boolean)); if (asTemplate) s.setTemplate(p.id, true); s.spotlight(p.id); s.closeSheet(); navigate({ world: 'archiv' }); }}>Bewusst abschließen</button><button className="btn btn--ghost" onClick={s.closeSheet}>Noch nicht</button>{!result.trim() ? <span className="xs muted grund" role="status">Ergebnis in einem Satz fehlt</span> : null}</>}>
       <p className="small">„{p.name}“ wird abgeschlossen und ins Archiv übernommen. Es entsteht ein Bericht mit Versionen, Drucken, Material, Zeit und Kosten. Das Projekt bleibt vollständig erhalten.</p>
-      {open ? <span className="pill pill--warn xs">{open} offene Aufgabe(n) bleiben offen</span> : null}
+      {open ? <span className="pill pill--warn xs">{open === 1 ? '1 offene Aufgabe bleibt offen' : `${open} offene Aufgaben bleiben offen`}</span> : null}
       {running ? <span className="pill pill--warn xs">Wartende Drucke werden beim Abschluss aus der Warteschlange entfernt, ein laufender Druck bleibt bestehen</span> : null}
-      <Field label="Ergebnis in einem Satz"><input className="input" value={result} onChange={(e) => setResult(e.target.value)} placeholder="Hält, ist montiert, Ziel erreicht." autoFocus /></Field>
+      <Field label="Ergebnis in einem Satz *"><input className="input" value={result} onChange={(e) => setResult(e.target.value)} placeholder="Hält, ist montiert, Ziel erreicht." autoFocus /></Field>
       <Field label="Erfahrungen (eine je Zeile)"><textarea className="textarea" value={lessons} onChange={(e) => setLessons(e.target.value)} placeholder={'PLA im Garten wird weich.\n3 mm Wandstärke reichen.'} /></Field>
       <label className="row small" style={{ cursor: 'pointer' }}><input type="checkbox" checked={asTemplate} onChange={(e) => setAsTemplate(e.target.checked)} /> Als Vorlage speichern (Meilensteine, Tags, Notizen wiederverwendbar)</label>
-      <span className="xs faint">Der Bericht enthält Versionen, Drucke, Materialverbrauch, Dauer, Kosten und {p.files.length} Dateien.</span>
+      <span className="xs faint">Der Bericht enthält Versionen, Drucke, Materialverbrauch, Dauer, Kosten und {mehr(p.files.length, 'Datei', 'Dateien')}.</span>
     </Sheet>
   );
 }
@@ -163,7 +163,7 @@ export function BerichtSheet({ reportId }: { reportId: string }) {
     <Sheet title={p?.name ?? 'Bericht'} icon={<IArchive />} onClose={s.closeSheet}
       foot={<><button className="btn btn--primary" onClick={() => { const nid = s.projectFromTemplate(r.projectId); s.closeSheet(); navigate({ world: 'projekte', projectId: nid }); }}>Als Ausgangspunkt für neues Projekt</button>{p ? <button className="btn" onClick={() => { s.closeSheet(); navigate({ world: 'projekte', projectId: p.id }); }}>Projekt ansehen</button> : null}</>}>
       <p className="small">{r.result}</p>
-      <div className="grid3"><Stat value={r.printsTotal} label={`Drucke (${r.printsFailed} Fehldruck)`} /><Stat value={fmtGrams(r.gramsUsed)} label="Material" /><Stat value={`${fmtNum(r.hours, 1)} h`} label="Druckzeit" /><Stat value={fmtEur(r.costEur)} label="Kosten (Schätzung)" /><Stat value={r.versionsUsed.join(', ') || '–'} label="Versionen" /><Stat value={fmtDate(r.completedAt)} label="Abgeschlossen" /></div>
+      <div className="grid3"><Stat value={r.printsTotal} label={`${r.printsTotal === 1 ? 'Druck' : 'Drucke'} (${r.printsFailed === 0 ? 'kein Fehldruck' : mehr(r.printsFailed, 'Fehldruck', 'Fehldrucke')})`} /><Stat value={fmtGrams(r.gramsUsed)} label="Material" /><Stat value={`${fmtNum(r.hours, 1)} h`} label="Druckzeit" /><Stat value={fmtEur(r.costEur)} label="Kosten (Schätzung)" /><Stat value={r.versionsUsed.join(', ') || '–'} label="Versionen" /><Stat value={fmtDate(r.completedAt)} label="Abgeschlossen" /></div>
       {r.lessons.length ? <Field label="Erfahrungen">{r.lessons.map((l, i) => <span key={i} className="small">• {l}</span>)}</Field> : null}
       {p?.history.length ? <Field label="Historie">{p.history.slice(0, 8).map((h) => <span key={h.id} className="small"><span className="muted">{fmtDate(h.at)}</span> {h.title}</span>)}</Field> : null}
     </Sheet>

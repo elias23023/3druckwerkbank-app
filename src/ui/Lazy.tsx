@@ -6,10 +6,22 @@
 //   app -> look); a stylesheet in a late file would be appended AFTER the look and win against it.
 // - Parts are made here, at module level, never inside a component.
 // - The service worker precaches every script of the build (pwaBuild in vite.config.ts), so parts also work offline.
-import { useEffect, useState, type ComponentType, type ReactElement } from 'react';
+import { Component, useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from 'react';
 import type { Route } from '../router';
 
 type Shell = 'handy' | 'desktop';
+
+/** What a part shows when it cannot be fetched or throws while drawing: a small notice above the rest of the app, which stays. */
+function TeilFehler({ text, again }: { text: string; again: () => void }) {
+  return <div className="teil-fehler" role="alert"><span>{text}</span><button className="btn btn--sm" onClick={again}>Noch einmal</button></div>;
+}
+/** One boundary per part: an error in one world or sheet takes only that part away, header, dock and the other worlds stay. */
+class TeilGrenze extends Component<{ children: ReactNode }, { error: boolean }> {
+  state = { error: false };
+  static getDerivedStateFromError() { return { error: true }; }
+  componentDidCatch(error: Error) { console.error('3Druckwerkbank (Teil):', error); }
+  render() { return this.state.error ? <TeilFehler text="Dieser Bereich konnte nicht dargestellt werden." again={() => this.setState({ error: false })} /> : this.props.children; }
+}
 type Loader = { load: () => Promise<unknown>; shell?: Shell };
 const loaders: Loader[] = [];
 
@@ -24,18 +36,22 @@ function part<P extends object>(load: () => Promise<ComponentType<P>>, shell?: S
   // a failed fetch (no connection) is forgotten, so the idle preload or the next start can try again
   const preload = () => (job ??= load().then((c) => (ready = c), (e) => { job = undefined; throw e; }));
   // No React.lazy: it keeps a failed fetch for good and would take the whole app down (connection gone for a moment, file of an
-  // older build gone after a deploy). Here a failed fetch is tried again every 3 s; until the file is there nothing is shown.
+  // older build gone after a deploy). Here a failed fetch is tried again every 3 s; until the file is there nothing is shown,
+  // from the second failure on a small notice with „Noch einmal“.
   // The type is set once per mount (nothing -> C), a mounted part is never swapped for another type.
   function Part(props: P): ReactElement | null {
     const [C, setC] = useState<ComponentType<P> | undefined>(() => ready);
+    const [failed, setFailed] = useState(0);   // fetches that failed in a row; from the second on the notice shows
+    const [round, setRound] = useState(0);     // „Noch einmal“: try at once
     useEffect(() => {
       if (C) return;
       let live = true; let timer = 0;
-      const go = () => { preload().then((c) => { if (live) setC(() => c); }, () => { if (live) timer = window.setTimeout(go, 3000); }); };
+      const go = () => { preload().then((c) => { if (live) { setFailed(0); setC(() => c); } }, () => { if (live) { setFailed((n) => n + 1); timer = window.setTimeout(go, 3000); } }); };
       go();
       return () => { live = false; window.clearTimeout(timer); };
-    }, [C]);
-    return C ? <C {...props} /> : null;
+    }, [C, round]);
+    if (C) return <TeilGrenze><C {...props} /></TeilGrenze>;
+    return failed >= 2 ? <TeilFehler text="Ein Teil der App konnte nicht geladen werden. Besteht eine Verbindung?" again={() => setRound((n) => n + 1)} /> : null;
   }
   loaders.push({ load: preload, shell });
   return Object.assign(Part, { preload });

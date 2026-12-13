@@ -5,7 +5,7 @@ import { useStore, printProgress, printRemainingMin, liveProjects } from '../sto
 import { weich, leer } from '../ui/gehen';
 import { useShallow } from 'zustand/react/shallow';
 import { useNow } from '../lib/time';
-import { fmtDuration, fmtNum, relTime, fmtGrams, fold } from '../lib/format';
+import { fmtDuration, fmtNum, relTime, fmtGrams, fold, resultLabel } from '../lib/format';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { PanelColumn, Panel, Check, Stat } from '../ui/Glass';
 import { IPrinter, IList, IWrench, IUp, IDown, IPlay, IX, ILayers, IDownload, IBolt, IPlus } from '../ui/Icons';
@@ -155,7 +155,7 @@ export function Druck() {
         {inboxTab === 'zugeordnet' ? prints.filter((p) => p.projectId && p.imported === false).slice(0, 3).map((p) => <div key={p.id} className="row small"><span className="dot" style={{ background: '#4ccf7a' }} /><span className="grow ellipsis">{p.name}</span><span className="xs muted">{projects.find((x) => x.id === p.projectId)?.name}</span></div>) : null}
         {inboxTab !== 'zugeordnet' ? (inbox.filter((p) => !!p.ignored === (inboxTab === 'ignoriert')).length === 0 ? <p className="muted small">{inboxTab === 'neu' ? 'Keine neuen Drucke ohne Projekt.' : 'Nichts ignoriert.'}</p> : inbox.filter((p) => !!p.ignored === (inboxTab === 'ignoriert')).map((p) => { const sug = suggest(p); return (
           <div key={p.id} className="col" style={{ gap: 4, padding: '6px 8px', borderRadius: 10, background: 'rgba(255,255,255,.06)' }}>
-            <div className="row small"><IPrinter width={14} height={14} className="muted" /><b className="grow ellipsis">{p.name}</b><span className={`pill xs ${p.result === 'erfolg' ? 'pill--ok' : 'pill--warn'}`}>{p.result}</span></div>
+            <div className="row small"><IPrinter width={14} height={14} className="muted" /><b className="grow ellipsis">{p.name}</b><span className={`pill xs ${p.result === 'erfolg' ? 'pill--ok' : 'pill--warn'}`}>{resultLabel(p.result)}</span></div>
             <span className="xs muted">{[devices.find((d) => d.id === p.printerId)?.name, fmtDuration(p.estimatedMinutes), `${p.gramsUsed ?? p.gramsPlanned} g`, p.finishedAt ?? p.startedAt ? relTime((p.finishedAt ?? p.startedAt)!, now.getTime()) : ''].filter(Boolean).join(' · ')}</span>
             <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
               {sug.map((r) => <button key={r.x.id} className="pill xs" title={`Einschätzung ${r.level}`} onClick={() => a.assignPrint(p.id, r.x.id)}>→ {r.x.name} <span className="faint">({r.level})</span></button>)}

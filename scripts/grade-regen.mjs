@@ -5,6 +5,9 @@
 // A real rain image from the user would be better; until then this stands in for it.
 // usage: node scripts/grade-regen.mjs   (then optimize-landscapes.mjs)
 import sharp from 'sharp';
+// Since 26.11. the rain pictures are real rain versions of the noon pictures (CLAUDE.md). This script would overwrite them
+// with the grey regrade, so it refuses unless told otherwise.
+if (!process.argv.includes('--trotzdem')) { console.error('grade-regen.mjs überschreibt die echten Regenbilder (seit 26.11.) mit der grauen Umfärbung. Nur mit --trotzdem.'); process.exit(1); }
 import { existsSync } from 'node:fs';
 
 const SEASONS = ['fruehling', 'sommer', 'herbst', 'winter'];

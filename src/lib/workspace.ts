@@ -31,6 +31,6 @@ export function peekWorkspace(w: Workspace): { projects: number; spools: number 
     const raw = localStorage.getItem(w === 'echt' ? '3druckwerkbank:echt:v1' : '3druckwerkbank:v1');
     if (!raw) return null;
     const st = JSON.parse(raw)?.state ?? {};
-    return { projects: (st.projects ?? []).filter((p: { deletedAt?: string }) => !p.deletedAt).length, spools: (st.spools ?? []).length };
+    return { projects: (st.projects ?? []).filter((p: { deletedAt?: string; archivedAt?: string; isTemplate?: boolean }) => !p.deletedAt && !p.archivedAt).length, spools: (st.spools ?? []).length };
   } catch { return null; }
 }

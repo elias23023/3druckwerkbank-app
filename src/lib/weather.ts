@@ -127,7 +127,7 @@ export function weatherAlerts(data: WeatherData, from = new Date()): WeatherAler
   const h = data.hourly.filter((x) => new Date(x.time).getTime() >= from.getTime());
   for (let i = 0; i + 3 <= h.length; i++) { const sum = h[i].precip + h[i + 1].precip + h[i + 2].precip; if (sum >= 5) { out.push({ level: 'warn', title: 'Starkregen möglich', detail: `≈ ${sum.toFixed(1)} mm in 3 h ab ${new Date(h[i].time).toLocaleString('de-AT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` }); break; } }
   const gust = h.find((x) => (x.gust ?? 0) >= 50); if (gust) out.push({ level: 'warn', title: 'Sturmböen', detail: `bis ${Math.round(gust.gust!)} km/h ${new Date(gust.time).toLocaleString('de-AT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` });
-  const frost = data.daily.find((d) => d.tmin <= 0); if (frost) out.push({ level: 'info', title: 'Frost', detail: `${frost.tmin.toFixed(0)} °C am ${new Date(`${frost.date}T12:00`).toLocaleDateString('de-AT', { weekday: 'long' })} – Filament trocken lagern` });
+  const frost = data.daily.find((d) => d.tmin <= 0); if (frost) out.push({ level: 'info', title: 'Frost', detail: `${Math.round(frost.tmin) === 0 ? 'um 0' : Math.round(frost.tmin)} °C am ${new Date(`${frost.date}T12:00`).toLocaleDateString('de-AT', { weekday: 'long' })} – Filament trocken lagern` });
   const uv = data.daily.find((d) => (d.uvMax ?? 0) >= 6); if (uv) out.push({ level: 'info', title: 'Hoher UV-Index', detail: `UV ${uv.uvMax!.toFixed(0)} am ${new Date(`${uv.date}T12:00`).toLocaleDateString('de-AT', { weekday: 'long' })} – ASA für Außenteile` });
   return out;
 }

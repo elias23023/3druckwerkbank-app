@@ -4,7 +4,7 @@ import { Sheet } from './Sheet';
 import { Field } from './Glass';
 import { IUser, IRefresh } from './Icons';
 import { useAuth, useSyncState, signInWithEmail, signUpWithEmail, signInWithGoogleCredential, sendPasswordReset, resetPassword, signOut, signOutEverywhere, canSignOutEverywhere, syncNow, takeRemote, renderGoogleButton, readBackup, restoreBackup, liveMode, type SyncCounts } from '../lib/cloud';
-import { fmtTime, fmtDate } from '../lib/format';
+import { fmtTime, fmtDate, mehr } from '../lib/format';
 import { isDemo } from '../lib/workspace';
 import { WerkstattFeld } from './Werkstatt';
 
@@ -12,7 +12,7 @@ import { WerkstattFeld } from './Werkstatt';
  * Konto: Anmelden mit Google oder E-Mail, Registrieren, Passwort vergessen / zurücksetzen; angemeldet: Stand der Synchronisation,
  * Konfliktauflösung, jetzt speichern, abmelden. Backend: /api auf derselben Domain (Hostinger; live der Node-Server aus `server/`, im PHP-Build die Dateien in `public/api/`).
  */
-const describe = (c?: SyncCounts) => (c ? `${c.projects} Projekte · ${c.spools} Rollen · ${c.devices} Geräte${c.updatedAt ? ` · gespeichert ${fmtDate(c.updatedAt)} ${fmtTime(c.updatedAt)}` : ''}` : 'Stand unbekannt');
+const describe = (c?: SyncCounts) => (c ? `${mehr(c.projects, 'Projekt', 'Projekte')} · ${mehr(c.spools, 'Rolle', 'Rollen')} · ${mehr(c.devices, 'Gerät', 'Geräte')}${c.updatedAt ? ` · gespeichert ${fmtDate(c.updatedAt)} ${fmtTime(c.updatedAt)}` : ''}` : 'Stand unbekannt');
 
 export function KontoSheet({ resetToken }: { resetToken?: string }) {
   const close = useStore((s) => s.closeSheet);
@@ -81,7 +81,7 @@ export function KontoSheet({ resetToken }: { resetToken?: string }) {
       {mode !== 'neuesPasswort' && auth.google ? <><div ref={gref} className="konto-google-slot" /><div className="konto-oder"><span>oder mit E-Mail</span></div></> : null}
       <form onSubmit={submit} className="col" style={{ gap: 10 }}>
         {mode !== 'neuesPasswort' ? <Field label="E-Mail"><input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field> : null}
-        {mode !== 'passwort' ? <Field label={mode === 'neuesPasswort' ? 'Neues Passwort (mindestens 8 Zeichen)' : 'Passwort'}><input className="input" type="password" autoComplete={mode === 'anmelden' ? 'current-password' : 'new-password'} required minLength={mode === 'anmelden' ? 1 : 8} value={password} onChange={(e) => setPassword(e.target.value)} /></Field> : null}
+        {mode !== 'passwort' ? <Field label={mode === 'neuesPasswort' ? 'Neues Passwort (mindestens 8 Zeichen)' : mode === 'registrieren' ? 'Passwort (mindestens 8 Zeichen)' : 'Passwort'}><input className="input" type="password" autoComplete={mode === 'anmelden' ? 'current-password' : 'new-password'} required minLength={mode === 'anmelden' ? 1 : 8} value={password} onChange={(e) => setPassword(e.target.value)} /></Field> : null}
         {err ? <span className="pill pill--bad xs">{err}</span> : null}
         {info ? <span className="pill xs" style={{ whiteSpace: 'normal', borderRadius: 10, lineHeight: 1.4 }}>{info}</span> : null}
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -90,7 +90,7 @@ export function KontoSheet({ resetToken }: { resetToken?: string }) {
         </div>
       </form>
       {mode === 'anmelden' ? <div className="row xs" style={{ gap: 14, marginTop: 10 }}><button className="link" type="button" onClick={() => { setMode('registrieren'); setErr(''); setInfo(''); }}>Neues Konto anlegen</button><button className="link" type="button" onClick={() => { setMode('passwort'); setErr(''); setInfo(''); }}>Passwort vergessen</button></div> : null}
-      <span className="xs faint" style={{ display: 'block', marginTop: 12 }}>Konto und Daten liegen auf deinem Hostinger-Server (3druckwerkbank.com), nirgendwo sonst. Du kannst dich jederzeit abmelden; die Daten bleiben dann in diesem Browser.</span>
+      <span className="xs faint" style={{ display: 'block', marginTop: 12 }}>Konto und Daten liegen auf dem Server dieser Werkstatt, nirgendwo sonst. Du kannst dich jederzeit abmelden; die Daten bleiben dann in diesem Browser.</span>
     </Sheet>
   );
 }

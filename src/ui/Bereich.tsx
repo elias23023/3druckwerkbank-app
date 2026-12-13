@@ -4,6 +4,7 @@ import { Sheet } from './Sheet';
 import { ISparkle, IFlag, IUser, IGear, IChevR, IInfo } from './Icons';
 import { workspace, WORKSPACE_META, switchWorkspace, peekWorkspace, type Workspace } from '../lib/workspace';
 import { activeProjects } from '../store';
+import { mehr } from '../lib/format';
 
 /** One area on the sheet. At module level: defined inside the sheet it was a new component with every render, and React
     replaced its button about once a second (the look then showed a new, not yet painted button each time). */
@@ -13,7 +14,7 @@ function BereichCard({ w, counts }: { w: Workspace; counts: { projects: number; 
     <div className={`bereich-card${active ? ' bereich-card--on' : ''}`} style={{ ['--c' as string]: m.color }}>
       <div className="row" style={{ gap: 10, alignItems: 'center' }}>{w === 'demo' ? <ISparkle /> : <IFlag />}<b>{m.label}</b>{active ? <span className="pill xs" style={{ marginLeft: 'auto' }}>aktiv</span> : null}</div>
       <span className="small muted">{m.hint}</span>
-      <span className="xs faint">{counts ? `${counts.projects} Projekte · ${counts.spools} Rollen` : w === 'echt' ? 'Noch leer, startet mit deinen Druckern und Werkzeugen.' : 'Demodaten'}</span>
+      <span className="xs faint">{counts ? `${mehr(counts.projects, 'Projekt', 'Projekte')} · ${mehr(counts.spools, 'Rolle', 'Rollen')}` : w === 'echt' ? 'Noch leer, startet mit deinen Druckern und Werkzeugen.' : 'Demodaten'}</span>
       {active ? null : <button className="btn btn--primary btn--sm" onClick={() => switchWorkspace(w)}>Zu „{m.short}“ wechseln</button>}
     </div>
   );

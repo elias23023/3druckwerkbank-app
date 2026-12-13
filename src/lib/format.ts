@@ -37,5 +37,10 @@ export function relTime(iso: string, now = Date.now()): string {
   if (abs < 86400 * 14) { const n = Math.round(abs / 86400); return n === 1 ? (past ? 'gestern' : 'morgen') : f(n, 'Tagen'); }
   return fmtDate(iso);
 }
+/** A count with its noun in the right number: mehr(1, 'Projekt', 'Projekte') gives „1 Projekt“. */
+export const mehr = (n: number, one: string, many: string) => `${fmtNum(n)} ${n === 1 ? one : many}`;
+/** The result of a print as the surface says it (the stored values are lower-case keys). */
+const RESULT_LABEL: Record<string, string> = { erfolg: 'Erfolg', nacharbeit: 'Nacharbeit nötig', fehldruck: 'Fehldruck' };
+export const resultLabel = (r?: string) => (r ? RESULT_LABEL[r] ?? r : '');
 export const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 export const fold = (s: string) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { NachtContext } from './nacht';
 import type { LibraryIsland } from '../types';
@@ -86,12 +86,20 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   const night = nachtZeit && NACHT_INSELN.has(image);
   const [nightReady, setNightReady] = useState(false);
   useEffect(() => { if (!night) setNightReady(false); }, [night]);
+  // An island that is first drawn by night fetches only its night picture (the day picture would lie under it unseen, 200 kB
+  // and more per island). The day picture comes when the day does, or when the night picture cannot be loaded; until it has
+  // arrived the night picture stays, so the island is never empty.
+  const bornNight = useRef(night).current;
+  const [dayWanted, setDayWanted] = useState(!night);
+  const [dayReady, setDayReady] = useState(false);
+  useEffect(() => { if (!night) setDayWanted(true); }, [night]);
+  const showNight = night || (bornNight && !dayReady);
   return (
     <div className={`island${active ? ' island--active' : ''}${onClick ? ' island--click' : ''}${halo ? ' island--halo' : ''}${spotlight ? ' island--spot' : ''}`} style={style} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick && opacity !== 0 ? 0 : -1} aria-hidden={opacity === 0 ? true : undefined} aria-label={title ?? label}
       onKeyDown={(e) => { if (onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }}>
       <div className={`island__body${nachtZeit && !night ? ' island__body--dunkel' : ''}`} style={{ position: 'relative', width: '100%', aspectRatio: `${meta.w} / ${meta.h}` }}>
-        <img className={`island__img${neu ? ' island__img--neu' : ''}${night && nightReady ? ' island__img--weg' : ''}`} src={src} srcSet={srcSet} sizes={sizes} alt="" width={meta.w} height={meta.h} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} />
-        {night ? <img className={`island__img island__img--nacht${neu ? ' island__img--neu' : ''}${nightReady ? ' is-da' : ''}`} src={islandNightSrc(image, w)} srcSet={gross && neu ? `${islandNightSrc(image, 1254)} 1254w, /img/insel-${image}-nacht-2048.webp?v=${ASSET_VERSION} ${Math.min(meta.w, 2048)}w` : undefined} sizes={sizes} alt="" width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setNightReady(true); }} onLoad={() => setNightReady(true)} /> : null}
+        {dayWanted ? <img className={`island__img${neu ? ' island__img--neu' : ''}${night && nightReady ? ' island__img--weg' : ''}`} src={src} srcSet={srcSet} sizes={sizes} alt="" width={meta.w} height={meta.h} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setDayReady(true); }} onLoad={() => setDayReady(true)} /> : null}
+        {showNight ? <img className={`island__img island__img--nacht${neu ? ' island__img--neu' : ''}${nightReady ? ' is-da' : ''}${bornNight ? ' island__img--sofort' : ''}`} src={islandNightSrc(image, w)} srcSet={gross && neu ? `${islandNightSrc(image, 1254)} 1254w, /img/insel-${image}-nacht-2048.webp?v=${ASSET_VERSION} ${Math.min(meta.w, 2048)}w` : undefined} sizes={sizes} alt="" width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setNightReady(true); }} onLoad={() => setNightReady(true)} onError={() => setDayWanted(true)} /> : null}
         {children ? <div className="island__props" style={FRAME_BOX[image]}>{children}</div> : null}
         {aufTafel ? <div className="island__tafel" style={SCHILD_BOX[image]}><b>{tafel}</b></div> : null}
       </div>

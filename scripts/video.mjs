@@ -3,7 +3,8 @@
 import pw from '/opt/node-tools/node_modules/playwright/index.js';
 import { mkdir } from 'node:fs/promises';
 const { chromium } = pw;
-const [base = 'https://3druckwerkbank.com', outDir = 'video-raw'] = process.argv.slice(2);
+const [base, outDir = 'video-raw'] = process.argv.slice(2);
+if (!base) { console.error('Aufruf: node scripts/video.mjs <adresse> [ordner]  (keine Vorgabe: die Live-Seite ist privat, nimm die lokale Vorschau)'); process.exit(1); }
 await mkdir(outDir, { recursive: true });
 
 const browser = await chromium.launch();

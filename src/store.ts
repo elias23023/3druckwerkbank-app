@@ -4,7 +4,7 @@ import { STAGES } from './types';
 import type { ArchiveReport, Device, DeviceKind, EnergyEntry, HistoryEvent, HistoryType, Milestone, PersistedState, PrintJob, Project, Settings, ShoppingItem, Spool, Task, Version, VersionStatus, WeatherCache, MaintenanceItem } from './types';
 import { makeSeed, makeEmptySeed, DEFAULT_SETTINGS } from './seed';
 import { isDemo, storageName } from './lib/workspace';
-import { id, nowIso, clamp } from './lib/format';
+import { id, nowIso, clamp, fmtGrams, resultLabel } from './lib/format';
 
 export type SheetKind =
   | { kind: 'projektForm'; projectId?: string }
@@ -189,17 +189,18 @@ export const useStore = create<Store>()(
         importJson: (text, mode = 'ersetzen') => {
           try {
             const j = JSON.parse(text);
-            if (!j || j.version !== 1 || !Array.isArray(j.projects)) return { ok: false, error: 'Keine gültige 3Druckwerkbank-Datei (version 1 erwartet).' };
+            if (!j || j.version !== 1 || !Array.isArray(j.projects)) return { ok: false, error: 'Das ist keine Sicherung der 3Druckwerkbank.' };
             if (mode === 'hinzufuegen') {
               // zusammenführen: nur Einträge, deren Kennung es noch nicht gibt; Einstellungen bleiben
               const n = normalizeState(j); const cur = get(); let added = 0;
               const join = <T extends { id: string }>(have: T[], more: T[]) => { const ids = new Set(have.map((x) => x.id)); const extra = more.filter((x) => !ids.has(x.id)); added += extra.length; return [...have, ...extra]; };
-              set({ projects: join(cur.projects, n.projects), devices: join(cur.devices, n.devices), spools: join(cur.spools, n.spools), tasks: join(cur.tasks, n.tasks), prints: join(cur.prints, n.prints), reports: join(cur.reports, n.reports), appointments: join(cur.appointments, n.appointments), shopping: join(cur.shopping, n.shopping), energy: join(cur.energy ?? [], n.energy ?? []) });
+              const next = { projects: join(cur.projects, n.projects), devices: join(cur.devices, n.devices), spools: join(cur.spools, n.spools), tasks: join(cur.tasks, n.tasks), prints: join(cur.prints, n.prints), reports: join(cur.reports, n.reports), appointments: join(cur.appointments, n.appointments), shopping: join(cur.shopping, n.shopping), energy: join(cur.energy ?? [], n.energy ?? []) };
+              if (added) set(next);   // nothing new: nothing is touched, so there is nothing to take back either
               return { ok: true, added };
             }
             set((s) => ({ ...normalizeState(j), ui: { ...s.ui, sheet: undefined, drafts: {} } }));
             return { ok: true };
-          } catch (e) { return { ok: false, error: (e as Error).message }; }
+          } catch (e) { return { ok: false, error: e instanceof SyntaxError ? 'Die Datei ist kein gültiges JSON.' : (e as Error).message }; }
         },
 
         upsertProject: (p) => set((s) => {
@@ -399,12 +400,13 @@ export const useStore = create<Store>()(
       wrap('deleteDevice', (did: string) => `„${get().devices.find((d) => d.id === did)?.name ?? 'Gerät'}“ gelöscht`);
       wrap('deleteTask', () => 'Aufgabe gelöscht');
       wrap('cancelPrint', (prid: string) => (get().prints.find((p) => p.id === prid)?.status === 'läuft' ? 'Druck abgebrochen' : 'Aus der Warteschlange entfernt'));
+      wrap('finishPrint', (prid: string, result: string, grams?: number) => { const p = get().prints.find((x) => x.id === prid); const used = Number.isFinite(grams) && (grams as number) >= 0 ? (grams as number) : p?.gramsPlanned ?? 0; return `Gebucht: ${resultLabel(result)}, ${fmtGrams(used)}`; });
       wrap('deleteMaintenance', () => 'Wartung gelöscht');
       wrap('removeFile', () => 'Datei entfernt');
       wrap('deleteShopping', () => 'Von der Einkaufsliste entfernt');
       wrap('deleteEnergy', () => 'Eintrag gelöscht');
       wrap('resetDemo', () => (isDemo ? 'Demodaten zurückgesetzt' : 'Werkstatt geleert'));
-      wrap('importJson', () => 'Daten importiert');
+      wrap('importJson', (_t: string, mode?: string) => (mode === 'hinzufuegen' ? 'Einträge aus der Datei hinzugefügt' : 'Daten importiert'));
       return api;
     },
     {

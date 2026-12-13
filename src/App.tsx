@@ -20,7 +20,7 @@ import { Inseluhr } from './ui/Inseluhr';
 import { useAuth, useCloudBoot, startSync, stopSync, confirmEmail, liveMode, useAuthUser } from './lib/cloud';
 import { resolveSeason } from './lib/season';
 import { isDemo, switchWorkspace } from './lib/workspace';
-import type { LibraryIsland, WorldId } from './types';
+import { WORLDS, type LibraryIsland, type WorldId } from './types';
 
 const WORLD_IMAGE: Record<WorldId, LibraryIsland> = { heute: 'heute', projekte: 'projekte', druck: 'druck', material: 'material', wetter: 'wetter', archiv: 'archiv' };
 
@@ -32,6 +32,8 @@ function useMedia(q: string) {
 
 export function App() {
   const route = useRoute();
+  // the title of the page names the world or the opened project (history, window bar, screen reader)
+  useEffect(() => { const p = route.projectId ? useStore.getState().projects.find((x) => x.id === route.projectId) : undefined; const w = WORLDS.find((x) => x.id === route.world)?.label; document.title = [p?.name ?? w, '3Druckwerkbank'].filter(Boolean).join(' · '); }, [route.world, route.projectId]);
   const now = useNow(1000);
   const projects = useStore((s) => s.projects);
   const spools = useStore((s) => s.spools);

@@ -1,4 +1,4 @@
-import { useCallback, useId, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { greeting, quoteOfDay, sameDay } from '../lib/time';
@@ -12,7 +12,7 @@ import { ASSET_VERSION } from '../scene/Island';
 
 /** The living sky behind the card: one short silent loop per kind of weather (the user's films, public/img/wetter/himmel-<kind>.mp4
  *  with a still picture .webp of its first frame; made by scripts/optimize-himmel.mjs). Kinds without a film keep the drawn
- *  picture (WetterBild). Where motion is not wanted only the still picture shows (CSS, block „Wetterbild“). */
+ *  picture (WetterBild). Where motion is not wanted only the still picture shows; at rest the film pauses with the water (Himmel below). */
 const HIMMEL = new Set<string>(['sonne', 'teils', 'wolke', 'nebel', 'regen', 'schnee', 'gewitter', 'nacht', 'nacht-teils']);
 export const himmelKind = (code: number, isDay: boolean): string | null => {
   const i = wmoKind(code).icon; const k = i === 'schauer' ? 'regen' : i === 'sonne' && !isDay ? 'nacht' : i === 'teils' && !isDay ? 'nacht-teils' : ['sonne', 'teils', 'wolke', 'nebel', 'regen', 'schnee'].includes(i) ? i : 'gewitter';
@@ -20,8 +20,33 @@ export const himmelKind = (code: number, isDay: boolean): string | null => {
 };
 export function Himmel({ kind }: { kind: string }) {
   const src = `/img/wetter/himmel-${kind}`;
-  const film = (cls: string) => <video key={cls + kind} className={cls} src={`${src}.mp4?v=${ASSET_VERSION}`} poster={`${src}.webp?v=${ASSET_VERSION}`} autoPlay muted loop playsInline preload="auto" disablePictureInPicture onError={(e) => { e.currentTarget.style.display = 'none'; }} />;
-  return <div className="tk-himmel" aria-hidden>{film('tk-himmel__weit')}</div>;
+  const box = useRef<HTMLDivElement>(null);
+  const [still, setStill] = useState(() => document.documentElement.dataset.motion === 'reduziert');
+  const [broken, setBroken] = useState('');   // the kind whose film could not be loaded (no network): its still picture shows instead
+  // Motion is not wanted (the app's switch or the system): only the still picture, the film is not even fetched.
+  // The water rests (data-wa-ruht on the root of the look, about 30 s without input): the film pauses with everything
+  // else and goes on with the next touch.
+  useEffect(() => {
+    const html = document.documentElement; const root = box.current?.closest('[data-wasser]') ?? null;
+    const sync = () => {
+      setStill(html.dataset.motion === 'reduziert');
+      const v = box.current?.querySelector('video'); if (!v) return;
+      if (root?.hasAttribute('data-wa-ruht')) v.pause(); else void v.play().catch(() => { /* not allowed to play: the poster stays */ });
+    };
+    const mo = new MutationObserver(sync);
+    mo.observe(html, { attributes: true, attributeFilter: ['data-motion'] });
+    if (root) mo.observe(root, { attributes: true, attributeFilter: ['data-wa-ruht'] });
+    sync();
+    return () => mo.disconnect();
+  }, [kind, still]);
+  const poster = `${src}.webp?v=${ASSET_VERSION}`;
+  return (
+    <div className="tk-himmel" aria-hidden ref={box}>
+      {still || broken === kind
+        ? <img className="tk-himmel__weit" src={poster} alt="" draggable={false} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+        : <video key={kind} className="tk-himmel__weit" src={`${src}.mp4?v=${ASSET_VERSION}`} poster={poster} autoPlay muted loop playsInline preload="auto" disablePictureInPicture onError={() => setBroken(kind)} />}
+    </div>
+  );
 }
 import { ISun, ISparkle, ISnow, IEnergy } from './Icons';
 

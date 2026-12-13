@@ -102,6 +102,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
         {!existing && step > 1 ? <button className="btn" onClick={() => setStep(step - 1)}><IArrowL width={14} height={14} /> Zurück</button> : null}
         {step < 5 ? <button className="btn btn--primary" disabled={!canNext} onClick={() => setStep(step + 1)}>Weiter <IArrowR width={14} height={14} /></button> : <button className="btn btn--primary" onClick={save} disabled={!d.name.trim()}>{existing ? 'Speichern' : 'Projekt erstellen'}</button>}
         <button className="btn btn--ghost" onClick={close}>Abbrechen</button>
+        {step < 5 && !canNext ? <span className="xs muted grund" role="status">{step === 1 ? 'Name fehlt' : 'Projektart fehlt'}</span> : null}
         {existing ? <button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} onClick={() => { if (confirm(`„${existing.name}“ in den Papierkorb verschieben?`)) { s.deleteProject(existing.id); close(); navigate({ world: 'projekte' }); } }}><ITrash width={13} height={13} /> Löschen</button> : null}
       </>}>
       {!existing ? <div className="steps">{titles.map((t, i) => <span key={t} className={i < step ? 'on' : ''} title={t} />)}</div> : null}

@@ -24,6 +24,27 @@ import os from 'node:os';
  * Configuration: environment variables win; otherwise the existing config of the PHP layer is read (same file, outside the web root:
  * ~/domains/3druckwerkbank.com/werkbank-private/config.php), so the secrets live in exactly one place and never in the repository.
  */
+/**
+ * The 'key' => 'value' pairs of a PHP array file, read the way PHP reads it: comments outside strings are skipped (an old
+ * password left as a comment above the new one must not win), strings in single or double quotes count, joined strings
+ * ('a' . 'b') are joined, and a key given twice takes its last value. Variables and functions are not evaluated.
+ */
+function phpPairs(php) {
+  let bare = ''; const strs = []; let i = 0;
+  while (i < php.length) {
+    const c = php[i]; const d = php[i + 1];
+    if (c === "'" || c === '"') {
+      let j = i + 1; let v = '';
+      while (j < php.length && php[j] !== c) { if (php[j] === '\\' && j + 1 < php.length) { const n = php[j + 1]; v += n === c || n === '\\' || (c === '"' && n === '$') ? n : '\\' + n; j += 2; } else v += php[j++]; }
+      strs.push(v); bare += `\u0000${strs.length - 1}\u0000`; i = j + 1;
+    } else if ((c === '/' && d === '/') || c === '#') { while (i < php.length && php[i] !== '\n') i++; }
+    else if (c === '/' && d === '*') { const e = php.indexOf('*/', i + 2); i = e < 0 ? php.length : e + 2; }
+    else bare += php[i++];
+  }
+  const out = {};
+  for (const m of bare.matchAll(/\u0000(\d+)\u0000\s*=>\s*((?:\u0000\d+\u0000\s*\.\s*)*\u0000\d+\u0000)/g)) out[strs[+m[1]]] = [...m[2].matchAll(/\u0000(\d+)\u0000/g)].map((x) => strs[+x[1]]).join('');
+  return out;
+}
 function loadConfig() {
   const e = process.env; const out = { ...e };
   if (!out.DB_PASS && out.DB_PASSWORD) out.DB_PASS = out.DB_PASSWORD; // name used by Hostinger's database setup
@@ -36,7 +57,7 @@ function loadConfig() {
   try {
     const file = candidates.find((c) => fs.existsSync(c)); if (!file) throw new Error('none');
     const php = fs.readFileSync(file, 'utf8'); const map = { db_name: 'DB_NAME', db_user: 'DB_USER', db_pass: 'DB_PASS', google_client_id: 'GOOGLE_CLIENT_ID', mail_from: 'MAIL_FROM', base_url: 'BASE_URL', smtp_host: 'SMTP_HOST', smtp_port: 'SMTP_PORT', smtp_user: 'SMTP_USER', smtp_pass: 'SMTP_PASS', app_secret: 'APP_SECRET' };
-    for (const m of php.matchAll(/'(\w+)'\s*=>\s*'((?:[^'\\]|\\.)*)'/g)) { const k = map[m[1]]; if (k && !out[k] && !(ownDb && k.startsWith('DB_'))) out[k] = m[2].replace(/\\(['\\])/g, '$1'); }
+    for (const [name, value] of Object.entries(phpPairs(php))) { const k = map[name]; if (k && !out[k] && !(ownDb && k.startsWith('DB_'))) out[k] = value; }
   } catch { /* no PHP config here: environment only */ }
   return out;
 }
@@ -238,6 +259,8 @@ app.disable('x-powered-by');
 // Content-Security-Policy as a second line of defence: only our own scripts plus Google sign-in; styles need 'unsafe-inline' (React inline styles)
 const CSP = ["default-src 'self'", "script-src 'self' https://accounts.google.com", "style-src 'self' 'unsafe-inline' https://accounts.google.com", "img-src 'self' data: blob: https:", "font-src 'self' data:",
   "connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://accounts.google.com", "frame-src https://accounts.google.com", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');
+// www.<domain> is the same site, but for a browser another origin (own storage, own session): send it to the bare domain
+app.use((req, res, next) => { const h = req.hostname || ''; if (h.startsWith('www.') && (req.method === 'GET' || req.method === 'HEAD')) return res.redirect(301, `https://${h.slice(4)}${req.originalUrl}`); next(); });
 app.use((req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Strict-Transport-Security': 'max-age=15552000', 'Content-Security-Policy': CSP,
   'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=(), usb=()', 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups' }); next(); });
 

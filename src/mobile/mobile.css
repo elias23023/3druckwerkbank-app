@@ -31,6 +31,7 @@
 .m-row { display: flex; align-items: center; gap: 10px; padding: 10px 10px; border-radius: 12px; background: rgba(255,255,255,.06); min-height: 52px; }
 .m-row--click { cursor: pointer; }
 .m-row--click:active { background: rgba(255,255,255,.14); }
+.m-row--click:focus-visible, .m-hours .hour:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 .m-row .thumb { width: 46px; height: 46px; border-radius: 12px; }
 .m-row .check { width: 26px; height: 26px; }
 .m-row .btn--icon { width: 36px; height: 36px; padding: 0; }
