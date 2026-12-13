@@ -1,0 +1,23 @@
+// welt-4: the evening as a short film (desktop Start, blue hour): the lanterns go on one island after the other, then the sheet turns.
+import fs from 'fs'; import { execFileSync } from 'child_process';
+import { openDesktop } from '/home/user/3druckwerkbank-app/scripts/wasser/desktop-lib.mjs';
+import { cast, encodeCast } from '/home/user/3druckwerkbank-app/scripts/wasser/lib.mjs';
+import { einspielen, B, R } from './gemein.mjs';
+const Z = 3, name = 'w4-abend';
+const T = { zeile: 'Ein Druck fertig, einer läuft noch bis 18:52.', zahlen: '9 g Filament · 22 min Druckzeit · 1 Aufgabe erledigt', fuss: 'Tagwerk' };
+const d = await openDesktop({ format: '2000', zeit: '2026-11-13T17:12:00+01:00', wetter: 'klar', uhr: 'steht' });
+await d.go('start'); await d.page.waitForTimeout(1500); await einspielen(d.page);
+await d.page.evaluate(() => { document.documentElement.style.setProperty('--tw-zl', 0.01); window.Welt.laternen(0); });
+await d.park(); await d.page.waitForTimeout(1500);
+await d.page.evaluate((Z) => document.getAnimations().forEach((a) => { a.playbackRate = 1 / Z; }), Z);
+const dir = `${R}/film-${name}`; fs.rmSync(dir, { recursive: true, force: true });
+const c = await cast(d.page, dir, { quality: 80 });
+await d.page.waitForTimeout(500 * Z);
+const ms = await d.page.evaluate(([t, Z]) => window.Welt.abend(t, { zl: Z, takt: 800 }), [T, Z]);
+await d.page.waitForTimeout(ms + 1200 * Z);
+const raw = await c.stop(); const a = raw[0].t; const frames = raw.map((f) => ({ file: f.file, t: a + (f.t - a) / Z }));
+console.log('frames', frames.length, 'seconds', (frames[frames.length - 1].t - a).toFixed(1));
+await encodeCast([{ frames, from: a, to: frames[frames.length - 1].t }], `${R}/${name}-voll.mp4`, { fps: 30, crf: 20, preset: 'medium' });
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${R}/${name}-voll.mp4`, '-vf', 'scale=1600:-2', '-c:v', 'libx264', '-crf', '23', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', `${B}/${name}.mp4`]);
+fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(`${R}/${name}-voll.mp4`);
+console.log('errors', d.errors); await d.close();

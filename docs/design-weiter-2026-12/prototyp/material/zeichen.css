@@ -1,0 +1,19 @@
+/* ---- Wo gearbeitet wird, brennt Licht (prototype) ---- */
+/* by day: the island's own night picture lies over the day picture and only what is BRIGHTER shows (lit windows, lanterns, strings of lights) */
+.island__img.li-an { position: absolute; left: 0; top: 0; mix-blend-mode: lighten; opacity: 1; pointer-events: none; filter: contrast(1.9) brightness(.8) saturate(1.02) !important; animation: none !important;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 var(--li-bis, 58%), transparent calc(var(--li-bis, 58%) + 8%)); mask-image: linear-gradient(180deg, #000 0, #000 var(--li-bis, 58%), transparent calc(var(--li-bis, 58%) + 8%)); }
+/* by night: every island is lit anyway; the one where something runs stands in a soft amber glow */
+.island.li-hof .island__img { filter: brightness(1.06) saturate(1.02) drop-shadow(0 30px 40px rgba(0,0,0,.35)) drop-shadow(0 0 26px rgba(255,176,92,.55)) drop-shadow(0 0 70px rgba(255,160,70,.35)) !important; }
+/* phone: the small island of a project in a list */
+.m-insel-mini, .m-insel { position: relative; }
+.m-insel-mini img.li-an-m { position: absolute; inset: 0; mix-blend-mode: lighten; filter: brightness(1.15) saturate(1.15); }
+.m-insel-mini.li-hof-m img:not(.li-an-m) { filter: drop-shadow(0 5px 6px rgba(0,0,0,.45)) drop-shadow(0 0 10px rgba(255,176,92,.75)); }
+/* by night: the light of the island falls on the clouds around it */
+.island > .li-schein { position: absolute; left: -22%; right: -22%; top: 8%; bottom: -34%; z-index: -1; pointer-events: none; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,180,96,.5), rgba(255,164,74,.2) 52%, rgba(255,160,70,0) 100%); filter: blur(8px); }
+/* phone: the card "Läuft gerade" shows the small 3D-Druck island with its lights on, in front of the running print */
+.m-row > .li-mini { position: relative; flex: none; width: 86px; height: 58px; margin: -4px 4px -4px -6px; }
+.m-row > .li-mini img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.m-row > .li-mini img:first-child { filter: drop-shadow(0 5px 6px rgba(0,0,0,.5)); }
+.m-row > .li-mini img.li-an-m { mix-blend-mode: lighten; filter: contrast(1.9) brightness(.8) saturate(1.02); }
+.m-row > .li-mini.li-nacht img:first-child { filter: brightness(1.06) drop-shadow(0 5px 6px rgba(0,0,0,.5)) drop-shadow(0 0 9px rgba(255,176,92,.7)); }

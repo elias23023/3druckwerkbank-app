@@ -1,0 +1,225 @@
+{
+ "designer": "welt (Lebendige Welt)",
+ "haltung": "Die App ist ein Alpenkalender, der eine Werkstatt ist: sechs Gipfel über einem fotografierten Wolkenmeer, warmes Lärchenholz, Kalk und Bergwiese, darüber klares Glas, das mit der Stunde die Farbe wechselt. Die Uhr im Giebel der Heute-Insel hat gezeigt, wie diese Welt wachsen kann: Die App legt etwas Echtes in das Bild. Diesen einen Gedanken habe ich viermal weitergeführt, für die Werkstatt, das Wetter, das Projekt und den Tag. Jedes Zeichen sagt etwas Wahres, keines ist Schmuck und keines ist die einzige Auskunft. Was sich bewegt, schläft mit dem Wasser, und das ist gemessen. Mein stärkster Vorschlag ist welt-3, der schnellste welt-4. Alle Bilder stammen aus der laufenden App, mit eingespieltem CSS, SVG und DOM, ohne ein neues Bild.",
+ "concepts": [
+  {
+   "id": "welt-1",
+   "name": "Lebenszeichen",
+   "mut": "mutig",
+   "bild": "Über der Druck-Insel steigt warme Luft auf, im Drucker brennt Licht, im Namensglas steht ein Pegel bei 46 %, und darunter hängt ein kleines Holzschild: 46 %, noch 1 h 40.",
+   "idee": "Heute sieht die Druck-Insel gleich aus, ob ein Druck läuft, fertig ist oder keiner da ist. Die Inseln bekommen drei Zeichen, die überall dasselbe bedeuten: Wärme (Licht und aufsteigende Luft) heißt, hier läuft etwas. Der Pegel im Namensglas zeigt, wie weit es ist. Ein Hängeschild unter dem Namensglas sagt einen Satz, aber nur, wenn etwas läuft oder die Insel dich braucht, und höchstens an zwei Inseln zugleich. In der Welt 3D-Druck wächst im Fenster das Werkstück in der Farbe der Rolle, und das Bett fährt nach unten wie beim X1C.",
+   "wo": "Desktop: Start (Hauptinseln), jede andere Welt (die kleinen Nachbarinseln tragen den Satz als Zeile auf ihrem Holzschild), Welt 3D-Druck (große Insel mit Werkstück im Fenster). Handy: Start, Karte „Läuft gerade“ mit der Druck-Insel. Tag und Nacht, 2000 × 993 und 1920 × 1080. In der leeren Werkstatt gibt es keinen Drucker und keine Rolle: Dann zeigt keine Insel ein Zeichen, alles sieht aus wie heute.",
+   "warum_hier": "Nur hier steht ein Drucker hinter Glas auf einer Insel, nur hier hat jede Insel ein Namensglas im Fels und ein Holzschild. Die Uhr im Giebel der Heute-Insel hat gezeigt, dass die App Echtes in das Foto legen kann. Die Daten sind schon da: `printProgress`, `printRemainingMin`, die Farbe der Rolle (`colorHex`), der Zustand `trocknet`, der Rest einer Rolle. Der Pegel ist ein Baustein des Wasser-Looks (`--wa-pegel-amber`), das Holz ist das der Inselschilder.",
+   "aenderungen": "`src/scene/Island.tsx`: neue Eigenschaft `zeichen` (ein Knoten im Bildkasten vor `.island__tafel`, so wie `children` die Uhr trägt). `status` erscheint auch unter dem Namensglas, wenn der Name auf dem Glas steht. Neues Teil `src/scene/Lebenszeichen.tsx` mit den Maßen im Bild wie `UHR_BOX`: Licht, Abluft, Kammer des Druckers, Spule am Haken. `src/App.tsx` leitet einmal ab, was läuft (Druck mit `status === 'läuft'`, `resultDue`, Trockner, knappe Rolle) und gibt es den Inseln mit. Mit Bambu-Verbindung kommt der Stand aus `useBambu`. `src/styles/global.css`: Block `/* ---- Lebenszeichen ---- */` (im Prototyp die Klassen `.lz-*`), jede Schleife mit `animation-play-state: var(--wa-lauf, running)`. `src/mobile/Mobile.tsx`: kleine Druck-Insel in der Zeile von „Läuft gerade“. Der Satz steht auch im `aria-label` der Insel. Keine Bibliothek, keine neue Schrift. Neu ist nur ein dunkleres Holz für das Hängeschild.",
+   "prototyp": {
+    "vorher": [
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-start-tag-2000-vorher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-start-nacht-2000-vorher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-start-tag-1920-vorher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-druck-tag-2000-vorher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-heute-tag-2000-vorher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-handy-start-tag-vorher.png"
+    ],
+    "nachher": [
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-start-tag-2000-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-start-nacht-2000-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-start-tag-1920-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-druck-tag-2000-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-heute-tag-2000-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-handy-start-tag-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-paar-start-tag.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-paar-start-nacht.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-paar-druck-tag.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-paar-heute-tag.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-paar-handy.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-zustaende-tag.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-werkstueck-tag.png"
+    ],
+    "film": "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w1-lebenszeichen-start-tag.mp4",
+    "skript": "/tmp/claude-0/s/990294732738/scratchpad/design/welt/skripte/w1.mjs (dazu w1-zustaende.mjs, w1-handy.mjs, w1-film.mjs, paare.mjs; alle spielen welt.css und welt.js aus demselben Ordner ein)",
+    "wie": "Die echte App unter http://localhost:4173 mit Playwright geöffnet (`scripts/wasser/desktop-lib.mjs` und `scripts/wasser/lib.mjs`), dann `welt.css` und `welt.js` eingespielt. Die Zeichen sind DOM, CSS und SVG im Bildkasten der Insel, in Bildpunkten des Inselbilds vermessen wie die Uhr. Das Licht ist ein Verlauf mit `mix-blend-mode: screen`. Die warme Luft sind sieben weiche Punkte, bewegt nur über `transform` und `opacity`. Pegel und Schild sind HTML. Das Werkstück ist ein SVG über der Kammer, die Spule am Haken wird mit Mischmodi umgefärbt. Der Zustand der Werkstatt ist von Hand aus den Beispieldaten gesetzt: 46 %, PETG Schwarz, Trockner läuft, ABS Grau 90 g. Die Blätter `w1-paar-*.png` zeigen vorher und nachher nebeneinander mit einer vergrößerten Zeile. `w1-zustaende-tag.png` zeigt fünf Zustände der Insel.",
+    "nur_angedeutet": "Der Zustand kommt im Prototyp nicht aus dem Store. Das Werkstück ist gezeichnet, nicht fotografiert: In starker Vergrößerung sieht man die übermalte Kammer (`w1-werkstueck-tag.png`), in echter Größe nicht. Die Regale der Material-Insel bleiben mit Absicht das Foto, denn echte Rollen sind meist schwarz, weiß und grau, und der Regenbogen ist schöner. Nicht gebaut: Zeichen an Heute, Projekte und Archiv, der ganze Satz beim Zeigen auf eine Insel, der weiche Übergang von „druckt“ zu „fertig“, ein Zeichen für eine Störung. Am Handy bricht die Zeile unter dem Balken um, weil die Insel Platz nimmt."
+   },
+   "neue_bilder": [
+    {
+     "was": "Druck-Insel mit leerem, dunklem Drucker (Tag, Bildbearbeitung, Vorlage ist das heutige Tagbild der Druck-Insel). Kein Muss. Mit diesem Bild malt die App nichts mehr über das Foto, sie legt nur Licht und Werkstück hinein.",
+     "prompt": "Edit the attached photograph. Keep everything exactly as it is: the same floating limestone island, the same alpine meadow, flowers, gravel path and dwarf pines, the same cube-shaped workshop of oiled larch with its flat roof, its glass front and its persimmon orange door, the same larch shelf with the teal lattice bowl, the white articulated dragon and the yellow gear, the same lanterns, the same blank name panel in the rock, the same camera, framing, warm late-afternoon light from the upper left and the same plain mid-grey backdrop. Change only two things inside the window. First, the 3D printer is switched off and empty: no vase and no print on the bed, the bare flat print bed rests at the very bottom of the chamber, the small print head is parked in the upper left corner of the chamber, the inside of the chamber is unlit, dark warm grey, the glass door of the printer is closed. Second, the filament spool on the peg beside the printer carries plain light-grey filament instead of orange, wound in fine tight rows. Nothing else changes. No people, no animals; no writing, letters, numerals, logos or markings anywhere."
+    },
+    {
+     "was": "Dasselbe als Nachtbild, auf dem üblichen Weg (`node scripts/island-nacht.mjs vorlage`, dann die Bild-KI, dann `einbauen` und `nacht-saum.mjs`).",
+     "prompt": "Relight this exact floating island as a warm, cozy night scene. Keep every object, shape, position, proportion and the framing exactly identical; only the lighting changes. The workplace must be brightly lit and clearly readable: add several large glowing lanterns on posts and warm string lights around the workshop and along the path, golden light (2700K) pooling on the wood, the plants and the rock, the glass front glowing warmly from inside. The 3D printer inside stays switched off and empty: its chamber stays dark, no print on the bed, the spool on the peg stays light grey. Not dark. Rock underside stays darker with soft warm bounce light. Natural colours, no blue or purple colour cast, no fog. The blank name panel on the front stays blank and is softly lit by a small lamp above it. Pure white background around the island, nothing cropped, no text, no letters, no watermark."
+    }
+   ],
+   "aufwand": "mittel",
+   "leistung": "In Ruhe nichts: Jede Schleife hält mit `--wa-lauf` an. Gemessen am Start (2000 × 993, Chromium ohne Grafikkarte, 6 s je Zustand): mit Zeichen und schlafender Szene 0 gezeichnete Bilder und 0 Paints je Sekunde, Hauptthread 245 ms je 10 s. Wach bewegen sich 14 weiche Punkte und 4 Lichter, nur über `transform` und `opacity`: Hauptthread 1622 statt 1395 ms je 10 s. Die Zahl der angefragten Bilder bleibt wach bei rund 66 je Sekunde, weil der Look selbst wach ist. Pegel, Schild und Werkstück stehen und kosten nichts. Bei reduzierter Bewegung steht die Luft als stilles Bild, das Licht atmet nicht. Zahlen: /tmp/claude-0/s/990294732738/scratchpad/design/welt/messung.json.",
+   "risiko": "Der Start bekommt mehr zu lesen, und der Eigentümer will ihn ruhig: deshalb höchstens zwei Schilder und Zeichen nur dort, wo etwas läuft. Warme Luft über einem Drucker ist ein Bild, kein Abbild. Wer sie als Rauch liest, erschrickt vielleicht. Die Maße hängen am Inselbild: Ein neues Bild der Druck-Insel braucht neue Maße, wie bei der Uhr. Das übermalte Fenster kann auf einem 4K-Schirm aufgesetzt wirken. Das Bild mit leerem Drucker löst das.",
+   "zugaenglichkeit": "Kein Zeichen ist die einzige Auskunft: Der Satz steht als Text auf dem Schild und im `aria-label` der Insel. Kontrast der Hängeschilder, aus den Bildern gemessen: 6,1 bis 7,1 zu 1 (Creme auf dunklem Holz, Tag und Nacht). Die Zeile auf den Schildern der Nachbarinseln hat 4,8 bis 5,1 zu 1, sie steht auf dem helleren Holz von heute. Schrift am Start 10,5 px, in der Welt 14 px. Der Zustand ist nie nur Farbe: Punkt und Wort. Im ersten Schritt ist das Schild kein eigener Knopf, die Insel bleibt das eine Ziel für Maus und Tastatur. In Ruhe und bei reduzierter Bewegung steht alles.",
+   "stufen": [
+    "Ein Tag: Die kleinen Nachbarinseln sagen in jeder Welt ihren Satz auf dem Holzschild (die Eigenschaft `status` der `Island` gibt es schon), und am Start hängt das Schild unter dem Namensglas der Druck-Insel für „Druck läuft“ und „Ergebnis buchen“. So sieht man Prozent und Restzeit von überall. Bild dazu: `w1-paar-heute-tag.png`.",
+    "Licht und warme Luft an der Druck-Insel und der Pegel im Namensglas (`src/scene/Lebenszeichen.tsx`, Block in `global.css`). Alles ruht mit dem Wasser. Prüfen mit `desktop.mjs pruefen` in beiden Formaten.",
+    "Material-Insel: Luft über dem Dach, solange der Trockner läuft, Schild für eine Rolle, die fast leer ist. Handy: die Druck-Insel in „Läuft gerade“.",
+    "Werkstück im Fenster in der Farbe der Rolle und die Spule am Haken, am besten mit dem neuen Bild des leeren Druckers.",
+    "Weitere Inseln, wenn die ersten gefallen: eine Laterne in der Zirbe der Archiv-Insel je abgeschlossenem Projekt, ein Band am Richtbäumchen der Projekte-Insel."
+   ],
+   "fragen": [
+    "Sollen die Hängeschilder immer hängen oder erst erscheinen, wenn du auf die Insel zeigst? Mein Vorschlag: höchstens zwei zugleich, das Dringendste zuerst.",
+    "Warme Luft über dem Dach: stimmig für dich, oder soll nur das Licht im Fenster bleiben?",
+    "Welche Ereignisse dürfen ein Schild tragen: Druck läuft, Ergebnis buchen, Rolle fast leer, Wartung überfällig, Trockner fertig?",
+    "Machst du ein Bild der Druck-Insel mit leerem Drucker, damit die App das Werkstück sauber hineinlegen kann, oder reicht dir das Übermalen?"
+   ]
+  },
+  {
+   "id": "welt-2",
+   "name": "Böen",
+   "mut": "mutig",
+   "bild": "Der rot-weiße Windsack der Wetter-Insel hängt, steht oder flattert, wie der Wind am Ort gerade weht, und mit einer Böe geht ein Windstoß durch die ganze Welt: Die Inseln geben nacheinander nach, Wolkenfetzen ziehen vorbei, ein paar Blätter fliegen mit, dann steht alles wieder still.",
+   "idee": "Die Szene bewegt sich heute immer gleich und hört nie auf: Auch wenn das Wasser ruht, verlangt sie 60 Bilder in der Sekunde. Der Vorschlag dreht das um. Die Szene schläft mit dem Wasser, und was sie wach bewegt, ist der echte Wind. Der Windsack wird ein Instrument wie die Uhr, und Böen kommen so oft und so stark, wie Open-Meteo sie für den Ort meldet. Blätter, Blüten und Schneestaub fliegen nur noch mit einer Böe statt dauernd.",
+   "wo": "Desktop: alle Welten (Szene, Inseln, Wolken), am deutlichsten am Start und in der Welt Wetter. Tag und Nacht. Handy: nur die Ruhe, dort hält der Himmel-Film der Tageskarte mit dem Wasser an, Inseln im Wind gibt es dort nicht. Beide Werkstätten: Der Wind hängt am Ort, nicht an den Daten. Ohne Wetterdaten weht eine leise Brise.",
+   "warum_hier": "Die Werkstatt liegt über einem Wolkenmeer in den Alpen und hat eine eigene Wetter-Insel mit Windsack, Wetterfahne und Regenmesser. Die App kennt den echten Wind am Ort des Eigentümers (`wind`, `gust`, `windDir` in `src/types.ts`). Der Look hat die Regel schon: gemeinsam schlafen, gemeinsam wach. Die Szene hält sich als Einzige nicht daran.",
+   "aenderungen": "`src/styles/global.css`: eine Regel `.stage :is(.island__body, .cloudbank, .season-fx i, .wfx) { animation-play-state: var(--wa-lauf, running); }`, und die Ruhe-Regeln von `.wb` und `.tb` hinter deren Kurzformen `animation:`. `src/ui/Tageskarte.tsx` (`Himmel`): Der Film hält mit `data-wa-ruht` an. Neues Skript `scripts/windsack.mjs`: nimmt den Sack einmal aus Tag- und Nachtbild der Wetter-Insel (er steht vor freiem Himmel) und legt ihn als eigenes kleines Bild ab. Neues Teil `src/scene/Windsack.tsx` wie `Inseluhr.tsx`, mit `SACK_BOX` in `Island.tsx`: Winkel aus `wind` und `gust`, Seite aus `windDir`. `src/lib/weather.ts`: Feld `wind_direction_10m`, `WEATHER_FIELDS` erhöhen. Neues `src/scene/boe.ts`: ein Zeitgeber, der nur wach, sichtbar und ohne „Bewegung reduziert“ läuft und `data-boe`, `--boe` und `--boe-r` an die Bühne setzt (bei 11 km/h etwa alle 40 s, bei Sturm alle 12 s). `src/scene/SeasonFx.tsx`: Blätter, Blüten und Schneestaub hängen an der Böe, Glühwürmchen bleiben. CSS-Block `/* ---- Böen ---- */`. `ASSET_VERSION` erhöhen.",
+   "prototyp": {
+    "vorher": [
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w2-wetter-tag-vorher.png"
+    ],
+    "nachher": [
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w2-wetter-tag-ruhe.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w2-wetter-tag-boe.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w2-paar-wetter-tag.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w2-wetter-tag-windsack.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w2-boe-wetter-tag-streifen.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/messung.json"
+    ],
+    "film": "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w2-boe-wetter-tag.mp4",
+    "skript": "/tmp/claude-0/s/990294732738/scratchpad/design/welt/skripte/w2.mjs (Standbilder und Windsack), w2-film.mjs (Filme), messen.mjs (Messung)",
+    "wie": "Die echte App mit Playwright geöffnet, `welt.css` und `welt.js` eingespielt. Der Windsack ist der Sack aus dem Foto selbst: Im Inselbild ist er ausgeblendet und liegt als eigener Ausschnitt darüber, der sich um die Mastspitze dreht. Eine Böe setzt `data-boe` an die Bühne: endliche CSS-Animationen für die Inseln (nacheinander, von der Windseite her), die Wolkenschleier, drei Wolkenfetzen, sieben Blätter und den Sack. Danach ist das Attribut wieder weg. Drei Filme zu je 8 s: die Welt Wetter ganz (`w2-boe-wetter-tag.mp4`), die Wetter-Insel nah (`w2-boe-wetter-tag-wetterinsel.mp4`), der Start ganz (`w2-boe-start-tag.mp4`). Sie sind in Zeitlupe aufgenommen und laufen in echter Geschwindigkeit, weil die Arbeitsmaschine nur etwa 8 Bilder je Sekunde zeichnet. Gemessen mit einer Spur (BeginFrame, DrawFrame), wie in der Prüfung D7.",
+    "nur_angedeutet": "Die Böe ist im Prototyp von Hand ausgelöst, der Zeitgeber nach echtem Wind ist nicht gebaut. Die Windrichtung ist gesetzt (West), das nachgestellte Wetter der Werkzeuge kennt keine Richtung. Die Wetterfahne auf dem Turm steht still, der Regen fällt noch gerade. Das Aufwachen mit einer Böe ist nur beschrieben. Im Prototyp verdeckt eine Maske den Sack des Fotos, im Bau nimmt ihn ein Skript einmal aus dem Bild. In Standbildern sieht man eine Böe kaum, dafür sind die Filme da. Nebenbei gesehen: Der Kasten „Niederschlag“ der Welt Wetter verdeckt heute die Wetterfahne."
+   },
+   "neue_bilder": [],
+   "aufwand": "mittel",
+   "leistung": "Gemessen am Start (2000 × 993, Chromium ohne Grafikkarte, 6 s je Zustand): Wie gebaut fragt die Seite rund 60 Bilder je Sekunde an, ob das Wasser ruht oder nicht (gezeichnet werden hier 10, Hauptthread in Ruhe 553 ms je 10 s, 30 endlose Animationen laufen). Mit der Ruhe-Regel und angehaltenem Film: 10 angefragt, 0 gezeichnet, 0 Paints, Hauptthread 228 ms je 10 s, keine endlose Animation läuft. Der Rest ist der Sekundentakt der App. Eine Böe sind endliche Animationen von 5,6 s (sechs Inseln, fünf Wolkenbänke, drei Fetzen, sieben Blätter, der Sack), danach zeichnet nichts davon. In Ruhe, bei verdecktem Fenster und bei reduzierter Bewegung kommt keine Böe. Wach kostet die Szene so viel wie heute. Zahlen: /tmp/claude-0/s/990294732738/scratchpad/design/welt/messung.json.",
+   "risiko": "Der Eigentümer hat die Bewegung insgesamt als passend bezeichnet. Eine neue Art Bewegung kann stören: deshalb leise (Inseln 3 bis 5 Bildpunkte, unter 1 Grad) und abschaltbar über „Bewegung reduziert“. Der Sack als eigenes Bild muss zu Tag- und Nachtbild passen, ein neues Bild der Wetter-Insel braucht ihn neu. `wind_direction_10m` ist ein neues Feld der einen Wetter-Anfrage. Die Ruhe-Regel allein ist ohne Risiko und deckt sich mit den Funden der Prüfer.",
+   "zugaenglichkeit": "Der Wind steht weiter als Zahl im Kasten der Welt Wetter, der Sack ist nie die einzige Auskunft. Bei reduzierter Bewegung gibt es keine Böe, der Sack steht im Winkel der Stunde. Nichts blinkt. Eine Böe dauert 5,6 Sekunden und kommt bei schwachem Wind selten. Die Szene bleibt für Vorleser stumm wie heute, sie trägt keinen Text.",
+   "stufen": [
+    "Ein Tag: Die Szene schläft mit dem Wasser. Eine Regel in `src/styles/global.css` hinter den Kurzformen von `.wb` und `.tb`, und der Film der Tageskarte hält mit `data-wa-ruht` an. Auf der Baustelle mit der Messung zu zeigen: Aus 60 angefragten Bildern je Sekunde werden 10, aus 10 gezeichneten werden 0.",
+    "Der Windsack als Instrument: `scripts/windsack.mjs`, `src/scene/Windsack.tsx`, `wind_direction_10m` in der Wetter-Anfrage. Bild dazu: `w2-wetter-tag-windsack.png`.",
+    "Böen: `src/scene/boe.ts` und der Block `/* ---- Böen ---- */`. Blätter, Blüten und Schneestaub fliegen nur noch mit der Böe.",
+    "Feinheiten: Wetterfahne zeigt die Richtung, Regen fällt schräg, die warme Luft von welt-1 biegt sich, die Welt wacht mit einer Böe auf."
+   ],
+   "fragen": [
+    "Reichen dir Böen, solange das Wasser wach ist, oder darf die schlafende Welt alle paar Minuten einen Atemzug tun (5,6 s Bewegung, dann wieder nichts)?",
+    "Sollen Blätter, Blüten und Schneestaub nur noch mit einer Böe fliegen statt dauernd?",
+    "Soll die Welt mit einer Böe aufwachen, wenn du nach einer Pause die Maus bewegst?",
+    "Stärke wie im Film oder leiser?"
+   ]
+  },
+  {
+   "id": "welt-3",
+   "name": "Schicht für Schicht",
+   "mut": "wild",
+   "bild": "Jede Projekt-Insel ist so weit lebendig, wie das Projekt ist: unten das Foto, darüber ein Rohdruck in der Farbe der Rolle mit feinen Schichtlinien, dazwischen eine Linie aus Bernsteinlicht.",
+   "idee": "Eine Projekt-Insel sieht heute bei 5 % genauso aus wie bei 95 %. Hier wird sie gedruckt, Schicht für Schicht, so wie das Projekt vorankommt. Was noch aussteht, steht als Rohdruck da: einfarbig, mit Schichtlinien, in der Farbe der Rolle, die das Projekt braucht. Mit jedem abgehakten Meilenstein steigt die Linie, und was unter ihr liegt, wird Foto. Bei 100 % ist die Insel ganz, das ist der stille Lohn für den Abschluss.",
+   "wo": "Desktop: Welt Projekte (Insel in der Mitte und die vier Nachbarn), geöffnetes Projekt. Handy: Projektliste (kleine Inseln) und geöffnetes Projekt (große Insel). Tag und Nacht, beide Formate. Das Archiv zeigt fertige Inseln ganz. Die leere Werkstatt hat keine Projekte, dort ändert sich nichts.",
+   "warum_hier": "Nur hier ist jedes Projekt eine Insel, und nur hier geht es um Dinge, die Schicht für Schicht entstehen. „Schicht für Schicht entsteht etwas.“ ist einer der Sprüche der App. Wer druckt, kennt den Rohdruck in einer Farbe mit sichtbaren Schichten. Die Daten sind da: `progress`, die Meilensteine, `requiredSpools` mit `colorHex`. Am Handy stört den Eigentümer, dass die Inselbildchen der Projektliste gleich aussehen: Hier unterscheiden sie sich auf einen Blick.",
+   "aenderungen": "`src/scene/Island.tsx`: Eigenschaften `fortschritt` (0 bis 1) und `rohfarbe`. Das Inselbild steht zweimal im Kasten (dieselbe Datei, kein zweiter Abruf) und ist mit `clip-path` an der Linie geteilt. Ein schmaler Streifen desselben Bilds ist die Lichtlinie. Der Schlagschatten wandert von `.island__img` auf `.island__body`, ebenso der rote Schein blockierter Projekte. Neues kleines Teil `src/scene/Rohdruck.tsx`: ein unsichtbares `<svg>` mit einem Filter je benutzter Farbe. Der Filter macht aus der Helligkeit des Fotos eine Rampe der Filamentfarbe und legt die Schichtlinien darüber. `src/App.tsx` reicht `p.progress / 100` und die Farbe der ersten nötigen Rolle durch. `src/mobile/Mobile.tsx`: `IslandThumb` und `.m-insel`. `src/styles/global.css`: Block `/* ---- Schichten ---- */` und `@property --sch` für den weichen Anstieg. Kein neues Bild, keine Änderung an `ISLAND_META`, keine Bibliothek.",
+   "prototyp": {
+    "vorher": [
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-projekte-tag-2000-vorher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-projekte-nacht-2000-vorher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-projekte-tag-1920-vorher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-innen-tag-1920-vorher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-handy-liste-tag-vorher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-handy-projekt-tag-vorher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-handy-liste-nacht-vorher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-handy-projekt-nacht-vorher.png"
+    ],
+    "nachher": [
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-projekte-tag-2000-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-projekte-nacht-2000-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-projekte-tag-1920-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-innen-tag-1920-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-handy-liste-tag-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-handy-projekt-tag-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-handy-liste-nacht-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-handy-projekt-nacht-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-paar-projekte-tag.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-paar-projekte-nacht.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-paar-innen-tag.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-paar-handy-tag.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-paar-handy-nacht.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-wachsen-tag.png"
+    ],
+    "film": "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w3-wachsen.mp4",
+    "skript": "/tmp/claude-0/s/990294732738/scratchpad/design/welt/skripte/w3.mjs (Desktop), w3-handy.mjs (Handy), w3-film.mjs (Film), messen-schicht.mjs (Messung)",
+    "wie": "Die echte App mit Playwright geöffnet, `welt.css` und `welt.js` eingespielt, dann `Welt.schichten()`. Das sichtbare Inselbild bekommt `clip-path: inset()` bis zur Linie. Eine Kopie desselben Bilds liegt darüber, nur oberhalb der Linie, mit einem SVG-Filter (`feColorMatrix`, `feComponentTransfer`, Schichtlinien über `feImage` und `feTile`). Die Linie ist ein 3 px hoher Streifen desselben Bilds, mit Bernstein geflutet, mit weichem Schein. Fortschritt und Rollenfarbe sind aus den Beispieldaten von Hand gesetzt: 68 % ASA Weiß, 80 % PETG Schwarz, 30 % PLA Mat Indigo, 20 % ASA Weiß, 5 % ohne Rolle im Sandton. `w3-wachsen-tag.png` zeigt dieselbe Insel bei 5, 30, 68 und 100 %. Der Film zeigt zwei abgehakte Meilensteine: 68 %, 84 %, 100 %.",
+    "nur_angedeutet": "Fortschritt und Farbe kommen nicht aus dem Store. Ein erster Bauweg mit Maskenbildern ließ den Browser die schwebenden Inseln neu malen (16 statt 4 Paints je Sekunde im wachen Zustand). Der zweite Weg mit `clip-path` und Filter kostet das nicht, ihn zeigen alle Bilder. Inseln mit eigenem Foto im Rahmen sind nicht behandelt. Der Abschluss bei 100 % ist nur als Anstieg der Linie gezeigt. Ein Lichtpunkt, der die Linie abfährt, solange ein Druck des Projekts läuft, ist nur eine Idee."
+   },
+   "neue_bilder": [],
+   "aufwand": "mittel",
+   "leistung": "In Ruhe nichts, die Schichten stehen. Gemessen in der Welt Projekte mit fünf Inseln (2000 × 993, Chromium ohne Grafikkarte): in Ruhe 0 gezeichnete Bilder und 0 Paints je Sekunde. Wach 5,5 Paints je Sekunde, genau wie ohne Schichten. Hauptthread wach 2010 statt 1813 ms je 10 s, das liegt in der Schwankung zwischen zwei Läufen. Je sichtbarer Projekt-Insel kommen zwei Bildlagen dazu (dieselbe Datei, schon im Speicher). Der Filter wird einmal gerechnet. Ändert sich der Fortschritt, läuft 1,2 s ein Übergang, bei reduzierter Bewegung springt die Linie. Zahlen: /tmp/claude-0/s/990294732738/scratchpad/design/welt/messung.json, Abschnitt schichten.",
+   "risiko": "Eine neue Idee ist fast ganz Rohdruck. Der Eigentümer fand blasse Inseln schon einmal störend. Der Rohdruck ist deshalb deckend und plastisch, nicht durchsichtig, und ein Schalter ist der Ausweg. Weißes Filament vor hellen Wolken trägt wenig Kontrast, im Prototyp helfen tiefere Schatten. Eine Rollenfarbe kann unschön sein (Schwarz, Grau), dann bleibt der feste Sandton. `clip-path` schneidet Schatten und roten Schein ab, beide müssen an den Inselkörper. Das ist ein kleiner Eingriff in eine gemeinsame Datei (`Island.tsx`).",
+   "zugaenglichkeit": "Der Fortschritt bleibt als Zahl und Balken, wo er heute steht. Die Insel nennt ihn im `aria-label` („Sensorhalter Garten, 68 Prozent“). Die Schichten tragen keine Schrift, es gibt also keine Kontrastfrage für Text. Die Linie ist eine Beigabe, keine Auskunft, die nur sie gibt. Keine Bewegung außer dem Anstieg beim Abhaken, der bei reduzierter Bewegung entfällt. Die Insel bleibt als Ganzes anklickbar, die Trefferfläche ändert sich nicht.",
+   "stufen": [
+    "Ein Tag: die Projektliste am Handy. `IslandThumb` in `src/mobile/Mobile.tsx` bekommt den Fortschritt: dasselbe Bild zweimal, an der Linie geteilt, der Rohdruck in einem festen Sandton, dazu die Linie. Auf der Baustelle sieht man sofort, ob sich die Inselbildchen jetzt unterscheiden. Bild dazu: `w3-paar-handy-tag.png`.",
+    "Desktop: `Island` bekommt `fortschritt` und `rohfarbe` (Karussell und geöffnetes Projekt). Schatten und Schein wandern an `.island__body`. Prüfen mit `desktop.mjs pruefen` in beiden Formaten.",
+    "Die Farbe der Rolle: `requiredSpools[0]` gibt `colorHex`, ohne Rolle der Sandton. Weicher Anstieg beim Abhaken (`@property --sch`), der Abschluss als ruhiger Moment.",
+    "Ein Schalter in den Einstellungen („Fortschritt an der Insel zeigen“) und Inseln mit eigenem Foto."
+   ],
+   "fragen": [
+    "Rohdruck in der Farbe der Rolle (Weiß, Schwarz, Indigo) oder immer im selben hellen Sandton?",
+    "Überall (Karussell, geöffnetes Projekt, Handy) oder zuerst nur in der Handy-Liste, wo die Inselbildchen heute gleich aussehen?",
+    "Stört es dich, dass eine neue Idee fast ganz Rohdruck ist, oder ist genau das der Reiz?",
+    "Soll ein Schalter in den Einstellungen die Inseln wieder ganz in Farbe zeigen?"
+   ]
+  },
+  {
+   "id": "welt-4",
+   "name": "Tagwerk",
+   "mut": "sicher",
+   "bild": "Wenn am Ort die blaue Stunde beginnt, gehen die Laternen Insel für Insel an, und aus dem Spruch des Tages wird das Tagwerk: ein Satz in derselben Handschrift, was heute geschafft wurde und was über Nacht noch läuft.",
+   "idee": "Der Spruch des Tages ist dem Eigentümer wichtig, und er schaut nach vorn. Am Abend bekommt dasselbe Blatt eine Rückseite, die zurückschaut: fertige Drucke, Gramm, Druckzeit, erledigte Aufgaben und der Druck, der noch läuft, mit seiner Endzeit. Dazu ein kleines Ritual in der Welt: Die Nachtbilder blenden nicht mehr alle zugleich ein, sondern nacheinander, Heute zuerst. Dieselbe Sprache gilt für seltene Augenblicke wie ein abgeschlossenes Projekt oder den ersten Schnee: ein Blatt und ein Licht, sonst nichts.",
+   "wo": "Desktop: das Feld oben rechts (in jeder Welt) und die Laternen aller Inseln. Handy: die Tageskarte auf Start. Von der blauen Stunde bis zum Morgen. In der leeren Werkstatt und an Tagen ohne Ereignis bleibt der Spruch stehen, die Laternen gehen trotzdem nacheinander an.",
+   "warum_hier": "Der Spruch hat schon sein Blatt mit Handschrift, und er liegt dem Eigentümer am Herzen. Die App kennt den Sonnenuntergang am Ort und hat für jede Insel ein eigenes helles Nachtbild mit Laternen. Sie weiß, was heute gedruckt wurde und wann der laufende Druck fertig ist. Tagwerk ist das alte Wort für das, was an einem Tag geschafft wird. Es passt zu einer Werkbank.",
+   "aenderungen": "Neu `src/lib/tagwerk.ts` (rein, mit Test): liest `prints` (`finishedAt` von heute, `gramsUsed`, Dauer), `maintenance` (`doneAt`), die Historie der Projekte von heute und den laufenden Druck. `src/ui/Felder.tsx` (`Spruchfeld`) und `src/ui/Tageskarte.tsx` (der Spruch am Handy) zeigen bei den Looks `blau` und `nacht` das Tagwerk. Die Zeichen sind kleine SVG in `src/ui/Icons.tsx`. Der Wechsel nutzt das weiche Kommen und Gehen aus `src/ui/gehen.ts`. `src/scene/Island.tsx`: eine Verzögerung je Insel für `.island__img--nacht`, dazu zwei Regeln in `src/styles/global.css`. Später `src/lib/augenblicke.ts`. Kein neues Feld, keine neue Fläche: dasselbe Blatt.",
+   "prototyp": {
+    "vorher": [
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w4-start-abend-2000-vorher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w4-handy-start-abend-vorher.png"
+    ],
+    "nachher": [
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w4-start-abend-2000-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w4-handy-start-abend-nachher.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w4-paar-start-abend.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w4-paar-handy.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w4-start-abend-2000-laternen.png",
+     "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w4-augenblicke.png"
+    ],
+    "film": "/tmp/claude-0/s/990294732738/scratchpad/design/welt/bilder/w4-abend.mp4",
+    "skript": "/tmp/claude-0/s/990294732738/scratchpad/design/welt/skripte/w4.mjs (Desktop), w4-handy.mjs (Handy), w4-film.mjs (Film), w4-augenblicke.mjs (vier Blätter)",
+    "wie": "Die echte App mit Playwright geöffnet, Uhr der App auf 17:12 (Sonnenuntergang 16:18, blaue Stunde ab 17:08), `welt.css` und `welt.js` eingespielt. `Welt.blatt()` setzt Zeichen, Satz, Zahlenzeile und Fuß in das vorhandene Feld `.feld-spruch`, am Handy in `.tk__quote`. `Welt.laternen(n)` zeigt die ersten n Inseln mit Nachtbild und die anderen mit dem Tagbild im Schatten der Dämmerung, so wie die App Inseln ohne Nachtbild abdunkelt. `w4-start-abend-2000-laternen.png` zeigt vier Augenblicke davon, der Film den ganzen Ablauf in echter Geschwindigkeit (8 s).",
+    "nur_angedeutet": "Der Satz ist von Hand aus den Beispieldaten geschrieben, die Funktion `tagwerk` gibt es noch nicht. „1 Aufgabe erledigt“ ist angenommen, denn Aufgaben tragen heute kein Datum der Erledigung. Die Blätter für Richtfest, hundertsten Druck und ersten Schnee sind nur als Blatt gezeigt (`w4-augenblicke.png`), mit Beispielzahlen und ohne ihr Licht in der Welt. Das Gegenstück am Morgen (Laternen aus, neuer Spruch) ist nur beschrieben."
+   },
+   "neue_bilder": [
+    {
+     "was": "Nur für den späteren Augenblick „Erster Schnee“: je Hauptinsel eine Fassung mit frischem Schnee (sechs Bilder, Vorlage ist jeweils das Tagbild, Bildbearbeitung). Für das Tagwerk selbst braucht es kein neues Bild.",
+     "prompt": "Edit the attached photograph. Keep everything exactly as it is: the same floating limestone island with every building, tree, bench, lantern, path and the blank name panel in the same place and the same size, the same camera and framing, the same plain mid-grey backdrop. Change only the season to the first snow of winter: fresh snow about a hand deep lies on the meadow, on the roofs, on the boulders, on the boughs of the dwarf pines and on the upper ledges of the rock; the gravel path is trodden clear, the flowers are gone, tips of dry golden grass look out of the snow. The cliff faces and the underside of the island stay bare warm limestone. Low clear winter sun from the upper left, long soft blue-grey shadows on the snow, the wood stays oiled larch, windows show a warm, softly lit interior. The name panel stays blank, flat and free of snow. Real and full size, like a photograph in a calendar of the Alps. No people, no animals, no footprints; no writing, letters, numerals, logos or markings anywhere."
+    }
+   ],
+   "aufwand": "klein",
+   "leistung": "In Ruhe nichts. Einmal am Tag sechs Übergänge der Deckkraft (je 1,6 s, über 6 s verteilt) und ein Wechsel von Text. Heute blenden die sechs Nachtbilder zugleich ein, die Arbeit ist dieselbe, nur verteilt. Das Tagwerk wird gerechnet, wenn sich Drucke oder Aufgaben ändern, nicht im Sekundentakt. Keine Schleife, kein Zeitgeber außer dem, den die App für den Look der Stunde schon hat.",
+   "risiko": "Ein Tagwerk kann wie eine Leistungskontrolle wirken. Deshalb steht dort nur, was geschafft wurde, nie was fehlt, und an leeren Tagen bleibt der Spruch. Der Spruch ist dem Eigentümer wichtig: Er ist am Morgen wieder da und einen Tipp entfernt. Die blaue Stunde wandert übers Jahr von etwa 17 bis 22 Uhr, das Blatt wendet sich im Sommer spät.",
+   "zugaenglichkeit": "Das Blatt ist Text, weiß auf dem Glas des Felds. Die Zahlenzeile ist 11,5 px groß und hat 10,8 zu 1 (aus dem Bild gemessen). Das Feld heißt für Vorleser „Tagwerk“ und meldet den Wechsel höflich (`aria-live=\"polite\"`). Bei reduzierter Bewegung wechselt das Blatt ohne Blende, und die Laternen gehen zugleich an wie heute. Kein Ton, kein Fenster, nichts, das man wegklicken muss.",
+   "stufen": [
+    "Ein Tag: das Blatt. Die reine Funktion `tagwerk(state, now)` in `src/lib/tagwerk.ts`, `Spruchfeld` und die Tageskarte am Handy zeigen sie ab der blauen Stunde. Ohne Ereignis bleibt der Spruch. Bild dazu: `w4-paar-start-abend.png`.",
+    "Die Laternen nacheinander: `Island` gibt dem Nachtbild eine Verzögerung nach seiner Reihenfolge, morgens umgekehrt. Nur beim echten Wechsel bei offener App, sonst sind sie einfach an.",
+    "Augenblicke mit eigenem Blatt für den Rest des Tages: Projekt abgeschlossen, hundertster Druck, erster Schnee, erster Tag einer Jahreszeit (`src/lib/augenblicke.ts`, rein, mit Test).",
+    "Ein Licht je Augenblick in der Welt: eine Laterne mehr in der Zirbe der Archiv-Insel je abgeschlossenem Projekt, Schnee auf den Inseln (neue Bilder)."
+   ],
+   "fragen": [
+    "Wann soll sich das Blatt wenden: mit der blauen Stunde am Ort (im Dezember gegen 17 Uhr, im Juni gegen 22 Uhr) oder zu einer festen Zeit?",
+    "Was gehört ins Tagwerk: Drucke, Gramm und Druckzeit, auch Meilensteine, Aufgaben und Strom?",
+    "Darf ein Tipp auf das Blatt zwischen Spruch und Tagwerk wechseln?",
+    "Welche Augenblicke sind dir ein eigenes Blatt wert: Projekt abgeschlossen, hundertster Druck, erster Schnee, Jahreszeitenwechsel?"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,5 @@
+/* ---- Das Licht hat eine Richtung, phone (prototype): the glint of a card stands on the side of the sun, the glow opposite ---- */
+[data-wasser="mobil"][data-wasser][data-licht="sonne"] :is(.m-card.m-card, .glass.glass):not(.btn, .pill, .chip, .select, .m-tabs, .sheet, .toast) {
+  background-image: radial-gradient(120% 70% at var(--so-px) 0%, rgba(var(--gl-kante), .16), rgba(var(--gl-kante), 0) 50%), radial-gradient(100% 60% at calc(100% - var(--so-px)) 100%, rgba(var(--gl-glut), .17), rgba(var(--gl-glut), 0) 62%), linear-gradient(var(--so-w), rgba(255,255,255,.13) 0%, rgba(255,255,255,.03) 28%, rgba(255,255,255,0) 55%) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.22), inset calc(var(--so-x) * -1.8px) calc(var(--so-y) * -1.8px) 0 0 rgba(var(--gl-kante), .8), inset calc(var(--so-x) * 1.3px) calc(var(--so-y) * 1.3px) 0 0 rgba(var(--gl-glut), .4), inset calc(var(--so-x) * -18px) calc(var(--so-y) * -18px) 22px -20px rgba(var(--gl-kante), .34),
+    calc(var(--so-x) * -1 * var(--so-l)) calc(var(--so-y) * -1 * var(--so-l)) calc(var(--so-l) * 1.6) calc(var(--so-l) * -.5) rgba(0,10,30,.5) !important; }

@@ -1,0 +1,199 @@
+/* Prototyp "Lebendige Welt": Regeln, die in die laufende App eingespielt werden (page.addStyleTag).
+   Nur für Bilder der Entwürfe. Im Bau gehörten sie in src/styles/global.css, Block  ---- Lebendige Welt ----  */
+
+/* ================================================================== welt-1  Lebenszeichen */
+/* a layer over the picture of an island; its children are placed in percent of the picture (like UHR_BOX, SCHILD_BOX) */
+/* (it must not create a stacking context: no z-index, no containment, no transform. Blend modes inside it then reach the photo.) */
+.lz { position: absolute; inset: 0; pointer-events: none; }
+.lz svg.lz-bild { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/* --- Wärme: the light of a running machine. It breathes while the water is awake. */
+.lz-licht { position: absolute; border-radius: 50%; mix-blend-mode: screen; transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, rgba(255,240,206,.62) 0%, rgba(255,214,150,.34) 45%, rgba(255,190,110,.1) 75%, rgba(255,186,104,0) 100%);
+  animation: lz-atem 5.6s ease-in-out infinite; animation-play-state: var(--wa-lauf, running); }
+.lz-licht--weit { background: radial-gradient(closest-side, rgba(255,206,140,.3) 0%, rgba(255,196,120,.12) 55%, rgba(255,186,104,0) 100%); animation-duration: 8.4s; }
+.stage[data-night="true"] .lz-licht--weit { background: radial-gradient(closest-side, rgba(255,196,120,.34) 0%, rgba(255,180,100,.14) 55%, rgba(255,170,90,0) 100%); }
+@keyframes lz-atem { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
+
+/* --- Dampf: warm air above a roof. Seven soft puffs on one way that melt into a plume; moved by transform and opacity only;
+   the wind bends them (--wx). */
+.lz-dampf { position: absolute; width: 0; height: 0; --d: calc(var(--u) * 3.6); --h: calc(var(--u) * 13); --wx: calc(var(--u) * 3.2); }
+.lz-dampf i { position: absolute; left: calc(var(--d) / -2); bottom: calc(var(--d) / -2); width: var(--d); height: var(--d); border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,255,255,.95), rgba(255,255,255,.5) 50%, rgba(255,255,255,0));
+  filter: blur(calc(var(--u) * .5)); opacity: 0; will-change: transform, opacity;
+  animation: lz-steigt 7s linear calc(var(--k) * -1s) infinite; animation-play-state: var(--wa-lauf, running); }
+@keyframes lz-steigt {
+  0% { transform: translate(0, 0) scale(.42); opacity: 0; }
+  8% { opacity: var(--dampf-a, .78); }
+  40% { transform: translate(calc(var(--wx) * .22), calc(var(--h) * -.46)) scale(.9); opacity: calc(var(--dampf-a, .78) * .62); }
+  100% { transform: translate(var(--wx), calc(var(--h) * -1)) scale(1.9); opacity: 0; }
+}
+.stage[data-night="true"] .lz-dampf i { background: radial-gradient(closest-side, rgba(255,226,186,.9), rgba(255,206,160,.4) 55%, rgba(255,200,150,0)); --dampf-a: .5; }
+/* standing still (reduced motion, the pictures of this prototype): the puffs frozen on their way */
+.lz--steht .lz-dampf i, :root[data-motion="reduziert"] .lz-dampf i { animation-play-state: paused; }
+.lz--steht .lz-licht, :root[data-motion="reduziert"] .lz-licht { animation: none; opacity: .9; }
+
+/* --- Pegel im Namensglas: the look's level (kern.css: water in a thin glass tube, --wa-pegel-amber), laid into the glass under the name */
+.lz-pegel { position: absolute; border-radius: 99px; background: rgba(70, 40, 14, .2); box-shadow: inset 0 1px 1.5px rgba(50, 26, 6, .55), 0 1px 0 rgba(255, 252, 240, .7); }
+.lz-pegel i { position: relative; display: block; height: 100%; width: var(--stand, 0%); min-width: 4px; border-radius: 99px;
+  background: linear-gradient(90deg, rgba(240, 150, 50, .85), rgba(255, 166, 56, 1)); box-shadow: 0 0 calc(var(--u) * 1.2) rgba(255, 160, 60, .7), inset 0 1px 0 rgba(255, 236, 200, .8); }
+.lz-pegel i::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 45% 40%, #fff 0%, rgba(255,244,214,.9) 45%, rgba(255,214,150,0) 75%); }
+
+/* --- Hängeschild: a small wooden tag under the name plate, one sentence, only when there is something to say */
+.lz-schild { position: absolute; transform: translateX(-50%) rotate(var(--dreh, .8deg)); transform-origin: 50% -6px; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: .5em; padding: .26em .7em .32em; border-radius: 5px 6px 6px 4px / 6px 4px 6px 5px;
+  font: 600 11px / 1.15 var(--font); letter-spacing: .01em; font-variant-numeric: tabular-nums; color: #fff3dc; text-shadow: 0 -1px 0 rgba(40,20,5,.8), 0 1px 0 rgba(255,222,170,.22);
+  background: repeating-linear-gradient(92deg, rgba(60,32,10,0) 0 9px, rgba(60,32,10,.14) 9px 10px, rgba(255,224,176,.05) 10px 17px), linear-gradient(180deg, #84572b 0%, #6c421b 46%, #54310f 100%);
+  box-shadow: inset 0 1px 0 rgba(255,228,184,.55), inset 0 -2px 0 rgba(40,20,5,.45), inset 0 0 0 1px rgba(50,26,8,.5), 0 8px 14px -7px rgba(20,10,0,.75), 0 2px 3px rgba(20,10,0,.4); }
+/* two cords up to the frame of the plate */
+.lz-schild::before, .lz-schild::after { content: ""; position: absolute; bottom: 100%; width: 1.2px; height: var(--schnur, 7px); background: linear-gradient(180deg, rgba(60,36,14,.9), rgba(120,84,44,.95)); }
+.lz-schild::before { left: 16%; } .lz-schild::after { right: 16%; }
+.lz-schild .dot { width: .52em; height: .52em; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px rgba(30,14,2,.55), 0 0 6px 0 currentColor; }
+.lz-schild b { font-weight: 700; }
+.lz-schild span { opacity: .92; font-weight: 500; }
+.stage[data-night="true"] .lz-schild { box-shadow: inset 0 1px 0 rgba(255,228,184,.55), inset 0 -2px 0 rgba(40,20,5,.45), inset 0 0 0 1px rgba(50,26,8,.5), 0 8px 14px -7px rgba(20,10,0,.75), 0 0 14px -2px rgba(255,190,110,.45); }
+
+/* the state line on the wooden sign of a neighbour island (the app has this line already: .island__status) */
+/* (the app's line is 9.5 to 11.5 px and regular; for a number one reads from across the room it is a little larger and semibold) */
+.island__label--schild .island__status.lz-status { margin-top: 1px; font-weight: 600; font-size: clamp(10.5px, .74cqw, 12.5px); color: #fff3dc; }
+
+/* ================================================================== welt-2  Böen */
+/* --- 1. The scene sleeps with the water (today it never does: float, drift, season-fall run on) */
+.stage :is(.island__body, .cloudbank, .season-fx i, .wfx, .scroll-hint, .scroll-hint *) { animation-play-state: var(--wa-lauf, running); }
+/* (the drawn weather picture, the stars of the daylight curve and the arrow of the scroll hint are meant to rest already; their
+   shorthand `animation:` comes after the rule and sets the state back to running. In the build: put the rule after them. Here: !important) */
+[data-wasser] :is(.wb *, .tb *, .scroll-hint svg) { animation-play-state: var(--wa-lauf, running) !important; }
+
+/* --- 2. The windsock of the Wetter island: the photo's sock is masked out, the app draws it (here: the photo's own sock as a sprite)
+   and turns it about the top of the pole. --sack: its angle against the photo (0 = as photographed, about 45 degrees below the horizontal) */
+.island__img.boe-ohne-sack { -webkit-mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0); mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  -webkit-mask-size: 100% 100%, 4.944% 8.05%; mask-size: 100% 100%, 4.944% 8.05%; -webkit-mask-position: 0 0, 81.12% 23.12%; mask-position: 0 0, 81.12% 23.12%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-composite: xor; mask-composite: exclude; }
+.boe-sack { position: absolute; inset: 0; pointer-events: none; background-size: 100% 100%; background-repeat: no-repeat;
+  clip-path: polygon(77.21% 22.19%, 78.15% 22.03%, 79.19% 22.55%, 80.14% 24.15%, 81.90% 28.07%, 81.34% 29.10%, 80.38% 28.90%, 79.11% 26.11%, 78.07% 24.97%, 77.31% 24.66%);            /* the sock alone, outline in px of 1254 x 969 */
+  transform-origin: 77.03% 22.7%;                            /* where it hangs on the pole */
+  transform: scaleX(var(--seite, 1)) rotate(var(--sack, 0deg)); transition: transform 2.2s cubic-bezier(.3, .6, .3, 1); }
+.stage[data-boe] .boe-sack { animation: boe-sack var(--boe-t, 5.6s) cubic-bezier(.3, .5, .4, 1) calc(var(--boe-v, 0s) + .2s) 1 both; }
+@keyframes boe-sack {
+  0% { transform: scaleX(var(--seite, 1)) rotate(var(--sack, 0deg)); }
+  16% { transform: scaleX(var(--seite, 1)) rotate(calc(var(--sack-boe, -30deg) - 4deg)); }
+  27% { transform: scaleX(var(--seite, 1)) rotate(calc(var(--sack-boe, -30deg) + 5deg)); }
+  38% { transform: scaleX(var(--seite, 1)) rotate(calc(var(--sack-boe, -30deg) - 3deg)); }
+  50% { transform: scaleX(var(--seite, 1)) rotate(calc(var(--sack-boe, -30deg) + 4deg)); }
+  62% { transform: scaleX(var(--seite, 1)) rotate(calc(var(--sack-boe, -30deg) - 1deg)); }
+  100% { transform: scaleX(var(--seite, 1)) rotate(var(--sack, 0deg)); }
+}
+
+/* --- 3. A gust. wasser-like rule: every part is a finite animation started by the attribute data-boe on the stage; between two
+   gusts nothing of it draws. --boe: strength 0..1, --boe-r: 1 = from the left (west), -1 = from the right; --boe-v: delay of an
+   island by its place across the stage (the gust travels). */
+.stage[data-boe] .island__body { animation: float 7s ease-in-out infinite, boe-insel var(--boe-t, 5.6s) cubic-bezier(.3, .5, .4, 1) var(--boe-v, 0s) 1 both; }
+@keyframes boe-insel {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  22% { translate: calc(var(--boe-r, 1) * var(--boe, .6) * 1.1%) calc(var(--boe, .6) * .35%); rotate: calc(var(--boe-r, 1) * var(--boe, .6) * .9deg); }
+  44% { translate: calc(var(--boe-r, 1) * var(--boe, .6) * .5%) 0; rotate: calc(var(--boe-r, 1) * var(--boe, .6) * .3deg); }
+  62% { translate: calc(var(--boe-r, 1) * var(--boe, .6) * .8%) calc(var(--boe, .6) * .2%); rotate: calc(var(--boe-r, 1) * var(--boe, .6) * .55deg); }
+}
+.stage[data-boe] .cloudbank { animation: drift linear infinite, boe-bank var(--boe-t, 5.6s) cubic-bezier(.3, .5, .4, 1) 1 both; }
+@keyframes boe-bank { 0%, 100% { translate: 0 0; } 40% { translate: calc(var(--boe-r, 1) * var(--boe, .6) * 7%) 0; } }
+/* shreds of cloud that the gust tears off the sea and drives past behind the islands */
+.boe-schleier { position: absolute; left: 0; top: var(--y, 44%); width: var(--w, 30%); height: var(--h, 9%); pointer-events: none; opacity: 0; border-radius: 50%;
+  background: radial-gradient(42% 60% at 34% 56%, rgba(255,255,255,.95), rgba(255,255,255,.4) 55%, rgba(255,255,255,0) 100%), radial-gradient(40% 52% at 66% 44%, rgba(255,255,255,.85), rgba(255,255,255,.3) 55%, rgba(255,255,255,0) 100%);
+  filter: blur(11px); will-change: transform, opacity; }
+.stage[data-night="true"] .boe-schleier { background: radial-gradient(42% 60% at 34% 56%, rgba(176,190,236,.9), rgba(160,176,226,.36) 55%, rgba(150,166,216,0) 100%), radial-gradient(40% 52% at 66% 44%, rgba(176,190,236,.8), rgba(160,176,226,.28) 55%, rgba(150,166,216,0) 100%); }
+.stage[data-boe] .boe-schleier { animation: boe-schleier calc(var(--boe-t, 5.6s) * var(--f, 1)) cubic-bezier(.3, .2, .6, 1) var(--v, 0s) 1 both; }
+@keyframes boe-schleier {
+  0% { transform: translateX(calc(var(--boe-r, 1) * -100% + (1 - var(--boe-r, 1)) * 50vw)); opacity: 0; }
+  16% { opacity: calc(var(--a, .55) * (.6 + var(--boe, .6) * .4)); }
+  70% { opacity: calc(var(--a, .55) * (.5 + var(--boe, .6) * .4)); }
+  100% { transform: translateX(calc(var(--boe-r, 1) * 100vw / var(--wn, .3) + (1 - var(--boe-r, 1)) * 50vw)); opacity: 0; }
+}
+/* leaves (autumn), petals, snow dust: they fly only with a gust */
+.stage.boe-ein .season-fx { display: none; }
+.boe-laub { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: var(--z-fog); }
+.boe-laub i { position: absolute; left: 0; display: block; opacity: 0; border-radius: 0 70% 0 70%; box-shadow: inset -2px -1px 0 rgba(0,0,0,.18); will-change: transform, opacity; }
+.stage[data-boe] .boe-laub i { animation: boe-laub var(--lt, 4.2s) cubic-bezier(.25, .4, .5, 1) var(--lv, 0s) 1 both; }
+@keyframes boe-laub {
+  0% { transform: translate3d(calc(var(--lx0) * 1vw), 0, 0) rotate(var(--rot)); opacity: 0; }
+  12% { opacity: .9; }
+  35% { transform: translate3d(calc((var(--lx0) + var(--lw) * .35) * 1vw), calc(var(--ly) * .5vh), 0) rotate(calc(var(--rot) + 260deg)); }
+  65% { transform: translate3d(calc((var(--lx0) + var(--lw) * .68) * 1vw), calc(var(--ly) * -.2vh), 0) rotate(calc(var(--rot) + 520deg)); }
+  88% { opacity: .85; }
+  100% { transform: translate3d(calc((var(--lx0) + var(--lw)) * 1vw), calc(var(--ly) * 1vh), 0) rotate(calc(var(--rot) + 800deg)); opacity: 0; }
+}
+/* the warm air of welt-1 leans over in a gust */
+.stage[data-boe] .lz-dampf { --wx: calc(var(--u) * 15 * var(--boe-r, 1) * (.5 + var(--boe, .6))); }
+/* reduced motion: no gust at all (the sock keeps its angle for the wind of the hour) */
+:root[data-motion="reduziert"] .stage[data-boe] :is(.island__body, .cloudbank, .boe-schleier, .boe-laub i, .boe-sack) { animation: none; }
+
+/* ================================================================== welt-3  Schicht für Schicht */
+/* A project island is printed as far as the project is: below the layer line the photo, above it a preview in fine layers.
+   --sch: the progress as a height in percent of the picture; --sch-bild: the picture itself as a mask (its outline) */
+.sch-fest { -webkit-mask-image: linear-gradient(to top, #000 calc(var(--sch) - .15%), transparent calc(var(--sch) + .15%)); mask-image: linear-gradient(to top, #000 calc(var(--sch) - .15%), transparent calc(var(--sch) + .15%)); }
+.sch-geist { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; opacity: var(--sch-geist, .5);
+  -webkit-mask-image: linear-gradient(to top, transparent calc(var(--sch) - .15%), #000 calc(var(--sch) + .15%)); mask-image: linear-gradient(to top, transparent calc(var(--sch) - .15%), #000 calc(var(--sch) + .15%)); }
+.sch-linien, .sch-kante, .sch-schein, .sch-kopf { position: absolute; inset: 0; pointer-events: none; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center;
+  -webkit-mask-size: var(--sch-fit, 100% 100%), 100% 100%; mask-size: var(--sch-fit, 100% 100%), 100% 100%; -webkit-mask-composite: source-in; mask-composite: intersect; }
+/* the layers still to come: fine warm lines inside the outline of the island */
+.sch-linien { background: repeating-linear-gradient(0deg, rgba(255, 226, 180, var(--sch-strich, .5)) 0 1px, rgba(255, 226, 180, 0) 1px var(--sch-raster, 4px));
+  -webkit-mask-image: var(--sch-bild), linear-gradient(to top, transparent var(--sch), #000 calc(var(--sch) + .3%)); mask-image: var(--sch-bild), linear-gradient(to top, transparent var(--sch), #000 calc(var(--sch) + .3%)); }
+/* the layer being laid: a line of amber light across the island at the height of the progress, and its glow */
+.sch-kante { background: linear-gradient(90deg, #ffb45a, #fff0d2 50%, #ffb45a);
+  -webkit-mask-image: var(--sch-bild), linear-gradient(to top, transparent calc(var(--sch) - var(--sch-dick, 1.5px)), #000 calc(var(--sch) - var(--sch-dick, 1.5px)), #000 calc(var(--sch) + var(--sch-dick, 1.5px)), transparent calc(var(--sch) + var(--sch-dick, 1.5px)));
+  mask-image: var(--sch-bild), linear-gradient(to top, transparent calc(var(--sch) - var(--sch-dick, 1.5px)), #000 calc(var(--sch) - var(--sch-dick, 1.5px)), #000 calc(var(--sch) + var(--sch-dick, 1.5px)), transparent calc(var(--sch) + var(--sch-dick, 1.5px))); }
+.sch-schein { background: rgba(255, 176, 84, .9); mix-blend-mode: screen;
+  -webkit-mask-image: var(--sch-bild), linear-gradient(to top, transparent calc(var(--sch) - 5%), rgba(0,0,0,.55) var(--sch), transparent calc(var(--sch) + 3.5%));
+  mask-image: var(--sch-bild), linear-gradient(to top, transparent calc(var(--sch) - 5%), rgba(0,0,0,.55) var(--sch), transparent calc(var(--sch) + 3.5%)); }
+/* a print of this project is running: the head travels along the layer (rests with the water) */
+.sch-kopf { -webkit-mask-image: var(--sch-bild), linear-gradient(#000, #000); mask-image: var(--sch-bild), linear-gradient(#000, #000); }
+.sch-kopf i { position: absolute; left: 0; bottom: var(--sch); width: 9%; height: 0; animation: sch-faehrt 4.6s ease-in-out infinite alternate; animation-play-state: var(--wa-lauf, running); }
+.sch-kopf i::after { content: ""; position: absolute; left: 0; right: 0; top: -5px; height: 10px; border-radius: 50%; background: radial-gradient(closest-side, #fff 0%, rgba(255,236,200,.9) 35%, rgba(255,190,110,0) 100%); }
+@keyframes sch-faehrt { from { transform: translateX(120%); } to { transform: translateX(880%); } }
+.sch--steht .sch-kopf i, :root[data-motion="reduziert"] .sch-kopf i { animation: none; transform: translateX(560%); }
+/* phone: the small islands of the project list and the large island of an open project */
+.m-insel-mini.sch, .m-insel.sch > .sch-rahmen { position: relative; }
+.m-insel.sch > .sch-rahmen { display: inline-block; line-height: 0; }
+
+/* the raw print: opaque, in one filament colour; its layers are fine dark lines (light ones on a dark filament) */
+.sch--roh .sch-linien { background: repeating-linear-gradient(0deg, rgba(60, 40, 20, .15) 0 1px, rgba(60, 40, 20, 0) 1px var(--sch-raster, 4px)); }
+.sch--roh.sch--dunkel .sch-linien { background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .13) 0 1px, rgba(255, 255, 255, 0) 1px var(--sch-raster, 4px)); }
+
+/* ================================================================== welt-4  Tagwerk */
+/* the quote sheet turned over in the evening: what was done today, in the same hand. Same field, same size class, same foot. */
+.feld-spruch.tw .feld-spruch__marke, .tk__quote.tw .tk__quote-marke { font-size: 0; height: 24px; display: block; }
+.tw-marke { display: block; width: 34px; height: 24px; color: rgba(255, 196, 120, .95); filter: drop-shadow(0 1px 8px rgba(255, 170, 80, .4)); margin-left: -1px; }
+.tw-zahlen { display: block; margin-top: 7px; font: 500 11.5px/1.3 var(--font); letter-spacing: .01em; color: rgba(255, 255, 255, .86); font-variant-numeric: tabular-nums; text-shadow: none; }
+.tk__quote.tw .tw-zahlen { font-size: 12.5px; margin-top: 8px; }
+.tw-kommt { animation: tw-kommt calc(.7s * var(--tw-zl, 1)) var(--ease) both; }
+.tw-geht { animation: tw-geht calc(.45s * var(--tw-zl, 1)) var(--ease) both; }
+@keyframes tw-kommt { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
+@keyframes tw-geht { to { opacity: 0; transform: translateY(-6px); } }
+:root[data-motion="reduziert"] :is(.tw-kommt, .tw-geht) { animation: none; }
+/* the lanterns go on one island after the other: an island that is not lit yet shows its day picture in the shade of the dusk */
+.island.tw-dunkel .island__body { filter: var(--season-filter) brightness(.6) saturate(.8); }
+.island.tw-dunkel .island__img--nacht { opacity: 0 !important; }
+.island.tw-dunkel .island__img--weg { opacity: 1 !important; transition: none; }
+.island.tw-an .island__body { transition: filter calc(1.6s * var(--tw-zl, 1)) var(--ease); }
+.island.tw-an .island__img--nacht { transition: opacity calc(1.6s * var(--tw-zl, 1)) var(--ease); }
+.island.tw-an .island__img--weg { transition: opacity calc(1.6s * var(--tw-zl, 1)) var(--ease) calc(.4s * var(--tw-zl, 1)); }
+
+/* welt-1 on the phone: the card "Läuft gerade" shows the Druck island with its light and its warm air, as the project list shows its islands */
+.lz-mini { flex: none; width: 92px; display: flex; align-items: center; margin: -8px 4px -6px -6px; }
+.lz-mini__bild { position: relative; width: 100%; aspect-ratio: 1254 / 817; }
+.lz-mini__bild > img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 5px 6px rgba(0,0,0,.45)); }
+.m-shell[data-nacht] .lz-mini .lz-dampf i { background: radial-gradient(closest-side, rgba(255,226,186,.9), rgba(255,206,160,.4) 55%, rgba(255,200,150,0)); }
+
+.tw-marke--zahl { width: auto; height: 24px; font: 600 25px/24px var(--display); letter-spacing: -.02em; font-variant-numeric: lining-nums; filter: none; text-shadow: 0 1px 10px rgba(255, 170, 80, .35); }
+
+/* welt-3: the progress changes softly (a milestone is ticked): the layer line rises. --sch is a registered percentage. */
+@property --sch { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+.sch-weich { transition: --sch var(--sch-t, 1.2s) cubic-bezier(.3, .6, .3, 1); }
+:root[data-motion="reduziert"] .sch-weich { transition: none; }
+
+/* welt-3, second way of building it (no mask pictures: they made the browser repaint the islands while they float):
+   the photo and the raw print are cut by clip-path at the layer line, the layer lines of the raw print come from its svg
+   filter, the line of light is a thin strip of the same picture flooded with amber. */
+.sch2-fest { clip-path: inset(calc(100% - var(--sch)) 0 0 0); }
+.sch2-roh { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; clip-path: inset(0 0 var(--sch) 0); }
+.sch2-kante { position: absolute; inset: 0; pointer-events: none; filter: drop-shadow(0 0 calc(var(--sch-dick, 1.5px) * 2.6) rgba(255, 170, 70, .9)); }
+.sch2-kante > img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; filter: url(#sch-kante); clip-path: inset(calc(100% - var(--sch) - var(--sch-dick, 1.5px)) 0 calc(var(--sch) - var(--sch-dick, 1.5px)) 0); }

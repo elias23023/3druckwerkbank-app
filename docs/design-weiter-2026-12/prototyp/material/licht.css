@@ -1,0 +1,20 @@
+/* ---- Das Licht hat eine Richtung (prototype) ---- */
+/* day: the rim that faces the sun is lit, the far rim glows where the light leaves the glass, the sheen comes in from the
+   sun's side and the sheet throws its shade away from it. night: the same with the warm light of the lanterns. */
+[data-wasser="desktop"][data-licht] { --so-rim: var(--gl-kante); --so-fern: var(--gl-glut); --so-rim-a: .86; --so-fern-a: .46; }
+[data-wasser="desktop"][data-licht="laterne"] { --so-rim: 255, 196, 122; --so-fern: 168, 196, 255; --so-rim-a: .9; --so-fern-a: .3; }
+[data-wasser="desktop"][data-wasser][data-wasser][data-licht] :is(.glass.glass.glass.glass:not(:has(> canvas.w3-drop)):not(.btn, .pill, .chip, .select, .carousel-nav), .dock.dock.dock.dock) {
+  background-image:
+    radial-gradient(360px circle at var(--lx, 50%) var(--ly, 0px), rgba(var(--li), calc(.24 * var(--lo))), rgba(var(--li), calc(.08 * var(--lo))) 40%, rgba(var(--li), 0) 72%),
+    linear-gradient(var(--so-w), rgba(var(--so-rim), var(--so-glanz)) 0%, rgba(var(--so-rim), calc(var(--so-glanz) * .3)) 20%, rgba(var(--so-rim), 0) 46%),
+    linear-gradient(calc(var(--so-w) + 180deg), rgba(var(--so-fern), .1) 0%, rgba(var(--so-fern), 0) 22%) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.2),
+    inset calc(var(--so-x) * -1.8px) calc(var(--so-y) * -1.8px) 0 0 rgba(var(--so-rim), var(--so-rim-a)),
+    inset calc(var(--so-x) * 1.3px) calc(var(--so-y) * 1.3px) 0 0 rgba(var(--so-fern), var(--so-fern-a)),
+    inset calc(var(--so-x) * -6px) calc(var(--so-y) * -6px) 0 -2px rgba(var(--so-rim), .1),
+    inset calc(var(--so-x) * -20px) calc(var(--so-y) * -20px) 26px -22px rgba(var(--so-rim), .5),
+    inset calc(var(--so-x) * 16px) calc(var(--so-y) * 16px) 22px -20px rgba(0,10,30,.3),
+    calc(var(--so-x) * -1 * var(--so-l)) calc(var(--so-y) * -1 * var(--so-l)) calc(var(--so-l) * 1.5) calc(var(--so-l) * -.45) rgba(0,10,30,.5),
+    0 2px 5px rgba(0,10,30,.12) !important;
+}

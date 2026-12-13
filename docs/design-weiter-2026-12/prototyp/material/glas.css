@@ -1,0 +1,55 @@
+/* ---- Namen auf Opalglas (prototype): Opalglas trägt Namen, die Titel sind ins getönte Glas geätzt ---- */
+/* (1) the name plate of a project: warm ivory opal glass in a slim larch frame, the same plate the six main islands carry in
+   their rock (the picture), the name in dark ink in Fraunces */
+[data-wasser="desktop"][data-wasser][data-wasser] .project-hero .project-hero__schild.project-hero__schild.project-hero__schild.feld-etikett.feld-etikett {
+  position: relative; border-radius: 8px !important; color: #3b2413 !important; text-shadow: none !important;
+  background-color: rgba(248, 240, 224, .84) !important;
+  background-image: linear-gradient(113deg, rgba(255,255,255,0) 8%, rgba(255,255,255,.5) 19%, rgba(255,255,255,.12) 27%, rgba(255,255,255,0) 40%), linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 46%), radial-gradient(130% 100% at 50% 128%, rgba(206,168,112,.36), rgba(206,168,112,0) 62%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.25) brightness(1.12) !important; backdrop-filter: blur(14px) saturate(1.25) brightness(1.12) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.85), inset 0 0 22px rgba(168,124,64,.2), inset 0 3px 6px -1px rgba(70,40,12,.36), 0 16px 28px -12px rgba(20,10,0,.62), 0 3px 6px rgba(20,10,0,.28) !important; }
+.op-rahmen { position: absolute; inset: -6px; padding: 6px; border-radius: 13px; pointer-events: none;
+  background: linear-gradient(180deg, #c08a55 0%, #a06c38 45%, #7c4d25 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.op-rahmen-licht { position: absolute; inset: -6px; border-radius: 13px; pointer-events: none; box-shadow: inset 0 1px 0 rgba(255,232,190,.75), inset 0 -2px 0 rgba(40,20,5,.5), inset 0 0 0 1px rgba(50,26,8,.5), inset 0 0 0 3px rgba(255,214,160,.1), 0 0 0 1px rgba(40,20,5,.3); }
+[data-wasser="desktop"][data-wasser] .project-hero .project-hero__schild h2 { color: #36200f !important; text-shadow: 0 1px 0 rgba(255,251,240,.75) !important; }
+[data-wasser="desktop"][data-wasser][data-wasser] .project-hero .project-hero__schild.project-hero__schild .desc.desc { color: #4a321d !important; text-shadow: none !important; }
+[data-wasser="desktop"][data-wasser][data-wasser] .project-hero__schild .status-row :is(.pill, .chip).pill.pill, [data-wasser="desktop"][data-wasser][data-wasser] .project-hero__schild .status-row span:not(.dot) { color: #3b2413 !important; text-shadow: none !important; }
+[data-wasser="desktop"][data-wasser][data-wasser] .project-hero__schild .status-row .pill.pill.pill.pill { background-color: rgba(92, 56, 20, .13) !important; background-image: none !important; box-shadow: inset 0 0 0 1px rgba(92,56,20,.22) !important; }
+[data-wasser="desktop"][data-wasser][data-wasser] .project-hero__schild .status-row .pill.pill.pill.pill::before { display: none !important; }
+[data-wasser="desktop"][data-wasser] .project-hero__schild .status-row .progress.progress { background: rgba(72, 42, 14, .22) !important; box-shadow: inset 0 1px 2px rgba(60,32,10,.3) !important; }
+[data-wasser="desktop"][data-wasser] .project-hero__schild .status-row .progress.progress > i { background: linear-gradient(90deg, #d9953f, #b56a22) !important; }
+[data-wasser="desktop"][data-wasser] .project-hero__schild .status-row b { color: #36200f !important; text-shadow: none !important; }
+/* by night a small lamp lights the plate (as in the night pictures of the islands) */
+[data-wasser="desktop"][data-night="true"][data-wasser][data-wasser] .project-hero .project-hero__schild.project-hero__schild.project-hero__schild.feld-etikett.feld-etikett { background-color: rgba(240, 216, 172, .92) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,244,214,.8), inset 0 3px 6px -1px rgba(70,40,12,.34), inset 0 0 22px rgba(168,124,64,.26), 0 0 38px 2px rgba(255,184,100,.34), 0 16px 28px -12px rgba(0,0,0,.7) !important; }
+
+/* (2) etched titles: the Fraunces titles on tinted glass are cut into it. The wall of a letter that faces the light lies in
+   shade, the far wall catches the light (--so-x / --so-y: the direction of the light, material-2; without it from the upper left) */
+[data-wasser="desktop"][data-wasser][data-wasser] :is(.glass.panel > .panel__head h3, .feld-kopf h1:not(.hand)) {
+  color: rgba(255,255,255,.98) !important;
+  text-shadow: calc(var(--so-x, -.6) * 1px) calc(var(--so-y, -.8) * 1px) 0 rgba(0, 12, 34, .62), calc(var(--so-x, -.6) * -1px) calc(var(--so-y, -.8) * -1px) 0 rgba(var(--gl-kante), .42), 0 1px 4px rgba(0, 10, 30, .5) !important; }
+
+/* phone: the opened project carries its opal plate at the foot of its island; the card below starts with the description */
+.m-opal { position: relative; z-index: 2; align-self: center; max-width: 88%; margin: -14px auto -2px; padding: 7px 20px 8px; border-radius: 7px; text-align: center;
+  background-color: rgba(248, 240, 224, .86);
+  background-image: linear-gradient(113deg, rgba(255,255,255,0) 6%, rgba(255,255,255,.5) 20%, rgba(255,255,255,.12) 30%, rgba(255,255,255,0) 44%), linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 46%), radial-gradient(130% 100% at 50% 128%, rgba(206,168,112,.36), rgba(206,168,112,0) 62%);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2) brightness(1.12); backdrop-filter: blur(12px) saturate(1.2) brightness(1.12);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.85), inset 0 0 16px rgba(168,124,64,.2), inset 0 3px 5px -1px rgba(70,40,12,.36), 0 12px 22px -10px rgba(10,5,0,.7), 0 3px 5px rgba(10,5,0,.3); }
+.m-opal b { display: block; font-family: var(--display); font-weight: 600; font-size: 22px; line-height: 1.12; letter-spacing: -.012em; color: #36200f; text-shadow: 0 1px 0 rgba(255,251,240,.75); text-wrap: balance; }
+.m-opal > .op-rahmen { inset: -5px; padding: 5px; border-radius: 11px; } .m-opal > .op-rahmen-licht { inset: -5px; border-radius: 11px; }
+.m-shell[data-look="nacht"] .m-opal, .m-shell[data-look="blau"] .m-opal { background-color: rgba(240, 216, 172, .92); box-shadow: inset 0 0 0 1px rgba(255,244,214,.8), inset 0 0 16px rgba(168,124,64,.26), inset 0 3px 5px -1px rgba(70,40,12,.36), 0 0 30px 2px rgba(255,184,100,.34), 0 12px 22px -10px rgba(0,0,0,.7); }
+.m-hero.m-ohne-name h2 { display: none; }
+/* phone: etched titles of the cards */
+[data-wasser="mobil"][data-wasser] .m-card > h3 { text-shadow: -.6px -.8px 0 rgba(0, 12, 34, .6), .6px .8px 0 rgba(var(--gl-kante), .4), 0 1px 4px rgba(0, 10, 30, .5) !important; }
+
+/* desktop, inner world of a project: the island carries its opal plate at its foot (as the main islands carry theirs in the rock) */
+.insel-opal { position: absolute; left: 50%; top: 100%; transform: translate(-50%, -62%); z-index: 3; white-space: nowrap; padding: 6px 22px 7px; border-radius: 7px; text-align: center; pointer-events: none;
+  background-color: rgba(248, 240, 224, .86);
+  background-image: linear-gradient(113deg, rgba(255,255,255,0) 6%, rgba(255,255,255,.5) 20%, rgba(255,255,255,.12) 30%, rgba(255,255,255,0) 44%), linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 46%), radial-gradient(130% 100% at 50% 128%, rgba(206,168,112,.36), rgba(206,168,112,0) 62%);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.85), inset 0 0 16px rgba(168,124,64,.2), inset 0 3px 5px -1px rgba(70,40,12,.36), 0 12px 22px -10px rgba(10,5,0,.7), 0 3px 5px rgba(10,5,0,.3); }
+.insel-opal b { font-family: var(--display); font-weight: 600; font-size: clamp(17px, 1.25cqw, 26px); line-height: 1.1; letter-spacing: -.012em; color: #36200f; text-shadow: 0 1px 0 rgba(255,251,240,.75); }
+.insel-opal > .op-rahmen { inset: -5px; padding: 5px; border-radius: 11px; } .insel-opal > .op-rahmen-licht { inset: -5px; border-radius: 11px; }
+[data-night="true"] .insel-opal { background-color: rgba(240, 216, 172, .93); box-shadow: inset 0 0 0 1px rgba(255,244,214,.8), inset 0 0 16px rgba(168,124,64,.26), inset 0 3px 5px -1px rgba(70,40,12,.36), 0 0 30px 2px rgba(255,184,100,.34), 0 12px 22px -10px rgba(0,0,0,.7); }
+/* the evening and the morning lie warm on the opal */
+[data-wasser="desktop"]:is([data-look="golden"], [data-look="sonnenuntergang"], [data-look="sonnenaufgang"])[data-wasser][data-wasser] .project-hero .project-hero__schild.project-hero__schild.project-hero__schild.feld-etikett.feld-etikett { background-color: rgba(250, 232, 200, .88) !important; }
+:is([data-look="golden"], [data-look="sonnenuntergang"], [data-look="sonnenaufgang"]) :is(.insel-opal, .m-opal) { background-color: rgba(250, 232, 200, .9); }

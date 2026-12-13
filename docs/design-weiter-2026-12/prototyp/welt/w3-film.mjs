@@ -1,0 +1,24 @@
+// welt-3: a short film (open project, 1920 x 1080): two milestones are ticked, the island grows, at 100 % it is whole.
+import fs from 'fs'; import { execFileSync } from 'child_process';
+import { openDesktop } from '/home/user/3druckwerkbank-app/scripts/wasser/desktop-lib.mjs';
+import { cast, encodeCast } from '/home/user/3druckwerkbank-app/scripts/wasser/lib.mjs';
+import { einspielen, B, R } from './gemein.mjs';
+const Z = 3, name = 'w3-wachsen';
+const d = await openDesktop({ format: '1920', zeit: 'tag', wetter: 'klar', uhr: 'steht' });
+await d.project(); await einspielen(d.page);
+await d.page.evaluate(() => window.Welt.schichten({ 'Sensorhalter Garten': [.68, '#f2f2f0'] }, { steht: false }));
+await d.park(); await d.page.waitForTimeout(1500);
+await d.page.evaluate((Z) => document.getAnimations().forEach((a) => { a.playbackRate = 1 / Z; }), Z);
+const b = await d.page.evaluate(() => { const i = [...document.querySelectorAll('.island')].find((x) => x.getAttribute('aria-label') === 'Sensorhalter Garten'); const r = i.querySelector('.island__body').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
+const dir = `${R}/film-${name}`; fs.rmSync(dir, { recursive: true, force: true });
+const c = await cast(d.page, dir, { quality: 85 });
+await d.page.waitForTimeout(900 * Z);
+await d.page.evaluate((Z) => window.Welt.schichtSteigt('Sensorhalter Garten', .84, 1.3 * Z), Z); await d.page.waitForTimeout(2400 * Z);
+await d.page.evaluate((Z) => window.Welt.schichtSteigt('Sensorhalter Garten', 1.02, 1.5 * Z), Z); await d.page.waitForTimeout(2700 * Z);
+const raw = await c.stop(); const a = raw[0].t; const frames = raw.map((f) => ({ file: f.file, t: a + (f.t - a) / Z }));
+console.log('frames', frames.length, 'seconds', (frames[frames.length - 1].t - a).toFixed(1));
+await encodeCast([{ frames, from: a, to: frames[frames.length - 1].t }], `${R}/${name}-voll.mp4`, { fps: 30, crf: 20, preset: 'medium' });
+const x = Math.max(0, Math.round(b[0] - 70)) & ~1, y = Math.max(0, Math.round(b[1] - 60)) & ~1, w = Math.round(b[2] + 140) & ~1, h = Math.round(b[3] + 100) & ~1;
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${R}/${name}-voll.mp4`, '-t', '6.0', '-vf', `crop=${w}:${h}:${x}:${y},scale=trunc(iw*1.4/2)*2:-2:flags=lanczos`, '-c:v', 'libx264', '-crf', '21', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', `${B}/${name}.mp4`]);
+fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(`${R}/${name}-voll.mp4`);
+console.log('errors', d.errors); await d.close();
