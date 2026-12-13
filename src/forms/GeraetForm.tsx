@@ -94,7 +94,7 @@ export function GeraeteSheet({ tab: initial }: { tab?: 'geraete' | 'werkzeuge' }
   const tools = s.devices.filter((d) => d.kind === 'werkzeug').sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const add = (deviceKind: DeviceKind) => s.openSheet({ kind: 'geraetForm', deviceKind, returnTo: tab });
   return (
-    <Sheet title="Geräte & Werkzeuge" icon={<IPrinter />} onClose={s.closeSheet}
+    <Sheet title="Geräte & Werkzeuge" icon={<IPrinter />} onClose={s.closeSheet} sofort
       foot={tab === 'geraete' ? <><button className="btn btn--primary" onClick={() => add('drucker')}><IPlus width={13} height={13} /> Drucker</button><button className="btn" onClick={() => add('ams')}><IPlus width={13} height={13} /> AMS</button><button className="btn" onClick={() => add('trockner')}><IPlus width={13} height={13} /> Trockner</button></> : <button className="btn btn--primary" onClick={() => add('werkzeug')}><IPlus width={13} height={13} /> Werkzeug anlegen</button>}>
       <div className="tabs"><button aria-pressed={tab === 'geraete'} className={tab === 'geraete' ? 'on' : ''} onClick={() => setTab('geraete')}>Drucker &amp; Geräte ({machines.length})</button><button aria-pressed={tab === 'werkzeuge'} className={tab === 'werkzeuge' ? 'on' : ''} onClick={() => setTab('werkzeuge')}>Werkzeuge ({tools.length})</button></div>
       {tab === 'geraete' ? (

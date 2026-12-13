@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Project } from '../types';
-import { useStore, availableGrams, printProgress, printRemainingMin, STAGE_COLOR, isProjectBlocked } from '../store';
+import { useStore, availableGrams, archivedProjects, printProgress, printRemainingMin, STAGE_COLOR, isProjectBlocked } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { navigate } from '../router';
 import { Panel } from '../ui/Glass';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
-import { IChevL, IChevR, IPlus, IStar, IArrowR, ICopy, IPrinter, ISpool, IClock, IGit, ICheck, ISun, IBolt } from '../ui/Icons';
+import { IChevL, IChevR, IPlus, IStar, IArrowR, ICopy, IPrinter, ISpool, IClock, IGit, ICheck, ISun, IBolt, IArchive } from '../ui/Icons';
 import { islandSrc } from '../scene/Island';
 import { useNow } from '../lib/time';
 import { fmtDuration, fmtGrams } from '../lib/format';
@@ -18,6 +18,7 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
   const now = useNow(1000);
   const { tasks, prints, spools, devices, settings, weather } = useStore(useShallow((s) => ({ tasks: s.tasks, prints: s.prints, spools: s.spools, devices: s.devices, settings: s.settings, weather: s.weather })));
   const toggleFavorite = useStore((s) => s.toggleFavorite); const openSheet = useStore((s) => s.openSheet); const duplicateProject = useStore((s) => s.duplicateProject);
+  const archived = useStore((s) => archivedProjects(s.projects).length);   // (the list handed in holds the running projects only)
   const [filter, setFilter] = useState<Filter>({ status: 'alle' });
   const types = useMemo(() => [...new Set(projects.map((p) => p.type))], [projects]);
   const areas = useMemo(() => [...new Set(projects.flatMap((p) => p.areas))], [projects]);
@@ -92,7 +93,8 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
             {job ? <div className="row small"><span className="thumb" style={{ width: 32, height: 32, background: 'rgba(76,207,122,.2)', color: '#4ccf7a' }}><IPrinter width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>{job.status === 'läuft' ? `Druck läuft auf ${devices.find((d) => d.id === job.printerId)?.name}` : `Druck geplant: ${job.name}`}</b><span className="xs muted">{job.status === 'läuft' ? `${Math.round(printProgress(job, now.getTime()) * 100)} % – noch ${fmtDuration(printRemainingMin(job, now.getTime()))}` : fmtDuration(job.estimatedMinutes)}</span></div></div> : null}
             {nextTask ? <div className="row small"><span className="thumb thumb--naechstes" style={{ width: 32, height: 32 }}><ICheck width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>Nächstes: {nextTask.title}</b><span className="xs muted">{nextTask.kind}</span></div></div> : null}
             {needSpool ? <div className="row small"><span className="thumb" style={{ width: 32, height: 32, background: shortage ? 'rgba(255,107,107,.2)' : 'rgba(197,155,255,.2)', color: shortage ? '#ff6b6b' : '#c59bff' }}><ISpool width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>{shortage ? `Material fehlt: ${fmtGrams(shortage.missing)}` : 'Material ausreichend'}</b><span className="xs muted">{needSpool.label} – {fmtGrams(availableGrams(needSpool))} verfügbar</span></div></div> : null}
-            <div className="row small"><span className="thumb" style={{ width: 32, height: 32, background: 'rgba(255,215,122,.2)', color: '#ffd77a' }}><ISun width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>{pv ? 'Wetter passt' : 'Kein Solarfenster'}</b><span className="xs muted">{pv ? `Ideales Druckfenster ab ${new Date(pv.start).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })} Uhr` : 'Druck über Netzstrom möglich'}</span></div></div>
+            {settings.pvKwp > 0 && weather?.data.hourly.length ? <div className="row small"><span className="thumb" style={{ width: 32, height: 32, background: 'rgba(255,215,122,.2)', color: '#ffd77a' }}><ISun width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>{pv ? 'Wetter passt' : 'Kein Solarfenster'}</b><span className="xs muted">{pv ? `Ideales Druckfenster ab ${new Date(pv.start).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })} Uhr` : 'Druck über Netzstrom möglich'}</span></div></div> : null}
+            {!job && !nextTask && !needSpool && !(settings.pvKwp > 0 && weather?.data.hourly.length) ? <p className="muted small">Noch nichts geplant: kein Druck, keine offene Aufgabe, kein Materialbedarf.</p> : null}
           </Panel>
 
           <Panel title="Ähnliche Projekte" icon={<IStar />} className="side-panel-r" delay={160}>
@@ -100,7 +102,7 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
           </Panel>
         </>
       ) : (
-        <Panel className="project-card" strong><h2>Dein erstes Projekt</h2><p className="small">Jedes Projekt bekommt eine eigene Insel: mit Meilensteinen, Versionen, Drucken, Material und Notizen. Eine Idee und ein Name reichen für den Anfang.</p><div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--primary" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neues Projekt</button>{devices.every((d) => d.kind !== 'drucker') ? <button className="btn" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPrinter width={14} height={14} /> Drucker anlegen</button> : null}</div></Panel>
+        <Panel className="project-card" strong>{archived ? <><h2>Kein laufendes Projekt</h2><p className="small">{archived === 1 ? '1 Projekt liegt' : `${archived} Projekte liegen`} im Archiv.</p></> : <><h2>Dein erstes Projekt</h2><p className="small">Jedes Projekt bekommt eine eigene Insel: mit Meilensteinen, Versionen, Drucken, Material und Notizen. Eine Idee und ein Name reichen für den Anfang.</p></>}<div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--primary" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neues Projekt</button>{archived ? <button className="btn" onClick={() => navigate({ world: 'archiv' })}><IArchive width={14} height={14} /> Zum Archiv</button> : null}{devices.every((d) => d.kind !== 'drucker') ? <button className="btn" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPrinter width={14} height={14} /> Drucker anlegen</button> : null}</div></Panel>
       )}
       <Spruchfeld />
     </>

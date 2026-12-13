@@ -50,14 +50,14 @@ export function ProjektInnen({ project: p }: { project: Project }) {
       <Weltkopf width="18%" className="feld-kopf--projekt" before={<button className="back" onClick={() => navigate({ world: 'projekte' })}><IArrowL width={14} height={14} /> Projekte</button>}
         title={<>{p.name}{p.favorite ? <span style={{ color: '#ffd77a', marginLeft: 8 }}>★</span> : null}</>} sub={p.description || undefined}>
         <div className="pills">
-          <select className="glass select" style={{ width: 'auto', padding: '3px 8px', fontSize: 12 }} value={p.stage} onChange={(e) => s.setStage(p.id, e.target.value as Project['stage'])} aria-label="Entwicklungsstation">{STAGES.map((st) => <option key={st}>{st}</option>)}</select>
+          <select className="glass select" style={{ width: 'auto', padding: '3px 8px', fontSize: 12 }} value={p.stage} disabled={!!p.archivedAt} title={p.archivedAt ? 'Archiviert: zum Ändern das Projekt wieder öffnen' : undefined} onChange={(e) => s.setStage(p.id, e.target.value as Project['stage'])} aria-label="Entwicklungsstation">{STAGES.map((st) => <option key={st}>{st}</option>)}</select>
           <span className="glass pill xs">{p.type}</span>{p.areas.slice(0, 2).map((a) => <span key={a} className="glass pill xs">{a}</span>)}{p.areas.length > 2 ? <span className="glass pill xs" title={p.areas.slice(2).join(', ')}>+{p.areas.length - 2}</span> : null}
         </div>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           <button className="glass btn btn--sm" onClick={() => s.openSheet({ kind: 'projektForm', projectId: p.id })}>Bearbeiten</button>
           <button className="glass btn btn--sm" onClick={() => { const nid = s.duplicateProject(p.id); if (nid) navigate({ world: 'projekte', projectId: nid }); }}><ICopy width={13} height={13} /> Duplizieren</button>
           <button className="glass btn btn--sm" onClick={() => s.setTemplate(p.id, !p.isTemplate)}>{p.isTemplate ? '★ Vorlage' : 'Als Vorlage'}</button>
-          {!p.archivedAt ? <button className="btn btn--sm btn--primary" onClick={() => s.openSheet({ kind: 'abschliessen', projectId: p.id })}><IArchive width={13} height={13} /> Abschließen</button> : <span className="pill pill--acc">Archiviert {fmtDate(p.archivedAt)}</span>}
+          {!p.archivedAt ? <button className="btn btn--sm btn--primary" onClick={() => s.openSheet({ kind: 'abschliessen', projectId: p.id })}><IArchive width={13} height={13} /> Abschließen</button> : <><span className="pill pill--acc">Archiviert {fmtDate(p.archivedAt)}</span><button className="btn btn--sm btn--primary" title="Das Projekt läuft wieder: Station und Fortschritt wie vor dem Abschluss" onClick={() => s.reopenProject(p.id)}>Wieder öffnen</button></>}
         </div>
       </Weltkopf>
 
@@ -93,7 +93,7 @@ export function ProjektInnen({ project: p }: { project: Project }) {
         <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => open('dateien')}>Dateien verwalten <IChevR width={12} height={12} /></button>
         </>)}
         <Panel title="Drucke" icon={<IPrinter />} right={more('drucke')} delay={100}
-          foot={<button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPlus width={12} height={12} /> Neuen Druck planen</button>}>
+          foot={p.archivedAt ? undefined : <button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPlus width={12} height={12} /> Neuen Druck planen</button>}>
           {prints.length === 0 ? <p className="muted small">Noch kein Druck.</p> : prints.slice(0, 3).map((pr) => (
             <div key={pr.id} className="row small item--click" style={{ gap: 8 }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') s.openSheet({ kind: 'druck', printId: pr.id }); }} onClick={() => s.openSheet({ kind: 'druck', printId: pr.id })}>
               <span className="dot" style={{ background: pr.status === 'läuft' ? '#7cc6ff' : pr.result === 'erfolg' ? '#4ccf7a' : pr.result === 'fehldruck' ? '#ff6b6b' : pr.result === 'nacharbeit' ? '#ffb547' : '#8a8f96' }} />

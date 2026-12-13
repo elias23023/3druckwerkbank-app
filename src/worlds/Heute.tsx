@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
-import { useStore, printProgress, printRemainingMin, availableGrams } from '../store';
+import { useStore, printProgress, printRemainingMin, availableGrams, currentTasks, activeProjects } from '../store';
 import { weich, leer } from '../ui/gehen';
 import { useShallow } from 'zustand/react/shallow';
 import { useNow, greeting, sameDay, type DayPhase } from '../lib/time';
 import { fmtDuration, fmtNum, fmtTime, relTime, fmtGrams, fmtDate } from '../lib/format';
-import { bestPvWindow, todayDaily, wmo, dryWindow } from '../lib/weather';
+import { bestPvWindow, todayDaily, wmo, dryWindow, hasPlace } from '../lib/weather';
+import { KeinOrt, OrtKnopf } from '../ui/Ort';
 import { PanelColumn, Panel, Check, Progress } from '../ui/Glass';
 import { WeatherIcon } from '../ui/WeatherIcon';
 import { ICal, ICheck, IEnergy, IPlay, IPrinter, ISun, IWind, IDrop, ISkip, ISpool, IWrench, IClock, ICube } from '../ui/Icons';
@@ -17,7 +18,11 @@ export function Heute({ phase }: { phase: DayPhase }) {
   const { tasks, prints, projects, devices, appointments, settings, weather, spools } = useStore(useShallow((s) => ({ tasks: s.tasks, prints: s.prints, projects: s.projects, devices: s.devices, appointments: s.appointments, settings: s.settings, weather: s.weather, spools: s.spools })));
   const toggleTask = useStore((s) => s.toggleTask); const skipTask = useStore((s) => s.skipTask); const startNextPrint = useStore((s) => s.startNextPrint); const openSheet = useStore((s) => s.openSheet); const toggleMaintenance = useStore((s) => s.toggleMaintenance);
   const today = todayDaily(weather?.data, now);
-  const open = tasks.filter((t) => !t.done && !t.skipped).sort((a, b) => a.order - b.order);
+  // (tasks of archived or deleted projects rest with their project)
+  const mine = currentTasks(tasks, projects);
+  const open = mine.filter((t) => !t.done && !t.skipped).sort((a, b) => a.order - b.order);
+  const place = hasPlace(settings.location); const solar = settings.pvKwp > 0;
+  const newest = activeProjects(projects)[0];
   const running = prints.filter((p) => p.status === 'läuft');
   const queued = prints.filter((p) => p.status === 'wartend').sort((a, b) => a.queueOrder - b.queueOrder);
   const printers = devices.filter((d) => d.kind === 'drucker');
@@ -35,6 +40,8 @@ export function Heute({ phase }: { phase: DayPhase }) {
   const matJob = running[0] ?? queued[0];
   const matSpool = matJob ? spools.find((s) => s.id === matJob.spoolId) : undefined;
   const windowText = pv ? (sameDay(new Date(pv.start), now) ? `Heute gutes Druckfenster` : `Morgen gutes Druckfenster`) : 'Kein Solarfenster in Sicht';
+  // without a solar plant the panel names the weather only: the next dry, calm hours of daylight
+  const dryText = dry ? `${sameDay(new Date(dry.start), now) ? 'Heute' : 'Morgen'} trocken und ruhig` : 'Kein trockenes Fenster in Sicht';
 
   return (
     <>
@@ -61,7 +68,7 @@ export function Heute({ phase }: { phase: DayPhase }) {
       </Panel>
 
       <Panel title="Aufgaben heute" icon={<ICheck />} right={<span className="pill xs">{open.length}</span>} delay={120}>
-        {open.length === 0 ? <p {...leer()} className="muted small">Alles erledigt. Schöner Tag.</p> : open.slice(0, 5).map((t) => (
+        {open.length === 0 ? (mine.some((t) => t.done) ? <p {...leer()} className="muted small">Alles erledigt. Schöner Tag.</p> : <div {...leer()} className="col" style={{ gap: 6 }}><p className="muted small">Noch keine Aufgaben. Aufgaben legst du im Projekt an.</p><button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => (newest ? navigate({ world: 'projekte', projectId: newest.id }) : openSheet({ kind: 'projektForm' }))}>{newest ? 'Zum Projekt' : 'Neues Projekt'}</button></div>) : open.slice(0, 5).map((t) => (
           <div key={t.id} {...weich(t.id, () => !useStore.getState().tasks.some((x) => x.id === t.id && !x.done && !x.skipped))} className="item" style={{ padding: '6px 8px' }}>
             <Check on={t.done} onClick={() => toggleTask(t.id)} />
             <div className="grow col" style={{ gap: 1 }}>
@@ -75,9 +82,9 @@ export function Heute({ phase }: { phase: DayPhase }) {
       </PanelColumn>
 
       <PanelColumn side="right" top="38%" bottom="27%" width="23%">
-      <Panel title={`Wetter · ${settings.location.name.split(',')[0]}`} icon={<ISun />} delay={100}
-        foot={<><span className="xs faint">{weather ? `Open-Meteo · ${fmtTime(weather.fetchedAt)}` : ''}</span><button className="btn btn--sm btn--ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate({ world: 'wetter' })}>Mehr</button></>}>
-        {cur ? (
+      <Panel title="Wetter" icon={<ISun />} delay={100} right={place ? <OrtKnopf name={settings.location.name} kurz /> : undefined}
+        foot={place ? <><span className="xs faint">{weather ? `Open-Meteo · ${fmtTime(weather.fetchedAt)}` : ''}</span><button className="btn btn--sm btn--ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate({ world: 'wetter' })}>Mehr</button></> : undefined}>
+        {!place ? <KeinOrt /> : cur ? (
           <>
             <div className="row"><WeatherIcon code={cur.code} isDay={cur.isDay} size={40} /><div className="col"><b style={{ fontSize: 28, lineHeight: 1 }}>{fmtNum(cur.temp)} °C</b><span className="small muted">{wmo(cur.code).label}</span></div>
               <div className="col xs muted" style={{ marginLeft: 'auto', gap: 3 }}><span className="row" style={{ gap: 4 }}><IDrop width={13} height={13} />Luftfeuchte {cur.humidity} %</span><span className="row" style={{ gap: 4 }}><IWind width={13} height={13} />Wind {fmtNum(cur.wind)} km/h</span>{today ? <span className="row" style={{ gap: 4 }}><ISun width={13} height={13} />{fmtTime(today.sunrise)}–{fmtTime(today.sunset)}</span> : null}</div></div>
@@ -87,16 +94,16 @@ export function Heute({ phase }: { phase: DayPhase }) {
         ) : <p className="muted small">{weather?.error ? 'Wetter nicht verfügbar.' : 'Wetter wird geladen …'}</p>}
       </Panel>
 
-      <Panel title="Wetterentwicklung" icon={<IClock />} delay={160}>
+      {place ? <Panel title="Wetterentwicklung" icon={<IClock />} delay={160}>
         {nextHours.length ? <div className="hours-mini">{nextHours.map((h, i) => <div key={h.time}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time).slice(0, 5)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><span className="muted" style={{ fontSize: 10 }}>{h.precipProb} %</span></div>)}</div> : <p className="muted small">–</p>}
-      </Panel>
+      </Panel> : null}
       </PanelColumn>
 
-      <div className="bottom-row">
-        <Panel title="Nächste Termine" icon={<ICal />} delay={200}>
+      {/* „Nächste Termine“ shows what a backup or the example brought along; nothing in the app creates an appointment yet, so the panel is only there while it has something to show */}
+      <div className={`bottom-row${upcoming.length ? '' : ' bottom-row--drei'}`}>
+        {upcoming.length ? <Panel title="Nächste Termine" icon={<ICal />} delay={200}>
           {upcoming.map((a) => <div key={a.id} className="row small"><span className="dot" style={{ background: '#c59bff' }} /><span className="muted" style={{ width: 58, flex: 'none' }}>{sameDay(new Date(a.at), now) ? fmtTime(a.at) : sameDay(new Date(a.at), new Date(now.getTime() + 86400_000)) ? 'Morgen' : fmtDate(a.at).slice(0, 6)}</span><span className="ellipsis">{a.title}</span></div>)}
-          {upcoming.length === 0 ? <p className="muted small">Keine Termine.</p> : null}
-        </Panel>
+        </Panel> : null}
         <Panel title="Materialhinweis" icon={<ISpool />} delay={240}>
           {matSpool ? <div className="row"><span className="swatch" style={{ background: matSpool.colorHex, width: 28, height: 28 }} /><div className="col grow" style={{ gap: 2 }}><b className="small">{matSpool.label}</b><span className="xs muted">{fmtGrams(availableGrams(matSpool))} frei · für {matJob?.name}</span><Progress value={(availableGrams(matSpool) / Math.max(1, matSpool.initialGrams)) * 100} /></div></div> : <p className="muted small">Kein Druck geplant.</p>}
           <button className="btn btn--sm btn--ghost" style={{ alignSelf: 'flex-start' }} onClick={() => navigate({ world: 'material' })}>Material ansehen</button>
@@ -105,8 +112,10 @@ export function Heute({ phase }: { phase: DayPhase }) {
           {due.length === 0 ? <p {...leer()} className="muted small">Nichts fällig.</p> : due.map(({ d, m }) => <div key={m.id} {...weich(m.id, () => !useStore.getState().devices.some((x) => x.maintenance.some((y) => y.id === m.id && !y.done)))} className="row small"><Check on={m.done} onClick={() => toggleMaintenance(d.id, m.id)} /><div className="col grow" style={{ gap: 0 }}><span className="ellipsis">{d.name}: {m.title}</span><span className={`xs ${new Date(m.due).getTime() < now.getTime() ? 'pill pill--warn' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{new Date(m.due).getTime() < now.getTime() ? 'überfällig' : relTime(m.due, now.getTime())}</span></div></div>)}
         </Panel>
         <Panel title="Druckfenster" icon={<IEnergy />} delay={320}>
-          <div className="row"><ISun width={30} height={30} style={{ color: '#ffd77a' }} /><div className="col" style={{ gap: 1 }}><b className="small">{windowText}</b><span className="xs muted">{pv ? `ab ${fmtTime(pv.start)} Uhr · ≈ ${fmtNum(pv.kwh, 1)} kWh Solar` : dry ? `Trocken ab ${fmtTime(dry.start)}` : 'PV-Schätzung aus Globalstrahlung'}</span></div></div>
-          <span className="pill pill--warn xs" style={{ alignSelf: 'flex-start' }}>Schätzung · {settings.pvKwp} kWp</span>
+          {!place ? <KeinOrt text="Noch kein Ort gewählt. Das Fenster kommt aus dem Wetter." /> : solar ? <>
+            <div className="row"><ISun width={30} height={30} style={{ color: '#ffd77a' }} /><div className="col" style={{ gap: 1 }}><b className="small">{windowText}</b><span className="xs muted">{pv ? `ab ${fmtTime(pv.start)} Uhr · ≈ ${fmtNum(pv.kwh, 1)} kWh Solar` : dry ? `Trocken ab ${fmtTime(dry.start)}` : 'PV-Schätzung aus Globalstrahlung'}</span></div></div>
+            <span className="pill pill--warn xs" style={{ alignSelf: 'flex-start' }}>Schätzung · {settings.pvKwp} kWp</span>
+          </> : <div className="row"><ISun width={30} height={30} style={{ color: '#ffd77a' }} /><div className="col" style={{ gap: 1 }}><b className="small">{cur ? dryText : weather?.error ? 'Wetter nicht verfügbar' : 'Wetter wird geladen …'}</b><span className="xs muted">{cur && dry ? `ab ${fmtTime(dry.start)} Uhr, für Arbeiten draußen und zum Lüften` : cur ? 'Regen oder Wind in den nächsten Stunden' : ''}</span></div></div>}
         </Panel>
       </div>
       <Spruchfeld />

@@ -3,10 +3,15 @@ import type { ArchiveReport, Appointment, Device, EnergyEntry, HistoryEvent, Per
 const h = (hours: number, from: Date) => new Date(from.getTime() + hours * 3600_000).toISOString();
 const d = (days: number, from: Date) => new Date(from.getTime() + days * 86400_000).toISOString();
 
+/** No place chosen yet (owner, 13.12.: a new workshop starts without a place and without solar). Ask with `hasPlace` (src/lib/weather.ts). */
+export const NO_PLACE: Settings['location'] = { name: '', lat: 0, lon: 0, tz: '' };
+/** The place and the solar plant of the example workshop. */
+const DEMO_PLACE: Settings['location'] = { name: 'Weitra, Niederösterreich', lat: 48.7037, lon: 14.9088, tz: 'Europe/Vienna' };
+/** What a new workshop starts with, and what fills the gaps of foreign data (normalizeState): no place, no solar. A stored workshop keeps what it has. */
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'auto', motion: 'auto', showQuote: true,
-  location: { name: 'Weitra, Niederösterreich', lat: 48.7037, lon: 14.9088, tz: 'Europe/Vienna' },
-  pvKwp: 5, pricePerKwh: 0.22, printerWatts: 120, parallax: 1, notifications: 'alle', preferredMaterials: ['PETG', 'PLA'],
+  location: NO_PLACE,
+  pvKwp: 0, pricePerKwh: 0.22, printerWatts: 120, parallax: 1, notifications: 'alle', preferredMaterials: ['PETG', 'PLA'],
 };
 
 function hist(now: Date, items: [number, HistoryEvent['type'], string, string?][]): HistoryEvent[] {
@@ -164,7 +169,7 @@ export function makeSeed(now = new Date()): PersistedState {
     { id: 'e-2', at: d(-6, now), projectId: 'p-bewaesserung', wh: 95, pricePerKwh: 0.22, source: 'messung' },
     { id: 'e-3', at: d(-1, now), projectId: 'p-bewaesserung', wh: 370, pricePerKwh: 0.22, source: 'schaetzung', note: 'aus Druckdauer × 120 W' },
   ];
-  return { version: 1, seededAt: now.toISOString(), projects, devices, spools, tasks, prints, reports, appointments, shopping, settings: { ...DEFAULT_SETTINGS, defaultPrinterId: 'd-x1c' }, energy };
+  return { version: 1, seededAt: now.toISOString(), projects, devices, spools, tasks, prints, reports, appointments, shopping, settings: { ...DEFAULT_SETTINGS, location: DEMO_PLACE, pvKwp: 5, defaultPrinterId: 'd-x1c' }, energy };
 }
 
 /** Start für „Meine Werkstatt“: ganz leer. Drucker, AMS, Trockner und Werkzeuge legt der Nutzer selbst an. */

@@ -9,7 +9,7 @@ import { islandSrc, ISLAND_META } from '../scene/Island';
 import { navigate } from '../router';
 import { IFlag, ITrash, IArrowR, IArrowL } from '../ui/Icons';
 
-type Draft = Pick<Project, 'name' | 'description' | 'type' | 'areas' | 'tags' | 'priority' | 'difficulty' | 'island' | 'requiredSpools' | 'plannedHours' | 'plannedStart' | 'plannedEnd' | 'difficultyReason'> & { printerId?: string; photoDataUrl?: string };
+type Draft = Pick<Project, 'name' | 'description' | 'type' | 'areas' | 'tags' | 'priority' | 'difficulty' | 'island' | 'requiredSpools' | 'plannedHours' | 'plannedStart' | 'plannedEnd' | 'difficultyReason'> & { printerId?: string; photoDataUrl?: string; /** the stored draft had a picture that could not be kept (a draft holds no pictures) */ pictureDropped?: boolean };
 const blank = (): Draft => ({ name: '', description: '', type: '', areas: [], tags: [], priority: 2, difficulty: 2, island: { kind: 'bibliothek', libraryId: 'ideen', frame: { ratio: 'quer', offsetX: 0, offsetY: 0, zoom: 1, style: 'holz' } }, requiredSpools: [], plannedHours: undefined });
 const TYPE_HINT: Record<string, string> = { 'Reparatur / Ersatzteil': 'Etwas Kaputtes wieder nutzbar machen', 'Halterung / Befestigung': 'Perfekt angepasst, überall einsetzbar', 'Organizer / Aufbewahrung': 'Ordnung für Schublade und Werkbank', 'Werkzeug / Hilfsmittel': 'Helfer für die Werkstatt', 'Gehäuse / Elektronik': 'Schützen, ordnen, möglich machen', 'Mechanisches Bauteil': 'Zahnräder, Lager, Gelenke', 'Prototyp / Testteil': 'Schnell ausprobieren', 'Deko / Geschenk': 'Schönes für dich und andere', 'Modell / Miniatur': 'Maßstab und Details', 'Experiment / Neue Idee': 'Etwas noch nie Gedrucktes', 'Sonstiges / Universal': 'Passt in keine Schublade' };
 /** `own`: the island was painted for exactly this project type (art-*) or this area (bereich-*); it then comes first. */
@@ -66,12 +66,23 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
   const key = `projekt:${projectId ?? 'neu'}`;
   const [d, setD] = useState<Draft>(() => (existing ? undefined : (s.ui.drafts[key] as Draft | undefined)) ?? (existing ? { name: existing.name, description: existing.description, type: existing.type, areas: existing.areas, tags: existing.tags, priority: existing.priority, difficulty: existing.difficulty, island: existing.island, requiredSpools: existing.requiredSpools, plannedHours: existing.plannedHours, plannedStart: existing.plannedStart, plannedEnd: existing.plannedEnd, difficultyReason: existing.difficultyReason } : blank()));
   const [step, setStep] = useState(existing ? 5 : 1);
+  // a draft came back (only a new project keeps one): the form says so, and that its picture has to be chosen again
+  const [restored, setRestored] = useState(() => { const dr = existing ? undefined : (s.ui.drafts[key] as Draft | undefined); return !!dr && !!(dr.name?.trim() || dr.description?.trim() || dr.type); });
   const [tagText, setTagText] = useState(d.tags.join(', '));
   const [custom, setCustom] = useState(''); const [customArea, setCustomArea] = useState(''); const [showAll, setShowAll] = useState(false); const [showMore, setShowMore] = useState(false);
   // Entwurf nur für neue Projekte merken (ohne Fotos, zeitversetzt): beim Bearbeiten gelten immer die aktuellen Werte des Projekts
-  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (draftTimer.current) clearTimeout(draftTimer.current); }, []);
-  const upd = (patch: Partial<Draft>) => { const nd = { ...d, ...patch }; setD(nd); if (existing) return; if (draftTimer.current) clearTimeout(draftTimer.current); draftTimer.current = setTimeout(() => useStore.getState().setDraft(key, { ...nd, photoDataUrl: undefined, island: nd.island.kind === 'eigenes' ? { ...nd.island, photoDataUrl: undefined, kind: 'bibliothek', libraryId: 'ideen' } : { ...nd.island, photoDataUrl: undefined } }), 500); };   // an own picture is not kept: the draft falls back to the default island, not to the empty frame
+  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null); const pending = useRef<Draft | null>(null);
+  // (the sheet closes within the half second: what was typed last goes into the draft at once instead of getting lost)
+  useEffect(() => () => { if (draftTimer.current) { clearTimeout(draftTimer.current); draftTimer.current = null; if (pending.current) useStore.getState().setDraft(key, pending.current); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const upd = (patch: Partial<Draft>) => {
+    const nd = { ...d, ...patch }; setD(nd); if (existing) return; if (draftTimer.current) clearTimeout(draftTimer.current);
+    // an own picture is not kept: the draft falls back to the default island, not to the empty frame, and remembers that a picture is missing
+    const hadPicture = !!nd.photoDataUrl || (nd.island.kind === 'eigenes' && !!nd.island.photoDataUrl) || !!nd.pictureDropped;
+    pending.current = { ...nd, photoDataUrl: undefined, pictureDropped: hadPicture || undefined, island: nd.island.kind === 'eigenes' ? { ...nd.island, photoDataUrl: undefined, kind: 'bibliothek', libraryId: 'ideen' } : { ...nd.island, photoDataUrl: undefined } };
+    draftTimer.current = setTimeout(() => { draftTimer.current = null; if (pending.current) useStore.getState().setDraft(key, pending.current); }, 500);
+  };
+  const startOver = () => { if (draftTimer.current) { clearTimeout(draftTimer.current); draftTimer.current = null; } pending.current = null; s.clearDraft(key); setD(blank()); setTagText(''); setStep(1); setRestored(false); };
+  const pictureMissing = restored && !!d.pictureDropped && !d.photoDataUrl && !(d.island.kind === 'eigenes' && d.island.photoDataUrl);
   const close = () => s.closeSheet();
   const suggested = useMemo(() => {
     // type match 2, each area match 1; an island painted for exactly this type or area gets 3 more, so it leads
@@ -83,11 +94,11 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
   const save = () => {
     if (!d.name.trim()) return;
     const tags = [...new Set(tagText.split(',').map((t) => t.trim()).filter(Boolean))];
-    const { printerId, photoDataUrl, ...rest } = d; void printerId;
+    const { printerId, photoDataUrl, pictureDropped, ...rest } = d; void printerId; void pictureDropped;
     const tmpl = MILESTONE_TEMPLATES[d.type] ?? MILESTONE_TEMPLATES.default;
     const files = photoDataUrl ? [{ id: id('f'), name: 'Idee.jpg', kind: 'skizze' as const, createdAt: nowIso(), dataUrl: photoDataUrl }] : [];
     const p: Project = existing ? { ...existing, ...rest, tags } : { ...rest, tags, type: d.type || 'Sonstiges / Universal', id: id('p'), stage: 'Idee', progress: 0, favorite: false, createdAt: nowIso(), updatedAt: nowIso(), milestones: tmpl.map((t, i) => ({ id: id('ms'), title: t, done: false, order: i })), versions: [], files, notes: '', experiences: [], history: [] };
-    if (draftTimer.current) { clearTimeout(draftTimer.current); draftTimer.current = null; }
+    if (draftTimer.current) { clearTimeout(draftTimer.current); draftTimer.current = null; } pending.current = null;
     s.upsertProject(p); s.clearDraft(key); close(); s.toast(existing ? 'Projekt gespeichert' : `Projekt „${p.name}“ angelegt`);
     if (!existing) { navigate({ world: 'projekte' }); s.spotlight(p.id); }
   };
@@ -97,7 +108,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
   const titles = ['Idee', 'Projektart', 'Einsatzbereiche', 'Projektwelt', 'Details'];
 
   return (
-    <Sheet title={existing ? 'Projekt bearbeiten' : `Neues Projekt · ${titles[step - 1]}`} icon={<IFlag />} onClose={close}
+    <Sheet title={existing ? 'Projekt bearbeiten' : `Neues Projekt · ${titles[step - 1]}`} icon={<IFlag />} onClose={close} sofort={!existing}
       foot={<>
         {!existing && step > 1 ? <button className="btn" onClick={() => setStep(step - 1)}><IArrowL width={14} height={14} /> Zurück</button> : null}
         {step < 5 ? <button className="btn btn--primary" disabled={!canNext} onClick={() => setStep(step + 1)}>Weiter <IArrowR width={14} height={14} /></button> : <button className="btn btn--primary" onClick={save} disabled={!d.name.trim()}>{existing ? 'Speichern' : 'Projekt erstellen'}</button>}
@@ -106,6 +117,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
         {existing ? <button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} onClick={() => { if (confirm(`„${existing.name}“ in den Papierkorb verschieben?`)) { s.deleteProject(existing.id); close(); navigate({ world: 'projekte' }); } }}><ITrash width={13} height={13} /> Löschen</button> : null}
       </>}>
       {!existing ? <div className="steps">{titles.map((t, i) => <span key={t} className={i < step ? 'on' : ''} title={t} />)}</div> : null}
+      {restored ? <p className="small entwurf-hinweis" role="status"><span>Entwurf wiederhergestellt.{pictureMissing ? ' Das Bild bitte neu wählen.' : ''}</span> <button type="button" className="link" onClick={startOver}>Neu beginnen</button></p> : null}
 
       {(step === 1 || existing) ? (
         <>

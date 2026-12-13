@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
-import { greeting, quoteOfDay, sameDay } from '../lib/time';
+import { greeting, sameDay } from '../lib/time';
+import { SpruchMobil } from './Tagwerk';   // the quote of the day, in the evening the Tagwerk (phone)
 import { fmtLongDate, fmtTime, fmtNum } from '../lib/format';
-import { todayDaily, wmo } from '../lib/weather';
+import { todayDaily, wmo, hasPlace } from '../lib/weather';
 import { resolveSeason, SEASON_META, daysUntilNextSeason, type Season } from '../lib/season';
 import { sunTurn } from '../lib/sun';
 import { WetterBild } from './WetterBild';
 import { wmo as wmoKind } from '../lib/weather';
 import { ASSET_VERSION } from '../scene/Island';
+import { KeinOrt, OrtKnopf } from './Ort';
 
 /** The living sky behind the card: one short silent loop per kind of weather (the user's films, public/img/wetter/himmel-<kind>.mp4
  *  with a still picture .webp of its first frame; made by scripts/optimize-himmel.mjs). Kinds without a film keep the drawn
@@ -154,7 +156,7 @@ export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: str
           <span className="tk__date"><b>{weekday}</b><span>{rest.join(', ')}</span></span>
         </div>
         <div className="tk__wx">
-          {cur ? <>{desktop ? null : himmel ? <span className="tk__luft" /> : <WetterBild code={cur.code} isDay={cur.isDay} width={88} />}<div className="tk__temp">{desktop ? <WetterBild code={cur.code} isDay={cur.isDay} width={46} /> : null}<b>{fmtNum(cur.temp)} °C</b></div><span className="small">{wmo(cur.code).label}</span><span className="xs muted">{[settings.location.name.split(',')[0], 'Open-Meteo'].filter(Boolean).join(' · ')}</span>{motto ? <p className="tk__motto">{motto}</p> : null}</> : <span className="muted small">{weather?.error ? 'Wetter nicht verfügbar' : 'Wetter …'}</span>}
+          {cur ? <>{desktop ? null : himmel ? <span className="tk__luft" /> : <WetterBild code={cur.code} isDay={cur.isDay} width={88} />}<div className="tk__temp">{desktop ? <WetterBild code={cur.code} isDay={cur.isDay} width={46} /> : null}<b>{fmtNum(cur.temp)} °C</b></div><span className="small">{wmo(cur.code).label}</span><span className="xs muted"><OrtKnopf name={settings.location.name} kurz /> · Open-Meteo</span>{motto ? <p className="tk__motto">{motto}</p> : null}</> : !hasPlace(settings.location) ? <KeinOrt /> : <span className="muted small">{weather?.error ? 'Wetter nicht verfügbar' : 'Wetter …'}</span>}
         </div>
       </div>
       {today ? (
@@ -167,9 +169,9 @@ export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: str
       ) : null}
       <div className="tk-facts">
         <div className={tile}><SeasonIcon /><div><b>{SEASON_META[season].label}</b><span>{SEASON_META[season].next} in {days} {days === 1 ? 'Tag' : 'Tagen'}</span></div></div>
-        {cur ? <div className={tile}><IEnergy /><div><b>Solarfenster</b><span>{pvStart ? `${sameDay(new Date(pvStart), now) ? 'heute' : 'morgen'} ab ${fmtTime(pvStart)}` : 'keines in 48 h'}</span></div></div> : null}
+        {cur && settings.pvKwp > 0 ? <div className={tile}><IEnergy /><div><b>Solarfenster</b><span>{pvStart ? `${sameDay(new Date(pvStart), now) ? 'heute' : 'morgen'} ab ${fmtTime(pvStart)}` : 'keines in 48 h'}</span></div></div> : null}
       </div>
-      {settings.showQuote && !desktop ? <p className="tk__quote"><span className="tk__quote-marke" aria-hidden>“</span>{quoteOfDay(now)}<span className="tk__quote-fuss" aria-hidden>Spruch des Tages</span></p> : null}
+      {settings.showQuote && !desktop ? <SpruchMobil now={now} /> : null}
     </>
   );
   return desktop

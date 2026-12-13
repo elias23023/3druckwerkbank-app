@@ -1,11 +1,11 @@
 import { fuell } from './lichtspur';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { Field, Seg } from './Glass';
 import { IGear, IInfo, IDownload, IUpload, IRefresh, ITrash, IUser, IPrinter, IWrench } from './Icons';
 import { fmtDate, fmtNum } from '../lib/format';
-import { searchPlaces, type Place } from '../lib/weather';
+import { searchPlaces, hasPlace, type Place } from '../lib/weather';
 import { workspace, WORKSPACE_META, isDemo, storageName } from '../lib/workspace';
 
 /** The state of this build stands in the page itself (vite.config.ts writes it as <meta>), not in the scripts. */
@@ -15,8 +15,11 @@ function storageBytes(): { total: number; photos: number } {
 }
 
 /** Ort für Wetter, Tageslicht und Solarfenster: suchen und auswählen oder den eigenen Standort übernehmen. */
-function OrtFeld() {
-  const loc = useStore((s) => s.settings.location); const setLocation = useStore((s) => s.setLocation); const toast = useStore((s) => s.toast);
+function OrtFeld({ focus }: { focus?: boolean }) {
+  const loc = useStore((s) => s.settings.location); const chosen = hasPlace(loc);
+  // opened for the place (a weather view's „Ort wählen“, the first steps): the field is brought into view and the search takes the cursor
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!focus) return; const el = box.current; if (!el) return; el.scrollIntoView({ block: 'center' }); el.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true }); }, [focus]); const setLocation = useStore((s) => s.setLocation); const toast = useStore((s) => s.toast);
   const [q, setQ] = useState(''); const [hits, setHits] = useState<Place[] | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const pick = (name: string, lat: number, lon: number, tz: string) => { setLocation({ name, lat, lon, tz }); setHits(null); setQ(''); setErr(''); toast(`Ort für das Wetter: ${name.split(',')[0]}`); };
   const search = async () => {
@@ -35,8 +38,8 @@ function OrtFeld() {
   };
   return (
     <Field label="Ort für Wetter, Tageslicht und Solarfenster">
-      <div className="row small" style={{ gap: 8 }}><b className="grow ellipsis">{loc.name}</b><span className="xs muted" style={{ flex: 'none' }}>{fmtNum(loc.lat, 2)}° / {fmtNum(loc.lon, 2)}°</span></div>
-      <div className="row" style={{ gap: 6 }}>
+      {chosen ? <div className="row small" style={{ gap: 8 }}><b className="grow ellipsis">{loc.name}</b><span className="xs muted" style={{ flex: 'none' }}>{fmtNum(loc.lat, 2)}° / {fmtNum(loc.lon, 2)}°</span></div> : <span className="small muted">Noch kein Ort gewählt. Such deinen Ort oder nimm deinen Standort.</span>}
+      <div className="row ort-suche" ref={box} style={{ gap: 6 }}>
         <input className="input grow" value={q} maxLength={80} placeholder="Ort oder Postleitzahl suchen" aria-label="Ort suchen" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void search(); }} />
         <button className="btn btn--sm" disabled={busy || q.trim().length < 2} onClick={() => void search()}>{busy ? 'Suche …' : 'Suchen'}</button>
         <button className="btn btn--sm btn--ghost" disabled={busy} onClick={here} title="Meinen Standort verwenden">Mein Standort</button>
@@ -48,7 +51,7 @@ function OrtFeld() {
   );
 }
 
-export function EinstellungenSheet() {
+export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
   const s = useStore();
   const st = s.settings;
   const [err, setErr] = useState('');
@@ -62,7 +65,7 @@ export function EinstellungenSheet() {
   const energy = s.energy ?? [];
   const mats = [...new Set(s.spools.map((x) => x.material))];
   return (
-    <Sheet title="Einstellungen" icon={<IGear />} onClose={s.closeSheet} foot={<><button className="btn" onClick={() => s.openSheet({ kind: 'ueber' })}><IInfo width={14} height={14} /> Über diesen Entwurf</button></>}>
+    <Sheet title="Einstellungen" icon={<IGear />} onClose={s.closeSheet} sofort foot={<><button className="btn" onClick={() => s.openSheet({ kind: 'ueber' })}><IInfo width={14} height={14} /> Über diesen Entwurf</button></>}>
       <Field label="Dein Name (max. 40 Zeichen, für die Begrüßung)"><input className="input" maxLength={40} value={st.userName ?? ''} onChange={(e) => s.setSettings({ userName: e.target.value })} placeholder="z. B. Elias" /></Field>
       <Field label="Erscheinungsbild"><Seg value={st.theme} options={[{ v: 'auto', l: 'Automatisch (Tageszeit)' }, { v: 'hell', l: 'Hell' }, { v: 'dunkel', l: 'Dunkel' }]} onChange={(v) => s.setSettings({ theme: v })} /></Field>
       <div className="grid2 grid2--wahl">
@@ -80,9 +83,9 @@ export function EinstellungenSheet() {
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'geraete' })}><IPrinter width={13} height={13} /> Drucker &amp; Geräte ({s.devices.filter((d) => d.kind !== 'werkzeug').length})</button><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'geraete', tab: 'werkzeuge' })}><IWrench width={13} height={13} /> Werkzeuge ({s.devices.filter((d) => d.kind === 'werkzeug').length})</button><span className="xs muted">Eigene Drucker, AMS, Trockner und Werkzeuge anlegen, bearbeiten und löschen.</span></div>
       </Field>
       <div className="hr" />
-      <OrtFeld />
+      <OrtFeld focus={focus === 'ort'} />
       <div className="grid2">
-        <Field label="PV-Anlage (kWp)"><input className="input" type="number" step="0.5" min={0} value={st.pvKwp} onChange={(e) => s.setSettings({ pvKwp: Number(e.target.value) })} /></Field>
+        <Field label="PV-Anlage (kWp, 0 = keine)"><input className="input" type="number" step="0.5" min={0} value={st.pvKwp} onChange={(e) => s.setSettings({ pvKwp: Number(e.target.value) })} /></Field>
         <Field label="Strompreis (€/kWh)"><input className="input" type="number" step="0.01" min={0} value={st.pricePerKwh} onChange={(e) => s.setSettings({ pricePerKwh: Number(e.target.value) })} /></Field>
         <Field label="Druckerleistung (W, für Schätzungen)"><input className="input" type="number" step="10" min={0} value={st.printerWatts} onChange={(e) => s.setSettings({ printerWatts: Number(e.target.value) })} /></Field>
       </div>

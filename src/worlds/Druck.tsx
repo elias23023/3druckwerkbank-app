@@ -11,6 +11,7 @@ import { PanelColumn, Panel, Check, Stat } from '../ui/Glass';
 import { IPrinter, IList, IWrench, IUp, IDown, IPlay, IX, ILayers, IDownload, IBolt, IPlus } from '../ui/Icons';
 import { STATUS_COLOR as stColor } from '../forms/GeraetForm';
 import type { PrintJob } from '../types';
+import { navigate } from '../router';
 
 const REASONS = ['Material fehlt', 'Drucker belegt', 'Wartung überfällig', 'Werkzeug fehlt', 'Wetter / PV abwarten', 'Komplexität', 'Eigener Grund'];
 
@@ -39,6 +40,8 @@ export function Druck() {
   const maint = devices.flatMap((d) => d.maintenance.filter((m) => !m.done).map((m) => ({ d, m }))).sort((x, y) => x.m.due.localeCompare(y.m.due));
   const R = 54, C = 2 * Math.PI * R;
   const live = liveProjects(projects);
+  const runningProjects = live.filter((x) => !x.archivedAt);   // a print is planned in a project: the way there, while nothing waits
+  const planPrint = () => { const one = runningProjects.length === 1 ? runningProjects[0] : undefined; if (one) { navigate({ world: 'projekte', projectId: one.id }); a.openSheet({ kind: 'neuerDruck', projectId: one.id }); } else navigate({ world: 'projekte' }); };
 
   /** Why a queued job is ready or blocked (plan: show the reason). */
   const readiness = (q: PrintJob): { ok: boolean; text: string } => {
@@ -101,7 +104,11 @@ export function Druck() {
 
 
       <Panel strong className="panel--haupt" style={{ left: '27%', top: '60%', bottom: '10.5%', width: '43.5%' }} delay={100}
-        foot={main ? <><button className="btn btn--sm btn--primary" onClick={() => a.openSheet({ kind: 'druck', printId: main.id })}>Ergebnis buchen</button>{running.length > 1 ? running.filter((p) => p.id !== main.id).map((p) => <button key={p.id} className="btn btn--sm" onClick={() => setPick(p.id)}>{devices.find((d) => d.id === p.printerId)?.name ?? 'Drucker'} zeigen</button>) : null}{idle.map((d) => <button key={d.id} className="btn btn--sm" onClick={() => a.startNextPrint(d.id)}><IPlay width={12} height={12} /> {d.name} starten</button>)}<button className="btn btn--sm btn--ghost btn--danger" style={{ marginLeft: 'auto' }} onClick={() => { if (confirm(`Laufenden Druck „${main.name}“ abbrechen? Es wird kein Material gebucht.`)) a.cancelPrint(main.id); }}><IX width={12} height={12} /> Druck abbrechen</button></> : printers.length === 0 ? (liveDev ? undefined : <button className="btn btn--sm btn--primary" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={12} height={12} /> Drucker anlegen</button>) : <>{printers.map((d) => <button key={d.id} className="btn btn--sm btn--primary" disabled={!queue.some((q) => q.printerId === d.id && readiness(q).ok)} onClick={() => a.startNextPrint(d.id)}><IPlay width={12} height={12} /> {d.name} starten</button>)}</>}>
+        foot={main ? <><button className="btn btn--sm btn--primary" onClick={() => a.openSheet({ kind: 'druck', printId: main.id })}>Ergebnis buchen</button>{running.length > 1 ? running.filter((p) => p.id !== main.id).map((p) => <button key={p.id} className="btn btn--sm" onClick={() => setPick(p.id)}>{devices.find((d) => d.id === p.printerId)?.name ?? 'Drucker'} zeigen</button>) : null}{idle.map((d) => <button key={d.id} className="btn btn--sm" onClick={() => a.startNextPrint(d.id)}><IPlay width={12} height={12} /> {d.name} starten</button>)}<button className="btn btn--sm btn--ghost btn--danger" style={{ marginLeft: 'auto' }} onClick={() => { if (confirm(`Laufenden Druck „${main.name}“ abbrechen? Es wird kein Material gebucht.`)) a.cancelPrint(main.id); }}><IX width={12} height={12} /> Druck abbrechen</button></> : printers.length === 0 ? (liveDev ? undefined : <button className="btn btn--sm btn--primary" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={12} height={12} /> Drucker anlegen</button>) : queue.length === 0
+          // nothing waits: instead of a start button that cannot start anything, the way to a print
+          ? (runningProjects.length === 0 ? <button className="btn btn--sm btn--primary" onClick={() => a.openSheet({ kind: 'projektForm' })}><IPlus width={12} height={12} /> Neues Projekt</button> : <button className="btn btn--sm btn--primary" onClick={planPrint}><IPlus width={12} height={12} /> {runningProjects.length === 1 ? 'Druck planen' : 'Druck im Projekt planen'}</button>)
+          // a printer whose next print cannot start says why
+          : <>{printers.filter((d) => queue.some((q) => q.printerId === d.id)).map((d) => { const r = readiness(queue.find((q) => q.printerId === d.id)!); return <span key={d.id} className="row" style={{ gap: 6 }}><button className="btn btn--sm btn--primary" disabled={!r.ok} title={r.ok ? undefined : r.text} onClick={() => a.startNextPrint(d.id)}><IPlay width={12} height={12} /> {d.name} starten</button>{r.ok ? null : <span className="xs muted grund" role="status">{r.text}</span>}</span>; })}</>}>
         {main ? (<>
           <div className="row" style={{ gap: 16 }}>
             <svg width="118" height="118" viewBox="0 0 128 128" style={{ flex: 'none' }}>
@@ -119,7 +126,7 @@ export function Druck() {
             </div>
           </div>
           {mainLive?.live ? <BambuWerte l={mainLive.live} /> : null}
-        </>) : liveDev ? <><BambuKarte b={bambu} d={liveDev} /><BambuWerte l={liveDev.live} /></> : <><h2 style={{ fontSize: 18 }}>{printers.length === 0 ? 'Richte deine Druckecke ein' : 'Kein Druck läuft'}</h2><p className="small muted">{printers.length === 0 ? 'Leg zuerst deinen Drucker an. Danach kannst du aus jedem Projekt heraus Drucke planen, die hier in der Warteschlange erscheinen.' : queue.length ? `${queue.length} in der Warteschlange.` : 'Plane einen Druck aus einem Projekt heraus: Projekt öffnen, dann „Neuen Druck planen“.'}</p></>}
+        </>) : liveDev ? <><BambuKarte b={bambu} d={liveDev} /><BambuWerte l={liveDev.live} /></> : <><h2 style={{ fontSize: 18 }}>{printers.length === 0 ? 'Richte deine Druckecke ein' : 'Kein Druck läuft'}</h2><p className="small muted">{printers.length === 0 ? 'Leg zuerst deinen Drucker an. Danach kannst du aus jedem Projekt heraus Drucke planen, die hier in der Warteschlange erscheinen.' : queue.length ? `${queue.length} in der Warteschlange.` : runningProjects.length === 0 ? 'Ein Druck gehört zu einem Projekt. Leg zuerst ein Projekt an, daraus planst du deinen Druck.' : 'Plane einen Druck aus einem Projekt heraus: Projekt öffnen, dann „Neuen Druck planen“.'}</p></>}
         {printers.length > 0 ? (
           <div className="druck-stats">
             <button className="druck-stats__kopf" aria-expanded={statsShown} onClick={() => setStatsOpen(!statsShown)}><IBolt width={14} height={14} className="muted" /><b className="small">Statistiken (30 Tage)</b><IDown width={13} height={13} className="druck-stats__pfeil" /></button>

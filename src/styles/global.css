@@ -866,3 +866,118 @@ p { margin: 0; }
 .bottom-row--innen { align-items: end; }
 .bottom-row--innen > .panel:not(.falt--zu) { align-self: stretch; }
 
+
+/* ---- Lebenszeichen ---- (13.12., design direction A „Die Werkstatt zeigt, was läuft“: src/scene/Lebenszeichen.tsx, Island.tsx;
+   what is going on is reckoned in src/lib/tagwerk.ts). --u = one percent of the island's width (Island.tsx). At rest nothing
+   here draws: the only loop is the warm air, it sleeps with the water and does not exist with reduced motion. */
+/* Light where work is done, by day: the island's own night picture lies over the day picture and only what is BRIGHTER shows
+   (lit windows, lanterns, strings of lights). Strong contrast keeps the dusk of the night picture out; the rock below stays day. */
+.island .island__img.island__licht.island__licht { position: absolute; left: 0; top: 0; opacity: 0; mix-blend-mode: lighten; pointer-events: none; animation: none; transition: opacity 1.4s var(--ease);
+  filter: contrast(1.9) brightness(.8) saturate(1.02);
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 58%, transparent 66%); mask-image: linear-gradient(180deg, #000 0, #000 58%, transparent 66%); }
+.island .island__img.island__licht.island__licht.is-da { opacity: 1; }
+.island .island__img.island__licht.island__licht.island__img--weg { opacity: 0; transition: opacity 1.4s var(--ease) .3s; }
+/* by night every island is lit anyway: the one where work is done stands in a soft amber glow */
+.island.island--hof .island__img.island__img--nacht.island__img--nacht.island__img--neu { filter: brightness(1.06) saturate(1.02) drop-shadow(0 30px 40px rgba(0, 0, 0, .35)) drop-shadow(0 0 calc(var(--u) * 6.5) rgba(255, 176, 92, .55)) drop-shadow(0 0 calc(var(--u) * 18) rgba(255, 160, 70, .35)); }
+.island.island--hof.island--click:hover .island__img.island__img--nacht.island__img--nacht.island__img--neu { filter: brightness(1.14) saturate(1.02) drop-shadow(0 30px 40px rgba(0, 0, 0, .35)) drop-shadow(0 0 calc(var(--u) * 6.5) rgba(255, 176, 92, .55)) drop-shadow(0 0 calc(var(--u) * 18) rgba(255, 160, 70, .35)); }
+/* the lanterns go on one island after the other (Island.tsx): an island whose turn has not come waits in the shade of the dusk */
+.island__body.island__body--wartet { filter: var(--season-filter,) brightness(.62) saturate(.82); }
+/* warm air above the roof of the workshop: six soft wisps on one way, transform and opacity only. Fine and pale: warmth, not smoke. */
+.lz-luft { position: absolute; width: 0; height: 0; pointer-events: none; --d: calc(var(--u) * 3.6); --h: calc(var(--u) * 11); }
+/* (a still, soft glow right above the roof: where the warmth comes from) */
+.lz-luft::before { content: ""; position: absolute; left: calc(var(--u) * -5.5); bottom: calc(var(--u) * -1.2); width: calc(var(--u) * 11); height: calc(var(--u) * 5); border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 216, 164, .38), rgba(255, 206, 150, 0)); }
+.lz-luft i { position: absolute; left: calc(var(--d) / -2); bottom: calc(var(--d) * -.35); width: var(--d); height: calc(var(--d) * 1.3); border-radius: 50%; opacity: 0; will-change: transform, opacity;
+  background: radial-gradient(closest-side, rgba(255, 234, 200, .95), rgba(255, 224, 184, .44) 50%, rgba(255, 220, 176, 0));
+  animation: lz-steigt 6s linear calc(var(--k, 0) * -1s) infinite; }
+@keyframes lz-steigt {
+  0% { transform: translate(0, 0) scale(.5); opacity: 0; }
+  10% { opacity: var(--lz-a, .36); }
+  40% { transform: translate(calc(var(--d) * .16), calc(var(--h) * -.4)) scale(.85, .95); opacity: calc(var(--lz-a, .36) * .7); }
+  70% { transform: translate(calc(var(--d) * -.1), calc(var(--h) * -.72)) scale(1.2, 1.3); opacity: calc(var(--lz-a, .36) * .35); }
+  100% { transform: translate(calc(var(--d) * .22), calc(var(--h) * -1)) scale(1.6, 1.7); opacity: 0; }
+}
+.stage[data-night="true"] .lz-luft i { --lz-a: .3; background: radial-gradient(closest-side, rgba(255, 224, 180, .9), rgba(255, 206, 152, .4) 50%, rgba(255, 198, 140, 0)); }
+.stage .lz-luft i { animation-play-state: var(--wa-lauf, running) !important; }   /* it rests with the water, like the rest of the scene */
+:root[data-motion="reduziert"] .lz-luft { display: none; }
+/* the small sign under the name panel of a main island: darker wood than the name signs, one sentence, two cords up to the panel */
+.lz-schild { position: absolute; transform: translateX(-50%) rotate(-.9deg); transform-origin: 50% -6px; display: inline-flex; align-items: center; gap: .5em; max-width: calc(var(--u) * 64); padding: .26em .72em .32em; border-radius: 5px 6px 6px 4px / 6px 4px 6px 5px; white-space: nowrap;
+  font: 600 max(11px, calc(var(--u) * 2.9)) / 1.15 var(--font); letter-spacing: .01em; font-variant-numeric: tabular-nums; color: #fff3dc; text-shadow: 0 -1px 0 rgba(40, 20, 5, .8);
+  background: repeating-linear-gradient(92deg, rgba(60, 32, 10, 0) 0 9px, rgba(60, 32, 10, .14) 9px 10px, rgba(255, 224, 176, .05) 10px 17px), linear-gradient(180deg, #7d5126 0%, #673e18 46%, #502e0e 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 228, 184, .5), inset 0 -2px 0 rgba(40, 20, 5, .45), inset 0 0 0 1px rgba(50, 26, 8, .5), 0 8px 14px -7px rgba(20, 10, 0, .75), 0 2px 3px rgba(20, 10, 0, .4); }
+.lz-schild::before, .lz-schild::after { content: ""; position: absolute; bottom: 100%; width: 1.2px; height: calc(var(--u) * 1.7 - 1px); background: linear-gradient(180deg, rgba(60, 36, 14, .9), rgba(120, 84, 44, .95)); }
+.lz-schild::before { left: 16%; } .lz-schild::after { right: 16%; }
+.lz-schild .dot { width: .52em; height: .52em; box-shadow: 0 0 0 1px rgba(30, 14, 2, .55); }
+.lz-schild span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.stage[data-night="true"] .lz-schild { box-shadow: inset 0 1px 0 rgba(255, 228, 184, .5), inset 0 -2px 0 rgba(40, 20, 5, .45), inset 0 0 0 1px rgba(50, 26, 8, .5), 0 8px 14px -7px rgba(20, 10, 0, .75), 0 0 14px -2px rgba(255, 190, 110, .4); }
+/* the same sentence on the wooden sign of a neighbour island (the line .island__status): a little larger and semibold, cream on the wood */
+.island__label--schild .island__status.island__status--zeichen { margin-top: 1px; font-size: clamp(11px, .8cqw, 13.5px); font-weight: 600; font-variant-numeric: tabular-nums; color: #fff3dc; text-shadow: 0 -1px 0 rgba(40, 20, 5, .8); }
+
+/* ---- Tagwerk ---- (13.12., src/ui/Tagwerk.tsx) the quote sheet turned over in the evening: what was done today, in the same hand.
+   Same field, same mark height, same foot. With something on the other side the foot is the button that turns the sheet;
+   its hit area is the whole sheet. */
+.tw-sonne { display: block; width: 34px; height: 24px; margin-left: -1px; filter: drop-shadow(0 1px 8px rgba(255, 170, 80, .4)); }
+.tk__quote-marke.tw-sonne { width: 30px; height: 20px; margin: 2px 0 0 -1px; }
+.tw-fakten { display: block; margin-top: 6px; font: 500 11px / 1.25 var(--font); letter-spacing: .01em; color: rgba(255, 255, 255, .86); font-variant-numeric: tabular-nums; text-shadow: none; text-wrap: balance; }
+.tk__quote .tw-fakten { font-size: 12.5px; line-height: 1.3; margin-top: 8px; }
+/* Desktop: the Tagwerk must not be taller than the quote, or the field covers the small island below it (17 px of room in both
+   formats). So its caption stands beside the sun in the row of the mark, and the facts take the place of the foot. */
+.panel-col > .feld-spruch--tw { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 9px; }
+.feld-spruch--tw > .feld-spruch__text { grid-column: 1 / -1; grid-row: 2; }
+.feld-spruch--tw > .feld-spruch__fuss { grid-column: 2; grid-row: 1; margin-top: 2px; justify-self: start; }
+.feld-spruch--tw > .feld-spruch__fuss::before { display: none; }
+.feld-spruch__text--lang { font-size: 21.5px; }
+.tk__quote { position: relative; }
+.tk__quote-text { margin: 0; }
+.blatt--wendbar { cursor: pointer; }
+.blatt__wende { position: static; text-align: left; cursor: pointer; }
+.blatt__wende::after { content: ""; position: absolute; inset: 0; }
+.blatt__pfeil { flex: none; margin-left: 2px; opacity: .75; }
+.blatt__wende:focus-visible { outline: none; }
+.blatt--wendbar:has(.blatt__wende:focus-visible) { outline: 2px solid rgba(255, 206, 136, .96); outline-offset: 2px; }
+.blatt--weich { animation: blatt-kommt .6s var(--ease) both; }
+@keyframes blatt-kommt { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+:root[data-motion="reduziert"] .blatt--weich { animation: none; }
+
+
+/* ---- Ort ---- (13.12., src/ui/Ort.tsx) a view of the weather while no place is chosen: one sentence and the way to the search.
+   With a place its name is a quiet button („Ort ändern“) that leads to the same field of the settings. */
+.kein-ort { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ort-knopf { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 42%, transparent); text-underline-offset: 2px; }
+.ort-knopf:hover { text-decoration-color: currentColor; }
+.ort-knopf:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: 4px; }
+.panel__head > .ort-knopf { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-2); }
+.tk__wx .kein-ort { align-items: flex-end; text-align: right; }
+.tk--desk .tk__wx .kein-ort { gap: 6px; }
+.wx-ohne-ort .kein-ort { margin-top: 2px; }
+.bottom-row--drei { grid-template-columns: repeat(3, 1fr); }   /* Heute without appointments: three fields share the row */
+
+/* ---- Erste Schritte ---- (13.12., src/ui/ErsteSchritte.tsx) the way into an empty workshop of one's own, on Start: at the desktop a
+   panel under the card of the day (same column, so it covers no island), on the phone a card. Its rows are the shell's own
+   rows (.item, .m-row); an open one is a button, a done one a line with a tick. */
+.es-liste { display: flex; flex-direction: column; gap: 4px; }
+.es-zeile { width: 100%; text-align: left; font: inherit; color: inherit; border: 0; }
+.es-zeile .grow { min-width: 0; }
+.es-zeile > .ico { flex: none; color: var(--text-2); }
+.es-zeile--fertig { color: var(--text-2); }
+.es-haken { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--text-3); display: inline-flex; align-items: center; justify-content: center; }
+.es-zeile--fertig .es-haken { background: var(--ok); border-color: var(--ok); color: #06301a; }
+.es-zeile--weiter { font-weight: 600; }
+.es-stand { margin-left: auto; font-family: var(--font); font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--text-2); white-space: nowrap; }
+.es-weg { flex: none; background: none; border: 0; padding: 2px 0 2px 4px; font-family: var(--font); font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
+.es-weg:focus-visible, button.es-zeile:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.stage .es > .es-stand { margin: -5px 0 0; }
+.stage .es .es-zeile { padding: 5px 9px; gap: 8px; font-size: 12.5px; }
+.stage .es .es-haken { width: 16px; height: 16px; }
+
+/* ---- Erster Start ---- (13.12., src/ui/Erststart.tsx) the very first start lands in the example workshop: one sentence and the
+   two ways on. Desktop: bottom left on Start, clear of the islands; phone: the first card (mobile.css). */
+.erststart { display: flex; flex-direction: column; gap: 9px; }
+.erststart__satz { margin: 0; font-size: 13.5px; font-weight: 500; }
+.erststart__wahl { display: flex; flex-wrap: wrap; gap: 8px; }
+.stage .erststart { position: absolute; left: 3.2%; bottom: 2.6%; z-index: 2; max-width: min(27cqw, 520px); padding: 11px 14px 12px; animation: rise var(--t-mid) var(--ease) both; }
+
+/* ---- Eingaben verwerfen ---- (13.12., src/ui/Sheet.tsx) a sheet with typed, unsaved input asks before it is left with Escape,
+   a click beside it, the X or the browser's back button: a bar over the foot of the sheet. */
+.sheet__frage { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 6; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-radius: 14px; background: rgba(16, 22, 36, .96); border: 1px solid rgba(255, 255, 255, .22); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); animation: rise var(--t-fast) both; }
+.sheet__frage > b { flex: 1 1 auto; }
+.entwurf-hinweis { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0; color: var(--text-2); }

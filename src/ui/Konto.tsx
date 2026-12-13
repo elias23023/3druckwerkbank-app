@@ -5,7 +5,7 @@ import { Field } from './Glass';
 import { IUser, IRefresh } from './Icons';
 import { useAuth, useSyncState, signInWithEmail, signUpWithEmail, signInWithGoogleCredential, sendPasswordReset, resetPassword, signOut, signOutEverywhere, canSignOutEverywhere, syncNow, takeRemote, renderGoogleButton, readBackup, restoreBackup, liveMode, type SyncCounts } from '../lib/cloud';
 import { fmtTime, fmtDate, mehr } from '../lib/format';
-import { isDemo } from '../lib/workspace';
+import { isDemo, switchWorkspace } from '../lib/workspace';
 import { WerkstattFeld } from './Werkstatt';
 
 /**
@@ -39,11 +39,11 @@ export function KontoSheet({ resetToken }: { resetToken?: string }) {
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
 
-  if (!auth.ready) return <Sheet title="Konto" icon={<IUser />} onClose={close}><p className="small muted">Verbinde …</p></Sheet>;
+  if (!auth.ready) return <Sheet title="Konto" icon={<IUser />} onClose={close} sofort><p className="small muted">Verbinde …</p></Sheet>;
 
   if (!auth.configured) {
     return (
-      <Sheet title="Konto" icon={<IUser />} onClose={close}>
+      <Sheet title="Konto" icon={<IUser />} onClose={close} sofort>
         <p className="small">Deine Werkstatt liegt derzeit nur in diesem Browser. Mit einem Konto kannst du dich mit Google oder E-Mail anmelden und deine Daten auf allen Geräten nutzen.</p>
         <p className="small muted">Der Konto-Dienst ist auf diesem Server noch nicht eingerichtet (Anleitung: <code>docs/Login-Einrichtung.md</code>). Lokal im Vorschau-Modus gibt es keinen Server, die Anmeldung geht nur auf 3druckwerkbank.com.</p>
       </Sheet>
@@ -53,9 +53,9 @@ export function KontoSheet({ resetToken }: { resetToken?: string }) {
   if (auth.user) {
     const u = auth.user; const name = u.name || u.email; const backup = isDemo ? null : readBackup();
     return (
-      <Sheet title="Konto" icon={<IUser />} onClose={close} foot={<><button className="btn btn--sm" disabled={isDemo || sync.status === 'konflikt' || sync.status === 'lädt'} onClick={() => { void syncNow(); }}><IRefresh width={13} height={13} /> Jetzt speichern</button><button className="btn btn--sm btn--ghost" style={{ marginLeft: 'auto' }} onClick={async () => { try { await signOut(); toast('Abgemeldet. Die Daten bleiben in diesem Browser.'); } catch { toast('Abmelden nicht möglich: keine Verbindung zum Server.'); } }}>Abmelden</button>{canSignOutEverywhere ? <button className="btn btn--sm btn--ghost" title="Beendet die Anmeldung auf allen Geräten" onClick={async () => { if (!confirm('Auf allen Geräten abmelden? Du musst dich überall neu anmelden.')) return; try { await signOutEverywhere(); toast('Auf allen Geräten abgemeldet.'); } catch { toast('Abmelden nicht möglich: keine Verbindung zum Server.'); } }}>Überall abmelden</button> : null}</>}>
+      <Sheet title="Konto" icon={<IUser />} onClose={close} sofort foot={<><button className="btn btn--sm" disabled={isDemo || sync.status === 'konflikt' || sync.status === 'lädt'} onClick={() => { void syncNow(); }}><IRefresh width={13} height={13} /> Jetzt speichern</button><button className="btn btn--sm btn--ghost" style={{ marginLeft: 'auto' }} onClick={async () => { try { await signOut(); toast('Abgemeldet. Die Daten bleiben in diesem Browser.'); } catch { toast('Abmelden nicht möglich: keine Verbindung zum Server.'); } }}>Abmelden</button>{canSignOutEverywhere ? <button className="btn btn--sm btn--ghost" title="Beendet die Anmeldung auf allen Geräten" onClick={async () => { if (!confirm('Auf allen Geräten abmelden? Du musst dich überall neu anmelden.')) return; try { await signOutEverywhere(); toast('Auf allen Geräten abgemeldet.'); } catch { toast('Abmelden nicht möglich: keine Verbindung zum Server.'); } }}>Überall abmelden</button> : null}</>}>
         <div className="konto-user">{u.avatar ? <img src={u.avatar} alt="" referrerPolicy="no-referrer" /> : <span className="konto-avatar">{name.slice(0, 1).toUpperCase()}</span>}<div className="col" style={{ gap: 2 }}><b className="small">{name}</b><span className="xs muted">{u.email}{u.provider === 'google' ? ' · Google' : ' · E-Mail'}</span></div></div>
-        {isDemo ? <Field label="Synchronisation"><span className="small">Die Beispiel-Werkstatt wird nicht synchronisiert. Wechsle zu „Meine Werkstatt“ (Chip oben links), dort landen deine echten Daten im Konto.</span></Field> : (
+        {isDemo ? <Field label="Synchronisation"><span className="small">Die Beispiel-Werkstatt wird nicht synchronisiert. In „Meine Werkstatt“ landen deine echten Daten im Konto.</span><button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => switchWorkspace('echt')}>Zu „Meine Werkstatt“ wechseln</button></Field> : (
           <Field label="Synchronisation">
             <div className="row small" style={{ gap: 8 }}>
               <i className="dot" style={{ background: sync.status === 'fehler' || sync.status === 'konflikt' ? '#ff6b6b' : sync.status === 'bereit' ? '#4ccf7a' : '#ffd36e' }} />
@@ -76,7 +76,7 @@ export function KontoSheet({ resetToken }: { resetToken?: string }) {
   }
 
   return (
-    <Sheet title="Konto" icon={<IUser />} onClose={close}>
+    <Sheet title="Konto" icon={<IUser />} onClose={close} sofort>
       {mode === 'neuesPasswort' ? <p className="small">Wähle ein neues Passwort für dein Konto.</p> : <p className="small">Melde dich an, um deine Werkstatt auf allen Geräten zu nutzen. Ist dein Konto noch leer, wird „Meine Werkstatt“ aus diesem Browser dorthin übernommen. Liegen auf beiden Seiten Daten, entscheidest du, welcher Stand gilt.</p>}
       {mode !== 'neuesPasswort' && auth.google ? <><div ref={gref} className="konto-google-slot" /><div className="konto-oder"><span>oder mit E-Mail</span></div></> : null}
       <form onSubmit={submit} className="col" style={{ gap: 10 }}>

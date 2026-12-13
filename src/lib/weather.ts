@@ -14,6 +14,9 @@ export const WMO: Record<number, { label: string; icon: 'sonne' | 'teils' | 'wol
 };
 export const wmo = (code: number) => WMO[code] ?? { label: 'Unbekannt', icon: 'wolke' as const };
 
+/** Is a place chosen? A new workshop starts without one (NO_PLACE, src/seed.ts): then nothing asks the weather service, and every view of the weather says so. */
+export const hasPlace = (loc: Settings['location'] | undefined | null): boolean => !!loc && typeof loc.name === 'string' && loc.name.trim() !== '' && Number.isFinite(loc.lat) && Number.isFinite(loc.lon);
+
 export interface Place { name: string; detail: string; lat: number; lon: number; tz: string }
 /** Ortssuche über die Geocoding-Schnittstelle von Open-Meteo (Name oder Postleitzahl, kein Schlüssel nötig). */
 export async function searchPlaces(query: string, signal?: AbortSignal): Promise<Place[]> {

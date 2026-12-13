@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { useStore } from '../store';
-import { useNow, quoteOfDay } from '../lib/time';
+import { useNow } from '../lib/time';
 import { PanelColumn } from './Glass';
+import { useBlatt, Abendsonne, Blattfuss, Blatttext } from './Tagwerk';
 
 /**
  * Desktop fields for what used to stand loose on the landscape (block „Felder“ in src/styles/global.css).
@@ -31,17 +32,21 @@ export function Weltkopf({ title, sub, children, width = '17.5%', className, bef
  * The sentence of the day as a field of its own at the right edge, in the same place in every world (top right, under the
  * buttons of the top bar). It replaces the handwritten notes (.hand) the worlds used to carry. Only with „Spruch des Tages
  * anzeigen“ on; without it there is no field at all (never an empty one).
+ * From the blue hour until the morning the sheet shows the Tagwerk instead (what was done today, src/ui/Tagwerk.tsx); on a day
+ * without any event the quote stays. A click on the sheet turns it.
  */
 export function Spruchfeld() {
   const show = useStore((s) => s.settings.showQuote);
   const now = useNow(60_000);
+  const blatt = useBlatt(now);
   if (!show) return null;
+  const tw = blatt.seite === 'tagwerk';
   return (
     <PanelColumn side="right" top="max(7.7%, calc(68px / var(--ui-scale, 1)))" bottom="auto" width="15%">
-      <aside className="glass panel feld-spruch" aria-label="Spruch des Tages">
-        <span className="feld-spruch__marke" aria-hidden>“</span>
-        <p className="feld-spruch__text">{quoteOfDay(now)}</p>
-        <span className="feld-spruch__fuss" aria-hidden>Spruch des Tages</span>
+      <aside className={`glass panel feld-spruch${tw ? ' feld-spruch--tw' : ''}${blatt.wendbar ? ' blatt--wendbar' : ''}`} aria-label={tw ? 'Tagwerk' : 'Spruch des Tages'}>
+        {tw ? <Abendsonne className="feld-spruch__marke tw-sonne" /> : <span className="feld-spruch__marke" aria-hidden>“</span>}
+        <p className={`feld-spruch__text${tw && blatt.tw.satz.length > 46 ? ' feld-spruch__text--lang' : ''}${blatt.mal ? ' blatt--weich' : ''}`} key={blatt.mal} aria-live="polite"><Blatttext blatt={blatt} /></p>
+        <Blattfuss blatt={blatt} className="feld-spruch__fuss" />
       </aside>
     </PanelColumn>
   );

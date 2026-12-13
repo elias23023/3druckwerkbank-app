@@ -3,20 +3,22 @@ import { useBambu, isBusy } from '../lib/bambu';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './mobile.css';
 import { useWasser } from '../wasser/wasser'; // nach mobile.css: die Stylesheets des Looks kommen zuletzt
-import { useStore, availableGrams, activeProjects, archivedProjects, printProgress, printRemainingMin, liveProjects, STAGE_COLOR, isProjectBlocked } from '../store';
+import { useStore, availableGrams, activeProjects, archivedProjects, currentTasks, printProgress, printRemainingMin, liveProjects, STAGE_COLOR, isProjectBlocked } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { navigate, useRoute } from '../router';
 import { useNow, sameDay } from '../lib/time';
 import { fmtTime, fmtNum, fmtGrams, fmtDuration, relTime, fmtDate, fmtDayShort, resultLabel } from '../lib/format';
 import { STATUS_COLOR } from '../forms/GeraetForm';
-import { bestPvWindow, todayDaily } from '../lib/weather';
+import { bestPvWindow, hasPlace, todayDaily } from '../lib/weather';
 import { sceneLook, type Look } from '../scene/looks';
 import type { Route } from '../router';
-import { islandSrc, ASSET_VERSION } from '../scene/Island';
+import { islandSrc, islandNightSrc, ASSET_VERSION } from '../scene/Island';
 import { workspace, WORKSPACE_META } from '../lib/workspace';
 import { Logo } from '../ui/TopBar';
 import { Check, Progress, Stack } from '../ui/Glass';
 import { Tageskarte } from '../ui/Tageskarte';
+import { ErsteSchritte } from '../ui/ErsteSchritte';
+import { Erststart } from '../ui/Erststart';
 // parts that come as their own files: sheets, weather page, notes, Bambu cards (src/ui/Lazy.tsx)
 import { SheetHost, MWetter, NotesField, BambuKarte, BambuWerte, BambuAmsFeld, BambuNeu, BambuBibliothek } from '../ui/Lazy';
 import { CommandBar } from '../ui/CommandBar';
@@ -38,6 +40,11 @@ function Card({ title, icon, count, children, onMore }: { title?: string; icon?:
 }
 
 /** The small island of a row (project list, archive): the project's own photo, or its library island. */
+/** „Läuft gerade“: the small Druck island with its lights on beside a running print (light where work is done). By day its own
+ *  night picture lies over the day picture and only what is brighter shows; by night the night picture stands alone (mobile.css, block „Lebenszeichen“). */
+function Werkstattlicht() {
+  return <span className="m-licht" aria-hidden><img src={islandSrc('druck', 256)} alt="" width={256} height={167} /><img className="m-licht__an" src={islandNightSrc('druck', 256)} alt="" width={256} height={167} /></span>;
+}
 function InselMini({ p }: { p: Project }) {
   return p.island.kind === 'eigenes' && p.island.photoDataUrl ? <div className="thumb m-insel-mini m-insel-mini--foto"><img src={p.island.photoDataUrl} alt="" /></div> : <div className="m-insel-mini"><img src={islandSrc(p.island.libraryId, 256)} alt="" /></div>;
 }
@@ -168,14 +175,19 @@ function MStart({ now }: { now: Date }) {
   running.filter((p) => p.startedAt).forEach((p) => { const end = new Date(p.startedAt!).getTime() + p.estimatedMinutes * 60_000; ev.push({ at: end, t: p.resultDue ? 'Jetzt' : fmtTime(new Date(end)), text: p.resultDue ? `Ergebnis buchen: ${p.name}` : `Druck fertig: ${p.name}`, color: '#7cc6ff' }); });
   appointments.filter((a) => new Date(a.at).getTime() > now.getTime() - 3600_000).forEach((a) => ev.push({ at: new Date(a.at).getTime(), t: dayLabel(a.at, now), text: a.title, color: '#c59bff' }));
   devices.forEach((d) => d.maintenance.filter((m) => !m.done && new Date(m.due).getTime() < now.getTime() + 86400_000).forEach((m) => ev.push({ at: Math.max(now.getTime(), new Date(m.due).getTime()), t: 'Heute', text: `${d.name}: ${m.title}`, color: '#ffb547' })));
-  tasks.filter((t) => !t.done && !t.skipped && t.due && sameDay(new Date(t.due), now)).forEach((t) => ev.push({ at: new Date(t.due!).getTime(), t: fmtTime(t.due!), text: t.title, color: '#4ccf7a' }));
+  currentTasks(tasks, projects).filter((t) => !t.done && !t.skipped && t.due && sameDay(new Date(t.due), now)).forEach((t) => ev.push({ at: new Date(t.due!).getTime(), t: fmtTime(t.due!), text: t.title, color: '#4ccf7a' }));
   const events = ev.sort((a, b) => a.at - b.at).slice(0, 3);
   return (
     <>
+      {/* the very first start: one sentence about the example workshop */}
+      <Erststart variant="mobil" />
       <Tageskarte now={now} pvStart={pv?.start} variant="mobil" />
+      {/* the way into an empty workshop of one's own (never in the example) */}
+      <ErsteSchritte variant="mobil" />
       <Card title="Läuft gerade" icon={<IPrinter />} count={running.length} onMore={() => navigate({ world: 'druck' })}>
         {running.length === 0 ? <span className="muted small">Kein Druck läuft.</span> : running.map((p) => (
           <div key={p.id} className="m-row m-row--click" {...tipp(() => openSheet({ kind: 'druck', printId: p.id }))}>
+            <Werkstattlicht />
             <div className="col grow" style={{ gap: 5 }}><div className="row row--between"><b className="small">{p.name}</b><b className="small">{fmtNum(printProgress(p, now.getTime()) * 100)} %</b></div><Progress value={printProgress(p, now.getTime()) * 100} /><span className="xs muted">{[p.resultDue ? 'Zeit abgelaufen, Ergebnis buchen' : `noch ${fmtDuration(printRemainingMin(p, now.getTime()))}`, devices.find((d) => d.id === p.printerId)?.name, projects.find((x) => x.id === p.projectId)?.name].filter(Boolean).join(' · ')}</span></div>
           </div>
         ))}
@@ -190,8 +202,9 @@ function MStart({ now }: { now: Date }) {
 function MHeute({ now }: { now: Date }) {
   const { tasks, appointments, devices, projects, prints, settings, weather } = useStore(useShallow((st) => ({ tasks: st.tasks, appointments: st.appointments, devices: st.devices, projects: st.projects, prints: st.prints, settings: st.settings, weather: st.weather })));
   const a = useStore(useShallow((st) => ({ toggleTask: st.toggleTask, skipTask: st.skipTask, toggleMaintenance: st.toggleMaintenance, startNextPrint: st.startNextPrint, openSheet: st.openSheet })));
-  const open = tasks.filter((t) => !t.done && !t.skipped).sort((x, y) => x.order - y.order);
-  const done = tasks.filter((t) => t.done).length;
+  const mine = currentTasks(tasks, projects);   // tasks of archived or deleted projects rest with their project
+  const open = mine.filter((t) => !t.done && !t.skipped).sort((x, y) => x.order - y.order);
+  const done = mine.filter((t) => t.done).length;
   const due = devices.flatMap((d) => d.maintenance.filter((m) => !m.done && new Date(m.due).getTime() < now.getTime() + 86400_000 * 3).map((m) => ({ d, m })));
   const upcoming = appointments.filter((x) => new Date(x.at).getTime() > now.getTime() - 3600_000).sort((x, y) => x.at.localeCompare(y.at)).slice(0, 3);
   const queued = prints.filter((p) => p.status === 'wartend');
@@ -207,7 +220,7 @@ function MHeute({ now }: { now: Date }) {
       <Card title="Drucker" icon={<IPrinter />}>
         {printers.length === 0 ? <div className="col" style={{ gap: 8 }}><span className="muted small">Noch kein Drucker angelegt.</span><button className="btn btn--primary" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /> Drucker anlegen</button></div> : null}
         {printers.map((d) => { const job = prints.find((p) => p.printerId === d.id && p.status === 'läuft'); return <div key={d.id} className="m-row m-row--click" {...tipp(() => a.openSheet(job ? { kind: 'druck', printId: job.id } : { kind: 'geraet', deviceId: d.id }))}><i className="dot" style={{ background: job ? '#7cc6ff' : STATUS_COLOR[d.status] ?? '#4ccf7a' }} /><div className="col grow" style={{ gap: 1 }}><b className="small">{d.name}</b><span className="xs muted">{job ? (job.resultDue ? `${job.name} · Ergebnis buchen` : `${job.name} · ${fmtNum(printProgress(job, now.getTime()) * 100)} %`) : d.status}</span></div>{!job && d.status === 'bereit' && queued.some((q) => q.printerId === d.id) ? <button className="btn btn--sm btn--primary" onClick={(e) => { e.stopPropagation(); a.startNextPrint(d.id); }}><IPlay width={12} height={12} /> Start</button> : null}</div>; })}
-        <span className="xs muted">{pv ? `Solarfenster ${fmtTime(pv.start)} Uhr, ≈ ${fmtNum(pv.kwh, 1)} kWh (Schätzung)` : 'Kein Solarfenster in 48 h.'}</span>
+        {settings.pvKwp > 0 && hasPlace(settings.location) ? <span className="xs muted">{pv ? `Solarfenster ${fmtTime(pv.start)} Uhr, ≈ ${fmtNum(pv.kwh, 1)} kWh (Schätzung)` : 'Kein Solarfenster in 48 h.'}</span> : null}
       </Card>
       <Card title="Termine & Wartung" icon={<ICal />}>
         {upcoming.map((x) => <div key={x.id} className="m-row"><i className="dot" style={{ background: '#c59bff' }} /><span className="muted" style={{ width: 62 }}>{dayLabel(x.at, now)}</span><span className="grow ellipsis">{x.title}</span></div>)}
@@ -220,11 +233,11 @@ function MHeute({ now }: { now: Date }) {
 
 function MProjekte() {
   const projects = useStore((st) => st.projects); const spools = useStore((st) => st.spools); const prints = useStore((st) => st.prints); const devices = useStore((st) => st.devices); const openSheet = useStore((st) => st.openSheet);
-  const list = activeProjects(projects);
+  const list = activeProjects(projects); const arch = archivedProjects(projects).length;
   const blocked = (p: Project) => isProjectBlocked(p, { spools, prints, devices }, Date.now());   // the one rule of the store, as on the desktop
   return (
     <Card title="Projekte" icon={<IFlag />} count={list.length}>
-      {list.length === 0 ? <span className="muted small">Noch kein Projekt. Leg dein erstes Projekt an: eine Idee und ein Name reichen für den Anfang.</span> : null}
+      {list.length === 0 ? <span className="muted small">{arch ? `Kein laufendes Projekt. ${arch === 1 ? '1 Projekt liegt' : `${arch} Projekte liegen`} im Archiv.` : 'Noch kein Projekt. Leg dein erstes Projekt an: eine Idee und ein Name reichen für den Anfang.'}</span> : null}
       {list.map((p) => (
         <div key={p.id} className="m-row m-row--click" {...tipp(() => navigate({ world: 'projekte', projectId: p.id }))}>
           <InselMini p={p} />
@@ -233,6 +246,7 @@ function MProjekte() {
         </div>
       ))}
       <button className="btn btn--primary" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neues Projekt</button>
+      {list.length === 0 && arch ? <button className="btn" onClick={() => navigate({ world: 'archiv' })}><IArchive width={14} height={14} /> Zum Archiv</button> : null}
     </Card>
   );
 }
@@ -249,9 +263,11 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
       <div className={`m-insel${p.island.kind === 'eigenes' && p.island.photoDataUrl ? ' m-insel--foto' : ''}`} aria-hidden><img src={p.island.kind === 'eigenes' && p.island.photoDataUrl ? p.island.photoDataUrl : islandSrc(p.island.libraryId, 640)} alt="" /></div>
       <Card>
         <div className="m-hero"><div className="col grow" style={{ gap: 6 }}><h2>{p.name}</h2>{p.description ? <span className="small muted">{p.description}</span> : null}</div></div>
-        <div className="row" style={{ gap: 8 }}><select className="select" style={{ flex: 1 }} value={p.stage} onChange={(e) => st.setStage(p.id, e.target.value as Project['stage'])}>{STAGES.map((x) => <option key={x}>{x}</option>)}</select><b style={{ width: 54, textAlign: 'right' }}>{p.progress} %</b></div>
+        {/* an archived project rests: its station stays „Abgeschlossen“ and no print is planned until it is opened again */}
+        {p.archivedAt ? <span className="pill pill--acc xs" style={{ alignSelf: 'flex-start' }}>Archiviert {fmtDate(p.archivedAt)}</span> : null}
+        <div className="row" style={{ gap: 8 }}><select className="select" style={{ flex: 1 }} value={p.stage} disabled={!!p.archivedAt} aria-label="Entwicklungsstation" title={p.archivedAt ? 'Archiviert: zum Ändern das Projekt wieder öffnen' : undefined} onChange={(e) => st.setStage(p.id, e.target.value as Project['stage'])}>{STAGES.map((x) => <option key={x}>{x}</option>)}</select><b style={{ width: 54, textAlign: 'right' }}>{p.progress} %</b></div>
         <Progress value={p.progress} />
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'projektForm', projectId: p.id })}>Bearbeiten</button><button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPrinter width={13} height={13} /> Druck planen</button>{!p.archivedAt ? <button className="btn btn--sm btn--primary" onClick={() => st.openSheet({ kind: 'abschliessen', projectId: p.id })}><IArchive width={13} height={13} /> Abschließen</button> : null}</div>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'projektForm', projectId: p.id })}>Bearbeiten</button>{!p.archivedAt ? <button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPrinter width={13} height={13} /> Druck planen</button> : null}{!p.archivedAt ? <button className="btn btn--sm btn--primary" onClick={() => st.openSheet({ kind: 'abschliessen', projectId: p.id })}><IArchive width={13} height={13} /> Abschließen</button> : <button className="btn btn--sm btn--primary" onClick={() => st.reopenProject(p.id)}>Wieder öffnen</button>}</div>
       </Card>
       <Card title="Meilensteine" icon={<IFlag />} onMore={() => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'meilensteine' })}>
         <div className="m-ms">{ms.map((m) => <div key={m.id} className="m-row"><Check on={m.done} skip={m.skipped} onClick={() => st.setMilestone(p.id, m.id, { done: !m.done, skipped: false })} /><span className="grow" style={{ textDecoration: m.skipped ? 'line-through' : undefined, opacity: m.done ? .7 : 1 }}>{m.title}</span></div>)}</div>

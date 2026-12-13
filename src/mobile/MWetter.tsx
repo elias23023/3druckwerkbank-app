@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { fmtDuration, fmtNum, fmtTime, relTime } from '../lib/format';
-import { bestPvWindow, dailyPvKwh, hoursFrom, pressureTrend, pvKw, todayDaily, uvLabel, weatherAlerts, wmo } from '../lib/weather';
+import { bestPvWindow, dailyPvKwh, hasPlace, hoursFrom, pressureTrend, pvKw, todayDaily, uvLabel, weatherAlerts, wmo } from '../lib/weather';
+import { KeinOrt, OrtKnopf } from '../ui/Ort';
 import { sunTurn } from '../lib/sun';
 import { WeatherIcon } from '../ui/WeatherIcon';
 import { WetterBild } from '../ui/WetterBild';
@@ -29,7 +30,7 @@ const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 
 export function MWetter({ now }: { now: Date }) {
   const { weather, settings, prints } = useStore(useShallow((st) => ({ weather: st.weather, settings: st.settings, prints: st.prints })));
-  const openSheet = useStore((st) => st.openSheet); const setWeather = useStore((st) => st.setWeather);
+  const setWeather = useStore((st) => st.setWeather);
   const [ansicht, setAnsicht] = useState<Ansicht>(gemerkt);
   // what is chosen in the diagrams of the view: diagrams over the same hours or days share one choice (wahl), the others have their own
   const [wahl, setWahl] = useState<number | null>(null); const [wahl2, setWahl2] = useState<number | null>(null); const [wahl3, setWahl3] = useState<number | null>(null);
@@ -67,6 +68,16 @@ export function MWetter({ now }: { now: Date }) {
   const reicht = strip.length >= 2;
   const stand = cur ? (cur.time.startsWith(heute) ? fmtTime(cur.time) : `${new Date(cur.time).toLocaleDateString('de-AT', { day: 'numeric', month: 'numeric' })} ${fmtTime(cur.time)}`) : '';
   const gemeinsam = { stunden, jetzt, aktiv: wahl, onAktiv: setWahl, naechte };
+  // no solar plant entered (0 kWp): nothing here speaks of solar power
+  const solar = settings.pvKwp > 0;
+
+  // no place chosen yet (a new workshop): one card that says so and leads to the search
+  if (!hasPlace(settings.location)) return (
+    <Karte title="Wetter" icon={<ISun />}>
+      <span className="small">Wetter, Tageslicht und Zeitfenster gelten für einen Ort. Such deinen Ort nach Name oder Postleitzahl, oder nimm deinen Standort.</span>
+      <KeinOrt />
+    </Karte>
+  );
 
   return (
     <>
@@ -80,21 +91,21 @@ export function MWetter({ now }: { now: Date }) {
               <div className="m-stat"><span><IThermo />Luftdruck</span><b>{cur.pressure !== undefined ? `${zahl(cur.pressure)} hPa` : '–'}</b><small>{trend ? (trend.label === 'gleichbleibend' ? 'bleibt gleich' : `${trend.label}, ${trend.delta > 0 ? '+' : ''}${zahl(trend.delta, 1)} in 3 h`) : 'am Ort'}</small></div>
               <div className="m-stat"><span><ISun />UV-Index</span><b>{cur.uv !== undefined ? zahl(cur.uv, 1) : '–'}</b><small>{cur.uv !== undefined ? uvLabel(cur.uv) : ''}{today?.uvMax !== undefined ? `${cur.uv !== undefined ? ' · ' : ''}heute bis ${zahl(today.uvMax, 1)}` : ''}</small></div>
             </div>
-            <div className="m-wx-fuss xs faint"><span className="ellipsis">{weather?.error ? `Stand ${stand} · Wetterdienst nicht erreichbar` : `${settings.location.name} · Stand ${stand} · Open-Meteo`}</span><button className="btn btn--icon btn--ghost" onClick={refresh} aria-label="Wetter aktualisieren"><IRefresh width={15} height={15} /></button></div>
+            <div className="m-wx-fuss xs faint"><span className="ellipsis">{weather?.error ? `Stand ${stand} · Wetterdienst nicht erreichbar` : <><OrtKnopf name={settings.location.name} /> · Stand {stand} · Open-Meteo</>}</span><button className="btn btn--icon btn--ghost" onClick={refresh} aria-label="Wetter aktualisieren"><IRefresh width={15} height={15} /></button></div>
           </>
         ) : <span className="muted small">{weather?.error ? `Wetter nicht verfügbar (${weather.error}). Ein neuer Versuch folgt automatisch in wenigen Minuten.` : weather ? 'Wetter nicht verfügbar' : 'Wetter wird geladen …'}</span>}
       </Karte>
 
       {hat && !reicht ? <Karte title="Vorhersage" icon={<IInfo />}><span className="muted small">Die gespeicherte Vorhersage reicht nicht mehr bis heute. Die Diagramme kommen zurück, sobald der Wetterdienst wieder erreichbar ist.</span></Karte> : null}
-      {hat && reicht ? <div className="tabs wx-tabs" role="tablist" aria-label="Ansicht der Diagramme">{ANSICHTEN.map((a) => <button key={a.id} role="tab" aria-selected={ansicht === a.id} className={ansicht === a.id ? 'on' : ''} onClick={() => waehle(a.id)}>{a.label}</button>)}</div> : null}
+      {hat && reicht ? <div className="tabs wx-tabs" role="tablist" aria-label="Ansicht der Diagramme">{ANSICHTEN.map((a) => <button key={a.id} role="tab" aria-selected={ansicht === a.id} className={ansicht === a.id ? 'on' : ''} onClick={() => waehle(a.id)}>{a.id === 'sonne' && !solar ? 'Sonne' : a.label}</button>)}</div> : null}
 
       {hat && reicht && (ansicht === '24' || ansicht === '48') ? (
         <>
           <Karte title="Temperatur" icon={<IThermo />} right={lang ? '48 Stunden' : '24 Stunden'}><TemperaturVerlauf key={ansicht} {...gemeinsam} /></Karte>
           {!lang ? (
             <Karte title="Stunde für Stunde" icon={<IClock />}>
-              <div className="m-hours hours">{strip.map((h, i) => <div key={h.time} className={`hour${i === 0 ? ' now' : ''}${wahl !== null && stunden[wahl]?.time === h.time ? ' wx-gewaehlt' : ''}`} {...tipp(() => { const k = stunden.findIndex((x) => x.time === h.time); setWahl(k >= 0 && k !== wahl ? k : null); })}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><span className="muted wx-risiko" data-nass={h.precipProb >= 50 || undefined}>{h.precipProb} %</span><div className="pvbar"><i style={{ height: `${(pvKw(h.ghi, settings.pvKwp) / maxPv) * 100}%` }} /></div></div>)}</div>
-              <span className="xs faint">Prozent: Regenrisiko · Balken: Solarstrom-Schätzung</span>
+              <div className="m-hours hours">{strip.map((h, i) => <div key={h.time} className={`hour${i === 0 ? ' now' : ''}${wahl !== null && stunden[wahl]?.time === h.time ? ' wx-gewaehlt' : ''}`} {...tipp(() => { const k = stunden.findIndex((x) => x.time === h.time); setWahl(k >= 0 && k !== wahl ? k : null); })}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><span className="muted wx-risiko" data-nass={h.precipProb >= 50 || undefined}>{h.precipProb} %</span>{solar ? <div className="pvbar"><i style={{ height: `${(pvKw(h.ghi, settings.pvKwp) / maxPv) * 100}%` }} /></div> : null}</div>)}</div>
+              <span className="xs faint">{solar ? 'Prozent: Regenrisiko · Balken: Solarstrom-Schätzung' : 'Prozent: Regenrisiko'}</span>
             </Karte>
           ) : null}
           <Karte title="Niederschlag" icon={<IDrop />} right={`${zahl(sumMm, 1)} mm in ${lang ? 48 : 24} h`}><NiederschlagVerlauf key={ansicht} {...gemeinsam} /></Karte>
@@ -117,8 +128,7 @@ export function MWetter({ now }: { now: Date }) {
             <UvVerlauf stunden={heuteStunden} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} />
             {today?.uvMax !== undefined ? <span className="xs faint">UV-Index heute höchstens {zahl(today.uvMax, 1)} ({uvLabel(today.uvMax)})</span> : null}
           </Karte>
-          <Karte title="Solarstrom" icon={<IEnergy />} right="Schätzung">
-            {settings.pvKwp > 0 ? (
+          {solar ? <Karte title="Solarstrom" icon={<IEnergy />} right="Schätzung">
               <>
                 <SolarVerlauf stunden={dreiTage} jetzt={jetzt} aktiv={wahl2} onAktiv={setWahl2} kwp={settings.pvKwp} fenster={fenster} />
                 <div className="m-wx-werte">
@@ -127,8 +137,7 @@ export function MWetter({ now }: { now: Date }) {
                 </div>
                 <span className="xs faint">{pv ? `Fenster für ${queued[0] ? `„${queued[0].name}“ (${fmtDuration(queued[0].estimatedMinutes)})` : `einen ${dur}-h-Druck`}. ` : ''}Anlage {zahl(settings.pvKwp, settings.pvKwp % 1 ? 1 : 0)} kWp × Einstrahlung / 1000 × 0,82.</span>
               </>
-            ) : <><span className="muted small">Für die Schätzung fehlt die Leistung deiner Anlage.</span><button className="btn" onClick={() => openSheet({ kind: 'einstellungen' })}>In den Einstellungen eintragen</button></>}
-          </Karte>
+          </Karte> : null}
           {settings.pvKwp > 0 ? <Karte title="Solarstrom je Tag" icon={<ICal />} right="kWh"><Saeulen titel="Solarstrom je Tag in Kilowattstunden" tage={tage} heute={heute} werte={je.strom} ton="warm" name="Solarstrom" einheit="kWh" stellen={1} hoehe={84} still="keine Sonne erwartet" aktiv={wahl3} onAktiv={setWahl3} /></Karte> : null}
         </>
       ) : null}

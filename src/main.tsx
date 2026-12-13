@@ -15,9 +15,11 @@ import { registerServiceWorker } from './lib/pwa';
 import { startLichtspur } from './ui/lichtspur';
 import { firstParts, preloadParts } from './ui/Lazy';
 import { parseHash } from './router';
+import { startSheetHistory } from './lib/verlauf';
 
 // The app comes in parts (src/ui/Lazy.tsx): the first picture waits for the part it shows (phone shell, or the world of the
 // address), so nothing comes in late; all other parts follow when the browser is idle.
+startSheetHistory();   // an open sheet is an entry in the browser's history: "back" closes it (src/lib/verlauf.ts)
 const root = createRoot(document.getElementById('root')!);
 void firstParts(parseHash(location.hash)).then(() => {
   root.render(<StrictMode><ErrorBoundary><App /></ErrorBoundary></StrictMode>);

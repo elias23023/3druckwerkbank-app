@@ -103,6 +103,8 @@ export interface Project {
   milestones: Milestone[]; versions: Version[]; files: FileRef[]; notes: string; experiences: string[];
   history: HistoryEvent[]; requiredSpools: { spoolId: Id; grams: number }[]; plannedHours?: number;
   templateOf?: Id; toolIds?: Id[]; deletedAt?: ISODate; isTemplate?: boolean; plannedStart?: ISODate; plannedEnd?: ISODate; difficultyReason?: string;
+  /** station and progress at the moment the project was closed: „Wieder öffnen“ puts them back (reopenProject, src/store.ts) */
+  beforeArchive?: { stage: Stage; progress: number };
 }
 
 export type DeviceKind = 'drucker' | 'ams' | 'trockner' | 'werkzeug';
@@ -151,6 +153,7 @@ export interface ShoppingItem { id: Id; title: string; qty: string; price?: numb
 
 export interface Settings {
   theme: 'auto' | 'hell' | 'dunkel'; motion: 'auto' | 'reduziert' | 'voll'; showQuote: boolean;
+  /** the place for weather, daylight and solar window. No place chosen yet: an empty name (NO_PLACE in src/seed.ts; ask with hasPlace, src/lib/weather.ts) */
   location: { name: string; lat: number; lon: number; tz: string };
   pvKwp: number; pricePerKwh: number; printerWatts: number; userName?: string;
   parallax?: number; notifications?: 'alle' | 'wichtig' | 'aus'; defaultPrinterId?: Id; preferredMaterials?: string[];
@@ -158,6 +161,8 @@ export interface Settings {
   bambuSpoolSync?: boolean;
   /** Jahreszeit: automatisch nach Datum oder fest (Vorschau) */
   season?: 'auto' | 'fruehling' | 'sommer' | 'herbst' | 'winter';
+  /** the card „Erste Schritte“ on Start was put away with „Ausblenden“ (src/ui/ErsteSchritte.tsx) */
+  firstStepsHidden?: boolean;
 }
 
 export interface WeatherHour { time: string; temp: number; code: number; precipProb: number; precip: number; cloud: number; ghi: number; isDay: boolean; wind: number; gust?: number; pressure?: number; uv?: number; feels?: number; humidity?: number; windDir?: number }

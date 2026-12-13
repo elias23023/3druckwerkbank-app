@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { STAGES } from './types';
 import type { ArchiveReport, Device, DeviceKind, EnergyEntry, HistoryEvent, HistoryType, Milestone, PersistedState, PrintJob, Project, Settings, ShoppingItem, Spool, Task, Version, VersionStatus, WeatherCache, MaintenanceItem } from './types';
-import { makeSeed, makeEmptySeed, DEFAULT_SETTINGS } from './seed';
+import { makeSeed, makeEmptySeed, DEFAULT_SETTINGS, NO_PLACE } from './seed';
 import { isDemo, storageName } from './lib/workspace';
 import { id, nowIso, clamp, fmtGrams, resultLabel } from './lib/format';
 
@@ -14,7 +14,7 @@ export type SheetKind =
   | { kind: 'geraete'; tab?: 'geraete' | 'werkzeuge' }
   | { kind: 'druck'; printId: string }
   | { kind: 'bericht'; reportId: string }
-  | { kind: 'einstellungen' }
+  | { kind: 'einstellungen'; /** open at the field of the place (src/ui/Ort.tsx) */ focus?: 'ort' }
   | { kind: 'ueber' }
   | { kind: 'neuerDruck'; projectId: string }
   | { kind: 'version'; projectId: string; versionId?: string }
@@ -47,6 +47,8 @@ export interface Store extends PersistedState {
   moveFilePicture: (pid: string, fid: string, from: string, to: string, size: number) => void;
   setRequiredSpool: (pid: string, spoolId: string, grams: number) => void;
   archiveProject: (pid: string, result: string, lessons: string[]) => void; projectFromTemplate: (pid: string) => string;
+  /** „Wieder öffnen“: an archived project runs again (station and progress as before the closing, its report goes; undo brings both back). */
+  reopenProject: (pid: string) => void;
   // tasks
   addTask: (t: Omit<Task, 'id' | 'createdAt' | 'order' | 'done'>) => void; toggleTask: (tid: string) => void; skipTask: (tid: string) => void; moveTask: (tid: string, dir: -1 | 1) => void; deleteTask: (tid: string) => void;
   // prints
@@ -89,6 +91,8 @@ const hexColor = (v: unknown, fallback: string) => (typeof v === 'string' && HEX
 // filters drop it, the four others are the user's own notes and get a new id instead.
 const okId = (v: unknown): v is string => typeof v === 'string' && v.length >= 1 && v.length <= 80;
 const withId = <T extends { id: string }>(list: T[], prefix: string): T[] => list.map((x) => (okId(x.id) ? x : { ...x, id: id(prefix) }));
+// The place of the weather: a full one (name and both coordinates) stays as it is, anything else is "no place chosen" - never a name with made-up coordinates.
+const place = (v: unknown): Settings['location'] => { const l = (v && typeof v === 'object' ? v : {}) as Partial<Settings['location']>; return typeof l.name === 'string' && l.name.trim() !== '' && typeof l.lat === 'number' && Number.isFinite(l.lat) && typeof l.lon === 'number' && Number.isFinite(l.lon) ? { name: l.name, lat: l.lat, lon: l.lon, tz: str(l.tz) } : NO_PLACE; };
 const DEFAULT_ISLAND: Project['island'] = { kind: 'bibliothek', libraryId: 'werkstatt', frame: { ratio: 'quer', offsetX: 0, offsetY: 0, zoom: 1, style: 'holz' } };
 /** Fremde Daten (Import, Konto, alter Speicher) so ergänzen, dass die Oberfläche nie auf fehlende Felder trifft. */
 export function normalizeState(j: Partial<PersistedState> | null | undefined): Omit<PersistedState, 'weather'> {
@@ -99,6 +103,7 @@ export function normalizeState(j: Partial<PersistedState> | null | undefined): O
     island: p.island && typeof p.island === 'object' && typeof p.island.libraryId === 'string' ? { ...DEFAULT_ISLAND, ...p.island, photoDataUrl: imageData(p.island.photoDataUrl), kind: (p.island.kind === 'eigenes' && imageData(p.island.photoDataUrl) ? 'eigenes' : 'bibliothek') as Project['island']['kind'], frame: { ...DEFAULT_ISLAND.frame, ...(p.island.frame ?? {}) } } : DEFAULT_ISLAND,
     milestones: arr<Milestone>(p.milestones), versions: arr<Version>(p.versions).map((v) => ({ ...v, changes: Array.isArray(v.changes) ? v.changes : [] })), files: arr<Project['files'][number]>(p.files).map((f) => ({ ...f, name: str(f.name, 'Datei'), dataUrl: imageData(f.dataUrl), url: fileUrl(f.url) })), notes: str(p.notes), experiences: Array.isArray(p.experiences) ? p.experiences.filter((x) => typeof x === 'string') : [],
     history: arr<HistoryEvent>(p.history), requiredSpools: arr<{ spoolId: string; grams: number }>(p.requiredSpools), toolIds: Array.isArray(p.toolIds) ? p.toolIds.filter((x) => typeof x === 'string') : undefined,
+    beforeArchive: p.beforeArchive && typeof p.beforeArchive === 'object' && STAGES.includes(p.beforeArchive.stage) && p.beforeArchive.stage !== 'Abgeschlossen' ? { stage: p.beforeArchive.stage, progress: clamp(num(p.beforeArchive.progress), 0, 100) } : undefined,
   }));
   const devices = arr<Device>(o.devices).filter((d) => okId(d.id)).map((d) => ({ ...d, name: str(d.name, 'Gerät'), model: str(d.model), location: str(d.location), kind: (['drucker', 'ams', 'trockner', 'werkzeug'].includes(d.kind) ? d.kind : 'werkzeug') as DeviceKind, hoursTotal: Math.max(0, num(d.hoursTotal)), maintenance: arr<Device['maintenance'][number]>(d.maintenance).filter((m) => typeof m.id === 'string').map((m) => ({ ...m, title: str(m.title, 'Wartung'), due: typeof m.due === 'string' ? m.due : new Date().toISOString(), done: !!m.done, note: typeof m.note === 'string' ? m.note.slice(0, 200) : undefined, url: httpUrl(m.url), everyDays: typeof m.everyDays === 'number' && m.everyDays > 0 && m.everyDays < 3660 ? Math.round(m.everyDays) : undefined })), maintenanceUrl: httpUrl(d.maintenanceUrl), slots: Array.isArray(d.slots) ? arr<{ index: number; spoolId?: string }>(d.slots) : undefined }));
   const spools = arr<Spool>(o.spools).filter((x) => okId(x.id)).map((x) => ({ ...x, label: str(x.label, 'Rolle'), material: str(x.material, 'PLA'), brand: str(x.brand), colorName: str(x.colorName), colorHex: hexColor(x.colorHex, '#888888'), location: str(x.location), initialGrams: Math.max(1, num(x.initialGrams, 1000)), remainingGrams: Math.max(0, num(x.remainingGrams)), reservedGrams: Math.max(0, num(x.reservedGrams)) }));
@@ -108,7 +113,7 @@ export function normalizeState(j: Partial<PersistedState> | null | undefined): O
     tasks: arr<Task>(o.tasks).filter((t) => okId(t.id)).map((t) => ({ ...t, title: str(t.title, 'Aufgabe'), order: num(t.order), kind: t.kind ?? 'allgemein' })),
     reports: withId(arr<ArchiveReport>(o.reports), 'r').map((r) => ({ ...r, lessons: Array.isArray(r.lessons) ? r.lessons : [], versionsUsed: Array.isArray(r.versionsUsed) ? r.versionsUsed : [] })),
     appointments: withId(arr<PersistedState['appointments'][number]>(o.appointments).filter((a) => typeof a.at === 'string'), 'a'), shopping: withId(arr<ShoppingItem>(o.shopping), 'sh').map((x) => ({ ...x, title: str(x.title, 'Eintrag'), qty: str(x.qty, '1'), url: httpUrl(x.url) })),
-    settings: { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? o.settings : {}), location: { ...DEFAULT_SETTINGS.location, ...(o.settings?.location ?? {}) } }, energy: withId(arr<EnergyEntry>(o.energy), 'e'),
+    settings: { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? o.settings : {}), location: place(o.settings?.location), firstStepsHidden: o.settings?.firstStepsHidden === true ? true : undefined }, energy: withId(arr<EnergyEntry>(o.energy), 'e'),
   };
 }
 
@@ -235,14 +240,15 @@ export const useStore = create<Store>()(
         duplicateProject: (pid) => {
           const src = get().projects.find((p) => p.id === pid); if (!src) return '';
           const nid = id('p');
-          const copy: Project = { ...src, id: nid, name: `${src.name} (Kopie)`, favorite: false, isTemplate: false, deletedAt: undefined, plannedStart: undefined, plannedEnd: undefined, createdAt: nowIso(), updatedAt: nowIso(), archivedAt: undefined, stage: 'Idee', progress: 0, progressManual: false,
+          const copy: Project = { ...src, id: nid, name: `${src.name} (Kopie)`, favorite: false, isTemplate: false, deletedAt: undefined, plannedStart: undefined, plannedEnd: undefined, createdAt: nowIso(), updatedAt: nowIso(), archivedAt: undefined, beforeArchive: undefined, stage: 'Idee', progress: 0, progressManual: false,
             milestones: src.milestones.map((m) => ({ ...m, id: id('ms'), done: false, skipped: false })), versions: [], files: [], history: [ev('angelegt', `Dupliziert aus „${src.name}“`)], requiredSpools: [] };
           set((s) => ({ projects: [copy, ...s.projects] }));
           return nid;
         },
         toggleFavorite: (pid) => updProject(pid, (p) => ({ ...p, favorite: !p.favorite })),
         setProgress: (pid, progress, manual = true) => updProject(pid, (p) => ({ ...p, progress: clamp(Math.round(progress), 0, 100), progressManual: manual })),
-        setStage: (pid, stage) => updProject(pid, (p) => ({ ...p, stage, history: [ev('entscheidung', `Station: ${stage}`), ...p.history] })),
+        // (an archived project keeps „Abgeschlossen“ until it is opened again: reopenProject)
+        setStage: (pid, stage) => { if (get().projects.some((p) => p.id === pid && p.archivedAt)) return; updProject(pid, (p) => ({ ...p, stage, history: [ev('entscheidung', `Station: ${stage}`), ...p.history] })); },
         addHistory: (pid, type, title, detail) => updProject(pid, (p) => ({ ...p, history: [ev(type, title, detail), ...p.history] })),
         setMilestone: (pid, mid, patch) => updProject(pid, (p) => {
           const milestones = p.milestones.map((m) => (m.id === mid ? { ...m, ...patch } : m));
@@ -289,11 +295,23 @@ export const useStore = create<Store>()(
           const matCost = prints.reduce((a, pr) => { const sp = s.spools.find((x) => x.id === pr.spoolId); return a + ((pr.gramsUsed ?? 0) / (sp?.initialGrams || 1000)) * (sp?.price ?? 25); }, 0);
           const kwh = (hours * s.settings.printerWatts) / 1000;
           const report: ArchiveReport = { id: id('r'), projectId: pid, completedAt: nowIso(), result, versionsUsed: p.versions.filter((v) => v.status !== 'verworfen').map((v) => v.label), printsTotal: prints.length, printsFailed: prints.filter((pr) => pr.result === 'fehldruck').length, gramsUsed: grams, hours: Math.round(hours * 10) / 10, costEur: Math.round((matCost + kwh * s.settings.pricePerKwh) * 100) / 100, lessons };
-          set((st) => ({ reports: [report, ...st.reports], projects: st.projects.map((x) => (x.id === pid ? touch({ ...x, stage: 'Abgeschlossen', progress: 100, archivedAt: nowIso(), experiences: [...x.experiences, ...lessons], history: [ev('abgeschlossen', 'Projekt abgeschlossen', result), ...x.history] }) : x)) }));
+          set((st) => ({ reports: [report, ...st.reports], projects: st.projects.map((x) => (x.id === pid ? touch({ ...x, stage: 'Abgeschlossen', progress: 100, archivedAt: nowIso(), beforeArchive: x.stage === 'Abgeschlossen' ? x.beforeArchive : { stage: x.stage, progress: x.progress }, experiences: [...x.experiences, ...lessons], history: [ev('abgeschlossen', 'Projekt abgeschlossen', result), ...x.history] }) : x)) }));
+        },
+        // The way back from the archive. Station: the one from before the closing (projects closed before 12/2026 carry none: the last
+        // station their history names, else „Qualität“, the last one before „Abgeschlossen“). Progress: from the milestones again,
+        // unless it was set by hand or there are none - then the value from before. The report of the closing goes: the project is
+        // not finished any more, the next closing writes a new one (what was learned stays in the experiences and in the history).
+        reopenProject: (pid) => {
+          const p = get().projects.find((x) => x.id === pid); if (!p || !p.archivedAt) return;
+          const named = p.history.map((h) => (h.type === 'entscheidung' && h.title.startsWith('Station: ') ? h.title.slice(9) : '')).find((t) => t && t !== 'Abgeschlossen' && (STAGES as string[]).includes(t)) as Project['stage'] | undefined;
+          const stage: Project['stage'] = p.beforeArchive?.stage ?? named ?? 'Qualität';
+          const np: Project = { ...p, archivedAt: undefined, beforeArchive: undefined, stage, history: [ev('entscheidung', 'Projekt wieder geöffnet', `Station: ${stage}`), ...p.history] };
+          const progress = p.progressManual || !np.milestones.some((m) => !m.skipped) ? p.beforeArchive?.progress ?? p.progress : suggestedProgress(np);
+          set((s) => ({ projects: s.projects.map((x) => (x.id === pid ? touch({ ...np, progress }) : x)), reports: s.reports.filter((r) => r.projectId !== pid) }));
         },
         projectFromTemplate: (pid) => {
           const src = get().projects.find((p) => p.id === pid); if (!src) return ''; const nid = id('p');
-          const copy: Project = { ...src, id: nid, name: `${src.name} – neu`, favorite: false, isTemplate: false, deletedAt: undefined, plannedStart: undefined, plannedEnd: undefined, createdAt: nowIso(), updatedAt: nowIso(), archivedAt: undefined, stage: 'Idee', progress: 0, progressManual: false, templateOf: src.id,
+          const copy: Project = { ...src, id: nid, name: `${src.name} – neu`, favorite: false, isTemplate: false, deletedAt: undefined, plannedStart: undefined, plannedEnd: undefined, createdAt: nowIso(), updatedAt: nowIso(), archivedAt: undefined, beforeArchive: undefined, stage: 'Idee', progress: 0, progressManual: false, templateOf: src.id,
             milestones: src.milestones.map((m) => ({ ...m, id: id('ms'), done: false, skipped: false })), versions: [], files: [], notes: src.notes, experiences: [], history: [ev('angelegt', `Aus Vorlage „${src.name}“ angelegt`)], requiredSpools: [] };
           set((s) => ({ projects: [copy, ...s.projects] })); get().toast('Neues Projekt aus Vorlage angelegt'); return nid;
         },
@@ -396,6 +414,7 @@ export const useStore = create<Store>()(
       wrap('deleteProject', () => 'In den Papierkorb verschoben');
       wrap('purgeProject', () => 'Projekt endgültig gelöscht');
       wrap('archiveProject', () => 'Projekt abgeschlossen und archiviert');
+      wrap('reopenProject', () => 'Projekt wieder geöffnet');
       wrap('deleteSpool', () => 'Rolle gelöscht');
       wrap('deleteDevice', (did: string) => `„${get().devices.find((d) => d.id === did)?.name ?? 'Gerät'}“ gelöscht`);
       wrap('deleteTask', () => 'Aufgabe gelöscht');
@@ -442,6 +461,8 @@ export const isProjectBlocked = (p: Project, d: { spools: Spool[]; prints: Print
 export const activeProjects = (projects: Project[]) => projects.filter((p) => !p.archivedAt && !p.deletedAt);
 export const archivedProjects = (projects: Project[]) => projects.filter((p) => !!p.archivedAt && !p.deletedAt);
 export const liveProjects = (projects: Project[]) => projects.filter((p) => !p.deletedAt);
+/** The tasks that count today (Heute on both shells, „Als Nächstes“): tasks of an archived or deleted project rest with their project. */
+export const currentTasks = (tasks: Task[], projects: Project[]) => { const off = new Set(projects.filter((p) => p.archivedAt || p.deletedAt).map((p) => p.id)); return off.size ? tasks.filter((t) => !(t.projectId && off.has(t.projectId))) : tasks; };
 export function printProgress(p: PrintJob, now = Date.now()): number {
   if (p.status === 'fertig') return 1;
   if (p.status !== 'läuft' || !p.startedAt) return 0;

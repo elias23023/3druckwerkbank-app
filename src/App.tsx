@@ -7,7 +7,7 @@ import { Start } from './worlds/Start';
 import { navigate, useRoute } from './router';
 import { useStore, activeProjects, isProjectBlocked, printProgress, STAGE_COLOR } from './store';
 import { dayPhase, useNow } from './lib/time';
-import { fetchWeather, todayDaily, WEATHER_FIELDS } from './lib/weather';
+import { fetchWeather, hasPlace, todayDaily, WEATHER_FIELDS } from './lib/weather';
 import { TopBar } from './ui/TopBar';
 import { Dock } from './ui/Dock';
 import { CommandBar } from './ui/CommandBar';
@@ -17,6 +17,9 @@ import { leaving } from './ui/gehen';
 import { Heute, Projekte, ProjektInnen, Druck, Material, Wetter, Archiv, Mobile, SheetHost, MOBILE_QUERY } from './ui/Lazy';
 import { useWasser } from './wasser/wasser'; // brings every stylesheet in the order app -> look (the parts above carry none)
 import { Inseluhr } from './ui/Inseluhr';
+import { LATERNEN } from './scene/Lebenszeichen';
+import { lebenszeichen, type Zeicheninsel } from './lib/tagwerk';
+import { useBambu } from './lib/bambu';
 import { useAuth, useCloudBoot, startSync, stopSync, confirmEmail, liveMode, useAuthUser } from './lib/cloud';
 import { resolveSeason } from './lib/season';
 import { isDemo, switchWorkspace } from './lib/workspace';
@@ -101,6 +104,8 @@ export function App() {
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible') setWeatherTick((n) => n + 1); }, 60_000); const on = () => { if (document.visibilityState === 'visible') setWeatherTick((n) => n + 1); }; document.addEventListener('visibilitychange', on); window.addEventListener('online', on); return () => { clearInterval(t); document.removeEventListener('visibilitychange', on); window.removeEventListener('online', on); }; }, []);
   useEffect(() => {
     const loc = settings.location;
+    // no place chosen (a new workshop starts without one): nothing is asked, and a forecast left over from another place goes
+    if (!hasPlace(loc)) { if (weather) useStore.setState({ weather: undefined }); return; }
     // the cache belongs to a place: the place also changes without `setLocation` (live sync, import, undo). An older cache without place still counts.
     const here = !!weather && (weather.lat === undefined || (weather.lat === loc.lat && weather.lon === loc.lon));
     // `fetchedAt` is the date of the data and is shown as such; a failed try only moves `triedAt`
@@ -114,7 +119,7 @@ export function App() {
       .catch((e) => { if (e.name !== 'AbortError') setWeather(here && weather?.data ? { ...weather, triedAt: new Date().toISOString(), error: String(e.message || e) } : { fetchedAt: new Date().toISOString(), data: emptyWeather(), error: String(e.message || e), lat: loc.lat, lon: loc.lon }); });
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.location.lat, settings.location.lon, weather?.fetchedAt, weather?.triedAt, weatherTick]);
+  }, [settings.location.name, settings.location.lat, settings.location.lon, weather?.fetchedAt, weather?.triedAt, weatherTick]);
 
   useEffect(() => { tickPrints(now.getTime()); }, [now, tickPrints]);
 
@@ -136,6 +141,11 @@ export function App() {
   }, [route, sheet, commandOpen, setCommand]);
 
   const active = useMemo(() => activeProjects(projects), [projects]);
+  // Signs of life of the main islands, reckoned once for all of them (src/lib/tagwerk.ts): which island carries a sentence,
+  // which has its lights on, whether warm air rises. Percent and rest of a print move slowly: every ten seconds is enough.
+  const bambu = useBambu();
+  const zehntel = Math.floor(now.getTime() / 10_000);
+  const lz = useMemo(() => lebenszeichen({ prints, devices, spools }, zehntel * 10_000, bambu.devices), [prints, devices, spools, bambu.devices, zehntel]);
   const current = route.projectId ? projects.find((p) => p.id === route.projectId && !p.deletedAt) : undefined;
   useEffect(() => { if (route.world === 'projekte' && route.projectId && !current) navigate({ world: 'projekte' }); }, [route, current]);
   useEffect(() => { if (carousel >= active.length) setCarousel(0); }, [active.length, carousel]);
@@ -157,9 +167,12 @@ export function App() {
     if (pl.world) {
       const w = pl.world; const isStart = route.world === 'start'; const isActive = !isStart && pl.depth === 0;
       const hideMobile = mobile && !isActive && !isStart;
+      const zi = w === 'druck' || w === 'material' ? (w as Zeicheninsel) : undefined; const sch = zi ? lz.schild[zi] : undefined;
+      const name = isStart && pl.sub ? `${pl.label}: ${pl.sub}` : `Zur Welt ${pl.label ?? w}`;
       return (
         <Island key={pl.key} image={WORLD_IMAGE[w]} x={pl.x} y={pl.y} size={hideMobile ? 0 : mobile ? Math.min(pl.size, 44) : pl.size} depth={pl.depth} active={isActive} opacity={hideMobile ? 0 : pl.opacity}
-          label={isActive ? undefined : pl.label} sub={isStart ? pl.sub : undefined} labelSize={pl.labelSize ?? 'big'} tafel={LABELS[w][0]} eager={isActive || isStart} title={isStart && pl.sub ? `${pl.label}: ${pl.sub}` : `Zur Welt ${pl.label ?? w}`} filter={w === 'projekte' ? 'hue-rotate(-8deg)' : undefined}
+          label={isActive ? undefined : pl.label} sub={isStart ? pl.sub : undefined} labelSize={pl.labelSize ?? 'big'} tafel={LABELS[w][0]} eager={isActive || isStart} title={sch ? `${name}. ${sch.text}` : name} filter={w === 'projekte' ? 'hue-rotate(-8deg)' : undefined}
+          status={sch ? { text: sch.text, color: sch.color, zeichen: true } : undefined} licht={!!zi && lz.licht[zi]} luft={w === 'druck' && lz.luft && !motionReduced} laterne={LATERNEN.indexOf(w)}
           onClick={isActive ? undefined : () => navigate({ world: w })}>{w === 'heute' && (isActive || isStart || pl.size >= 12) ? <Inseluhr /> : null}</Island>
       );
     }

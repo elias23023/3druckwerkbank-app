@@ -4,7 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { useNow } from '../lib/time';
 import { sunTurn } from '../lib/sun';
 import { fmtDayShort, fmtDuration, fmtNum, fmtTime, relTime } from '../lib/format';
-import { bestPvWindow, bestHours, comfort, dailyPvKwh, dryWindow, hoursFrom, pvKw, todayDaily, uvLabel, weatherAlerts, wmo } from '../lib/weather';
+import { bestPvWindow, bestHours, comfort, dailyPvKwh, dryWindow, hasPlace, hoursFrom, pvKw, todayDaily, uvLabel, weatherAlerts, wmo } from '../lib/weather';
+import { KeinOrt, OrtKnopf } from '../ui/Ort';
 import { resolveSeason, SEASON_META, daysUntilNextSeason } from '../lib/season';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { PanelColumn, Panel, Stat } from '../ui/Glass';
@@ -55,6 +56,25 @@ export function Wetter() {
   const fenster = useMemo(() => { if (!pv) return null; const von = dreiTage.findIndex((h) => h.time === pv.start), bis = dreiTage.findIndex((h) => h.time === pv.end); return von >= 0 && bis >= von ? { von, bis: bis + 1, text: 'bestes Fenster' } : null; }, [pv?.start, pv?.end, dreiTage]); // eslint-disable-line react-hooks/exhaustive-deps
   const [spLo, spHi] = spanneBereich(d?.daily ?? []);
   const kopf = REITER.find((r) => r.id === reiter)!;
+  // no solar plant entered (0 kWp): nothing here speaks of solar power - no bars, no estimate, no best hours by yield
+  const solar = settings.pvKwp > 0;
+  const jahreszeit = (
+    <Panel title={`Jahreszeit · ${SEASON_META[resolveSeason(settings.season, now)].label}`} icon={<ISun />} delay={160} right={<span className="xs faint">noch {daysUntilNextSeason(now)} Tage</span>}>
+      <div className="col" style={{ gap: 6 }}>{SEASON_META[resolveSeason(settings.season, now)].tips.map((t) => <span key={t} className="small">• {t}</span>)}</div>
+    </Panel>
+  );
+  // no place chosen yet (a new workshop): one field that says so and leads to the search; the season needs no place
+  if (!hasPlace(settings.location)) return (
+    <>
+      <Weltkopf title="Wetter" sub="Aktuell. Präzise. Lokal." />
+      <PanelColumn side="left" top="38%" bottom="2.5%" width="22%">{jahreszeit}</PanelColumn>
+      <Panel title="Noch kein Ort gewählt" icon={<ISun />} strong className="panel--haupt wx-haupt wx-ohne-ort" style={{ left: '27%', top: '60%', bottom: '10.5%', width: '43.5%' }} delay={100}>
+        <p className="small">Wetter, Tageslicht und Zeitfenster gelten für einen Ort. Such deinen Ort nach Name oder Postleitzahl, oder nimm deinen Standort.</p>
+        <KeinOrt text="Danach zeigt diese Welt die Vorhersage für deinen Ort." />
+      </Panel>
+      <Spruchfeld />
+    </>
+  );
   const chip = (dx: number, dy: number, icon: React.ReactNode, v: string, l: string, delay: number) => <div className="glass wchip" style={{ left: `calc(50% + ${dx}cqw)`, top: `calc(50% + ${dy}cqw)`, ['--delay' as string]: `${delay}ms` }}>{icon}<b>{v}</b><span className="muted">{l}</span></div>;
 
   return (
@@ -78,7 +98,7 @@ export function Wetter() {
           <>
             <div className="row"><WeatherIcon code={cur.code} isDay={cur.isDay} size={44} /><div className="col"><b style={{ fontSize: 32, lineHeight: 1 }}>{fmtNum(cur.temp, 1)} °C</b><span className="small muted">{wmo(cur.code).label} · gefühlt {fmtNum(cur.feels)} °C</span></div></div>
             <div className="row small" style={{ gap: 10 }}><span className="pill xs">Wohlfühlfaktor {comfort(cur.temp, cur.humidity)} %</span><span className="muted">Bewölkung {cur.cloud} %</span></div>
-            <p className="xs muted">{settings.location.name} · Stand {fmtTime(cur.time)}</p>
+            <p className="xs muted"><OrtKnopf name={settings.location.name} /> · Stand {fmtTime(cur.time)}</p>
           </>
         ) : <p className="muted small">{weather?.error ? `Wetter nicht verfügbar (${weather.error}).` : 'Wetter wird geladen …'}</p>}
       </Panel>
@@ -92,25 +112,23 @@ export function Wetter() {
           </>
         ) : <p className="muted small">–</p>}
       </Panel>
-      <Panel title={`Jahreszeit · ${SEASON_META[resolveSeason(settings.season, now)].label}`} icon={<ISun />} delay={160} right={<span className="xs faint">noch {daysUntilNextSeason(now)} Tage</span>}>
-        <div className="col" style={{ gap: 6 }}>{SEASON_META[resolveSeason(settings.season, now)].tips.map((t) => <span key={t} className="small">• {t}</span>)}</div>
-      </Panel>
+      {jahreszeit}
       </PanelColumn>
 
       <Panel title={kopf.title} icon={<IClock />} className="panel--haupt wx-haupt" style={{ left: '27%', top: '60%', bottom: '10.5%', width: '43.5%' }} delay={100}
-        right={<div className="tabs wx-tabs" role="tablist" aria-label="Ansicht der Diagramme">{REITER.map((r) => <button key={r.id} role="tab" aria-selected={reiter === r.id} className={reiter === r.id ? 'on' : ''} onClick={() => zeige(r.id)}>{r.label}</button>)}</div>}>
+        right={<div className="tabs wx-tabs" role="tablist" aria-label="Ansicht der Diagramme">{REITER.map((r) => <button key={r.id} role="tab" aria-selected={reiter === r.id} className={reiter === r.id ? 'on' : ''} onClick={() => zeige(r.id)}>{r.id === 'sonne' && !solar ? 'Sonne' : r.label}</button>)}</div>}>
         {!hours.length ? <p className="muted small">{weather?.error ? 'Die Wetterdaten sind gerade nicht erreichbar. Ein neuer Versuch folgt automatisch in wenigen Minuten.' : 'Wetter wird geladen …'}</p> : null}
         {hours.length && reiter === 'stunden' ? (
           <>
-            <div className="wx-zelle wx-zelle--stunden"><span className="xs faint wx-notiz">Kacheln: Regenrisiko in % · Balken: Solarstrom-Schätzung ({settings.pvKwp} kWp)</span><TemperaturVerlauf stunden={h24} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} naechte={naechte} hoehe={56} /></div>
+            <div className="wx-zelle wx-zelle--stunden"><span className="xs faint wx-notiz">{solar ? `Kacheln: Regenrisiko in % · Balken: Solarstrom-Schätzung (${settings.pvKwp} kWp)` : 'Kacheln: Regenrisiko in %'}</span><TemperaturVerlauf stunden={h24} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} naechte={naechte} hoehe={56} /></div>
         <div className="hours">
           {hours.map((h, i) => (
-            <div key={h.time} className={`hour${i === 0 ? ' now' : ''}${reiter === 'stunden' && wahl !== null && h24[wahl]?.time === h.time ? ' wx-gewaehlt' : ''}`} onMouseEnter={() => { const k = h24.findIndex((x) => x.time === h.time); if (k >= 0) setWahl(k); }} onMouseLeave={() => setWahl(null)} title={`${wmo(h.code).label}, ${h.precipProb} % Regen, ${fmtNum(pvKw(h.ghi, settings.pvKwp), 1)} kW PV (Schätzung)`}>
+            <div key={h.time} className={`hour${i === 0 ? ' now' : ''}${reiter === 'stunden' && wahl !== null && h24[wahl]?.time === h.time ? ' wx-gewaehlt' : ''}`} onMouseEnter={() => { const k = h24.findIndex((x) => x.time === h.time); if (k >= 0) setWahl(k); }} onMouseLeave={() => setWahl(null)} title={`${wmo(h.code).label}, ${h.precipProb} % Regen${solar ? `, ${fmtNum(pvKw(h.ghi, settings.pvKwp), 1)} kW PV (Schätzung)` : ''}`}>
               <span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time)}</span>
               <WeatherIcon code={h.code} isDay={h.isDay} size={18} />
               <b>{fmtNum(h.temp)}°</b>
               <span className="muted" style={{ color: h.precipProb >= 50 ? '#9fd4ff' : undefined }}>{h.precipProb} %</span>
-              <div className="pvbar"><i style={{ height: `${(pvKw(h.ghi, settings.pvKwp) / maxPv) * 100}%` }} /></div>
+              {solar ? <div className="pvbar"><i style={{ height: `${(pvKw(h.ghi, settings.pvKwp) / maxPv) * 100}%` }} /></div> : null}
             </div>
           ))}
         </div>
@@ -129,16 +147,16 @@ export function Wetter() {
           </div>
         ) : null}
         {hours.length && reiter === 'tage' ? (
-          <div className="wx-raster wx-raster--3">
+          <div className={`wx-raster ${solar ? 'wx-raster--3' : 'wx-raster--2'}`}>
             <div className="wx-zelle"><h4>Niederschlag<span>mm je Tag</span></h4><Saeulen titel="Niederschlag je Tag in Millimetern" tage={tage} heute={heute} werte={je.regen} ton="wasser" name="Niederschlag" einheit="mm" stellen={1} hoehe={116} still="kein Niederschlag erwartet" zeile={je.risiko} aktiv={wahl} onAktiv={setWahl} /></div>
             <div className="wx-zelle"><h4>Wind<span>km/h, Tagesmaximum</span></h4><Saeulen titel="Wind je Tag in Kilometern pro Stunde" tage={tage} heute={heute} werte={je.wind} auf={je.boeen} ton="luft" name="Wind" nameAuf="Böen" einheit="km/h" hoehe={116} zeile={je.richtung}
               leer="Wind und Böen je Tag fehlen in der gespeicherten Vorhersage." aktiv={wahl} onAktiv={setWahl} /></div>
-            <div className="wx-zelle"><h4>Solarstrom<span>kWh je Tag, Schätzung</span></h4>{settings.pvKwp > 0 ? <Saeulen titel="Solarstrom je Tag in Kilowattstunden" tage={tage} heute={heute} werte={je.strom} ton="warm" name="Solarstrom" einheit="kWh" stellen={1} hoehe={116} still="keine Sonne erwartet" aktiv={wahl} onAktiv={setWahl} /> : <p className="wx-leer">Für die Schätzung fehlt die Leistung der Anlage (Einstellungen).</p>}</div>
+            {solar ? <div className="wx-zelle"><h4>Solarstrom<span>kWh je Tag, Schätzung</span></h4><Saeulen titel="Solarstrom je Tag in Kilowattstunden" tage={tage} heute={heute} werte={je.strom} ton="warm" name="Solarstrom" einheit="kWh" stellen={1} hoehe={116} still="keine Sonne erwartet" aktiv={wahl} onAktiv={setWahl} /></div> : null}
           </div>
         ) : null}
         {hours.length && reiter === 'sonne' ? (
-          <div className="wx-raster wx-raster--21">
-            <div className="wx-zelle"><h4>Solarstrom<span>Schätzung · {settings.pvKwp} kWp × Einstrahlung / 1000 × 0,82</span></h4>{settings.pvKwp > 0 ? <SolarVerlauf stunden={dreiTage} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} kwp={settings.pvKwp} fenster={fenster} hoehe={128} /> : <p className="wx-leer">Für die Schätzung fehlt die Leistung der Anlage (Einstellungen).</p>}</div>
+          <div className={`wx-raster ${solar ? 'wx-raster--21' : ''}`}>
+            {solar ? <div className="wx-zelle"><h4>Solarstrom<span>Schätzung · {settings.pvKwp} kWp × Einstrahlung / 1000 × 0,82</span></h4><SolarVerlauf stunden={dreiTage} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} kwp={settings.pvKwp} fenster={fenster} hoehe={128} /></div> : null}
             <div className="wx-zelle"><h4>UV-Index heute{today?.uvMax !== undefined ? <span>höchstens {zahl(today.uvMax, 1)} · {uvLabel(today.uvMax)}</span> : null}</h4><UvVerlauf stunden={heuteStunden} jetzt={jetzt} aktiv={wahl2} onAktiv={setWahl2} hoehe={142} /></div>
           </div>
         ) : null}
@@ -152,12 +170,12 @@ export function Wetter() {
         </div>
       </Panel>
 
-      <Panel title="Beste Stunden & Zeitfenster" icon={<IEnergy />} right={<div className="tabs" style={{ padding: 2 }}><button aria-pressed={sortBy === 'pv'} className={sortBy === 'pv' ? 'on' : ''} style={{ padding: '2px 8px' }} onClick={() => setSortBy('pv')}>nach PV</button><button aria-pressed={sortBy === 'zeit'} className={sortBy === 'zeit' ? 'on' : ''} style={{ padding: '2px 8px' }} onClick={() => setSortBy('zeit')}>nach Zeit</button></div>} delay={200}>
-        {best.length ? <div className="pills">{best.map((h) => <span key={h.time} className={`pill xs ${h.q === 'sehr gut' ? 'pill--ok' : h.q === 'gut' ? 'pill--acc' : ''}`} title={h.q}>{fmtDayShort(h.time)} {fmtTime(h.time)} · {fmtNum(h.kw, 1)} kW</span>)}</div> : <p className="small muted">Keine geeigneten Stunden (≥ 0,5 kW, ≤ 60 % Regen) in 48 h.</p>}
+      <Panel title={solar ? 'Beste Stunden & Zeitfenster' : 'Zeitfenster & Hinweise'} icon={<IEnergy />} right={!solar ? undefined : <div className="tabs" style={{ padding: 2 }}><button aria-pressed={sortBy === 'pv'} className={sortBy === 'pv' ? 'on' : ''} style={{ padding: '2px 8px' }} onClick={() => setSortBy('pv')}>nach PV</button><button aria-pressed={sortBy === 'zeit'} className={sortBy === 'zeit' ? 'on' : ''} style={{ padding: '2px 8px' }} onClick={() => setSortBy('zeit')}>nach Zeit</button></div>} delay={200}>
+        {!solar ? null : best.length ? <div className="pills">{best.map((h) => <span key={h.time} className={`pill xs ${h.q === 'sehr gut' ? 'pill--ok' : h.q === 'gut' ? 'pill--acc' : ''}`} title={h.q}>{fmtDayShort(h.time)} {fmtTime(h.time)} · {fmtNum(h.kw, 1)} kW</span>)}</div> : <p className="small muted">Keine geeigneten Stunden (≥ 0,5 kW, ≤ 60 % Regen) in 48 h.</p>}
         {pv ? <div className="col" style={{ gap: 2 }}><b className="small">Druck mit Solarstrom</b><span className="small">{fmtTime(pv.start)}–{fmtTime(new Date(new Date(pv.end).getTime() + 3600_000))} Uhr ({fmtDayShort(pv.start)}), ≈ {fmtNum(pv.kwh, 1)} kWh</span><span className="xs muted">für {queued[0] ? `„${queued[0].name}“ (${fmtDuration(queued[0].estimatedMinutes)})` : `einen ${dur}-h-Druck`}, gesamte Druckdauer berücksichtigt</span></div> : null}
         {dry ? <div className="col" style={{ gap: 2 }}><b className="small">Trocken & windstill für Außenarbeit</b><span className="small">{fmtDayShort(dry.start)} {fmtTime(dry.start)}–{fmtTime(new Date(new Date(dry.end).getTime() + 3600_000))} Uhr</span></div> : null}
         {alerts.map((al, i) => <div key={i} className={`alert ${al.level}`}>{al.level === 'warn' ? <IBolt width={16} height={16} style={{ color: '#ffb547', flex: 'none' }} /> : <IInfo width={16} height={16} style={{ flex: 'none' }} />}<div className="col" style={{ gap: 0 }}><b className="small">{al.title}</b><span className="xs muted">{al.detail}</span></div></div>)}
-        <span className="pill pill--warn xs" style={{ alignSelf: 'flex-start' }}>PV = kWp × Einstrahlung / 1000 × 0,82 · Schätzung</span>
+        {solar ? <span className="pill pill--warn xs" style={{ alignSelf: 'flex-start' }}>PV = kWp × Einstrahlung / 1000 × 0,82 · Schätzung</span> : !dry && !alerts.length ? <p className="small muted">{cur ? 'Kein trockenes, ruhiges Fenster in Sicht.' : '–'}</p> : null}
       </Panel>
       </PanelColumn>
       <Spruchfeld />

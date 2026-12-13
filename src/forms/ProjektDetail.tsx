@@ -24,7 +24,7 @@ export function MilestonesFull({ p }: { p: Project }) {
   return (
     <>
       <div className="row small"><span className="grow">Fortschritt {p.progress} %{p.progressManual ? ' (manuell)' : ''} · Vorschlag {sug} %</span>{p.progressManual ? <button className="btn btn--sm btn--ghost" onClick={() => s.setProgress(p.id, sug, false)}>Auto</button> : null}</div>
-      <input className="range" type="range" style={fuell(p.progress, 0, 100)} min={0} max={100} value={p.progress} onChange={(e) => s.setProgress(p.id, Number(e.target.value))} aria-label="Fortschritt korrigieren" />
+      <input data-sofort className="range" type="range" style={fuell(p.progress, 0, 100)} min={0} max={100} value={p.progress} onChange={(e) => s.setProgress(p.id, Number(e.target.value))} aria-label="Fortschritt korrigieren" />
       <div className="list">
         {ms.map((m, i) => (
           <div key={m.id} className="item" style={{ padding: '6px 8px' }}>
@@ -78,7 +78,7 @@ export function VersionsFull({ p }: { p: Project }) {
               <div className="row"><b className="small">{v.label}</b><span className={`pill xs ${VSTAT[v.status]}`}>{v.status}</span><span className="xs faint" style={{ marginLeft: 'auto' }}>{fmtDate(v.createdAt)}</span></div>
               <span className="xs muted">{v.changes.join(' · ')}{v.dims ? ` · ${v.dims}` : ''}{v.material ? ` · ${v.material}` : ''}</span>
             </div>
-            <select className="select" style={{ width: 'auto', padding: '2px 6px', fontSize: 11 }} value={v.status} onClick={(e) => e.stopPropagation()} onChange={(e) => s.setVersionStatus(p.id, v.id, e.target.value as typeof v.status)} aria-label="Status"><option value="aktuell">aktuell</option><option value="beste">beste</option><option value="final">final</option><option value="verworfen">verworfen</option></select>
+            <select data-sofort className="select" style={{ width: 'auto', padding: '2px 6px', fontSize: 11 }} value={v.status} onClick={(e) => e.stopPropagation()} onChange={(e) => s.setVersionStatus(p.id, v.id, e.target.value as typeof v.status)} aria-label="Status"><option value="aktuell">aktuell</option><option value="beste">beste</option><option value="final">final</option><option value="verworfen">verworfen</option></select>
             <button className="btn btn--sm btn--ghost" onClick={(e) => { e.stopPropagation(); s.openSheet({ kind: 'version', projectId: p.id, versionId: v.id }); }}>Bearbeiten</button>
           </div>
         ))}
@@ -108,7 +108,7 @@ export function PrintsFull({ p }: { p: Project }) {
           </div>
         ))}
       </div>
-      <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPlus width={12} height={12} /> Neuen Druck planen</button>
+      {p.archivedAt ? <span className="xs muted">Archiviert: Für einen neuen Druck das Projekt wieder öffnen.</span> : <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPlus width={12} height={12} /> Neuen Druck planen</button>}
     </>
   );
 }
@@ -199,10 +199,10 @@ export function ToolsFull({ p }: { p: Project }) {
           {tools.map((t) => (
             <div key={t.id} className="item" style={{ padding: '6px 8px' }}>
               <label className="row grow" style={{ cursor: 'pointer', minWidth: 0 }}>
-                <input type="checkbox" checked={ids.includes(t.id)} onChange={(e) => s.setProjectTools(p.id, e.target.checked ? [...ids, t.id] : ids.filter((x) => x !== t.id))} />
+                <input data-sofort type="checkbox" checked={ids.includes(t.id)} onChange={(e) => s.setProjectTools(p.id, e.target.checked ? [...ids, t.id] : ids.filter((x) => x !== t.id))} />
                 <div className="grow col" style={{ gap: 0, minWidth: 0 }}><b className="small">{t.name}</b><span className="xs muted ellipsis">{[t.model, t.location, t.notes].filter(Boolean).join(' · ') || 'ohne Angaben'}</span></div>
               </label>
-              <select className={`select pill xs ${col[t.status] ?? ''}`} style={{ width: 'auto', padding: '2px 6px' }} value={t.status} aria-label={`Status ${t.name}`} onChange={(e) => s.setToolStatus(t.id, e.target.value as typeof t.status)}><option value="verfügbar">verfügbar</option><option value="im Einsatz">im Einsatz</option><option value="fehlt">fehlt</option></select>
+              <select data-sofort className={`select pill xs ${col[t.status] ?? ''}`} style={{ width: 'auto', padding: '2px 6px' }} value={t.status} aria-label={`Status ${t.name}`} onChange={(e) => s.setToolStatus(t.id, e.target.value as typeof t.status)}><option value="verfügbar">verfügbar</option><option value="im Einsatz">im Einsatz</option><option value="fehlt">fehlt</option></select>
               <button className="btn btn--sm btn--ghost" onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: t.id, projectId: p.id })}>Bearbeiten</button>
             </div>
           ))}
@@ -222,7 +222,7 @@ export function NotesField({ p, minHeight }: { p: Project; minHeight?: number })
   const save = () => { if (!dirty.current) return; dirty.current = false; const cur = useStore.getState().projects.find((x) => x.id === p.id); if (cur && cur.notes !== ref.current) useStore.getState().setNotes(p.id, ref.current); };
   useEffect(() => save, [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!dirty.current) setNotes(p.notes); }, [p.notes]);   // follow the store while nothing is typed here
-  return <textarea className="textarea" value={notes} placeholder="Notizen zum Projekt …" onChange={(e) => { dirty.current = true; setNotes(e.target.value); }} onBlur={save} style={minHeight ? { minHeight } : undefined} />;
+  return <textarea data-sofort className="textarea" value={notes} placeholder="Notizen zum Projekt …" onChange={(e) => { dirty.current = true; setNotes(e.target.value); }} onBlur={save} style={minHeight ? { minHeight } : undefined} />;
 }
 
 export function NotesFull({ p }: { p: Project }) {

@@ -21,7 +21,7 @@ export function SheetHost({ sheet }: { sheet: SheetKind }) {
     case 'neuerDruck': return <NeuerDruckSheet key={sheet.projectId} projectId={sheet.projectId} />;
     case 'version': return <VersionSheet projectId={sheet.projectId} versionId={sheet.versionId} />;
     case 'abschliessen': return <AbschliessenSheet projectId={sheet.projectId} />;
-    case 'einstellungen': return <EinstellungenSheet />;
+    case 'einstellungen': return <EinstellungenSheet key={sheet.focus ?? ''} focus={sheet.focus} />;
     case 'ueber': return <UeberSheet />;
     case 'projektDetail': return <ProjektDetailSheet key={sheet.projectId + sheet.tab} projectId={sheet.projectId} tab={sheet.tab} />;
     case 'hinweise': return <HinweiseSheet />;

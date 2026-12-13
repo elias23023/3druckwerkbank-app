@@ -19,7 +19,11 @@ export function routeHash(r: Route): string {
 
 export function navigate(r: Route) {
   const h = routeHash(r);
-  if (location.hash !== h) location.hash = h;
+  if (location.hash === h) return;
+  // An open sheet is an entry in the history (src/lib/verlauf.ts). A sheet that navigates (saved: on to the project) replaces
+  // that entry, so "back" leads to the world from before and not to a closed sheet. The mark is the one of verlauf.ts.
+  let onSheet = false; try { onSheet = !!history.state && typeof history.state === 'object' && (history.state as Record<string, unknown>).wbBogen === 1; } catch { /* no history */ }
+  if (onSheet) location.replace(h); else location.hash = h;
 }
 
 export function useRoute(): Route {
