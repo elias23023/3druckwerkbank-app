@@ -34,6 +34,8 @@ const gramm = (g: number) => (g >= 1000 ? `${zahl2.format(g / 1000)} kg` : `${za
 const WORT = ['Kein', 'Ein', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs', 'Sieben', 'Acht', 'Neun', 'Zehn', 'Elf', 'Zwölf'];
 const wort = (n: number) => WORT[n] ?? zahl.format(n);
 const klein = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+/** a name on a small sign: at most `n` characters (the line on the wooden sign of a neighbour island cannot cut itself) */
+const knapp = (s: string, n = 22) => { const t = s.trim(); return t.length <= n ? t : `${t.slice(0, n - 1).trimEnd()}…`; };
 const ms = (iso?: string) => { const t = iso ? new Date(iso).getTime() : NaN; return Number.isFinite(t) ? t : undefined; };
 
 /** A print that is running now. `ende`: when it is done (ms), unknown while the printer pauses or prepares. */
@@ -85,7 +87,7 @@ export function lebenszeichen(w: Werkstatt, now: number, meldungen: Meldung[] = 
   const lauf = laeufe(w, now, meldungen);
   const faellig = w.prints.filter((p) => p.status === 'läuft' && p.resultDue);
   const wartung = w.devices.flatMap((d) => d.maintenance.filter((m) => ueberfaellig(m, now)));
-  const knapp = w.spools.filter(fastLeer);
+  const leer = w.spools.filter(fastLeer);
   // in the order of urgency: what waits for you now, what happens now, what is overdue, what runs short
   const alle: Schild[] = [];
   if (faellig.length) alle.push({ insel: 'druck', anlass: 'ergebnis', color: BERNSTEIN, text: faellig.length === 1 ? 'Ergebnis buchen' : `${zahl.format(faellig.length)} Ergebnisse buchen` });
@@ -98,7 +100,7 @@ export function lebenszeichen(w: Werkstatt, now: number, meldungen: Meldung[] = 
     alle.push({ insel: 'druck', anlass: 'druck', color: BLAU, text });
   }
   if (wartung.length) alle.push({ insel: 'druck', anlass: 'wartung', color: GELB, text: wartung.length === 1 ? 'Wartung überfällig' : `${zahl.format(wartung.length)} Wartungen überfällig` });
-  if (knapp.length) alle.push({ insel: 'material', anlass: 'rolle', color: GELB, text: knapp.length === 1 ? `${knapp[0].label} fast leer` : `${zahl.format(knapp.length)} Rollen fast leer` });
+  if (leer.length) alle.push({ insel: 'material', anlass: 'rolle', color: GELB, text: leer.length === 1 ? `${knapp(leer[0].label)} fast leer` : `${zahl.format(leer.length)} Rollen fast leer` });
   const schild: Lebenszeichen['schild'] = {}; const schilder: Schild[] = [];
   for (const s of alle) { if (schilder.length >= HOECHSTENS || schild[s.insel]) continue; schild[s.insel] = s; schilder.push(s); }
   const trocknet = w.devices.some((d) => d.kind === 'trockner' && d.status === 'trocknet') || meldungen.some((m) => !!m.live?.ams?.some((u) => (u.dryMin ?? 0) > 0));

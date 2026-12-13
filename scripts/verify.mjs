@@ -142,7 +142,8 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
   await pg.goto(`${base}/#/start`, { waitUntil: 'networkidle' }); await pg.waitForTimeout(600);
   const chip = await pg.locator('.topbar .ws-chip').textContent() ?? '';
   for (const w of ['heute', 'projekte', 'druck', 'material', 'wetter', 'archiv']) { await pg.goto(`${base}/#/${w}`, { waitUntil: 'networkidle' }); await pg.waitForTimeout(400); }
-  const n = await pg.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1') || '{}').state?.projects?.length);
+  // (13.12.: a new workshop starts without a place, so no forecast is fetched and nothing is written yet: no stored state is an empty start as well)
+  const n = await pg.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1') || '{}').state?.projects?.length ?? 0);
   check('Real workspace: chip, empty start, all worlds render', /Meine Werkstatt/.test(chip) && n === 0 && errs.length === 0, `${chip} projects=${n} ${errs.join('|')}`);
   const demo = await pg.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:v1') || '{}').state?.projects?.length ?? -1);
   check('Demo workspace storage untouched by real workspace', demo === -1 || demo > 0, String(demo));

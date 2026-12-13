@@ -929,11 +929,10 @@ p { margin: 0; }
 .tk__quote { position: relative; }
 .tk__quote-text { margin: 0; }
 .blatt--wendbar { cursor: pointer; }
-.blatt__wende { position: static; text-align: left; cursor: pointer; }
+.blatt__wende { position: static; text-align: left; cursor: pointer; color: rgba(255, 255, 255, .88); }   /* (a control now, not only a caption: 4.5 to 1 in the light tone too) */
 .blatt__wende::after { content: ""; position: absolute; inset: 0; }
 .blatt__pfeil { flex: none; margin-left: 2px; opacity: .75; }
-.blatt__wende:focus-visible { outline: none; }
-.blatt--wendbar:has(.blatt__wende:focus-visible) { outline: 2px solid rgba(255, 206, 136, .96); outline-offset: 2px; }
+.blatt__wende:focus-visible { outline-offset: 4px; border-radius: 6px; }   /* (the ring itself is the look's, like on every button) */
 .blatt--weich { animation: blatt-kommt .6s var(--ease) both; }
 @keyframes blatt-kommt { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 :root[data-motion="reduziert"] .blatt--weich { animation: none; }
@@ -965,7 +964,7 @@ p { margin: 0; }
 .es-stand { margin-left: auto; font-family: var(--font); font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--text-2); white-space: nowrap; }
 .es-weg { flex: none; background: none; border: 0; padding: 2px 0 2px 4px; font-family: var(--font); font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
 .es-weg:focus-visible, button.es-zeile:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
-.stage .es > .es-stand { margin: -5px 0 0; }
+.stage .es > .es-stand { margin: -2px 0 0; }
 .stage .es .es-zeile { padding: 5px 9px; gap: 8px; font-size: 12.5px; }
 .stage .es .es-haken { width: 16px; height: 16px; }
 

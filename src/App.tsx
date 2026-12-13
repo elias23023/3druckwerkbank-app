@@ -171,7 +171,7 @@ export function App() {
       const name = isStart && pl.sub ? `${pl.label}: ${pl.sub}` : `Zur Welt ${pl.label ?? w}`;
       return (
         <Island key={pl.key} image={WORLD_IMAGE[w]} x={pl.x} y={pl.y} size={hideMobile ? 0 : mobile ? Math.min(pl.size, 44) : pl.size} depth={pl.depth} active={isActive} opacity={hideMobile ? 0 : pl.opacity}
-          label={isActive ? undefined : pl.label} sub={isStart ? pl.sub : undefined} labelSize={pl.labelSize ?? 'big'} tafel={LABELS[w][0]} eager={isActive || isStart} title={sch ? `${name}. ${sch.text}` : name} filter={w === 'projekte' ? 'hue-rotate(-8deg)' : undefined}
+          label={isActive ? undefined : pl.label} sub={isStart ? pl.sub : undefined} labelSize={pl.labelSize ?? 'big'} tafel={LABELS[w][0]} eager={isActive || isStart} title={sch ? `${name}${/[.!?]$/.test(name) ? '' : '.'} ${sch.text}` : name} filter={w === 'projekte' ? 'hue-rotate(-8deg)' : undefined}
           status={sch ? { text: sch.text, color: sch.color, zeichen: true } : undefined} licht={!!zi && lz.licht[zi]} luft={w === 'druck' && lz.luft && !motionReduced} laterne={LATERNEN.indexOf(w)}
           onClick={isActive ? undefined : () => navigate({ world: w })}>{w === 'heute' && (isActive || isStart || pl.size >= 12) ? <Inseluhr /> : null}</Island>
       );

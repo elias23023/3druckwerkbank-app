@@ -119,7 +119,7 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   }, [night, laterne]);
   const lit = nightReady && !wartet;
   // light where work is done: only an island that has a night picture, and only over a day picture that is there
-  const lichtAn = !!licht && NACHT_INSELN.has(image);
+  const lichtAn = !!licht && NACHT_INSELN.has(image) && opacity !== 0;
   const [lichtReady, setLichtReady] = useState(false);
   useEffect(() => { if (!lichtAn) setLichtReady(false); }, [lichtAn]);
   const zeichen = status?.zeichen ? status : undefined;

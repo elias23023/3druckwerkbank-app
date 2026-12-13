@@ -41,6 +41,7 @@ z = lebenszeichen({ ...leer, spools: [rolle('s1', 90, 0, 'ABS Grau'), rolle('s2'
 ok('a spool almost empty: "ABS Grau fast leer" at the Material island', z.schild.material?.text === 'ABS Grau fast leer' && !z.schild.druck && !z.licht.material, J(z));
 ok('almost empty is the rule of the notes: less than 100 g free', fastLeer(rolle('a', 99)) && !fastLeer(rolle('a', 100)) && fastLeer(rolle('a', 300, 250)) && fastLeer(rolle('a', 0)));
 z = lebenszeichen({ ...leer, spools: [rolle('s1', 90), rolle('s2', 20), rolle('s3', 500, 450)] }, now);
+ok('a long name is cut', lebenszeichen({ ...leer, spools: [rolle('s1', 20, 0, 'PETG Basic Weiß · AMS A1 außen')] }, now).schild.material?.text === 'PETG Basic Weiß · AMS… fast leer', J(lebenszeichen({ ...leer, spools: [rolle('s1', 20, 0, 'PETG Basic Weiß · AMS A1 außen')] }, now).schild));
 ok('three spools almost empty: one sentence', z.schild.material?.text === '3 Rollen fast leer', J(z.schild));
 
 const voll = { devices: [drucker('d1', { maintenance: [faellig] }), { ...drucker('t1'), kind: 'trockner', status: 'trocknet' }], prints: [druck('a', { resultDue: true }), druck('b', { printerId: 'd2' })], spools: [rolle('s1', 90, 0, 'ABS Grau')] };

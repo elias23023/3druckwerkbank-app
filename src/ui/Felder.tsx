@@ -37,7 +37,7 @@ export function Weltkopf({ title, sub, children, width = '17.5%', className, bef
  */
 export function Spruchfeld() {
   const show = useStore((s) => s.settings.showQuote);
-  const now = useNow(60_000);
+  const now = useNow(10_000);   // (the sheet turns within seconds of the blue hour, after the lanterns have gone on)
   const blatt = useBlatt(now);
   if (!show) return null;
   const tw = blatt.seite === 'tagwerk';

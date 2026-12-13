@@ -68,7 +68,7 @@ export function Wetter() {
     <>
       <Weltkopf title="Wetter" sub="Aktuell. Präzise. Lokal." />
       <PanelColumn side="left" top="38%" bottom="2.5%" width="22%">{jahreszeit}</PanelColumn>
-      <Panel title="Noch kein Ort gewählt" icon={<ISun />} strong className="panel--haupt wx-haupt wx-ohne-ort" style={{ left: '27%', top: '60%', bottom: '10.5%', width: '43.5%' }} delay={100}>
+      <Panel title="Noch kein Ort gewählt" icon={<ISun />} strong className="panel--haupt wx-ohne-ort" style={{ left: '27%', top: '60%', width: '43.5%' }} delay={100}>
         <p className="small">Wetter, Tageslicht und Zeitfenster gelten für einen Ort. Such deinen Ort nach Name oder Postleitzahl, oder nimm deinen Standort.</p>
         <KeinOrt text="Danach zeigt diese Welt die Vorhersage für deinen Ort." />
       </Panel>

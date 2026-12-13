@@ -138,3 +138,6 @@
 .m-card.es .es-zeile { font-size: 14px; }
 .m-card.erststart { flex: none; }
 .m-card.erststart .btn { flex: 1 1 auto; }
+/* „Eingaben verwerfen?“ (src/ui/Sheet.tsx): on the narrow sheet the question stands above its two buttons */
+.m-shell .sheet__frage > b { flex-basis: 100%; }
+.m-shell .sheet__frage .btn { flex: 1 1 0; }
