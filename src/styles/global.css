@@ -312,8 +312,18 @@ p { margin: 0; }
 .island--spot .island__img { animation: spot 2.4s var(--ease) both; }
 @keyframes spot { 0% { filter: brightness(1.6) drop-shadow(0 0 60px rgba(255,220,150,.9)); } 100% { filter: brightness(1) drop-shadow(0 30px 40px rgba(0,0,0,.35)); } }
 .wfx { position: absolute; inset: 0; z-index: var(--z-fog); pointer-events: none; }
-.wfx--rain { background-image: repeating-linear-gradient(100deg, transparent 0 18px, rgba(200,220,255,.18) 18px 19px); background-size: 200px 100%; animation: rainfall .5s linear infinite; mix-blend-mode: screen; opacity: .7; }
-@keyframes rainfall { from { background-position: 0 0; } to { background-position: 40px 120px; } }
+/* Rain (13.12., owner: "der Regen bildet nicht schöne Streifen"): no lines across the whole picture any more. Short drops in two
+   depths: each layer is a tile with a few slanted strokes that fade at both ends; near drops are longer and faster. At rest and
+   without motion the rain is not drawn at all (frozen drops would look like scratches). */
+.wfx--rain { overflow: hidden; mix-blend-mode: screen; opacity: .6; }
+.wfx--rain::before, .wfx--rain::after { content: ""; position: absolute; inset: -10% 0 0 -6%; background-repeat: repeat; animation: rainfall .9s linear infinite; animation-play-state: var(--wa-lauf, running) !important; }
+.wfx--rain::before { -webkit-mask: radial-gradient(1.6px 26px at 30% 40%, #000 55%, transparent) 0 0 / 211px 173px, radial-gradient(1.4px 22px at 78% 82%, #000 55%, transparent) 0 0 / 211px 173px; mask: radial-gradient(1.6px 26px at 30% 40%, #000 55%, transparent) 0 0 / 211px 173px, radial-gradient(1.4px 22px at 78% 82%, #000 55%, transparent) 0 0 / 211px 173px; background: rgba(220,232,255,.55); }
+.wfx--rain::after { animation-duration: 1.5s; opacity: .7; background: rgba(220,232,255,.45); -webkit-mask: radial-gradient(1.1px 15px at 22% 70%, #000 55%, transparent) 0 0 / 137px 119px, radial-gradient(1px 13px at 66% 24%, #000 55%, transparent) 0 0 / 137px 119px, radial-gradient(1px 12px at 90% 60%, #000 55%, transparent) 0 0 / 137px 119px; mask: radial-gradient(1.1px 15px at 22% 70%, #000 55%, transparent) 0 0 / 137px 119px, radial-gradient(1px 13px at 66% 24%, #000 55%, transparent) 0 0 / 137px 119px, radial-gradient(1px 12px at 90% 60%, #000 55%, transparent) 0 0 / 137px 119px; }
+.wfx--rain::before { transform: skewX(-8deg); } .wfx--rain::after { transform: skewX(-8deg); }
+@keyframes rainfall { from { -webkit-mask-position: 0 0, 0 0, 0 0; mask-position: 0 0, 0 0, 0 0; } to { -webkit-mask-position: 0 173px, 0 173px, 0 173px; mask-position: 0 173px, 0 173px, 0 173px; } }
+.wfx--rain::after { animation-name: rainfall-fern; }
+@keyframes rainfall-fern { from { -webkit-mask-position: 0 0, 0 0, 0 0; mask-position: 0 0, 0 0, 0 0; } to { -webkit-mask-position: 0 119px, 0 119px, 0 119px; mask-position: 0 119px, 0 119px, 0 119px; } }
+.wfx--rain.wfx--still::before, .wfx--rain.wfx--still::after, :root[data-motion="reduziert"] .wfx--rain::before, :root[data-motion="reduziert"] .wfx--rain::after { display: none; }
 .wfx--snow { background-image: radial-gradient(circle, rgba(255,255,255,.9) 1.2px, transparent 2px), radial-gradient(circle, rgba(255,255,255,.7) 1px, transparent 2px); background-size: 90px 90px, 140px 140px; animation: snowfall 9s linear infinite; opacity: .8; }
 @keyframes snowfall { from { background-position: 0 0, 30px 0; } to { background-position: 20px 90px, 60px 140px; } }
 .wfx--still { animation: none !important; }
@@ -802,7 +812,10 @@ p { margin: 0; }
 .wx-raster--3 .wx-lese { min-height: 36px; align-content: flex-start; }   /* two lines of values in a narrow column: the three diagrams keep one base line */
 .wx-zelle--stunden { position: relative; flex: none; }
 .wx-zelle--stunden .wx-notiz { position: absolute; right: 0; top: 0; line-height: 17px; }
-.wx-haupt .hours { flex: none; }
+.wx-haupt .hours { flex: none; overflow: hidden; padding-bottom: 0; gap: 4px; }
+/* the 24 hours share the width of the panel and the tiles are a little lower: nothing to scroll, neither sideways nor down (13.12., owner) */
+.wx-haupt .hour { flex: 1 1 0; min-width: 0; padding: 5px 2px; gap: 2px; }
+.wx-haupt .hour .pvbar { width: min(22px, 70%); height: 16px; }
 .days--spanne > div { grid-template-columns: 38px 22px minmax(0, 1fr) 30px minmax(64px, .9fr) 30px 52px; }
 .days--spanne .wx-grad { text-align: right; font-variant-numeric: tabular-nums; }
 

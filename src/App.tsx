@@ -7,7 +7,8 @@ import { Start } from './worlds/Start';
 import { navigate, useRoute } from './router';
 import { useStore, activeProjects, isProjectBlocked, printProgress, STAGE_COLOR } from './store';
 import { dayPhase, useNow } from './lib/time';
-import { fetchWeather, hasPlace, todayDaily, WEATHER_FIELDS } from './lib/weather';
+import { fetchWeather, hasPlace, todayDaily, WEATHER_FIELDS, wmo } from './lib/weather';
+import { mehr } from './lib/format';
 import { TopBar } from './ui/TopBar';
 import { Dock } from './ui/Dock';
 import { CommandBar } from './ui/CommandBar';
@@ -146,6 +147,24 @@ export function App() {
   const bambu = useBambu();
   const zehntel = Math.floor(now.getTime() / 10_000);
   const lz = useMemo(() => lebenszeichen({ prints, devices, spools }, zehntel * 10_000, bambu.devices), [prints, devices, spools, bambu.devices, zehntel]);
+  // Every main island carries a small sign (13.12., owner: on all islands, not only where something is going on). Druck and
+  // Material say what is going on when something is; otherwise, and on the other four, a quiet sentence about their stand.
+  // An island with nothing to say (the empty workshop) carries no sign.
+  const stand = useMemo(() => {
+    const st = useStore.getState(); const gone = new Set(st.projects.filter((p) => p.archivedAt || p.deletedAt).map((p) => p.id));
+    const offen = st.tasks.filter((t) => !t.done && !t.skipped && !(t.projectId && gone.has(t.projectId))).length;
+    const drucker = devices.filter((d) => d.kind === 'drucker').length; const wartend = prints.filter((p) => p.status === 'wartend').length;
+    const fertig = st.projects.filter((p) => p.archivedAt && !p.deletedAt).length; const c = hasPlace(settings.location) ? weather?.data?.current : undefined;
+    const out: Partial<Record<string, string>> = {
+      heute: offen ? `${mehr(offen, 'Aufgabe', 'Aufgaben')} offen` : st.tasks.length ? 'Alles erledigt' : undefined,
+      projekte: active.length ? (active.length === 1 ? '1 Projekt läuft' : `${active.length} Projekte laufen`) : undefined,
+      druck: drucker ? (wartend ? `${mehr(wartend, 'Druck wartet', 'Drucke warten')}` : drucker === 1 ? 'Drucker bereit' : `${drucker} Drucker bereit`) : undefined,
+      material: spools.length ? mehr(spools.length, 'Rolle', 'Rollen') : undefined,
+      wetter: c ? `${Math.round(c.temp)} °C, ${wmo(c.code).label}` : undefined,
+      archiv: fertig ? `${fertig} abgeschlossen` : undefined,
+    };
+    return out;
+  }, [devices, prints, spools, active, weather, settings.location, zehntel]);
   const current = route.projectId ? projects.find((p) => p.id === route.projectId && !p.deletedAt) : undefined;
   useEffect(() => { if (route.world === 'projekte' && route.projectId && !current) navigate({ world: 'projekte' }); }, [route, current]);
   useEffect(() => { if (carousel >= active.length) setCarousel(0); }, [active.length, carousel]);
@@ -167,7 +186,7 @@ export function App() {
     if (pl.world) {
       const w = pl.world; const isStart = route.world === 'start'; const isActive = !isStart && pl.depth === 0;
       const hideMobile = mobile && !isActive && !isStart;
-      const zi = w === 'druck' || w === 'material' ? (w as Zeicheninsel) : undefined; const sch = zi ? lz.schild[zi] : undefined;
+      const zi = w === 'druck' || w === 'material' ? (w as Zeicheninsel) : undefined; const ruhig = stand[w]; const sch = (zi ? lz.schild[zi] : undefined) ?? (ruhig ? { text: ruhig, color: 'rgba(255,255,255,.55)' } : undefined);
       const name = isStart && pl.sub ? `${pl.label}: ${pl.sub}` : `Zur Welt ${pl.label ?? w}`;
       return (
         <Island key={pl.key} image={WORLD_IMAGE[w]} x={pl.x} y={pl.y} size={hideMobile ? 0 : mobile ? Math.min(pl.size, 44) : pl.size} depth={pl.depth} active={isActive} opacity={hideMobile ? 0 : pl.opacity}
