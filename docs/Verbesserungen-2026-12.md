@@ -160,6 +160,8 @@ Die Bilder und Protokolle der Prüfer lagen im Scratch-Ordner der Sitzung und si
 - **E9 Kontrastmodus von Windows:** Gewähltes, Regler und Fortschritt sind dort nicht zu erkennen.
 - **H7 „Erscheinungsbild: Hell“ sieht fast aus wie „Dunkel“.** Das alte helle Thema wird nie mehr gesetzt
   (`src/App.tsx:92`, 19 tote Regeln). Was soll „Hell“ sein?
+  **Antwort des Nutzers (13.12.): Die App ist ihm noch zu dunkel. „Hell“ soll deutlich heller werden.** Offen ist nur
+  noch das Wie (helles Milchglas mit dunkler Schrift oder hellere Tönung mit weißer Schrift).
 - **D8 Tropfen am Handy:** In der Software-Grafik gehört die Skriptzeit beim Start fast ganz den Tropfen
   (Lighthouse 71, ohne WebGL 87). Das ist eine Obergrenze. Erst am echten Handy messen.
 
