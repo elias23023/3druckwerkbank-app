@@ -1,0 +1,53 @@
+# Runs on every push to main and to a branch welt/<name>. It builds and checks only, it deploys nothing.
+# The browser checks (scripts/verify.mjs, scripts/wasser/*.mjs) are not part of it: they need Playwright from a fixed path and
+# measure times. They stay with the main chat (CLAUDE.md, section „Prüfen“).
+name: Prüfen
+on:
+  push:
+    branches: [main, 'welt/**']
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: pruefen-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  schnell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - name: Pakete (Oberfläche und Server, genau nach den Lockfiles)
+        run: |
+          npm ci
+          npm ci --prefix server
+      - name: Server und Skripte sind lesbares JavaScript
+        run: |
+          for f in server/*.js; do node --check "$f"; done
+          for f in scripts/*.mjs scripts/*.cjs scripts/wasser/*.mjs; do node --check "$f"; done
+          for f in scripts/*.sh; do bash -n "$f"; done
+      - name: Tests ohne Browser
+        run: npm test
+      - name: Kopien des Looks sind die Vorlage
+        run: |
+          node -e "
+          const fs = require('fs'); let off = 0;
+          for (const [a, b] of [['kern.css', 'kern.css'], ['mobil.css', 'mobil.css'], ['desktop.css', 'desktop.css'], ['wasser.js', 'wasser-skript.js']]) {
+            const kopie = fs.readFileSync('src/wasser/' + b, 'utf8').replace(/^\/\* Kopie[^\n]*\n/, '');
+            if (kopie !== fs.readFileSync('docs/wasser-look/vorlage/' + a, 'utf8')) { console.error('src/wasser/' + b + ' ist nicht die Vorlage: node scripts/wasser/uebernehmen.mjs'); off = 1; }
+          }
+          process.exit(off);"
+      - name: Typen und Build wie für den Server
+        run: npm run build
+        env:
+          VITE_API: node
+      - name: Bekannte Lücken in den Paketen des Servers
+        run: npm audit --omit=dev --audit-level=high --prefix server
