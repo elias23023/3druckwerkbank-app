@@ -273,8 +273,10 @@ export function mountBambu(api, d) {
     client.on('error', (e) => { const auth = e?.code === 4 || e?.code === 5; /* CONNACK: bad user name or password, not authorized */ l.status = auth ? 'anmeldung' : 'fehler'; if (auth) { try { client.end(true); } catch { /* closed */ } } tell(wid, { printers: true }); });
     client.on('close', () => { if (l.status === 'verbunden') l.status = 'getrennt'; });
   }
-  /** Connect every linked workshop when the server starts. */
-  async function startAll() { if (!secret) return; try { for (const row of await q('SELECT workshop_id, account, uid, token_enc FROM bambu')) void start(Number(row.workshop_id), row); } catch (e) { console.error('bambu start failed:', e?.code ?? e?.name ?? 'error'); } }
+  /** Connect every linked workshop when the server starts. Throws when the list cannot be read, so the start chain tries again. */
+  async function startAll() { if (!secret) return; for (const row of await q('SELECT workshop_id, account, uid, token_enc FROM bambu')) start(Number(row.workshop_id), row).catch((e) => d.logError?.('bambu-start', e)); }
+  /** Close every connection to the cloud (the server is stopping). */
+  const stopAll = () => { for (const wid of [...links.keys()]) stop(wid); };
 
   api.get('/workshops/:id/bambu', wrap(async (req, res) => {
     const { id, role } = await access(req); const l = links.get(id);
@@ -350,5 +352,5 @@ export function mountBambu(api, d) {
     const { id } = await access(req, 'owner'); stop(id); await q('DELETE FROM bambu WHERE workshop_id = ?', [id]); tell(id, { printers: true }); res.json({ ok: true });
   }));
 
-  return { startAll, stop, ready: !!secret };
+  return { startAll, stop, stopAll, links: () => links.size, ready: !!secret };
 }

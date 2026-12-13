@@ -14,7 +14,7 @@ import mysql from 'mysql2/promise';
 import bcrypt from 'bcryptjs';
 import nodemailer from 'nodemailer';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { migrateWorkshops, mountWorkshops, IMAGE_DATA } from './workshops.js';
+import { migrateWorkshops, mountWorkshops } from './workshops.js';
 import { migrateFiles, mountFiles } from './files.js';
 import { migrateBambu, mountBambu } from './bambu.js';
 
@@ -66,7 +66,6 @@ const BASE_URL = /^https:\/\/[a-z0-9.-]+$/i.test(env.BASE_URL ?? '') ? env.BASE_
 const SESSION_DAYS = 30; // sliding: extended while the account is in use
 const BCRYPT_COST = 12;
 const MAX_PW_BYTES = 72; // bcrypt only looks at the first 72 bytes
-const MAX_STATE_BYTES = 12 * 1024 * 1024;
 const configured = !!(env.DB_NAME && env.DB_USER && env.DB_PASS);
 
 /**
@@ -93,14 +92,41 @@ function loadPrivate() {
 const PRIVATE = loadPrivate();
 const allowed = (email) => !PRIVATE.on || PRIVATE.emails.has(String(email ?? '').toLowerCase());
 
-const pool = configured ? mysql.createPool({ host: '127.0.0.1', port: 3306, database: env.DB_NAME, user: env.DB_USER, password: env.DB_PASS, charset: 'utf8mb4', connectionLimit: 5, timezone: 'Z', dateStrings: true }) : null;
-const q = async (sql, params = []) => (await pool.execute(sql, params))[0];
+// queueLimit: with a database that does not answer, requests are turned away instead of piling up; connectTimeout: a new connection gives up after 5 s
+const pool = configured ? mysql.createPool({ host: '127.0.0.1', port: 3306, database: env.DB_NAME, user: env.DB_USER, password: env.DB_PASS, charset: 'utf8mb4', connectionLimit: 5, queueLimit: 50, connectTimeout: 5000, timezone: 'Z', dateStrings: true }) : null;
+const QUERY_MS = 10_000; // an ordinary query, the wait for a free connection included
+const POOL_CODES = { 'Queue limit reached.': 'POOL_QUEUE_FULL', 'No connections available.': 'POOL_QUEUE_FULL', 'Pool is closed.': 'POOL_CLOSED' }; // the pool's own refusals come without a code
+const q = (sql, params = []) => new Promise((resolve, reject) => {
+  // the limit of the driver only covers the answer to the statement; this one also covers the wait for a connection and the preparing
+  const late = setTimeout(() => reject(Object.assign(new Error('query timeout'), { code: 'PROTOCOL_SEQUENCE_TIMEOUT' })), QUERY_MS + 500);
+  pool.execute({ sql, timeout: QUERY_MS }, params).then(([rows]) => { clearTimeout(late); resolve(rows); }, (e) => { clearTimeout(late); if (e && !e.code && POOL_CODES[e.message]) e.code = POOL_CODES[e.message]; reject(e); });
+});
 const one = async (sql, params = []) => (await q(sql, params))[0] ?? null;
 
 class ApiError extends Error { constructor(status, message, kind = 'error') { super(message); this.status = status; this.kind = kind; } }
 const fail = (status, message, kind) => { throw new ApiError(status, message, kind); };
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+/**
+ * Errors that mean "the database is away or overloaded" (answer 503, the app asks again), as opposed to a fault in a statement.
+ * Shared hosting adds its own: too many connections for the server or for the account, a connection cut while idle.
+ */
+const DB_DOWN = new Set(['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN', 'PROTOCOL_CONNECTION_LOST', 'PROTOCOL_SEQUENCE_TIMEOUT', 'PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR', 'PROTOCOL_ENQUEUE_AFTER_QUIT',
+  'POOL_QUEUE_FULL', 'POOL_CLOSED', 'ER_ACCESS_DENIED_ERROR', 'ER_DBACCESS_DENIED_ERROR', 'ER_ACCOUNT_HAS_BEEN_LOCKED', 'ER_CON_COUNT_ERROR', 'ER_TOO_MANY_USER_CONNECTIONS', 'ER_USER_LIMIT_REACHED', 'ER_OUT_OF_RESOURCES', 'ER_SERVER_SHUTDOWN', 'ER_NORMAL_SHUTDOWN', 'ER_CONNECTION_KILLED', 'ER_QUERY_INTERRUPTED', 'ER_STATEMENT_TIMEOUT']);
+// fatal: the driver lost or never got the connection; 4151: MariaDB's "account is locked", which the driver knows under another name
+const dbDown = (err) => !!err && !(err instanceof ApiError) && (DB_DOWN.has(err.code) || err.fatal === true || err.errno === 4151);
+const DB_AWAY = 'Datenbank nicht erreichbar.'; const RETRY_S = '10'; // Retry-After of every "database away" answer
+/**
+ * The one way errors reach the log: ISO time, what failed, then (for a request) method, route pattern, status and duration, and the
+ * error code. Never the address asked for, a name, a mail address or an IP: the pattern is `/workshops/:id/ops`, not the path.
+ */
+const codeOf = (err) => String(err?.code ?? err?.name ?? 'error').replace(/[^\w.-]/g, '').slice(0, 40) || 'error';
+function logError(what, err, req = null, status = 0) {
+  const parts = [new Date().toISOString(), 'error', what];
+  if (req) parts.push(String(req.method).replace(/[^A-Z]/g, '').slice(0, 8), req.route?.path && typeof req.route.path === 'string' ? `${req.baseUrl ?? ''}${req.route.path}` : '-', String(status), `${req.wbAt ? Date.now() - req.wbAt : 0}ms`);
+  parts.push(codeOf(err));
+  console.error(parts.join(' '));
+}
 // One mailbox, written plainly: no control characters and none of the characters the mail library reads as address syntax. With them the
 // mail went to another mailbox than the text names (`a<x@example.org>`, `b<x@example.org>`, `c,x@example.org`, `"x"@example.org`, `x(c)@…`),
 // each spelling with its own limit of mails per address, so one mailbox could be flooded and got accounts under a spelled-out name.
@@ -114,8 +140,6 @@ const str = (v, max = 300) => (typeof v === 'string' ? v.slice(0, max) : '');
  * password mail. A row found by address only counts when the stored address is exactly the one asked for (both in lower case).
  */
 const sameEmail = (row, email) => (row && String(row.email ?? '').toLowerCase() === email ? row : null);
-const TS = "DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%s.%f')";
-const iso = (t) => `${String(t).slice(0, 23)}Z`;
 
 /** Tables as created by the PHP layer; every step is repeatable. */
 async function migrate() {
@@ -132,8 +156,9 @@ async function migrate() {
 }
 
 // ---- helpers shared by the routes ----
-const userOut = (u) => ({ id: Number(u.id), email: u.email, name: u.name, avatar: u.avatar_url, provider: u.google_sub ? 'google' : 'email' });
-const userById = async (id) => (await one('SELECT id, email, name, avatar_url, google_sub FROM users WHERE id = ?', [id])) ?? fail(500, 'Nutzer nicht gefunden.');
+// hasPassword: whether deleting the account asks for the password (an account made with Google alone has none)
+const userOut = (u) => ({ id: Number(u.id), email: u.email, name: u.name, avatar: u.avatar_url, provider: u.google_sub ? 'google' : 'email', hasPassword: !!Number(u.has_pw) });
+const userById = async (id) => (await one('SELECT id, email, name, avatar_url, google_sub, (password_hash IS NOT NULL) AS has_pw FROM users WHERE id = ?', [id])) ?? fail(500, 'Nutzer nicht gefunden.');
 const isLocal = (req) => ['localhost', '127.0.0.1'].includes(req.hostname);
 // __Host- pins the cookie to this exact host over HTTPS (no Domain attribute, path /); plain name only for local development
 const cookieName = (req) => (isLocal(req) ? 'wb_session' : '__Host-wb_session');
@@ -141,7 +166,10 @@ const cookieOpts = (req) => ({ path: '/', secure: !isLocal(req), httpOnly: true,
 const cookieOf = (req) => { const m = new RegExp(`(?:^|;\\s*)${cookieName(req)}=([a-f0-9]{64})`).exec(req.headers.cookie ?? ''); return m ? m[1] : ''; };
 async function currentUser(req) {
   const t = cookieOf(req); if (!t) return null;
-  const u = await one('SELECT u.id, u.email, u.name, u.avatar_url, u.google_sub FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > NOW()', [sha256(t)]);
+  // A lookup that fails is never "signed out": the caller gets 503 "db" and asks again. Answering "no session" here made the app
+  // drop its stored pictures, and in private mode the installed app lost its worker and landed on the sign-in page.
+  let u; try { u = await one('SELECT u.id, u.email, u.name, u.avatar_url, u.google_sub, (u.password_hash IS NOT NULL) AS has_pw FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > NOW()', [sha256(t)]); }
+  catch (e) { throw Object.assign(new ApiError(503, DB_AWAY, 'db'), { cause: e }); }
   return u && allowed(u.email) ? u : null; // private mode: a session of an address that is not on the list counts as signed out
 }
 /** Sliding session: at most once a day the expiry moves forward and the cookie is sent again. Unused sessions end after SESSION_DAYS. */
@@ -212,31 +240,17 @@ const hashPw = (pw) => bcrypt.hash(pw, BCRYPT_COST);
 const needsRehash = (hash) => { const m = /^\$2[aby]\$(\d\d)\$/.exec(hash ?? ''); return !m || Number(m[1]) < BCRYPT_COST; };
 /** Writes per account, action and minute, kept in memory (one process); per action, so uploads do not use up the saves. */
 const writes = new Map();
-function writeLimit(userId, max = 30, action = 'state') {
+function writeLimit(userId, max = 30, action = 'write') {
   const k = `${action}:${userId}`; const now = Date.now(); const list = (writes.get(k) ?? []).filter((t) => now - t < 60_000);
   if (list.length >= max) fail(429, 'Zu viele Speichervorgänge. Bitte kurz warten.', 'rate');
   list.push(now); writes.set(k, list);
   if (writes.size > 5000) for (const [k, v] of writes) if (!v.some((t) => now - t < 60_000)) writes.delete(k);
 }
-/** Only inline images (IMAGE_DATA) may be stored as pictures; anything else would make every viewer's browser call a foreign address. */
-const LISTS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'energy'];
-function checkState(state) {
-  const bad = (why) => fail(400, `Kein gültiger Werkstatt-Stand (${why}).`);
-  if (!state || typeof state !== 'object' || Array.isArray(state) || state.version !== 1 || !Array.isArray(state.projects)) bad('Aufbau');
-  for (const k of LISTS) { const v = state[k]; if (v === undefined || v === null) continue; if (!Array.isArray(v) || v.length > 5000) bad(k); for (const item of v) if (!item || typeof item !== 'object' || Array.isArray(item) || (item.id !== undefined && (typeof item.id !== 'string' || item.id.length > 80))) bad(k); }
-  if (state.settings !== undefined && (typeof state.settings !== 'object' || state.settings === null || Array.isArray(state.settings))) bad('settings');
-  for (const p of state.projects) {
-    const photo = p.island?.photoDataUrl; if (photo !== undefined && photo !== null && !(typeof photo === 'string' && IMAGE_DATA.test(photo))) bad('Bild');
-    if (p.files !== undefined && !Array.isArray(p.files)) bad('files');
-    for (const f of p.files ?? []) { if (!f || typeof f !== 'object') bad('files'); if (f.dataUrl !== undefined && f.dataUrl !== null && !(typeof f.dataUrl === 'string' && IMAGE_DATA.test(f.dataUrl))) bad('Bild'); }
-  }
-  for (const it of state.shopping ?? []) if (it.url !== undefined && it.url !== null && it.url !== '' && !(typeof it.url === 'string' && /^https?:\/\//i.test(it.url) && it.url.length <= 2000)) bad('Link');
-}
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
 // Mail goes out through the mailbox of the domain (SMTP). Without it nothing is sent and registration works without confirmation.
 const mailer = env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS ? nodemailer.createTransport({ host: env.SMTP_HOST, port: Number(env.SMTP_PORT) || 465, secure: (Number(env.SMTP_PORT) || 465) === 465, auth: { user: env.SMTP_USER, pass: env.SMTP_PASS }, connectionTimeout: 10_000, socketTimeout: 15_000 }) : null;
 let mailReady = false;
-const checkMail = () => { if (mailer) mailer.verify().then(() => { mailReady = true; }).catch((e) => { mailReady = false; console.error('mail not ready:', e?.code ?? e?.name ?? 'error'); }); };
+const checkMail = () => { if (mailer) mailer.verify().then(() => { mailReady = true; }).catch((e) => { mailReady = false; logError('mail-check', e); }); };
 checkMail(); setInterval(checkMail, 30 * 60_000).unref();
 const mailFrom = () => `3Druckwerkbank <${validEmail(env.MAIL_FROM) ? env.MAIL_FROM : env.SMTP_USER}>`;
 /**
@@ -261,7 +275,7 @@ const CSP = ["default-src 'self'", "script-src 'self' https://accounts.google.co
   "connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://accounts.google.com", "frame-src https://accounts.google.com", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');
 // www.<domain> is the same site, but for a browser another origin (own storage, own session): send it to the bare domain
 app.use((req, res, next) => { const h = req.hostname || ''; if (h.startsWith('www.') && (req.method === 'GET' || req.method === 'HEAD')) return res.redirect(301, `https://${h.slice(4)}${req.originalUrl}`); next(); });
-app.use((req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Strict-Transport-Security': 'max-age=15552000', 'Content-Security-Policy': CSP,
+app.use((req, res, next) => { req.wbAt = Date.now(); res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Strict-Transport-Security': 'max-age=15552000', 'Content-Security-Policy': CSP,
   'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=(), usb=()', 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups' }); next(); });
 
 const api = express.Router();
@@ -276,16 +290,39 @@ api.use((req, res, next) => {
   let host = ''; try { host = new URL(origin).hostname.toLowerCase(); } catch { /* invalid origin */ }
   return host && host === String(req.hostname).toLowerCase() ? next() : next(new ApiError(403, 'Falsche Herkunft.'));
 });
-// small bodies everywhere; the large one only for /state and only after the session has been checked (see putState)
+// small bodies everywhere; the large one only for the entries of a workshop and only after session and role have been checked (see `gate` in workshops.js)
 const smallBody = express.json({ limit: '10kb' });
 const bigBody = express.json({ limit: '13mb' });
-api.use((req, res, next) => (req.path === '/state' || /^\/workshops\/\d+\/(ops|files)$/.test(req.path) ? next() : smallBody(req, res, next)));
+api.use((req, res, next) => (/^\/workshops\/\d+\/(ops|files)$/.test(req.path) ? next() : smallBody(req, res, next)));
 api.use((req, _res, next) => (configured || req.path === '/health' ? next() : next(new ApiError(503, 'Konto-Dienst nicht eingerichtet (Konfiguration fehlt).', 'not_configured'))));
 
+/** Whether the database answers: SELECT 1 with a limit of 2 s; the result is remembered for 10 s, and questions asked meanwhile share one answer. */
+const DB_CHECK_MS = 2000; const DB_KEEP_MS = 10_000;
+let dbSeen = { at: 0, ok: false }; let dbAsking = null;
+/** A request just failed on the database: a remembered "it answers" is out of date, the next question asks afresh. (A remembered "away" stays its 10 s, so an outage does not make every request ask.) */
+const dbDoubt = () => { if (dbSeen.ok) dbSeen.at = 0; };
+function dbOk() {
+  if (Date.now() - dbSeen.at < DB_KEEP_MS) return Promise.resolve(dbSeen.ok);
+  dbAsking ??= new Promise((resolve) => {
+    let open = true; // the limit and the late answer of the database must not both count
+    const done = (ok, err) => { if (!open) return; open = false; clearTimeout(late); if (!ok) logError('health-db', err); dbSeen = { at: Date.now(), ok }; dbAsking = null; resolve(ok); };
+    const late = setTimeout(() => done(false, { code: 'ETIMEDOUT' }), DB_CHECK_MS);
+    pool.query({ sql: 'SELECT 1', timeout: DB_CHECK_MS }).then(() => done(true), (e) => done(false, e));
+  });
+  return dbAsking;
+}
+// the build this server hands out (the meta "wb-stand" of the page), read once at start
+const STAND = (() => { try { const m = /name="wb-stand" content="([\w.+-]{1,40})"/.exec(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'public', 'index.html'), 'utf8')); return m ? m[1] : null; } catch { return null; } })();
+let started = false; // the start chain (tables, private accounts, clean-up, printers) has run once
 api.get('/health', wrap(async (req, res) => {
   if (!configured) return res.status(503).json({ ok: false, error: 'Konto-Dienst nicht eingerichtet (Konfiguration fehlt).', kind: 'not_configured' });
-  let u = null; try { u = await currentUser(req); if (u) await refreshSession(req, res); } catch { u = null; }
-  res.json({ ok: true, configured: true, google: !!env.GOOGLE_CLIENT_ID, googleClientId: env.GOOGLE_CLIENT_ID || null, mail: mailReady, files: files.ready, bambu: bambu.ready, private: PRIVATE.on, user: u ? userOut(u) : null });
+  // for a watcher from outside as well: no session needed, nothing personal in the answer
+  const state = { configured: true, stand: STAND, started, sweep: files.lastSweep(), bambuLinks: bambu.links(), google: !!env.GOOGLE_CLIENT_ID, googleClientId: env.GOOGLE_CLIENT_ID || null, mail: mailReady, files: files.ready, bambu: bambu.ready, private: PRIVATE.on };
+  const away = () => res.status(503).set('Retry-After', RETRY_S).json({ ok: false, error: DB_AWAY, kind: 'db', db: false, ...state });
+  if (!(await dbOk())) return away();
+  // a session that cannot be looked up is "database away", never "signed out" (see currentUser)
+  let u = null; try { u = await currentUser(req); if (u) await refreshSession(req, res); } catch (e) { logError('health', e.cause ?? e, req, 503); dbDoubt(); return away(); }
+  res.json({ ok: true, db: true, ...state, user: u ? userOut(u) : null });
 }));
 api.get('/auth/me', wrap(async (req, res) => { const u = await currentUser(req); res.json({ ok: true, user: u ? userOut(u) : null }); }));
 api.post('/auth/logout', wrap(async (req, res) => { await clearSession(req, res); res.json({ ok: true, private: PRIVATE.on }); }));
@@ -321,7 +358,7 @@ api.post('/auth/register', wrap(async (req, res) => {
     await q('DELETE FROM pending WHERE email = ? OR expires_at < NOW()', [email]);
     await q('INSERT INTO pending (token_hash, email, password_hash, expires_at) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [sha256(token), email, hash]);
     await sendMail(email, '3Druckwerkbank: Konto bestätigen', `Hallo,\n\nmit diesem Link bestätigst du deine Adresse und dein Konto ist angelegt (gültig eine Stunde):\n${BASE_URL}/#/konto/bestaetigen/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n`);
-  } catch (e) { console.error('register mail failed:', e?.code ?? e?.name ?? 'error'); }
+  } catch (e) { logError('register-mail', e); }
 }));
 
 // the link from the confirmation mail: creates the account (address confirmed) and signs in
@@ -393,7 +430,7 @@ api.post('/auth/reset-request', wrap(async (req, res) => {
     await q('DELETE FROM resets WHERE user_id = ? OR expires_at < NOW()', [u.id]);
     await q('INSERT INTO resets (token_hash, user_id, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [sha256(token), u.id]);
     await sendMail(email, '3Druckwerkbank: Passwort zurücksetzen', `Hallo,\n\nüber diesen Link kannst du in der nächsten Stunde ein neues Passwort setzen:\n${BASE_URL}/#/konto/reset/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n`);
-  } catch (e) { console.error('reset mail failed:', e?.code ?? e?.name ?? 'error'); }
+  } catch (e) { logError('reset-mail', e); }
 }));
 
 api.post('/auth/reset', wrap(async (req, res) => {
@@ -409,57 +446,59 @@ api.post('/auth/reset', wrap(async (req, res) => {
   res.json({ ok: true, user: userOut(await userById(r.user_id)) });
 }));
 
-api.get('/state', wrap(async (req, res) => {
-  const u = await requireUser(req);
-  const r = await one(`SELECT state, ${TS} AS u FROM werkstatt WHERE user_id = ?`, [u.id]);
-  if (!r) return res.json({ ok: true, state: null, updatedAt: null });
-  // the stored text is passed through unparsed (it can be 12 MB); a cheap shape check keeps a damaged row from producing a broken answer
-  const text = String(r.state).trim(); if (!(text.startsWith('{') && text.endsWith('}'))) fail(500, 'Der gespeicherte Stand ist beschädigt.');
-  res.type('json').send(`{"ok":true,"state":${text},"updatedAt":"${iso(r.u)}"}`);
-}));
-/** Session, size and write limit are checked before a single byte of the (large) body is read. */
-const gate = async (req, res, next) => {
-  try {
-    req.user = await requireUser(req);
-    if (Number(req.headers['content-length'] ?? 0) > 13 * 1024 * 1024) fail(413, 'Der Stand ist zu groß (über 12 MB). Bitte große Fotos verkleinern.');
-    writeLimit(req.user.id);
-  } catch (e) { return next(e); }
-  bigBody(req, res, next);
-};
-const putState = wrap(async (req, res) => {
-  const u = req.user;
-  const state = req.body?.state;
-  checkState(state);
-  const json = JSON.stringify(state);
-  if (Buffer.byteLength(json) > MAX_STATE_BYTES) fail(413, 'Der Stand ist zu groß (über 12 MB). Bitte große Fotos verkleinern.');
-  const force = req.body.force === true; const known = typeof req.body.ifUpdatedAt === 'string' ? req.body.ifUpdatedAt : '';
-  // an existing state is only replaced by a caller that knows exactly this state (ifUpdatedAt) or overwrites on purpose (force); check and write under a row lock
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const [[cur]] = await conn.execute(`SELECT ${TS} AS u FROM werkstatt WHERE user_id = ? FOR UPDATE`, [u.id]);
-    if (cur && !force && (known === '' || iso(cur.u) > known)) { await conn.rollback(); fail(409, 'Im Konto liegt ein anderer Stand als auf diesem Gerät.', 'conflict'); }
-    await conn.execute('INSERT INTO werkstatt (user_id, state, updated_at) VALUES (?, ?, UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE state = VALUES(state), updated_at = GREATEST(VALUES(updated_at), updated_at + INTERVAL 1000 MICROSECOND)', [u.id, json]);
-    const [[now]] = await conn.execute(`SELECT ${TS} AS u FROM werkstatt WHERE user_id = ?`, [u.id]);
-    await conn.commit();
-    res.json({ ok: true, updatedAt: iso(now.u) });
-  } catch (e) { try { await conn.rollback(); } catch { /* already closed */ } throw e; } finally { conn.release(); }
-});
-api.put('/state', gate, putState); api.post('/state', gate, putState);
 const gone = []; // called with the id when a workshop is deleted
-const ws = mountWorkshops(api, { q, one, pool, requireUser, fail, wrap, sha256, str, validEmail, throttle, mayMail, sendMail, mailReady: () => mailReady, BASE_URL, bigBody, writeLimit, gone });
-const files = mountFiles(api, { q, one, requireUser, fail, wrap, env, here: path.dirname(fileURLToPath(import.meta.url)), access: ws.access, writeLimit });
-const bambu = mountBambu(api, { q, one, fail, wrap, str, validEmail, throttle, access: ws.access, tell: ws.tell, env });
+const ws = mountWorkshops(api, { q, one, pool, requireUser, fail, wrap, sha256, str, validEmail, throttle, mayMail, sendMail, mailReady: () => mailReady, BASE_URL, bigBody, writeLimit, gone, logError });
+const files = mountFiles(api, { q, one, requireUser, fail, wrap, env, here: path.dirname(fileURLToPath(import.meta.url)), access: ws.access, writeLimit, logError });
+const bambu = mountBambu(api, { q, one, fail, wrap, str, validEmail, throttle, access: ws.access, tell: ws.tell, env, logError });
 gone.push(files.removeWorkshop, bambu.stop);
+
+/**
+ * Deletes the account for good. A session alone is not enough: the password is asked for again; an account without one (made with
+ * Google alone) needs a session younger than ten minutes instead, so signing in again is the proof. Refused while the account owns
+ * a workshop that other members work in: they would lose it without a word. Otherwise everything of the account goes: its other
+ * sessions, its memberships and personal settings in the workshops of others, its own workshops with entries, files and printer
+ * link (the removal code of a workshop), open invitations and registrations for its address, then the account itself.
+ */
+api.post('/auth/delete', wrap(async (req, res) => {
+  const u = await requireUser(req);
+  await throttle(req, 'accdel', 10);
+  const failKey = keyOf('accdelfail', u.id); // wrong passwords per account, whatever connection they come from
+  if (await count(failKey) >= 10) tooMany();
+  const row = await one('SELECT email, password_hash FROM users WHERE id = ?', [u.id]);
+  if (!row) fail(401, 'Nicht angemeldet.', 'auth');
+  if (row.password_hash) {
+    const pw = str(req.body?.password, 1000);
+    if (!(pwBytes(pw) <= 1000 && await bcrypt.compare(pw, row.password_hash))) { await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [failKey]); fail(403, 'Das Passwort stimmt nicht.', 'credentials'); }
+  } else if (!(await one('SELECT 1 AS x FROM sessions WHERE token_hash = ? AND created_at > (NOW() - INTERVAL 10 MINUTE)', [sha256(cookieOf(req))]))) {
+    fail(403, 'Dieses Konto hat kein Passwort. Melde dich bitte ab und wieder an. Danach kannst du es zehn Minuten lang löschen.', 'fresh');
+  }
+  const shared = await ws.sharedOwned(u.id);
+  if (shared.length) fail(409, `Dir gehört noch eine Werkstatt mit anderen Mitgliedern: „${shared[0]}“${shared.length > 1 ? ` und ${shared.length - 1} weitere` : ''}. Entferne zuerst die Mitglieder oder lösche die Werkstatt.`, 'owner');
+  await q('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', [u.id, sha256(cookieOf(req))]); // the other devices first; this session goes with the account, so a failure below can be tried again
+  await ws.removeAccount(u.id);
+  // exactly this address (the column compares without accents, see sameEmail)
+  await q('DELETE FROM invites WHERE email = ? AND BINARY email = ?', [row.email, row.email]);
+  await q('DELETE FROM pending WHERE email = ? AND BINARY email = ?', [row.email, row.email]);
+  await q('DELETE FROM users WHERE id = ?', [u.id]); // sessions, password links and the old single-document state go with the row
+  res.clearCookie(cookieName(req), cookieOpts(req));
+  res.json({ ok: true, private: PRIVATE.on });
+}));
 api.use((_req, _res, next) => next(new ApiError(404, 'Unbekannte Aktion.')));
-// errors always as a short JSON answer; details only in the server log
+// errors always as a short JSON answer; details only in the server log (logError: time, route pattern, status, duration, code)
 api.use((err, req, res, _next) => {
-  if (err instanceof ApiError) return res.status(err.status).json({ ok: false, error: err.message, kind: err.kind });
-  if (err?.type === 'entity.too.large') return res.status(413).json({ ok: false, error: req.path.endsWith('/files') ? 'Die Datei ist zu groß (über 25 MB).' : req.path === '/state' || req.path.endsWith('/ops') ? 'Der Stand ist zu groß (über 12 MB). Bitte große Fotos verkleinern.' : 'Die Anfrage ist zu groß.', kind: 'error' });
+  if (err instanceof ApiError) {
+    if (err.status >= 500 && err.cause) logError('api', err.cause, req, err.status);
+    if (err.kind === 'db') { dbDoubt(); res.set('Retry-After', RETRY_S); }
+    // `entry`: the entry of a change that was refused (see ops in workshops.js), so the app can name it and send the rest
+    return res.status(err.status).json({ ok: false, error: err.message, kind: err.kind, ...(err.entry ? { coll: err.entry.coll, id: err.entry.id } : {}) });
+  }
+  if (err?.type === 'entity.too.large') return res.status(413).json({ ok: false, error: req.path.endsWith('/files') ? 'Die Datei ist zu groß (über 25 MB).' : req.path.endsWith('/ops') ? 'Die Änderung ist zu groß (über 12 MB). Bitte große Fotos verkleinern.' : 'Die Anfrage ist zu groß.', kind: 'error' });
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ ok: false, error: 'Ungültige Anfrage.', kind: 'error' });
-  console.error('api error:', err?.code ?? err?.name ?? 'error'); // no message text: it can contain data
-  const db = ['ECONNREFUSED', 'PROTOCOL_CONNECTION_LOST', 'ER_ACCESS_DENIED_ERROR', 'ETIMEDOUT'].includes(err?.code);
-  res.status(db ? 503 : 500).json({ ok: false, error: db ? 'Datenbank nicht erreichbar.' : 'Interner Fehler. Bitte später noch einmal versuchen.', kind: db ? 'db' : 'server' });
+  const db = dbDown(err);
+  logError('api', err, req, db ? 503 : 500); // no message text: it can contain data
+  if (res.headersSent) return res.destroy(); // an answer already on its way (live channel, file): nothing more can be said
+  if (db) { dbDoubt(); res.set('Retry-After', RETRY_S); }
+  res.status(db ? 503 : 500).json({ ok: false, error: db ? DB_AWAY : 'Interner Fehler. Bitte später noch einmal versuchen.', kind: db ? 'db' : 'server' });
 });
 app.use('/api', api);
 
@@ -471,6 +510,8 @@ const GATE_CSS = `*{box-sizing:border-box}html,body{height:100%;margin:0}body{ba
 const GATE_JS = `(function(){function $(i){return document.getElementById(i)}var f=$('f'),m=$('m'),b=$('b'),e=$('e'),p=$('p'),v=$('v'),t=$('t'),le=$('le'),lp=$('lp'),lpt=$('lpt');var pre='#/konto/reset/',tok=location.hash.indexOf(pre)===0?location.hash.slice(pre.length):'';if(!/^[a-f0-9]{64}$/.test(tok))tok='';var mode=tok?'neu':'an';function show(){m.textContent='';m.className='';b.disabled=false;le.hidden=mode==='neu';lp.hidden=mode==='weg';e.required=mode!=='neu';p.required=mode!=='weg';p.value='';lpt.textContent=mode==='neu'?'Neues Passwort':'Passwort';p.setAttribute('autocomplete',mode==='neu'?'new-password':'current-password');b.textContent=mode==='an'?'Anmelden':mode==='weg'?'Link senden':'Passwort speichern';v.textContent=mode==='an'?'Passwort vergessen?':'Zurück zum Anmelden';t.textContent=mode==='an'?'Diese Seite ist zurzeit privat. Bitte melde dich an.':mode==='weg'?'Gib deine E-Mail-Adresse ein. Du bekommst einen Link, mit dem du ein neues Passwort festlegst.':'Lege ein neues Passwort fest.'}function clean(){try{history.replaceState(null,'',location.pathname)}catch(_){}}v.addEventListener('click',function(){if(mode==='neu'){tok='';clean()}mode=mode==='an'?'weg':'an';show()});function send(url,body){return fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {ok:r.ok&&j.ok,error:j.error}})})}f.addEventListener('submit',function(ev){ev.preventDefault();m.textContent='';m.className='';b.disabled=true;var was=mode;(was==='an'?send('/api/auth/login',{email:e.value,password:p.value}):was==='weg'?send('/api/auth/reset-request',{email:e.value}):send('/api/auth/reset',{token:tok,password:p.value})).then(function(j){if(!j.ok){m.textContent=j.error||(was==='an'?'Anmelden hat nicht geklappt.':'Das hat nicht geklappt.');b.disabled=false;return}if(was==='weg'){m.className='ok';m.textContent='Wenn die Adresse freigegeben ist, ist eine E-Mail unterwegs. Der Link gilt eine Stunde.';b.disabled=false;return}try{localStorage.setItem('3druckwerkbank:bereich','echt')}catch(_){}if(was==='neu')clean();location.reload()}).catch(function(){m.textContent='Keine Verbindung. Bitte noch einmal versuchen.';b.disabled=false})});show()})();`;
 // an installed app still has its old worker and its stored pages: this one takes its place, empties the stores and reloads the open windows, so they reach the sign-in page
 const GATE_SW = `self.addEventListener('install',function(){self.skipWaiting()});self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.map(function(n){return caches.delete(n)}))}).then(function(){return self.registration.unregister()}).then(function(){return self.clients.matchAll({type:'window'})}).then(function(cs){cs.forEach(function(c){try{c.navigate(c.url)}catch(_){}})}))});`;
+// shown instead of the app while the session cannot be looked up; asks again by itself
+const AWAY_HTML = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="dark"><meta http-equiv="refresh" content="${RETRY_S}"><title>3Druckwerkbank – kurze Störung</title><link rel="stylesheet" href="/privat.css"></head><body><main><h1>3Druckwerkbank</h1><p>Kurze Störung. Die Seite versucht es gleich von selbst noch einmal.</p></main></body></html>`;
 if (PRIVATE.on) app.use((req, res, next) => {
   if (req.path === '/api' || req.path.startsWith('/api/')) return next();
   const gate = () => {
@@ -484,7 +525,16 @@ if (PRIVATE.on) app.use((req, res, next) => {
     return res.type('text/html').send(GATE_HTML);
   };
   if (!configured) return gate();
-  currentUser(req).then((u) => (u ? next() : gate())).catch(() => gate());
+  // The session cannot be looked up (database away for a moment): 503 for every path, /sw.js included. The sign-in page and the
+  // guard worker here told the installed app "signed out": it emptied its stores and reloaded into the sign-in page. With 5xx the
+  // browser keeps the worker it has, and that worker shows its stored start page.
+  const away = (e) => {
+    logError('gate', e?.cause ?? e, req, 503); dbDoubt();
+    res.status(503).set({ 'Cache-Control': 'no-store', 'Retry-After': RETRY_S, 'X-Robots-Tag': 'noindex, nofollow' });
+    if (req.method !== 'GET' || /\.[a-z0-9]{1,12}$/i.test(req.path)) return res.type('text/plain').send('Kurze Störung. Bitte gleich noch einmal versuchen.');
+    return res.type('text/html').send(AWAY_HTML);
+  };
+  currentUser(req).then((u) => (u ? next() : gate())).catch(away);
 });
 // private mode: 'private' keeps the files out of the CDN's store, so nobody gets them from there without a session
 const LONG = PRIVATE.on ? 'private, max-age=31536000, immutable' : 'public, max-age=31536000, immutable';
@@ -497,10 +547,10 @@ app.get(/^\/(assets|img|icons)\//, (_req, res) => res.status(404).set('Cache-Con
 app.get('*', (_req, res) => { const index = path.join(pub, 'index.html'); if (!fs.existsSync(index)) return res.status(404).type('text/plain').send('3Druckwerkbank-Server läuft; die Oberfläche ist noch nicht ausgeliefert.'); res.set('Cache-Control', PRIVATE.on ? 'private, no-store' : 'no-cache').sendFile(index); });
 // errors outside /api (an address that cannot be decoded such as /%ff, a file that cannot be read): a short text. Without this Express
 // answers with its own page, and unless NODE_ENV is "production" that page carries the stack trace with the paths on the server.
-app.use((err, _req, res, next) => {
+app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   const s = Number(err?.status ?? err?.statusCode); const status = s >= 400 && s < 600 ? s : 500;
-  if (status >= 500) console.error('page error:', err?.code ?? err?.name ?? 'error');
+  if (status >= 500) logError('page', err, req, status);
   res.status(status).set('Cache-Control', 'no-store').type('text/plain').send(status < 500 ? 'Ungültige Anfrage.' : 'Fehler auf dem Server.');
 });
 
@@ -511,5 +561,38 @@ async function ensurePrivateAccounts() {
     await q('INSERT INTO users (email, password_hash, name, email_verified) VALUES (?, ?, ?, 1)', [a.email, a.hash, a.email.split('@')[0].slice(0, 120)]);
   }
 }
-if (configured) migrate().then(ensurePrivateAccounts).then(() => { files.startSweep(); return bambu.startAll(); }).catch((e) => console.error('migrate failed:', e?.code ?? e?.name ?? 'error'));
-server.listen(Number(env.PORT) || 3000, () => console.log(`3druckwerkbank server on ${Number(env.PORT) || 3000}, configured=${configured}`));
+// longer than the proxy in front keeps a connection (Node's default is 5 s: a connection the proxy is about to use again may be cut); the limit for the head must stay above it
+server.keepAliveTimeout = 65_000; server.headersTimeout = 66_000;
+
+/**
+ * The start chain: tables, private accounts, the clean-up of files, the printer links. Each step runs once; a step that fails
+ * (the database is not up yet) is tried again after 2 s, 4 s, 8 s … at most 60 s, until all of them are through. Without this a
+ * start during an outage left the server looking healthy with no printers, no clean-up and, on an empty database, no tables.
+ */
+let closing = false;
+async function startUp() {
+  const steps = [['migrate', migrate], ['private-accounts', ensurePrivateAccounts], ['sweep', async () => files.startSweep()], ['bambu', () => bambu.startAll()]];
+  let i = 0; let wait = 2000;
+  while (i < steps.length && !closing) {
+    try { await steps[i][1](); i += 1; wait = 2000; }
+    catch (e) { logError(`start-${steps[i][0]}`, e); await new Promise((r) => { setTimeout(r, wait).unref(); }); wait = Math.min(wait * 2, 60_000); }
+  }
+  started = i === steps.length;
+}
+if (configured) void startUp();
+
+/** SIGTERM (a deploy, a restart) and SIGINT: take no new requests, end the live channels and the printer connections, let running requests finish, close the pool; after 5 s at the latest the process ends anyway. */
+function shutDown(signal) {
+  if (closing) return; closing = true;
+  console.log(`${new Date().toISOString()} stop ${signal}`);
+  setTimeout(() => process.exit(0), 5000).unref();
+  server.close(() => { Promise.resolve(pool?.end()).catch(() => {}).then(() => process.exit(0)); });
+  try { ws.closeAll(); bambu.stopAll(); } catch { /* on the way out */ }
+  server.closeIdleConnections();
+}
+process.on('SIGTERM', () => shutDown('SIGTERM')); process.on('SIGINT', () => shutDown('SIGINT'));
+// a fault nobody caught: the code into the log, then out (the host starts the process again); never carry on in an unknown state
+process.on('uncaughtException', (e) => { logError('uncaught', e); process.exit(1); });
+process.on('unhandledRejection', (e) => { logError('unhandled-rejection', e); process.exit(1); });
+
+server.listen(Number(env.PORT) || 3000, () => console.log(`${new Date().toISOString()} 3druckwerkbank server on ${Number(env.PORT) || 3000}, configured=${configured}, stand=${STAND ?? '-'}`));

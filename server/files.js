@@ -62,12 +62,18 @@ export async function migrateFiles(q) {
   // since when a file has had no entry pointing to it (written by the clean-up)
   // No foreign key and never fatal: this table only serves the clean-up. If it cannot be made, the clean-up stays off and
   // everything else starts as before (a failing migration would also keep the private accounts and the printers from starting).
+  await orphansTable(q);
+}
+/** Makes the table of the clean-up; asked again by every run while it is missing (a database that was away at the start). */
+async function orphansTable(q, logError) {
   try { await q(`CREATE TABLE IF NOT EXISTS file_orphans (file_id CHAR(32) PRIMARY KEY, since DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); orphansReady = true; }
-  catch (e) { orphansReady = false; console.error('files clean-up is off (table):', e?.code ?? e?.name ?? 'error'); }
+  catch (e) { orphansReady = false; if (logError) logError('files-table', e); else console.error(`${new Date().toISOString()} error files-table`, e?.code ?? e?.name ?? 'error'); }
+  return orphansReady;
 }
 
 export function mountFiles(api, d) {
   const { q, one, requireUser, fail, wrap, env, here, access, writeLimit } = d;
+  const logError = d.logError ?? ((what, e) => console.error(what, e?.code ?? e?.name ?? 'error'));
   const dir = pickDir(env, here);
   const fileOf = (wid, id) => path.join(dir, String(wid), id);
   const raw = express.raw({ type: () => true, limit: MAX_FILE });
@@ -130,48 +136,55 @@ export function mountFiles(api, d) {
   }));
 
   // ---- clean-up: files that no entry points to any more ----
-  /** One workshop. Returns the number of removed files; throws on a database error (then nothing more is removed). */
-  async function sweepWorkshop(wid, minAgeMs, cap = SWEEP_CAP) {
-    const rows = await q('SELECT f.id, UNIX_TIMESTAMP(f.created_at) AS created, UNIX_TIMESTAMP(o.since) AS since, UNIX_TIMESTAMP() AS now FROM files f LEFT JOIN file_orphans o ON o.file_id = f.id WHERE f.workshop_id = ?', [wid]);
-    if (!rows.length) return 0;
-    // every entry of the workshop, the settings of each member included; one at a time, an entry can be 3 MB
+  /** The ids of all files the entries of a workshop point to, the settings of each member included; one entry at a time, an entry can be 3 MB. */
+  async function refsOf(wid) {
     const refs = new Set();
     for (const k of await q("SELECT coll, id FROM items WHERE workshop_id = ? AND deleted = 0 AND json LIKE '%/api/files/%'", [wid])) {
       const it = await one('SELECT json FROM items WHERE workshop_id = ? AND coll = ? AND id = ? AND deleted = 0', [wid, k.coll, k.id]);
       if (it?.json) fileRefs([String(it.json)], refs);
     }
+    return refs;
+  }
+  /** One workshop. Returns the number of removed files; throws on a database error (then nothing more is removed). */
+  async function sweepWorkshop(wid, minAgeMs, cap = SWEEP_CAP) {
+    const rows = await q('SELECT f.id, UNIX_TIMESTAMP(f.created_at) AS created, UNIX_TIMESTAMP(o.since) AS since, UNIX_TIMESTAMP() AS now FROM files f LEFT JOIN file_orphans o ON o.file_id = f.id WHERE f.workshop_id = ?', [wid]);
+    if (!rows.length) return 0;
+    const refs = await refsOf(wid);
     const ms = (v) => (v === null || v === undefined ? null : Number(v) * 1000);
     const plan = pickOrphans(rows.map((r) => ({ id: String(r.id), created: ms(r.created), orphanSince: ms(r.since) })), refs, ms(rows[0].now), minAgeMs, cap);
     for (const id of plan.clear) await q('DELETE FROM file_orphans WHERE file_id = ?', [id]);
     for (const id of plan.mark) await q('INSERT IGNORE INTO file_orphans (file_id, since) VALUES (?, NOW())', [id]);
     let n = 0;
+    // asked once more right before the files go: an entry saved since the list above keeps its file. One pass over the entries of
+    // the workshop for all files (it used to be one pass per file: 42 ms each, 21 of 24 s of a large run).
+    const still = plan.remove.length ? await refsOf(wid) : refs;
     for (const id of plan.remove) {
-      if (!/^[a-f0-9]{32}$/.test(id)) continue;
-      // asked once more right before it goes: an entry saved since the list above keeps the file
-      if (await one('SELECT 1 AS x FROM items WHERE workshop_id = ? AND deleted = 0 AND json LIKE ? LIMIT 1', [wid, `%/api/files/${id}%`])) continue;
+      if (!/^[a-f0-9]{32}$/.test(id) || still.has(id)) continue;
       await q('DELETE FROM files WHERE id = ? AND workshop_id = ?', [id, wid]); // the row first: the used space is the sum of the rows
       await q('DELETE FROM file_orphans WHERE file_id = ?', [id]);
       fs.rmSync(fileOf(wid, id), { force: true }); n += 1;
     }
     return n;
   }
-  let sweeping = false;
+  let sweeping = false; let lastSweep = null; // when the last run ended without an error (shown by /api/health)
   async function sweepAll() {
-    if (!dir || !orphansReady || sweeping) return; sweeping = true;
+    if (!dir || sweeping) return; sweeping = true;
     const days = Number(env.FILES_SWEEP_DAYS); const minAgeMs = (Number.isFinite(days) && days >= 1 ? days : SWEEP_DAYS) * DAY;
     let removed = 0, seen = 0;
     try {
+      if (!orphansReady && !(await orphansTable(q, logError))) return;
       await q('DELETE o FROM file_orphans o LEFT JOIN files f ON f.id = o.file_id WHERE f.id IS NULL'); // marks of files that went another way
       for (const r of await q('SELECT DISTINCT workshop_id AS id FROM files')) {
         if (removed >= SWEEP_CAP_ALL) break;
         removed += await sweepWorkshop(Number(r.id), minAgeMs, Math.min(SWEEP_CAP, SWEEP_CAP_ALL - removed)); seen += 1;
       }
-      console.log(`files clean-up: ${seen} workshops, ${removed} files removed`);
-    } catch (e) { console.error('files clean-up failed:', e?.code ?? e?.name ?? 'error', `(${removed} files removed before)`); }
+      lastSweep = new Date().toISOString();
+      console.log(`${lastSweep} files clean-up: ${seen} workshops, ${removed} files removed`);
+    } catch (e) { logError('files-sweep', e); console.error(`${new Date().toISOString()} note files-sweep stopped, ${removed} files removed before`); }
     finally { sweeping = false; }
   }
   /** Once a day per process, the first time a while after the start; never part of a request. */
   const startSweep = () => { setTimeout(() => { void sweepAll(); setInterval(() => { void sweepAll(); }, DAY).unref(); }, (10 + Math.random() * 20) * 60_000).unref(); };
 
-  return { ready: !!dir, startSweep, removeWorkshop: (wid) => { if (dir) fs.rmSync(path.join(dir, String(wid)), { recursive: true, force: true }); } };
+  return { ready: !!dir, startSweep, lastSweep: () => lastSweep, removeWorkshop: (wid) => { if (dir) fs.rmSync(path.join(dir, String(wid)), { recursive: true, force: true }); } };
 }

@@ -39,6 +39,7 @@ export function checkItem(coll, id, value, fail) {
 
 export function mountWorkshops(api, d) {
   const { q, one, pool, requireUser, fail, wrap, sha256, str, validEmail, throttle, mayMail, sendMail, mailReady, BASE_URL, bigBody, writeLimit } = d;
+  const logError = d.logError ?? ((what, e) => console.error(what, e?.code ?? e?.name ?? 'error'));
   const listeners = new Map(); // workshop id -> Set of open event streams
   const tell = (wid, payload) => { for (const res of listeners.get(wid) ?? []) res.write(`data: ${JSON.stringify(payload)}\n\n`); };
   /** Ends every open live channel of a workshop (it was deleted). */
@@ -82,12 +83,32 @@ export function mountWorkshops(api, d) {
         const ops = []; let skipped = 0;
         for (const coll of COLLECTIONS) if (coll !== 'settings') for (const it of Array.isArray(state?.[coll]) ? state[coll] : []) { try { if (it && typeof it.id === 'string') { checkItem(coll, it.id, it, () => { throw new Error('skip'); }); ops.push({ coll, id: it.id, value: it }); } } catch { skipped += 1; /* a damaged entry is left out, the rest moves */ } }
         if (state?.settings && typeof state.settings === 'object') ops.push({ coll: 'settings', id: `u${u.id}`, value: state.settings });
-        if (skipped) console.error(`personal workshop: ${skipped} entries left out`); // a number only, so the loss is not silent
+        if (skipped) console.error(`${new Date().toISOString()} note personal-workshop ${skipped} entries left out`); // a number only, so the loss is not silent
         if (ops.length) await writeItems(conn, id, u.id, ops);
       }
       return id;
     });
   }
+
+  /** Removes a workshop with everything in it: its row (entries, members, invitations, file rows and the printer link go with it), the live channels, then the hooks in `gone` (the files on disk, the printer connection). */
+  async function removeWorkshop(id) {
+    await q('DELETE FROM workshops WHERE id = ?', [id]); tell(id, { gone: true }); hangUpAll(id); /* told, then ended: no stream and no heartbeat stays for a workshop that is gone */
+    for (const fn of d.gone ?? []) { try { fn(id); } catch { /* cleanup only */ } }
+  }
+  /** Names of the workshops an account owns that other members work in (the personal one can be shared too). While there are any, the account cannot be deleted. */
+  const sharedOwned = async (userId) => (await q('SELECT w.name FROM workshops w WHERE w.owner_id = ? AND (SELECT COUNT(*) FROM members m WHERE m.workshop_id = w.id) > 1 ORDER BY w.name', [userId])).map((r) => String(r.name));
+  /** Takes an account out of every workshop (for deleting it): its personal settings and memberships in the workshops of others, then the workshops it owns. */
+  async function removeAccount(userId) {
+    const uid = Number(userId);
+    // the personal settings (place, look) in the workshops of others, also in those the account has left; found by key per workshop, no scan of all entries
+    await q("DELETE i FROM workshops w JOIN items i ON i.workshop_id = w.id AND i.coll = 'settings' AND i.id = ? WHERE w.owner_id <> ?", [`u${uid}`, uid]);
+    for (const m of await q('SELECT m.workshop_id AS id FROM members m JOIN workshops w ON w.id = m.workshop_id WHERE m.user_id = ? AND w.owner_id <> ?', [uid, uid])) {
+      const id = Number(m.id); await q('DELETE FROM members WHERE workshop_id = ? AND user_id = ?', [id, uid]); tell(id, { members: true, removed: uid }); hangUp(id, uid);
+    }
+    for (const w of await q('SELECT id FROM workshops WHERE owner_id = ?', [uid])) await removeWorkshop(Number(w.id));
+  }
+  /** Ends every live channel (the server is stopping): the browsers connect again to the next process. */
+  const closeAll = () => { for (const id of [...listeners.keys()]) hangUpAll(id); };
 
   api.get('/workshops', wrap(async (req, res) => {
     const u = await requireUser(req); await ensurePersonal(u);
@@ -111,7 +132,7 @@ export function mountWorkshops(api, d) {
   api.post('/workshops/:id/delete', wrap(async (req, res) => {
     const { id } = await access(req, 'owner');
     if (Number((await one('SELECT personal FROM workshops WHERE id = ?', [id])).personal)) fail(400, 'Die persönliche Werkstatt lässt sich nicht löschen.');
-    await q('DELETE FROM workshops WHERE id = ?', [id]); tell(id, { gone: true }); hangUpAll(id); /* told, then ended: no stream and no heartbeat stays for a workshop that is gone */ for (const fn of d.gone ?? []) { try { fn(id); } catch { /* cleanup only */ } } res.json({ ok: true });
+    await removeWorkshop(id); res.json({ ok: true });
   }));
 
   // entries changed since a revision (0 = everything that exists)
@@ -134,10 +155,17 @@ export function mountWorkshops(api, d) {
     if (!Array.isArray(ops) || ops.length < 1 || ops.length > MAX_OPS) fail(400, 'Ungültige Änderung.');
     const clean = ops.map((op) => {
       if (!op || typeof op !== 'object') fail(400, 'Ungültige Änderung.');
-      const value = op.value ?? null; checkItem(op.coll, op.id, value, fail);
-      if (op.coll === 'settings' && op.id !== `u${u.id}`) fail(403, 'Einstellungen sind persönlich.', 'forbidden');
-      if (value !== null && Buffer.byteLength(JSON.stringify(value)) > MAX_ITEM_BYTES) fail(413, 'Ein Eintrag ist zu groß (über 3 MB). Bitte Fotos verkleinern.');
-      return { coll: op.coll, id: op.id, value };
+      try {
+        const value = op.value ?? null; checkItem(op.coll, op.id, value, fail);
+        if (op.coll === 'settings' && op.id !== `u${u.id}`) fail(403, 'Einstellungen sind persönlich.', 'forbidden');
+        if (value !== null && Buffer.byteLength(JSON.stringify(value)) > MAX_ITEM_BYTES) fail(413, 'Ein Eintrag ist zu groß (über 3 MB). Bitte Fotos verkleinern.');
+        return { coll: op.coll, id: op.id, value };
+      } catch (e) {
+        // The answer names the first refused entry (`coll`, `id` beside the error text), so the app can say which one it is and
+        // send the rest without it. Nothing of the change is stored, as before.
+        if (e && typeof e === 'object') e.entry = { coll: typeof op.coll === 'string' ? op.coll.slice(0, 20) : null, id: typeof op.id === 'string' ? op.id.slice(0, 80) : null };
+        throw e;
+      }
     });
     // A booked print stays booked: a device that slept through the booking (closed, offline) would otherwise send its old "still running"
     // copy and the material could be booked a second time. Its copy is replaced by the stored one, which every device then loads again.
@@ -192,7 +220,7 @@ export function mountWorkshops(api, d) {
     const ws = await one('SELECT name FROM workshops WHERE id = ?', [id]);
     const who = (u.name || u.email).replace(/[\r\n]/g, ' ');
     try { await sendMail(email, `3Druckwerkbank: Einladung in die Werkstatt „${ws.name.replace(/[\r\n]/g, ' ')}“`, `Hallo,\n\n${who} lädt dich in die Werkstatt „${ws.name}“ ein (${role === 'reader' ? 'nur lesen' : 'mitarbeiten'}).\n\nMit diesem Link nimmst du die Einladung an (gültig sieben Tage). Melde dich dafür mit dieser E-Mail-Adresse an oder lege damit ein Konto an:\n${BASE_URL}/#/einladung/${token}\n\nWenn du die Person nicht kennst, ignoriere diese E-Mail.\n`); }
-    catch (e) { await q('DELETE FROM invites WHERE token_hash = ?', [sha256(token)]); console.error('invite mail failed:', e?.code ?? e?.name ?? 'error'); fail(502, 'Die Einladung konnte nicht verschickt werden.', 'no_mail'); }
+    catch (e) { await q('DELETE FROM invites WHERE token_hash = ?', [sha256(token)]); logError('invite-mail', e); fail(502, 'Die Einladung konnte nicht verschickt werden.', 'no_mail'); }
     tell(id, { members: true }); res.json({ ok: true });
   }));
 
@@ -226,5 +254,5 @@ export function mountWorkshops(api, d) {
     if ((await roleOf(uid, id)) === 'owner') fail(400, 'Die Eigentümerin oder der Eigentümer kann die Werkstatt nicht verlassen.');
     await q('DELETE FROM members WHERE workshop_id = ? AND user_id = ?', [id, uid]); tell(id, { members: true, removed: uid }); hangUp(id, uid); res.json({ ok: true });
   }));
-  return { access, tell };
+  return { access, tell, removeWorkshop, sharedOwned, removeAccount, closeAll };
 }
