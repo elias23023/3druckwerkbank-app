@@ -1,0 +1,127 @@
+{
+  "lens": "E: Zugänglichkeit und Tastatur",
+  "covered": "Diese Runde hat das Material des unterbrochenen Vorgängers ausgewertet (Stand 8204987, Vorschau auf Port 4173, Beispieldaten, Chromium ohne Kopf) und die tragenden Stellen im Code nachgelesen. Keine neuen Läufe. Vorhanden und vollständig: axe-core auf 21 Desktop-Zuständen (8 Welten, 11 Bögen, Suche, Hinweis) und 17 Handy-Zuständen, jede Regelgruppe von Hand gesichtet. Tab-Reihenfolge am Desktop 1920×1080 in 8 Welten. Namen, Rollen und Klick ohne Taste in allen 38 Zuständen: kein Knopf mit bloßem Zeichen ist ohne Namen. 12 Bögen: Fokus geht hinein (12 von 12), bleibt drin (12), Escape schließt (12), Fokus zurück zum Auslöser (9). Hinweis mit Rückgängig per Tastatur mit Zeitmessung. Fokusring fotografiert in 8 Welten am Tag, ausgezählt in Druck, Material, Wetter, Archiv: 153 Stopps, keiner ohne sichtbaren Ring (schwächster: Kästchen 13×13 px mit 155 geänderten Pixeln). Sekundentakt: in 7 Welten 0 ersetzte Elemente unter dem Fokus, Tippen und Cursor bleiben, keine Live-Region ändert sich jede Sekunde. Suche, Wetter-Reiter, Karussell (Pfeiltasten gehen, auch über die Pfeilknöpfe), Regler (Pfeiltasten gehen), Datei-Eingaben datei-leise (per Tab erreichbar, Enter und Leertaste öffnen, Ring sichtbar), Ziffern-Kürzel. Struktur (Titel, lang, Landmarken, Überschriften, Bilder, Filme) je Welt in beiden Hüllen. Zoom 100 bis 200 % bei 1920×1080 und 2000×993 (42 Messungen, 21 Bilder) und 250 % (Handy-Hülle). Reduzierte Bewegung, forced-colors und prefers-contrast: more mit Bildern. Kontrast aus Pixeln: Desktop 2000×993 am Tag (13 Zustände) und nachts (10), Handy am Tag und nachts (je 13).",
+  "not_covered": "Echter Screenreader (NVDA, VoiceOver, TalkBack): nicht geprüft, nur Rollen, Namen und Live-Regionen im DOM. Firefox, Safari und ein echtes Handy: nicht geprüft. Leerer Bereich „Meine Werkstatt“ und alles mit Konto (Server auf Port 3111, Werkstatt, Bambu-Felder, Anmeldeseite des privaten Modus): nicht geprüft. Fehlermeldungen an Feldern (aria-invalid, aria-describedby): nicht untersucht. Status nur durch Farbe (Punkte der Etiketten und Termine): nicht ausgewertet. Größere Schrift allein (Wurzelschrift 20 px): nicht gemessen, nur an den Einheiten abgelesen. Bedienen durch Ziehen ohne Zeiger: nur die Wetter-Diagramme gesichtet (fokussierbar, mit Tasten), sonst nicht geprüft. Treffgrößen am Handy: nicht gemessen. Fokusring nachts und in Bögen: nicht fotografiert. Kontrast am Abend, am Morgen und bei Regen: nicht gemessen. Ob Fotos über ihren umgebenden Knopf einen Namen bekommen: nicht einzeln geprüft.",
+  "findings": [
+    {
+      "id": "E1",
+      "title": "Browser-Zoom wirkt am Desktop kaum und zerlegt ab 150 % das Layout",
+      "where": "Desktop, alle Welten, 1920×1080 und 2000×993; src/App.tsx:56 (--ui-scale), src/ui/Lazy.tsx:67 (MOBILE_QUERY)",
+      "evidence": "src/App.tsx:56 setzt --ui-scale = max(0.78, min(1.2, innerWidth/1920, innerHeight/1080)). Zoom verkleinert innerWidth, also schrumpfen die Felder um genau das, was der Zoom vergrößert. Gemessen in Gerätepixeln (/tmp/claude-0/s/990294732738/scratchpad/audit/E/zoom2.log): Kopf des Felds „Aktive Drucke“ ist bei 100, 110 und 125 % gleich hoch (22.5 px), bei 150 % 26.3 px, bei 200 % 35.1 px (Faktor 1,56 statt 2). Am Bildschirm 2000×993: 20.7, 20.7 und 21.9 px bei 100, 110 und 125 %. Kopfzeile und Dock wachsen dagegen voll mit (Dock-Schrift 15.9 auf 31.9 px). Am Start wird die Kleinschrift der Tageskarte mit Zoom kleiner: 9.5 px bei 100 %, 7.9 bei 150 %, 8.2 bei 200 % (/tmp/claude-0/s/990294732738/scratchpad/audit/E/zoom.json, Bild /tmp/claude-0/s/990294732738/scratchpad/audit/E/zoom/z2-start.png). Ab 150 % liegt das Dock über Feldern (Heute: Materialhinweis 291×16 px, Projekte: Namensfeld 512×35 px). Bei 200 % (960×540, weiter die Desktop-Hülle) verdeckt der Weltkopf die Marke (168×29 px), das Suchfeld bricht in vier Zeilen über die Inseluhr, Felder sind abgeschnitten (Bild /tmp/claude-0/s/990294732738/scratchpad/audit/E/zoom/z2-heute.png). Erst ab etwa 215 % kommt die Handy-Hülle. Schriftgrößen stehen in px (global.css 115 mal px, 0 mal rem): eine größere Standardschrift im Browser ändert nichts (gelesen, nicht gemessen).",
+      "impact": "Wer schlecht sieht, vergrößert zuerst mit Strg und Plus. Bis etwa 128 % (am 2:1-Bildschirm bis 118 %) passiert in den Feldern nichts. Darüber gehen Inhalte verloren oder liegen übereinander. Die App hat keine eigene Einstellung für die Schriftgröße. WCAG 1.4.4 (Text bis 200 % ohne Verlust) ist nicht erfüllt.",
+      "severity": "hoch",
+      "effort": "mittel",
+      "proposal": "--ui-scale aus einer Größe rechnen, die sich beim Zoomen nicht ändert (zum Beispiel window.outerWidth und outerHeight statt innerWidth und innerHeight), damit Zoom voll wirkt. Die Hülle, die umbricht, schon unter etwa 1280×700 CSS-Pixel zeigen (MOBILE_QUERY), sobald ihre Zeilen per Tastatur gehen (E2). Tageskarte: Mindestgröße der Schrift beim Einpassen. Danach mit zoom2.mjs im Ordner und in beiden Formaten nachmessen.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "E2",
+      "title": "Handy-Hülle: Zeilen öffnen nur per Tipp, mit Tastatur und Screenreader sind sie keine Knöpfe",
+      "where": "Handy-Hülle (auch am Desktop bei Fenstern unter 900 px, am Tablet hochkant und bei Zoom ab etwa 215 %): Start, Heute, Projekte, Mehr, Material, Wetter; src/mobile/Mobile.tsx:177, 208, 228, 263, 293 (12 Stellen m-row--click)",
+      "evidence": "div.m-row.m-row--click hat nur onClick: keine Rolle, kein tabIndex, keine Taste. Gezählt (/tmp/claude-0/s/990294732738/scratchpad/audit/E/klick-handy.log): Start 1, Heute 2, Projekte 5, Mehr 12, Material 9 Zeilen, dazu 24 Stunden-Kacheln im Wetter. Bei 768×432 (1920×1080 mit Zoom 250 %) zeigt die App die Handy-Hülle: Projekte hat 10 Tab-Stopps und 5 Projektzeilen, 0 davon erreichbar (/tmp/claude-0/s/990294732738/scratchpad/audit/E/zoom-handy-768x432.json, Bild /tmp/claude-0/s/990294732738/scratchpad/audit/E/zoom250-projekte.png). Am Desktop macht es die Galerie richtig (src/worlds/Archiv.tsx:51: Rolle, tabIndex, Enter). Am Desktop bleiben zwei Zeilen in „Nächste Drucke“ ohne Taste (/tmp/claude-0/s/990294732738/scratchpad/audit/E/klick-desktop.log, d-druck).",
+      "impact": "Mit Tastatur lässt sich in dieser Hülle kein Projekt, keine Rolle, kein Drucker und kein Druck öffnen. Das trifft auch Menschen, die stark zoomen, und ein Tablet mit Tastatur. Ein Screenreader liest die Zeilen als bloßen Text ohne Hinweis, dass sie etwas öffnen. WCAG 2.1.1 und 4.1.2.",
+      "severity": "hoch",
+      "effort": "klein",
+      "proposal": "Ein gemeinsames Bauteil für die Zeilen der Handy-Hülle: echter button oder role button mit tabIndex 0, Enter und Leertaste, wie .item--click am Desktop. Zeilen mit eigenem Knopf darin (P1S mit „Start“) als Zeile plus getrennten Knopf bauen. Die 24 Stunden der Wetterleiste ebenso.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "E3",
+      "title": "Formularfelder haben keinen eigenen Namen: die Beschriftung ist nicht mit dem Feld verbunden",
+      "where": "Alle Bögen mit Field (src/ui/Glass.tsx:29 bis 33), dazu lose Auswahlfelder: Druck „Eingang“, Material „Rollen“ (Sortierung), Rollen-Bogen (Profil), Einstellungen „Energie & Kosten“, Regler „Parallaxe“; Desktop und Handy",
+      "evidence": "Field baut ein div mit role group und aria-labelledby auf ein label ohne htmlFor, das Feld liegt daneben. axe-core (/tmp/claude-0/s/990294732738/scratchpad/audit/E/axe-desktop.json und /tmp/claude-0/s/990294732738/scratchpad/audit/E/axe-handy.json, Auswertung mit axe-agg.mjs im selben Ordner): Regel label 36 Knoten in 7 Zuständen, select-name 26 Knoten in 13 Zuständen, beide „critical“. Tastenlauf (/tmp/claude-0/s/990294732738/scratchpad/audit/E/tasten.json, Teil boegen): 19 Felder ohne Namen in „Neue Version“ (4), „Druck planen“ (6), „Neue Rolle“ (9). Regler „Parallaxe“: Name leer, aria-valuetext leer. Fünf Auswahlfelder haben gar keine Beschriftung, nur ihren ersten Eintrag („Projekt wählen …“, „nach Material“). Von Hand gesichtet: Der Gruppenname ist da, viele Screenreader sagen ihn beim Betreten der Gruppe an (nicht mit echtem Screenreader geprüft). Dazu label-content-name-mismatch (78 Knoten): Der Suchknopf heißt „Suche öffnen (Strg+K)“, zeigt aber „Befehl eingeben oder suchen …“.",
+      "impact": "Ein Klick auf die Beschriftung setzt den Cursor nicht ins Feld. In der Felderliste eines Screenreaders stehen namenlose Eingabe- und Auswahlfelder. Sprachsteuerung findet die Felder nicht über ihren sichtbaren Namen. WCAG 1.3.1, 4.1.2, 2.5.3.",
+      "severity": "mittel",
+      "effort": "klein",
+      "proposal": "In Field: Hat es genau ein Bedienteil, eine id vergeben und htmlFor setzen (oder das Feld ins label legen). Nur bei mehreren Teilen die Gruppe behalten. Den fünf losen Auswahlfeldern und dem Regler ein aria-label geben, dem Regler aria-valuetext („120 %“). Suchknopf: sichtbaren Text in den Namen aufnehmen.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "E4",
+      "title": "Suche (Strg+K): Trefferwahl bleibt für Screenreader stumm, Tab verlässt den Dialog, der Fokus geht danach verloren",
+      "where": "Desktop und Handy, src/ui/CommandBar.tsx:15 bis 25",
+      "evidence": "Tastenlauf (/tmp/claude-0/s/990294732738/scratchpad/audit/E/tasten.log, Teil suche): Die Eingabe hat weder Namen noch Rolle (nur den Platzhalter), kein aria-activedescendant, aria-controls, aria-expanded. Die Treffer tragen role option ohne listbox darüber (axe aria-required-parent, „critical“: 14 Knoten am Desktop, 10 am Handy, /tmp/claude-0/s/990294732738/scratchpad/audit/E/axe-desktop.json). Pfeil nach unten ändert die Wahl (Treffer 0 auf 2), das aktive Element bleibt leer, es gibt keine Live-Region und keine Ansage der Trefferzahl. Tab führt aus dem offenen Dialog zu den Inseln dahinter (Liste tab, offenNachTab 1). Nach Escape liegt der Fokus auf BODY statt auf dem Knopf davor (vorher „Projekte“, danach BODY). Der Platzhalter ist Browser-Grau rgb(117,117,117): am Handy 2.1 zu 1 am Tag, 2.9 nachts (/tmp/claude-0/s/990294732738/scratchpad/audit/E/kontrast-handy-tag.log, Bild /tmp/claude-0/s/990294732738/scratchpad/audit/E/kontrast/aus-h-suche.png).",
+      "impact": "Die Suche ist der schnellste Weg durch die App, gerade ohne Maus. Ein Screenreader hört beim Blättern durch die Treffer nichts. Nach dem Schließen beginnt die Tab-Reihenfolge wieder vorn. WCAG 4.1.2, 1.3.1, 2.4.3, 1.4.3.",
+      "severity": "mittel",
+      "effort": "klein",
+      "proposal": "Eingabe als combobox mit aria-label, aria-expanded, aria-controls und aria-activedescendant. Liste als listbox, Treffer mit id. Trefferzahl in eine Zeile mit role status. Tab im Dialog halten wie in Sheet. Beim Schließen den Fokus an das vorher fokussierte Element zurückgeben. Platzhalter in der Farbe von .muted statt Browser-Grau.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "E5",
+      "title": "Nach dem Löschen fällt der Fokus auf die Seite zurück, „Rückgängig“ ist in 8 Sekunden kaum zu erreichen",
+      "where": "Desktop, gemessen an der Einkaufsliste im Material; src/ui/Toast.tsx:9 bis 10; Bögen „Drucker anlegen“, „Neues Projekt“, „Projekt abschließen“",
+      "evidence": "Lauf mit Tastatur (/tmp/claude-0/s/990294732738/scratchpad/audit/E/toast.json, Bilder /tmp/claude-0/s/990294732738/scratchpad/audit/E/toast-1.png und /tmp/claude-0/s/990294732738/scratchpad/audit/E/toast-2-fokus.png): Nach dem Löschen liegt der Fokus auf BODY. Der Hinweis steht als letztes Element der Oberfläche, bis „Rückgängig“ sind es 11 Tab vorwärts oder 35 rückwärts. Der Hinweis verschwand nach 7850 ms, die Frist hält nicht an. Ein Kürzel gibt es nicht (kein Strg+Z in src). Nach „Rückgängig“ wieder BODY. Angesagt wird der Hinweis (role status). Bögen (/tmp/claude-0/s/990294732738/scratchpad/audit/E/bogen.json): 9 von 12 geben den Fokus an den Auslöser zurück, bei „Drucker anlegen (+)“, „Projekt neu“ und „Abschließen“ landet er auf BODY.",
+      "impact": "Wer mit Tastatur löscht, verliert seine Stelle in der Liste. Ein Versehen zurückzuholen gelingt in der Frist oft nicht, mit Screenreader noch seltener. WCAG 2.2.1 (Frist nicht verlängerbar) und 2.4.3.",
+      "severity": "mittel",
+      "effort": "klein",
+      "proposal": "Strg+Z löst undo aus, solange der Hinweis steht. Die Frist ruht, solange Fokus oder Zeiger auf dem Hinweis liegen. Nach dem Löschen den Fokus auf die nächste Zeile oder die Liste setzen. In den drei Bögen den Auslöser auch dann wiederfinden, wenn er neu gerendert wurde.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "E6",
+      "title": "Einige Texte liegen unter dem Mindestkontrast: Zähler der Hinweise, Temperatur der Tageskarte, kleine Schrift in Diagrammen",
+      "where": "Desktop 2000×993 und Handy, Tag und Nacht: Kopfzeile (Zähler), Start (Tageskarte), Heute, Druck, Material, Wetter, Projekt",
+      "evidence": "Aus Pixeln des ganzen Bilds gemessen (kontrast-e.mjs im Ordner, Schwelle 4.5, große Schrift 3). Zähler „7“ am Hinweis-Knopf: 2.98 in allen 8 Welten, beide Hüllen, Tag und Nacht (10 px fett, weiß auf Rot; Bild /tmp/claude-0/s/990294732738/scratchpad/audit/E/kontrast/aus-badge.png). Temperatur „9“ der Tageskarte am Start, Tag: 2.25 bis 2.54 (23 px über dem Himmelsfilm; Bild /tmp/claude-0/s/990294732738/scratchpad/audit/E/kontrast/aus-tk-temp.png). Zeile „Tag“ in Heute: 3.55 bis 4.01 (15 px). Namen auf den Holzschildern der Nachbarinseln: 3.89 bis 4.18 (15 px fett). Schrift im Diagramm 9.2 px: 3.68. Zahl im Faltkopf 10.6 px: 3.71 bis 4.01. Marken pill xs 11 px: 4.2 bis 4.4. In den geprüften Bögen besteht jeder Text (0 unter der Schwelle, außer dem Platzhalter aus E4). Zahlen: /tmp/claude-0/s/990294732738/scratchpad/audit/E/kontrast-desktop-tag-x2.log, /tmp/claude-0/s/990294732738/scratchpad/audit/E/kontrast-desktop-nacht-x2.log, /tmp/claude-0/s/990294732738/scratchpad/audit/E/kontrast-handy-tag.log.",
+      "impact": "Die Zahl offener Hinweise und die Temperatur gehören zu den ersten Dingen, die man liest. Für schwache Augen und in heller Umgebung sind sie schwer zu erkennen. WCAG 1.4.3. Der große Rest der Schrift besteht.",
+      "severity": "mittel",
+      "effort": "klein",
+      "proposal": "Zähler: dunkleres Rot oder dunkle Schrift auf hellem Grund. Temperatur: dunkler Schleier unter der Zahl oder Textschatten wie bei der Uhrzeit daneben. Kleine Diagrammschrift, Faltkopf-Zahl und pill xs eine Stufe heller. Schilder: Schrift etwas heller oder das Holz hinter der Schrift dunkler (die Holzschilder selbst bleiben).",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "E7",
+      "title": "Seitentitel, Überschriften und Landmarken geben keine Orientierung",
+      "where": "Alle Welten, Desktop und Handy; index.html:8 (title), src/ui/Felder.tsx:20 (header im Weltkopf), src/App.tsx (kein main am Desktop)",
+      "evidence": "Je Welt gemessen (/tmp/claude-0/s/990294732738/scratchpad/audit/E/struktur.json). Der Titel ist überall „3Druckwerkbank“, document.title wird nirgends in src gesetzt. Desktop: kein main, zwei banner (header.topbar und header.feld-kopf; axe landmark-no-duplicate-banner in 19 Zuständen), axe region zählt 589 Knoten außerhalb von Landmarken (/tmp/claude-0/s/990294732738/scratchpad/audit/E/axe-desktop.json). Der Start am Desktop hat keine einzige Überschrift. Die Welten springen von h1 auf h3 (axe heading-order in 16 Zuständen), Bögen tragen h2 nach den h3 der Welt. Handy: main vorhanden, aber keine h1, die Seiten beginnen mit h3. Beim Weltwechsel wird nichts angesagt (keine Live-Region). lang ist richtig (de). Kein img im Code hat einen Text (alt leer an allen 25 Stellen; die Inseln tragen ihren Namen am Knopf). Die aktive Insel trägt aria-label ohne Rolle, Text „Zur Welt druck“ (axe aria-prohibited-attr, 5 Knoten).",
+      "impact": "Im Verlauf des Browsers, in der Fensterleiste und beim Vorlesen heißt jede Seite gleich. Sprünge per Überschrift oder Landmarke führen an die falsche Stelle oder ins Leere. WCAG 2.4.2, 1.3.1, 2.4.6.",
+      "severity": "mittel",
+      "effort": "klein",
+      "proposal": "Im Router document.title setzen („Material · 3Druckwerkbank“, im Projekt der Projektname). Am Desktop die Welt in main legen, Weltkopf als div statt header. Feldtitel der Welten als h2, am Start eine unsichtbare h1, am Handy der Seitenname als h1. Fotos von Projekten mit alt aus Datei- oder Projektnamen. Aktive Insel: aria-label entfernen oder role img geben.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "E8",
+      "title": "Tastaturmuster uneinheitlich: Reiter mit Rolle tab ohne Pfeiltasten, Ziffern und Escape wirken überall",
+      "where": "src/worlds/Wetter.tsx:101, src/mobile/MWetter.tsx:88 (Reiter); src/App.tsx:118 bis 131 (Kürzel); Wetterleiste; src/worlds/Archiv.tsx:51 (Galerie)",
+      "evidence": "Tastenlauf (/tmp/claude-0/s/990294732738/scratchpad/audit/E/tasten.log). Wetter-Reiter: role tablist und tab mit aria-selected, aber Pfeil rechts und Ende ändern nichts, jeder Reiter ist ein eigener Tab-Stopp, kein aria-controls, kein tabpanel (Teil wetterReiter). Alle anderen Reihen (Seg, .pills, .tabs in Bögen) sind Knöpfe mit aria-pressed. Kürzel (Teil ziffern): Fokus auf einem Haken in Heute, Taste 3 führt nach #/druck. Fokus im Dock, Taste 5 führt nach #/wetter. Escape in einer Welt führt zum Start. Ausgenommen sind nur Eingabe, Textfeld und Auswahl (src/App.tsx:122), abschalten lässt es sich nicht. Die 24 Stunden der Wetterleiste reagieren nur auf Maus oder Tipp (/tmp/claude-0/s/990294732738/scratchpad/audit/E/klick-desktop.log, d-wetter). Galerie-Karte im Archiv: Knopf im Knopf (axe nested-interactive, 2 Knoten). Drei Rollbereiche ohne eigenen Tastaturfokus (.hours, .cmd__list, .m-hours; axe scrollable-region-focusable).",
+      "impact": "Ein Screenreader kündigt „Reiter 1 von 5“ an, die dann erwarteten Pfeiltasten tun nichts. Kürzel aus einem Zeichen stören Sprachsteuerung, ein Vertipper wirft einen aus der Welt. WCAG 4.1.2, 2.1.4, 2.1.1.",
+      "severity": "niedrig",
+      "effort": "klein",
+      "proposal": "Eine Regel für alle Reihen: entweder überall Knöpfe mit aria-pressed (dann die Rolle tab im Wetter entfernen) oder ein gemeinsames Reiter-Bauteil mit Pfeiltasten, wanderndem tabIndex und tabpanel. Ziffern-Kürzel in den Einstellungen abschaltbar machen. Stunden der Wetterleiste als Knöpfe. In der Galerie den inneren Knopf neben die Karte legen.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "E9",
+      "title": "Kontrastmodus von Windows (forced-colors): Gewähltes, Regler und Fortschritt sind nicht zu erkennen",
+      "where": "Desktop und Handy, alle Reihen aus Seg, .pills, .tabs, Dock, Fortschrittsbalken, Regler; Look-Vorlage docs/wasser-look/vorlage/kern.css",
+      "evidence": "forced-colors und prefers-contrast kommen in keiner der fünf CSS-Dateien vor (0 Treffer in global.css, mobile.css, kern.css, mobil.css, desktop.css). Mit erzwungenen Farben in Chromium (farben.mjs im Ordner, berechnete Stile): gewählte und nicht gewählte Marke haben beide 1 px weißen Rand und keinen eigenen Grund, der Fortschrittsbalken hat keine Füllung, der gewählte Dock-Knopf keinen Rand. Bild /tmp/claude-0/s/990294732738/scratchpad/audit/E/farben/forced-desktop-bogen-einstellungen.png: Bei „Erscheinungsbild“, „Jahreszeit“, „Bewegung“, „Hinweise“ und „Bevorzugte Materialien“ ist die Wahl nicht zu sehen, der Regler „Parallaxe“ zeigt nur eine dunkle Linie. Bild /tmp/claude-0/s/990294732738/scratchpad/audit/E/farben/forced-desktop-projekte.png: Fortschritt 68 % ohne Balken, Filter ohne sichtbare Wahl. prefers-contrast: more ändert nichts.",
+      "impact": "Wer den Kontrastmodus nutzt, sieht nicht, was eingestellt oder gewählt ist: Der Zustand steckt nur in Farbe und Schatten. WCAG 1.4.1 und 1.4.11. Das betrifft wenige Menschen, diese aber ganz.",
+      "severity": "niedrig",
+      "effort": "klein",
+      "proposal": "Ein Block @media (forced-colors: active) am Ende der Vorlage kern.css (dann uebernehmen.mjs): Gewähltes mit outline 2px solid Highlight, Füllung von Fortschritt und Regler in Highlight, Farbfelder der Rollen mit forced-color-adjust: none. Ob die App diesen Modus tragen soll, entscheidet der Eigentümer.",
+      "owner_decision": true,
+      "confidence": "gesehen"
+    },
+    {
+      "id": "E10",
+      "title": "Bei „Bewegung: Reduziert“ läuft der Himmelsfilm der Tageskarte weiter",
+      "where": "Start, Desktop und Handy; src/ui/Tageskarte.tsx:15 und 23, src/styles/global.css:493 bis 500",
+      "evidence": "Mit prefers-reduced-motion: reduce (/tmp/claude-0/s/990294732738/scratchpad/audit/E/bewegung.json): data-motion steht auf reduziert, 0 laufende CSS-Animationen und 0 rAF je Sekunde auf Start, Heute, Projekte und Wetter, in beiden Hüllen. Ohne die Vorgabe laufen am Start 34 endlose Animationen. Nur das video himmel-sonne.mp4 spielt weiter (playing true). In 1 s ändern sich 0.045 % der Pixel am Desktop und 0.39 % am Handy, mit dem Auge kaum zu sehen (Bild /tmp/claude-0/s/990294732738/scratchpad/audit/E/bew-probe.png). Der Kommentar in src/ui/Tageskarte.tsx:15 sagt, bei unerwünschter Bewegung zeige nur das Standbild (per CSS). Für .tk-himmel gibt es aber keine solche Regel, und der Film trägt autoPlay und loop (Zeile 23). Die Zeiger der Inseluhr gehen weiter, das ist gewollt.",
+      "impact": "Die Einstellung hält fast alles an, der Film wird aber weiter dekodiert (Akku am Handy) und bewegt sich leicht. WCAG 2.2.2. Kleiner Rest, sonst ist reduzierte Bewegung gut gelöst.",
+      "severity": "niedrig",
+      "effort": "klein",
+      "proposal": "In Himmel bei reduzierter Bewegung (data-motion oder die Abfrage aus gehen.ts) kein autoPlay setzen und nur das Standbild zeigen (poster oder das .webp als img).",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    }
+  ]
+}

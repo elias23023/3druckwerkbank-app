@@ -1,0 +1,88 @@
+# Vorschlag für <repo>/.github/workflows/pruefen.yml
+# Läuft bei jedem Push auf main und auf jeden Zweig welt/<name>. Baut und prüft nur, spielt nichts ein.
+# Gemessen am 12.12. auf einer geteilten Maschine mit 4 Kernen (Median aus drei Läufen):
+#   tsc --noEmit 5,2 s · drei Node-Tests je 0,07 s · Abgleich Vorlage/Kopie 0,02 s · check-hintergruende 0,06 s · vite build 1,5 s · eslint (src, server) rund 10 s
+# Voraussetzung im Repo (heute nicht da): .nvmrc, eslint.config.js und in package.json unter devDependencies
+#   eslint, @eslint/js, typescript-eslint, eslint-plugin-react-hooks, globals (danach package-lock.json neu schreiben lassen).
+# Die Versionen der beiden Actions (checkout, setup-node) beim Anlegen auf den aktuellen Stand setzen.
+# Die Look-Prüfungen (scripts/wasser/*.mjs) gehören nicht in diesen Schritt: Sie messen Zeiten und fielen hier unter Last
+#   in einem von drei Läufen mit einer Zeitprüfung durch (desktop.mjs pruefen: 31 von 32, dann zweimal 32 von 32).
+name: Prüfen
+on:
+  push:
+    branches: [main, 'welt/**']
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: pruefen-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  schnell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc          # neue Datei .nvmrc mit dem Inhalt: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - name: Pakete (Oberfläche und Server, genau nach den Lockfiles)
+        run: |
+          npm ci
+          npm ci --prefix server
+      - name: Typen
+        run: npx tsc --noEmit
+      - name: Server und Skripte sind lesbares JavaScript
+        run: |
+          for f in server/*.js; do node --check "$f"; done
+          find scripts -name '*.mjs' -o -name '*.cjs' | xargs -n 1 node --check
+          for f in scripts/*.sh; do bash -n "$f"; done
+      - name: Tests ohne Browser (36 + 26 + 21 Fälle)
+        run: |
+          node scripts/bambu-test.mjs
+          node scripts/rollen-test.mjs
+          node scripts/files-aufraeumen-test.mjs
+      - name: Kopien des Looks sind die Vorlage
+        run: |
+          node -e "
+          const fs = require('fs'); let off = 0;
+          for (const [a, b] of [['kern.css', 'kern.css'], ['mobil.css', 'mobil.css'], ['desktop.css', 'desktop.css'], ['wasser.js', 'wasser-skript.js']]) {
+            const kopie = fs.readFileSync('src/wasser/' + b, 'utf8').replace(/^\/\* Kopie[^\n]*\n/, '');
+            if (kopie !== fs.readFileSync('docs/wasser-look/vorlage/' + a, 'utf8')) { console.error('src/wasser/' + b + ' ist nicht die Vorlage: node scripts/wasser/uebernehmen.mjs'); off = 1; }
+          }
+          process.exit(off);"
+      - name: Lint (nur Fehlerregeln, siehe eslint.config.js)
+        run: npx eslint src server vite.config.ts
+      - name: Build wie für den Server (schreibt nur in den Arbeitsordner der Prüfung)
+        run: npm run build
+        env:
+          VITE_API: node
+      - name: Bekannte Lücken in den Paketen
+        run: |
+          npm audit --audit-level=high
+          npm audit --audit-level=high --prefix server
+
+  # Zweiter Schritt, erst wenn zwei kleine Dinge im Repo geändert sind:
+  #   1. Playwright steht als devDependency in package.json, und die Skripte holen es wie scripts/wasser/lib.mjs
+  #      (erst der feste Pfad /opt/node-tools, sonst das Paket). Heute haben 11 Skripte nur den festen Pfad, darunter verify.mjs.
+  #   2. scripts/verify.mjs fragt nicht mehr den echten Wetterdienst (wetterRoute aus scripts/wasser/lib.mjs).
+  #      Heute fallen ohne Open-Meteo 5 von 83 Prüfungen durch, der Lauf endet mit Fehler.
+  # browser:
+  #   needs: schnell
+  #   runs-on: ubuntu-latest
+  #   timeout-minutes: 20
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/setup-node@v4
+  #       with: { node-version-file: .nvmrc, cache: npm }
+  #     - run: npm ci
+  #     - run: npx playwright install --with-deps chromium
+  #     - run: npm run build
+  #     - run: npx vite preview --port 4173 --strictPort &
+  #     - run: npx wait-on http://localhost:4173
+  #     - run: node scripts/verify.mjs http://localhost:4173          # 83 Prüfungen, hier rund 150 s

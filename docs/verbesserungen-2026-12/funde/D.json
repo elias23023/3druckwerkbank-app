@@ -1,0 +1,151 @@
+{
+  "lens": "D: Laden, Laufzeit, ohne Netz",
+  "covered": "Stand 8204987 (Node-Build). Chromium 158 headless über Playwright, Lighthouse 13.8. Maschine mit 4 Kernen, mit anderen Prüfern geteilt. Uhr der App fest auf 12.12.2026 12:40 (Tag) oder 21:30 (Nacht), Wetter klar, in der Seite beantwortet. Die drei Dienste waren bei meinem Start noch nicht oben. Darum lief das meiste gegen einen eigenen kleinen Server (Port 4401) mit demselben dist und den Kopfzeilen aus server/index.js, Text mit Brotli Stufe 5. Später Gegenprobe des ersten Starts gegen :4173 und :3111: gleiche Anfragen, gleiche Rohgrößen. (1) Erstes Laden, kalter Cache, Service Worker blockiert, 32 Läufe (2 Profile, 8 Adressen, Tag und Nacht). Desktop 1920x1080 Start: 45 Anfragen, 1922 kB roh, 1317 kB mit Brotli. Davon Skripte 21 Dateien mit 700 kB roh und 228 kB gepackt, Stil 169 kB roh und 32 kB gepackt, Schriften 12 Dateien mit 370 kB, Bilder 8 Dateien mit 620 kB, Film 60 kB. Andere Welten am Tag 1145 bis 1460 kB, nachts 1561 bis 2142 kB. Handy 390x844 DPR 3 Start: 40 Anfragen, 1720 kB roh, 1142 kB. #/druck und #/wetter je 35 Anfragen, 1541 kB roh, 961 kB. Vor dem ersten Bild blockiert nur das eine Stylesheet. Landschaft 2560 für 1997 px und Handy-Szene 1290 für 1170 Gerätepixel sind richtig gewählt. Das Handy lädt nach dem ersten Bild die Szenen der sechs anderen Reiter vor (rund 410 kB, mit Absicht, nicht bei Save-Data). Im ersten Skript stecken laut Source Maps eines eigenen Builds 202 kB react-dom von 357 kB und 38 kB Wasser-Skript. (2) Lighthouse, Leistung, je 3 Läufe: Desktop 99 (LCP 0,9 s, TBT 69 ms, größte Ersparnis Bilder 447 KiB). Handy 71 (71, 78, 65; LCP 3,2 s, TBT 562 ms, ungenutztes Skript 51 KiB, ungenutzter Stil 23 KiB). Handy ohne WebGL 87. (3) Kosten ohne Eingabe: Performance.getMetrics über 20 s je Welt und Seite, wach und ruhend, normal und mit CPU x4 (16 Ansichten, je ein Lauf). Dazu Schalter in derselben Seite mit 3 Runden (Takt, Film, Animationen, Filter, versteckt), eigene Sitzungen ohne WebGL, mit reduzierter Bewegung und bei Nacht, und Spuren, die gezeichnete Bilder zählen. Desktop: Hauptthread wach 5 bis 9 %, in Ruhe 1,2 bis 3,2 %, mit CPU x4 wach 13 bis 27 %. Handy: wach 12 bis 32 %, mit CPU x4 24 bis 70 %, in Ruhe 0,8 bis 2,7 %. Der Sekundentakt kostet rund 3 ms Skript je Sekunde. Mit reduzierter Bewegung steht alles außer dem Film. Ein eigener Preis der Glasfilter ließ sich in Software-Grafik nicht messen (Film mit und ohne Filter gleich teuer). (4) Lecks: 30 Runden durch alle 8 Welten mit 90 geöffneten und geschlossenen Bögen, Desktop und Handy, danach HeapProfiler.collectGarbage. Heap Desktop 6,57 auf 7,86 MB, der Zuwachs flacht ab (0,93, dann 0,32, dann 0,04 MB je 10 Runden). Handy 6,07 auf 6,78 MB. DOM-Knoten, Lauscher und Canvas ohne Zuwachs, immer genau ein WebGL-Kontext, keine Fehler. Kein Leck gefunden. (5) Ohne Netz mit dem echten Service Worker: aktiv nach 1,4 bis 2,3 s, Vorrat 38 Dateien mit 1283 kB, erster Besuch insgesamt 1320 kB (Desktop) und 1162 kB (Handy). Danach ohne Netz jede Welt besucht. Aktualisierung mit zwei Kopien des Builds auf eigenem Port: laufende App, frischer Start, langsamer Server. (6) Installieren: Manifest ohne Fehler, keine Hindernisse laut Page.getInstallabilityErrors, Symbole, Farben, Screenshots und iOS-Angaben gelesen. Tabellen: /tmp/claude-0/s/990294732738/scratchpad/audit/D/laden-tabelle.txt, /tmp/claude-0/s/990294732738/scratchpad/audit/D/lh-tabelle.txt, /tmp/claude-0/s/990294732738/scratchpad/audit/D/leerlauf-tabelle.txt, Ablauf in /tmp/claude-0/s/990294732738/scratchpad/audit/D/kette.log. Am Repository habe ich nichts geändert, meine vier Server sind beendet, kein eigener Browser läuft mehr.",
+  "not_covered": "Kein echtes Handy, kein Safari, kein Firefox, kein echtes Netz, kein CDN. Live und Baustelle habe ich nicht berührt. Die Grafik lief in Software (SwiftShader). Darum sind alle Zeiten für WebGL, Film und Glasfilter Obergrenzen oder nur Vergleichswerte. Was sie auf einem Gerät mit Grafikchip kosten, ist offen. Eine Seite lässt sich in Headless-Chromium nicht wirklich verstecken (geprüft: minimiertes Fenster, anderer Reiter, beide Headless-Arten). Ich habe document.hidden nachgestellt und sehe damit nur, was die App selbst anhält, nicht was ein Browser anhält. Nichts mit Konto: kein Live-Kanal, kein Abgleich, keine Fotos aus /api/files, kein Bambu, kein privater Modus. Die Tabelle je Welt ist ein Lauf je Ansicht. Drei Wiederholungen gibt es für Lighthouse, die Schalter auf der Startseite, die Profile und die eigenen Sitzungen. Lighthouse meldet am Handy in 3 von 6 Läufen eine Verschiebung von 0,13 bis 0,29 durch ein Element, das danach entfernt wird. In drei eigenen Läufen mit Aufzeichnung der Quellen (CPU x4, 1,6 Mbit/s) kam sie nicht vor (Summe 0,002). Die Ursache ist offen. Ein einzelner Lauf zeigte am Handy unter #/druck ein spätes größtes Element nach 5,1 s, nicht weiter untersucht. Der leere Bereich ist nur als erster Start gemessen (gleiche Anfragen und Bytes wie die Beispiel-Werkstatt). Open-Meteo war nachgestellt. Die Dienste auf 4173, 3111 und 3306 waren zu Beginn nicht erreichbar und kamen später von selbst; ich habe sie nie gestartet, gestoppt oder umgestellt.",
+  "findings": [
+    {
+      "id": "D1",
+      "title": "Wetterbilder pausieren nie: am Handy zeichnen Start und Wetter in Ruhe 60 Bilder je Sekunde",
+      "where": "src/styles/global.css:469-479 (.wb) und 533-537 (.tb). Zu sehen am Handy auf Start und Wetter, am Desktop auf Start.",
+      "evidence": "Zeile 469 `.wb * { animation-play-state: var(--wa-lauf, running); }` und Zeile 533 `.tb * { ... }` sollen die Wetterbilder mit dem Wasser ruhen lassen. Die Regeln direkt danach setzen `animation:` als Kurzform (`.wb__rays`, `.wb__glow`, `.wb__star`, `.tb__stern`). Die Kurzform stellt den Zustand auf running zurück, bei gleichem Gewicht gewinnt die spätere Regel. Gemessen in Chromium 158, Wasser ruht, `data-wa-ruht` gesetzt: An den Zielen ist `--wa-lauf` paused, `animation-play-state` aber running. Bilder gezählt aus einer Spur (4 bis 5 s, Ereignisse BeginFrame und DrawFrame): Handy Start 60 angefragt und 59 gezeichnet je Sekunde, dazu rund 10 Durchläufe von Stil und Layout je Sekunde. Handy Wetter 60 gezeichnet. Die sechs anderen Handy-Seiten 0. Mit der reparierten Regel eingespielt: Handy Start 4,8 angefragt, nur der Film zeigt noch 25 je Sekunde, Hauptthread 102 statt 791 ms je 10 s, CPU des Grafikprozesses 4230 statt 8930 ms je 10 s (Software-Grafik, nur als Vergleich). Am Desktop sinkt der Hauptthread von 436 auf 182 ms je 10 s. Dateien: /tmp/claude-0/s/990294732738/scratchpad/audit/D/leerlauf/anim-handy-_start.json und /tmp/claude-0/s/990294732738/scratchpad/audit/D/leerlauf-tabelle.txt (Blöcke handy und NACHMESSUNG).",
+      "impact": "Das Wasser ruht nach 30 s, diese zwei Seiten aber nie. Sechs kleine Sterne und ein Schein halten das Handy auf voller Bildrate, solange die App offen ist. Das kostet Akku. Wie viel auf einem echten Gerät, ist hier nicht messbar.",
+      "severity": "mittel",
+      "effort": "klein",
+      "proposal": "Die Pausenregel ans Ende der beiden Blöcke stellen und schwerer machen: `.wb *, .tb * { animation-play-state: var(--wa-lauf, running) !important; }`. Genau diese Regel habe ich eingespielt und gemessen. Danach `scripts/wasser/pruefen.mjs --app` und `desktop.mjs pruefen` laufen lassen.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "D2",
+      "title": "Jeder erste Besuch lädt 140 kB Schrift, aus der kein Zeichen der Oberfläche kommt, und zwar zuerst",
+      "where": "src/main.tsx:4-15 (Importe `@fontsource/.../latin-*.css` und `latin-ext-*.css`). Im gebauten Stylesheet 12 `@font-face` ohne `unicode-range`.",
+      "evidence": "Gebautes Stylesheet: 12 `@font-face`, keines mit `unicode-range`, alle mit `font-display: swap`, kein Preload. Netzprotokoll über CDP, Desktop Start, kalter Cache: Die vier Dateien `inter-latin-ext-*` (zusammen 140,2 kB) werden bei 91 ms angefragt. Die vier `inter-latin-*` (94,5 kB) folgen erst bei 169 bis 177 ms, nachdem der Browser in latin-ext keine Buchstaben gefunden hat, und sind bei 273 bis 284 ms da. Dazu Caveat 500 und 600 (99,7 kB) und Fraunces 500 und 600 (35,2 kB). Das sind 12 Dateien mit 369,6 kB auf dem Start, in den anderen Welten 7 bis 11 Dateien. Zeichen in allen gebauten Skripten gezählt: 0 aus dem Bereich latin-ext, 20 aus latin (Umlaute, ß, Gradzeichen, Anführungszeichen). Lighthouse Handy nennt in einem von drei Läufen den Grund Web font loaded (Inter latin 400 bis 700) für eine Verschiebung von 0,083. Dateien: /tmp/claude-0/s/990294732738/scratchpad/audit/D/laden/desktop-start-tag.json, /tmp/claude-0/s/990294732738/scratchpad/audit/D/laden-tabelle.txt, /tmp/claude-0/s/990294732738/scratchpad/audit/D/lh/handy-start-3.json.",
+      "impact": "140 kB und eine zweite Runde Anfragen bei jedem ersten Besuch und in jedem Vorrat der installierten App, bevor der Text seine richtige Schrift hat. Bei 1,6 Mbit/s sind das rund 0,7 s Leitung, die den Inseln fehlen.",
+      "severity": "mittel",
+      "effort": "klein",
+      "proposal": "Eigene `@font-face`-Regeln mit `unicode-range` schreiben, wie sie `@fontsource/inter/400.css` für latin und latin-ext schon enthält, und nur woff2 nennen. Dann lädt latin-ext nur, wenn ein Name solche Zeichen hat. Die zwei Schnitte des ersten Bildes (Inter 400 und 600 latin) im Kopf vorladen. Caveat auf einen Schnitt prüfen: zwei Schnitte mit 100 kB für vier Regeln in `global.css`.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "D3",
+      "title": "Jedes Einspielen benennt 17 von 23 Skripten um, auch ohne Änderung am Code",
+      "where": "vite.config.ts:48 (`define: { __WB_STAND__ }`), src/ui/About.tsx:132, Aufteilung der Chunks (16 Chunks importieren `index-<hash>.js` beim Namen).",
+      "evidence": "Zwei Builds desselben Quelltexts verglichen, nur die Kennung des Stands ist anders (dist mit 8204987, eigener Build mit 11cf144 in meinem Ordner, kein Unterschied unter src). 17 von 23 Skripten heißen anders. Gleich bleiben nur Glass, Icons, gehen, rolldown-runtime, store und time. Grund: Die Kennung steht in `SheetHost` (About), der Einstieg nennt `SheetHost` beim Namen, 16 Chunks nennen den Einstieg. Betroffen sind 681,6 kB roh von 759 kB. Aktualisierung nachgestellt mit zwei Kopien auf eigenem Port und echtem Service Worker: Eine laufende App lädt für die neue Fassung 20 Anfragen mit 213,8 kB (Brotli), ein frischer Start 23 Anfragen mit 215,2 kB. Dateien: /tmp/claude-0/s/990294732738/scratchpad/audit/D/update/namen-vergleich.txt, /tmp/claude-0/s/990294732738/scratchpad/audit/D/update/laufend-desktop.json, /tmp/claude-0/s/990294732738/scratchpad/audit/D/update/start-desktop.json.",
+      "impact": "Jeder Besucher lädt nach jedem Einspielen fast alle Skripte neu, auch wenn sich nur eine Zeile oder gar nichts geändert hat. Bei mehreren Einspielungen am Tag ist der lange Cache der Skripte wenig wert.",
+      "severity": "mittel",
+      "effort": "klein",
+      "proposal": "Die Kennung zur Laufzeit aus `<meta name=\"wb-stand\">` lesen (steht schon in der Seite, das Datum als zweites Meta) statt sie in das Bündel zu schreiben. Dann bleibt ein Build ohne Änderung namensgleich. Zweiter Schritt: react-dom (202 kB des Einstiegs) in einen eigenen Chunk legen und gemeinsam genutzte Module aus dem Einstieg lösen, damit eine Änderung in `App.tsx` nicht 16 Chunks umbenennt.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "D4",
+      "title": "Nachts lädt jede Insel ihr Tagbild und ihr Nachtbild",
+      "where": "src/scene/Island.tsx:93-94",
+      "evidence": "Erstes Laden am Desktop 1920x1080, Uhr der App 21:30, kalter Cache: Start 14 Bilder mit 1080 kB statt 8 Bilder mit 620 kB am Tag (plus 460 kB). Projekte 24 Bilder mit 1569 kB statt 13 mit 890 kB (plus 679 kB). Druck plus 458 kB, Archiv plus 466 kB. Die Tagbilder enden mit Deckkraft 0 (Klasse `island__img--weg`), zum Beispiel `insel-archiv-1254.webp` mit 211 kB. Zeile 93 zeichnet das Tagbild immer, Zeile 94 legt das Nachtbild darüber. Über die Leitung sind es je Welt 35 bis 47 % mehr als am Tag (Start 1783 statt 1317 kB, Projekte 2142 statt 1460 kB). Dateien: /tmp/claude-0/s/990294732738/scratchpad/audit/D/laden-tabelle.txt (Zeilen nacht und NICHT ZU SEHEN), /tmp/claude-0/s/990294732738/scratchpad/audit/D/laden/desktop-start-nacht.json.",
+      "impact": "Wer die App abends am Desktop öffnet (Looks blau und nacht), lädt je Welt rund 460 bis 680 kB Bilder, die nie zu sehen sind.",
+      "severity": "mittel",
+      "effort": "klein",
+      "proposal": "Ist es beim ersten Zeichnen der Insel schon Nacht, nur das Nachtbild zeichnen und das Tagbild erst bei einem Fehler des Nachtbilds holen. Das Überblenden braucht nur der Wechsel bei laufender App. Dafür das Tagbild behalten, wenn die Insel am Tag entstanden ist.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "D5",
+      "title": "Inseln wählen ihre Bildbreite nur nach dem Anteil an der Bühne: am Desktop meist doppelt bis viermal zu groß",
+      "where": "src/scene/Island.tsx:73-79 (`w = size > 22 ? 1254 : size > 9 ? 640 : 256`)",
+      "evidence": "Desktop 1920x1080, DPR 1, verlangte gegen gezeigte Breite aus dem DOM nach dem Laden: Die aktive Insel ist 576 px breit und lädt 1254 (Faktor 2,2). `insel-heute-1254` wiegt 182,6 kB, die Fassung mit 640 wiegt 61,0 kB. Nachbarinseln sind 166 und 140 px breit und laden 640 (Faktor 3,9 und 4,6), je 51 bis 73 kB statt 14 bis 16 kB für 256. Die Wahl kennt weder DPR noch die Verkleinerung durch `--s` noch die echte Breite der Bühne. Lighthouse Desktop, 3 Läufe: mögliche Ersparnis bei Bildern 447 KiB, davon 168 kB beim größten Bild der Seite. In Projekte laden sechs ferne Hauptinseln mit Deckkraft 0 trotzdem (6 mal rund 14 kB, nachts doppelt). Am Handy passt 256 für 82 px mal 3. Im geöffneten Projekt ist 640 für 867 Gerätepixel etwas zu klein (Faktor 0,74). Dateien: /tmp/claude-0/s/990294732738/scratchpad/audit/D/laden-tabelle.txt (Block Bilder), /tmp/claude-0/s/990294732738/scratchpad/audit/D/lh-tabelle.txt.",
+      "impact": "Auf Bildschirmen mit DPR 1 lädt jede Welt 250 bis 450 kB mehr Inselbild, als gezeigt wird. Das größte Bild der Seite ist dreimal so schwer wie nötig. Auf Bildschirmen mit DPR 2 stimmt die heutige Wahl ungefähr.",
+      "severity": "mittel",
+      "effort": "mittel",
+      "proposal": "Allen Inseln ein volles `srcset` geben (256w, 640w, 1254w, wo vorhanden 2048w) und `sizes` aus `size`, `--s` und der Bühnenbreite rechnen. Dann wählt der Browser nach Breite und DPR. Inseln mit Deckkraft 0 kein Bild geben. Danach prüfen, dass die installierte App ohne Netz die gewählte Breite wiederfindet (siehe D9).",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "D6",
+      "title": "Bei reduzierter Bewegung läuft der Himmel-Film weiter",
+      "where": "src/ui/Tageskarte.tsx:15 und 23, src/styles/global.css:492-500 (keine Regel für `.tk-himmel` bei reduzierter Bewegung)",
+      "evidence": "Browser mit `prefers-reduced-motion: reduce`, Startseite, Desktop und Handy: `data-motion` steht auf reduziert, 0 laufende Animationen, das Wasser steht (0 rAF). Der Film läuft: `paused` ist false, 239 bis 240 neue Bilder je 10 s laut `getVideoPlaybackQuality`, Median aus 3 Fenstern. Er ist dann das Einzige, was sich bewegt, und hält den Grafikprozess bei 6450 ms CPU je 10 s am Desktop und 4280 ms am Handy (Software-Grafik, ohne Film rund 200 ms). Der Kommentar in Zeile 15 sagt, wo keine Bewegung gewünscht ist, zeige CSS nur das Standbild. Eine solche Regel gibt es nicht. Dateien: /tmp/claude-0/s/990294732738/scratchpad/audit/D/leerlauf/einzel-desktop-reduziert-start.json, /tmp/claude-0/s/990294732738/scratchpad/audit/D/leerlauf/einzel-handy-reduziert-start.json.",
+      "impact": "Wer Bewegung abgestellt hat, im System oder in den Einstellungen der App, sieht trotzdem ziehende Wolken oder Regen in der Karte. Das Versprechen der Einstellung ist an dieser Stelle gebrochen, und die Arbeit dafür läuft weiter.",
+      "severity": "mittel",
+      "effort": "klein",
+      "proposal": "`Himmel` zeichnet bei reduzierter Bewegung ein `<img>` mit dem Standbild statt des `<video>`. Der Wert liegt in `App` als `motionReduced` und an `<html data-motion>`. So wird der Film dann auch nicht geladen.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "D7",
+      "title": "Am Desktop ruht die Szene nie: Wolken, Schnee, schwebende Inseln und der Film zeichnen 60-mal je Sekunde weiter",
+      "where": "src/styles/global.css:20 (.cloudbank), :36 (.island__body), :363 (.season-fx i), :297 und :633 (.scroll-hint), src/ui/Tageskarte.tsx:23 (Film), src/lib/time.ts:6 (Takt ohne Blick auf document.hidden)",
+      "evidence": "Alle acht Desktop-Welten, Wasser ruht: 37 bis 48 endlose Animationen laufen (5 mal `drift`, 26 mal `season-fall`, 6 bis 11 mal `float`). Die Spur zeigt in jeder Welt 60 angefragte Bilder je Sekunde, jede Gruppe für sich hält das aufrecht. Die CPU des Grafikprozesses liegt in jeder Welt und Phase bei rund 20 s je 20 s (ein voller Kern, hier Software-Grafik). Schalter auf dem Start, 3 Runden zu 10 s, Median: Hauptthread in Ruhe 311 ms, ohne Animationen 62 ms, dazu ohne Film 53 ms. Grafikprozess 9890, dann 6200, dann 200 ms. Mit einer Ruhe-Regel für die Szene eingespielt: 4,5 statt 61 angefragte Bilder je Sekunde, mit pausiertem Film 3,5. Unter einem offenen Bogen läuft alles weiter (60 angefragt, 48 Animationen). Der Sekundentakt selbst ist billig: 4 Intervalle, zusammen rund 3 ms Skript je Sekunde, 16 DOM-Änderungen in 5 s (Uhrzeiger). Mit nachgestelltem `document.hidden` laufen Takt, Animationen und Film unverändert weiter. Dateien: /tmp/claude-0/s/990294732738/scratchpad/audit/D/leerlauf-tabelle.txt, /tmp/claude-0/s/990294732738/scratchpad/audit/D/leerlauf/varianten-desktop-start.json, /tmp/claude-0/s/990294732738/scratchpad/audit/D/leerlauf/anim-desktop-_start.json.",
+      "impact": "Eine Werkbank, die auf dem zweiten Bildschirm offen bleibt, beschäftigt die Grafikkarte dauernd, auch wenn stundenlang niemand hinsieht. Die Regel des Looks (gemeinsam schlafen, gemeinsam wach) gilt für die Szene nicht.",
+      "severity": "mittel",
+      "effort": "klein",
+      "proposal": "Entscheidung des Nutzers, weil es das Bild ändert: die Szene mit dem Wasser ruhen lassen, etwa `[data-wasser][data-wa-ruht] :is(.cloudbank, .island__body, .season-fx i, .scroll-hint) { animation-play-state: paused; }`, und den Film in Ruhe und unter einem Bogen pausieren. Milder: nur Schnee und Wolken anhalten oder erst nach einigen Minuten. `useNow` kann bei `document.hidden` aussetzen.",
+      "owner_decision": true,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "D8",
+      "title": "Am Handy gehört die Skriptzeit beim Start und nach jeder Berührung fast ganz den Tropfen (WebGL)",
+      "where": "src/wasser/wasser-skript.js:960 (`render`), :1096 (`drawImage` je Tropfen aus dem WebGL-Canvas), :587 (`strip`). Start des Looks in src/mobile/Mobile.tsx:126.",
+      "evidence": "CPU-Profil des Starts (Handy-Profil, CPU x4, Build mit Source Maps, Median aus 3 Läufen, erste 7 s): Eigenzeit `wasser-skript.js` 1979 ms, react-dom 140 ms, `App.tsx` 28 ms. Ohne WebGL (getContext gibt null zurück) 13 ms. Die längste Aufgabe mit 364 ms ist das erste `render` (338 ms) bei 1,2 s. Lighthouse Handy, je 3 Läufe: 71 Punkte, TBT 562 ms, Skriptstart 2,9 s. Ohne WebGL 87 Punkte, TBT 193 ms, Skriptstart 0,5 s. Nach jeder Berührung ist das Wasser 30 s wach: Hauptthread am Handy 12 bis 32 % (2484 bis 6319 ms je 20 s), mit CPU x4 24 bis 70 %, ohne WebGL 2,4 %. Der Browser meldet dazu selbst GPU stall due to ReadPixels. Wichtig: Hier lief WebGL in Software (SwiftShader). Die Zahlen sind eine Obergrenze, kein Gerätewert. Dateien: /tmp/claude-0/s/990294732738/scratchpad/audit/D/profil/handy-x4-_start.json, /tmp/claude-0/s/990294732738/scratchpad/audit/D/lh-tabelle.txt, /tmp/claude-0/s/990294732738/scratchpad/audit/D/leck/desktop.json (Feld webglMeldungen).",
+      "impact": "Zeigt ein echtes Handy auch nur einen Teil davon, ruckelt die App beim Start und beim Tippen, also genau dann, wenn jemand sie bedient. Das ist der einzige große Posten der Laufzeit. React und die App selbst sind schnell. Ob er auf Geräten zählt, weiß bisher niemand (Punkt 22 der Liste: nie am echten Handy geprüft).",
+      "severity": "mittel",
+      "effort": "mittel",
+      "proposal": "Zuerst am echten Handy messen: `Wasser.info.ms` zeigt die Kosten je Bild, das Performance-Panel zeigt `render`. Ist es dort teuer: die Tropfen erst nach dem ersten Bild in einem ruhigen Moment starten, die vorgeladenen Szenen erst beim Besuch an `Wasser.warm` geben, und das Übergeben je Tropfen (`drawImage` aus dem WebGL-Canvas in ein kleines 2D-Canvas) durch einen Weg ohne Rücklesen ersetzen.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "D9",
+      "title": "Ohne Netz verschwindet der Himmel ganz, und Hauptinseln fehlen in Welten, die man nur klein gesehen hat",
+      "where": "src/ui/Tageskarte.tsx:23 (`onError` blendet das `<video>` samt Standbild aus), public/sw.js:89 (nur Bildtypen im Bildspeicher), server/index.js:468-470 (Filme mit `no-cache`), src/scene/Island.tsx:73 (Breite wechselt je Welt)",
+      "evidence": "Echter Service Worker, online nur die Startseite besucht, dann `context.setOffline(true)` und neu geladen. Start: Der Film meldet Fehler 4 bei `readyState` 0, das Element steht auf `display: none`. Das Standbild (2,3 kB, liegt im HTTP-Cache) wird mit ausgeblendet. Desktop: In Druck fehlen 4 von 8 Bildern samt Hauptinsel `insel-druck-1254`, in Material 3 von 7, in Wetter 3 von 7, in Archiv 7 von 11, in Projekte 13 von 14. Dieselben Inseln waren auf dem Start schon geladen, aber in 640 statt 1254. Handy: Alle Hintergründe der Reiter sind da (vorgeladen), in Projekte fehlen 5 von 6 Bildern, im geöffneten Projekt Insel und Hintergrund. Schale, Schriften und Bögen sind vollständig. Dateien: /tmp/claude-0/s/990294732738/scratchpad/audit/D/offline/desktop-tag.json, /tmp/claude-0/s/990294732738/scratchpad/audit/D/offline/handy-tag.json, Bilder /tmp/claude-0/s/990294732738/scratchpad/audit/D/offline/desktop-tag-start.png und /tmp/claude-0/s/990294732738/scratchpad/audit/D/offline/desktop-tag-druck.png.",
+      "impact": "docs/PWA.md nennt als Absicht, dass ohne Netz nur schon gesehene Bilder da sind. Für den Nutzer sieht es aber so aus, als hätte er die Druck-Insel gesehen, und sie fehlt trotzdem. Die Tageskarte verliert ohne Netz ihr Bild ganz, obwohl das Standbild vorhanden ist.",
+      "severity": "niedrig",
+      "effort": "klein",
+      "proposal": "Bei einem Fehler des Films das Standbild als `<img>` zeigen, statt das Element auszublenden. Im Service Worker: Fehlt ohne Netz `insel-<name>-<breite>.webp`, eine andere gespeicherte Breite derselben Insel liefern (das `<img>` hat feste Maße). Wahl des Nutzers: die sechs Hauptinseln in 640 beim Einrichten mitspeichern (rund 390 kB).",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "D10",
+      "title": "Der Node-Server komprimiert nichts: ohne das CDN wäre der erste Besuch um die Hälfte schwerer",
+      "where": "server/index.js:470 (`express.static` ohne Kompression), server/package.json (kein Paket dafür), scripts/paket.sh",
+      "evidence": "Gegen den laufenden Node-Server :3111 mit `Accept-Encoding: br, gzip`: `/assets/index-AyGV-mZ1.js` kommt mit 357 041 Bytes ohne `Content-Encoding`, das Stylesheet mit 172 921 Bytes, die Seite ebenso. Erster Start gegen :3111 gemessen: Desktop 1967 kB über die Leitung statt 1317 kB mit Brotli (plus 49 %), Handy 1759 statt 1142 kB (plus 54 %). Eine Aktualisierung wären rund 682 kB statt 214 kB. Laut Auftrag sendet das CDN in Produktion Brotli. Das habe ich nicht geprüft (Live nicht berührt), auch nicht für Antworten mit `Cache-Control: private` im privaten Modus. Dateien: /tmp/claude-0/s/990294732738/scratchpad/audit/D/laden/x3111-desktop-start-tag.json, /tmp/claude-0/s/990294732738/scratchpad/audit/D/laden/x3111-handy-start-tag.json.",
+      "impact": "Solange das CDN komprimiert, merkt niemand etwas. Fällt es weg, wird es umgangen oder lässt es private Antworten unberührt, wachsen erster Besuch und jede Aktualisierung still um die Hälfte.",
+      "severity": "niedrig",
+      "effort": "klein",
+      "proposal": "In `scripts/paket.sh` die Textdateien einmal mit Brotli Stufe 11 vorpacken (Datei mit `.br` daneben) und in `server/index.js` ausliefern, wenn der Browser `br` annimmt, mit `Vary: Accept-Encoding`. Stufe 11 spart gegen Stufe 5 noch einmal 32 kB je erstem Besuch. Einmal an der Hauptadresse mit Sitzung nachsehen, ob `content-encoding: br` wirklich ankommt.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "D11",
+      "title": "Neue Fassung: eine offene App erfährt davon erst nach bis zu 30 Minuten, und der Hinweis ist klein",
+      "where": "src/lib/pwa.ts:8 und 101-105 (`CHECK_EVERY`), public/sw.js:9 (`NAV_TIMEOUT`), src/ui/Toast.tsx:9",
+      "evidence": "Nachgestellt mit zwei Kopien des Builds auf eigenem Port und echtem Service Worker, Desktop und Handy. Laufende App: nach 15 s, nach 5 Minuten und bei `visibilitychange` nach 5 Minuten keine Anfrage. Nach 31 Minuten (Uhr der Seite vorgestellt) erscheint 0,8 s später der Hinweis Neue Version verfügbar mit dem Knopf Neu laden. Nichts lädt von selbst neu, der Hinweis steht nach 20 s noch. Neu laden braucht 0,24 s am Desktop und 1,1 s am Handy, danach läuft die neue Fassung und der alte Vorrat ist gelöscht. Der Knopf misst 71 mal 23 px (Handy 72 mal 23). Der Hinweis liegt am Desktop bei y 945 von 1080 und deckt am Handy die Überschrift der Karte Als Nächstes. Frischer Start nach dem Einspielen: neue Fassung sofort, stille Übernahme nach rund 4 s, kein Hinweis. Antwortet der Server 5 s lang nicht, erscheint die gespeicherte Seite erst nach 3,56 s. Dateien: /tmp/claude-0/s/990294732738/scratchpad/audit/D/update/laufend-desktop.json, /tmp/claude-0/s/990294732738/scratchpad/audit/D/update/langsam-desktop.json, /tmp/claude-0/s/990294732738/scratchpad/audit/D/update/handy-hinweis.png.",
+      "impact": "Der Weg ist sicher und überschreibt nichts. Wer die App lange offen hat, arbeitet aber bis zu einer halben Stunde auf dem alten Stand, und der Knopf ist am Handy schwer zu treffen. Bei schlechtem Netz wartet jeder Start 3,5 s auf eine Antwort, die nicht kommt.",
+      "severity": "niedrig",
+      "effort": "klein",
+      "proposal": "Das Verhalten steht in docs/PWA.md als Absicht, darum Entscheidung des Nutzers: die Frist für sichtbare Seiten kürzen (zum Beispiel 10 Minuten), den Knopf im Hinweis auf 44 px Höhe bringen, `NAV_TIMEOUT` für die installierte App auf rund 2 s senken.",
+      "owner_decision": true,
+      "confidence": "gemessen"
+    },
+    {
+      "id": "D12",
+      "title": "App-Symbole wiegen 930 kB und werden bei jedem Abruf neu geprüft",
+      "where": "public/icons/*.png, public/manifest.webmanifest, server/index.js:468 (`no-cache` für PNG)",
+      "evidence": "Mit sharp gemessen: `icon-512.png` 454,2 kB, `icon-maskable-512.png` 309,7 kB, `icon-192.png` 66,3 kB, `icon-maskable-192.png` 45,9 kB, `apple-touch-icon.png` 53,5 kB, zusammen 930 kB. Im Speicher mit 256 Farben neu gepackt (nichts geschrieben): 115,7 und 92,7 und 19,9 und 16,6 und 18,4 kB, zusammen 263 kB. Der Server liefert PNG mit `no-cache`. Das Manifest ist sonst in Ordnung: `Page.getAppManifest` ohne Fehler, `Page.getInstallabilityErrors` leer, 4 Symbole (zwei maskable), 3 Kurzwege, 2 Screenshots (1600x900 mit 286 kB, 780x1688 mit 105 kB), `display: standalone`, Farben `#0b1220`. Für iOS fehlt ein Startbild (`apple-touch-startup-image`), in docs/PWA.md als offen genannt. Datei: /tmp/claude-0/s/990294732738/scratchpad/audit/D/install.json.",
+      "impact": "Beim Installieren lädt das Gerät bis zu 764 kB für zwei Symbole. Das ist klein gegen den Rest, aber leicht zu holen.",
+      "severity": "niedrig",
+      "effort": "klein",
+      "proposal": "Symbole neu packen (Palette oder oxipng) und ansehen, ob die Farbverläufe sauber bleiben. Den Symbolen einen Namen mit Fassung und den langen Cache geben.",
+      "owner_decision": false,
+      "confidence": "gemessen"
+    }
+  ]
+}
