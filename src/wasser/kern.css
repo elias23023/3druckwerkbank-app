@@ -114,6 +114,9 @@
   --wa-trough-press: rgba(var(--wa-core), .12);                              /* ... and its water while it is pressed */
   /* text on the water */
   --day-ink: #fffaf1;
+  --day-danger: #ffd2ca;
+  --day-scheme: dark;
+  --day-arrow: var(--wa-feld-pfeil);
   --day-soft: #edf5ff;
   --day-warm: #ffdaa0;
   --day-base: 8, 29, 49;
@@ -192,6 +195,9 @@
   --wa-trough-line: inset 0 -1px 0 rgba(var(--wa-core), .12);
   --wa-trough-press: rgba(var(--wa-core), .16);
   --day-ink: #092537;
+  --day-danger: #811b1b;
+  --day-scheme: light;
+  --day-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%2319374b' stroke-width='1.8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E");
   --day-soft: #19374b;
   --day-warm: #643711;
   --day-base: 245, 250, 253;
@@ -1695,7 +1701,7 @@
   text-shadow: var(--day-shade);
 }
 [data-wasser] :is(.tk.tk, .feld-spruch.feld-spruch) :is(.tk__clock, .tk__temp b, .tk__wx > span, .tk__motto, .tk__date,
-  .tk-day__turn, .tk-day__lbl, .tk-fact b, .tk__quote-text, .feld-spruch__text, .ort-knopf, .kein-ort span) {
+  .tk-day__turn, .tk-day__lbl, .tk--desk .tk__date b, .tk-fact b, .tk__quote-text, .feld-spruch__text, .ort-knopf, .kein-ort span) {
   color: var(--day-ink) !important; text-shadow: var(--day-shade) !important; filter: none;
 }
 [data-wasser] :is(.tk.tk, .feld-spruch.feld-spruch) :is(.tk__hello, .tk__clock i, .tk-day__sun, .tk-fact svg,
@@ -1751,33 +1757,95 @@
 @keyframes lake-turn { from { transform: perspective(660px) rotateY(-32deg); } to { transform: perspective(660px) rotateY(0); } }
 @keyframes lake-return { from { transform: perspective(660px) rotateY(32deg); } to { transform: perspective(660px) rotateY(0); } }
 
-/* Shared glass on Start. Tint only the pool, never its moving marker or the live drops. */
-[data-wasser]:has(.tk) :is(.glass.panel, .glass.m-card, .glass.dock, .glass.m-tabs, .topbar__search, .topbar .brand, .topbar .ws-chip, .scroll-hint) {
+/* Shared glass across worlds. Tint only the pool, never its moving marker or the live drops. */
+:root [data-wasser] :is(.glass.panel, .sheet, .cmd, .toast, .glass.m-card, .glass.dock, .glass.m-tabs, .topbar__search, .topbar .brand, .topbar .ws-chip, .scroll-hint) {
   --text: var(--day-ink); --text-2: var(--day-soft); --text-3: var(--day-soft);
   --wa-ink-2: var(--day-soft); --wa-ink-3: var(--day-soft);
   --wa-tab-ink: var(--day-soft); --wa-tab-ink-on: var(--day-ink); --wa-tab-halo: var(--day-shade);
+  --wa-trough: rgba(var(--day-base), .61);
+  --wa-trough-walls: inset 0 1px 4px #16355424, 0 1px 2px var(--day-edge);
+  --wa-ink-2-trough: var(--day-soft); --wa-ink-3-trough: var(--day-soft);
+  --wa-wahl-ink: var(--day-soft); --wa-wahl-on-ink: var(--day-ink); --wa-wahl-on-shade: var(--day-shade);
+  --gk-under: rgba(var(--day-base), .52); --gk-red-ink: var(--day-danger);
   --gk-ink: var(--day-ink); --gk-shade: var(--day-shade);
   color: var(--day-ink); text-shadow: var(--day-shade);
 }
-[data-wasser]:has(.tk) :is(.glass.dock, .glass.m-tabs, .glass.m-card, .panel.erststart, .glass.es, .topbar .brand, .scroll-hint, .topbar .glass.chip:not(.btn--icon)) {
+:root [data-wasser] :is(.glass.dock, .glass.m-tabs, .glass.m-card, .glass.panel, .glass.es, .sheet, .cmd, .toast, .topbar .brand, .scroll-hint, .topbar .glass.chip:not(.btn--icon)) {
   background-color: rgba(var(--day-base), .81) !important;
   box-shadow: inset 0 1px 1px var(--day-edge), inset 0 0 0 1px #cee8fb66, inset 0 -2px 6px #b1dbff30, 0 12px 30px -16px #01142688 !important;
 }
-[data-wasser]:has(.tk) :is(.glass.tk, .glass.feld-spruch) {
+:root [data-wasser] :is(.glass.tk, .glass.feld-spruch) {
   background-color: rgba(var(--day-base), .82) !important;
   box-shadow: inset 0 1px 2px var(--day-edge), inset 0 0 0 1px #c5e1fc88, 0 18px 34px -18px #011426bb !important;
 }
-[data-wasser]:has(.tk) :is(.topbar .brand span, .topbar .brand b, .topbar__search .muted, .scroll-hint span, .es-stand, .es-weg, .es-zeile, .erststart__satz,
+:root [data-wasser] :is(.topbar .brand span, .topbar .brand b, .topbar__search .muted, .scroll-hint span, .es-stand, .es-weg, .es-zeile, .erststart__satz,
   .m-card:not(.tk) .m-row, .m-card h3, .m-card .muted, .dock button, .m-tabs button) {
   color: var(--day-ink) !important; text-shadow: var(--day-shade) !important;
 }
-[data-wasser]:has(.tk) :is(.topbar__search kbd, .erststart .btn:not(.btn--primary), .m-card:not(.tk) .m-row) {
+:root [data-wasser] :is(.topbar__search kbd, .erststart .btn:not(.btn--primary)) {
   color: var(--day-ink) !important; background-color: rgba(var(--day-base), .58) !important;
 }
 
-[data-wasser]:has(.tk) :is(.erststart, .kein-ort) .btn.btn--primary {
+:root [data-wasser] .btn.btn--primary {
   --gk-amber-under: #42220c;
   --gk-amber-ink: #fffaf0;
 }
-[data-wasser]:has(.tk) .m-card h3 > .ico { color: var(--day-warm); }
-[data-wasser]:has(.tk) :is(.m-card h3, .m-card .m-row) .pill { color: var(--day-ink) !important; }
+:root [data-wasser] .m-card h3 > .ico { color: var(--day-warm); }
+:root [data-wasser] :is(.m-card h3, .m-card .m-row) .pill { color: var(--day-ink) !important; }
+
+:root [data-wasser] :is(.sheet, .cmd, .toast) {
+  background-color: rgba(var(--day-base), .94) !important;
+  color-scheme: var(--day-scheme);
+}
+:root [data-wasser] :is(.sheet, .cmd, .panel, .m-card) :is(.item, .sim-item, .cmd__item, .stat, .konto-side, .bereich-card, .dev-row, .tile, .gcard) {
+  color: var(--day-ink); text-shadow: var(--day-shade);
+  --text-2: var(--day-soft); --text-3: var(--day-soft);
+}
+:root [data-wasser] :is(.sheet, .cmd, .panel, .m-card) :is(.muted, .field__label, .cmd__input input) {
+  color: var(--day-soft); text-shadow: var(--day-shade);
+}
+:root [data-wasser] :is(.glass.panel, .m-card, .sheet, .cmd) :is(.tabs, .seg, .pills:has(> button.pill):not(.pills--frei)) {
+  background: linear-gradient(180deg, #16314f18, #bbe4ff18), rgba(var(--day-base), .76) !important;
+  box-shadow: inset 0 1px 3px #001c3944, inset 0 0 0 1px #91b9d260, 0 1px 0 var(--day-edge) !important;
+}
+:root [data-wasser] :is(.glass.panel, .m-card, .sheet, .cmd) :is(.input, .select, .textarea) {
+  background-color: rgba(var(--day-base), .84) !important;
+  color: var(--day-ink) !important; color-scheme: var(--day-scheme); text-shadow: none !important;
+  box-shadow: inset 0 0 0 1px #6393b1a6, inset 0 2px 6px #00142316 !important;
+}
+:root [data-wasser] :is(.glass.panel, .m-card, .sheet, .cmd) :is(.input, .textarea) { background-image: none !important; }
+:root [data-wasser] :is(.glass.panel, .m-card, .sheet, .cmd) :is(.input, .textarea, .cmd__input input)::placeholder {
+  color: var(--day-soft) !important; opacity: 1;
+}
+:root [data-wasser] :is(.sheet, .cmd, .panel, .m-card) :is(.input, .select, .textarea):focus {
+  outline: 2px solid var(--day-ink) !important; outline-offset: 1px;
+}
+:root [data-wasser] .druckprobe summary { color: var(--day-warm); }
+:root [data-wasser] .druckprobe progress { accent-color: var(--day-warm); }
+:root [data-wasser] :is(.sheet, .cmd, .glass.panel, .glass.m-card) .pill:not(button) {
+  color: var(--day-ink) !important; text-shadow: var(--day-shade) !important;
+}
+:root [data-wasser] :is(.sheet, .cmd, .glass.panel, .glass.m-card) .select.select {
+  background-image: var(--day-arrow, var(--wa-feld-pfeil)) !important;
+  background-size: 12px 8px !important; background-position: right 12px center !important; background-repeat: no-repeat !important;
+}
+:root [data-wasser] :is(.panel__head > .ico:first-child, .feld-kopf--gruss h1) {
+  color: var(--day-warm); text-shadow: var(--day-shade);
+}
+:root [data-wasser] .glass.wchip {
+  --text-2: var(--day-soft); --text-3: var(--day-soft);
+  color: var(--day-ink); background-color: rgba(var(--day-base), .86) !important; text-shadow: var(--day-shade);
+}
+:root [data-wasser] .glass.wchip .ico { color: var(--day-warm); }
+:root [data-wasser] .m-card:not(.tk) .m-row { background-color: transparent !important; box-shadow: inset 0 -1px 0 #7da2bc55 !important; }
+:root [data-wasser] .m-card:not(.tk) .m-row:last-child { box-shadow: none !important; }
+:root [data-wasser] :is(.heute-time .feld-etikett, .m-kacheln .glass.m-kachel) {
+  color: var(--day-ink) !important; background-color: rgba(var(--day-base), .86) !important; text-shadow: var(--day-shade);
+}
+:root [data-wasser] .m-kacheln .m-kachel span { color: var(--day-soft); }
+:root [data-wasser] .m-kacheln .m-kachel .ico { color: var(--day-warm); }
+/* At dawn and dusk the moving sun can sit directly behind either time. */
+[data-wasser] .tk-day .tk-day__lbl {
+  background: rgba(var(--day-base), .86); border-radius: 6px;
+  box-shadow: 0 0 0 3px rgba(var(--day-base), .86);
+}

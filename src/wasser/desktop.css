@@ -326,10 +326,10 @@
 [data-wasser="desktop"] .panel .item { background: transparent !important; box-shadow: inset 0 -1px 0 rgba(255,255,255,.12) !important; border-radius: 0 !important; }
 [data-wasser="desktop"] .panel .item:last-child { box-shadow: none !important; }
 [data-wasser="desktop"] .panel__head > svg.ico:first-child { box-sizing: content-box; padding: 6px; margin: -6px 2px -6px -6px; border-radius: 50%; background: rgba(255,255,255,.16); box-shadow: inset 0 1px 0 rgba(255,255,255,.4); }
-[data-wasser="desktop"] .panel, [data-wasser="desktop"] .panel .muted { text-shadow: 0 1px 3px rgba(0,10,30,.7); }
+[data-wasser="desktop"] .panel, [data-wasser="desktop"] .panel .muted { text-shadow: var(--day-shade); }
 /* on the lighter glass (2.12.) the quiet lines and the state pills need more hold: measured with small text over white clouds */
-[data-wasser="desktop"] .panel :is(.muted, .xs, .small, .faint, .bl-wert span, .bl-wert small) { color: rgba(255,255,255,.94) !important; }
-[data-wasser="desktop"] .pill.pill.pill:is(.pill--ok, .pill--warn, .pill--bad, .pill--acc) { background-color: rgba(8, 20, 44, .46) !important; }
+[data-wasser="desktop"] .panel :is(.muted, .xs, .small, .faint, .bl-wert span, .bl-wert small):not(.btn, .pill) { color: var(--day-soft) !important; }
+[data-wasser="desktop"] .panel .pill.pill:is(.pill--ok, .pill--warn, .pill--bad, .pill--acc) { background-color: rgba(var(--day-base), .8) !important; }
 [data-wasser="desktop"] .island__name b { text-shadow: 0 1px 4px rgba(0,10,30,.8); }
 [data-wasser="desktop"] .island__name span { color: rgba(255,255,255,.92) !important; text-shadow: 0 1px 3px rgba(0,10,30,.8); }
 /* "Öffnen" under an island: glass with a warm lower edge (every other button: part 12) */
@@ -426,9 +426,9 @@
 [data-wasser="desktop"] :is(.seg.seg > button, .tabs.tabs > button, .pills.pills:has(> button.pill):not(.pills--frei) > button.pill) { border-radius: 999px !important; border-color: transparent !important; background: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 /* the quieter ink only for the labels that are NOT chosen (see mobil.css: written for all, this heavier rule took the
    white from the chosen label, and a label under the pointer was brighter than the chosen one) */
-[data-wasser="desktop"] :is(.seg.seg > button, .tabs.tabs > button, .pills.pills:has(> button.pill):not(.pills--frei) > button.pill):not(.on, .pill--on) { color: rgba(244,246,251,.8) !important; }
-[data-wasser="desktop"] :is(.seg.seg > button, .tabs.tabs > button, .pills.pills:has(> button.pill):not(.pills--frei) > button.pill.pill):not(.on, .pill--on):hover { background: rgba(255,255,255,.08) !important; box-shadow: none !important; color: #fff !important; }
-[data-wasser="desktop"] :is(.pills.pills.pills > .pill.pill--on, .seg.seg > button.on, .tabs.tabs > button.on) { background: transparent !important; background-image: none !important; box-shadow: none !important; color: #fff !important; text-shadow: var(--wa-tab-halo) !important; }
+[data-wasser="desktop"] :is(.seg.seg > button, .tabs.tabs > button, .pills.pills:has(> button.pill):not(.pills--frei) > button.pill):not(.on, .pill--on) { color: var(--wa-wahl-on-ink) !important; }
+[data-wasser="desktop"] :is(.seg.seg > button, .tabs.tabs > button, .pills.pills:has(> button.pill):not(.pills--frei) > button.pill.pill):not(.on, .pill--on):hover { background: rgba(255,255,255,.08) !important; box-shadow: none !important; color: var(--wa-wahl-on-ink) !important; }
+[data-wasser="desktop"] :is(.pills.pills.pills > .pill.pill--on, .seg.seg > button.on, .tabs.tabs > button.on) { background: transparent !important; background-image: none !important; box-shadow: none !important; color: var(--wa-wahl-on-ink) !important; text-shadow: var(--wa-tab-halo) !important; }
 [data-wasser="desktop"] .pill--on > .pill { background: rgba(40,20,4,.34) !important; color: #fff3dc !important; }
 /* a loose label (tags, "Favoriten", preferred materials) answers the pointer like a label in a pool */
 [data-wasser="desktop"] .pills--frei > button.pill.pill:not(.pill--on):hover { background-color: rgba(255,255,255,.1) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.32) !important; color: #fff !important; }
@@ -518,4 +518,9 @@
   z-index: 1;
   background: radial-gradient(circle at calc(100% - 4px) 50%, #ffdd9e 2px, #895823 3px, transparent 3.5px),
     linear-gradient(90deg, transparent, var(--day-gold)) left center / calc(100% - 6px) 1px no-repeat;
+}
+
+:root[data-wa-ton="klar"] [data-wasser="desktop"] :is(.panel, .sheet) :is(.wx, .wx-spanne) {
+  --wx-warm: #84420a; --wx-wasser: #134a73; --wx-luft: #344c65; --wx-gut: #085638;
+  --wx-grund: #eef6ff; --wx-gitter: #20395930;
 }
