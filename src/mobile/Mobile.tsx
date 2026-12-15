@@ -1,3 +1,4 @@
+import { ueberfaellig } from '../lib/tagwerk';
 import { tipp } from '../ui/tipp';
 import { useBambu, isBusy } from '../lib/bambu';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -243,7 +244,7 @@ function MHeute({ now }: { now: Date }) {
       </Card>
       <Card title="Termine & Wartung" icon={<ICal />}>
         {upcoming.map((x) => <div key={x.id} className="m-row"><i className="dot" style={{ background: '#c59bff' }} /><span className="muted" style={{ width: 62 }}>{dayLabel(x.at, now)}</span><span className="grow ellipsis">{x.title}</span></div>)}
-        {due.map(({ d, m }) => <div key={m.id} {...weich(m.id)} className="m-row"><Check on={m.done} onClick={() => a.toggleMaintenance(d.id, m.id)} /><div className="col grow" style={{ gap: 1 }}><span>{d.name}: {m.title}</span><span className="xs muted">{new Date(m.due).getTime() < now.getTime() ? 'überfällig' : relTime(m.due, now.getTime())}</span></div></div>)}
+        {due.map(({ d, m }) => <div key={m.id} {...weich(m.id)} className="m-row"><Check on={m.done} onClick={() => a.toggleMaintenance(d.id, m.id)} /><div className="col grow" style={{ gap: 1 }}><span>{d.name}: {m.title}</span><span className="xs muted">{ueberfaellig(m, now.getTime()) ? 'überfällig' : relTime(m.due, now.getTime())}</span></div></div>)}
         {upcoming.length + due.length === 0 ? <span {...leer()} className="muted small">Nichts anstehend.</span> : null}
       </Card>
     </>
@@ -367,7 +368,7 @@ function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
       <Card><Druckprobe /></Card>
       <Card title="Drucker & Warteschlange" icon={<IPrinter />} onMore={() => openSheet({ kind: 'geraete' })}>
         {devices.every((d) => d.kind === 'werkzeug') ? <span className="muted small">Noch kein Gerät angelegt.</span> : null}
-        {devices.filter((d) => d.kind !== 'werkzeug').map((d) => <div key={d.id} className="m-row m-row--click" {...tipp(() => openSheet({ kind: 'geraet', deviceId: d.id }))}><i className="dot" style={{ background: STATUS_COLOR[d.status] ?? '#ffb547' }} /><div className="col grow" style={{ gap: 1 }}><b className="small">{d.name}</b><span className="xs muted">{[d.model, d.status].filter(Boolean).join(' · ')}{d.maintenance.some((m) => !m.done && new Date(m.due).getTime() < now.getTime()) ? ' · Wartung fällig' : ''}</span></div><IChevR className="muted" /></div>)}
+        {devices.filter((d) => d.kind !== 'werkzeug').map((d) => <div key={d.id} className="m-row m-row--click" {...tipp(() => openSheet({ kind: 'geraet', deviceId: d.id }))}><i className="dot" style={{ background: STATUS_COLOR[d.status] ?? '#ffb547' }} /><div className="col grow" style={{ gap: 1 }}><b className="small">{d.name}</b><span className="xs muted">{[d.model, d.status].filter(Boolean).join(' · ')}{d.maintenance.some((m) => ueberfaellig(m, now.getTime())) ? ' · Wartung fällig' : ''}</span></div><IChevR className="muted" /></div>)}
         {queue.map((q, i) => <div key={q.id} className="m-row m-row--click" {...tipp(() => openSheet({ kind: 'druck', printId: q.id }))}><span className="xs muted" style={{ width: 16 }}>{i + 1}</span><div className="col grow" style={{ gap: 1 }}><span className="small">{q.name}</span><span className="xs muted">{devices.find((d) => d.id === q.printerId)?.name ?? 'Drucker fehlt'} · {fmtDuration(q.estimatedMinutes)} · {q.gramsPlanned} g</span></div></div>)}
         <button className="btn" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /> Gerät hinzufügen</button>
       </Card>

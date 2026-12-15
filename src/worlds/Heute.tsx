@@ -1,3 +1,4 @@
+import { ueberfaellig } from '../lib/tagwerk';
 import { useMemo } from 'react';
 import { useStore, printProgress, printRemainingMin, availableGrams, currentTasks, activeProjects } from '../store';
 import { weich, leer } from '../ui/gehen';
@@ -109,7 +110,7 @@ export function Heute({ phase }: { phase: DayPhase }) {
           <button className="btn btn--sm btn--ghost" style={{ alignSelf: 'flex-start' }} onClick={() => navigate({ world: 'material' })}>Material ansehen</button>
         </Panel>
         <Panel title="Wartung" icon={<IWrench />} delay={280}>
-          {due.length === 0 ? <p {...leer()} className="muted small">Nichts fällig.</p> : due.map(({ d, m }) => <div key={m.id} {...weich(m.id, () => !useStore.getState().devices.some((x) => x.maintenance.some((y) => y.id === m.id && !y.done)))} className="row small"><Check on={m.done} onClick={() => toggleMaintenance(d.id, m.id)} /><div className="col grow" style={{ gap: 0 }}><span className="ellipsis">{d.name}: {m.title}</span><span className={`xs ${new Date(m.due).getTime() < now.getTime() ? 'pill pill--warn' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{new Date(m.due).getTime() < now.getTime() ? 'überfällig' : relTime(m.due, now.getTime())}</span></div></div>)}
+          {due.length === 0 ? <p {...leer()} className="muted small">Nichts fällig.</p> : due.map(({ d, m }) => <div key={m.id} {...weich(m.id, () => !useStore.getState().devices.some((x) => x.maintenance.some((y) => y.id === m.id && !y.done)))} className="row small"><Check on={m.done} onClick={() => toggleMaintenance(d.id, m.id)} /><div className="col grow" style={{ gap: 0 }}><span className="ellipsis">{d.name}: {m.title}</span><span className={`xs ${ueberfaellig(m, now.getTime()) ? 'pill pill--warn' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{ueberfaellig(m, now.getTime()) ? 'überfällig' : relTime(m.due, now.getTime())}</span></div></div>)}
         </Panel>
         <Panel title="Druckfenster" icon={<IEnergy />} delay={320}>
           {!place ? <KeinOrt text="Noch kein Ort gewählt. Das Fenster kommt aus dem Wetter." /> : solar ? <>

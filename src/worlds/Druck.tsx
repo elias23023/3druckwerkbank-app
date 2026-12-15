@@ -1,3 +1,4 @@
+import { ueberfaellig } from '../lib/tagwerk';
 import { useMemo, useState } from 'react';
 import { Druckprobe } from '../ui/Druckprobe';
 import { useBambu, bambuLine, bambuFor, isBusy, STATUS_TEXT } from '../lib/bambu';
@@ -51,7 +52,7 @@ export function Druck() {
     if (!dev) return { ok: false, text: 'Drucker fehlt' };
     if (dev.status === 'offline' || dev.status === 'wartung') return { ok: false, text: `${dev.name} ${dev.status === 'offline' ? 'offline' : 'in Wartung'}` };
     if (sp && sp.remainingGrams < q.gramsPlanned) return { ok: false, text: `Material fehlt (${fmtGrams(sp.remainingGrams)} auf der Rolle)` };
-    if (dev?.maintenance.some((m) => !m.done && new Date(m.due).getTime() < now.getTime())) return { ok: false, text: 'Wartung überfällig' };
+    if (dev?.maintenance.some((m) => ueberfaellig(m, now.getTime()))) return { ok: false, text: 'Wartung überfällig' };
     if (prints.some((p) => p.printerId === q.printerId && p.status === 'läuft')) return { ok: false, text: `${dev.name} belegt` };
     return { ok: true, text: 'Bereit' };
   };
@@ -81,7 +82,7 @@ export function Druck() {
         {printers.map((d) => { const job = prints.find((p) => p.printerId === d.id && p.status === 'läuft'); return (
           <div key={d.id} className="item item--click" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') a.openSheet({ kind: 'geraet', deviceId: d.id }); }} onClick={() => a.openSheet({ kind: 'geraet', deviceId: d.id })}>
             <span className="dot" style={{ background: stColor[d.status] }} />
-            <div className="grow col" style={{ gap: 1, minWidth: 0 }}><div className="row"><b className="small">{d.name}</b><span className="xs muted ellipsis">{d.model}</span>{settings.defaultPrinterId === d.id ? <span className="pill xs">Standard</span> : null}</div><span className="xs muted ellipsis">{job ? (job.resultDue ? `${job.name} · Ergebnis buchen` : `${job.name} · ${fmtNum(printProgress(job, now.getTime()) * 100)} % · noch ${fmtDuration(printRemainingMin(job, now.getTime()))}`) : d.maintenance.some((m) => !m.done && new Date(m.due).getTime() < now.getTime()) ? 'Wartung fällig' : [d.status, d.nozzle].filter(Boolean).join(' · ')}</span>{bambu.linked && (d.bambuId || bambuFor(bambu, d)) ? <span className="xs ellipsis" style={{ color: '#7cc6ff' }} title="Gemeldet von der Bambu-Cloud">Bambu: {bambuLine(bambuFor(bambu, d)) ?? STATUS_TEXT[bambu.status]}</span> : null}</div>
+            <div className="grow col" style={{ gap: 1, minWidth: 0 }}><div className="row"><b className="small">{d.name}</b><span className="xs muted ellipsis">{d.model}</span>{settings.defaultPrinterId === d.id ? <span className="pill xs">Standard</span> : null}</div><span className="xs muted ellipsis">{job ? (job.resultDue ? `${job.name} · Ergebnis buchen` : `${job.name} · ${fmtNum(printProgress(job, now.getTime()) * 100)} % · noch ${fmtDuration(printRemainingMin(job, now.getTime()))}`) : d.maintenance.some((m) => ueberfaellig(m, now.getTime())) ? 'Wartung fällig' : [d.status, d.nozzle].filter(Boolean).join(' · ')}</span>{bambu.linked && (d.bambuId || bambuFor(bambu, d)) ? <span className="xs ellipsis" style={{ color: '#7cc6ff' }} title="Gemeldet von der Bambu-Cloud">Bambu: {bambuLine(bambuFor(bambu, d)) ?? STATUS_TEXT[bambu.status]}</span> : null}</div>
           </div>
         ); })}
         {bambu.linked ? <BambuNeu b={bambu} /> : null}
@@ -157,7 +158,7 @@ export function Druck() {
       </Panel>
 
       <Panel title="Wartung & Status" icon={<IWrench />} delay={200}>
-        {maint.length === 0 ? <p {...leer()} className="muted small">{devices.length ? 'Keine Wartung offen. Wartungen planst du am Gerät.' : 'Noch keine Geräte.'}</p> : maint.slice(0, 3).map(({ d, m }) => <div key={m.id} {...weich(m.id, () => !useStore.getState().devices.some((x) => x.maintenance.some((y) => y.id === m.id && !y.done)))} className="row small"><Check on={m.done} onClick={() => a.toggleMaintenance(d.id, m.id)} /><span className="grow ellipsis">{d.name}: {m.title}</span>{new Date(m.due).getTime() < now.getTime() ? <span className="pill pill--warn xs">überfällig</span> : <span className="xs muted">{relTime(m.due, now.getTime())}</span>}</div>)}
+        {maint.length === 0 ? <p {...leer()} className="muted small">{devices.length ? 'Keine Wartung offen. Wartungen planst du am Gerät.' : 'Noch keine Geräte.'}</p> : maint.slice(0, 3).map(({ d, m }) => <div key={m.id} {...weich(m.id, () => !useStore.getState().devices.some((x) => x.maintenance.some((y) => y.id === m.id && !y.done)))} className="row small"><Check on={m.done} onClick={() => a.toggleMaintenance(d.id, m.id)} /><span className="grow ellipsis">{d.name}: {m.title}</span>{ueberfaellig(m, now.getTime()) ? <span className="pill pill--warn xs">überfällig</span> : <span className="xs muted">{relTime(m.due, now.getTime())}</span>}</div>)}
       </Panel>
       <Panel title="Eingang" icon={<IDownload />} right={<div className="tabs" style={{ padding: 2 }}>{(['neu', 'zugeordnet', 'ignoriert'] as const).map((t) => <button key={t} aria-pressed={inboxTab === t} className={inboxTab === t ? 'on' : ''} style={{ padding: '2px 8px' }} onClick={() => setInboxTab(t)}>{t === 'neu' ? `Neu ${inbox.filter((p) => !p.ignored).length}` : t === 'zugeordnet' ? 'Zugeordnet' : `Ignoriert ${inbox.filter((p) => p.ignored).length}`}</button>)}</div>} delay={280}>
         {inboxTab === 'zugeordnet' && !prints.some((p) => p.projectId && p.imported === false) ? <p className="muted small">Noch nichts zugeordnet.</p> : null}

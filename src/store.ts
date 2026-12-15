@@ -1,3 +1,4 @@
+import { ueberfaellig } from './lib/tagwerk';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { STAGES } from './types';
@@ -457,7 +458,7 @@ try { localStorage.removeItem(`${storageName}:vor-import`); } catch { /* no stor
 export const availableGrams = (sp: Spool) => Math.max(0, sp.remainingGrams - sp.reservedGrams);
 export const STAGE_COLOR: Record<string, string> = { Idee: '#c59bff', Konstruktion: '#7cc6ff', Planung: '#7cc6ff', Vorbereitung: '#ffe29a', Druck: '#4ccf7a', Nacharbeit: '#ffb547', 'Qualität': '#ffb547', Abgeschlossen: '#8a8f96' };
 /** Blocked: material is missing, or a print waits for a printer with overdue maintenance. One rule for island, list, filter and pill. */
-export const isProjectBlocked = (p: Project, d: { spools: Spool[]; prints: PrintJob[]; devices: Device[] }, now: number) => p.requiredSpools.some((r) => { const sp = d.spools.find((x) => x.id === r.spoolId); return !!sp && availableGrams(sp) < r.grams; }) || d.prints.some((pr) => pr.projectId === p.id && pr.status === 'wartend' && !!d.devices.find((x) => x.id === pr.printerId)?.maintenance.some((m) => !m.done && new Date(m.due).getTime() < now));
+export const isProjectBlocked = (p: Project, d: { spools: Spool[]; prints: PrintJob[]; devices: Device[] }, now: number) => p.requiredSpools.some((r) => { const sp = d.spools.find((x) => x.id === r.spoolId); return !!sp && availableGrams(sp) < r.grams; }) || d.prints.some((pr) => pr.projectId === p.id && pr.status === 'wartend' && !!d.devices.find((x) => x.id === pr.printerId)?.maintenance.some((m) => ueberfaellig(m, now)));
 export const activeProjects = (projects: Project[]) => projects.filter((p) => !p.archivedAt && !p.deletedAt);
 export const archivedProjects = (projects: Project[]) => projects.filter((p) => !!p.archivedAt && !p.deletedAt);
 export const liveProjects = (projects: Project[]) => projects.filter((p) => !p.deletedAt);

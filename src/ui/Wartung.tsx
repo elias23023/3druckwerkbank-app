@@ -1,3 +1,4 @@
+import { ueberfaellig } from '../lib/tagwerk';
 /**
  * Wartung eines Geräts als Checkliste: abhaken, dazuschreiben womit (Mittel, Werkzeug), und für das Wie auf die Seite des Herstellers
  * gehen (src/lib/wartung.ts). Abgehakte Punkte bleiben als Protokoll stehen; ein wiederkehrender Punkt bekommt beim Abhaken seinen
@@ -29,7 +30,7 @@ export function WartungFeld({ d }: { d: Device }) {
         <Check on={m.done} onClick={() => a.toggle(d.id, m.id)} />
         <span className="grow" style={{ minWidth: 0 }}>{m.title}{m.url ? <> <a className="link xs" href={m.url} target="_blank" rel="noreferrer noopener" title="Anleitung des Herstellers in einem neuen Fenster">Anleitung ↗</a></> : null}</span>
         {m.everyDays ? <span className="xs muted" title="Beim Abhaken entsteht der nächste Termin">{abstandText(m.everyDays)}</span> : null}
-        <span className={`xs ${!m.done && new Date(m.due).getTime() < now ? 'pill pill--warn' : 'muted'}`}>{m.done ? `erledigt ${m.doneAt ? `am ${fmtDate(m.doneAt)}` : ''}` : relTime(m.due, now)}</span>
+        <span className={`xs ${ueberfaellig(m, now) ? 'pill pill--warn' : 'muted'}`}>{m.done ? `erledigt ${m.doneAt ? `am ${fmtDate(m.doneAt)}` : ''}` : relTime(m.due, now)}</span>
         <button className="btn btn--icon btn--ghost" style={{ width: 22, height: 22 }} aria-label={`Wartung „${m.title}“ löschen`} title="Löschen" onClick={() => a.del(d.id, m.id)}><ITrash width={11} height={11} /></button>
       </div>
       <input className="input wartung__womit" value={m.note ?? ''} maxLength={200} placeholder="Womit? z. B. Ölspray, Fett, Werkzeug" aria-label={`Womit „${m.title}“ erledigt wurde`} onChange={(e) => a.set(d.id, m.id, { note: e.target.value || undefined })} />

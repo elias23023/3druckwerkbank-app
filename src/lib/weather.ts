@@ -86,14 +86,18 @@ export function bestHours(hourly: WeatherHour[], kwp: number, n = 8, from = new 
 
 export interface Window { start: string; end: string; kwh: number; hours: number }
 
-/** Best contiguous window of `durationH` hours (within next 48 h) by PV energy. */
+const HOUR = 3600_000;
+const adjacent = (a: WeatherHour, b: WeatherHour) => Date.parse(b.time) - Date.parse(a.time) === HOUR;
+
+/** The last timestamp denotes the beginning of the final hour, as in the weather diagram. */
 export function bestPvWindow(hourly: WeatherHour[], kwp: number, durationH: number, from = new Date()): Window | null {
-  const start = hourly.findIndex((h) => new Date(h.time).getTime() >= from.getTime() - 3600_000);
-  if (start < 0) return null;
-  const slice = hourly.slice(start, start + 48);
+  if (!Number.isInteger(durationH) || durationH < 1 || durationH > 48 || !Number.isFinite(kwp) || kwp <= 0) return null;
+  const now = from.getTime();
+  const slice = hourly.filter(h => Date.parse(h.time) > now - HOUR && Date.parse(h.time) < now + 48 * HOUR).slice(0, 48);
   let best: Window | null = null;
   for (let i = 0; i + durationH <= slice.length; i++) {
     const seg = slice.slice(i, i + durationH);
+    if (!seg.every((h, j) => Number.isFinite(h.ghi) && (!j || adjacent(seg[j - 1], h)))) continue;
     const kwh = seg.reduce((s, h) => s + pvKw(h.ghi, kwp), 0);
     if (!best || kwh > best.kwh) best = { start: seg[0].time, end: seg[seg.length - 1].time, kwh, hours: durationH };
   }
@@ -102,15 +106,15 @@ export function bestPvWindow(hourly: WeatherHour[], kwp: number, durationH: numb
 
 /** First dry, calm daylight window of at least `minH` hours (for outdoor work). */
 export function dryWindow(hourly: WeatherHour[], minH = 3, from = new Date()): Window | null {
-  const start = hourly.findIndex((h) => new Date(h.time).getTime() >= from.getTime());
+  if (!Number.isInteger(minH) || minH < 1) return null;
   let run: WeatherHour[] = [];
-  for (const h of hourly.slice(Math.max(0, start))) {
-    const ok = h.isDay && h.precipProb < 25 && h.precip < 0.1 && h.wind < 25;
-    if (ok) run.push(h);
-    else {
+  for (const h of hourly) {
+    const ok = Date.parse(h.time) >= from.getTime() && h.isDay && h.precipProb < 25 && h.precip < 0.1 && h.wind < 25;
+    if (!ok || (run.length && !adjacent(run[run.length - 1], h))) {
       if (run.length >= minH) break;
       run = [];
     }
+    if (ok) run.push(h);
   }
   if (run.length < minH) return null;
   return { start: run[0].time, end: run[run.length - 1].time, kwh: 0, hours: run.length };
