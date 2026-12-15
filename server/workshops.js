@@ -74,9 +74,14 @@ export function mountWorkshops(api, d) {
     return inTx(async (conn) => {
       const [[again]] = await conn.execute('SELECT id FROM workshops WHERE owner_id = ? AND personal = 1 FOR UPDATE', [u.id]);
       if (again) return again.id;
+      if (d.blockLegacyImport) {
+        const [[legacy]] = await conn.execute('SELECT 1 FROM werkstatt WHERE user_id = ? FOR UPDATE', [u.id]);
+        if (legacy) fail(409, 'Für dieses Konto liegen ältere Daten vor. Auf der Baustelle ist die Übernahme gesperrt.');
+      }
       const [r] = await conn.execute('INSERT INTO workshops (owner_id, name, personal) VALUES (?, ?, 1)', [u.id, 'Meine Werkstatt']);
       const id = r.insertId;
       await conn.execute("INSERT INTO members (workshop_id, user_id, role) VALUES (?, ?, 'owner')", [id, u.id]);
+      if (d.blockLegacyImport) return id;
       const [[old]] = await conn.execute('SELECT state FROM werkstatt WHERE user_id = ?', [u.id]);
       if (old) {
         let state = null; try { state = JSON.parse(old.state); } catch { state = null; }

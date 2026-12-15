@@ -13,6 +13,7 @@ import { internals as c } from './cloud';
 import { Refusals, type Op } from './syncBatch';
 import { isDemo } from './workspace';
 import { clearFileCache } from './pwa';
+import { allowPhotoMove } from './staging';
 
 const COLLS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'energy'] as const;
 export type Role = 'owner' | 'editor' | 'reader';
@@ -203,7 +204,8 @@ function arm(g: number) {
     if (d.printers) void loadBambu(wid);
     if (d.rev && d.rev > rev && d.client !== clientId) { if (pullTimer) clearTimeout(pullTimer); pullTimer = setTimeout(() => { pullTimer = null; if (g === gen && !pushing) void pull(g); else if (g === gen) again = true; }, 150); }
   };
-  planMove(g, 25_000 + Math.random() * 15_000);
+  // Die Baustelle zeigt eingebettete Fotos unverändert. Kein automatischer Dateiumzug.
+  if (allowPhotoMove(location.hostname)) planMove(g, 25_000 + Math.random() * 15_000);
 }
 
 // ---- Umzug alter eingebetteter Fotos: aus den Bilddaten im Eintrag wird eine Datei auf dem Server ----

@@ -19,6 +19,7 @@ import { migrateFiles, mountFiles } from './files.js';
 import { migrateBambu, mountBambu } from './bambu.js';
 
 import os from 'node:os';
+import { stagingDomain, isStaging, checkStagingDb, startupSteps } from './staging.js';
 
 /**
  * Configuration: environment variables win; otherwise the existing config of the PHP layer is read (same file, outside the web root:
@@ -61,10 +62,10 @@ function loadConfig() {
   } catch { /* no PHP config here: environment only */ }
   return out;
 }
+const onStaging = isStaging(fileURLToPath(import.meta.url));
+if (onStaging) checkStagingDb(process.env);
 const env = loadConfig();
 // Mail links from the staging app must not send users to production.
-const stagingDomain = 'antiquewhite-falcon-428175.hostingersite.com';
-const onStaging = fileURLToPath(import.meta.url).includes('/domains/' + stagingDomain + '/');
 const BASE_URL = onStaging ? 'https://' + stagingDomain : /^https:\/\/[a-z0-9.-]+$/i.test(env.BASE_URL ?? '') ? env.BASE_URL : 'https://3druckwerkbank.com';
 const SESSION_DAYS = 30; // sliding: extended while the account is in use
 const BCRYPT_COST = 12;
@@ -450,7 +451,7 @@ api.post('/auth/reset', wrap(async (req, res) => {
 }));
 
 const gone = []; // called with the id when a workshop is deleted
-const ws = mountWorkshops(api, { q, one, pool, requireUser, fail, wrap, sha256, str, validEmail, throttle, mayMail, sendMail, mailReady: () => mailReady, BASE_URL, bigBody, writeLimit, gone, logError });
+const ws = mountWorkshops(api, { blockLegacyImport: onStaging, q, one, pool, requireUser, fail, wrap, sha256, str, validEmail, throttle, mayMail, sendMail, mailReady: () => mailReady, BASE_URL, bigBody, writeLimit, gone, logError });
 const files = mountFiles(api, { q, one, requireUser, fail, wrap, env, here: path.dirname(fileURLToPath(import.meta.url)), access: ws.access, writeLimit, logError });
 const bambu = mountBambu(api, { q, one, fail, wrap, str, validEmail, throttle, access: ws.access, tell: ws.tell, env, logError });
 gone.push(files.removeWorkshop, bambu.stop);
@@ -574,7 +575,7 @@ server.keepAliveTimeout = 65_000; server.headersTimeout = 66_000;
  */
 let closing = false;
 async function startUp() {
-  const steps = [['migrate', migrate], ['private-accounts', ensurePrivateAccounts], ['sweep', async () => files.startSweep()], ['bambu', () => bambu.startAll()]];
+  const steps = startupSteps(onStaging, { migrate, ensurePrivateAccounts, files, bambu });
   let i = 0; let wait = 2000;
   while (i < steps.length && !closing) {
     try { await steps[i][1](); i += 1; wait = 2000; }
