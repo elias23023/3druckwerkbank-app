@@ -1,11 +1,18 @@
-import pw from '/opt/node-tools/node_modules/playwright/index.js';
+import { pw, wetterRoute } from './wasser/lib.mjs';
 const { chromium, devices } = pw;
-const base = process.argv[2] ?? 'http://localhost:4173';
+const testwetter = process.argv.includes('--testwetter');
+const base = process.argv.slice(2).find(arg => arg !== '--testwetter') ?? 'http://localhost:4173';
 const browser = await chromium.launch();
+async function openContext(options) {
+  const context = await browser.newContext(options);
+  if (testwetter) await wetterRoute(context, 'klar', Date.now());
+  return context;
+}
+if (testwetter) console.log('Lokales Testwetter aktiv. Kein Test des externen Wetterdienstes.');
 const results = [];
 const check = (name, ok, info = '') => { results.push({ name, ok, info }); console.log(`${ok ? 'OK  ' : 'FAIL'} ${name} ${info}`); };
 const ctxOpts = { viewport: { width: 1920, height: 1080 }, timezoneId: 'Europe/Vienna', locale: 'de-AT' };
-const ctx = await browser.newContext(ctxOpts);
+const ctx = await openContext(ctxOpts);
 const page = await ctx.newPage();
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -13,7 +20,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
 const wx = page.waitForResponse((r) => r.url().includes('api.open-meteo.com'), { timeout: 20000 }).catch(() => null);
 await page.goto(`${base}/#/start`, { waitUntil: 'networkidle' });
 const res = await wx;
-check('Open-Meteo response', !!res && res.ok(), res ? String(res.status()) : 'none');
+check(testwetter ? 'Lokale Wetterantwort' : 'Open-Meteo response', !!res && res.ok(), res ? String(res.status()) : 'none');
 // on the start world the weather stands in the card of the day (.tk), the top bar shows its chip in the other worlds only
 await page.waitForFunction(() => /°C/.test(document.querySelector('.tk')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {});
 check('Weather chip shows °C', /°C/.test(await page.locator('.tk').textContent()));
@@ -26,7 +33,12 @@ check('Wheel on start dives into Heute', (await page.evaluate(() => location.has
 check('Heute clock sits inside the island', (await page.locator('.island--active .inseluhr').count()) === 1);
 check('Clock shows the time with twelve numbers', await page.evaluate(() => document.querySelectorAll('.island--active .inseluhr__zahl').length === 12 && /Uhr: \d{2}:\d{2}/.test(document.querySelector('.island--active .inseluhr')?.getAttribute('aria-label') || '')));
 check('Names stand on the panels of the main islands', (await page.locator('.island__tafel b').count()) >= 1);
-for (const w of ['projekte', 'druck', 'material', 'wetter', 'archiv']) { await page.goto(`${base}/#/${w}`); await page.waitForTimeout(400); check(`World ${w} title`, (await page.locator('.feld-kopf h1').count()) === 1); }
+for (const w of ['projekte', 'druck', 'material', 'wetter', 'archiv']) {
+  await page.goto(`${base}/#/${w}`);
+  const heading = page.locator(`[data-world="${w}"] .feld-kopf h1`);
+  await heading.first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+  check(`World ${w} title`, (await heading.count()) === 1 && await heading.first().isVisible());
+}
 await page.goto(`${base}/#/druck`); await page.waitForTimeout(500);
 check('Druck: Eingang shows imported print', (await page.getByText('Kabelclip_v2.gcode').count()) > 0);
 await page.getByRole('button', { name: /Neues Projekt/ }).first().click(); await page.waitForTimeout(500);
@@ -74,7 +86,7 @@ check('Export download', !!dl, dl ? await dl.suggestedFilename() : '');
 await page.keyboard.press('Escape');
 check('No console errors', errors.length === 0, errors.join(' | ').slice(0, 300));
 await ctx.close();
-const ctx2 = await browser.newContext(ctxOpts);
+const ctx2 = await openContext(ctxOpts);
 const p2 = await ctx2.newPage(); const err2 = [];
 p2.on('console', (m) => { if (m.type() === 'error') err2.push(m.text()); }); p2.on('pageerror', (e) => err2.push(String(e)));
 await p2.route('**/api.open-meteo.com/**', (r) => r.abort());
@@ -82,7 +94,7 @@ await p2.goto(`${base}/#/heute`, { waitUntil: 'load' }); await p2.waitForTimeout
 check('Weather failure shows message', /nicht verfügbar/.test(await p2.locator('.topbar').textContent() ?? ''));
 check('No console errors on weather failure', err2.filter((e) => !/open-meteo|ERR_FAILED|Failed to fetch/i.test(e)).length === 0, err2.join(' | ').slice(0, 200));
 await ctx2.close();
-const ctx3 = await browser.newContext({ ...ctxOpts, reducedMotion: 'reduce' });
+const ctx3 = await openContext({ ...ctxOpts, reducedMotion: 'reduce' });
 const p3 = await ctx3.newPage(); await p3.goto(`${base}/#/heute`, { waitUntil: 'networkidle' }); await p3.waitForTimeout(500);
 const anim = await p3.evaluate(() => [...document.querySelectorAll('.island__body')].map((e) => getComputedStyle(e).animationName).filter((a) => a !== 'none'));
 check('Reduced motion disables float', anim.length === 0, anim.join(','));
@@ -92,7 +104,7 @@ const TODAY = new Date().toISOString().slice(0, 10);
 const SEASON = ['winter', 'winter', 'fruehling', 'fruehling', 'fruehling', 'sommer', 'sommer', 'sommer', 'herbst', 'herbst', 'herbst', 'winter'][Number(TODAY.slice(5, 7)) - 1];
 // only the two hours that mean the same look on every day of the year (dawn, sunset and blue hour move with the season: they are checked below with a fixed sun)
 for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${SEASON}-mittag`], [`${TODAY}T01:00:00+01:00`, 'nacht', `wolken-${SEASON}-nacht`]]) {
-  const c = await browser.newContext(ctxOpts); const pg = await c.newPage();
+  const c = await openContext(ctxOpts); const pg = await c.newPage();
   await pg.clock.install({ time: new Date(iso) });
   await pg.goto(`${base}/#/start`, { waitUntil: 'networkidle' }); await pg.waitForTimeout(1500);
   const dl = await pg.getAttribute('.stage', 'data-look');
@@ -110,7 +122,7 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
       daily: { time: days, weather_code: dd(code), temperature_2m_max: dd(9), temperature_2m_min: dd(2), sunrise: days.map((d) => `${d}T07:00`), sunset: days.map((d) => `${d}T16:20`), daylight_duration: dd(33600), precipitation_sum: dd(0), shortwave_radiation_sum: dd(6), wind_gusts_10m_max: dd(20), uv_index_max: dd(1) } };
   };
   const bg = async (time, code, mobile, then) => {
-    const c = await browser.newContext(mobile ? { ...devices['iPhone 13'], timezoneId: 'Europe/Vienna', locale: 'de-AT' } : ctxOpts);
+    const c = await openContext(mobile ? { ...devices['iPhone 13'], timezoneId: 'Europe/Vienna', locale: 'de-AT' } : ctxOpts);
     await c.route('**/api.open-meteo.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(meteo('2026-11-14', code)) }));
     const pg = await c.newPage(); await pg.clock.install({ time: new Date(`2026-11-14T${time}:00+01:00`) });
     await pg.goto(`${base}/#/start`, { waitUntil: 'networkidle' }); await pg.waitForTimeout(1200);
@@ -128,7 +140,7 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
 }
 // ---- account sheet opens from the top bar (unconfigured install explains itself, configured one shows the login) ----
 {
-  const c = await browser.newContext(ctxOpts); const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
+  const c = await openContext(ctxOpts); const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
   await pg.goto(`${base}/#/start`, { waitUntil: 'networkidle' }); await pg.waitForTimeout(500);
   await pg.locator('.topbar button[aria-label^="Konto"]').click(); await pg.waitForTimeout(300);
   const txt = await pg.locator('.sheet').textContent() ?? '';
@@ -137,7 +149,7 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
 }
 // ---- workspaces: 'Meine Werkstatt' starts empty and every world renders without errors ----
 {
-  const c = await browser.newContext(ctxOpts); const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
+  const c = await openContext(ctxOpts); const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
   await pg.addInitScript(() => { try { localStorage.setItem('3druckwerkbank:bereich', 'echt'); } catch {} });
   await pg.goto(`${base}/#/start`, { waitUntil: 'networkidle' }); await pg.waitForTimeout(600);
   const chip = await pg.locator('.topbar .ws-chip').textContent() ?? '';
@@ -151,7 +163,7 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
 }
 // ---- own devices and tools: create, edit, delete in 'Meine Werkstatt' (starts without any device) ----
 {
-  const c = await browser.newContext(ctxOpts); const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
+  const c = await openContext(ctxOpts); const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
   pg.on('dialog', (d) => d.accept());
   await pg.addInitScript(() => { try { localStorage.setItem('3druckwerkbank:bereich', 'echt'); } catch {} });
   const devs = () => pg.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1') || '{}').state?.devices ?? []);
@@ -209,7 +221,7 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
 }
 // ---- demo workspace: tools can be created from a project and are assigned to it ----
 {
-  const c = await browser.newContext(ctxOpts); const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
+  const c = await openContext(ctxOpts); const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
   await pg.goto(`${base}/#/projekte/p-zahnrad`, { waitUntil: 'networkidle' }); await pg.waitForTimeout(500);
   await pg.locator('.bottom-row .panel', { hasText: 'Werkzeuge' }).locator('.falt__kopf[aria-expanded="false"]').click(); await pg.waitForTimeout(250); // (the panel is folded)
   await pg.locator('.bottom-row .panel', { hasText: 'Werkzeuge' }).locator('button', { hasText: 'Werkzeug zuordnen' }).click(); await pg.waitForTimeout(250);
@@ -229,7 +241,7 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
 }
 // ---- seasons: override in settings changes stage, particles and island filter ----
 {
-  const c = await browser.newContext(ctxOpts); const pg = await c.newPage();
+  const c = await openContext(ctxOpts); const pg = await c.newPage();
   await pg.goto(`${base}/#/start`, { waitUntil: 'networkidle' }); await pg.waitForTimeout(800);
   const auto = await pg.evaluate(() => document.querySelector('.stage')?.getAttribute('data-season'));
   check(`Season auto follows the month (${SEASON})`, auto === SEASON, auto ?? '');
@@ -247,7 +259,7 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
 {
   const hands = {};
   for (const [iso, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag'], [`${TODAY}T22:00:00+01:00`, 'nacht']]) {
-    const c = await browser.newContext(ctxOpts); const pg = await c.newPage();
+    const c = await openContext(ctxOpts); const pg = await c.newPage();
     await pg.clock.install({ time: new Date(iso) });
     await pg.goto(`${base}/#/heute`, { waitUntil: 'networkidle' }); await pg.waitForTimeout(2000);
     hands[key] = await pg.evaluate(() => Number(document.querySelector('.island--active .inseluhr')?.getAttribute('data-h')));
@@ -256,7 +268,7 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
   check('Clock hands: 12:30 and 22:00', Math.abs(hands.mittag - 0.5) < 0.05 && Math.abs(hands.nacht - 10) < 0.05, JSON.stringify(hands));
 }
 // ---- mobile companion (iPhone viewport) ----
-const ctxM = await browser.newContext({ ...devices['iPhone 13'], timezoneId: 'Europe/Vienna', locale: 'de-AT' });
+const ctxM = await openContext({ ...devices['iPhone 13'], timezoneId: 'Europe/Vienna', locale: 'de-AT' });
 const pm = await ctxM.newPage(); const errM = [];
 pm.on('console', (m) => { if (m.type() === 'error') errM.push(m.text()); }); pm.on('pageerror', (e) => errM.push(String(e)));
 await pm.goto(`${base}/#/start`, { waitUntil: 'networkidle' }); await pm.waitForTimeout(800);
@@ -310,7 +322,7 @@ check('Mobile: shopping list add, tick, remove, undo', added === 1 && ticked ===
 await ctxM.close();
 // installable app (PWA): manifest, icons, service worker, start without network, nothing of /api/ in a cache (docs/PWA.md)
 {
-  const c = await browser.newContext(ctxOpts); const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
+  const c = await openContext(ctxOpts); const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
   await pg.goto(`${base}/#/start`, { waitUntil: 'networkidle' });
   const man = await pg.evaluate(async () => { const href = document.querySelector('link[rel="manifest"]')?.getAttribute('href'); if (!href) return null; const r = await fetch(href); return r.ok ? r.json() : null; });
   check('PWA: manifest linked and complete', !!man && man.name === '3Druckwerkbank' && man.short_name.length <= 12 && man.display === 'standalone' && man.start_url === '/' && man.scope === '/' && man.lang === 'de'
