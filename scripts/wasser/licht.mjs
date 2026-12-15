@@ -62,6 +62,43 @@ async function checkPage(page, mobile) {
     els.every(e => e.scrollWidth <= e.clientWidth + 2 && e.scrollHeight <= e.clientHeight + 2)), 'Card overflow');
 }
 
+async function checkIslands(page, mobile) {
+  const worlds = ['heute', 'projekte', 'druck', 'material', 'wetter', 'archiv'];
+  if (mobile) {
+    const buttons = page.locator('.m-islands button');
+    assert.equal(await buttons.count(), 6);
+    await buttons.first().focus();
+    for (let i = 1; i < 6; i++) await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelector('.m-islands').scrollLeft > 0);
+    assert(await buttons.last().evaluate(b => b === document.activeElement));
+    for (const [i, world] of worlds.entries()) {
+      await buttons.nth(i).tap();
+      await page.waitForURL('**/#/' + world);
+      await page.locator('.m-tabs button').first().tap();
+      await page.waitForURL('**/#/start');
+    }
+    await buttons.nth(2).tap();
+  } else {
+    const hero = page.locator('.island__img:not(.island__licht)[src*="insel-heute-"]').first();
+    await hero.evaluate(img => img.decode());
+    assert.match(await hero.evaluate(img => img.currentSrc), /-640\.webp/);
+    await page.goto(APP + '/#/druck');
+  }
+  const probe = page.locator('.druckprobe');
+  await probe.locator('summary').click();
+  const written = [];
+  page.on('request', r => { if (r.method() !== 'GET' || /bambu/i.test(r.url())) written.push(r.url()); });
+  for (const [i, title] of ['Windlicht · 64 %', 'Rolle leer', 'Druck unterbrochen', 'Wartung fällig', 'Windlicht fertig'].entries()) {
+    const btn = probe.locator('.seg button').nth(i);
+    if (mobile) await btn.tap(); else await btn.press('Enter');
+    assert.equal(await probe.locator('strong').innerText(), title);
+    assert.equal(await btn.getAttribute('aria-pressed'), 'true');
+    assert(await btn.evaluate(b => b.scrollWidth <= b.clientWidth + 1));
+  }
+  assert.deepEqual(written, []);
+  console.log('OK', mobile ? 'Karussell mit sechs Zielen und Pfeiltasten' : 'Heute in passender Bildgröße', 'und fünf lokale Druckproben');
+}
+
 try {
   for (const [w, h] of [[2000, 993], [1920, 1080], [390, 844]]) {
     const page = await open(w, h);
@@ -72,6 +109,7 @@ try {
       await checkPage(page, w < 900);
       console.log('OK', w, h, tone, 'Begrüßung, Datum, Sonne, Spruch und Tagwerk');
     }
+    await checkIslands(page, w < 900);
     await page.close();
   }
   for (const [w, h] of [[2000, 993], [390, 844]]) {
@@ -82,6 +120,7 @@ try {
     const night = await open(w, h, { night: true });
     assert.equal(await tonOf(night), 'dunkel');
     assert.equal(await night.locator('.blatt__wende').getAttribute('aria-label'), 'Spruch des Tages zeigen');
+    if (w < 900) assert.equal(await night.locator('.m-islands img[src*="-nacht-256"]').count(), 6);
     await night.close();
     console.log('OK', w, 'leere Werkstatt ohne Ort und Solar, automatisches Tagwerk am Abend');
   }

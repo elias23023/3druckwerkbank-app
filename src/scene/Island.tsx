@@ -84,16 +84,21 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   };
   const w = size > 22 ? 1254 : size > 9 ? 640 : 256;
   const src = islandSrc(image, w);
-  // an island whose source is 2048 px wide also has insel-<name>-2048.webp (scripts/optimize-island.mjs): the browser takes
-  // it where the island is drawn wider than 1254 device pixels
-  const gross = w === 1254 && meta.w >= 2048;
-  const srcSet = gross ? `${src} 1254w, /img/insel-${image}-2048.webp?v=${ASSET_VERSION} ${Math.min(meta.w, 2048)}w` : undefined;
-  const sizes = gross ? `${Math.round(size * 1.1)}vw` : undefined;
+  // The six main islands share a 16:9 frame. Match its actual width and depth at each pixel density.
+  const mainIsland = !!SCHILD_BOX[image];
+  const sizes = mainIsland ? `min(${size * s}vw, ${size * s * 16 / 9}vh)` : undefined;
+  const variants = (night: boolean) => mainIsland
+    ? [...([256, 640, 1254] as const).map(width => `${(night ? islandNightSrc : islandSrc)(image, width)} ${width}w`),
+        `/img/insel-${image}${night ? '-nacht' : ''}-2048.webp?v=${ASSET_VERSION} 2048w`].join(', ')
+    : undefined;
+  const gross = !mainIsland && w === 1254 && meta.w >= 2048;
+  const srcSet = gross ? `${src} 1254w, /img/insel-${image}-2048.webp?v=${ASSET_VERSION} 2048w` : variants(false);
+  const nightSet = variants(true);
   // by night the island's night picture fades in over the day picture, which goes once the night picture has loaded
   // the name stands on the painted board when the island has one and is large enough to read it
   const aufTafel = !!tafel && !!SCHILD_BOX[image] && size >= TAFEL_AB;
   // the pictures of 2 Dec 2026 are strong in colour and well lit by night on their own: they get no boost (global.css, .island__img--neu)
-  const neu = !!SCHILD_BOX[image];
+  const neu = mainIsland;
   const nachtZeit = useContext(NachtContext);
   const night = nachtZeit && NACHT_INSELN.has(image);
   const [nightReady, setNightReady] = useState(false);
@@ -127,10 +132,10 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
     <div className={`island${active ? ' island--active' : ''}${onClick ? ' island--click' : ''}${halo ? ' island--halo' : ''}${spotlight ? ' island--spot' : ''}${lichtAn && night ? ' island--hof' : ''}`} style={style} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick && opacity !== 0 ? 0 : -1} aria-hidden={opacity === 0 ? true : undefined} aria-label={title ?? label}
       onKeyDown={(e) => { if (onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }}>
       <div className={`island__body${nachtZeit && !night ? ' island__body--dunkel' : ''}${night && wartet ? ' island__body--wartet' : ''}`} style={{ position: 'relative', width: '100%', aspectRatio: `${meta.w} / ${meta.h}` }}>
-        {dayWanted ? <img className={`island__img${neu ? ' island__img--neu' : ''}${night && lit ? ' island__img--weg' : ''}`} src={src} srcSet={srcSet} sizes={sizes} alt="" width={meta.w} height={meta.h} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setDayReady(true); }} onLoad={() => setDayReady(true)} /> : null}
+        {dayWanted ? <img className={`island__img${neu ? ' island__img--neu' : ''}${night && lit ? ' island__img--weg' : ''}`} src={src} srcSet={srcSet} sizes={gross ? `${Math.round(size * 1.1)}vw` : sizes} alt="" width={meta.w} height={meta.h} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setDayReady(true); }} onLoad={() => setDayReady(true)} /> : null}
         {/* light where work is done: the island's own night picture over the day picture, only what is brighter shows (global.css, block „Lebenszeichen“) */}
-        {lichtAn && dayWanted && (!night || lichtReady) ? <img className={`island__img island__licht${neu ? ' island__img--neu' : ''}${lichtReady ? ' is-da' : ''}${night && lit ? ' island__img--weg' : ''}`} src={islandNightSrc(image, w)} srcSet={gross && neu ? `${islandNightSrc(image, 1254)} 1254w, /img/insel-${image}-nacht-2048.webp?v=${ASSET_VERSION} ${Math.min(meta.w, 2048)}w` : undefined} sizes={sizes} alt="" aria-hidden width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setLichtReady(true); }} onLoad={() => setLichtReady(true)} /> : null}
-        {showNight ? <img className={`island__img island__img--nacht${neu ? ' island__img--neu' : ''}${lit ? ' is-da' : ''}${bornNight ? ' island__img--sofort' : ''}`} src={islandNightSrc(image, w)} srcSet={gross && neu ? `${islandNightSrc(image, 1254)} 1254w, /img/insel-${image}-nacht-2048.webp?v=${ASSET_VERSION} ${Math.min(meta.w, 2048)}w` : undefined} sizes={sizes} alt="" width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setNightReady(true); }} onLoad={() => setNightReady(true)} onError={() => setDayWanted(true)} /> : null}
+        {lichtAn && dayWanted && (!night || lichtReady) ? <img className={`island__img island__licht${neu ? ' island__img--neu' : ''}${lichtReady ? ' is-da' : ''}${night && lit ? ' island__img--weg' : ''}`} src={islandNightSrc(image, w)} srcSet={nightSet} sizes={sizes} alt="" aria-hidden width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setLichtReady(true); }} onLoad={() => setLichtReady(true)} /> : null}
+        {showNight ? <img className={`island__img island__img--nacht${neu ? ' island__img--neu' : ''}${lit ? ' is-da' : ''}${bornNight ? ' island__img--sofort' : ''}`} src={islandNightSrc(image, w)} srcSet={nightSet} sizes={sizes} alt="" width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setNightReady(true); }} onLoad={() => setNightReady(true)} onError={() => setDayWanted(true)} /> : null}
         {children ? <div className="island__props" style={FRAME_BOX[image]}>{children}</div> : null}
         {luft && LUFT_BOX[image] && opacity !== 0 ? <WarmeLuft style={LUFT_BOX[image]!} /> : null}
         {aufTafel ? <div className="island__tafel" style={SCHILD_BOX[image]}><b>{tafel}</b></div> : null}

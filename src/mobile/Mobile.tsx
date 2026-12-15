@@ -10,7 +10,8 @@ import { useNow, sameDay } from '../lib/time';
 import { fmtTime, fmtNum, fmtGrams, fmtDuration, relTime, fmtDate, fmtDayShort, resultLabel } from '../lib/format';
 import { STATUS_COLOR } from '../forms/GeraetForm';
 import { bestPvWindow, hasPlace, todayDaily } from '../lib/weather';
-import { sceneLook, type Look } from '../scene/looks';
+import { ORDER, LABELS } from '../scene/worldLayouts';
+import { sceneLook, NIGHT_LOOKS, type Look } from '../scene/looks';
 import type { Route } from '../router';
 import { islandSrc, islandNightSrc, ASSET_VERSION } from '../scene/Island';
 import { workspace, WORKSPACE_META } from '../lib/workspace';
@@ -155,7 +156,7 @@ export function Mobile() {
         <button className="glass m-ico" onClick={() => openSheet({ kind: 'menue' })} aria-label="Konto und Einstellungen"><IUser /></button>
       </header>
       <main className="m-main" data-seite={scene} key={scene + (project?.id ?? '')}>
-        {tab === 'start' ? <MStart now={now} /> : tab === 'heute' ? <MHeute now={now} /> : tab === 'projekte' ? (project ? <MProjekt p={project} now={now} /> : <MProjekte />) : tab === 'wetter' ? <MWetter now={now} /> : route.world === 'material' ? <><button className="m-back" onClick={() => navigate({ world: 'druck' })}><IArrowL width={16} height={16} /> Mehr</button><MMaterial /></> : <MMehr now={now} world={route.world} />}
+        {tab === 'start' ? <MStart now={now} look={look} /> : tab === 'heute' ? <MHeute now={now} /> : tab === 'projekte' ? (project ? <MProjekt p={project} now={now} /> : <MProjekte />) : tab === 'wetter' ? <MWetter now={now} /> : route.world === 'material' ? <><button className="m-back" onClick={() => navigate({ world: 'druck' })}><IArrowL width={16} height={16} /> Mehr</button><MMaterial /></> : <MMehr now={now} world={route.world} />}
       </main>
       <nav className="glass glass--strong m-tabs" aria-label="Bereiche">
         {TABS.map((t) => <button key={t.id} className={t.id === tab ? 'on' : ''} onClick={() => go(t.id)} aria-current={t.id === tab ? 'page' : undefined}>{t.icon}<span>{t.label}</span></button>)}
@@ -167,7 +168,23 @@ export function Mobile() {
   );
 }
 
-function MStart({ now }: { now: Date }) {
+function IslandNav({ look }: { look: Look }) {
+  const picture = NIGHT_LOOKS.has(look) ? islandNightSrc : islandSrc;
+  return <nav className="m-islands" aria-label="Inseln">
+    {ORDER.map(world => <button key={world} onClick={() => navigate({ world })}
+      onKeyDown={e => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        const next = e.key === 'ArrowRight' ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling;
+        if (next instanceof HTMLButtonElement) next.focus();
+      }}>
+      <img src={picture(world, 256)} alt="" draggable={false} />
+      <span className="island__label--schild island__label--big"><span className="island__name"><b>{LABELS[world][0]}</b></span></span>
+    </button>)}
+  </nav>;
+}
+
+function MStart({ now, look }: { now: Date; look: Look }) {
   const { settings, weather, prints, devices, appointments, tasks, projects } = useStore(useShallow((st) => ({ settings: st.settings, weather: st.weather, prints: st.prints, devices: st.devices, appointments: st.appointments, tasks: st.tasks, projects: st.projects })));
   const openSheet = useStore((st) => st.openSheet);
   const running = prints.filter((p) => p.status === 'läuft');
@@ -185,6 +202,7 @@ function MStart({ now }: { now: Date }) {
       <Tageskarte now={now} pvStart={pv?.start} variant="mobil" />
       {/* the way into an empty workshop of one's own (never in the example) */}
       <ErsteSchritte variant="mobil" />
+      <IslandNav look={look} />
       <Card title="Läuft gerade" icon={<IPrinter />} count={running.length} onMore={() => navigate({ world: 'druck' })}>
         {running.length === 0 ? <span className="muted small">Kein Druck läuft.</span> : running.map((p) => (
           <div key={p.id} className="m-row m-row--click" {...tipp(() => openSheet({ kind: 'druck', printId: p.id }))}>

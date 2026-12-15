@@ -18,4 +18,14 @@ t('Hochkomma und Rückstrich', "['a' => 'x\\'y\\\\z']", { a: "x'y\\z" });
 t('zusammengesetzt', "['a' => 'eins' . 'zwei']", { a: 'einszwei' });
 t('Adresse mit //', "['base_url' => 'https://example.com/x'] // Ende", { base_url: 'https://example.com/x' });
 t('array()', "<?php return array('a' => 'b');", { a: 'b' });
-console.log(bad ? `${bad} FEHLER` : '9 OK'); process.exit(bad ? 1 : 0);
+// Exercise only the path and URL rules. No config, database, mail transport or network.
+const rules = src.slice(src.indexOf('const stagingDomain ='), src.indexOf('const SESSION_DAYS ='));
+const baseUrl = new Function('file', 'env', rules.replace('fileURLToPath(import.meta.url)', 'file') + '\nreturn BASE_URL;');
+const site = 'antiquewhite-falcon-428175.hostingersite.com';
+const env = { BASE_URL: 'https://other.invalid' };
+for (const [dir, want] of [[site, 'https://' + site], [site + '.invalid', env.BASE_URL], ['example.invalid', env.BASE_URL]]) {
+  const got = baseUrl('/home/test/domains/' + dir + '/public_html/server/index.js', env);
+  if (got !== want) bad++;
+  console.log(got === want ? 'OK  ' : 'FAIL', 'Mail-Link für', dir);
+}
+console.log(bad ? `${bad} FEHLER` : '12 OK'); process.exit(bad ? 1 : 0);
