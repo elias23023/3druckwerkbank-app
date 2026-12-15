@@ -1,0 +1,109 @@
+// Start page regression check against a local VITE_API=node preview. No account or real weather required.
+// WASSER_APP=http://127.0.0.1:4173 node scripts/wasser/licht.mjs
+import assert from 'node:assert/strict';
+import { APP, pw, setTheme, tonOf, wetterRoute } from './lib.mjs';
+
+const origin = new URL(APP);
+assert(['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname), 'Use a local preview');
+const browser = await pw.chromium.launch();
+const errors = [];
+async function open(width, height, { night = false, empty = false, motion = false } = {}) {
+  const page = await browser.newPage({
+    viewport: { width, height }, hasTouch: width < 900, timezoneId: 'Europe/Vienna', locale: 'de-AT',
+    reducedMotion: motion ? 'no-preference' : 'reduce', serviceWorkers: 'block',
+  });
+  page.setDefaultTimeout(12000);
+  page.on('pageerror', e => errors.push(e.message));
+  const now = new Date(night ? '2026-12-17T21:40:00+01:00' : '2026-12-17T12:40:00+01:00');
+  await page.clock.setFixedTime(now);
+  await page.addInitScript(empty => {
+    localStorage.setItem('3druckwerkbank:willkommen', '1');
+    if (empty) localStorage.setItem('3druckwerkbank:bereich', 'echt');
+  }, empty);
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin.origin) return route.abort();
+    if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
+    return route.continue();
+  });
+  await wetterRoute(page, motion ? 'regen' : 'klar', +now);
+  await page.goto(APP + '/#/start', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector(empty ? '.tk .kein-ort' : '.tk-day__turn');
+  await page.evaluate(() => document.fonts.ready);
+  return page;
+}
+
+async function checkPage(page, mobile) {
+  const text = page.locator(mobile ? '.tk__quote-text' : '.feld-spruch__text');
+  const turn = page.locator('.blatt__wende');
+  await turn.waitFor();
+  assert.equal(await turn.getAttribute('aria-label'), 'Tagwerk zeigen');
+  assert.equal(await page.locator('.tk-himmel video').count(), 0);
+  assert.equal(await page.locator('.start-weekday:visible, .tk__date b:visible').count(), 1);
+  assert.equal(await page.locator('.start-weekday:visible, .tk__date b:visible').innerText(), 'Donnerstag');
+  if (!mobile) {
+    assert.equal(await page.locator('.island__tafel b').count(), 6);
+    const search = await page.locator('.topbar__search').boundingBox();
+    const day = await page.locator('.start-weekday').boundingBox();
+    const top = await page.locator('.island').evaluateAll(nodes => Math.min(...nodes.map(n => n.getBoundingClientRect().top)));
+    assert(search.y + search.height < day.y && day.y + day.height < top, 'Weekday must fit between search and Heute');
+  }
+  const quote = await text.textContent();
+  const activate = () => mobile ? turn.tap() : turn.press('Enter');
+  await activate();
+  await page.waitForSelector('[data-turn="tagwerk"]');
+  assert.notEqual(await text.textContent(), quote);
+  assert.equal(await turn.getAttribute('aria-label'), 'Spruch des Tages zeigen');
+  assert.equal(await turn.evaluate(b => getComputedStyle(b.parentElement).animationName), 'none');
+  await activate();
+  await page.waitForSelector('[data-turn="spruch"]');
+  assert.equal(await text.textContent(), quote);
+  assert(await page.locator('.tk, .feld-spruch, .tk__quote, .tk__fit').evaluateAll(els =>
+    els.every(e => e.scrollWidth <= e.clientWidth + 2 && e.scrollHeight <= e.clientHeight + 2)), 'Card overflow');
+}
+
+try {
+  for (const [w, h] of [[2000, 993], [1920, 1080], [390, 844]]) {
+    const page = await open(w, h);
+    for (const tone of ['klar', 'dunkel']) {
+      await setTheme(page, tone);
+      await page.waitForSelector('.tk-day__turn');
+      assert.equal(await tonOf(page), tone);
+      await checkPage(page, w < 900);
+      console.log('OK', w, h, tone, 'Begrüßung, Datum, Sonne, Spruch und Tagwerk');
+    }
+    await page.close();
+  }
+  for (const [w, h] of [[2000, 993], [390, 844]]) {
+    const empty = await open(w, h, { empty: true });
+    assert.equal(await empty.locator('.tk-day, .tk-himmel, .blatt__wende').count(), 0);
+    assert.equal(await empty.locator('.tk-fact').count(), 1);
+    await empty.close();
+    const night = await open(w, h, { night: true });
+    assert.equal(await tonOf(night), 'dunkel');
+    assert.equal(await night.locator('.blatt__wende').getAttribute('aria-label'), 'Spruch des Tages zeigen');
+    await night.close();
+    console.log('OK', w, 'leere Werkstatt ohne Ort und Solar, automatisches Tagwerk am Abend');
+  }
+  // Check real inactivity, including the silent video. Do not shorten the water's sleep timer.
+  const page = await open(390, 844, { motion: true });
+  await page.waitForSelector('.tk-rain');
+  const video = page.locator('.tk-himmel video');
+  await page.waitForFunction(() => {
+    const v = document.querySelector('.tk-himmel video');
+    return v && !v.paused && v.currentTime > 0;
+  });
+  await page.locator('.blatt__wende').tap();
+  await page.waitForSelector('[data-turn="tagwerk"]');
+  assert.match(await page.locator('.tk__quote').evaluate(el => getComputedStyle(el).animationName), /lake-turn/);
+  await page.locator('[data-wasser][data-wa-ruht]').waitFor({ timeout: 39500 });
+  assert(await video.evaluate(v => v.paused));
+  assert.equal(await page.locator('.tk-rain i').first().evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
+  await page.locator('.blatt__wende').tap();
+  await page.waitForFunction(() => !document.querySelector('.tk-himmel video')?.paused);
+  await page.close();
+  console.log('OK Regen, Kartenbewegung, Ruhe und Wiederanlauf des Wetterfilms');
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}

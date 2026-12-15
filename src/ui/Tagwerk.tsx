@@ -79,11 +79,17 @@ export function Blatttext({ blatt }: { blatt: Blatt }) {
   return <>{blatt.tw.satz}{blatt.tw.fakten.length ? <span className="tw-fakten">{blatt.tw.fakten.join(' · ')}</span> : null}</>;
 }
 
+/** An existing landscape from the phone, also available in the offline cache after its first visit. */
+export function Blattlandschaft() {
+  return <span className="blatt-landschaft" aria-hidden />;
+}
+
 /** Phone: the sheet at the foot of the card of the day (start tab). */
 export function SpruchMobil({ now }: { now: Date }) {
   const blatt = useBlatt(now); const tw = blatt.seite === 'tagwerk';
   return (
-    <div className={`tk__quote${tw ? ' tk__quote--tw' : ''}${blatt.wendbar ? ' blatt--wendbar' : ''}`} role="group" aria-label={tw ? 'Tagwerk' : 'Spruch des Tages'}>
+    <div className={`tk__quote${tw ? ' tk__quote--tw' : ''}${blatt.wendbar ? ' blatt--wendbar' : ''}`} data-turn={blatt.mal ? blatt.seite : undefined} role="group" aria-label={tw ? 'Tagwerk' : 'Spruch des Tages'}>
+      <Blattlandschaft />
       {tw ? <Abendsonne className="tk__quote-marke tw-sonne" /> : <span className="tk__quote-marke" aria-hidden>“</span>}
       <p className={`tk__quote-text${blatt.mal ? ' blatt--weich' : ''}`} key={blatt.mal} aria-live="polite"><Blatttext blatt={blatt} /></p>
       <Blattfuss blatt={blatt} className="tk__quote-fuss" />

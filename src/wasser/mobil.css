@@ -261,4 +261,4 @@
 [data-wasser="mobil"] .m-card > h3:first-child::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 1px; pointer-events: none; background: linear-gradient(90deg, rgba(var(--gl-kante), .4), rgba(var(--gl-kante), .13) 38%, rgba(var(--gl-kante), 0) 86%); }
 
 /* Start: the weekday stays with the date inside the greeting. */
-[data-wasser="mobil"] .m-today .tk__date b { color: #fff7e6; text-shadow: 0 1px 4px #071626; }
+[data-wasser="mobil"] .m-today .tk__date b { color: var(--day-warm); text-shadow: var(--day-shade); }

@@ -43,10 +43,11 @@ export function Himmel({ kind }: { kind: string }) {
   }, [kind, still]);
   const poster = `${src}.webp?v=${ASSET_VERSION}`;
   return (
-    <div className="tk-himmel" aria-hidden ref={box}>
+    <div className="tk-himmel" aria-hidden ref={box} data-weather={kind}>
       {still || broken === kind
         ? <img className="tk-himmel__weit" src={poster} alt="" draggable={false} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
         : <video key={kind} className="tk-himmel__weit" src={`${src}.mp4?v=${ASSET_VERSION}`} poster={poster} autoPlay muted loop playsInline preload="auto" disablePictureInPicture onError={() => setBroken(kind)} />}
+      {kind === 'regen' || kind === 'gewitter' ? <span className="tk-rain"><i /><i /><i /></span> : null}
     </div>
   );
 }
