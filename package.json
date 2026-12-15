@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/check-hintergruende.mjs dist",
     "preview": "vite preview --port 4173 --strictPort",
-    "test": "node scripts/bambu-test.mjs && node scripts/rollen-test.mjs && node scripts/tagwerk-test.mjs && node scripts/files-aufraeumen-test.mjs && node scripts/config-test.mjs"
+    "test": "node scripts/bambu-test.mjs && node scripts/reports-test.mjs && node scripts/rollen-test.mjs && node scripts/tagwerk-test.mjs && node scripts/files-aufraeumen-test.mjs && node scripts/config-test.mjs"
   },
   "dependencies": {
     "@fontsource/fraunces": "^5.3.0",

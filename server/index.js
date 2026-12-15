@@ -62,7 +62,10 @@ function loadConfig() {
   return out;
 }
 const env = loadConfig();
-const BASE_URL = /^https:\/\/[a-z0-9.-]+$/i.test(env.BASE_URL ?? '') ? env.BASE_URL : 'https://3druckwerkbank.com';
+// Mail links from the staging app must not send users to production.
+const stagingDomain = 'antiquewhite-falcon-428175.hostingersite.com';
+const onStaging = fileURLToPath(import.meta.url).includes('/domains/' + stagingDomain + '/');
+const BASE_URL = onStaging ? 'https://' + stagingDomain : /^https:\/\/[a-z0-9.-]+$/i.test(env.BASE_URL ?? '') ? env.BASE_URL : 'https://3druckwerkbank.com';
 const SESSION_DAYS = 30; // sliding: extended while the account is in use
 const BCRYPT_COST = 12;
 const MAX_PW_BYTES = 72; // bcrypt only looks at the first 72 bytes

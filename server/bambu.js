@@ -1,14 +1,13 @@
 /**
  * Bambu Lab printers through the Bambu cloud (step 5, experimental): the owner of a workshop signs in with the Bambu account once,
  * the server keeps only the access token (encrypted), listens to the status messages of the printers (MQTT) and tells the browsers.
- * Read-only: nothing is sent to the printers except the request for a full status. The cloud interface is not officially documented
+ * Read-only: nothing is sent to the printers even when connecting. The cloud interface is not officially documented
  * and can change; every answer is read defensively and errors are shown as a status instead of breaking anything.
  */
 import crypto from 'node:crypto';
-import mqtt from 'mqtt';
+import { listenToReports } from './bambu-reports.js';
 
 const API = 'https://api.bambulab.com';
-const BROKER = 'mqtts://us.mqtt.bambulab.com:8883';
 const UA = '3druckwerkbank-server';
 
 export async function migrateBambu(q) {
@@ -170,7 +169,7 @@ export function mountBambu(api, d) {
   const secret = env.APP_SECRET ? crypto.createHash('sha256').update(String(env.APP_SECRET)).digest() : null;
   const seal = (text) => { const iv = crypto.randomBytes(12); const c = crypto.createCipheriv('aes-256-gcm', secret, iv); const body = Buffer.concat([c.update(text, 'utf8'), c.final()]); return [iv, c.getAuthTag(), body].map((b) => b.toString('base64')).join('.'); };
   const open = (sealed) => { const [iv, tag, body] = String(sealed).split('.').map((s) => Buffer.from(s, 'base64')); const c = crypto.createDecipheriv('aes-256-gcm', secret, iv); c.setAuthTag(tag); return Buffer.concat([c.update(body), c.final()]).toString('utf8'); };
-  const links = new Map(); // workshop id -> { client, status, devices: Map(dev_id -> info), timer }
+  const links = new Map(); // workshop id -> { stopReports, status, devices: Map(dev_id -> info), timer }
   const mask = (a) => String(a).replace(/^(.).*(@.*)$/, '$1…$2');
 
   async function call(path, { token, json } = {}) {
@@ -192,7 +191,7 @@ export function mountBambu(api, d) {
     throw new Error('uid');
   }
 
-  function stop(wid) { const l = links.get(wid); if (!l) return; clearTimeout(l.timer); for (const dev of l.devices.values()) clearTimeout(dev.jobTimer); try { l.client?.end(true); } catch { /* closed */ } links.delete(wid); }
+  function stop(wid) { const l = links.get(wid); if (!l) return; clearTimeout(l.timer); for (const dev of l.devices.values()) clearTimeout(dev.jobTimer); try { l.stopReports?.(); } catch { /* closed */ } links.delete(wid); }
   /** Merge one status message; the printers send partial updates, so earlier values stay. */
   function merge(l, wid, devId, print) {
     const cur = l.devices.get(devId); if (!cur || !print || typeof print !== 'object') return;
@@ -260,18 +259,27 @@ export function mountBambu(api, d) {
     return same ? first : undefined;
   }
   async function start(wid, row) {
-    stop(wid); const l = { client: null, status: 'verbindet', devices: new Map(), timer: null, account: row.account, covers: new Map(), pictures: new Map() }; links.set(wid, l);
+    stop(wid); const l = { stopReports: null, status: 'verbindet', devices: new Map(), timer: null, account: row.account, covers: new Map(), pictures: new Map() }; links.set(wid, l);
     let token; try { token = open(row.token_enc); } catch { l.status = 'anmeldung'; return; }
     l.token = token; // in memory only, for the questions about a job (loadJob)
     try { for (const dev of await listDevices(token)) l.devices.set(dev.id, dev); }
     catch (e) { if (links.get(wid) === l) { l.status = e.auth ? 'anmeldung' : 'fehler'; tell(wid, { printers: true }); } return; }
     if (links.get(wid) !== l) return; // stopped or replaced while the cloud was asked: a connection opened now could never be ended
-    const client = mqtt.connect(BROKER, { username: `u_${row.uid}`, password: token, clientId: `wb_${crypto.randomBytes(6).toString('hex')}`, reconnectPeriod: 30_000, connectTimeout: 15_000, keepalive: 60, protocolVersion: 4 });
-    l.client = client;
-    client.on('connect', () => { l.status = 'verbunden'; for (const [id, dev] of l.devices) { client.subscribe(`device/${id}/report`); client.publish(`device/${id}/request`, JSON.stringify({ pushing: { sequence_id: '0', command: 'pushall' } })); void loadJob(l, wid, dev); } void loadFilaments(l); tell(wid, { printers: true }); });
-    client.on('message', (topic, payload) => { const m = /^device\/([^/]+)\/report$/.exec(topic); if (!m || payload.length > 200_000) return; let j = null; try { j = JSON.parse(payload.toString('utf8')); } catch { return; } merge(l, wid, m[1], j?.print); });
-    client.on('error', (e) => { const auth = e?.code === 4 || e?.code === 5; /* CONNACK: bad user name or password, not authorized */ l.status = auth ? 'anmeldung' : 'fehler'; if (auth) { try { client.end(true); } catch { /* closed */ } } tell(wid, { printers: true }); });
-    client.on('close', () => { if (l.status === 'verbunden') l.status = 'getrennt'; });
+    l.stopReports = listenToReports({
+      uid: row.uid, token, ids: l.devices.keys(),
+      ready() {
+        l.status = 'verbunden';
+        for (const dev of l.devices.values()) void loadJob(l, wid, dev);
+        void loadFilaments(l);
+        tell(wid, { printers: true });
+      },
+      report: (id, print) => merge(l, wid, id, print),
+      failed(auth) {
+        l.status = auth ? 'anmeldung' : 'fehler';
+        tell(wid, { printers: true });
+      },
+      closed() { if (l.status === 'verbunden') l.status = 'getrennt'; },
+    });
   }
   /** Connect every linked workshop when the server starts. Throws when the list cannot be read, so the start chain tries again. */
   async function startAll() { if (!secret) return; for (const row of await q('SELECT workshop_id, account, uid, token_enc FROM bambu')) start(Number(row.workshop_id), row).catch((e) => d.logError?.('bambu-start', e)); }

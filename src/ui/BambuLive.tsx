@@ -43,7 +43,8 @@ export function BambuKarte({ b, d, kompakt }: { b: BambuState; d: BambuDevice; k
       </div>
       <div className="bl__text">
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><span className={`pill xs ${pillOf(l)}`}>{l?.state ? STATE[l.state] ?? l.state.toLowerCase() : d.online ? 'online' : 'offline'}</span><span className="xs muted ellipsis">{[d.name, d.model].filter(Boolean).join(' · ')}</span>{stale ? <span className="xs muted">{stale}</span> : null}</div>
-        <h2 className="bl__titel ellipsis">{busy || done ? l?.file ?? job?.title ?? 'Druck' : l?.state ? `${d.name} ist ${STATE[l.state] ?? 'da'}` : d.online ? 'Wartet auf den ersten Stand' : 'Der Drucker ist offline'}</h2>
+        <h2 className="bl__titel ellipsis">{busy || done ? l?.file ?? job?.title ?? 'Druck' : l?.state ? `${d.name} ist ${STATE[l.state] ?? 'da'}` : d.online ? 'Wartet auf Statusmeldung' : 'Der Drucker ist offline'}</h2>
+        {d.online && !l?.state ? <span className="small">Werte erscheinen, sobald der Drucker sie meldet.</span> : null}
         {busy ? <><span className="small">{bambuPhase(l, d.online)}{cover.url ? ` · ${Math.round(pct)} %` : ''}</span><Progress value={pct} /></> : null}
         {facts.length ? <span className="small muted">{facts.join(' · ')}</span> : null}
         {!busy && l && !done && l.nozzle !== undefined ? <span className="small muted">Düse {l.nozzle} °C{l.bed !== undefined ? ` · Bett ${l.bed} °C` : ''}</span> : null}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Druckprobe } from '../ui/Druckprobe';
 import { useBambu, bambuLine, bambuFor, isBusy, STATUS_TEXT } from '../lib/bambu';
 import { BambuKarte, BambuWerte, BambuAmsFeld, BambuNeu } from '../ui/BambuLive';
 import { useStore, printProgress, printRemainingMin, liveProjects } from '../store';
@@ -84,6 +85,7 @@ export function Druck() {
           </div>
         ); })}
         {bambu.linked ? <BambuNeu b={bambu} /> : null}
+        <Druckprobe />
         {others.map((d) => <div key={d.id} className="item item--click" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') a.openSheet({ kind: 'geraet', deviceId: d.id }); }} onClick={() => a.openSheet({ kind: 'geraet', deviceId: d.id })}><span className="dot" style={{ background: stColor[d.status] }} /><div className="grow col" style={{ gap: 1, minWidth: 0 }}><b className="small">{d.name}</b><span className="xs muted ellipsis">{d.notes ?? d.status}</span></div></div>)}
       </Panel>
       {liveDev?.live?.ams?.length || liveDev?.live?.ext ? (
