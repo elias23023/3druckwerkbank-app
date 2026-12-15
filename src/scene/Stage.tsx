@@ -35,8 +35,9 @@ export function Stage({ phase, look, world, parallax, islands, children, weather
     window.addEventListener('pointermove', move, { passive: true });
     return () => { window.removeEventListener('pointermove', move); if (raf) cancelAnimationFrame(raf); };
   }, [parallax, parallaxStrength]);
+  useEffect(() => { if (ref.current) ref.current.scrollTop = 0; }, [world]);
   return (
-    <div className="stage" data-wasser="desktop" ref={ref} data-scene-ready={ready ? 'true' : 'false'} data-phase={phase} data-look={look} data-night={night ? 'true' : 'false'} data-season={season} style={{ ['--sx' as string]: m.sx, ['--sy' as string]: m.sy, ['--season-filter' as string]: SEASON_META[season].islandFilter }}>
+    <div className="stage" data-world={world} data-wasser="desktop" ref={ref} data-scene-ready={ready ? 'true' : 'false'} data-phase={phase} data-look={look} data-night={night ? 'true' : 'false'} data-season={season} style={{ ['--sx' as string]: m.sx, ['--sy' as string]: m.sy, ['--season-filter' as string]: SEASON_META[season].islandFilter }}>
       <div className="stage__bg">
         <Landscape look={look} season={season} onReady={onReady} />
         <Clouds look={look} />

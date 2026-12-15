@@ -20,7 +20,10 @@ export function Start() {
   // "Scrollen = erkunden": a wheel gesture on the start world dives into Heute.
   useEffect(() => {
     let acc = 0; let armed = true; let last = 0;
-    const on = (e: WheelEvent) => { const ui = useStore.getState().ui; if (!armed || ui.sheet || ui.commandOpen) return; if (e.timeStamp - last > 600) acc = 0; last = e.timeStamp; acc += e.deltaY; if (acc > 260) { armed = false; navigate({ world: 'heute' }); } if (acc < 0) acc = 0; };
+    const on = (e: WheelEvent) => { const ui = useStore.getState().ui; if (!armed || ui.sheet || ui.commandOpen || e.ctrlKey || e.metaKey) return;
+      const stage = document.querySelector('.stage');
+      if (stage && getComputedStyle(stage).overflowY === 'auto') return;
+      if (e.timeStamp - last > 600) acc = 0; last = e.timeStamp; acc += e.deltaY; if (acc > 260) { armed = false; navigate({ world: 'heute' }); } if (acc < 0) acc = 0; };
     window.addEventListener('wheel', on, { passive: true }); return () => window.removeEventListener('wheel', on);
   }, []);
   return (

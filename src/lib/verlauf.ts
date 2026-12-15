@@ -20,6 +20,8 @@ export const onSheetEntry = (): boolean => { try { const st: unknown = history.s
 
 // how the open sheet wants to be left: it closes and answers true, or it asks about typed input, stays and answers false
 let leave: (() => boolean) | null = null;
+/** Search actions can replace a form, too. Use the same guard as the back button. */
+export const leaveSheetForCommand = () => !useStore.getState().ui.sheet || !!leave?.();
 export const setSheetLeave = (fn: () => boolean) => { leave = fn; };
 export const clearSheetLeave = (fn: () => boolean) => { if (leave === fn) leave = null; };
 

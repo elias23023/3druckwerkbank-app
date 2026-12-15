@@ -1028,3 +1028,46 @@ p { margin: 0; }
 .druckprobe summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .druckprobe details > .col { gap: 10px; padding-bottom: 10px; }
 .druckprobe progress { width: 100%; height: 12px; accent-color: var(--accent-2); }
+
+/* Narrow desktop or browser zoom. Keep all desktop panels and the six islands.
+   The page scrolls between the fixed navigation bars instead of shrinking the controls. */
+@media (min-width: 901px) and ((max-width: 1430px) or (max-height: 820px)) {
+  .stage { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain;
+    inset: 64px 0 88px; padding: 14px 0 18px; scroll-padding: 12px; }
+  .stage:has(.sheet, .cmd) { overflow-y: hidden; }
+  .stage :is(.stage__bg, .ground-mist, .vignette) { position: fixed; pointer-events: none; }
+  .stage .frame { position: relative; flex: none; inset: auto; margin: 0 auto; transform: none; width: min(94vw, 1000px); }
+  .stage:not([data-world="start"]) .frame { width: min(94vw, 940px); margin-bottom: -110px; }
+  .stage .ui { position: relative; flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start; gap: 16px; width: min(94%, 1180px); margin: 0 auto; }
+  .stage[data-world="start"] .ui { order: -1; }
+  .stage .ui > :is(.dock, .topbar, .sheet, .sheet-back, .cmd-back, .toast) { position: fixed; }
+  .stage .topbar { z-index: 8; gap: 10px; padding: 10px 18px; }
+  .stage .topbar .topbar__clock, .stage .topbar .brand span, .stage .topbar .topbar__search kbd { display: none; }
+  .stage .topbar .topbar__search { white-space: nowrap; width: 280px; }
+  .stage .topbar .topbar__search .muted { text-overflow: ellipsis; overflow: hidden; }
+  .stage .dock { z-index: 8; }
+  .stage .ui > :is(.panel-col, .bottom-row) { display: contents; }
+  .stage .ui :is(.panel-col, .bottom-row), .stage .ui > .panel { zoom: 1; }
+  .stage .ui > :is(.panel, .project-hero, .heute-time, .wchip),
+  .stage .ui :is(.bottom-row, .panel-col) > .panel {
+    position: relative !important; inset: auto !important; transform: none !important;
+    width: 100% !important; max-width: none; min-width: 0; max-height: none !important;
+  }
+  .stage .ui .panel > .panel__body { flex: auto; min-height: 0; max-height: none; mask-image: none; }
+  .stage .ui .panel-col > .tk--desk { height: 282px; }
+  .stage .ui:has(.tk) .feld-spruch { order: -1; height: 282px; }
+  .stage .ui .tk, .stage .ui .feld-kopf { order: -2; }
+  .stage .ui .feld-spruch { order: -1; }
+  .stage .ui :is(.panel--haupt, .project-hero, .heute-time, .erststart, .es, .project-card) { grid-column: 1 / -1; }
+  .stage .ui .project-hero { order: -1; }
+  .stage .ui .heute-time { text-align: center; }
+  .stage .ui .wchip { flex-direction: row; justify-content: center; gap: 10px; }
+  .stage .ui .wchip::after, .stage .ui .start-weekday, .stage .ui .scroll-hint { display: none; }
+  .stage[data-world="projekte"] .frame { margin-bottom: 0; }
+  .stage .ui .carousel-nav { top: -230px; }
+  .stage .ui .tk--desk .tk__date b { display: inline; }
+  .stage .island__label--small.island__label--schild > .island__name { padding-inline: .5em; }
+  .stage .island__label--small.island__label--schild .island__status { font-size: 11px; }
+  .stage .ui .feld-spruch { justify-content: center; }
+}
