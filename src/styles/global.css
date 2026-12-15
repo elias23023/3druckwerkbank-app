@@ -277,6 +277,19 @@ p { margin: 0; }
 .ms > span:first-of-type { line-height: 1.2; }
 
 /* start world */
+/* Start: use the space between the search and Heute. Short windows keep the weekday in the card. */
+.start-weekday { display: none; }
+@media (min-width: 1100px) and (min-height: 820px) {
+  .ui > .start-weekday {
+    position: absolute; left: 50%; top: calc(30px + 6.2vh); transform: translate(-50%, -50%);
+    display: flex; align-items: center; gap: 1vw; pointer-events: none; white-space: nowrap;
+    font: 500 min(2vw, 3.2vh, 38px) / 1.2 var(--display);
+  }
+  .start-weekday::before, .start-weekday::after { content: ""; width: min(4vw, 85px); height: 7px; }
+  .start-weekday::after { transform: rotate(180deg); }
+  .tk--desk .tk__date b { display: none; }
+}
+
 /* Start: the card of the day (block „Tageskarte“ below) stands in a PanelColumn top left. */
 /* Heute: ring on the platform */
 .heute-time { position: absolute; left: 30%; width: 40%; top: 58%; text-align: center; color: #fff; text-shadow: 0 2px 20px rgba(0,0,0,.7); animation: rise var(--t-mid) var(--ease) both; pointer-events: none; }

@@ -258,3 +258,6 @@
 [data-wasser="mobil"] { --gl-kante: 255, 255, 255; --gl-glut: 255, 226, 186; } [data-wasser="mobil"]:is([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) { --gl-kante: 196, 216, 255; --gl-glut: 255, 190, 116; }
 [data-wasser="mobil"] .m-card > h3:first-child { position: relative; }
 [data-wasser="mobil"] .m-card > h3:first-child::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 1px; pointer-events: none; background: linear-gradient(90deg, rgba(var(--gl-kante), .4), rgba(var(--gl-kante), .13) 38%, rgba(var(--gl-kante), 0) 86%); }
+
+/* Start: the weekday stays with the date inside the greeting. */
+[data-wasser="mobil"] .m-today .tk__date b { color: #fff7e6; text-shadow: 0 1px 4px #071626; }

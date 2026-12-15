@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
+import { fmtLongDate } from '../lib/format';
 import { useNow } from '../lib/time';
 import { bestPvWindow } from '../lib/weather';
 import { PanelColumn } from '../ui/Glass';
@@ -24,6 +25,7 @@ export function Start() {
   }, []);
   return (
     <>
+      <div className="start-weekday"><span>{fmtLongDate(now).split(', ')[0]}</span></div>
       {/* The card of the day stands in a column top left; the column ends above the Projekte island (its top edge: 35 % of the stage in both formats). */}
       <PanelColumn side="left" top="max(7.7%, calc(68px / var(--ui-scale, 1)))" bottom="66%" width="17cqw">
         <Tageskarte now={now} pvStart={pv?.start} variant="desktop" />

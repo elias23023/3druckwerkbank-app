@@ -26,6 +26,8 @@
 .m-card h3 .cnt { margin-left: auto; font-weight: 500; }
 .m-card h3 .btn--icon { color: var(--text-2); background: rgba(255,255,255,.08); padding: 0; width: 34px; height: 34px; }
 .m-card h3 .btn--icon svg { width: 18px; height: 18px; }
+.m-today .tk__date b { flex-basis: 100%; font: 600 18px/1.3 var(--display); letter-spacing: .035em; text-transform: none; }
+
 /* Start: the card of the day is the shared component src/ui/Tageskarte.tsx (rules .tk* in global.css, block „Tageskarte“). Here only what the phone's card needs as a .glass.m-card ("Becken" of the Wasser-Look; its two tiles are .m-row, "Mulde"). */
 .m-today { flex: none; margin-top: 6px; padding: 16px 16px 14px; gap: 14px; }
 .m-row { display: flex; align-items: center; gap: 10px; padding: 10px 10px; border-radius: 12px; background: rgba(255,255,255,.06); min-height: 52px; }

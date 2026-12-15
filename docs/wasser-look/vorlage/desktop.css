@@ -493,3 +493,28 @@
 /* ... and the light under the pointer on a sheet (part 13, --lo) comes and goes without a fade. A rule of its own: the
    list above keeps its weight. */
 :root[data-motion="reduziert"] [data-wasser="desktop"] :is(.glass, .dock, .island__label--feld > .island__name, .project-hero__schild, .feld-etikett) { transition: none !important; }
+
+/* Start: the weekday over the clouds. Keep the centre of the glow behind the entire word. */
+[data-wasser="desktop"] .start-weekday {
+  --day-glow: rgb(8 28 49 / .82);
+  --day-gold: #ffda98;
+  color: #fffaf0; letter-spacing: .12em; font-variant: small-caps;
+  text-shadow: 0 1px 3px #00132680;
+}
+:root[data-wa-ton="klar"] [data-wasser="desktop"] .start-weekday {
+  --day-glow: rgb(255 249 231 / .85);
+  --day-gold: #835423;
+  color: #09263a; text-shadow: 0 1px 3px #fff9;
+}
+[data-wasser="desktop"] .start-weekday span {
+  position: relative; isolation: isolate; padding-left: .12em;
+}
+[data-wasser="desktop"] .start-weekday span::before {
+  content: ""; position: absolute; inset: -.48em -2.65em; z-index: -1;
+  background: radial-gradient(ellipse closest-side, var(--day-glow) 45%, transparent);
+}
+[data-wasser="desktop"] .start-weekday::before, [data-wasser="desktop"] .start-weekday::after {
+  z-index: 1;
+  background: radial-gradient(circle at calc(100% - 4px) 50%, #ffdd9e 2px, #895823 3px, transparent 3.5px),
+    linear-gradient(90deg, transparent, var(--day-gold)) left center / calc(100% - 6px) 1px no-repeat;
+}
