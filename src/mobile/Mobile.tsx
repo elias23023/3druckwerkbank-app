@@ -261,7 +261,7 @@ function MProjekte() {
       {list.map((p) => (
         <div key={p.id} className="m-row m-row--click" {...tipp(() => navigate({ world: 'projekte', projectId: p.id }))}>
           <InselMini p={p} />
-          <div className="col grow" style={{ gap: 4, minWidth: 0 }}><div className="row"><b className="small ellipsis grow">{p.name}</b>{p.favorite ? <span style={{ color: '#ffd77a' }}>★</span> : null}</div><Progress value={p.progress} /><span className="xs" style={{ color: blocked(p) ? '#ff9a9a' : 'var(--text-2)' }}><i className="dot" style={{ background: blocked(p) ? '#ff6b6b' : STAGE_COLOR[p.stage], marginRight: 5 }} />{blocked(p) ? 'Blockiert' : p.stage} · {p.progress} %</span></div>
+          <div className="col grow" style={{ gap: 4, minWidth: 0 }}><div className="row"><b className="small ellipsis grow">{p.name}</b>{p.favorite ? <span className="project-star">★</span> : null}</div><Progress value={p.progress} /><span className={blocked(p) ? 'xs project-blocked' : 'xs muted'}><i className="dot" style={{ background: blocked(p) ? '#ff6b6b' : STAGE_COLOR[p.stage], marginRight: 5 }} />{blocked(p) ? 'Blockiert' : p.stage} · {p.progress} %</span></div>
           <IChevR className="muted" />
         </div>
       ))}

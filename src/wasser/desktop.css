@@ -320,8 +320,21 @@
   background-color: rgba(var(--gl-tint), var(--gl-a)) !important;   /* (its picture: part 13, the light under the pointer - the same list, so only one of the two can show) */
   -webkit-backdrop-filter: blur(22px) saturate(1.5) brightness(var(--gl-dunkel)) !important; backdrop-filter: blur(22px) saturate(1.5) brightness(var(--gl-dunkel)) !important;
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.24), inset 0 1px 0 rgba(var(--gl-kante), .72), inset 1px 0 0 rgba(var(--gl-kante), .22), inset 0 -1px 0 rgba(var(--gl-glut), .26), 0 22px 44px -26px rgba(0,10,30,.5), 0 2px 5px rgba(0,10,30,.12) !important; }
-[data-wasser="desktop"] :is(.island__label--feld.island__label--feld.island__label--feld > .island__name, .project-hero .project-hero__schild.project-hero__schild.feld-etikett.feld-etikett) { background-color: rgba(var(--gl-schild), .76) !important; }   /* the classes are doubled on purpose: the glass rule above is heavier than a single class */
-[data-wasser="desktop"] .project-hero__schild .desc { color: rgba(255,255,255,.96) !important; }
+[data-wasser="desktop"] .island__label--feld.island__label--feld.island__label--feld > .island__name { background-color: rgba(var(--gl-schild), .76) !important; }
+[data-wasser="desktop"] :is(.project-hero, .topbar__clock) {
+  --gk-shade: var(--day-shade); --gk-ink: var(--day-ink); --text: var(--day-ink); --text-2: var(--day-soft);
+  color: var(--day-ink); text-shadow: var(--day-shade);
+}
+:root [data-wasser="desktop"] .project-hero .project-hero__schild.feld-etikett {
+  background-color: rgba(var(--day-base), .85) !important;
+  color: var(--day-ink); text-shadow: var(--day-shade);
+}
+[data-wasser="desktop"] .project-hero__schild :is(.desc, .pill), [data-wasser="desktop"] .topbar .topbar__clock.chip span {
+  color: var(--day-soft) !important; text-shadow: var(--day-shade);
+}
+[data-wasser="desktop"] .project-hero .btn:not(.btn--primary) { --gk-under: rgba(var(--day-base), .86) !important; }
+[data-wasser="desktop"] .project-hero .btn.btn--primary { --gk-amber-under: #42220c !important; }
+[data-wasser="desktop"] .project-hero .chip, [data-wasser="desktop"] .topbar .topbar__clock { --info-glass: rgba(var(--day-base), .88); }
 [data-wasser="desktop"] .glass.panel::before, [data-wasser="desktop"] .glass.panel::after { opacity: .12 !important; }
 [data-wasser="desktop"] .panel .item { background: transparent !important; box-shadow: inset 0 -1px 0 rgba(255,255,255,.12) !important; border-radius: 0 !important; }
 [data-wasser="desktop"] .panel .item:last-child { box-shadow: none !important; }
@@ -409,7 +422,7 @@
    flat label, no pane with body: the line of light and the shadow belong to what can be pressed (the owner, 2.12.:
    "anklickbare und anzeigende Pillen sehen gleich aus"). Free over the sky it gets more ground and a shade behind its letters
    (measured over a white cloud: 3.1 before, 7.5 now). */
-[data-wasser="desktop"] :is(span, div).glass.glass.glass.glass:is(.chip, .pill):not([data-w3]) { background-image: none !important; background-color: rgba(var(--gl-tint), .58) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) !important; text-shadow: var(--gk-shade) !important; }
+[data-wasser="desktop"] :is(span, div).glass.glass.glass.glass:is(.chip, .pill):not([data-w3]) { background-image: none !important; background-color: var(--info-glass, rgba(var(--gl-tint), .58)) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) !important; text-shadow: var(--gk-shade) !important; }
 [data-wasser="desktop"] .glass.glass.glass.pill:not(.pill--on):hover { background-color: rgba(var(--gl-tint), .46) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), inset 0 1px 0 rgba(255,255,255,.6), 0 8px 18px -12px rgba(0,10,30,.7) !important; }
 [data-wasser="desktop"] .glass.glass.glass.pill.pill--on:not(.pills > .pill) {
   background-color: rgba(96, 54, 20, .62) !important; background-image: linear-gradient(180deg, rgba(var(--fe-warm), .55) 0%, rgba(var(--fe-warm), .26) 60%, rgba(var(--fe-warm), .34) 100%) !important; color: #fff8ea !important;

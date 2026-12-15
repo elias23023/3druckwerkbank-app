@@ -79,7 +79,7 @@ export function Material() {
       <Panel title="Eigenschaften vergleichen" icon={<IList />} right={<div className="tabs" style={{ padding: 2 }}><button aria-pressed={cmpTab === 'material'} className={cmpTab === 'material' ? 'on' : ''} style={{ padding: '2px 8px' }} onClick={() => setCmpTab('material')}>Materialien</button><button aria-pressed={cmpTab === 'produkte'} className={cmpTab === 'produkte' ? 'on' : ''} style={{ padding: '2px 8px' }} onClick={() => setCmpTab('produkte')}>Produkte</button></div>} delay={140}>
         {cmpTab === 'material' ? (
           <table className="tbl"><thead><tr><th>Material</th><th>Düse</th><th>Bett</th><th>Fest</th><th>Flex</th><th>Wetter</th></tr></thead><tbody>
-            {Object.entries(PROPS).map(([m, p]) => <tr key={m}><td><b style={{ color: MCOL[m] }}>{m}</b></td><td>{p.nozzle}</td><td>{p.bed}</td><td title="Festigkeit">{dots(p.strength)}</td><td title="Flexibilität">{dots(p.flex)}</td><td title="Witterung">{dots(p.weather)}</td></tr>)}
+            {Object.entries(PROPS).map(([m, p]) => <tr key={m}><td><i className="dot" style={{ background: MCOL[m] }} aria-hidden /> <b>{m}</b></td><td>{p.nozzle}</td><td>{p.bed}</td><td title="Festigkeit">{dots(p.strength)}</td><td title="Flexibilität">{dots(p.flex)}</td><td title="Witterung">{dots(p.weather)}</td></tr>)}
           </tbody></table>
         ) : (
           <table className="tbl"><thead><tr><th>Produkt</th><th>Düse °C</th><th>Bett °C</th><th>Trocknung</th></tr></thead><tbody>

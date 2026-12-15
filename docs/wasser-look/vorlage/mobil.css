@@ -261,3 +261,13 @@
 
 /* Start: the weekday stays with the date inside the greeting. */
 [data-wasser="mobil"] .m-today .tk__date b { color: var(--day-warm); text-shadow: var(--day-shade); }
+
+/* The sky behind the workspace name changes with each page. Keep the label legible on all of them. */
+[data-wasser="mobil"] .m-head .brand {
+  color: var(--day-ink); text-shadow: var(--day-shade);
+  background: rgba(var(--day-base), .89); border-radius: 12px;
+  box-shadow: 0 0 0 5px rgba(var(--day-base), .89), 0 4px 14px #06192f30;
+}
+[data-wasser="mobil"] .m-head .brand :is(b, .ws-chip) { color: var(--day-ink); text-shadow: var(--day-shade); }
+[data-wasser="mobil"] .m-card .project-blocked { color: var(--day-danger); }
+[data-wasser="mobil"] .m-card .project-star { color: var(--day-warm); }
