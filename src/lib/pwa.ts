@@ -7,7 +7,12 @@ import { useSyncExternalStore } from 'react';
  */
 const CHECK_EVERY = 30 * 60_000;
 let updateReady = false;
-let reloading = false;
+let reloadCheck: (() => boolean) | null = null;
+function finishUpdate() {
+  const check = reloadCheck;
+  reloadCheck = null;
+  if (check?.()) location.reload();
+}
 let registration: ServiceWorkerRegistration | undefined;
 const listeners = new Set<() => void>();
 const setReady = (v: boolean) => { if (v !== updateReady) { updateReady = v; listeners.forEach((l) => l()); } };
@@ -37,13 +42,13 @@ async function onWaiting(sw: ServiceWorker) {
 }
 
 /** „Neu laden“ in the hint: let the waiting worker take over, then reload once. */
-export function applyUpdate() {
-  if (reloading) return;
+export function applyUpdate(check: () => boolean) {
+  if (reloadCheck || !check()) return;
+  reloadCheck = check;
   const waiting = registration?.waiting;
-  if (!waiting) { reloading = true; location.reload(); return; }
-  reloading = true;
+  if (!waiting) { finishUpdate(); return; }
   waiting.postMessage('wb-skip-waiting'); // the reload follows on 'controllerchange'
-  setTimeout(() => location.reload(), 4000); // in case the change never arrives
+  setTimeout(() => { if (reloadCheck === check) finishUpdate(); }, 4000); // in case the change never arrives
 }
 
 // ---- private pictures kept by the service worker (/api/files/…, see `file()` in public/sw.js) ----
@@ -88,7 +93,7 @@ export function registerServiceWorker() {
       watch(reg.installing);
       reg.addEventListener('updatefound', () => watch(reg.installing));
       sw.addEventListener('controllerchange', () => {
-        if (reloading) { location.reload(); return; }
+        if (reloadCheck) { finishUpdate(); return; }
         const first = !hadController; hadController = true;
         if (first || !sw.controller) return; // first installation: nothing to announce
         // another window let a new build take over: this one still runs the old build

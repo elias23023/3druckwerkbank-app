@@ -58,9 +58,15 @@ export function Sheet({ title, onClose, children, foot, icon, sofort }: { title:
       else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!unsaved()) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
     window.addEventListener('keydown', on);
     setSheetLeave(leave);   // the browser's back button leaves the sheet the same way (src/lib/verlauf.ts)
-    return () => { window.removeEventListener('keydown', on); clearSheetLeave(leave); if (before && document.contains(before)) before.focus?.(); };
+    return () => { window.removeEventListener('beforeunload', warn); window.removeEventListener('keydown', on); clearSheetLeave(leave); if (before && document.contains(before)) before.focus?.(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>

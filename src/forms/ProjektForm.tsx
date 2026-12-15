@@ -73,7 +73,22 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
   // Entwurf nur für neue Projekte merken (ohne Fotos, zeitversetzt): beim Bearbeiten gelten immer die aktuellen Werte des Projekts
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null); const pending = useRef<Draft | null>(null);
   // (the sheet closes within the half second: what was typed last goes into the draft at once instead of getting lost)
-  useEffect(() => () => { if (draftTimer.current) { clearTimeout(draftTimer.current); draftTimer.current = null; if (pending.current) useStore.getState().setDraft(key, pending.current); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const flush = () => {
+      if (!draftTimer.current) return;
+      clearTimeout(draftTimer.current);
+      draftTimer.current = null;
+      if (pending.current) useStore.getState().setDraft(key, pending.current);
+    };
+    const hidden = () => { if (document.hidden) flush(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', hidden);
+      flush();
+    };
+  }, [key]);
   const upd = (patch: Partial<Draft>) => {
     const nd = { ...d, ...patch }; setD(nd); if (existing) return; if (draftTimer.current) clearTimeout(draftTimer.current);
     // an own picture is not kept: the draft falls back to the default island, not to the empty frame, and remembers that a picture is missing

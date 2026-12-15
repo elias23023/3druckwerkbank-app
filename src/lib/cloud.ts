@@ -5,7 +5,7 @@
  * Daten liegen wie bisher nur im Browser. Synchronisiert wird nur „Meine Werkstatt“.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { useStore } from '../store';
+import { storeWriteFailed, useStore } from '../store';
 import type { PersistedState } from '../types';
 import { isDemo, storageName } from './workspace';
 import { clearFileCache, keepFileCacheFor } from './pwa';
@@ -23,7 +23,11 @@ async function call<T = Record<string, unknown>>(path: string, init?: RequestIni
   let j: Record<string, unknown> | null = null;
   try { j = await r.json(); } catch { j = null; }
   if (!j || typeof j !== 'object') { const e = new Error('Konto-Dienst nicht erreichbar.') as Error & { kind?: string; status?: number }; e.kind = 'no_api'; e.status = r.status; throw e; } // z. B. SPA-Fallback statt PHP
-  if (!r.ok || j.ok === false) { const e = new Error(String(j.error ?? `Fehler ${r.status}`)) as Error & { kind?: string; status?: number }; e.kind = String(j.kind ?? ''); e.status = r.status; throw e; }
+  if (!r.ok || j.ok === false) {
+    throw Object.assign(new Error(String(j.error ?? `Fehler ${r.status}`)), {
+      kind: String(j.kind ?? ''), status: r.status, coll: j.coll, id: j.id,
+    });
+  }
   return j as T;
 }
 
@@ -72,12 +76,39 @@ function leavePrivate() {
   } catch { /* no storage */ }
   void forgetFiles().finally(() => location.reload()); // the stored private pictures first (at most 1.5 s), so the reload cannot overtake their removal
 }
-export async function signOut() { await flushSync(); const r = await call<{ private?: boolean }>('/auth.php?a=logout', { json: {} }); setAuth({ user: null }); stopSync(); if (r?.private) leavePrivate(); else await forgetFiles(); }
-
-/** Überall abmelden: beendet die Sitzungen auf allen Geräten (nur mit dem Node.js-Server). */
-export const canSignOutEverywhere = NODE_API;
-export async function signOutEverywhere() { await flushSync(); const r = await call<{ private?: boolean }>('/auth.php?a=logout-all', { json: {} }); setAuth({ user: null }); stopSync(); if (r?.private) leavePrivate(); else await forgetFiles(); // private site: back to the sign-in page
+/** Check again just before reloading. A controller change may arrive seconds after the button was pressed. */
+export function saveWarning(): string | null {
+  if (storeWriteFailed) return 'Der Browserspeicher ist voll. Bitte sichere deine Daten zuerst.';
+  if (isDemo || !auth.user) return null;
+  if (syncState.status === 'konflikt') return 'Bitte wähle im Konto zuerst den richtigen Stand.';
+  if (syncState.status === 'fehler') return syncState.error || 'Der Abgleich ist noch offen.';
+  if (syncState.status !== 'bereit' || currentUser !== auth.user.id ||
+      (NODE_API ? !livePending || livePending() : !armed || pushing || pushTimer || JSON.stringify(snapshot()) !== lastSerialized))
+    return 'Noch nicht alle Änderungen sind im Konto gespeichert.';
+  return null;
 }
+
+async function endSession(everywhere: boolean) {
+  const account = auth.user;
+  await flushSync();
+  if (account !== auth.user) throw new Error('Das Konto hat sich geändert. Bitte prüfe die Anmeldung.');
+  const warning = saveWarning();
+  const draft = privateSite && !isDemo && Object.keys(useStore.getState().ui.drafts).length > 0;
+  if (warning || draft) {
+    const risk = privateSite ? 'Beim Abmelden werden lokale Werkstattdaten und Entwürfe auf diesem Gerät gelöscht.' :
+      'Änderungen sind möglicherweise nur auf diesem Gerät vorhanden.';
+    const reason = [warning, draft && 'Es gibt einen lokalen Projektentwurf.', risk].filter(Boolean).join(' ');
+    if (!window.confirm(reason + '\n\nTrotzdem ' + (everywhere ? 'auf allen Geräten ' : '') + 'abmelden?')) return false;
+  }
+  const r = await call<{ private?: boolean }>(everywhere ? '/auth.php?a=logout-all' : '/auth.php?a=logout', { json: {} });
+  setAuth({ user: null });
+  stopSync();
+  if (r?.private) leavePrivate(); else await forgetFiles();
+  return true;
+}
+export const signOut = () => endSession(false);
+export const canSignOutEverywhere = NODE_API;
+export const signOutEverywhere = () => endSession(true);
 
 /** Google Identity Services laden und den offiziellen Knopf in ein Element rendern. */
 export function renderGoogleButton(el: HTMLElement, clientId: string, onCredential: (c: string) => void): () => void {
@@ -233,7 +264,7 @@ export async function startSync(userId: number) {
   if (currentUser === userId) return;
   if (NODE_API) { // gemeinsame Werkstatt: Abgleich je Eintrag mit Live-Kanal (src/lib/live.ts)
     if (isDemo) { setSync({ status: 'aus' }); return; }
-    currentUser = userId; liveLoaded = true; const m = await liveMod(); if (currentUser === userId) await m.start(userId); return;
+    currentUser = userId; liveLoaded = true; const m = await liveMod(); if (currentUser === userId) { livePending = m.hasUnsavedChanges; await m.start(userId); } return;
   }
   stopSync();
   if (isDemo) { setSync({ status: 'aus' }); return; }
@@ -315,6 +346,7 @@ if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
 });
 
 export function stopSync() {
+  livePending = undefined;
   if (NODE_API && liveLoaded) void liveMod().then((m) => { if (currentUser === null) m.stop(); });
   gen += 1;
   if (unsubscribe) { unsubscribe(); unsubscribe = null; }
@@ -327,5 +359,6 @@ export function stopSync() {
 // ---- Brücke zum Live-Abgleich (src/lib/live.ts wird erst geladen, wenn jemand am Node.js-Server angemeldet ist) ----
 export const liveMode = NODE_API;
 let liveLoaded = false;
+let livePending: (() => boolean) | undefined;
 const liveMod = () => import('./live');
 export const internals = { call, hash, hasData, snapshot, backupLocal, setPlace: (p: Place | null) => { place = p; }, setSync, getSync: () => syncState, signedOut: () => { const was = !!auth.user; setAuth({ user: null }); stopSync(); if (privateSite && was) leavePrivate(); else void forgetFiles(); } }; // private site: a session that ended elsewhere ("Überall abmelden", expired) must not leave the workshop on the screen

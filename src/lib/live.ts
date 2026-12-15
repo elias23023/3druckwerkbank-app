@@ -10,6 +10,7 @@ import { loadBambu, setLeseRolle } from './bambu';
 import { useStore, storeWriteFailed } from '../store';
 import type { PersistedState } from '../types';
 import { internals as c } from './cloud';
+import { Refusals, type Op } from './syncBatch';
 import { isDemo } from './workspace';
 import { clearFileCache } from './pwa';
 
@@ -67,7 +68,7 @@ function apply(m: Values, keep: Set<string> = new Set()) {
   for (const k of [...synced.keys()]) if (!keep.has(k) && !cur.has(k)) synced.delete(k);
   for (const [k, v] of cur) if (!keep.has(k)) synced.set(k, JSON.stringify(v));
 }
-type Op = { key: string; value: unknown; text?: string };
+const refused = new Refusals();
 function diff(): Op[] {
   const cur = items(); const ops: Op[] = [];
   for (const [k, v] of cur) { if (lastObj.get(k) === v && synced.has(k)) continue; const text = JSON.stringify(v); if (synced.get(k) !== text) ops.push({ key: k, value: v, text }); else lastObj.set(k, v); }
@@ -93,19 +94,51 @@ const toast = (t: string) => useStore.getState().toast(t);
 const dropPictures = () => { void clearFileCache(userId || undefined); };
 
 async function pushOnce(g: number) {
-  const ops = diff(); if (!ops.length) { if (c.getSync().status === 'speichert') c.setSync({ status: 'bereit' }); return; }
-  c.setSync({ status: 'speichert', error: undefined });
+  const pending = diff();
+  const ops = refused.eligible(pending);
+  if (!pending.length) {
+    if (['speichert', 'fehler'].includes(c.getSync().status)) c.setSync({ status: 'bereit', error: undefined });
+    return;
+  }
+  if (ops.length) c.setSync({ status: 'speichert', error: undefined });
   try {
     let newRev = rev;
     for (let i = 0; i < ops.length; i += 300) {
       const part = ops.slice(i, i + 300);
-      const r = await c.call<{ rev: number; kept?: boolean }>(`${base()}/ops`, { json: { client: clientId, ops: part.map((o) => { const j = o.key.indexOf('/'); return { coll: o.key.slice(0, j), id: o.key.slice(j + 1), value: o.value }; }) } });
-      if (g !== gen) return;
-      for (const o of part) { if (o.value === null) { synced.delete(o.key); lastObj.delete(o.key); } else { synced.set(o.key, o.text!); lastObj.set(o.key, o.value); } }
-      // kept: the server held on to a booked print instead of our older copy - load it
-      const gap = r.rev !== newRev + 1 || !!r.kept; newRev = r.rev; if (gap) { await pull(g, true); if (g !== gen) return; }
+      while (part.length) {
+        let r: { rev: number; kept?: boolean };
+        try {
+          r = await c.call(`${base()}/ops`, { json: { client: clientId, ops: part.map(o => {
+            const j = o.key.indexOf('/');
+            return { coll: o.key.slice(0, j), id: o.key.slice(j + 1), value: o.value };
+          }) } });
+        } catch (e) {
+          if (g !== gen) return;
+          // Only repeat the strictly smaller batch. A general error must never acknowledge any entry.
+          if (!refused.refuse(part, e)) throw e;
+          continue;
+        }
+        if (g !== gen) return;
+        for (const o of part) {
+          if (o.value === null) { synced.delete(o.key); lastObj.delete(o.key); }
+          else { synced.set(o.key, o.text!); lastObj.set(o.key, o.value); }
+        }
+        // kept: the server held on to a booked print instead of our older copy - load it
+        const gap = r.rev !== newRev + 1 || !!r.kept;
+        newRev = r.rev;
+        if (gap) { await pull(g, true); if (g !== gen) return; }
+        else rev = newRev;
+        saveMeta();
+        break;
+      }
     }
-    rev = Math.max(rev, newRev); saveMeta(); armed = true;
+    const error = refused.message;
+    if (error) {
+      saveMeta();
+      if (c.getSync().error !== error) toast(error);
+      c.setSync({ status: 'fehler', error });
+      return;
+    }
     c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString(), error: undefined, local: undefined, remote: undefined });
   } catch (e) {
     if (g !== gen) return;
@@ -122,8 +155,9 @@ async function pushOnce(g: number) {
 function push(): Promise<void> {
   if (pushing) { again = true; return pushing; }
   const g = gen;
-  pushing = (async () => { do { again = false; await pushOnce(g); } while (again && g === gen && c.getSync().status !== 'fehler'); })().finally(() => { pushing = null; });
-  return pushing;
+  const active = (async () => { do { again = false; await pushOnce(g); } while (again && g === gen && (c.getSync().status !== 'fehler' || c.getSync().error === refused.message)); })().finally(() => { if (pushing === active) pushing = null; });
+  pushing = active;
+  return active;
 }
 /** Fremde Änderungen seit dem bekannten Stand holen. Einträge mit eigener, noch nicht gesendeter Änderung bleiben unberührt. */
 async function pull(g: number, quiet = false) {
@@ -137,12 +171,12 @@ async function pull(g: number, quiet = false) {
       if (changed) apply(cur, pending);
     }
     rev = Math.max(rev, r.rev); saveMeta();
-    if (!quiet && c.getSync().status === 'fehler') c.setSync({ status: 'bereit', error: undefined });
-  } catch (e) { const err = e as { status?: number }; if (err.status === 401) c.signedOut(); else if (err.status === 404) { dropPictures(); void start(userId); } }
+    if (!quiet && c.getSync().status === 'fehler' && !diff().length) c.setSync({ status: 'bereit', error: undefined });
+  } catch (e) { if (g !== gen) return; const err = e as { status?: number }; if (err.status === 401) c.signedOut(); else if (err.status === 404) { dropPictures(); void start(userId); } }
 }
 /** Alles neu vom Server (z. B. nach einer abgelehnten Änderung). */
 async function reload(g: number) {
-  try { const r = await c.call<ItemsAnswer>(`${base()}/items?since=0`); if (g !== gen) return; synced.clear(); apply(fromAnswer(r)); rev = r.rev; saveMeta(); setLive({ role: r.role }); c.setSync({ status: 'bereit', error: undefined }); }
+  try { const r = await c.call<ItemsAnswer>(`${base()}/items?since=0`); if (g !== gen) return; refused.clear(); synced.clear(); apply(fromAnswer(r)); rev = r.rev; saveMeta(); setLive({ role: r.role }); c.setSync({ status: 'bereit', error: undefined }); }
   catch { c.setSync({ status: 'fehler', error: 'Der Stand konnte nicht neu geladen werden.' }); }
 }
 
@@ -215,7 +249,7 @@ async function moveNext(g: number, moved: number, waits: number) {
 
 /** Eine Werkstatt öffnen: vollständig laden, mit der lokalen Kopie abgleichen, Live-Kanal starten. */
 async function open(id: number, g: number) {
-  if (es) { es.close(); es = null; } armed = false; pendingRemote = null; synced.clear(); lastObj = new Map();
+  if (es) { es.close(); es = null; } armed = false; pendingRemote = null; refused.clear(); synced.clear(); lastObj = new Map();
   wid = id; c.setPlace(null); setLive({ activeId: id, members: [], invites: [], online: false }); void loadBambu(id);
   try { localStorage.setItem(activeKey(userId), String(id)); } catch { /* ignore */ }
   c.setSync({ status: 'lädt', error: undefined, local: undefined, remote: undefined });
@@ -297,22 +331,23 @@ export async function start(uid: number) {
 export function stop(keepUser = false) {
   gen += 1; if (es) { es.close(); es = null; } if (unsub) { unsub(); unsub = null; }
   for (const t of [timer, retry, pullTimer, moveTimer]) if (t) clearTimeout(t); timer = retry = pullTimer = moveTimer = null;
-  armed = false; again = false; pendingRemote = null; synced.clear(); lastObj = new Map(); wid = 0; rev = 0; c.setPlace(null); if (!keepUser) userId = 0;
+  pushing = null; armed = false; again = false; pendingRemote = null; refused.clear(); synced.clear(); lastObj = new Map(); wid = 0; rev = 0; c.setPlace(null); if (!keepUser) userId = 0;
   setLive({ on: false, workshops: [], activeId: null, role: null, members: [], invites: [], online: false }); void loadBambu(null);
 }
+export function hasUnsavedChanges() { return !armed || !!timer || !!pushing || diff().length > 0; }
 /** Ungespeichertes jetzt senden (vor Abmelden oder Werkstattwechsel). */
 export async function flush() { if (!armed || c.getSync().status === 'konflikt') return; if (timer) { clearTimeout(timer); timer = null; } await push(); }
-export async function syncNow() { if (!userId) return; if (!armed && c.getSync().status !== 'konflikt') { await start(userId); return; } await flush(); if (!pushing) await pull(gen); }
+export async function syncNow() { if (!userId) return; if (!armed && c.getSync().status !== 'konflikt') { await start(userId); return; } const g = gen; refused.clear(); await flush(); if (g === gen && !pushing) await pull(g); }
 /** Konflikt beim ersten Abgleich: den Stand dieses Browsers behalten (ersetzt den Stand im Konto). */
 export async function keepLocal() {
   if (!pendingRemote) return; const g = gen; const remote = pendingRemote; pendingRemote = null;
-  synced.clear(); for (const k of remote.keys()) synced.set(k, '\u0000'); lastObj = new Map();
+  refused.clear(); synced.clear(); for (const k of remote.keys()) synced.set(k, '\u0000'); lastObj = new Map();
   arm(g); await push();
 }
 /** Konflikt beim ersten Abgleich: den Stand aus dem Konto übernehmen (der Stand des Browsers wird vorher gesichert). */
 export function takeRemote() {
   if (!pendingRemote) return; const g = gen; const remote = pendingRemote; pendingRemote = null;
-  c.backupLocal('Stand aus dem Konto übernommen', { userId, wid }); synced.clear(); apply(remote); arm(g); saveMeta();
+  c.backupLocal('Stand aus dem Konto übernommen', { userId, wid }); refused.clear(); synced.clear(); apply(remote); arm(g); saveMeta();
   c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString(), error: undefined, local: undefined, remote: undefined });
   toast('Stand aus dem Konto übernommen. Der vorige Stand dieses Browsers ist gesichert.');
 }
@@ -321,7 +356,7 @@ export function takeRemote() {
 export async function switchWorkshop(id: number) {
   if (id === wid || !userId) return;
   await flush();
-  if (armed && diff().length) { toast('Es gibt noch ungespeicherte Änderungen. Bitte zuerst die Verbindung prüfen.'); return; }
+  if (hasUnsavedChanges()) { toast('Es gibt noch ungespeicherte Änderungen. Bitte zuerst die Verbindung prüfen.'); return; }
   const g = ++gen; if (unsub) { unsub(); unsub = null; }
   await open(id, g); const w = live.workshops.find((x) => x.id === id); if (w && g === gen) toast(`Werkstatt: ${w.name}`);
 }
