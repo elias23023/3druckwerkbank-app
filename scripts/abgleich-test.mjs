@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Refusals } from '../src/lib/syncBatch.ts';
+import { batches, Refusals } from '../src/lib/syncBatch.ts';
 const refused = new Refusals();
 const project = {key:'projects/p', value:{ name:'Gartenhaus' }, text:'first'};
 const spool = {key:'spools/s', value:{ label:'Rot' }, text:'red'};
@@ -28,3 +28,21 @@ refused.clear();
 assert.deepEqual(refused.eligible(pending),pending);
 assert.equal(refused.message,undefined);
 console.log('OK Abgleich mit eindeutiger Ablehnung, Löschung, Korrektur und Werkstattwechsel');
+
+// Five individually valid values with 3-byte UTF-8 characters exceed the server's 13 MiB request limit.
+const many = Array.from({ length:5 }, (_,i) => {
+  const value = { id:String(i), name:'Muster', description:'☀'.repeat(980000) };
+  return { key:'projects/' + i, value, text:JSON.stringify(value) };
+});
+const requestBytes = ops => Buffer.byteLength(JSON.stringify({ client:'test', ops:ops.map(o => ({
+  coll:'projects', id:o.value.id, value:o.value,
+})) }));
+assert(many.every(op => Buffer.byteLength(op.text) < 3 * 1024 * 1024));
+assert(requestBytes(many) > 13 * 1024 * 1024);
+const parts = [...batches(many)];
+assert(parts.every(part => requestBytes(part) < 13 * 1024 * 1024));
+assert.deepEqual(parts.flat(), many);
+assert.deepEqual([...batches(Array(601).fill(deletion))].map(part => part.length), [300,300,1]);
+assert.deepEqual([...batches([])], []);
+assert.deepEqual([...batches(pending)], [pending]);
+console.log('OK Mehrere große Einträge in Reihenfolge unter der Grenze für den gesamten Auftrag');

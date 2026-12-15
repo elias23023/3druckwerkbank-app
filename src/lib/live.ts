@@ -10,7 +10,7 @@ import { loadBambu, setLeseRolle } from './bambu';
 import { useStore, storeWriteFailed } from '../store';
 import type { PersistedState } from '../types';
 import { internals as c } from './cloud';
-import { Refusals, type Op } from './syncBatch';
+import { batches, Refusals, type Op } from './syncBatch';
 import { isDemo } from './workspace';
 import { clearFileCache } from './pwa';
 import { allowPhotoMove } from './staging';
@@ -104,8 +104,7 @@ async function pushOnce(g: number) {
   if (ops.length) c.setSync({ status: 'speichert', error: undefined });
   try {
     let newRev = rev;
-    for (let i = 0; i < ops.length; i += 300) {
-      const part = ops.slice(i, i + 300);
+    for (const part of batches(ops)) {
       while (part.length) {
         let r: { rev: number; kept?: boolean };
         try {

@@ -1,4 +1,25 @@
 export type Op = { key: string; value: unknown; text?: string };
+
+// /ops accepts 13 MiB. Keep 1 MiB for the envelope and up to 300 escaped IDs (max 80 chars each).
+// The server still validates individual entries and identifies the one to correct.
+const MAX_VALUES = 12 * 1024 * 1024;
+export function* batches(ops: Op[]) {
+  const encoder = new TextEncoder();
+  let part: Op[] = [], size = 0;
+  for (const op of ops) {
+    const text = op.text ?? 'null';
+    const bytes = text.length < 1024 ? text.length * 3 : encoder.encode(text).byteLength;
+    if (part.length && (part.length === 300 || size + bytes > MAX_VALUES)) {
+      yield part;
+      part = [];
+      size = 0;
+    }
+    part.push(op);
+    size += bytes;
+  }
+  if (part.length) yield part;
+}
+
 type Refusal = { text?: string; message: string };
 const labels: Record<string, string> = {
   projects: 'Projekt', tasks: 'Aufgabe', spools: 'Rolle', prints: 'Druck', devices: 'Gerät',
