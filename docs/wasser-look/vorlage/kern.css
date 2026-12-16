@@ -1655,7 +1655,8 @@
 
 /* == Eigene Bedienteile (1.12.): regler, haken, the small status labels - one family with the buttons of the shells ==
    (desktop.css part 12/13, the end of mobil.css). The boxes keep the sizes the browser gave them: the range input stays
-   16 px high with its 2 px margin, the tick 13 x 13 px. */
+   16 px high with its 2 px margin, the tick 13 x 13 px. Use native controls with system colours. */
+@media not (forced-colors: active) {
 [data-wasser] input.range { -webkit-appearance: none; appearance: none; height: 16px; background: transparent; cursor: pointer; }
 [data-wasser] input.range::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(90deg, #ffe0a8, #f59642) 0 0 / var(--p, 0%) 100% no-repeat, rgba(3, 9, 24, .55); box-shadow: inset 0 1px 2px rgba(0,6,20,.6), 0 1px 0 rgba(255,255,255,.18); }
 [data-wasser] input.range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #fff, #ffeed2 46%, #f0b676); box-shadow: 0 1px 3px rgba(0,10,30,.6), inset 0 0 0 1px rgba(255,255,255,.7), 0 0 0 0 rgba(255,196,120,0); transition: box-shadow .18s ease; }
@@ -1667,6 +1668,7 @@
 [data-wasser] input[type="checkbox"]:hover { box-shadow: inset 0 0 0 1px rgba(255,226,180,.8), inset 0 1px 2px rgba(0,6,20,.6), 0 0 0 3px rgba(255,196,120,.18); }
 [data-wasser] input[type="checkbox"]:checked { background-color: #ffb866; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.4l2.3 2.3 4.5-5.1' fill='none' stroke='%232a1606' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"), linear-gradient(180deg, #ffe6b8, #f59a48); background-size: 11px 11px, 100% 100%; box-shadow: inset 0 0 0 1px rgba(255,240,210,.85), 0 0 8px rgba(255,186,104,.5); }
 [data-wasser] input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
+}
 /* status labels: a flat tint with a fine rim in their colour - they only SHOW a state, so no line of light on top (that
    belongs to what can be pressed; with it and a stronger rim they read as small bronze buttons, 4.12.) */
 [data-wasser] .pill.pill--ok { background: linear-gradient(180deg, rgba(110,230,150,.30), rgba(60,180,110,.15)) !important; box-shadow: inset 0 0 0 1px rgba(130,235,165,.34) !important; color: #d9ffe5 !important; }
@@ -1829,6 +1831,22 @@
 :root [data-wasser] .toast .btn.toast__undo:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 @media (forced-colors: active) {
   :root [data-wasser] .toast .btn.toast__undo { border: 1px solid ButtonText; }
+  /* Keep the same moving marker. The inner line marks the selection even without shadows or gradients. */
+  [data-wasser] :is(.dock, .m-tabs, .wa-markierung, .seg > .on, .tabs > .on, .pills > .pill--on,
+                   .tile.on, .island-lib > .on, .check--on)::before {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  [data-wasser] .check { border-color: ButtonText !important; }
+  [data-wasser] .progress { background: Canvas; border: 1px solid CanvasText; }
+  [data-wasser] .progress > i { forced-color-adjust: none; background: Highlight !important; }
+  [data-wasser] .progress > i::after { display: none; }
+  [data-wasser] :focus-visible:not(#wa-nie):not([tabindex="-1"]) {
+    transition: none !important;
+    /* Chromium rounds scaled outlines down. Keep two visible pixels in the compact desktop layout. */
+    outline: 3px dashed Highlight !important;
+    outline-offset: 2px !important;
+  }
 }
 :root [data-wasser] :is(.sheet, .cmd, .panel, .m-card) :is(.item, .sim-item, .cmd__item, .stat, .konto-side, .bereich-card, .dev-row, .tile, .gcard) {
   color: var(--day-ink); text-shadow: var(--day-shade);
