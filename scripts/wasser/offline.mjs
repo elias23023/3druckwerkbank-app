@@ -5,7 +5,7 @@ const origin = new URL(APP);
 assert(['localhost','127.0.0.1','[::1]'].includes(origin.hostname));
 const browser = await pw.chromium.launch();
 try {
-  for (const [width,height] of [[1920,1080],[390,844]]) {
+  for (const [width,height] of [[2000,993],[390,844]]) {
     const context = await browser.newContext({ viewport:{width,height}, reducedMotion:'reduce' });
     const page = await context.newPage();
     page.setDefaultTimeout(18000);
@@ -43,8 +43,38 @@ try {
     await command('Neues Projekt anlegen');
     assert.equal(await name.inputValue(),'Offline-Windlicht');
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1')).state.spools.map(s => s.label)),['Offline-Testrolle']);
+    const next = () => page.locator('.sheet__foot').getByRole('button',{name:'Weiter',exact:true}).click();
+    const type = page.getByRole('textbox',{name:'Eigene Projektart',exact:true});
+    const area = page.getByRole('textbox',{name:'Eigener Bereich',exact:true});
+    await next();
+    await type.fill('Leuchtobjekt');
+    await next();
+    await area.fill('Balkon');
+    // Close before the debounce and without confirming the second text. Both fields must survive.
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !history.state?.wbBogen && !document.querySelector('.sheet'));
+    await page.reload({waitUntil:'domcontentloaded'});
+    await command('Neues Projekt anlegen');
+    await next();
+    await page.getByText('Eigene Art: Leuchtobjekt',{exact:true}).waitFor();
+    await next();
+    assert.equal(await area.inputValue(),'Balkon');
+    await area.press('Enter');
+    await area.fill('Balkon');
+    await page.getByRole('button',{name:'Hinzufügen',exact:true}).click();
+    await area.fill('Fenster');
+    await next();
+    await next();
+    await page.locator('.sheet__foot').getByRole('button',{name:'Projekt erstellen',exact:true}).click();
+    await page.waitForSelector('.sheet',{state:'detached'});
+    const state = await page.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1')).state);
+    const project = state.projects.find(p => p.name === 'Offline-Windlicht');
+    assert.equal(project.type,'Leuchtobjekt');
+    assert.deepEqual(project.areas,['Balkon','Fenster']);
+    assert(!('customType' in project || 'customArea' in project));
+    assert.equal(state.ui.drafts['projekt:neu'],undefined);
     assert.deepEqual(errors,[]);
     await context.close();
-    console.log('OK',width,'Offline-Start, Rolle angelegt, Projektentwurf und Rolle nach Offline-Neustart vorhanden');
+    console.log('OK',width,'Offline-Start, Rolle, Projektentwurf und eigene Bereiche bis zur Projekterstellung');
   }
 } finally { await browser.close(); }

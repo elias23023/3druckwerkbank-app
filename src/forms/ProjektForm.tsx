@@ -8,8 +8,9 @@ import { id, nowIso } from '../lib/format';
 import { islandSrc, ISLAND_META } from '../scene/Island';
 import { navigate } from '../router';
 import { IFlag, ITrash, IArrowR, IArrowL } from '../ui/Icons';
+import { useProjectPhotos } from './useProjectPhotos';
 
-type Draft = Pick<Project, 'name' | 'description' | 'type' | 'areas' | 'tags' | 'priority' | 'difficulty' | 'island' | 'requiredSpools' | 'plannedHours' | 'plannedStart' | 'plannedEnd' | 'difficultyReason'> & { printerId?: string; photoDataUrl?: string; /** the stored draft had a picture that could not be kept (a draft holds no pictures) */ pictureDropped?: boolean };
+type Draft = Pick<Project, 'name' | 'description' | 'type' | 'areas' | 'tags' | 'priority' | 'difficulty' | 'island' | 'requiredSpools' | 'plannedHours' | 'plannedStart' | 'plannedEnd' | 'difficultyReason'> & { customType?: string; customArea?: string; printerId?: string; photoDataUrl?: string; /** the stored draft had a picture that could not be kept (a draft holds no pictures) */ pictureDropped?: boolean };
 const blank = (): Draft => ({ name: '', description: '', type: '', areas: [], tags: [], priority: 2, difficulty: 2, island: { kind: 'bibliothek', libraryId: 'ideen', frame: { ratio: 'quer', offsetX: 0, offsetY: 0, zoom: 1, style: 'holz' } }, requiredSpools: [], plannedHours: undefined });
 const TYPE_HINT: Record<string, string> = { 'Reparatur / Ersatzteil': 'Etwas Kaputtes wieder nutzbar machen', 'Halterung / Befestigung': 'Perfekt angepasst, überall einsetzbar', 'Organizer / Aufbewahrung': 'Ordnung für Schublade und Werkbank', 'Werkzeug / Hilfsmittel': 'Helfer für die Werkstatt', 'Gehäuse / Elektronik': 'Schützen, ordnen, möglich machen', 'Mechanisches Bauteil': 'Zahnräder, Lager, Gelenke', 'Prototyp / Testteil': 'Schnell ausprobieren', 'Deko / Geschenk': 'Schönes für dich und andere', 'Modell / Miniatur': 'Maßstab und Details', 'Experiment / Neue Idee': 'Etwas noch nie Gedrucktes', 'Sonstiges / Universal': 'Passt in keine Schublade' };
 /** `own`: the island was painted for exactly this project type (art-*) or this area (bereich-*); it then comes first. */
@@ -69,7 +70,12 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
   // a draft came back (only a new project keeps one): the form says so, and that its picture has to be chosen again
   const [restored, setRestored] = useState(() => { const dr = existing ? undefined : (s.ui.drafts[key] as Draft | undefined); return !!dr && !!(dr.name?.trim() || dr.description?.trim() || dr.type); });
   const [tagText, setTagText] = useState(d.tags.join(', '));
-  const [custom, setCustom] = useState(''); const [customArea, setCustomArea] = useState(''); const [showAll, setShowAll] = useState(false); const [showMore, setShowMore] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const photos = useProjectPhotos();
+  const latest = useRef(d);
+  const custom = d.customType ?? '';
+  const customArea = d.customArea ?? '';
   // Entwurf nur für neue Projekte merken (ohne Fotos, zeitversetzt): beim Bearbeiten gelten immer die aktuellen Werte des Projekts
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null); const pending = useRef<Draft | null>(null);
   // (the sheet closes within the half second: what was typed last goes into the draft at once instead of getting lost)
@@ -90,13 +96,29 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
     };
   }, [key]);
   const upd = (patch: Partial<Draft>) => {
-    const nd = { ...d, ...patch }; setD(nd); if (existing) return; if (draftTimer.current) clearTimeout(draftTimer.current);
+    // A photo can finish after several edits. Merge only its changes into the latest draft.
+    const nd = { ...latest.current, ...patch };
+    latest.current = nd;
+    setD(nd);
+    if (existing) return;
+    if (draftTimer.current) clearTimeout(draftTimer.current);
     // an own picture is not kept: the draft falls back to the default island, not to the empty frame, and remembers that a picture is missing
     const hadPicture = !!nd.photoDataUrl || (nd.island.kind === 'eigenes' && !!nd.island.photoDataUrl) || !!nd.pictureDropped;
     pending.current = { ...nd, photoDataUrl: undefined, pictureDropped: hadPicture || undefined, island: nd.island.kind === 'eigenes' ? { ...nd.island, photoDataUrl: undefined, kind: 'bibliothek', libraryId: 'ideen' } : { ...nd.island, photoDataUrl: undefined } };
     draftTimer.current = setTimeout(() => { draftTimer.current = null; if (pending.current) useStore.getState().setDraft(key, pending.current); }, 500);
   };
-  const startOver = () => { if (draftTimer.current) { clearTimeout(draftTimer.current); draftTimer.current = null; } pending.current = null; s.clearDraft(key); setD(blank()); setTagText(''); setStep(1); setRestored(false); };
+  const startOver = () => {
+    photos.cancel();
+    if (draftTimer.current) clearTimeout(draftTimer.current);
+    draftTimer.current = null;
+    pending.current = null;
+    s.clearDraft(key);
+    latest.current = blank();
+    setD(latest.current);
+    setTagText('');
+    setStep(1);
+    setRestored(false);
+  };
   const pictureMissing = restored && !!d.pictureDropped && !d.photoDataUrl && !(d.island.kind === 'eigenes' && d.island.photoDataUrl);
   const close = () => s.closeSheet();
   const suggested = useMemo(() => {
@@ -106,27 +128,46 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
     return [...LIB].filter((l) => l.id !== 'rahmen' && l.id !== 'staffelei').sort((a, b) => score(b) - score(a) || (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0)).slice(0, 3);
   }, [d.type, d.areas, s.projects]);
   const suggestedTags = useMemo(() => { const t = new Set<string>(); if (d.areas.includes('Garten & Outdoor')) { t.add('wetterfest'); t.add('ASA'); } if (d.type === 'Gehäuse / Elektronik') { t.add('Gehäuse'); t.add('PETG'); } if (d.type === 'Halterung / Befestigung') t.add('Wandmontage'); if (d.type === 'Reparatur / Ersatzteil') t.add('Ersatzteil'); return [...t].filter((x) => !d.tags.includes(x)); }, [d.areas, d.type, d.tags]);
+  const withArea = (area: string) => area && !d.areas.includes(area) ? [...d.areas, area] : d.areas;
+  const commitType = () => { if (custom.trim()) upd({ type: custom.trim(), customType: undefined }); };
+  const commitArea = () => { if (customArea.trim()) upd({ areas: withArea(customArea.trim()), customArea: undefined }); };
+  const next = () => {
+    if (step === 2) commitType();
+    if (step === 3) commitArea();
+    setStep(step + 1);
+  };
   const save = () => {
-    if (!d.name.trim()) return;
+    if (!d.name.trim() || photos.reading) return;
     const tags = [...new Set(tagText.split(',').map((t) => t.trim()).filter(Boolean))];
-    const { printerId, photoDataUrl, pictureDropped, ...rest } = d; void printerId; void pictureDropped;
-    const tmpl = MILESTONE_TEMPLATES[d.type] ?? MILESTONE_TEMPLATES.default;
+    const { printerId, photoDataUrl, pictureDropped, customType, customArea, ...rest } = d;
+    void printerId; void pictureDropped;
+    rest.type = customType?.trim() || d.type;
+    rest.areas = withArea(customArea?.trim() ?? '');
+    const tmpl = MILESTONE_TEMPLATES[rest.type] ?? MILESTONE_TEMPLATES.default;
     const files = photoDataUrl ? [{ id: id('f'), name: 'Idee.jpg', kind: 'skizze' as const, createdAt: nowIso(), dataUrl: photoDataUrl }] : [];
-    const p: Project = existing ? { ...existing, ...rest, tags } : { ...rest, tags, type: d.type || 'Sonstiges / Universal', id: id('p'), stage: 'Idee', progress: 0, favorite: false, createdAt: nowIso(), updatedAt: nowIso(), milestones: tmpl.map((t, i) => ({ id: id('ms'), title: t, done: false, order: i })), versions: [], files, notes: '', experiences: [], history: [] };
+    const p: Project = existing ? { ...existing, ...rest, tags } : { ...rest, tags, type: rest.type || 'Sonstiges / Universal', id: id('p'), stage: 'Idee', progress: 0, favorite: false, createdAt: nowIso(), updatedAt: nowIso(), milestones: tmpl.map((t, i) => ({ id: id('ms'), title: t, done: false, order: i })), versions: [], files, notes: '', experiences: [], history: [] };
     if (draftTimer.current) { clearTimeout(draftTimer.current); draftTimer.current = null; } pending.current = null;
     s.upsertProject(p); s.clearDraft(key); close(); s.toast(existing ? 'Projekt gespeichert' : `Projekt „${p.name}“ angelegt`);
     if (!existing) { navigate({ world: 'projekte' }); s.spotlight(p.id); }
   };
-  const readPhoto = (file: File, cb: (url: string) => void) => { const r = new FileReader(); r.onload = () => { const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); const k = Math.min(1, 800 / Math.max(img.width, img.height)); c.width = img.width * k; c.height = img.height * k; c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height); cb(c.toDataURL('image/jpeg', .82)); }; img.src = String(r.result); }; r.readAsDataURL(file); };
+  const selectIsland = (libraryId: LibraryIsland) => {
+    photos.cancel('island');
+    upd({ island: { ...d.island, kind: 'bibliothek', libraryId } });
+  };
+  const loadIsland = (file: File) => photos.load('island', file, photoDataUrl => {
+    const { island } = latest.current;
+    upd({ island: { ...island, kind: 'eigenes', libraryId: island.libraryId === 'staffelei' ? 'staffelei' : 'rahmen', photoDataUrl } });
+  });
   const fr = d.island.frame; const easel = d.island.libraryId === 'staffelei'; const meta = ISLAND_META[easel ? 'staffelei' : 'rahmen'];
-  const canNext = step === 1 ? !!d.name.trim() : step === 2 ? !!d.type : true;
+  const canNext = step === 1 ? !!d.name.trim() : step === 2 ? !!(d.type || custom.trim()) : true;
   const titles = ['Idee', 'Projektart', 'Einsatzbereiche', 'Projektwelt', 'Details'];
 
   return (
     <Sheet title={existing ? 'Projekt bearbeiten' : `Neues Projekt · ${titles[step - 1]}`} icon={<IFlag />} onClose={close} sofort={!existing}
       foot={<>
         {!existing && step > 1 ? <button className="btn" onClick={() => setStep(step - 1)}><IArrowL width={14} height={14} /> Zurück</button> : null}
-        {step < 5 ? <button className="btn btn--primary" disabled={!canNext} onClick={() => setStep(step + 1)}>Weiter <IArrowR width={14} height={14} /></button> : <button className="btn btn--primary" onClick={save} disabled={!d.name.trim()}>{existing ? 'Speichern' : 'Projekt erstellen'}</button>}
+        {step < 5 ? <button className="btn btn--primary" disabled={!canNext} onClick={next}>Weiter <IArrowR width={14} height={14} /></button> : <button className="btn btn--primary" onClick={save} disabled={!d.name.trim() || photos.reading}>{existing ? 'Speichern' : 'Projekt erstellen'}</button>}
+        {photos.reading ? <span className="xs muted" role="status">Bild wird geladen …</span> : null}
         <button className="btn btn--ghost" onClick={close}>Abbrechen</button>
         {step < 5 && !canNext ? <span className="xs muted grund" role="status">{step === 1 ? 'Name fehlt' : 'Projektart fehlt'}</span> : null}
         {existing ? <button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} onClick={() => { if (confirm(`„${existing.name}“ in den Papierkorb verschieben?`)) { s.deleteProject(existing.id); close(); navigate({ world: 'projekte' }); } }}><ITrash width={13} height={13} /> Löschen</button> : null}
@@ -138,14 +179,19 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
         <>
           <Field label="Projektname *"><input className="input" value={d.name} onChange={(e) => upd({ name: e.target.value })} placeholder="z. B. Sensorhalter Garten" autoFocus={!existing} /></Field>
           <Field label="Kurze Beschreibung"><textarea className="textarea" value={d.description} onChange={(e) => upd({ description: e.target.value })} placeholder="Was soll entstehen, wofür, welche Anforderungen?" /></Field>
-          {!existing ? <Field label="Foto, Screenshot oder Skizze (optional)"><div className="row"><label className="btn btn--sm">Bild wählen …<input type="file" accept="image/*" className="datei-leise" aria-label="Bild wählen" onChange={(e) => { const f = e.target.files?.[0]; if (f) readPhoto(f, (u) => upd({ photoDataUrl: u })); }} /></label>{d.photoDataUrl ? <img src={d.photoDataUrl} alt="" style={{ height: 48, borderRadius: 8 }} /> : null}</div></Field> : null}
+          {!existing ? <Field label="Foto, Screenshot oder Skizze (optional)"><div className="row"><label className="btn btn--sm">Bild wählen …<input type="file" accept="image/*" className="datei-leise" aria-label="Bild wählen" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void photos.load('idea', f, photoDataUrl => upd({ photoDataUrl })); }} /></label>{d.photoDataUrl ? <img src={d.photoDataUrl} alt="" style={{ height: 48, borderRadius: 8 }} /> : null}</div></Field> : null}
         </>
       ) : null}
 
       {(step === 2 || existing) ? (
         <Field label="Projektart (genau eine)">
-          <div className="tiles">{(showAll ? PROJECT_TYPES : PROJECT_TYPES.slice(0, 6)).map((t) => <button key={t} type="button" aria-pressed={d.type === t} className={`tile${d.type === t ? ' on' : ''}`} onClick={() => upd({ type: t })}><b>{t}</b><small>{TYPE_HINT[t]}</small></button>)}</div>
-          <div className="row" style={{ gap: 6 }}>{!showAll ? <button className="btn btn--sm btn--ghost" onClick={() => setShowAll(true)}>Weitere Arten</button> : null}<input className="input" style={{ flex: 1, padding: '5px 8px', fontSize: 12 }} placeholder="Eigene Projektart … (Enter)" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && custom.trim()) { upd({ type: custom.trim() }); setCustom(''); } }} /></div>
+          <div className="tiles">{(showAll ? PROJECT_TYPES : PROJECT_TYPES.slice(0, 6)).map((t) => <button key={t} type="button" aria-pressed={d.type === t} className={`tile${d.type === t ? ' on' : ''}`} onClick={() => upd({ type: t, customType: undefined })}><b>{t}</b><small>{TYPE_HINT[t]}</small></button>)}</div>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            {!showAll ? <button className="btn btn--sm btn--ghost" onClick={() => setShowAll(true)}>Weitere Arten</button> : null}
+            <input className="input" style={{ flex: '1 1 150px', minWidth: 0 }} aria-label="Eigene Projektart" placeholder="Eigene Projektart …"
+              value={custom} onChange={e => upd({ customType: e.target.value })}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) commitType(); }} />
+          </div>
           {d.type && !PROJECT_TYPES.includes(d.type) ? <span className="pill pill--acc xs" style={{ alignSelf: 'flex-start' }}>Eigene Art: {d.type}</span> : null}
         </Field>
       ) : null}
@@ -153,7 +199,13 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
       {(step === 3 || existing) ? (
         <Field label="Einsatzbereiche (mehrere möglich)">
           <div className="tiles">{AREAS.slice(0, showMore ? AREAS.length : 6).map((a) => <button key={a} type="button" aria-pressed={d.areas.includes(a)} className={`tile${d.areas.includes(a) ? ' on' : ''}`} onClick={() => upd({ areas: d.areas.includes(a) ? d.areas.filter((x) => x !== a) : [...d.areas, a] })}><b>{a}</b></button>)}</div>
-          <div className="row" style={{ gap: 6 }}>{!showMore ? <button className="btn btn--sm btn--ghost" onClick={() => setShowMore(true)}>Weitere Bereiche</button> : null}<input className="input" style={{ flex: 1, padding: '5px 8px', fontSize: 12 }} placeholder="Eigener Bereich … (Enter)" value={customArea} onChange={(e) => setCustomArea(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && customArea.trim()) { upd({ areas: [...d.areas, customArea.trim()] }); setCustomArea(''); } }} /></div>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            {!showMore ? <button className="btn btn--sm btn--ghost" onClick={() => setShowMore(true)}>Weitere Bereiche</button> : null}
+            <input className="input" style={{ flex: '1 1 150px', minWidth: 0 }} aria-label="Eigener Bereich" placeholder="Eigener Bereich …"
+              value={customArea} onChange={e => upd({ customArea: e.target.value })}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) commitArea(); }} />
+            {customArea.trim() ? <button type="button" className="btn btn--sm" onClick={commitArea}>Hinzufügen</button> : null}
+          </div>
           {d.areas.filter((a) => !AREAS.includes(a)).map((a) => <span key={a} className="pill pill--acc xs" style={{ alignSelf: 'flex-start' }}>Eigener Bereich: {a}</span>)}
         </Field>
       ) : null}
@@ -162,8 +214,8 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
         <>
           <Field label={existing ? 'Projektwelt' : 'Vorgeschlagene Projektwelten'}>
             <div className="island-lib">
-              {(existing ? LIB.filter((l) => l.id !== 'rahmen' && l.id !== 'staffelei') : suggested).map((l) => <button key={l.id} type="button" aria-pressed={d.island.kind === 'bibliothek' && d.island.libraryId === l.id} className={d.island.kind === 'bibliothek' && d.island.libraryId === l.id ? 'on' : ''} onClick={() => upd({ island: { ...d.island, kind: 'bibliothek', libraryId: l.id } })}><img src={islandSrc(l.id, 256)} alt="" />{l.name}<small className="xs muted">{l.hint}</small></button>)}
-              <label className={`${d.island.kind === 'eigenes' ? 'on' : ''}`} style={{ cursor: 'pointer' }}><img src={islandSrc('rahmen', 256)} alt="" />Eigenes Bild<input type="file" accept="image/*" className="datei-leise" aria-label="Eigenes Bild wählen" onChange={(e) => { const f = e.target.files?.[0]; if (f) readPhoto(f, (u) => upd({ island: { ...d.island, kind: 'eigenes', libraryId: d.island.libraryId === 'staffelei' ? 'staffelei' : 'rahmen', photoDataUrl: u } })); }} /></label>
+              {(existing ? LIB.filter((l) => l.id !== 'rahmen' && l.id !== 'staffelei') : suggested).map((l) => <button key={l.id} type="button" aria-pressed={d.island.kind === 'bibliothek' && d.island.libraryId === l.id} className={d.island.kind === 'bibliothek' && d.island.libraryId === l.id ? 'on' : ''} onClick={() => selectIsland(l.id)}><img src={islandSrc(l.id, 256)} alt="" />{l.name}<small className="xs muted">{l.hint}</small></button>)}
+              <label className={`${d.island.kind === 'eigenes' ? 'on' : ''}`} style={{ cursor: 'pointer' }}><img src={islandSrc('rahmen', 256)} alt="" />Eigenes Bild<input type="file" accept="image/*" className="datei-leise" aria-label="Eigenes Bild wählen" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void loadIsland(f); }} /></label>
             </div>
             <span className="xs faint">Vorschläge nach Projektart und Bereich. Individuell generierte Welten folgen später.</span>
           </Field>

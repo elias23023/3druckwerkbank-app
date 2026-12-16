@@ -8,7 +8,10 @@ import { useSyncExternalStore } from 'react';
 const CHECK_EVERY = 30 * 60_000;
 let updateReady = false;
 let reloadCheck: (() => boolean) | null = null;
+let reloadTimer: ReturnType<typeof setTimeout> | undefined;
 function finishUpdate() {
+  clearTimeout(reloadTimer);
+  reloadTimer = undefined;
   const check = reloadCheck;
   reloadCheck = null;
   if (check?.()) location.reload();
@@ -47,8 +50,9 @@ export function applyUpdate(check: () => boolean) {
   reloadCheck = check;
   const waiting = registration?.waiting;
   if (!waiting) { finishUpdate(); return; }
+  // A blocked reload may be retried with the same check. Each attempt needs its own full timeout.
+  reloadTimer = setTimeout(finishUpdate, 4000);
   waiting.postMessage('wb-skip-waiting'); // the reload follows on 'controllerchange'
-  setTimeout(() => { if (reloadCheck === check) finishUpdate(); }, 4000); // in case the change never arrives
 }
 
 // ---- private pictures kept by the service worker (/api/files/…, see `file()` in public/sw.js) ----

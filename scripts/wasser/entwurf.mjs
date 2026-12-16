@@ -5,7 +5,7 @@ const origin = new URL(APP);
 assert(['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname));
 const browser = await pw.chromium.launch();
 try {
-  for (const [width, height] of [[1920,1080],[390,844]]) {
+  for (const [width, height] of [[2000,993],[390,844]]) for (const trigger of ['controllerchange', 'timeout']) {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce', serviceWorkers:'block' });
     page.setDefaultTimeout(16000);
     await page.route('**/*', route => {
@@ -14,17 +14,27 @@ try {
       if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
       return route.continue();
     });
-    await page.addInitScript(() => {
+    await page.addInitScript(trigger => {
       localStorage.setItem('3druckwerkbank:willkommen','1');
       const api = new EventTarget();
+      window.requested = 0;
       const worker = { postMessage(message, ports) {
         if (message === 'wb-info') ports[0].postMessage({ files:['/new.js'] });
-        if (message === 'wb-skip-waiting') window.requested = true;
+        if (message !== 'wb-skip-waiting') return;
+        // The first takeover is deliberately delayed until the form is open again.
+        // On retry the worker either responds or leaves the app to its four-second fallback.
+        if (++window.requested === 2) {
+          const start = performance.now();
+          window.addEventListener('pagehide', () => {
+            sessionStorage.setItem('update-wait-ms', String(performance.now() - start));
+          }, { once: true });
+          if (trigger === 'controllerchange') queueMicrotask(() => api.dispatchEvent(new Event('controllerchange')));
+        }
       }};
       api.controller = {};
       api.register = async () => Object.assign(new EventTarget(), { waiting: worker });
       Object.defineProperty(navigator,'serviceWorker',{value:api});
-    });
+    }, trigger);
     await page.goto(APP + '/#/projekte');
     const update = page.getByRole('button', { name:'Neu laden', exact:true });
     const create = page.getByRole('button', { name:width < 900 ? /Neues Projekt/ : /Neu$/ }).first();
@@ -41,22 +51,30 @@ try {
     assert.equal(draft.photoDataUrl, undefined);
     await update.dispatchEvent('click');
     await page.locator('.toast').getByText(/Update wartet/).waitFor();
-    assert.equal(await page.evaluate(() => !!window.requested), false);
+    assert.equal(await page.evaluate(() => window.requested), 0);
     await page.keyboard.press('Escape');
     await update.click();
-    await page.waitForFunction(() => window.requested === true);
+    await page.waitForFunction(() => window.requested === 1);
     await create.click();
     await name.waitFor();
     assert.equal(await name.inputValue(), 'Offline-Entwurf');
+    const changed = `Zweiter Entwurf · ${trigger}`;
+    await name.fill(changed);
     await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new Event('controllerchange')));
     await page.locator('.toast').getByText(/Update wartet/).waitFor();
-    assert.equal(await name.inputValue(), 'Offline-Entwurf');
+    assert.equal(await name.inputValue(), changed);
+    assert.equal(await page.evaluate(() => window.requested), 1);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !history.state?.wbBogen && !document.querySelector('.sheet'));
-    await page.reload();
+    // Let the application reload itself. A manual reload would mask a broken retry.
+    await Promise.all([page.waitForEvent('domcontentloaded'), update.click()]);
+    assert.equal(await page.evaluate(() => performance.getEntriesByType('navigation')[0].type), 'reload');
+    const elapsed = await page.evaluate(() => sessionStorage.getItem('update-wait-ms'));
+    assert.notEqual(elapsed, null, 'The second request must reach the waiting worker');
+    assert.equal(Number(elapsed) >= 3900, trigger === 'timeout', `Unexpected reload delay for ${trigger}: ${elapsed} ms`);
     await create.click();
-    assert.equal(await name.inputValue(), 'Offline-Entwurf');
+    assert.equal(await name.inputValue(), changed);
     await page.close();
-    console.log('OK',width,'Projektentwurf, Update bei offenem Formular, verspäteter Versionswechsel und Neustart');
+    console.log('OK', width, trigger, 'Update blockiert bei offenem Projekt, geänderter Entwurf nach automatischem Neustart vorhanden');
   }
 } finally { await browser.close(); }
