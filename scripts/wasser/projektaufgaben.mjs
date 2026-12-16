@@ -1,6 +1,7 @@
 // Local demo only. A task draft belongs to its project, across cards, detail sheets and reloads.
 import assert from 'node:assert/strict';
 import { APP, pw, wetterRoute } from './lib.mjs';
+import { measure } from './kontrast-lib.mjs';
 
 const origin = new URL(APP);
 assert(['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname));
@@ -116,6 +117,12 @@ async function check(width, height) {
     await card.input.fill('Demohalter');
     await more.click();
     await checkSize(page, sheet);
+    const done = '.sheet .list .item .check--on + span';
+    await page.locator(done).first().waitFor();
+    assert(await page.locator(done).evaluateAll(els => els.every(el => getComputedStyle(el).opacity === '1')));
+    const values = await measure(page, [done]);
+    assert(values.length && values[0][1] >= 4.5, JSON.stringify(values));
+    console.log(width, 'Erledigte Aufgabe', values[0][1]);
     assert.equal(await sheet.input.inputValue(), 'Demohalter');
     await sheet.input.fill('Messung wieder aufnehmen');
     await page.keyboard.press('Escape');

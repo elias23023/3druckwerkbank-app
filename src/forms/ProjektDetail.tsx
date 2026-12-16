@@ -52,7 +52,10 @@ export function TasksFull({ p }: { p: Project }) {
         {tasks.length === 0 ? <p {...leer()} className="muted small">Keine Aufgaben.</p> : tasks.map((t, i) => (
           <div key={t.id} {...weich(t.id)} className="item" style={{ padding: '6px 8px' }}>
             <Check on={t.done} skip={t.skipped} onClick={() => s.toggleTask(t.id)} />
-            <span className="grow small ellipsis" style={{ textDecoration: t.skipped ? 'line-through' : undefined, opacity: t.done || t.skipped ? .6 : 1 }}>{t.title}{t.kind !== 'allgemein' ? <span className="xs faint"> · {t.kind}</span> : null}</span>
+            <span className={`grow small ellipsis${t.done || t.skipped ? ' muted' : ''}`}
+              style={{ textDecoration: t.skipped ? 'line-through' : undefined }}>
+              {t.title}{t.kind !== 'allgemein' ? <span className="xs muted"> · {t.kind}</span> : null}
+            </span>
             <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} title="Überspringen" aria-label="Überspringen" onClick={() => s.skipTask(t.id)}><ISkip width={12} height={12} /></button>
             <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === 0} aria-label="Nach oben" onClick={() => s.moveTask(t.id, -1)}><IUp width={12} height={12} /></button>
             <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === tasks.length - 1} aria-label="Nach unten" onClick={() => s.moveTask(t.id, 1)}><IDown width={12} height={12} /></button>
