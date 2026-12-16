@@ -1,3 +1,4 @@
+import { Projektaufgabe } from '../ui/Projektaufgabe';
 import { ueberfaellig, wartungsTermine } from '../lib/tagwerk';
 import { tipp } from '../ui/tipp';
 import { useBambu, isBusy } from '../lib/bambu';
@@ -271,7 +272,6 @@ function MProjekte() {
 
 function MProjekt({ p, now }: { p: Project; now: Date }) {
   const st = useStore();
-  const [newTask, setNewTask] = useState('');
   const tasks = st.tasks.filter((t) => t.projectId === p.id).sort((a, b) => a.order - b.order);
   const prints = st.prints.filter((pr) => pr.projectId === p.id).sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
   const ms = [...p.milestones].sort((a, b) => a.order - b.order);
@@ -291,8 +291,8 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
         <div className="m-ms">{ms.map((m) => <div key={m.id} className="m-row"><Check on={m.done} skip={m.skipped} onClick={() => st.setMilestone(p.id, m.id, { done: !m.done, skipped: false })} /><span className="grow" style={{ textDecoration: m.skipped ? 'line-through' : undefined, opacity: m.done ? .7 : 1 }}>{m.title}</span></div>)}</div>
       </Card>
       <Card title="Aufgaben" icon={<IClock />} count={tasks.filter((t) => !t.done && !t.skipped).length} onMore={() => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'aufgaben' })}>
+        <Projektaufgabe key={p.id} projectId={p.id} />
         {tasks.filter((t) => !t.done && !t.skipped).map((t) => <div key={t.id} {...weich(t.id)} className="m-row"><Check on={t.done} onClick={() => st.toggleTask(t.id)} /><span className="grow">{t.title}</span></div>)}
-        <input className="input" placeholder="Aufgabe hinzufügen …" value={newTask} onChange={(e) => setNewTask(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && newTask.trim()) { st.addTask({ projectId: p.id, title: newTask.trim(), kind: 'allgemein' }); setNewTask(''); } }} />
       </Card>
       <Card title="Drucke" icon={<IPrinter />} count={prints.length} onMore={() => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'drucke' })}>
         {prints.length === 0 ? <span className="muted small">Noch kein Druck.</span> : prints.slice(0, 4).map((pr) => <div key={pr.id} className="m-row m-row--click" {...tipp(() => st.openSheet({ kind: 'druck', printId: pr.id }))}><i className="dot" style={{ background: pr.status === 'läuft' ? '#7cc6ff' : pr.result === 'erfolg' ? '#4ccf7a' : pr.result === 'fehldruck' ? '#ff6b6b' : pr.result === 'nacharbeit' ? '#ffb547' : '#8a8f96' }} /><div className="col grow" style={{ gap: 1 }}><span className="small">{pr.name}</span><span className="xs muted">{pr.status === 'läuft' ? `${Math.round(printProgress(pr, now.getTime()) * 100)} % · noch ${fmtDuration(printRemainingMin(pr, now.getTime()))}` : pr.status === 'fertig' ? `${resultLabel(pr.result) || 'fertig'} · ${fmtDate(pr.finishedAt)}` : pr.status}</span></div></div>)}

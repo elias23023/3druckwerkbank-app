@@ -1,3 +1,4 @@
+import { Projektaufgabe } from '../ui/Projektaufgabe';
 import { useState, type ReactNode } from 'react';
 import type { Project } from '../types';
 import { STAGES } from '../types';
@@ -24,7 +25,6 @@ export function ProjektInnen({ project: p }: { project: Project }) {
   const tasks = s.tasks.filter((t) => t.projectId === p.id).sort((a, b) => a.order - b.order);
   const prints = s.prints.filter((pr) => pr.projectId === p.id).sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? '') || a.queueOrder - b.queueOrder);
   const [tab, setTab] = useState<'bilder' | '3d' | 'notizen'>('bilder');
-  const [newTask, setNewTask] = useState('');
   const [auf, setAuf] = useState<Falt[]>(readFalt);
   const toggle = (k: Falt) => { const n = auf.includes(k) ? auf.filter((x) => x !== k) : [...auf, k]; setAuf(n); try { sessionStorage.setItem(FALT_KEY, JSON.stringify(n)); } catch { /* private mode: it is then remembered until the page is left */ } };
   const addPhoto = useAddPhoto(p);
@@ -108,7 +108,7 @@ export function ProjektInnen({ project: p }: { project: Project }) {
       {/* bottom row */}
       <div className="bottom-row bottom-row--innen">
         <Panel title="Aufgaben" icon={<ICheck />} right={more('aufgaben')} delay={180}
-          foot={<input className="input" style={{ padding: '4px 8px', fontSize: 12 }} placeholder="Aufgabe hinzufügen … (Enter)" value={newTask} onChange={(e) => setNewTask(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && newTask.trim()) { s.addTask({ projectId: p.id, title: newTask.trim(), kind: 'allgemein' }); setNewTask(''); } }} />}>
+          foot={<Projektaufgabe key={p.id} projectId={p.id} />}>
           {tasks.filter((t) => !t.done && !t.skipped).slice(0, 3).map((t) => <div key={t.id} {...weich(t.id, () => !useStore.getState().tasks.some((x) => x.id === t.id && !x.done && !x.skipped))} className="row small"><Check on={t.done} onClick={() => s.toggleTask(t.id)} /><span className="grow ellipsis">{t.title}</span>{t.due ? <span className="xs muted" style={{ flex: 'none' }}>{fmtDate(t.due).slice(0, 6)}</span> : null}</div>)}
           {tasks.filter((t) => !t.done && !t.skipped).length === 0 ? <p {...leer()} className="muted small">Keine offenen Aufgaben.</p> : null}
         </Panel>

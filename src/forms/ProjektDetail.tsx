@@ -1,3 +1,4 @@
+import { Projektaufgabe } from '../ui/Projektaufgabe';
 import { fuell } from '../ui/lichtspur';
 import { useEffect, useRef, useState } from 'react';
 import { CHECKLISTS, type FileRef, type Project } from '../types';
@@ -42,10 +43,11 @@ export function MilestonesFull({ p }: { p: Project }) {
 }
 
 export function TasksFull({ p }: { p: Project }) {
-  const s = useStore(); const [newTask, setNewTask] = useState('');
+  const s = useStore();
   const tasks = s.tasks.filter((t) => t.projectId === p.id).sort((a, b) => a.order - b.order);
   return (
     <>
+      <Projektaufgabe key={p.id} projectId={p.id} />
       <div className="list">
         {tasks.length === 0 ? <p {...leer()} className="muted small">Keine Aufgaben.</p> : tasks.map((t, i) => (
           <div key={t.id} {...weich(t.id)} className="item" style={{ padding: '6px 8px' }}>
@@ -58,7 +60,6 @@ export function TasksFull({ p }: { p: Project }) {
           </div>
         ))}
       </div>
-      <input className="input" placeholder="Aufgabe hinzufügen … (Enter)" value={newTask} onChange={(e) => setNewTask(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && newTask.trim()) { s.addTask({ projectId: p.id, title: newTask.trim(), kind: 'allgemein' }); setNewTask(''); } }} />
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="xs muted">Checkliste einfügen:</span>{Object.entries(CHECKLISTS).map(([k, items]) => <button key={k} className="pill xs" onClick={() => { s.addTasks(p.id, items.filter((t) => !tasks.some((x) => x.title === t)), k === 'Nachbearbeitung' ? 'nacharbeit' : 'druck'); s.toast(`Checkliste „${k}“ eingefügt`); }}>+ {k} ({items.length})</button>)}</div>
       <span className="xs faint">Nicht zutreffende Punkte überspringen statt abhaken; eine leere Liste hat keinen Fortschritt.</span>
     </>

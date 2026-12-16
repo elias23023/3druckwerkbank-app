@@ -102,7 +102,7 @@ async function endSession(everywhere: boolean) {
   if (warning || draft) {
     const risk = privateSite ? 'Beim Abmelden werden lokale Werkstattdaten und Entwürfe auf diesem Gerät gelöscht.' :
       'Änderungen sind möglicherweise nur auf diesem Gerät vorhanden.';
-    const reason = [warning, draft && 'Es gibt einen lokalen Projektentwurf.', risk].filter(Boolean).join(' ');
+    const reason = [warning, draft && 'Auf diesem Gerät gibt es noch lokale Entwürfe.', risk].filter(Boolean).join(' ');
     if (!window.confirm(reason + '\n\nTrotzdem ' + (everywhere ? 'auf allen Geräten ' : '') + 'abmelden?')) return false;
   }
   const r = await call<{ private?: boolean }>(everywhere ? '/auth.php?a=logout-all' : '/auth.php?a=logout', { json: {} });

@@ -7,6 +7,8 @@ import { makeSeed, makeEmptySeed, DEFAULT_SETTINGS, NO_PLACE } from './seed';
 import { isDemo, storageName } from './lib/workspace';
 import { id, nowIso, clamp, fmtGrams, resultLabel } from './lib/format';
 
+export const taskDraftKey = (projectId: string) => 'aufgabe:' + projectId;
+
 export type SheetKind =
   | { kind: 'projektForm'; projectId?: string }
   | { kind: 'spule'; spoolId?: string }
@@ -51,7 +53,8 @@ export interface Store extends PersistedState {
   /** „Wieder öffnen“: an archived project runs again (station and progress as before the closing, its report goes; undo brings both back). */
   reopenProject: (pid: string) => void;
   // tasks
-  addTask: (t: Omit<Task, 'id' | 'createdAt' | 'order' | 'done'>) => void; toggleTask: (tid: string) => void; skipTask: (tid: string) => void; moveTask: (tid: string, dir: -1 | 1) => void; deleteTask: (tid: string) => void;
+  addTask: (t: Omit<Task, 'id' | 'createdAt' | 'order' | 'done'>, draftKey?: string) => void;
+  toggleTask: (tid: string) => void; skipTask: (tid: string) => void; moveTask: (tid: string, dir: -1 | 1) => void; deleteTask: (tid: string) => void;
   // prints
   enqueuePrint: (p: Omit<PrintJob, 'id' | 'status' | 'queueOrder'>) => void;
   /** Ein Druck von außen (aus der Liste der Bambu-Cloud) kommt in den Eingang; gebucht wird dabei nichts. */
@@ -217,6 +220,7 @@ export const useStore = create<Store>()(
         deleteProject: (pid) => { for (const pr of get().prints) if (pr.projectId === pid && (pr.status === 'wartend' || pr.status === 'geplant')) get().cancelPrint(pr.id); updProject(pid, (p) => ({ ...p, deletedAt: nowIso() })); },
         restoreProject: (pid) => updProject(pid, (p) => ({ ...p, deletedAt: undefined, history: [ev('entscheidung', 'Aus dem Papierkorb wiederhergestellt'), ...p.history] })),
         purgeProject: (pid) => {
+          if (taskDraftKey(pid) in get().ui.drafts) get().clearDraft(taskDraftKey(pid));
           // offene Drucke des Projekts abbrechen (gibt Reservierungen frei), fertige wandern ohne Projekt in den Eingang
           for (const pr of get().prints) if (pr.projectId === pid && (pr.status === 'wartend' || pr.status === 'läuft' || pr.status === 'geplant')) get().cancelPrint(pr.id);
           set((s) => ({ projects: s.projects.filter((p) => p.id !== pid), tasks: s.tasks.filter((t) => t.projectId !== pid), reports: s.reports.filter((r) => r.projectId !== pid), prints: s.prints.filter((p) => p.projectId !== pid || p.status === 'fertig').map((p) => (p.projectId === pid ? { ...p, projectId: undefined, imported: true } : p)) }));
@@ -317,7 +321,13 @@ export const useStore = create<Store>()(
           set((s) => ({ projects: [copy, ...s.projects] })); get().toast('Neues Projekt aus Vorlage angelegt'); return nid;
         },
 
-        addTask: (t) => set((s) => ({ tasks: [...s.tasks, { ...t, id: id('t'), done: false, createdAt: nowIso(), order: s.tasks.length }] })),
+        addTask: (t, draftKey) => set((s) => {
+          const tasks = [...s.tasks, { ...t, id: id('t'), done: false, createdAt: nowIso(), order: s.tasks.length }];
+          if (!draftKey || !(draftKey in s.ui.drafts)) return { tasks };
+          const drafts = { ...s.ui.drafts };
+          delete drafts[draftKey];
+          return { tasks, ui: { ...s.ui, drafts } };
+        }),
         toggleTask: (tid) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === tid ? { ...t, done: !t.done, skipped: false } : t)) })),
         skipTask: (tid) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === tid ? { ...t, skipped: !t.skipped, done: false } : t)) })),
         moveTask: (tid, dir) => set((s) => {
