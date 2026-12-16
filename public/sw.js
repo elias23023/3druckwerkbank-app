@@ -74,6 +74,23 @@ async function navigate(request) {
 /** After a page load: if the shell cache was emptied while this worker stayed (DevTools, a cleaning tool), fill it again. */
 const refill = async () => { if (!(await fromShell('/'))) await precache().catch(() => {}); };
 
+// When offline, reuse only this island and this image version. Prefer the right light over the right size.
+// Never cache a substitute under the requested name. The next online load must get the original.
+const MAIN_ISLAND = /^\/img\/insel-(heute|projekte|druck|material|wetter|archiv)(-nacht)?-(256|640|1254|2048)\.webp$/;
+async function cachedIsland(cache, url) {
+  const parts = MAIN_ISLAND.exec(url.pathname);
+  if (!parts || url.search !== '?v=' + IMG_VERSION) return;
+  const [, world, night = '', width] = parts;
+  const sizes = [256, 640, 1254, 2048].sort((a, b) => Math.abs(a - width) - Math.abs(b - width));
+  for (const light of [night, night ? '' : '-nacht']) {
+    for (const size of sizes) {
+      if (light === night && size === Number(width)) continue;
+      const hit = await cache.match(`/img/insel-${world}${light}-${size}.webp${url.search}`);
+      if (hit) return hit;
+    }
+  }
+}
+
 /** Pictures: cache first (the address carries the version), stored on first use; a hit moves to the end once per worker run, so the entries used least recently leave first. */
 const touched = new Set();
 async function image(request, url) {
@@ -83,7 +100,13 @@ async function image(request, url) {
     if (!touched.has(request.url)) { touched.add(request.url); void cache.put(request, hit.clone()).catch(() => {}); }
     return hit;
   }
-  const res = await fetch(request);
+  let res;
+  try { res = await fetch(request); }
+  catch (error) {
+    const spare = await cachedIsland(cache, url);
+    if (spare) return spare;
+    throw error;
+  }
   const type = res.headers.get('content-type') ?? '';
   // .avif: older servers send application/octet-stream for it
   if (res.ok && res.type === 'basic' && !res.redirected && (type.startsWith('image/') || (type === 'application/octet-stream' && url.pathname.endsWith('.avif')))) {
