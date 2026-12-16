@@ -74,18 +74,40 @@ async function navigate(request) {
 /** After a page load: if the shell cache was emptied while this worker stayed (DevTools, a cleaning tool), fill it again. */
 const refill = async () => { if (!(await fromShell('/'))) await precache().catch(() => {}); };
 
-// When offline, reuse only this island and this image version. Prefer the right light over the right size.
+// When offline, use only cached public images of this scene and version. Keep lighting before size.
 // Never cache a substitute under the requested name. The next online load must get the original.
 const MAIN_ISLAND = /^\/img\/insel-(heute|projekte|druck|material|wetter|archiv)(-nacht)?-(256|640|1254|2048)\.webp$/;
-async function cachedIsland(cache, url) {
-  const parts = MAIN_ISLAND.exec(url.pathname);
-  if (!parts || url.search !== '?v=' + IMG_VERSION) return;
+const PHONE_SCENE = /^\/img\/seite-(start|heute|projekte|innen|druck|material|wetter|archiv)(-nacht)?-(540|830|1290)\.webp$/;
+const SKY = /^\/img\/landschaft-wolken-(fruehling|sommer|herbst|winter)-(daemmerung|morgen|mittag|abend|blau|nacht|regen)-(1280|1672|2560|3840)\.(avif|webp)$/;
+async function cachedScene(cache, url) {
+  if (url.search !== '?v=' + IMG_VERSION) return;
+  const sky = SKY.exec(url.pathname);
+  if (sky) {
+    // Keep season and decoder format. Among equal phases, prefer the nearest available size.
+    const [, season, phase, width, format] = sky;
+    const candidates = [];
+    for (const key of await cache.keys()) {
+      const file = new URL(key.url);
+      if (file.origin !== url.origin || file.search !== url.search) continue;
+      const entry = SKY.exec(file.pathname);
+      if (entry && entry[1] === season && entry[4] === format) {
+        const score = (entry[2] === phase ? 0 : 4096) + Math.abs(entry[3] - width);
+        candidates.push({ key, score });
+      }
+    }
+    const best = candidates.sort((a, b) => a.score - b.score)[0];
+    return best && cache.match(best.key);
+  }
+  const phone = PHONE_SCENE.exec(url.pathname);
+  const parts = phone || MAIN_ISLAND.exec(url.pathname);
+  if (!parts) return;
   const [, world, night = '', width] = parts;
-  const sizes = [256, 640, 1254, 2048].sort((a, b) => Math.abs(a - width) - Math.abs(b - width));
+  const prefix = phone ? 'seite' : 'insel';
+  const sizes = (phone ? [540, 830, 1290] : [256, 640, 1254, 2048]).sort((a, b) => Math.abs(a - width) - Math.abs(b - width));
   for (const light of [night, night ? '' : '-nacht']) {
     for (const size of sizes) {
       if (light === night && size === Number(width)) continue;
-      const hit = await cache.match(`/img/insel-${world}${light}-${size}.webp${url.search}`);
+      const hit = await cache.match(`/img/${prefix}-${world}${light}-${size}.webp${url.search}`);
       if (hit) return hit;
     }
   }
@@ -103,7 +125,7 @@ async function image(request, url) {
   let res;
   try { res = await fetch(request); }
   catch (error) {
-    const spare = await cachedIsland(cache, url);
+    const spare = await cachedScene(cache, url);
     if (spare) return spare;
     throw error;
   }

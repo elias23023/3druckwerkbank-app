@@ -19,7 +19,7 @@ async function check(width, height, startNight) {
     await context.route('**/*', route => {
       const url = new URL(route.request().url());
       if (offline || url.origin !== origin.origin || url.pathname === '/api' || url.pathname.startsWith('/api/')) return route.abort();
-      if (url.pathname.startsWith('/img/insel-')) downloads.add(url.href);
+      if (url.pathname.startsWith('/img/')) downloads.add(url.href);
       return route.continue();
     });
     const page = await context.newPage();
@@ -65,6 +65,20 @@ async function check(width, height, startNight) {
       return result;
     }
 
+    async function background() {
+      const selector = mobile ? '.m-bg img' : '.land img';
+      await page.waitForFunction(sel => {
+        const img = document.querySelector(sel);
+        return img?.complete && img.naturalWidth;
+      }, selector);
+      return page.locator(selector).first().evaluate(async img => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 24;
+        canvas.getContext('2d').drawImage(img, 0, 0, 24, 24);
+        return { url: img.currentSrc, pixels: canvas.toDataURL(), stored: !!(await caches.match(img.currentSrc)) };
+      });
+    }
+
     const cached = () => page.evaluate(async () => {
       const keys = await caches.keys();
       const entries = await Promise.all(keys.map(async key => (await caches.open(key)).keys()));
@@ -75,6 +89,8 @@ async function check(width, height, startNight) {
     await page.goto(origin.origin + '/#/start');
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const warm = await reload(startNight, false);
+    const sky = await background();
+    await page.waitForFunction(url => caches.match(url).then(Boolean), sky.url);
     const originalKeys = await cached();
     assert.deepEqual(originalKeys, islands.map(id => warm[id].url).sort());
 
@@ -85,6 +101,10 @@ async function check(width, height, startNight) {
     assert(islands.some(id => fine[id].url !== warm[id].url), 'Fein muss eine größere Datei anfordern');
     await page.clock.setFixedTime(new Date(startNight ? '2026-12-17T12:10:00+01:00' : '2026-12-16T22:10:00+01:00'));
     const switched = await reload(!startNight, true);
+    const spare = await background();
+    assert.notEqual(spare.url, sky.url);
+    assert.equal(spare.pixels, sky.pixels);
+    assert.equal(spare.stored, false);
     for (const id of islands) {
       assert(fine[id].pixels === warm[id].pixels, id + ' falscher Ersatz bei Qualitätswechsel');
       assert(switched[id].pixels === warm[id].pixels, id + ' falscher Ersatz bei Tageswechsel');
@@ -95,13 +115,17 @@ async function check(width, height, startNight) {
     offline = false;
     await context.setOffline(false);
     const online = await reload(!startNight, true);
+    const original = await background();
+    assert.equal(original.url, spare.url);
+    assert(downloads.has(original.url), 'Originaler Himmel fehlt');
+    assert.notEqual(original.pixels, spare.pixels);
     for (const id of islands) {
       assert.equal(online[id].url, switched[id].url);
       assert(downloads.has(online[id].url), id + ' Original wurde nicht geladen');
       assert(online[id].pixels !== switched[id].pixels, id + ' zeigt noch das Ersatzbild');
     }
     assert.deepEqual(errors, []);
-    console.log('OK', width, startNight ? 'Nacht → Tag' : 'Tag → Nacht', 'Sparsam → Fein, 6 Offline-Inseln und Originale nach Rückkehr');
+    console.log('OK', width, startNight ? 'Nacht → Tag' : 'Tag → Nacht', 'Sparsam → Fein, Himmel und 6 Offline-Inseln, Originale nach Rückkehr');
   } finally { await context.close(); }
 }
 
