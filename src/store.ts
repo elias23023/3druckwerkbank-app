@@ -36,6 +36,7 @@ export interface Store extends PersistedState {
   openSheet: (s: SheetKind) => void; closeSheet: () => void; setCommand: (open: boolean) => void;
   applyCloudState: (state: PersistedState) => void; applyLive: (state: PersistedState) => void;
   setDraft: (key: string, value: unknown) => void; clearDraft: (key: string) => void; toast: (text: string) => void; undo: () => void;
+  pauseUndo: (id: number, paused: boolean) => void;
   // settings / data mgmt
   setSettings: (patch: Partial<Settings>) => void; setLocation: (loc: Settings['location']) => void; setWeather: (w: WeatherCache) => void;
   resetDemo: () => void; exportJson: () => string; importJson: (text: string, mode?: 'ersetzen' | 'hinzufuegen') => { ok: boolean; error?: string; added?: number };
@@ -147,10 +148,29 @@ export const useStore = create<Store>()(
       const updSpool = (sid: string, fn: (sp: Spool) => Spool) => set((s) => ({ spools: s.spools.map((sp) => (sp.id === sid ? fn(sp) : sp)) }));
       const updDevice = (did: string, fn: (d: Device) => Device) => set((s) => ({ devices: s.devices.map((d) => (d.id === did ? fn(d) : d)) }));
       let toastN = 0;
-      const showToast = (text: string, ms = 3200, undo = false) => { toastN += 1; const n = toastN; set((s) => ({ ui: { ...s.ui, toast: { id: n, text, undo: undo || undefined } } })); setTimeout(() => set((s) => (s.ui.toast?.id === n ? { ui: { ...s.ui, toast: undefined } } : {})), ms); return n; };
       // Löschen und Abbrechen lassen sich einige Sekunden lang zurücknehmen: der Stand davor wird als Ganzes gemerkt (unveränderliche Listen, also nur Verweise)
       const UNDO_KEYS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'settings', 'energy'] as const;
       let undoSnap: { id: number; data: Partial<PersistedState>; after: Record<string, unknown> } | null = null; let undoDepth = 0;
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      let started = 0, remaining = 0;
+      const startTimer = (id: number) => {
+        started = performance.now();
+        timeout = setTimeout(() => {
+          if (id !== toastN) return;
+          timeout = undefined;
+          undoSnap = null;
+          if (get().ui.toast?.id === id) set(s => ({ ui: { ...s.ui, toast: undefined } }));
+        }, remaining);
+      };
+      const showToast = (text: string, ms = 3200, undo = false) => {
+        clearTimeout(timeout);
+        undoSnap = null;
+        const id = ++toastN;
+        remaining = ms;
+        startTimer(id);
+        set(s => ({ ui: { ...s.ui, toast: { id, text, undo: undo || undefined } } }));
+        return id;
+      };
       const undoable = <T,>(label: string, fn: () => T): T => {
         if (undoDepth > 0) return fn();
         const before = get(); const data: Record<string, unknown> = {}; for (const k of UNDO_KEYS) data[k] = before[k];
@@ -170,6 +190,14 @@ export const useStore = create<Store>()(
         setDraft: (key, value) => set((s) => ({ ui: { ...s.ui, drafts: { ...s.ui.drafts, [key]: value } } })),
         clearDraft: (key) => set((s) => { const drafts = { ...s.ui.drafts }; delete drafts[key]; return { ui: { ...s.ui, drafts } }; }),
         toast: (text) => { showToast(text); },
+        pauseUndo: (id, paused) => {
+          if (id !== toastN || !get().ui.toast?.undo) return;
+          if (paused && timeout !== undefined) {
+            clearTimeout(timeout);
+            timeout = undefined;
+            remaining = Math.max(0, remaining - (performance.now() - started));
+          } else if (!paused && timeout === undefined) startTimer(id);
+        },
         // Rückgängig: gilt nur, solange der Hinweis mit dem Knopf sichtbar ist
         // All or nothing: the state from before comes back only while nothing else changed since (own edits, another member's change over the
         // live channel). Otherwise it would throw those away, and the live sync would send the old state to everybody as an own change.

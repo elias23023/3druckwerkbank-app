@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useStore } from '../store';
 import { flushSync, saveWarning } from '../lib/cloud';
 import { applyUpdate, useUpdateReady } from '../lib/pwa';
@@ -20,15 +21,44 @@ async function requestUpdate() {
 export function Toast() {
   const toast = useStore((s) => s.ui.toast); const undo = useStore((s) => s.undo);
   const update = useUpdateReady();
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = notice.current;
+    if (!el || !toast?.undo) return;
+    let hover = el.matches(':hover') && matchMedia('(hover: hover)').matches;
+    let focused = el.contains(document.activeElement);
+    const sync = () => useStore.getState().pauseUndo(toast.id, document.hidden || focused || hover);
+    const enter = (event: PointerEvent) => { hover = event.pointerType !== 'touch'; sync(); };
+    const leave = () => { hover = false; sync(); };
+    const focus = () => { focused = true; sync(); };
+    const blur = () => { focused = false; sync(); };
+    el.addEventListener('pointerenter', enter);
+    el.addEventListener('pointerleave', leave);
+    el.addEventListener('focusin', focus);
+    el.addEventListener('focusout', blur);
+    document.addEventListener('visibilitychange', sync);
+    sync();
+    return () => {
+      el.removeEventListener('pointerenter', enter);
+      el.removeEventListener('pointerleave', leave);
+      el.removeEventListener('focusin', focus);
+      el.removeEventListener('focusout', blur);
+      document.removeEventListener('visibilitychange', sync);
+      useStore.getState().pauseUndo(toast.id, false);
+    };
+  }, [toast]);
   if (!toast && !update) return null;
   return (
-    <div key={toast?.id ?? 'update'} className="glass glass--strong toast" role="status">
+    <div ref={notice} key={toast?.id ?? 'update'} className="glass glass--strong toast" role="status">
       <span>{toast?.text ?? 'Neue Version verfügbar'}</span>
       {!toast ? (
         <button className="btn btn--sm toast__undo" onClick={requestUpdate}>
           <IRefresh width={15} height={15} aria-hidden /> <span>Neu laden</span>
         </button>
-      ) : toast.undo ? <button className="btn btn--sm toast__undo" onClick={undo}><span>Rückgängig</span></button> : null}
+      ) : toast.undo ? (
+        <button className="btn btn--sm toast__undo" onClick={undo} aria-keyshortcuts="Control+Z Meta+Z"
+          title="Rückgängig (Strg+Z oder ⌘Z)"><span>Rückgängig</span></button>
+      ) : null}
     </div>
   );
 }

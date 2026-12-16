@@ -136,6 +136,15 @@ export function App() {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+        const state = useStore.getState();
+        if (!typing && !sheet && !commandOpen && !e.defaultPrevented && !e.repeat && !e.isComposing &&
+            !t?.closest?.('[role="dialog"], [role="alertdialog"], [role="textbox"]') && state.ui.toast?.undo) {
+          e.preventDefault();
+          state.undo();
+        }
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCommand(true); return; }
       if (typing || e.ctrlKey || e.metaKey || e.altKey || sheet || commandOpen) return;
       if (e.key === 'Escape' && leaving()) return; // (a sheet that was just closed is still sinking: a second Escape does nothing more; the world keys stay free)
