@@ -1804,6 +1804,26 @@
   background-color: rgba(var(--day-base), .94) !important;
   color-scheme: var(--day-scheme);
 }
+/* The glass action stays large enough to tap without enlarging plain messages. */
+:root [data-wasser] .toast:has(.toast__undo) {
+  gap: 12px;
+  padding: 5px 6px 5px 17px;
+  border-radius: 27px;
+  background-color: rgba(var(--day-base), .84) !important;
+}
+:root [data-wasser] .toast > span { min-width: 0; overflow-wrap: anywhere; }
+:root [data-wasser] .toast .btn.toast__undo {
+  flex: none;
+  min-height: 44px;
+  padding-inline: 14px;
+  border-radius: 22px;
+  color: var(--day-ink) !important;
+  text-decoration: none;
+}
+:root [data-wasser] .toast .btn.toast__undo:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+@media (forced-colors: active) {
+  :root [data-wasser] .toast .btn.toast__undo { border: 1px solid ButtonText; }
+}
 :root [data-wasser] :is(.sheet, .cmd, .panel, .m-card) :is(.item, .sim-item, .cmd__item, .stat, .konto-side, .bereich-card, .dev-row, .tile, .gcard) {
   color: var(--day-ink); text-shadow: var(--day-shade);
   --text-2: var(--day-soft); --text-3: var(--day-soft);

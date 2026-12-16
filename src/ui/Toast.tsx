@@ -1,6 +1,7 @@
 import { useStore } from '../store';
 import { flushSync, saveWarning } from '../lib/cloud';
 import { applyUpdate, useUpdateReady } from '../lib/pwa';
+import { IRefresh } from './Icons';
 
 function canReload() {
   const state = useStore.getState();
@@ -19,6 +20,15 @@ async function requestUpdate() {
 export function Toast() {
   const toast = useStore((s) => s.ui.toast); const undo = useStore((s) => s.undo);
   const update = useUpdateReady();
-  if (!toast) return update ? <div key="update" className="glass glass--strong toast" role="status"><span>Neue Version verfügbar</span><button className="toast__undo" onClick={requestUpdate}>Neu laden</button></div> : null;
-  return <div key={toast.id} className="glass glass--strong toast" role="status"><span>{toast.text}</span>{toast.undo ? <button className="toast__undo" onClick={undo}>Rückgängig</button> : null}</div>;
+  if (!toast && !update) return null;
+  return (
+    <div key={toast?.id ?? 'update'} className="glass glass--strong toast" role="status">
+      <span>{toast?.text ?? 'Neue Version verfügbar'}</span>
+      {!toast ? (
+        <button className="btn btn--sm toast__undo" onClick={requestUpdate}>
+          <IRefresh width={15} height={15} aria-hidden /> <span>Neu laden</span>
+        </button>
+      ) : toast.undo ? <button className="btn btn--sm toast__undo" onClick={undo}><span>Rückgängig</span></button> : null}
+    </div>
+  );
 }
