@@ -56,7 +56,21 @@ export function CommandBar() {
         </div>
         <div className="cmd__list" id={listId} role="listbox" aria-label="Suchergebnisse">
           {hits.length === 0 ? <p className="muted small" style={{ padding: 10 }}>Nichts gefunden. Probiere ein anderes Stichwort.</p> : groups.map((g) => (
-            <div key={g} role="group" aria-label={g}><div className="cmd__group" aria-hidden>{g}</div>{hits.map((h, i) => (h.group === g ? <div key={h.id} id={`${listId}-${i}`} role="option" aria-selected={i === active} className={`cmd__item${i === active ? ' on' : ''}`} onMouseEnter={() => setSel(i)} onClick={() => run(i)}><span className="grow ellipsis">{h.title}</span>{h.subtitle ? <small className="ellipsis" style={{ maxWidth: '45%' }}>{h.subtitle}</small> : null}</div> : null))}</div>
+            <div key={g} role="group" aria-label={g}>
+              <div className="cmd__group" aria-hidden>{g}</div>
+              {hits.map((h, i) => h.group === g ? (
+                <div key={h.id} id={`${listId}-${i}`} role="option" aria-selected={i === active}
+                  className={`cmd__item${i === active ? ' on' : ''}`}
+                  onPointerMove={event => {
+                    // Opening or scrolling the list under a resting pointer must not override arrow keys.
+                    if (event.pointerType !== 'touch' && (event.movementX || event.movementY) && i !== active) setSel(i);
+                  }}
+                  onClick={() => run(i)}>
+                  <span className="grow ellipsis">{h.title}</span>
+                  {h.subtitle ? <small className="ellipsis" style={{ maxWidth: '45%' }}>{h.subtitle}</small> : null}
+                </div>
+              ) : null)}
+            </div>
           ))}
         </div>
       </div>

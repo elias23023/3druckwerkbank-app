@@ -57,9 +57,20 @@ try {
     await page.keyboard.press('Enter');
     const box = page.getByRole('combobox', { name:'Werkstatt durchsuchen' });
     await box.waitFor();
-    for (const key of ['Tab','Shift+Tab','ArrowDown','ArrowDown','ArrowUp']) {
+    const items = page.locator('.cmd__item');
+    await items.nth(4).hover();
+    assert.equal(await items.nth(4).getAttribute('aria-selected'), 'true');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.cmd',{state:'detached'});
+    assert(await opener.evaluate(e=>document.activeElement===e));
+    // Reopen at the same pointer position. After layout, keyboard selection should still begin at row one.
+    await page.keyboard.press('Enter');
+    await box.waitFor();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    for (const [key,index] of [['Tab',0],['Shift+Tab',0],['ArrowDown',1],['ArrowDown',2],['ArrowUp',1]]) {
       await page.keyboard.press(key);
       assert(await box.evaluate(e=>document.activeElement===e));
+      assert.equal(await items.nth(index).getAttribute('aria-selected'), 'true');
       assert.equal(await box.getAttribute('aria-activedescendant'), await page.locator('.cmd__item.on').getAttribute('id'));
     }
     await box.fill('zzzz-kein-treffer');
