@@ -48,6 +48,7 @@ async function checkPage(page, mobile) {
   assert.match(await page.locator('.tk-day').evaluate(el => getComputedStyle(el, '::before').backgroundImage), /tageslicht-hf1/);
   assert.match(await page.locator('.blatt-landschaft').evaluate(el => getComputedStyle(el, '::before').backgroundImage), /ideeninsel-hf1/);
   assert.equal(await turn.getAttribute('aria-label'), 'Tagwerk zeigen');
+  assert.equal(await page.locator('.blatt-fenster').getAttribute('data-abend'), 'false');
   assert.equal(await page.locator('.tk-himmel video').count(), 0);
   assert.equal(await page.locator('.start-weekday:visible, .tk__date b:visible').count(), 1);
   assert.equal(await page.locator('.start-weekday:visible, .tk__date b:visible').innerText(), 'Donnerstag');
@@ -62,6 +63,7 @@ async function checkPage(page, mobile) {
   const activate = () => mobile ? turn.tap() : turn.press('Enter');
   await activate();
   await page.waitForSelector('[data-turn="tagwerk"]');
+  assert.equal(await page.locator('.blatt-fenster').evaluate(el => getComputedStyle(el).opacity), '1');
   assert.notEqual(await text.textContent(), quote);
   assert.equal(await turn.getAttribute('aria-label'), 'Spruch des Tages zeigen');
   assert.equal(await turn.evaluate(b => getComputedStyle(b.parentElement).animationName), 'none');
@@ -84,7 +86,7 @@ async function checkGlass(page, mobile) {
       await page.getByRole('button', {name:'Konto und Einstellungen', exact:true}).tap();
       await page.locator('.sheet .menue-row', {hasText:'Einstellungen'}).tap();
     } else await page.getByRole('button', {name:'Einstellungen', exact:true}).click();
-    const field = page.getByRole('group', {name:'Glas der Startkarten auf diesem Gerät', exact:true});
+    const field = page.getByRole('group', {name:'Glas für Tageskarte und Ideenfeld', exact:true});
     const button = field.getByRole('button', { name, exact:true });
     if (mobile) await button.tap(); else await button.press('Enter');
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
@@ -173,6 +175,7 @@ try {
     await empty.close();
     const night = await open(w, h, { night: true });
     assert.equal(await tonOf(night), 'dunkel');
+    assert.equal(await night.locator('.blatt-fenster').getAttribute('data-abend'), 'true');
     assert.equal(await night.locator('.blatt__wende').getAttribute('aria-label'), 'Spruch des Tages zeigen');
     if (w < 900) assert.equal(await night.locator('.m-islands img[src*="-nacht-256"]').count(), 6);
     await night.close();

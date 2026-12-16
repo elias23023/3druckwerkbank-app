@@ -1718,7 +1718,7 @@
 }
 [data-wasser] .blatt-landschaft {
   background: radial-gradient(ellipse 66% 80% at 29% 50%, rgba(var(--day-base), .52) 30%, transparent 90%),
-    linear-gradient(152deg, #c8efff24, transparent 42%, #78c9ff0e 76%, #ffd98921);
+    linear-gradient(152deg, rgba(var(--lens-glint), .14), transparent 42%, rgba(var(--lens-glint), .055) 76%, #ffd98921);
 }
 [data-wasser] .blatt-landschaft::before {
   background: url('/img/ideeninsel-hf1.webp') center / 100% auto no-repeat;
@@ -1728,13 +1728,33 @@
 }
 :root[data-wa-ton="klar"] [data-wasser] .blatt-landschaft::before { filter: none; }
 [data-wasser] .blatt-landschaft::after {
-  background: radial-gradient(ellipse 5% 9% at 79% 44%, #ffe6a166, transparent),
-    linear-gradient(90deg, transparent, rgba(var(--day-base), .33) 54%, transparent 74%);
+  background: linear-gradient(90deg, transparent, rgba(var(--day-base), .33) 54%, transparent 74%);
   border-radius: inherit;
+}
+/* The window lights share the artwork's exact 900 × 506 frame and 4% shift.
+   The sky's blue hour switches them on even when the light glass is selected. */
+[data-wasser] .blatt-fenster {
+  position: absolute; width: 100%; aspect-ratio: 900 / 506;
+  left: 4%; top: 50%; translate: 0 -50%;
+  background:
+    radial-gradient(ellipse .85% 2.2% at 74.6% 43.4%, #fffbd6 33%, #ffb237 63%, transparent),
+    radial-gradient(ellipse .6% 1.75% at 77.5% 43.5%, #fff6bf 25%, #ffb638 59%, transparent),
+    radial-gradient(ellipse .52% 1.65% at 79.4% 43.5%, #fff6bf 25%, #ffad2d 57%, transparent),
+    radial-gradient(ellipse 5% 8% at 74.6% 43.4%, #ffa31acd, transparent),
+    radial-gradient(ellipse 5% 7% at 78.4% 43.5%, #ff9119a8, transparent),
+    radial-gradient(ellipse 9% 4% at 74% 50%, #ffbd495e, transparent);
+  opacity: 0;
+}
+[data-wasser] .blatt-fenster[data-abend="true"] { opacity: .88; }
+[data-wasser] :is(.feld-spruch--tw, .tk__quote--tw, .blatt--wendbar:focus-within) .blatt-fenster { opacity: 1; }
+@media (hover: hover) {
+  [data-wasser] .blatt--wendbar:hover .blatt-fenster { opacity: 1; }
 }
 [data-wasser] .blatt__wende:focus-visible { outline: 2px solid currentColor !important; }
 [data-wasser] :is(.feld-spruch__fuss, .tk__quote-fuss)::before { background: currentColor; }
-:root[data-motion="voll"] [data-wasser] .blatt-landschaft::before {
+:root[data-motion="voll"] [data-wasser] .blatt-fenster { transition: opacity .8s ease; }
+:root[data-motion="voll"] [data-wasser] .blatt-landschaft::before,
+:root[data-motion="voll"] [data-wasser] .blatt-fenster {
   animation: lake-drift 12s ease-in-out; animation-play-state: var(--wa-lauf, running) !important;
 }
 :root[data-motion="voll"] [data-wasser] .tk-rain i {
@@ -1834,16 +1854,27 @@
 :root [data-wasser] .m-kacheln .m-kachel .ico { color: var(--day-warm); }
 
 /* Two lenses on Start. Only the rim reacts to a pointer, never the text or the tab's water bubble. */
+:root:not([data-wa-ton="klar"]) [data-wasser] :is(.glass.tk, .glass.feld-spruch) {
+  /* Warm smoked glass against the cool sky. Keep this palette local to the two panes. */
+  --day-base: 40, 21, 33;
+  --day-ink: #fffaf3;
+  --day-soft: #ffefe6;
+  --day-warm: #ffdaaa;
+  --day-edge: #fff0dc6b;
+  --day-shade: 0 1px 3px #210e1d88;
+}
 :root [data-wasser] :is(.glass.panel.tk, .glass.m-card.tk, .glass.panel.feld-spruch, .tk.tk .tk__quote) {
   --lens-tint: .43;
-  --lens-filter: blur(5px) saturate(1.32) brightness(.82);
-  --lens-line: #b6e2ff66;
-  --lens-shadow: #051d36a6;
+  --lens-filter: blur(5px) sepia(.26) saturate(1.12) brightness(.77);
+  --lens-line: #ffe4d463;
+  --lens-shadow: #210f20a6;
+  --lens-glint: 255, 213, 182;
+  --lens-trace: #ce805918;
   isolation: isolate;
   border-radius: 25px !important;
-  background: linear-gradient(132deg, #f3fcff25, transparent 33%, #659fca0d 67%, #ecf8ff21),
+  background: linear-gradient(132deg, #fff2, transparent 33%, var(--lens-trace) 67%, #fff2),
     rgba(var(--day-base), var(--lens-opacity, var(--lens-tint))) !important;
-  box-shadow: inset 0 1px 1px #fff9, inset 0 -2px 3px #a0dfff47, inset 0 0 0 1px var(--lens-line),
+  box-shadow: inset 0 1px 1px #fff9, inset 0 -2px 3px rgba(var(--lens-glint), .28), inset 0 0 0 1px var(--lens-line),
     0 2px 3px #04203a27, 0 18px 34px -15px var(--lens-shadow) !important;
 }
 :root[data-wa-ton="klar"] [data-wasser] :is(.glass.tk, .glass.panel.feld-spruch, .tk.tk .tk__quote) {
@@ -1853,6 +1884,8 @@
   --day-soft: #102e43;
   --lens-shadow: #06244570;
   --lens-line: #fff9;
+  --lens-glint: 192, 239, 255;
+  --lens-trace: #659fca0d;
 }
 /* Filter the scene just once. The phone's note already sits inside the day pane. */
 :root [data-wasser] :is(.glass.panel.tk, .glass.m-card.tk, .glass.panel.feld-spruch) {
@@ -1871,22 +1904,22 @@
 [data-wasser] .lichtsaum {
   pointer-events: none; position: absolute; inset: 0; z-index: 4; border-radius: inherit;
   box-shadow: inset 1px 2px 1px #ffffffaa, inset -1px -1px 1px #ffffff78,
-    inset 0 -6px 6px -5px #c5f3ffda, inset 0 0 9px #8fceff52,
-    inset 0 0 0 3px #14334b24;
+    inset 0 -6px 6px -5px rgba(var(--lens-glint), .85), inset 0 0 9px rgba(var(--lens-glint), .3),
+    inset 0 0 0 3px rgba(var(--day-base), .14);
   background: radial-gradient(ellipse 50% 18px at 23% -3px, #fffe, transparent),
     radial-gradient(ellipse 33% 44% at 10% -14%, #ffffff5e, transparent 97%),
-    radial-gradient(ellipse 20px 59% at -6px 23%, #c6eeff8c, transparent),
+    radial-gradient(ellipse 20px 59% at -6px 23%, rgba(var(--lens-glint), .55), transparent),
     radial-gradient(ellipse 14px 43% at 101% 79%, #fff8, transparent),
-    radial-gradient(ellipse 39% 17px at 78% calc(100% + 3px), #d4fbffed, transparent);
+    radial-gradient(ellipse 39% 17px at 78% calc(100% + 3px), rgba(var(--lens-glint), .92), transparent);
 }
 [data-wasser] .lichtsaum::before, [data-wasser] .lichtsaum::after {
   position: absolute; content: ""; inset: 3px; padding: 1.5px; border-radius: var(--rim-radius, 22px);
-  background: linear-gradient(148deg, white 3%, #fff6 18%, transparent 31% 63%, #c0efff7a 81%, #fff 96%);
+  background: linear-gradient(148deg, white 3%, #fff6 18%, transparent 31% 63%, rgba(var(--lens-glint), .48) 81%, #fff 96%);
   mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
   mask-composite: exclude;
 }
 [data-wasser] .lichtsaum::after {
-  opacity: 0; padding: 4px; background: radial-gradient(110px at var(--licht-x, 25%) var(--licht-y, 0%), white, #e1fbff85 45%, transparent);
+  opacity: 0; padding: 4px; background: radial-gradient(110px at var(--licht-x, 25%) var(--licht-y, 0%), white, rgba(var(--lens-glint), .52) 45%, transparent);
 }
 :root[data-motion="voll"] [data-wasser] .lichtsaum::after { transition: opacity .35s ease; }
 :root[data-motion="voll"] [data-wasser] :is(.tk,.feld-spruch,.tk__quote):is(:active,:hover) > .lichtsaum::after { opacity: .9; }
@@ -1960,7 +1993,7 @@
   border-radius: 14px !important;
   background: linear-gradient(150deg,#ffffff2b,transparent 58%),rgba(var(--day-base),.36) !important;
   box-shadow: inset 0 1px 0 var(--day-edge), inset 0 0 0 1px var(--lens-line),
-    inset 1px -3px 4px #aadaff26, 0 5px 10px -5px #112f5940 !important;
+    inset 1px -3px 4px rgba(var(--lens-glint), .15), 0 5px 10px -5px #11233940 !important;
 }
 
 /* A hand-written note floating beside the workshop, with the same reverse side and hit target. */

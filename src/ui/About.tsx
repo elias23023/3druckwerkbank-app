@@ -70,13 +70,13 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
     <Sheet title="Einstellungen" icon={<IGear />} onClose={s.closeSheet} sofort foot={<><button className="btn" onClick={() => s.openSheet({ kind: 'ueber' })}><IInfo width={14} height={14} /> Über diesen Entwurf</button></>}>
       <Field label="Dein Name (max. 40 Zeichen, für die Begrüßung)"><input className="input" maxLength={40} value={st.userName ?? ''} onChange={(e) => s.setSettings({ userName: e.target.value })} placeholder="z. B. Elias" /></Field>
       <Field label="Erscheinungsbild"><Seg value={st.theme} options={[{ v: 'auto', l: 'Automatisch (Tageszeit)' }, { v: 'hell', l: 'Hell' }, { v: 'dunkel', l: 'Dunkel' }]} onChange={(v) => s.setSettings({ theme: v })} /></Field>
-      <Field label="Glas der Startkarten auf diesem Gerät">
+      <Field label="Glas für Tageskarte und Ideenfeld">
         <Seg value={kartenglas} options={[
           { v: 'system', l: 'System' }, { v: 'fluss', l: 'Flüssigglas' }, { v: 'kontrast', l: 'Mehr Kontrast' },
         ]} onChange={(v) => {
           if (!waehleKartenglas(v)) s.toast('Der Browser konnte die Glaswahl nur für diese Sitzung übernehmen.');
         }} />
-        <span className="xs muted">„System“ zeigt Flüssigglas, außer dein Gerät reduziert Transparenz.</span>
+        <span className="xs muted">Nur auf diesem Gerät. „System“ zeigt Flüssigglas, außer dein Gerät reduziert Transparenz.</span>
       </Field>
       <div className="grid2 grid2--wahl">
         <Field label="Jahreszeit" className="feld-breit"><Seg value={st.season ?? 'auto'} options={[{ v: 'auto', l: 'Auto' }, { v: 'fruehling', l: 'Frühling' }, { v: 'sommer', l: 'Sommer' }, { v: 'herbst', l: 'Herbst' }, { v: 'winter', l: 'Winter' }]} onChange={(v) => s.setSettings({ season: v })} /></Field>

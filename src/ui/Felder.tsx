@@ -46,7 +46,7 @@ export function Spruchfeld() {
     <PanelColumn side="right" top="max(7.7%, calc(68px / var(--ui-scale, 1)))" bottom="auto" width="17cqw">
       <aside className={`glass panel feld-spruch${tw ? ' feld-spruch--tw' : ''}${blatt.wendbar ? ' blatt--wendbar' : ''}`} data-turn={blatt.mal ? blatt.seite : undefined} aria-label={tw ? 'Tagwerk' : 'Spruch des Tages'}
         onPointerMove={spiegelung} onPointerDown={spiegelung}>
-        <Blattlandschaft />
+        <Blattlandschaft abend={blatt.abend} />
         {tw ? <Abendsonne className="feld-spruch__marke tw-sonne" /> : <span className="feld-spruch__marke" aria-hidden>“</span>}
         <p className={`feld-spruch__text${tw && blatt.tw.satz.length > 46 ? ' feld-spruch__text--lang' : ''}${blatt.mal ? ' blatt--weich' : ''}`} key={blatt.mal} aria-live="polite"><Blatttext blatt={blatt} /></p>
         <Blattfuss blatt={blatt} className="feld-spruch__fuss" />

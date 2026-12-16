@@ -23,7 +23,7 @@ const waehlen = (next: typeof wahl) => { wahl = next; subs.forEach((f) => f()); 
 const useWahl = () => useSyncExternalStore((l) => { subs.add(l); return () => { subs.delete(l); }; }, () => wahl);
 
 export interface Blatt {
-  seite: Seite; spruch: string; tw: Tagwerk;
+  seite: Seite; spruch: string; tw: Tagwerk; abend: boolean;
   /** there is something on the other side (a day without any event has only the quote) */
   wendbar: boolean; wenden: () => void;
   /** counts the turns since the sheet was drawn: a new number means the contents come in softly */
@@ -47,7 +47,7 @@ export function useBlatt(now: Date): Blatt {
   // (derived state: a new side, by a tap or by the hour, is a new turn)
   const [gezeigt, setGezeigt] = useState({ seite, mal: 0 });
   if (gezeigt.seite !== seite) setGezeigt({ seite, mal: gezeigt.mal + 1 });
-  return { seite, spruch: quoteOfDay(now), tw, wendbar, wenden: () => waehlen({ seite: seite === 'tagwerk' ? 'spruch' : 'tagwerk', abend }), mal: gezeigt.mal };
+  return { seite, spruch: quoteOfDay(now), tw, abend, wendbar, wenden: () => waehlen({ seite: seite === 'tagwerk' ? 'spruch' : 'tagwerk', abend }), mal: gezeigt.mal };
 }
 
 /** The mark of the Tagwerk: an evening sun on the line of the horizon, in the amber of the quote mark. */
@@ -81,8 +81,13 @@ export function Blatttext({ blatt }: { blatt: Blatt }) {
 }
 
 /** The small workshop remains on the right so that the quote can wrap on the left. */
-export function Blattlandschaft() {
-  return <><span className="blatt-landschaft" aria-hidden /><Glaskante /></>;
+export function Blattlandschaft({ abend }: { abend: boolean }) {
+  return <>
+    <span className="blatt-landschaft" aria-hidden>
+      <span className="blatt-fenster" data-abend={abend} />
+    </span>
+    <Glaskante />
+  </>;
 }
 
 /** Phone: the sheet at the foot of the card of the day (start tab). */
@@ -91,7 +96,7 @@ export function SpruchMobil({ now }: { now: Date }) {
   return (
     <div className={`tk__quote${tw ? ' tk__quote--tw' : ''}${blatt.wendbar ? ' blatt--wendbar' : ''}`} data-turn={blatt.mal ? blatt.seite : undefined} role="group" aria-label={tw ? 'Tagwerk' : 'Spruch des Tages'}
       onPointerMove={spiegelung} onPointerDown={spiegelung}>
-      <Blattlandschaft />
+      <Blattlandschaft abend={blatt.abend} />
       {tw ? <Abendsonne className="tk__quote-marke tw-sonne" /> : <span className="tk__quote-marke" aria-hidden>“</span>}
       <p className={`tk__quote-text${blatt.mal ? ' blatt--weich' : ''}`} key={blatt.mal} aria-live="polite"><Blatttext blatt={blatt} /></p>
       <Blattfuss blatt={blatt} className="tk__quote-fuss" />
