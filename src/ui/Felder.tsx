@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { useNow } from '../lib/time';
 import { PanelColumn } from './Glass';
 import { useBlatt, Abendsonne, Blattlandschaft, Blattfuss, Blatttext } from './Tagwerk';
+import { spiegelung } from './Glaskante';
 
 /**
  * Desktop fields for what used to stand loose on the landscape (block „Felder“ in src/styles/global.css).
@@ -42,8 +43,9 @@ export function Spruchfeld() {
   if (!show) return null;
   const tw = blatt.seite === 'tagwerk';
   return (
-    <PanelColumn side="right" top="max(7.7%, calc(68px / var(--ui-scale, 1)))" bottom="auto" width="15%">
-      <aside className={`glass panel feld-spruch${tw ? ' feld-spruch--tw' : ''}${blatt.wendbar ? ' blatt--wendbar' : ''}`} data-turn={blatt.mal ? blatt.seite : undefined} aria-label={tw ? 'Tagwerk' : 'Spruch des Tages'}>
+    <PanelColumn side="right" top="max(7.7%, calc(68px / var(--ui-scale, 1)))" bottom="auto" width="17cqw">
+      <aside className={`glass panel feld-spruch${tw ? ' feld-spruch--tw' : ''}${blatt.wendbar ? ' blatt--wendbar' : ''}`} data-turn={blatt.mal ? blatt.seite : undefined} aria-label={tw ? 'Tagwerk' : 'Spruch des Tages'}
+        onPointerMove={spiegelung} onPointerDown={spiegelung}>
         <Blattlandschaft />
         {tw ? <Abendsonne className="feld-spruch__marke tw-sonne" /> : <span className="feld-spruch__marke" aria-hidden>“</span>}
         <p className={`feld-spruch__text${tw && blatt.tw.satz.length > 46 ? ' feld-spruch__text--lang' : ''}${blatt.mal ? ' blatt--weich' : ''}`} key={blatt.mal} aria-live="polite"><Blatttext blatt={blatt} /></p>

@@ -11,6 +11,7 @@ import { WetterBild } from './WetterBild';
 import { wmo as wmoKind } from '../lib/weather';
 import { ASSET_VERSION } from '../scene/Island';
 import { KeinOrt, OrtKnopf } from './Ort';
+import { Glaskante, spiegelung } from './Glaskante';
 
 /** The living sky behind the card: one short silent loop per kind of weather (the user's films, public/img/wetter/himmel-<kind>.mp4
  *  with a still picture .webp of its first frame; made by scripts/optimize-himmel.mjs). Kinds without a film keep the drawn
@@ -89,7 +90,13 @@ function Tagesbogen({ rise, set, at, marks, flach }: { rise: number; set: number
       <g clipPath={`url(#${id}p)`}><path d={field} fill={`url(#${id}s)`} mask={`url(#${id}m)`} /><path className="tb__weg tb__weg--licht" d={dayLine} stroke={`url(#${id}s)`} filter={`url(#${id}g)`} /><path className="tb__weg" d={dayLine} stroke={`url(#${id}s)`} /></g>
       <circle className="tb__fuss" cx={rise * W} cy={B} r="2.6" /><circle className="tb__fuss" cx={set * W} cy={B} r="2.6" />
       <line className="tb__lot" x1={x} x2={x} y1={Math.min(yy, B) + 7} y2={Math.max(yy, B)} />
-      <g className="tb__jetzt" transform={`translate(${x.toFixed(1)} ${yy.toFixed(1)})`}><circle className="tb__hof" r="13" fill={day ? '#ffcf66' : '#b9ccff'} /><circle r="6.2" fill={`url(#${id}o)`} /></g>
+      <g className="tb__jetzt" transform={`translate(${x.toFixed(1)} ${yy.toFixed(1)})`}>
+        <circle className="tb__hof" r="13" fill={day ? '#ffcf66' : '#b9ccff'} />
+        <circle r="8" fill={day ? '#ffbf4c50' : '#35537db0'} stroke="#ffffffbf" strokeWidth=".85" />
+        {day ? <circle r="6.2" fill={`url(#${id}o)`} />
+          : <path d="M2.4 -5.7 A6.2 6.2 0 1 0 5.85 2.1 A5.6 5.6 0 0 1 2.4 -5.7" fill="#fff9dc" />}
+        <path d="M-5.8 -3.4 Q-4.1 -6.4 -.8 -6.6" stroke="white" fill="none" strokeLinecap="round" />
+      </g>
     </svg>
   );
 }
@@ -165,7 +172,10 @@ export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: str
           <Tagesbogen rise={rise} set={set} at={dayFrac(now)} marks={sunny?.marks} flach={desktop} />
           <span className="tk-day__lbl" style={{ left: `${rise * 100}%` }}>↑ {fmtTime(today.sunrise)}</span>
           <span className="tk-day__lbl" style={{ left: `${set * 100}%` }}>↓ {fmtTime(today.sunset)}</span>
-          {turn ? <span className="tk-day__turn" aria-hidden>{turn.text}{sunny ? <span className="tk-day__sun"> · ≈ {fmtNum(sunny.hours, sunny.hours % 1 ? 1 : 0)} h Sonne</span> : null}</span> : null}
+          {turn ? <span className="tk-day__turn" aria-hidden>
+            <span className="tk-day__event">{turn.label} <strong>{turn.rest}</strong></span>
+            {sunny ? <span className="tk-day__sun"><ISun />≈ {fmtNum(sunny.hours, sunny.hours % 1 ? 1 : 0)} h Sonne</span> : null}
+          </span> : null}
         </div>
       ) : null}
       <div className="tk-facts">
@@ -176,6 +186,16 @@ export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: str
     </>
   );
   return desktop
-    ? <section className={`glass panel tk tk--desk${himmel ? ' tk--himmel' : ''}`} aria-label="Heute">{himmel ? <Himmel kind={himmel} /> : null}<div className="panel__body" ref={fitBody}><div className="tk__fit" ref={fitInner}>{inner}</div></div></section>
-    : <section className={`glass m-card m-today tk${himmel ? ' tk--himmel' : ''}`}>{himmel ? <Himmel kind={himmel} /> : null}{inner}</section>;
+    ? <section className={`glass panel tk tk--desk${himmel ? ' tk--himmel' : ''}`} aria-label="Heute"
+        onPointerMove={spiegelung} onPointerDown={spiegelung}>
+        {himmel ? <Himmel kind={himmel} /> : null}
+        <Glaskante />
+        <div className="panel__body" ref={fitBody}><div className="tk__fit" ref={fitInner}>{inner}</div></div>
+      </section>
+    : <section className={`glass m-card m-today tk${himmel ? ' tk--himmel' : ''}`}
+        onPointerMove={spiegelung} onPointerDown={spiegelung}>
+        {himmel ? <Himmel kind={himmel} /> : null}
+        <Glaskante />
+        {inner}
+      </section>;
 }

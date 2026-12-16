@@ -6,6 +6,7 @@ import { todayDaily } from '../lib/weather';
 import { timeLook, NIGHT_LOOKS } from '../scene/looks';
 import { tagwerk, tagBeginn, type Tagwerk } from '../lib/tagwerk';
 import { useBambu } from '../lib/bambu';
+import { Glaskante, spiegelung } from './Glaskante';
 
 /**
  * The quote sheet has a back (design direction A, 13 Dec 2026): from the blue hour at the place until the morning it shows the
@@ -79,16 +80,17 @@ export function Blatttext({ blatt }: { blatt: Blatt }) {
   return <>{blatt.tw.satz}{blatt.tw.fakten.length ? <span className="tw-fakten">{blatt.tw.fakten.join(' · ')}</span> : null}</>;
 }
 
-/** An existing landscape from the phone, also available in the offline cache after its first visit. */
+/** The small workshop remains on the right so that the quote can wrap on the left. */
 export function Blattlandschaft() {
-  return <span className="blatt-landschaft" aria-hidden />;
+  return <><span className="blatt-landschaft" aria-hidden /><Glaskante /></>;
 }
 
 /** Phone: the sheet at the foot of the card of the day (start tab). */
 export function SpruchMobil({ now }: { now: Date }) {
   const blatt = useBlatt(now); const tw = blatt.seite === 'tagwerk';
   return (
-    <div className={`tk__quote${tw ? ' tk__quote--tw' : ''}${blatt.wendbar ? ' blatt--wendbar' : ''}`} data-turn={blatt.mal ? blatt.seite : undefined} role="group" aria-label={tw ? 'Tagwerk' : 'Spruch des Tages'}>
+    <div className={`tk__quote${tw ? ' tk__quote--tw' : ''}${blatt.wendbar ? ' blatt--wendbar' : ''}`} data-turn={blatt.mal ? blatt.seite : undefined} role="group" aria-label={tw ? 'Tagwerk' : 'Spruch des Tages'}
+      onPointerMove={spiegelung} onPointerDown={spiegelung}>
       <Blattlandschaft />
       {tw ? <Abendsonne className="tk__quote-marke tw-sonne" /> : <span className="tk__quote-marke" aria-hidden>“</span>}
       <p className={`tk__quote-text${blatt.mal ? ' blatt--weich' : ''}`} key={blatt.mal} aria-live="polite"><Blatttext blatt={blatt} /></p>

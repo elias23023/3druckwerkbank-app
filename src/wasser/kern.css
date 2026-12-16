@@ -1711,34 +1711,28 @@
 [data-wasser] :is(.tk.tk, .feld-spruch.feld-spruch) :is(.tk-fact span, .tk__quote-fuss, .feld-spruch__fuss, .tw-fakten) {
   color: var(--day-soft) !important; text-shadow: none !important;
 }
-[data-wasser] .tk .tk-himmel::after {
-  /* Leave the moving sky clear above the temperature. The two shells put it at different heights. */
-  background: linear-gradient(180deg, transparent var(--weather-clear, 14px), rgba(var(--day-base), .78) var(--weather-line, 44px), rgba(var(--day-base), .90)),
-    linear-gradient(100deg, rgba(var(--day-base), .87), rgba(var(--day-base), .70) 45%, transparent 76%);
-}
 [data-wasser="mobil"] .tk-himmel { --weather-clear: 52px; --weather-line: 97px; }
-[data-wasser] .tk.tk .tk-facts .tk-fact.tk-fact {
-  background: linear-gradient(155deg, #fff2, transparent 68%), rgba(var(--day-base), .68) !important;
-  border-radius: 14px !important;
-  box-shadow: inset 0 1px var(--day-edge), inset 0 0 0 1px #98b9d444, 0 5px 12px -9px #08233d88 !important;
-}
 [data-wasser] .tk-rain i {
   background: linear-gradient(155deg, #fff, #bce7ff4a 48%, #fff9); box-shadow: inset 0 0 1px white, 0 1px 2px #21456850;
   opacity: 0;
 }
 [data-wasser] .blatt-landschaft {
-  background: rgba(var(--day-base), .85);
+  background: radial-gradient(ellipse at 30% 10%, #99d9ff22, transparent 70%),
+    linear-gradient(160deg, #7aafdb2b, #badbfa08 46%, #ffbf6324);
 }
 [data-wasser] .blatt-landschaft::before {
-  background: url('/img/seite-heute-540.webp?v=20261202c') center 9% / cover no-repeat;
+  background: url('/img/ideeninsel-hf1.webp') center / 100% auto no-repeat;
+  translate: 4% 0;
+  mask-image: linear-gradient(90deg, transparent 48%, #000 73%);
+  filter: brightness(.75) contrast(1.1) saturate(1.2);
 }
-[data-wasser]:is([data-look="blau"], [data-look="nacht"]) .blatt-landschaft::before {
-  background-image: url('/img/seite-heute-nacht-540.webp?v=20261202c');
-}
+:root[data-wa-ton="klar"] [data-wasser] .blatt-landschaft::before { filter: none; }
 [data-wasser] .blatt-landschaft::after {
-  background: linear-gradient(175deg, transparent 4%, rgba(var(--day-base), .74) 40%, rgba(var(--day-base), .84) 76%, rgba(var(--day-base), .68)),
-    linear-gradient(90deg, rgba(var(--day-base), .78), transparent 82%);
-  box-shadow: inset 0 1px 0 var(--day-edge), inset 0 0 0 1px #bde0fa55; border-radius: inherit;
+  background: radial-gradient(ellipse 4% 8% at 79% 44%, #ffe6a166, transparent),
+    radial-gradient(ellipse 24% 58% at 81% 50%, transparent 40%, rgba(var(--day-base), .78) 90%, transparent 120%),
+    linear-gradient(90deg, rgba(var(--day-base), .42), rgba(var(--day-base), .8) 56%, transparent 75%),
+    linear-gradient(180deg, rgba(var(--day-base), .92), transparent 27%, transparent 68%, rgba(var(--day-base), .85));
+  border-radius: inherit;
 }
 [data-wasser] .blatt__wende:focus-visible { outline: 2px solid currentColor !important; }
 [data-wasser] :is(.feld-spruch__fuss, .tk__quote-fuss)::before { background: currentColor; }
@@ -1752,7 +1746,7 @@
 :root[data-motion="voll"] [data-wasser] .tk-rain i:nth-child(3) { animation-delay: 1.65s; }
 :root[data-motion="voll"] [data-wasser] [data-turn="tagwerk"] { animation: lake-turn .5s var(--ease); }
 :root[data-motion="voll"] [data-wasser] [data-turn="spruch"] { animation: lake-return .5s var(--ease); }
-@keyframes lake-drift { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.09) translateX(1.5%); } }
+@keyframes lake-drift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 @keyframes day-rain { 0% { opacity: 0; transform: translateY(0); } 17% { opacity: .8; } 64%, 100% { opacity: 0; transform: translate(-5px, 45px); } }
 @keyframes lake-turn { from { transform: perspective(660px) rotateY(-32deg); } to { transform: perspective(660px) rotateY(0); } }
 @keyframes lake-return { from { transform: perspective(660px) rotateY(32deg); } to { transform: perspective(660px) rotateY(0); } }
@@ -1773,10 +1767,6 @@
 :root [data-wasser] :is(.glass.dock, .glass.m-tabs, .glass.m-card, .glass.panel, .glass.es, .sheet, .cmd, .toast, .topbar .brand, .scroll-hint, .topbar .glass.chip:not(.btn--icon)) {
   background-color: rgba(var(--day-base), .81) !important;
   box-shadow: inset 0 1px 1px var(--day-edge), inset 0 0 0 1px #cee8fb66, inset 0 -2px 6px #b1dbff30, 0 12px 30px -16px #01142688 !important;
-}
-:root [data-wasser] :is(.glass.tk, .glass.feld-spruch) {
-  background-color: rgba(var(--day-base), .82) !important;
-  box-shadow: inset 0 1px 2px var(--day-edge), inset 0 0 0 1px #c5e1fc88, 0 18px 34px -18px #011426bb !important;
 }
 :root [data-wasser] :is(.topbar .brand span, .topbar .brand b, .topbar__search .muted, .scroll-hint span, .es-stand, .es-weg, .es-zeile, .erststart__satz,
   .m-card:not(.tk) .m-row, .m-card h3, .m-card .muted, .dock button, .m-tabs button) {
@@ -1844,8 +1834,116 @@
 }
 :root [data-wasser] .m-kacheln .m-kachel span { color: var(--day-soft); }
 :root [data-wasser] .m-kacheln .m-kachel .ico { color: var(--day-warm); }
-/* At dawn and dusk the moving sun can sit directly behind either time. */
-[data-wasser] .tk-day .tk-day__lbl {
-  background: rgba(var(--day-base), .86); border-radius: 6px;
-  box-shadow: 0 0 0 3px rgba(var(--day-base), .86);
+
+/* Two lenses on Start. Only the rim reacts to a pointer, never the text or the tab's water bubble. */
+:root [data-wasser] :is(.glass.panel.tk, .glass.m-card.tk, .glass.panel.feld-spruch, .tk.tk .tk__quote) {
+  --lens-line: #b6e2ff66;
+  --lens-shadow: #051d36a6;
+  isolation: isolate;
+  border-radius: 25px !important;
+  background: linear-gradient(132deg, #f3fcff23, transparent 34%, #658fca10 62%, #ecf8ff21),
+    rgba(var(--day-base), .71) !important;
+  box-shadow: inset 0 1px 1px #fff9, inset 0 -2px 3px #a0dfff47, inset 0 0 0 1px var(--lens-line),
+    0 2px 3px #04203a27, 0 18px 34px -15px var(--lens-shadow) !important;
 }
+:root[data-wa-ton="klar"] [data-wasser] :is(.glass.tk, .glass.panel.feld-spruch, .tk.tk .tk__quote) {
+  --lens-shadow: #06244570;
+  --lens-line: #fff9;
+}
+[data-wasser] .lichtsaum {
+  pointer-events: none; position: absolute; inset: 0; z-index: 4; border-radius: inherit;
+  box-shadow: inset 1px 2px 1px #ffffff90, inset -1px -1px 1px #ffffff59,
+    inset 0 -5px 7px -5px #fff9, inset 0 0 8px #9accff47;
+  background: radial-gradient(ellipse 60% 19px at 24% -3px, #fffc, transparent),
+    radial-gradient(ellipse 20px 59% at -6px 23%, #c6eeff8c, transparent),
+    radial-gradient(ellipse 14px 43% at 101% 79%, #fff8, transparent),
+    radial-gradient(ellipse 44% 15px at 74% calc(100% + 3px), #c2f6ffba, transparent);
+}
+[data-wasser] .lichtsaum::before, [data-wasser] .lichtsaum::after {
+  position: absolute; content: ""; inset: 3px; padding: 1.5px; border-radius: 22px;
+  background: linear-gradient(148deg, #ffff, #ffffff32 20%, transparent 37% 56%, #f8eaca80 80%, #fff);
+  mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  mask-composite: exclude;
+}
+[data-wasser] .lichtsaum::after {
+  opacity: 0; padding: 4px; background: radial-gradient(110px at var(--licht-x, 25%) var(--licht-y, 0%), white, #e1fbff85 45%, transparent);
+}
+:root[data-motion="voll"] [data-wasser] .lichtsaum::after { transition: opacity .35s ease; }
+:root[data-motion="voll"] [data-wasser] :is(.tk,.feld-spruch,.tk__quote):is(:active,:hover) > .lichtsaum::after { opacity: .9; }
+
+/* The sun crosses the valley. The weather film remains visible in the upper-right corner. */
+[data-wasser] .tk.tk .tk__hello { font-size: 30px; line-height: 1.03; font-weight: 600; }
+[data-wasser] .tk.tk--desk .tk__hello { font-size: 26px; }
+[data-wasser] .tk .tk__clock { font-variant-numeric: tabular-nums; letter-spacing: -.05em; }
+[data-wasser] .tk .tk__clock i { padding-inline: .04em; }
+[data-wasser] .tk.tk--desk.tk--himmel .tk__temp .wb { display: none; }
+[data-wasser] .tk.tk--desk .tk__wx { padding-top: 6px; }
+[data-wasser] .tk.tk--desk .tb { margin-top: -10px; }
+[data-wasser] .tk.tk--desk .tk-day--turn { padding-bottom: 3px; }
+[data-wasser] .tk.tk--desk .tk__time .tk__date { align-self: start; }
+[data-wasser] .tk .tk-himmel::after {
+  background: linear-gradient(180deg, transparent var(--weather-clear, 8px), rgba(var(--day-base), .72) var(--weather-line, 40px), rgba(var(--day-base), .96) 75%),
+    linear-gradient(100deg, rgba(var(--day-base), .93), rgba(var(--day-base), .76) 44%, transparent 83%);
+}
+[data-wasser] .tk .tk-day { isolation: isolate; }
+[data-wasser] .tk .tk-day::before {
+  content: ""; pointer-events: none; position: absolute; z-index: -1;
+  inset: -34px -14px 11px; background: url('/img/tageslicht-hf1.webp') center 72% / cover no-repeat;
+  opacity: .8;
+  mask-image: linear-gradient(transparent 8%, black 47%, black 58%, transparent 88%);
+}
+[data-wasser] .tk.tk--desk .tk-day::before {
+  inset: -23px -8px 10px;
+  mask-image: linear-gradient(transparent 12%, black 49%, black 58%, transparent 90%),
+    linear-gradient(90deg, transparent, black 7% 93%, transparent);
+  mask-composite: intersect;
+}
+:root:not([data-wa-ton="klar"]) [data-wasser] .tk .tk-day::before {
+  filter: brightness(.58) saturate(1.35); opacity: .84;
+}
+[data-wasser] .tk .tk-day .tb { filter: saturate(1.28) drop-shadow(0 1px 2px #14244159); }
+[data-wasser] .tk .tb__grund { stroke: #ffffff99; }
+[data-wasser] .tk .tb__nacht { stroke: #fff; stroke-width: 1.8; }
+[data-wasser] .tk .tb__stern { fill: #fffce5; }
+[data-wasser] .tk .tb--nacht .tb__weg { stroke-width: 2; }
+[data-wasser] .tk .tb--nacht .tb__weg--licht { stroke-width: 5; opacity: .6; }
+[data-wasser] .tk .tb--nacht path[mask] { opacity: .3; }
+/* At dawn and dusk the moving sun can sit directly behind either time. */
+[data-wasser] .tk .tk-day .tk-day__lbl {
+  background: rgba(var(--day-base), .92); border-radius: 99px;
+  box-shadow: 0 0 0 3px rgba(var(--day-base), .92), 0 2px 7px #06254940;
+}
+[data-wasser] .tk.tk .tk-day--turn .tk-day__turn {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center;
+  gap: 2px 9px; padding: 18px 0 0; overflow: visible;
+  font-size: 14px; line-height: 1.3; letter-spacing: -.015em;
+}
+[data-wasser] .tk.tk--desk .tk-day--turn .tk-day__turn { font-size: 13px; padding-top: 14px; margin-inline: -8px; }
+[data-wasser] .tk .tk-day__event strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+[data-wasser] .tk .tk-day__sun { font-family: var(--font); font-size: 11px; display: inline-flex; gap: 3px; align-items: center; }
+[data-wasser] .tk .tk-day__sun svg { width: 14px; height: 14px; }
+[data-wasser] .tk.tk .tk-facts .tk-fact.tk-fact {
+  border-radius: 14px !important;
+  background: linear-gradient(150deg,#ffffff32,transparent 58%),rgba(var(--day-base),.6) !important;
+  box-shadow: inset 0 1px 0 var(--day-edge), inset 0 0 0 1px var(--lens-line),
+    inset 1px -3px 4px #aadaff26, 0 5px 10px -5px #112f5940 !important;
+}
+
+/* A hand-written note floating beside the workshop, with the same reverse side and hit target. */
+:root [data-wasser] :is(.glass.panel.feld-spruch.feld-spruch, .tk.tk .tk__quote) {
+  display: grid; grid-template-columns: auto minmax(0,1fr); grid-template-rows: auto auto;
+  align-content: center; align-items: center; gap: 9px 10px; min-height: 158px;
+  padding: 20px 17px 22px 21px; text-align: left;
+}
+:root [data-wasser] .tk.tk .tk__quote { min-height: 146px; border-radius: 20px !important; padding: 17px 14px 19px 18px; }
+[data-wasser] :is(.feld-spruch__marke, .tk__quote-marke) { grid-area: 1 / 1; margin: 0; }
+[data-wasser] :is(.feld-spruch__fuss, .tk__quote-fuss) { grid-area: 1 / 2; justify-self: start; margin: 0; font-size: 10px; letter-spacing: .13em; }
+[data-wasser] :is(.feld-spruch__fuss, .tk__quote-fuss)::before { display: none; }
+[data-wasser] :is(.feld-spruch__text, .tk__quote-text) {
+  grid-area: 2 / 1 / 3 / -1; padding-inline-end: 30%;
+  font-size: 25px; line-height: 1.12; text-wrap: balance; overflow-wrap: anywhere;
+}
+[data-wasser] :is(.feld-spruch--tw,.tk__quote--tw) :is(.feld-spruch__text,.tk__quote-text) {
+  font-size: 22px; padding-inline-end: 29%;
+}
+[data-wasser] .tw-fakten { font-family: var(--font); letter-spacing: 0; }

@@ -37,6 +37,16 @@ async function checkPage(page, mobile) {
   const text = page.locator(mobile ? '.tk__quote-text' : '.feld-spruch__text');
   const turn = page.locator('.blatt__wende');
   await turn.waitFor();
+  const rim = page.locator('.tk > .lichtsaum');
+  assert.equal(await rim.count(), 1);
+  assert.equal(await page.locator('.lichtsaum').count(), 2);
+  assert.equal(await rim.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+  await page.locator('.tk__clock').hover();
+  assert.equal(await rim.evaluate(el => el.style.getPropertyValue('--licht-x')), '');
+  assert.match(await page.locator('.tk-day__event strong').innerText(), /^in /);
+  assert.equal(await page.locator('.tk-day__event').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+  assert.match(await page.locator('.tk-day').evaluate(el => getComputedStyle(el, '::before').backgroundImage), /tageslicht-hf1/);
+  assert.match(await page.locator('.blatt-landschaft').evaluate(el => getComputedStyle(el, '::before').backgroundImage), /ideeninsel-hf1/);
   assert.equal(await turn.getAttribute('aria-label'), 'Tagwerk zeigen');
   assert.equal(await page.locator('.tk-himmel video').count(), 0);
   assert.equal(await page.locator('.start-weekday:visible, .tk__date b:visible').count(), 1);
@@ -127,6 +137,8 @@ try {
   // Check real inactivity, including the silent video. Do not shorten the water's sleep timer.
   const page = await open(390, 844, { motion: true });
   await page.waitForSelector('.tk-rain');
+  await page.locator('.tk__clock').tap();
+  assert.match(await page.locator('.tk > .lichtsaum').evaluate(el => el.style.getPropertyValue('--licht-x')), /%$/);
   const video = page.locator('.tk-himmel video');
   await page.waitForFunction(() => {
     const v = document.querySelector('.tk-himmel video');
