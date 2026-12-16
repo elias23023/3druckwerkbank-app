@@ -8,6 +8,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { storeWriteFailed, useStore } from '../store';
 import type { PersistedState } from '../types';
 import { isDemo, storageName } from './workspace';
+import { istGlaswahl } from './kartenglas';
 import { clearFileCache, keepFileCacheFor } from './pwa';
 import { makeEmptySeed } from '../seed';
 
@@ -71,7 +72,11 @@ export async function resetPassword(token: string, password: string) { const r =
  *  Writing is switched off first, so nothing that still runs until the page is gone can store the workshop again. */
 function leavePrivate() {
   try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith('3druckwerkbank:') && !['3druckwerkbank:v1', '3druckwerkbank:bereich', '3druckwerkbank:inseln'].includes(k)) localStorage.removeItem(k); // everything but the demo workshop and two switches
+    // Keep only the demo, device switches and the two valid non-personal glass choices.
+    for (const k of Object.keys(localStorage)) {
+      if (!k.startsWith('3druckwerkbank:') || istGlaswahl(k)) continue;
+      if (!['3druckwerkbank:v1', '3druckwerkbank:bereich', '3druckwerkbank:inseln'].includes(k)) localStorage.removeItem(k);
+    }
     Storage.prototype.setItem = () => { /* leaving */ };
   } catch { /* no storage */ }
   void forgetFiles().finally(() => location.reload()); // the stored private pictures first (at most 1.5 s), so the reload cannot overtake their removal

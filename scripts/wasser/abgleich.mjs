@@ -35,7 +35,7 @@ try {
       for (const op of ops) saved.set(op.coll + '/' + op.id, { ...op, rev });
       return answer({ rev });
     }
-    if (path.startsWith('/auth/logout')) { logout++; return answer({ private: false }); }
+    if (path.startsWith('/auth/logout')) { logout++; connected = false; return answer({ private: true }); }
     return answer({});
   });
   await page.goto(APP + '/#/start', { waitUntil: 'networkidle' });
@@ -86,9 +86,18 @@ try {
   await page.getByText('Noch einmal versuchen', { exact: true }).click();
   await page.locator('.sheet').getByText(/Gespeichert, zuletzt/).waitFor();
   assert(saved.has('projects/large'));
-  await Promise.all([page.waitForResponse(r => r.url().endsWith('/auth/logout')),
+  await page.evaluate(() => {
+    localStorage.setItem('3druckwerkbank:kartenglas', 'kontrast');
+    localStorage.setItem('3druckwerkbank:kartenglas:privat', 'nicht behalten');
+  });
+  await Promise.all([page.waitForResponse(r => r.url().endsWith('/auth/logout')), page.waitForEvent('load'),
     page.getByRole('button', {name:'Abmelden', exact:true}).click()]);
   assert.equal(logout,1);
+  assert.deepEqual(await page.evaluate(() => [
+    localStorage.getItem('3druckwerkbank:kartenglas'),
+    localStorage.getItem('3druckwerkbank:kartenglas:privat'),
+    localStorage.getItem('3druckwerkbank:echt:v1')?.includes('Gartenhaus') ?? false,
+  ]), ['kontrast', null, false]);
   assert.deepEqual(errors,[]);
-  console.log('OK Abgewiesenes Projekt bleibt lokal, Rolle gespeichert, Neustart, Abmeldeschutz und erneuter Abgleich');
+  console.log('OK Abgleich, Neustart und Abmeldeschutz. Private Daten entfernt, Glaswahl erhalten');
 } finally { await browser.close(); }

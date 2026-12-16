@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { Field, Seg } from './Glass';
+import { useKartenglas, waehleKartenglas } from '../lib/kartenglas';
 import { IGear, IInfo, IDownload, IUpload, IRefresh, ITrash, IUser, IPrinter, IWrench } from './Icons';
 import { fmtDate, fmtNum } from '../lib/format';
 import { searchPlaces, hasPlace, type Place } from '../lib/weather';
@@ -54,6 +55,7 @@ function OrtFeld({ focus }: { focus?: boolean }) {
 export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
   const s = useStore();
   const st = s.settings;
+  const kartenglas = useKartenglas();
   const [err, setErr] = useState('');
   const [en, setEn] = useState({ wh: '', projectId: '', source: 'messung' as 'messung' | 'schaetzung', note: '' });
   const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-export-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Sicherung gespeichert: ${a.download}`); };
@@ -68,6 +70,14 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
     <Sheet title="Einstellungen" icon={<IGear />} onClose={s.closeSheet} sofort foot={<><button className="btn" onClick={() => s.openSheet({ kind: 'ueber' })}><IInfo width={14} height={14} /> Über diesen Entwurf</button></>}>
       <Field label="Dein Name (max. 40 Zeichen, für die Begrüßung)"><input className="input" maxLength={40} value={st.userName ?? ''} onChange={(e) => s.setSettings({ userName: e.target.value })} placeholder="z. B. Elias" /></Field>
       <Field label="Erscheinungsbild"><Seg value={st.theme} options={[{ v: 'auto', l: 'Automatisch (Tageszeit)' }, { v: 'hell', l: 'Hell' }, { v: 'dunkel', l: 'Dunkel' }]} onChange={(v) => s.setSettings({ theme: v })} /></Field>
+      <Field label="Glas der Startkarten auf diesem Gerät">
+        <Seg value={kartenglas} options={[
+          { v: 'system', l: 'System' }, { v: 'fluss', l: 'Flüssigglas' }, { v: 'kontrast', l: 'Mehr Kontrast' },
+        ]} onChange={(v) => {
+          if (!waehleKartenglas(v)) s.toast('Der Browser konnte die Glaswahl nur für diese Sitzung übernehmen.');
+        }} />
+        <span className="xs muted">„System“ zeigt Flüssigglas, außer dein Gerät reduziert Transparenz.</span>
+      </Field>
       <div className="grid2 grid2--wahl">
         <Field label="Jahreszeit" className="feld-breit"><Seg value={st.season ?? 'auto'} options={[{ v: 'auto', l: 'Auto' }, { v: 'fruehling', l: 'Frühling' }, { v: 'sommer', l: 'Sommer' }, { v: 'herbst', l: 'Herbst' }, { v: 'winter', l: 'Winter' }]} onChange={(v) => s.setSettings({ season: v })} /></Field>
         <Field label="Bewegung"><Seg value={st.motion} options={[{ v: 'auto', l: 'System' }, { v: 'voll', l: 'Voll' }, { v: 'reduziert', l: 'Reduziert' }]} onChange={(v) => s.setSettings({ motion: v })} /></Field>

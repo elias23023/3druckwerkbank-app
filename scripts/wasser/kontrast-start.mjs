@@ -16,12 +16,14 @@ const sel = [
 
 // Quick smoke test for changes to the common measurement helper. Default to the full 168 combinations.
 const quick = process.argv.includes('--kurz');
+const strong = process.argv.includes('--mehr-kontrast');
 const low = [];
 const phases = { daemmerung:'06:10', morgen:'08:15', mittag:'12:00', golden:'16:00', blau:'17:28', nacht:'22:00', regen:'12:00' };
 const months = { fruehling:'04', sommer:'07', herbst:'10', winter:'12' };
 try {
   for (const [width,height] of [[390,844],[2000,993],[1920,1080]]) {
     const page = await b.newPage({viewport:{width,height}, reducedMotion:'reduce',timezoneId:'Europe/Vienna', serviceWorkers:'block'});
+    await page.addInitScript(mode => localStorage.setItem('3druckwerkbank:kartenglas', mode), strong ? 'kontrast' : 'fluss');
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin !== origin.origin) return route.abort();
@@ -57,6 +59,7 @@ try {
           await page.waitForTimeout(300);
           const expected = tone === 'auto' ? (phase === 'mittag' ? 'klar' : 'dunkel') : tone;
           assert.equal(await page.evaluate(()=>document.documentElement.dataset.waTon || 'dunkel'),expected);
+          assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-karten-kontrast')),strong);
           const result = await measure(page,sel);
           assert(result.length >= 10);
           console.log(width,season,phase,tone,result.length,JSON.stringify(result.slice(0,3)));

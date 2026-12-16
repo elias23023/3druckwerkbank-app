@@ -72,6 +72,47 @@ async function checkPage(page, mobile) {
     els.every(e => e.scrollWidth <= e.clientWidth + 2 && e.scrollHeight <= e.clientHeight + 2)), 'Card overflow');
 }
 
+// Read the computed fill, since the generic panel rule used to override both cards.
+async function checkGlass(page, mobile) {
+  const cards = page.locator(mobile ? '.tk, .tk__quote' : '.tk, .feld-spruch');
+  const opacity = () => cards.evaluateAll(els => els.map(el => {
+    const color = getComputedStyle(el).backgroundColor;
+    return color.startsWith('rgba(') ? parseFloat(color.split(',').pop()) : 1;
+  }));
+  const choose = async name => {
+    if (mobile) {
+      await page.getByRole('button', {name:'Konto und Einstellungen', exact:true}).tap();
+      await page.locator('.sheet .menue-row', {hasText:'Einstellungen'}).tap();
+    } else await page.getByRole('button', {name:'Einstellungen', exact:true}).click();
+    const field = page.getByRole('group', {name:'Glas der Startkarten auf diesem Gerät', exact:true});
+    const button = field.getByRole('button', { name, exact:true });
+    if (mobile) await button.tap(); else await button.press('Enter');
+    assert.equal(await button.getAttribute('aria-pressed'), 'true');
+    assert(await field.locator('button').evaluateAll(bs => bs.every(b => b.scrollWidth <= b.clientWidth + 1)));
+    await page.locator('.sheet__head [aria-label="Schließen"]').click();
+    await page.waitForSelector('.sheet', {state:'detached'});
+  };
+  const settings = () => page.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:v1')).state.settings);
+  const before = await settings();
+  const initial = await opacity();
+  const reduced = await page.evaluate(() => matchMedia('(prefers-reduced-transparency: reduce)').matches);
+  assert.equal(initial.length, 2);
+  assert(initial.every(a => reduced ? a > .9 : a < .6));
+  await choose('Mehr Kontrast');
+  assert((await opacity()).every(a => a > .9));
+  assert(await cards.evaluateAll(els => els.every(el => getComputedStyle(el).backdropFilter === 'none')));
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForSelector('.tk-day');
+  assert((await opacity()).every(a => a > .9));
+  await choose('Flüssigglas');
+  assert((await opacity()).every(a => a < .6));
+  await choose('System');
+  assert.deepEqual(await opacity(), initial);
+  assert.equal(await page.evaluate(() => localStorage.getItem('3druckwerkbank:kartenglas')), null);
+  assert.deepEqual(await settings(), before);
+  console.log('OK Startkarten, Gerätewahl und getrennte Werkstatteinstellungen');
+}
+
 async function checkIslands(page, mobile) {
   const worlds = ['heute', 'projekte', 'druck', 'material', 'wetter', 'archiv'];
   if (mobile) {
@@ -123,6 +164,9 @@ try {
     await page.close();
   }
   for (const [w, h] of [[2000, 993], [390, 844]]) {
+    const glass = await open(w, h);
+    await checkGlass(glass, w < 900);
+    await glass.close();
     const empty = await open(w, h, { empty: true });
     assert.equal(await empty.locator('.tk-day, .tk-himmel, .blatt__wende').count(), 0);
     assert.equal(await empty.locator('.tk-fact').count(), 1);
