@@ -74,7 +74,19 @@ for (const other of [
   assert.throws(() => isStaging(other, stagingDomain), /Testdomain/);
 }
 assert.throws(() => isStaging(app, 'another.invalid'), /Testdomain/);
-const own = { files:site + '/werkbank-files', access:site + '/werkbank-private/privat.json' };
+const own = {
+  files: path.resolve(site, 'werkbank-files'),
+  access: path.resolve(site, 'werkbank-private', 'privat.json'),
+};
+const version = path.resolve(site, 'hbuilds', 'versions', 'test-build', 'nodejs', 'index.js');
+assert.equal(isStaging(version, stagingDomain), true);
+assert.deepEqual(stagingPaths(version, {}), own);
+assert.throws(() => stagingPaths(path.resolve(site, '..', 'other.invalid', 'index.js'), {}), /Testdomain/);
+assert.throws(() => isStaging(site, stagingDomain), /Testdomain/);
+if (path.sep === '/') {
+  // A backslash is a filename character on Hostinger, not a path separator.
+  assert.throws(() => isStaging('/home/test/domains/' + stagingDomain + '\\other/index.js', stagingDomain), /Testdomain/);
+}
 assert.deepEqual(stagingPaths(app, {}), own);
 assert.deepEqual(stagingPaths(app, { FILES_DIR:own.files, WERKBANK_PRIVAT:own.access }), own);
 assert.throws(() => stagingPaths(app, { FILES_DIR:site + '/../shared' }), /Dateiablage/);
@@ -92,10 +104,22 @@ try {
   assert(!fs.existsSync(local.files));
   fs.mkdirSync(local.files);
   checkStagingStorage(local);
-  fs.symlinkSync(local.files, dir + '/shared', 'dir');
-  fs.symlinkSync(local.access, dir + '/outside.json', 'file');
-  assert.throws(() => checkStagingStorage({ ...local, files:dir + '/shared' }), /Dateiablage/);
-  assert.throws(() => checkStagingStorage({ ...local, access:dir + '/outside.json' }), /Anmeldeliste/);
+  // Windows junctions work without permission to create symbolic links.
+  const dirLink = process.platform === 'win32' ? 'junction' : 'dir';
+  const shared = path.join(dir, 'shared');
+  const outside = path.join(dir, 'outside');
+  fs.symlinkSync(local.files, shared, dirLink);
+  fs.symlinkSync(path.dirname(local.access), outside, dirLink);
+  const viaLink = path.join(outside, 'privat.json');
+  assert.equal(fs.realpathSync(shared), local.files);
+  assert.equal(fs.realpathSync(viaLink), local.access);
+  assert.throws(() => checkStagingStorage({ ...local, files:shared }), /Dateiablage/);
+  assert.throws(() => checkStagingStorage({ ...local, access:viaLink }), /Anmeldeliste/);
+  if (process.platform !== 'win32') {
+    const linkedFile = path.join(dir, 'outside.json');
+    fs.symlinkSync(local.access, linkedFile, 'file');
+    assert.throws(() => checkStagingStorage({ ...local, access:linkedFile }), /Anmeldeliste/);
+  }
   assert.deepEqual(fs.readdirSync(local.files), []);
   console.log('OK Fehlende und verlinkte Testordner und Anmeldelisten werden abgewiesen');
 } finally { fs.rmSync(dir, { recursive:true, force:true }); }

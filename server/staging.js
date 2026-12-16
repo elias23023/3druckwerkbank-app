@@ -4,9 +4,17 @@ import fs from 'node:fs';
 // The first Hostinger domain in the application path selects the site, never a request header.
 // An archive built on baustelle additionally declares its one permitted target in package.json.
 export const stagingDomain = 'antiquewhite-falcon-428175.hostingersite.com';
+function stagingRoot(file) {
+  const location = path.resolve(file);
+  const marker = path.sep + 'domains' + path.sep;
+  const first = location.indexOf(marker);
+  if (first < 0) return null;
+  const root = location.slice(0, first + marker.length) + stagingDomain;
+  return location.startsWith(root + path.sep) ? root : null;
+}
+
 export function isStaging(file, target) {
-  const match = path.resolve(file).match(/^(.*?)\/domains\/([^/]+)\//);
-  const known = match?.[2] === stagingDomain;
+  const known = stagingRoot(file) !== null;
   if (target !== undefined && (target !== stagingDomain || !known)) {
     throw new Error('Das Baustellenpaket darf nur im Verzeichnis der Testdomain starten.');
   }
@@ -23,9 +31,8 @@ export function checkStagingDb(env) {
 
 // A different or shared directory must never silently become the test site's file storage.
 export function stagingPaths(file, env) {
-  if (!isStaging(file)) throw new Error('Testdomain nicht erkannt.');
-  const location = path.resolve(file);
-  const root = path.join(location.slice(0, location.indexOf('/domains/')) || '/', 'domains', stagingDomain);
+  const root = stagingRoot(file);
+  if (!root) throw new Error('Testdomain nicht erkannt.');
   const files = path.join(root, 'werkbank-files');
   const access = path.join(root, 'werkbank-private', 'privat.json');
   if (env.FILES_DIR && path.resolve(env.FILES_DIR) !== files) throw new Error('Die Dateiablage gehört nicht zur Baustelle.');
