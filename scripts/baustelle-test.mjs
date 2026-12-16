@@ -1,6 +1,9 @@
 // No server, real environment variables, network calls or database. Only the route handler and fake dependencies.
 import assert from 'node:assert/strict';
-import { stagingDomain, checkStagingDb, startupSteps } from '../server/staging.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { stagingDomain, checkStagingDb, checkStagingStorage, isStaging, stagingPaths, startupSteps } from '../server/staging.js';
 import { mountWorkshops } from '../server/workshops.js';
 import { allowPhotoMove } from '../src/lib/staging.ts';
 
@@ -21,7 +24,7 @@ for (const staging of [true, false]) {
     files: { startSweep: record('files') }, bambu: { startAll: record('reports') },
   });
   for (const [, run] of steps) await run();
-  assert.deepEqual(calls, staging ? ['accounts','files','reports'] : ['schema','accounts','files','reports']);
+  assert.deepEqual(calls, staging ? ['accounts','reports'] : ['schema','accounts','files','reports']);
 }
 console.log('OK Baustelle verlangt die Testdatenbank, überspringt Schemaänderungen und lässt Fotos eingebettet');
 
@@ -56,3 +59,43 @@ assert.deepEqual(await workshops({ legacy:true }), ['begin','rollback','release'
 assert.deepEqual(await workshops({ legacy:true, existing:true }), ['list']);
 assert.deepEqual(await workshops(), ['begin','create','member','commit','release','list']);
 console.log('OK Persönliche Werkstatt ohne Altimport, bestehende Konten und leere Testkonten');
+
+const site = '/home/test/domains/' + stagingDomain;
+const app = site + '/public_html/server/index.js';
+assert.equal(isStaging(app, stagingDomain), true);
+for (const other of [
+  '/home/test/app/index.js',
+  '/home/test/domains/example.invalid/app/index.js',
+  '/home/test/domains/example.invalid/domains/' + stagingDomain + '/app/index.js',
+  site + '.invalid/app/index.js',
+  site + '/../example.invalid/server/index.js',
+]) {
+  assert.equal(isStaging(other), false);
+  assert.throws(() => isStaging(other, stagingDomain), /Testdomain/);
+}
+assert.throws(() => isStaging(app, 'another.invalid'), /Testdomain/);
+const own = { files:site + '/werkbank-files', access:site + '/werkbank-private/privat.json' };
+assert.deepEqual(stagingPaths(app, {}), own);
+assert.deepEqual(stagingPaths(app, { FILES_DIR:own.files, WERKBANK_PRIVAT:own.access }), own);
+assert.throws(() => stagingPaths(app, { FILES_DIR:site + '/../shared' }), /Dateiablage/);
+assert.throws(() => stagingPaths(app, { WERKBANK_PRIVAT:'/tmp/shared.json' }), /Anmeldeliste/);
+console.log('OK Paket nur im Testpfad, Anmeldeliste und Ablage auf eigene Testdomain begrenzt');
+
+// Empty temporary fixtures. No real settings or workshop files.
+const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'wb-staging-'));
+try {
+  const local = stagingPaths(dir + '/domains/' + stagingDomain + '/app/index.js', {});
+  assert.throws(() => checkStagingStorage(local), /Anmeldeliste/);
+  fs.mkdirSync(path.dirname(local.access), { recursive:true });
+  fs.writeFileSync(local.access, '{}');
+  assert.throws(() => checkStagingStorage(local), /Dateiablage/);
+  assert(!fs.existsSync(local.files));
+  fs.mkdirSync(local.files);
+  checkStagingStorage(local);
+  fs.symlinkSync(local.files, dir + '/shared', 'dir');
+  fs.symlinkSync(local.access, dir + '/outside.json', 'file');
+  assert.throws(() => checkStagingStorage({ ...local, files:dir + '/shared' }), /Dateiablage/);
+  assert.throws(() => checkStagingStorage({ ...local, access:dir + '/outside.json' }), /Anmeldeliste/);
+  assert.deepEqual(fs.readdirSync(local.files), []);
+  console.log('OK Fehlende und verlinkte Testordner und Anmeldelisten werden abgewiesen');
+} finally { fs.rmSync(dir, { recursive:true, force:true }); }

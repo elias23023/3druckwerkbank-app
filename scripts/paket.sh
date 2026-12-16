@@ -21,7 +21,23 @@ BAD="$(find server/public \( -name '*.php' -o -name '.env*' -o -name '*.map' \) 
 [ -z "$BAD" ] || { echo "Abbruch: diese Dateien dürfen nicht ins Paket:" >&2; echo "$BAD" >&2; exit 1; }
 (cd server && npm audit --omit=dev)
 for f in server/*.js; do node --check "$f"; done
-rm -f "$OUT"; (cd server && zip -q -r "$OUT" package.json package-lock.json ./*.js public)
+# Only the packaged metadata is marked. No change to the installed package or its lockfile.
+META="$(mktemp -d)"
+trap 'rm -f "$META/package.json"; rmdir "$META"' EXIT
+if [ "$(git branch --show-current)" = baustelle ]; then
+  node --input-type=module > "$META/package.json" <<'NODE'
+import { readFileSync } from 'node:fs';
+import { stagingDomain } from './server/staging.js';
+const manifest = JSON.parse(readFileSync('server/package.json', 'utf8'));
+console.log(JSON.stringify({ ...manifest, werkbankTarget: stagingDomain }, null, 2));
+NODE
+  echo "Baustellenpaket mit fester Zielprüfung"
+else
+  cp server/package.json "$META/package.json"
+fi
+rm -f "$OUT"
+(cd "$META" && zip -q "$OUT" package.json)
+(cd server && zip -q -r "$OUT" package-lock.json ./*.js public)
 STAND="$(grep -o 'name="wb-stand" content="[^"]*"' server/public/index.html | cut -d'"' -f4 || true)"
 echo "Paket: $OUT ($(du -h "$OUT" | cut -f1)), Stand $STAND, Programm $(ls server/public/assets | grep -o 'index-[A-Za-z0-9_-]*\.js' | head -1)"
 # The way back after a bad deploy: a copy of every finished archive stays under reference/pakete/<build id>.zip (reference/ is

@@ -74,7 +74,8 @@ async function orphansTable(q, logError) {
 export function mountFiles(api, d) {
   const { q, one, requireUser, fail, wrap, env, here, access, writeLimit } = d;
   const logError = d.logError ?? ((what, e) => console.error(what, e?.code ?? e?.name ?? 'error'));
-  const dir = pickDir(env, here);
+  // The staging directory was validated at startup. Never fall back to another site's folder.
+  const dir = d.stagingFiles ?? pickDir(env, here);
   const fileOf = (wid, id) => path.join(dir, String(wid), id);
   const raw = express.raw({ type: () => true, limit: MAX_FILE });
 

@@ -19,7 +19,7 @@ import { migrateFiles, mountFiles } from './files.js';
 import { migrateBambu, mountBambu } from './bambu.js';
 
 import os from 'node:os';
-import { stagingDomain, isStaging, checkStagingDb, startupSteps } from './staging.js';
+import { stagingDomain, isStaging, checkStagingDb, checkStagingStorage, stagingPaths, startupSteps } from './staging.js';
 
 /**
  * Configuration: environment variables win; otherwise the existing config of the PHP layer is read (same file, outside the web root:
@@ -62,15 +62,12 @@ function loadConfig() {
   } catch { /* no PHP config here: environment only */ }
   return out;
 }
-const onStaging = isStaging(fileURLToPath(import.meta.url));
+const appFile = fileURLToPath(import.meta.url);
+const { werkbankTarget } = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+const onStaging = isStaging(appFile, werkbankTarget);
+const staging = onStaging ? stagingPaths(appFile, process.env) : null;
 if (onStaging) checkStagingDb(process.env);
-const env = loadConfig();
-// Mail links from the staging app must not send users to production.
-const BASE_URL = onStaging ? 'https://' + stagingDomain : /^https:\/\/[a-z0-9.-]+$/i.test(env.BASE_URL ?? '') ? env.BASE_URL : 'https://3druckwerkbank.com';
-const SESSION_DAYS = 30; // sliding: extended while the account is in use
-const BCRYPT_COST = 12;
-const MAX_PW_BYTES = 72; // bcrypt only looks at the first 72 bytes
-const configured = !!(env.DB_NAME && env.DB_USER && env.DB_PASS);
+if (staging) checkStagingStorage(staging);
 
 /**
  * Private mode: with a file werkbank-private/privat.json next to this site's public_html (or WERKBANK_PRIVAT) the whole site is
@@ -81,7 +78,7 @@ const configured = !!(env.DB_NAME && env.DB_USER && env.DB_PASS);
 function loadPrivate() {
   const here = path.dirname(fileURLToPath(import.meta.url)); const cut = here.indexOf('/domains/');
   const own = cut >= 0 ? path.join(here.slice(0, cut), 'domains', here.slice(cut + 9).split('/')[0], 'werkbank-private', 'privat.json') : null;
-  for (const file of [process.env.WERKBANK_PRIVAT, own].filter(Boolean)) {
+  for (const file of (staging ? [staging.access] : [process.env.WERKBANK_PRIVAT, own].filter(Boolean))) {
     try {
       if (!fs.existsSync(file)) continue;
       const j = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -94,7 +91,18 @@ function loadPrivate() {
   return { on: false, emails: new Set(), accounts: [] };
 }
 const PRIVATE = loadPrivate();
+if (onStaging && (!PRIVATE.on || !PRIVATE.emails.size)) {
+  throw new Error('Die Baustelle benötigt eine eigene gültige private Anmeldeliste.');
+}
 const allowed = (email) => !PRIVATE.on || PRIVATE.emails.has(String(email ?? '').toLowerCase());
+
+const env = loadConfig();
+// Mail links from the staging app must not send users to production.
+const BASE_URL = onStaging ? 'https://' + stagingDomain : /^https:\/\/[a-z0-9.-]+$/i.test(env.BASE_URL ?? '') ? env.BASE_URL : 'https://3druckwerkbank.com';
+const SESSION_DAYS = 30; // sliding: extended while the account is in use
+const BCRYPT_COST = 12;
+const MAX_PW_BYTES = 72; // bcrypt only looks at the first 72 bytes
+const configured = !!(env.DB_NAME && env.DB_USER && env.DB_PASS);
 
 // queueLimit: with a database that does not answer, requests are turned away instead of piling up; connectTimeout: a new connection gives up after 5 s
 const pool = configured ? mysql.createPool({ host: '127.0.0.1', port: 3306, database: env.DB_NAME, user: env.DB_USER, password: env.DB_PASS, charset: 'utf8mb4', connectionLimit: 5, queueLimit: 50, connectTimeout: 5000, timezone: 'Z', dateStrings: true }) : null;
@@ -452,7 +460,7 @@ api.post('/auth/reset', wrap(async (req, res) => {
 
 const gone = []; // called with the id when a workshop is deleted
 const ws = mountWorkshops(api, { blockLegacyImport: onStaging, q, one, pool, requireUser, fail, wrap, sha256, str, validEmail, throttle, mayMail, sendMail, mailReady: () => mailReady, BASE_URL, bigBody, writeLimit, gone, logError });
-const files = mountFiles(api, { q, one, requireUser, fail, wrap, env, here: path.dirname(fileURLToPath(import.meta.url)), access: ws.access, writeLimit, logError });
+const files = mountFiles(api, { stagingFiles: staging?.files, q, one, requireUser, fail, wrap, env, here: path.dirname(fileURLToPath(import.meta.url)), access: ws.access, writeLimit, logError });
 const bambu = mountBambu(api, { q, one, fail, wrap, str, validEmail, throttle, access: ws.access, tell: ws.tell, env, logError });
 gone.push(files.removeWorkshop, bambu.stop);
 
