@@ -1854,7 +1854,7 @@
 :root [data-wasser] .m-kacheln .m-kachel .ico { color: var(--day-warm); }
 
 /* Two lenses on Start. Only the rim reacts to a pointer, never the text or the tab's water bubble. */
-:root:not([data-wa-ton="klar"]) [data-wasser] :is(.glass.tk, .glass.feld-spruch) {
+:root:not([data-wa-ton="klar"]) [data-wasser] :is(.glass.tk, .glass.feld-spruch, .glasprobe__fenster) {
   /* Warm smoked glass against the cool sky. Keep this palette local to the two panes. */
   --day-base: 40, 21, 33;
   --day-ink: #fffaf3;
@@ -1863,7 +1863,7 @@
   --day-edge: #fff0dc6b;
   --day-shade: 0 1px 3px #210e1d88;
 }
-:root [data-wasser] :is(.glass.panel.tk, .glass.m-card.tk, .glass.panel.feld-spruch, .tk.tk .tk__quote) {
+:root [data-wasser] :is(.glass.panel.tk, .glass.m-card.tk, .glass.panel.feld-spruch, .tk.tk .tk__quote, .glasprobe__fenster) {
   --lens-tint: .43;
   --lens-filter: blur(5px) sepia(.26) saturate(1.12) brightness(.77);
   --lens-line: #ffe4d463;
@@ -1877,7 +1877,7 @@
   box-shadow: inset 0 1px 1px #fff9, inset 0 -2px 3px rgba(var(--lens-glint), .28), inset 0 0 0 1px var(--lens-line),
     0 2px 3px #04203a27, 0 18px 34px -15px var(--lens-shadow) !important;
 }
-:root[data-wa-ton="klar"] [data-wasser] :is(.glass.tk, .glass.panel.feld-spruch, .tk.tk .tk__quote) {
+:root[data-wa-ton="klar"] [data-wasser] :is(.glass.tk, .glass.panel.feld-spruch, .tk.tk .tk__quote, .glasprobe__fenster) {
   --lens-tint: .4;
   --lens-filter: blur(6px) saturate(1.25) brightness(1.12);
   --day-warm: #502805;
@@ -1888,14 +1888,14 @@
   --lens-trace: #659fca0d;
 }
 /* Filter the scene just once. The phone's note already sits inside the day pane. */
-:root [data-wasser] :is(.glass.panel.tk, .glass.m-card.tk, .glass.panel.feld-spruch) {
+:root [data-wasser] :is(.glass.panel.tk, .glass.m-card.tk, .glass.panel.feld-spruch, .glasprobe__fenster) {
   -webkit-backdrop-filter: var(--lens-filter) !important;
   backdrop-filter: var(--lens-filter) !important;
 }
 :root [data-wasser] .tk .tk__quote { --lens-opacity: .16; }
 :root [data-wasser] .tk.tk:not(.tk--himmel) { --lens-opacity: .76; }
 /* The system preference and the per-device switch use the same material. */
-:root[data-karten-kontrast] [data-wasser] :is(.glass.tk, .glass.panel.feld-spruch, .tk.tk .tk__quote) {
+:root[data-karten-kontrast] [data-wasser] :is(.glass.tk, .glass.panel.feld-spruch, .tk.tk .tk__quote, .glasprobe__fenster) {
   --lens-opacity: .94;
   --lens-filter: none;
 }
@@ -1922,7 +1922,29 @@
   opacity: 0; padding: 4px; background: radial-gradient(110px at var(--licht-x, 25%) var(--licht-y, 0%), white, rgba(var(--lens-glint), .52) 45%, transparent);
 }
 :root[data-motion="voll"] [data-wasser] .lichtsaum::after { transition: opacity .35s ease; }
-:root[data-motion="voll"] [data-wasser] :is(.tk,.feld-spruch,.tk__quote):is(:active,:hover) > .lichtsaum::after { opacity: .9; }
+:root[data-motion="voll"] [data-wasser] :is(.tk,.feld-spruch,.tk__quote,.glasprobe__fenster):is(:active,:hover) > .lichtsaum::after { opacity: .9; }
+
+/* A small sample of the same glass. Share the artwork without a second weather movie. */
+[data-wasser] .glasprobe {
+  margin-block: 4px; padding: 11px 16px; border-radius: 21px;
+  background: #85abc7 url('/img/tageslicht-hf1.webp') center 66% / cover;
+  box-shadow: inset 0 1px 5px #14213560;
+}
+[data-wasser] .glasprobe[data-abend="true"] { background-color: #495478; background-blend-mode: multiply; }
+[data-wasser] .glasprobe__fenster {
+  position: relative; overflow: hidden; min-height: 94px;
+  display: flex; flex-direction: column; justify-content: center;
+  padding: 12px 32% 12px 18px; text-shadow: var(--day-shade);
+}
+[data-wasser] .glasprobe__fenster::before {
+  content: ""; position: absolute; z-index: -1; inset: 0;
+  background: linear-gradient(90deg, rgba(var(--day-base), .6) 25%, transparent 85%);
+}
+[data-wasser] .glasprobe .blatt-landschaft { left: auto; width: min(100%, 212px); background: none; }
+:root[data-motion] [data-wasser] .glasprobe .blatt-landschaft::before,
+:root[data-motion] [data-wasser] .glasprobe .blatt-fenster { animation: none; }
+[data-wasser] .glasprobe__gruss { color: var(--day-warm); font: 600 23px/1.1 var(--hand); overflow-wrap: anywhere; }
+[data-wasser] .glasprobe__zeit { color: var(--day-ink); font: 600 28px/1.1 var(--display, Georgia, serif); }
 
 /* The sun crosses the valley. The weather film remains visible in the upper-right corner. */
 [data-wasser] .tk.tk .tk__hello { font-size: 30px; line-height: 1.03; font-weight: 600; }

@@ -38,6 +38,23 @@ const klein = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const knapp = (s: string, n = 22) => { const t = s.trim(); return t.length <= n ? t : `${t.slice(0, n - 1).trimEnd()}…`; };
 const ms = (iso?: string) => { const t = iso ? new Date(iso).getTime() : NaN; return Number.isFinite(t) ? t : undefined; };
 
+/** Include overdue work. The look-ahead is elapsed time, the labels follow local calendar days. */
+export function wartungsTermine(devices: readonly Device[], now: Date, hours: 24 | 72) {
+  const start = now.getTime();
+  const end = start + hours * 3_600_000;
+  const midnight = (offset: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset).getTime();
+  const tomorrow = midnight(1), afterTomorrow = midnight(2);
+  return devices.flatMap(d => d.maintenance.flatMap(m => {
+    if (m.done) return [];
+    const at = ms(m.due);
+    if (at === undefined || at >= end) return [];
+    const late = ueberfaellig(m, start);
+    const tag = late ? 'Jetzt' : at < tomorrow ? 'Heute' : at < afterTomorrow ? 'Morgen' : datum.format(at);
+    const wann = late ? 'überfällig' : `${tag} · ${uhr.format(at)} Uhr`;
+    return [{ d, m, at, late, tag, wann }];
+  })).sort((a, b) => a.at - b.at);
+}
+
 /** A print that is running now. `ende`: when it is done (ms), unknown while the printer pauses or prepares. */
 export interface Lauf { name: string; printerId?: string; anteil: number; restMin?: number; ende?: number; zustand: 'druckt' | 'pause' | 'beginnt' }
 

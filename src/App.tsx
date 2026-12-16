@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { useKartenglas } from './lib/kartenglas';
+import { kartenglas } from './lib/geraetegrafik';
 import { Stage } from './scene/Stage';
 import { sceneLook, DARK_LOOKS } from './scene/looks';
 import { Island } from './scene/Island';
@@ -56,11 +56,11 @@ export function App() {
 
   const reducedPref = useMedia('(prefers-reduced-motion: reduce)');
   const reducedTransparency = useMedia('(prefers-reduced-transparency: reduce)');
-  const kartenglas = useKartenglas();
+  const glas = kartenglas.useWahl();
   useLayoutEffect(() => {
-    const stark = kartenglas === 'kontrast' || (kartenglas === 'system' && reducedTransparency);
+    const stark = glas === 'kontrast' || (glas === 'system' && reducedTransparency);
     document.documentElement.toggleAttribute('data-karten-kontrast', stark);
-  }, [kartenglas, reducedTransparency]);
+  }, [glas, reducedTransparency]);
   const coarse = useMedia('(pointer: coarse)');
   const mobile = useMedia(MOBILE_QUERY);
   const motionReduced = settings.motion === 'reduziert' || (settings.motion === 'auto' && reducedPref);

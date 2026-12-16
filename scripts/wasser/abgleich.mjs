@@ -88,6 +88,7 @@ try {
   assert(saved.has('projects/large'));
   await page.evaluate(() => {
     localStorage.setItem('3druckwerkbank:kartenglas', 'kontrast');
+    localStorage.setItem('3druckwerkbank:inselbilder', 'sparsam');
     localStorage.setItem('3druckwerkbank:kartenglas:privat', 'nicht behalten');
   });
   await Promise.all([page.waitForResponse(r => r.url().endsWith('/auth/logout')), page.waitForEvent('load'),
@@ -95,9 +96,10 @@ try {
   assert.equal(logout,1);
   assert.deepEqual(await page.evaluate(() => [
     localStorage.getItem('3druckwerkbank:kartenglas'),
+    localStorage.getItem('3druckwerkbank:inselbilder'),
     localStorage.getItem('3druckwerkbank:kartenglas:privat'),
     localStorage.getItem('3druckwerkbank:echt:v1')?.includes('Gartenhaus') ?? false,
-  ]), ['kontrast', null, false]);
+  ]), ['kontrast', 'sparsam', null, false]);
   assert.deepEqual(errors,[]);
   console.log('OK Abgleich, Neustart und Abmeldeschutz. Private Daten entfernt, Glaswahl erhalten');
 } finally { await browser.close(); }

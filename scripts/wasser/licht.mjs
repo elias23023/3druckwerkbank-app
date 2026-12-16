@@ -81,15 +81,25 @@ async function checkGlass(page, mobile) {
     const color = getComputedStyle(el).backgroundColor;
     return color.startsWith('rgba(') ? parseFloat(color.split(',').pop()) : 1;
   }));
-  const choose = async name => {
+  const choose = async (name, label = 'Glas für Tageskarte und Ideenfeld') => {
     if (mobile) {
       await page.getByRole('button', {name:'Konto und Einstellungen', exact:true}).tap();
       await page.locator('.sheet .menue-row', {hasText:'Einstellungen'}).tap();
     } else await page.getByRole('button', {name:'Einstellungen', exact:true}).click();
-    const field = page.getByRole('group', {name:'Glas für Tageskarte und Ideenfeld', exact:true});
+    const field = page.getByRole('group', {name:label, exact:true});
     const button = field.getByRole('button', { name, exact:true });
     if (mobile) await button.tap(); else await button.press('Enter');
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
+    const sample = page.locator('.glasprobe__fenster');
+    await sample.waitFor();
+    assert.match(await sample.locator('.glasprobe__zeit').innerText(), /\d{1,2}:\d{2}/);
+    assert(await sample.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && !el.querySelector('video, canvas')));
+    const alpha = await sample.evaluate(el => {
+      const color = getComputedStyle(el).backgroundColor;
+      return color.startsWith('rgba(') ? parseFloat(color.split(',').pop()) : 1;
+    });
+    const more = name === 'Mehr Kontrast' || (name !== 'Flüssigglas' && reduced);
+    assert(more ? alpha > .9 : alpha < .6, 'Vorschau nach ' + name);
     assert(await field.locator('button').evaluateAll(bs => bs.every(b => b.scrollWidth <= b.clientWidth + 1)));
     await page.locator('.sheet__head [aria-label="Schließen"]').click();
     await page.waitForSelector('.sheet', {state:'detached'});
@@ -111,6 +121,19 @@ async function checkGlass(page, mobile) {
   await choose('System');
   assert.deepEqual(await opacity(), initial);
   assert.equal(await page.evaluate(() => localStorage.getItem('3druckwerkbank:kartenglas')), null);
+  const quality = 'Bildqualität der sechs Hauptinseln';
+  const hero = page.locator(mobile ? '.m-islands img' : '.island__img[src*="insel-heute-"]').first();
+  await choose('Fein', quality);
+  await page.waitForFunction(selector => {
+    const img = document.querySelector(selector);
+    return img?.complete && img.naturalWidth && img.currentSrc.includes(selector.startsWith('.m-') ? '-640.webp' : '-1254.webp');
+  }, mobile ? '.m-islands img' : '.island__img[src*="insel-heute-"]');
+  await choose('Sparsam', quality);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await hero.evaluate(img => img.decode());
+  assert.match(await hero.evaluate(img => img.currentSrc), mobile ? /-256\.webp/ : /-640\.webp/);
+  await choose('Automatisch', quality);
+  assert.equal(await page.evaluate(() => localStorage.getItem('3druckwerkbank:inselbilder')), null);
   assert.deepEqual(await settings(), before);
   console.log('OK Startkarten, Gerätewahl und getrennte Werkstatteinstellungen');
 }

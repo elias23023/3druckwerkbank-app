@@ -1,18 +1,19 @@
-import { ueberfaellig } from '../lib/tagwerk';
+import { ueberfaellig, wartungsTermine } from '../lib/tagwerk';
 import { tipp } from '../ui/tipp';
 import { useBambu, isBusy } from '../lib/bambu';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './mobile.css';
 import { useWasser } from '../wasser/wasser'; // nach mobile.css: die Stylesheets des Looks kommen zuletzt
-import { useStore, availableGrams, activeProjects, archivedProjects, currentTasks, printProgress, printRemainingMin, liveProjects, STAGE_COLOR, isProjectBlocked } from '../store';
+import { useStore, availableGrams, activeProjects, archivedProjects, currentTasks, printProgress, printRemainingMin, STAGE_COLOR, isProjectBlocked } from '../store';
+import { useMaterialbestand } from '../lib/material';
 import { useShallow } from 'zustand/react/shallow';
 import { navigate, useRoute } from '../router';
 import { useNow, sameDay } from '../lib/time';
 import { fmtTime, fmtNum, fmtGrams, fmtDuration, relTime, fmtDate, fmtDayShort, resultLabel } from '../lib/format';
 import { STATUS_COLOR } from '../forms/GeraetForm';
 import { bestPvWindow, hasPlace, todayDaily } from '../lib/weather';
-import { ORDER, LABELS } from '../scene/worldLayouts';
-import { sceneLook, NIGHT_LOOKS, type Look } from '../scene/looks';
+import { IslandNav } from './IslandNav';
+import { sceneLook, type Look } from '../scene/looks';
 import type { Route } from '../router';
 import { islandSrc, islandNightSrc, ASSET_VERSION } from '../scene/Island';
 import { workspace, WORKSPACE_META } from '../lib/workspace';
@@ -169,22 +170,6 @@ export function Mobile() {
   );
 }
 
-function IslandNav({ look }: { look: Look }) {
-  const picture = NIGHT_LOOKS.has(look) ? islandNightSrc : islandSrc;
-  return <nav className="m-islands" aria-label="Inseln">
-    {ORDER.map(world => <button key={world} onClick={() => navigate({ world })}
-      onKeyDown={e => {
-        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-        e.preventDefault();
-        const next = e.key === 'ArrowRight' ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling;
-        if (next instanceof HTMLButtonElement) next.focus();
-      }}>
-      <img src={picture(world, 256)} alt="" draggable={false} />
-      <span className="island__label--schild island__label--big"><span className="island__name"><b>{LABELS[world][0]}</b></span></span>
-    </button>)}
-  </nav>;
-}
-
 function MStart({ now, look }: { now: Date; look: Look }) {
   const { settings, weather, prints, devices, appointments, tasks, projects } = useStore(useShallow((st) => ({ settings: st.settings, weather: st.weather, prints: st.prints, devices: st.devices, appointments: st.appointments, tasks: st.tasks, projects: st.projects })));
   const openSheet = useStore((st) => st.openSheet);
@@ -193,7 +178,12 @@ function MStart({ now, look }: { now: Date; look: Look }) {
   const ev: { at: number; t: string; text: string; color: string }[] = [];
   running.filter((p) => p.startedAt).forEach((p) => { const end = new Date(p.startedAt!).getTime() + p.estimatedMinutes * 60_000; ev.push({ at: end, t: p.resultDue ? 'Jetzt' : fmtTime(new Date(end)), text: p.resultDue ? `Ergebnis buchen: ${p.name}` : `Druck fertig: ${p.name}`, color: '#7cc6ff' }); });
   appointments.filter((a) => new Date(a.at).getTime() > now.getTime() - 3600_000).forEach((a) => ev.push({ at: new Date(a.at).getTime(), t: dayLabel(a.at, now), text: a.title, color: '#c59bff' }));
-  devices.forEach((d) => d.maintenance.filter((m) => !m.done && new Date(m.due).getTime() < now.getTime() + 86400_000).forEach((m) => ev.push({ at: Math.max(now.getTime(), new Date(m.due).getTime()), t: 'Heute', text: `${d.name}: ${m.title}`, color: '#ffb547' })));
+  for (const { d, m, at, late, tag } of wartungsTermine(devices, now, 24)) {
+    ev.push({
+      at: Math.max(now.getTime(), at), t: tag,
+      text: `${late ? 'Überfällig · ' : ''}${d.name}: ${m.title}`, color: '#ffb547',
+    });
+  }
   currentTasks(tasks, projects).filter((t) => !t.done && !t.skipped && t.due && sameDay(new Date(t.due), now)).forEach((t) => ev.push({ at: new Date(t.due!).getTime(), t: fmtTime(t.due!), text: t.title, color: '#4ccf7a' }));
   const events = ev.sort((a, b) => a.at - b.at).slice(0, 3);
   return (
@@ -225,7 +215,7 @@ function MHeute({ now }: { now: Date }) {
   const mine = currentTasks(tasks, projects);   // tasks of archived or deleted projects rest with their project
   const open = mine.filter((t) => !t.done && !t.skipped).sort((x, y) => x.order - y.order);
   const done = mine.filter((t) => t.done).length;
-  const due = devices.flatMap((d) => d.maintenance.filter((m) => !m.done && new Date(m.due).getTime() < now.getTime() + 86400_000 * 3).map((m) => ({ d, m })));
+  const due = wartungsTermine(devices, now, 72);
   const upcoming = appointments.filter((x) => new Date(x.at).getTime() > now.getTime() - 3600_000).sort((x, y) => x.at.localeCompare(y.at)).slice(0, 3);
   const queued = prints.filter((p) => p.status === 'wartend');
   const printers = devices.filter((d) => d.kind === 'drucker');
@@ -244,7 +234,15 @@ function MHeute({ now }: { now: Date }) {
       </Card>
       <Card title="Termine & Wartung" icon={<ICal />}>
         {upcoming.map((x) => <div key={x.id} className="m-row"><i className="dot" style={{ background: '#c59bff' }} /><span className="muted" style={{ width: 62 }}>{dayLabel(x.at, now)}</span><span className="grow ellipsis">{x.title}</span></div>)}
-        {due.map(({ d, m }) => <div key={m.id} {...weich(m.id)} className="m-row"><Check on={m.done} onClick={() => a.toggleMaintenance(d.id, m.id)} /><div className="col grow" style={{ gap: 1 }}><span>{d.name}: {m.title}</span><span className="xs muted">{ueberfaellig(m, now.getTime()) ? 'überfällig' : relTime(m.due, now.getTime())}</span></div></div>)}
+        {due.map(({ d, m, wann }) => (
+          <div key={m.id} {...weich(m.id)} className="m-row">
+            <Check on={m.done} onClick={() => a.toggleMaintenance(d.id, m.id)} />
+            <div className="col grow" style={{ gap: 1 }}>
+              <span>{d.name}: {m.title}</span>
+              <span className="xs muted">{wann}</span>
+            </div>
+          </div>
+        ))}
         {upcoming.length + due.length === 0 ? <span {...leer()} className="muted small">Nichts anstehend.</span> : null}
       </Card>
     </>
@@ -313,13 +311,10 @@ function MMaterial() {
   const { spools, projects, shopping } = useStore(useShallow((st) => ({ spools: st.spools, projects: st.projects, shopping: st.shopping })));
   const openSheet = useStore((st) => st.openSheet);
   const sh = useStore(useShallow((st) => ({ add: st.addShopping, toggle: st.toggleShopping, remove: st.deleteShopping })));
-  const [mat, setMat] = useState('alle'); const [buy, setBuy] = useState('');
+  const [buy, setBuy] = useState('');
   const addBuy = () => { if (!buy.trim()) return; sh.add({ title: buy.trim(), qty: '1' }); setBuy(''); };
   const openItems = shopping.filter((x) => !x.done).length;
-  const mats = [...new Set(spools.map((x) => x.material))];
-  const wahl = mats.includes(mat) ? mat : 'alle';   // the chosen material may be gone (last roll deleted or renamed)
-  const list = spools.filter((x) => wahl === 'alle' || x.material === wahl).sort((a, b) => a.material.localeCompare(b.material) || a.label.localeCompare(b.label));
-  const shortages = liveProjects(projects).filter((p) => !p.archivedAt).flatMap((p) => p.requiredSpools.map((r) => { const sp = spools.find((x) => x.id === r.spoolId); return sp && availableGrams(sp) < r.grams ? { sp, p, missing: r.grams - availableGrams(sp) } : null; }).filter((x): x is NonNullable<typeof x> => !!x));
+  const { mats, mat: wahl, setMat, list, shortages } = useMaterialbestand(spools, projects);
   return (
     <>
       <div className="m-grid2"><div className="glass m-stat"><b>{spools.length}</b><span>Rollen</span></div><div className="glass m-stat"><b>{fmtGrams(spools.reduce((a, x) => a + availableGrams(x), 0))}</b><span>verfügbar</span></div></div>

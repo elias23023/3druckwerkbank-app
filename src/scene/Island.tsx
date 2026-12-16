@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { NachtContext } from './nacht';
+import { useBildqualitaet } from '../lib/geraetegrafik';
 import { Haengeschild, WarmeLuft, LUFT_BOX, LATERNE_TAKT } from './Lebenszeichen';
 import type { LibraryIsland } from '../types';
 import { IArrowR } from '../ui/Icons';
@@ -86,11 +87,17 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   const src = islandSrc(image, w);
   // The six main islands share a 16:9 frame. Match its actual width and depth at each pixel density.
   const mainIsland = !!SCHILD_BOX[image];
+  const qualitaet = useBildqualitaet();
   const sizes = mainIsland ? `min(${size * s}vw, ${size * s * 16 / 9}vh)` : undefined;
-  const variants = (night: boolean) => mainIsland
-    ? [...([256, 640, 1254] as const).map(width => `${(night ? islandNightSrc : islandSrc)(image, width)} ${width}w`),
-        `/img/insel-${image}${night ? '-nacht' : ''}-2048.webp?v=${ASSET_VERSION} 2048w`].join(', ')
-    : undefined;
+  const variants = (night: boolean) => {
+    if (!mainIsland) return undefined;
+    const min = qualitaet === 'fein' ? (size > 22 ? 1254 : 640) : 256;
+    const max = qualitaet === 'sparsam' ? 640 : 2048;
+    const files = ([256, 640, 1254] as const).filter(width => width >= min && width <= max)
+      .map(width => `${(night ? islandNightSrc : islandSrc)(image, width)} ${width}w`);
+    if (max === 2048) files.push(`/img/insel-${image}${night ? '-nacht' : ''}-2048.webp?v=${ASSET_VERSION} 2048w`);
+    return files.join(', ');
+  };
   const gross = !mainIsland && w === 1254 && meta.w >= 2048;
   const srcSet = gross ? `${src} 1254w, /img/insel-${image}-2048.webp?v=${ASSET_VERSION} 2048w` : variants(false);
   const nightSet = variants(true);

@@ -28,6 +28,29 @@ console.log('OK Wetterfenster, Grenzen, Lücken, veraltete Vorhersage und Jahres
 
 const vite = await createServer({configFile:false, server:{middlewareMode:true,hmr:false,watch:null},optimizeDeps:{noDiscovery:true}});
 try {
+  const { materialfilter, rollenliste, fehlmengen } = await vite.ssrLoadModule('/src/lib/material.ts');
+  const pla = { id:'a', material:'PLA', label:'Rot', remainingGrams:100, reservedGrams:40, location:'Regal A' };
+  const petg = { id:'b', material:'PETG', label:'Blau', remainingGrams:75, reservedGrams:0, location:'Regal B' };
+  const spools = [pla, petg];
+  assert.deepEqual(materialfilter(spools, 'PLA').rollen, [pla]);
+  // The chosen material disappears on deletion or when editing the same spool.
+  assert.deepEqual(materialfilter([petg], 'PLA'), { mats:['PETG'], mat:'alle', rollen:[petg] });
+  const umbenannt = { ...pla, material:'TPU' };
+  const gewechselt = materialfilter([umbenannt,petg], 'PLA');
+  assert.equal(gewechselt.mat, 'alle');
+  assert.deepEqual(rollenliste(gewechselt.rollen), [petg,umbenannt]);
+  assert.deepEqual(materialfilter([], 'PETG').rollen, []);
+  assert.deepEqual(rollenliste(spools, 'avail'), [petg,pla]);
+  assert.deepEqual(rollenliste(spools, 'label', 'regal a'), [pla]);
+  assert.deepEqual(rollenliste(materialfilter(spools, 'PETG').rollen, 'label', 'Rot'), []);
+  assert.deepEqual(spools, [pla,petg]); // never sort the store in place
+  const project = { id:'p', requiredSpools:[{spoolId:'a',grams:80},{spoolId:'b',grams:75},{spoolId:'weg',grams:50}] };
+  const projects = [project, {...project,id:'archiv',archivedAt:at(0)}, {...project,id:'weg',deletedAt:at(0)}];
+  assert.deepEqual(fehlmengen(projects, spools), [{ p:project, sp:pla, missing:20 }]);
+  assert.deepEqual(fehlmengen(projects, [{...pla,reservedGrams:20},petg]), []);
+  assert.equal(fehlmengen(projects, [{...pla,reservedGrams:120}])[0].missing, 80);
+  console.log('OK Materialfilter, Rollenwechsel, Sortierung und Fehlmengen aktiver Projekte mit Reservierungen');
+
   const { normalizeState } = await vite.ssrLoadModule('/src/store.ts');
   const input = {
     projects: [null, {id:''}, {id:'p',progress:140,stage:'unbekannt',versions:[{id:'v'}]}],

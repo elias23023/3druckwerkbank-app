@@ -3,10 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { Field, Seg } from './Glass';
-import { useKartenglas, waehleKartenglas } from '../lib/kartenglas';
+import { kartenglas, inselbilder } from '../lib/geraetegrafik';
 import { IGear, IInfo, IDownload, IUpload, IRefresh, ITrash, IUser, IPrinter, IWrench } from './Icons';
-import { fmtDate, fmtNum } from '../lib/format';
-import { searchPlaces, hasPlace, type Place } from '../lib/weather';
+import { fmtDate, fmtNum, fmtTime } from '../lib/format';
+import { searchPlaces, hasPlace, todayDaily, type Place } from '../lib/weather';
+import { greeting } from '../lib/time';
+import { timeLook, NIGHT_LOOKS } from '../scene/looks';
+import { Blattlandschaft } from './Tagwerk';
+import { spiegelung } from './Glaskante';
 import { workspace, WORKSPACE_META, isDemo, storageName } from '../lib/workspace';
 
 /** The state of this build stands in the page itself (vite.config.ts writes it as <meta>), not in the scripts. */
@@ -52,10 +56,26 @@ function OrtFeld({ focus }: { focus?: boolean }) {
   );
 }
 
+function Glasvorschau() {
+  const name = useStore(s => s.settings.userName);
+  const weather = useStore(s => s.weather);
+  const now = new Date();
+  const heute = todayDaily(weather?.data, now);
+  const abend = NIGHT_LOOKS.has(timeLook(now, heute?.sunrise, heute?.sunset));
+  return <div className="glasprobe" aria-hidden data-abend={abend}>
+    <div className="glasprobe__fenster" onPointerMove={spiegelung} onPointerDown={spiegelung}>
+      <Blattlandschaft abend={abend} />
+      <span className="glasprobe__gruss">{greeting(now)}{name ? ', ' + name : ''}</span>
+      <span className="glasprobe__zeit">{fmtTime(now)}</span>
+    </div>
+  </div>;
+}
+
 export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
   const s = useStore();
   const st = s.settings;
-  const kartenglas = useKartenglas();
+  const glas = kartenglas.useWahl();
+  const bilder = inselbilder.useWahl();
   const [err, setErr] = useState('');
   const [en, setEn] = useState({ wh: '', projectId: '', source: 'messung' as 'messung' | 'schaetzung', note: '' });
   const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-export-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Sicherung gespeichert: ${a.download}`); };
@@ -71,12 +91,22 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
       <Field label="Dein Name (max. 40 Zeichen, für die Begrüßung)"><input className="input" maxLength={40} value={st.userName ?? ''} onChange={(e) => s.setSettings({ userName: e.target.value })} placeholder="z. B. Elias" /></Field>
       <Field label="Erscheinungsbild"><Seg value={st.theme} options={[{ v: 'auto', l: 'Automatisch (Tageszeit)' }, { v: 'hell', l: 'Hell' }, { v: 'dunkel', l: 'Dunkel' }]} onChange={(v) => s.setSettings({ theme: v })} /></Field>
       <Field label="Glas für Tageskarte und Ideenfeld">
-        <Seg value={kartenglas} options={[
+        <Seg value={glas} options={[
           { v: 'system', l: 'System' }, { v: 'fluss', l: 'Flüssigglas' }, { v: 'kontrast', l: 'Mehr Kontrast' },
         ]} onChange={(v) => {
-          if (!waehleKartenglas(v)) s.toast('Der Browser konnte die Glaswahl nur für diese Sitzung übernehmen.');
+          if (!kartenglas.waehle(v)) s.toast('Der Browser konnte die Glaswahl nur für diese Sitzung übernehmen.');
         }} />
+        <Glasvorschau />
         <span className="xs muted">Nur auf diesem Gerät. „System“ zeigt Flüssigglas, außer dein Gerät reduziert Transparenz.</span>
+      </Field>
+      <Field label="Bildqualität der sechs Hauptinseln">
+        <Seg value={bilder} options={[
+          { v: 'auto', l: 'Automatisch' }, { v: 'sparsam', l: 'Sparsam' }, { v: 'fein', l: 'Fein' },
+        ]} onChange={(v) => {
+          if (!inselbilder.waehle(v)) s.toast('Die Bildqualität gilt nur für diese Sitzung.');
+        }} />
+        <span className="xs muted">Nur auf diesem Gerät. {bilder === 'auto' ? 'Passt sich dem Bildschirm und dem Datensparmodus an.' :
+          bilder === 'sparsam' ? 'Kleinere Bilder sparen Daten und Speicher.' : 'Mehr Details an Gebäuden und Felsen. Lädt größere Bilder.'}</span>
       </Field>
       <div className="grid2 grid2--wahl">
         <Field label="Jahreszeit" className="feld-breit"><Seg value={st.season ?? 'auto'} options={[{ v: 'auto', l: 'Auto' }, { v: 'fruehling', l: 'Frühling' }, { v: 'sommer', l: 'Sommer' }, { v: 'herbst', l: 'Herbst' }, { v: 'winter', l: 'Winter' }]} onChange={(v) => s.setSettings({ season: v })} /></Field>

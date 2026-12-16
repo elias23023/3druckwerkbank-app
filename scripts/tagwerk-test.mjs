@@ -1,6 +1,8 @@
 // node scripts/tagwerk-test.mjs   the reckoning behind the signs, the lights and the warm air of the main islands and behind the
-// Tagwerk on the quote sheet (src/lib/tagwerk.ts), without a browser. All times are local times, so the zone does not matter.
-import { lebenszeichen, tagwerk, tagBeginn, laeufe, kurzeDauer, fastLeer, ueberfaellig, HOECHSTENS } from '../src/lib/tagwerk.ts';
+// Tagwerk on the quote sheet (src/lib/tagwerk.ts), without a browser.
+// Set the workshop time zone before the module builds its date formatters, including on UTC runners.
+process.env.TZ = 'Europe/Vienna';
+const { lebenszeichen, tagwerk, tagBeginn, laeufe, kurzeDauer, fastLeer, ueberfaellig, wartungsTermine, HOECHSTENS } = await import('../src/lib/tagwerk.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const at = (h, m = 0, tag = 13) => new Date(2026, 11, tag, h, m, 0, 0);          // 13 Dec 2026, local
@@ -36,6 +38,24 @@ ok('maintenance overdue: its sign, no light', z.schild.druck?.text === 'Wartung 
 ok('overdue is the rule of the notes: not done and the date has passed', ueberfaellig(faellig, now) && !ueberfaellig({ ...faellig, done: true }, now) && !ueberfaellig({ ...faellig, due: iso(at(18)) }, now));
 z = lebenszeichen({ ...leer, devices: [drucker('d1', { maintenance: [faellig] })], prints: [druck('a')] }, now);
 ok('a running print comes before overdue maintenance', z.schild.druck?.anlass === 'druck', J(z.schild));
+
+// ---- upcoming maintenance: elapsed hours and local calendar days are different ----
+const punkt = (id, due, done = false) => ({ id, title: id, due, done });
+const inHours = h => iso(new Date(now + h * 3_600_000));
+const plan = [
+  drucker('b', { maintenance: [punkt('72h', inHours(72)), punkt('nachts', iso(at(0, 0, 14))), punkt('alt', inHours(-30))] }),
+  drucker('a', { maintenance: [punkt('24h', inHours(24)), punkt('jetzt', inHours(0)), punkt('fertig', inHours(-5), true), punkt('falsch', 'x')] }),
+];
+const kurz = wartungsTermine(plan, NOW, 24), lang = wartungsTermine(plan, NOW, 72);
+ok('24 h excludes closed, invalid and boundary entries and sorts across devices', J(kurz.map(x => x.m.id)) === J(['alt','jetzt','nachts']), J(kurz));
+ok('72 h includes the 24 h boundary but not the 72 h boundary', J(lang.map(x => x.m.id)) === J(['alt','jetzt','nachts','24h']), J(lang));
+ok('late only after due time, local midnight belongs to tomorrow', J(kurz.map(x => x.wann)) === J(['überfällig','Heute · 17:12 Uhr','Morgen · 00:00 Uhr']), J(kurz));
+const termin = (start, due, hours) => wartungsTermine([drucker('a', { maintenance: [punkt('x', due)] })], new Date(start), hours)[0];
+const spring = termin('2026-03-28T23:30:00+01:00', '2026-03-30T00:01:00+02:00', 24);
+ok('spring shift: in 23 h 31 min it can be the day after tomorrow', spring?.tag === '30.3.', J(spring));
+const fall = '2026-10-25T00:01:00+02:00', lateEvening = '2026-10-25T23:30:00+01:00';
+ok('autumn shift: later today can be more than 24 h away', !termin(fall, lateEvening, 24) && termin(fall, lateEvening, 72)?.tag === 'Heute');
+ok('autumn shift: tomorrow still starts at local midnight', termin(fall, '2026-10-26T00:00:00+01:00', 72)?.tag === 'Morgen');
 
 z = lebenszeichen({ ...leer, spools: [rolle('s1', 90, 0, 'ABS Grau'), rolle('s2', 640)] }, now);
 ok('a spool almost empty: "ABS Grau fast leer" at the Material island', z.schild.material?.text === 'ABS Grau fast leer' && !z.schild.druck && !z.licht.material, J(z));

@@ -8,7 +8,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { storeWriteFailed, useStore } from '../store';
 import type { PersistedState } from '../types';
 import { isDemo, storageName } from './workspace';
-import { istGlaswahl } from './kartenglas';
+import { istGrafikwahl } from './geraetegrafik';
 import { clearFileCache, keepFileCacheFor } from './pwa';
 import { makeEmptySeed } from '../seed';
 
@@ -72,9 +72,9 @@ export async function resetPassword(token: string, password: string) { const r =
  *  Writing is switched off first, so nothing that still runs until the page is gone can store the workshop again. */
 function leavePrivate() {
   try {
-    // Keep only the demo, device switches and the two valid non-personal glass choices.
+    // Keep only the demo, device switches and validated non-personal graphics choices.
     for (const k of Object.keys(localStorage)) {
-      if (!k.startsWith('3druckwerkbank:') || istGlaswahl(k)) continue;
+      if (!k.startsWith('3druckwerkbank:') || istGrafikwahl(k)) continue;
       if (!['3druckwerkbank:v1', '3druckwerkbank:bereich', '3druckwerkbank:inseln'].includes(k)) localStorage.removeItem(k);
     }
     Storage.prototype.setItem = () => { /* leaving */ };
