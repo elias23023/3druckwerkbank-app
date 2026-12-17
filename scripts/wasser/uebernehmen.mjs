@@ -12,7 +12,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const FROM = path.join(REPO, 'docs/wasser-look/vorlage'), TO = path.join(REPO, 'src/wasser');
 const HEAD = '/* Kopie – nicht von Hand ändern. Quelle: docs/wasser-look/vorlage. Neu holen: node scripts/wasser/uebernehmen.mjs */\n';
 fs.mkdirSync(TO, { recursive: true });
-const styles = ['kern.css', 'mobil.css', 'desktop.css', 'kristall.css', 'druckplan.css', 'jahrbuch.css', 'modellansicht.css', 'solarplan.css', 'filament.css', 'designprofile.css', 'wartungsbegleiter.css', 'hinweise.css', 'projekttagebuch.css', 'entdeckungsreise.css', 'kopfleiste.css'];
+const styles = ['kern.css', 'mobil.css', 'desktop.css', 'kristall.css', 'druckplan.css', 'jahrbuch.css', 'modellansicht.css', 'solarplan.css', 'filament.css', 'designprofile.css', 'wartungsbegleiter.css', 'hinweise.css', 'projekttagebuch.css', 'entdeckungsreise.css', 'kopfleiste.css', 'werkglas.css'];
 for (const [from, to] of [...styles.map(name => [name, name]), ['wasser.js', 'wasser-skript.js']]) {
   fs.writeFileSync(path.join(TO, to), HEAD + fs.readFileSync(path.join(FROM, from), 'utf8'));
   console.log(`${from} -> src/wasser/${to}`);

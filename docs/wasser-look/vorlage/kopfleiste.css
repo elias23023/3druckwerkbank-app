@@ -96,6 +96,10 @@
   background-image: radial-gradient(circle at 34% 22%, white, transparent 32%, transparent 54%, #63360f75 85%, #fff);
   box-shadow: 0 0 0 1px #ffeac080, 0 0 9px #ffa54047;
 }
+[data-wasser] .workshop-mark .ws-chip--demo .dot {
+  background: radial-gradient(circle at 34% 22%,white,#92c6ce 35%,#32616a 86%,white);
+  box-shadow: 0 0 0 1px #e6fbff80, 0 0 7px #8bd1db45;
+}
 [data-wasser] .head-tools { gap: 4px; padding: 0 4px; }
 [data-wasser] .topbar .ws-chip::before, [data-wasser] .head-tools .glass + .glass::after {
   content: "";
@@ -140,10 +144,10 @@
   height: 21px;
   padding: 0 5px;
   font-size: 12px;
-  background: linear-gradient(#ffe8b7, #ffbd66);
+  background: linear-gradient(#e0f6f7,#9ecbd1);
   border: none;
-  box-shadow: inset 0 1px 2px #fff9, inset 0 -1px 2px #774b1e44, 0 1px 5px #311b1836;
-  color: #442007;
+  box-shadow: inset 0 1px 2px #fff9, inset 0 -1px 2px #2b515544, 0 1px 5px #112f4636;
+  color: #12363e;
 }
 [data-wasser] .head-tools .topbar__konto :is(.topbar__initial, img) {
   flex: none;
@@ -155,11 +159,11 @@
 }
 [data-wasser] .head-tools .topbar__initial {
   font: 620 19px/1 var(--display);
-  color: #41210d;
+  color: #13343d;
   text-shadow: 0 1px #fff6;
   background: radial-gradient(60% 36% at 46% 7%, #fff, transparent 72%),
-    radial-gradient(circle at 49% 35%, #fff2cc, #f8cc8b 54%, #d2985c 71%, #ffebbc 78%);
-  box-shadow: inset 0 -2px 4px #9a552154, 0 0 0 1px #ffe7bca6;
+    radial-gradient(circle at 49% 35%, #e1f4f4, #a4d0d5 54%, #729ba2 71%, #ceeeef 78%);
+  box-shadow: inset 0 -2px 4px #204a5154, 0 0 0 1px #c2eaefa6;
 }
 @media (hover: hover) {
   [data-wasser] .head-tools > button:hover, [data-wasser] .workshop-mark > button:hover {

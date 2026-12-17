@@ -1,0 +1,454 @@
+/* Projektglas. Das Licht sitzt am Rand, die Mitte bleibt ruhig.
+   Wasserblasen, Navigation und die beiden Startkarten behalten ihr eigenes Material. */
+:root [data-wasser] {
+  --wg-linie: #e6f4ff42;
+  --wg-metall: #f3e5cd;
+  --wg-wasser: #a4d5d9;
+  --wg-perle: #f1fbff;
+  --wg-spur: #14122173;
+  --wg-grund: 36,32,47;
+  --wg-mulde: rgba(15,18,31,.27);
+  --wg-schimmer: linear-gradient(167deg,#ffffff1f, #ffffff04 44%, #bfe7ff13 90%),
+    radial-gradient(ellipse 66% 32% at 63% 108%,#e0f6ff33,transparent);
+  --wg-rand: inset 0 1px 1px #fffd, inset 1px 0 1px #fff5, inset -1px -1px 1px #ceeeff94,
+    inset 0 4px 7px -5px #fff9, inset 0 -3px 6px -4px #bde8fc91, 0 4px 9px -5px var(--k-tiefe);
+}
+:root[data-wa-ton="klar"] [data-wasser] {
+  --wg-linie: #3151683d;
+  --wg-metall: #695539;
+  --wg-wasser: #2c666f;
+  --wg-perle: #184858;
+  --wg-spur: #34496726;
+  --wg-grund: 240,248,251;
+  --wg-mulde: rgba(182,207,222,.28);
+  --wg-rand: inset 0 1.5px 1px white, inset 1px 0 1px #fffa, inset -1px -1px 1px #55759455,
+    inset 0 -4px 7px -4px #9dc2d161, inset 0 0 0 1px #41546b30, 0 5px 10px -6px #19344a66;
+}
+
+/* Die Projektinsel hat ein gemeinsames Schild. Auf flachen Monitoren liegt es
+   im vorhandenen Seitenraster. Die Aktionen bleiben außerhalb des Scrollbereichs. */
+:root [data-wasser="desktop"] .project-hero {
+  --wg-abstand: clamp(18px,1.5vw,30px);
+  gap: 14px;
+  min-width: 0;
+  text-align: left;
+}
+@media (min-width:1431px) and (min-height:821px) {
+  :root [data-wasser="desktop"] .project-hero {
+    width: 46%;
+    left: 27%;
+    max-height: calc(41.5vh - 96px);
+  }
+}
+:root [data-wasser] .project-hero .project-hero__schild.feld-etikett {
+  --radius: 30px;
+  --lens-glint: var(--k-licht);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 0;
+  width: 100%;
+  max-width: 880px;
+  gap: 0;
+  padding: 5px;
+  border: none !important;
+  border-radius: var(--radius) !important;
+  background:
+    radial-gradient(ellipse 50% 27px at 24% -5px,#fffffc52,transparent),
+    linear-gradient(118deg,#c7e9fd12,transparent 36%,#fff6dc0b),
+    rgba(var(--wg-grund),var(--k-feld)) !important;
+  box-shadow: var(--k-saum), 0 12px 28px -14px var(--k-tiefe) !important;
+  -webkit-backdrop-filter: var(--k-filter) !important;
+  backdrop-filter: var(--k-filter) !important;
+}
+[data-wasser] .project-hero__details {
+  overflow: auto;
+  scrollbar-width: thin;
+  width: 100%;
+  border-radius: calc(var(--radius) - 5px);
+}
+[data-wasser] .project-hero .status-row {
+  gap: 22px;
+  padding: 14px var(--wg-abstand) 16px;
+}
+[data-wasser] .project-hero__copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-wasser] .project-hero__stage { display: flex; align-items: center; gap: 13px; }
+[data-wasser] .project-hero__stage::after {
+  content: "";
+  width: 70px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--wg-linie), transparent);
+}
+:root [data-wasser] .project-hero .project-hero__stage .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0;
+  border: 0;
+  font-size: 11px;
+  letter-spacing: .14em;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--day-ink) !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+:root [data-wasser] .project-hero .project-hero__stage .pill::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 22%,#fffc,transparent 45%),var(--etikett-punkt);
+  box-shadow: 0 0 0 2px var(--wg-mulde), 0 0 9px color-mix(in srgb,var(--etikett-punkt) 40%,transparent);
+}
+[data-wasser] .project-hero h2 {
+  margin: 6px 0;
+  font: 565 clamp(28px,1.85vw,38px)/1.09 var(--display);
+  text-wrap: balance;
+  color: var(--day-ink);
+}
+[data-wasser] .project-hero h2.project-hero__long { font-size: clamp(19px,1.32vw,26px); }
+:root [data-wasser] .project-hero .desc {
+  text-wrap: pretty;
+  font-size: clamp(14px,.8vw,16px);
+  line-height: 1.42;
+  color: var(--day-soft) !important;
+}
+[data-wasser] .project-hero .chips {
+  gap: 8px 0;
+  padding: 13px 10px 15px;
+  background: linear-gradient(100deg, transparent, var(--wg-mulde),transparent);
+  box-shadow: inset 0 1px var(--wg-linie);
+}
+:root [data-wasser] .project-hero .chips .chip {
+  justify-content: center;
+  padding: 1px clamp(10px,1vw,20px);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  gap: 8px;
+  color: var(--day-ink) !important;
+  text-shadow: var(--day-shade);
+  font-size: clamp(13px,.74vw,15px);
+  font-weight: 550;
+  border-radius: 0 !important;
+  border: 0;
+  background: none !important;
+  box-shadow: none !important;
+}
+:root [data-wasser] .project-hero .chips .chip + .chip { border-left: 1px solid var(--wg-linie); }
+:root [data-wasser] .project-hero .chip .ico { width: 18px; height: 18px; color: var(--wg-metall); }
+
+/* Der gläserne Zeiger ruht genau am Ende des Bogens. Keine Animationsschleife. */
+[data-wasser] .progress-dial {
+  --durchmesser: 110px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--durchmesser);
+  aspect-ratio: 1;
+  position: relative;
+  font-size: calc(var(--durchmesser) * .265);
+  color: var(--day-ink);
+}
+[data-wasser] .progress-dial b {
+  position: relative;
+  font: 570 1em/1 var(--display);
+  font-variant-numeric: lining-nums;
+  letter-spacing: -.035em;
+  white-space: nowrap;
+}
+[data-wasser] .progress-dial small { font-size: .59em; }
+[data-wasser] .progress-dial .progress { display: none; }
+[data-wasser] .progress-dial__glass {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(ellipse 72% 45% at 36% 0%, #fff4, transparent),
+    radial-gradient(circle at center, rgba(var(--wg-grund),.45) 42%,#c3edf81c 55%,transparent 57%),
+    var(--wg-mulde);
+  box-shadow: var(--wg-rand);
+}
+[data-wasser] .progress-dial__glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(var(--wg-linie) 0deg 1.25deg, transparent 1.25deg 6deg);
+  mask-image: radial-gradient(closest-side, transparent 64%,#000 65% 71%, transparent 72%);
+}
+[data-wasser] .progress-dial__arc {
+  position: absolute;
+  inset: 7%;
+  border-radius: 50%;
+  background: conic-gradient(var(--wg-wasser),var(--wg-perle) var(--angle),var(--wg-spur) var(--angle));
+  mask-image: radial-gradient(closest-side,transparent 89%, black 91% 98%,transparent);
+}
+[data-wasser] .progress-dial__tip {
+  position: absolute;
+  inset: 9.5%;
+  transform: rotate(var(--angle));
+}
+[data-wasser] .progress-dial__tip::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%,-50%);
+  width: 10%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--wg-perle);
+  box-shadow: 0 0 7px var(--wg-wasser), inset 0 1px 2px white;
+}
+@media (forced-colors:active) {
+  [data-wasser] .progress-dial__glass { display: none; }
+  [data-wasser] .progress-dial { aspect-ratio: auto; gap: 8px; }
+  [data-wasser] .project-hero .status-row .progress-dial .progress,
+  [data-wasser] .progress-dial .progress { display: block; width: 100%; }
+}
+[data-wasser] .project-hero__actions,
+[data-wasser] .project-hero__tools { display: flex; align-items: center; justify-content: center; flex: none; }
+[data-wasser] .project-hero__actions { flex-wrap: wrap; gap: 12px; }
+[data-wasser] .project-hero__tools { border-radius: 28px; padding: 3px; }
+[data-wasser] .project-hero__actions .btn.btn--primary {
+  min-height: 51px;
+  padding: 0 24px;
+  font-size: 16px;
+  gap: 13px;
+}
+[data-wasser] .project-hero__actions .btn .ico { height: 18px; width: 18px; }
+[data-wasser] .project-hero__tools .btn.btn--sm {
+  position: relative;
+  height: 45px;
+  min-width: 46px;
+  font-size: 14px;
+  padding-inline: 16px;
+}
+[data-wasser] .project-hero__tools .btn.btn--icon { padding: 0; }
+[data-wasser] .project-hero__tools .btn + .btn::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 27%;
+  bottom: 27%;
+  width: 1px;
+  background: var(--wg-linie);
+}
+@media (max-height:900px), (max-width:1550px) {
+  :root [data-wasser="desktop"] .project-hero { gap: 10px; }
+  [data-wasser] .project-hero .status-row { padding-block: 9px; gap: 14px; }
+  [data-wasser] .project-hero .progress-dial { --durchmesser: 86px; }
+  [data-wasser] .project-hero h2 { font-size: 27px; margin-block: 4px; }
+  [data-wasser] .project-hero h2.project-hero__long { font-size: 18px; }
+  [data-wasser] .project-hero .chips { padding: 9px 5px 10px; }
+  :root [data-wasser] .project-hero .chips .chip { padding-inline: 9px; gap: 6px; }
+}
+
+/* Auf dem Handy führt die Liste in dieselbe Projektansicht. */
+[data-wasser="mobil"] .project-preview__body { flex: 1; min-width: 0; display: grid; gap: 7px; }
+[data-wasser="mobil"] .project-preview__body .row { gap: 6px; align-items: baseline; }
+[data-wasser="mobil"] .project-preview__body b { font: 580 17px/1.16 var(--display); overflow-wrap: anywhere; }
+[data-wasser="mobil"] .project-preview__body .xs { display: flex; align-items: center; gap: 6px; }
+[data-wasser="mobil"] .project-summary { gap: 8px; overflow-wrap: anywhere; }
+[data-wasser="mobil"] .project-summary .col { min-width: 0; gap: 6px; }
+[data-wasser="mobil"] .project-summary h2 { font: 570 24px/1.12 var(--display); }
+[data-wasser="mobil"] .project-summary .progress-dial { --durchmesser: clamp(74px,23vw,100px); }
+[data-wasser="mobil"] .project-actions { display: grid; gap: 8px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+[data-wasser="mobil"] .project-actions .btn { padding: 7px 3px; min-height: 44px; font-size: 13px; gap: 6px; }
+[data-wasser="mobil"] .project-actions .btn--primary { grid-column: 1 / -1; }
+[data-wasser="mobil"] .project-actions .btn:first-child:nth-last-child(2) { grid-column: 1 / -1; }
+[data-wasser="mobil"] .project-stage .select { min-height: 44px; }
+[data-wasser] .feld-kopf--projekt .project-tools {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
+[data-wasser] .project-tools .btn { padding-inline: 5px; justify-content: center; min-height: 34px; }
+@media (max-width:360px) {
+  :root [data-wasser="mobil"] .m-card .project-preview.m-row { padding-block: 9px; gap: 7px; }
+  [data-wasser="mobil"] .project-preview .m-insel-mini { width: 56px; height: 45px; margin: 0; }
+  [data-wasser="mobil"] .project-preview__body b { font-size: 15px; }
+  [data-wasser="mobil"] .project-preview__body { gap: 5px; }
+}
+@media (max-width:350px) {
+  [data-wasser="mobil"] .project-actions { grid-template-columns: minmax(0,1fr); }
+  [data-wasser="mobil"] .project-summary h2 { font-size: 20px; }
+}
+
+
+/* Dasselbe Material für die Werkzeuge in allen Bereichen.
+   Hauptaktionen wechseln die Helligkeit. Warnungen behalten ihre eigene Farbe. */
+@media (forced-colors:none) {
+  :root [data-wasser] {
+    --wg-aktion: rgba(179,219,221,.84);
+    --wg-tinte: #162e3a;
+    --wg-fokus: #cff6ff;
+    --wa-drop-amber: 163,206,211,.55;
+    --wa-ring-amber: 162,211,217;
+    --wa-ring-amber-core: 228,250,250;
+  }
+  :root[data-wa-ton="klar"] [data-wasser] {
+    --wg-aktion: rgba(23,66,74,.94);
+    --wg-tinte: #fbfcf8;
+    --wg-fokus: #15435b;
+    --wa-drop-amber: 43,92,102,.6;
+  }
+  :root [data-wasser] :is(.glass.panel, .glass.m-card, .sheet, .cmd, .m-main, .project-hero, .project-tools)
+    .btn:not(.btn--danger,.btn--ghost,.btn--primary,:disabled):not(:where(.tk *, .feld-spruch *, .tk__quote *, .idee-merken)),
+  :root [data-wasser] :is(.project-hero__actions .project-hero__tools, .glass.carousel-nav.desktop-only) {
+    background: var(--wg-schimmer),rgba(var(--wg-grund),var(--wg-deckung,.43)) !important;
+    border-color: transparent !important;
+    border-radius: 24px !important;
+    color: var(--day-ink) !important;
+    text-shadow: var(--day-shade) !important;
+    box-shadow: var(--wg-rand) !important;
+  }
+  :root [data-wasser] :is(.m-main > .btn, .project-hero__actions > *, .glass.carousel-nav.desktop-only) {
+    --wg-deckung: var(--k-feld);
+    -webkit-backdrop-filter: var(--k-filter) !important;
+    backdrop-filter: var(--k-filter) !important;
+  }
+  :root [data-wasser] :is(.m-main, .ui, .sheet, .cmd)
+    .btn.btn--primary:not(.btn--danger,:disabled):not(:where(.tk *, .feld-spruch *, .tk__quote *, .idee-merken, .island__cta)) {
+    background:
+      radial-gradient(ellipse 72% 27% at 30% -4%,#fffd,transparent),
+      radial-gradient(ellipse 55% 22% at 65% 108%,#cffaff88,transparent),
+      linear-gradient(172deg, #ffffff24, transparent 47%,#ceeefa17),
+      var(--wg-aktion) !important;
+    color: var(--wg-tinte) !important;
+    text-shadow: none !important;
+    font-weight: 650;
+    border-radius: 26px !important;
+    border-color: transparent !important;
+    box-shadow: var(--wg-rand),inset 0 -3px 4px -3px #ddfaffcc,0 6px 14px -7px #12253866 !important;
+  }
+  :root [data-wasser="desktop"] .project-hero .project-hero__tools .btn.btn--sm:not(:disabled) {
+    background: transparent !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  :root [data-wasser="desktop"] .project-hero .project-hero__tools .btn.btn--sm[aria-pressed="true"] {
+    color: var(--wg-metall) !important;
+  }
+  @media (hover:hover) {
+    :root [data-wasser="desktop"] .project-hero .project-hero__tools .btn.btn--sm:not(:disabled):hover {
+      background: var(--wg-schimmer) !important;
+      box-shadow: var(--wg-rand) !important;
+    }
+    :root [data-wasser] :is(.m-main,.ui,.sheet,.cmd) .btn:not(.btn--danger,.btn--ghost,:disabled):hover:not(:where(.tk *, .feld-spruch *, .tk__quote *)) {
+      box-shadow: var(--wg-rand),inset 0 0 0 1px var(--wg-linie),0 6px 16px -6px var(--k-tiefe) !important;
+    }
+  }
+  :root [data-wasser] :is(.project-hero .project-hero__tools,.m-main,.ui,.sheet,.cmd)
+    .btn.btn:not(.btn--danger,.btn--ghost,:disabled):active:not(:where(.tk *, .feld-spruch *, .tk__quote *)) {
+    box-shadow: inset 0 3px 6px #0e223c36,inset 0 0 0 1px var(--wg-linie),inset 0 -1px 2px #fff8 !important;
+  }
+  :root [data-wasser] :is(.project-hero,.glass.panel,.m-main,.sheet,.cmd) .btn:focus-visible {
+    outline: 2px solid var(--wg-fokus) !important;
+    outline-offset: 2px;
+  }
+  :root [data-wasser] :is(.glass.panel,.glass.m-card,.sheet,.cmd,.feld-kopf)
+    :is(.input,.select,.textarea):not(:disabled) {
+    color-scheme: var(--day-scheme);
+    color: var(--day-ink) !important;
+    text-shadow: var(--day-shade) !important;
+    background-color: rgba(var(--wg-grund),.63) !important;
+    background-image: linear-gradient(172deg, var(--wg-mulde),transparent 65%) !important;
+    background-size: 100% 100% !important;
+    border-color: transparent !important;
+    box-shadow: inset 0 2px 6px -2px #0d23374d, inset 0 0 0 1px var(--wg-linie),0 1px 1px #fffa !important;
+  }
+  :root [data-wasser] :is(.glass.panel,.glass.m-card,.sheet,.cmd,.feld-kopf)
+    :is(.input,.select,.textarea):focus-visible {
+    outline: 2px solid var(--wg-fokus) !important;
+    outline-offset: 2px;
+  }
+  :root [data-wasser] :is(.sheet,.cmd,.glass.panel,.glass.m-card)
+    :is(.input,.textarea)::placeholder { color: var(--day-soft) !important; opacity: .94; }
+  :root [data-wasser] :is(.glass.panel,.m-card,.sheet,.cmd) span.pill:not(:where(button *, .tk *, .feld-spruch *)),
+  :root [data-wasser] :is(.ui,.m-main) :is(span,div).glass:is(.pill,.chip):not([data-w3]):not(.btn,.btn--icon) {
+    color: var(--day-ink) !important;
+    background: rgba(var(--wg-grund),.63) !important;
+    box-shadow: inset 0 0 0 1px var(--wg-linie),inset 0 1px 2px #ffffff36 !important;
+    text-shadow: var(--day-shade) !important;
+  }
+  :root [data-wasser] .progress {
+    background: var(--wg-spur) !important;
+    box-shadow: inset 0 1px 2px #1128403d, 0 1px #ffffff52;
+  }
+  :root [data-wasser] .progress > i {
+    background: linear-gradient(180deg,#ffffff45,transparent 58%,#09283519),
+      linear-gradient(95deg,var(--wg-wasser),var(--wg-perle)) !important;
+    box-shadow: inset 0 1px 1px #ffffff61;
+  }
+  :root [data-wasser="mobil"] .m-card .project-preview.m-row {
+    background: var(--wg-schimmer),rgba(var(--wg-grund),.34) !important;
+    border-radius: 21px !important;
+    box-shadow: var(--wg-rand) !important;
+    padding: 14px 10px;
+  }
+  :root [data-wasser="mobil"] .project-preview .progress { height: 6px; }
+}
+
+@media (forced-colors:none) {
+  :root [data-wasser] :is(.glass.panel,.glass.m-card,.sheet,.cmd,.feld-kopf) .select.select:not(:disabled) {
+    background-image: var(--day-arrow), linear-gradient(172deg, var(--wg-mulde),transparent 65%) !important;
+    background-size: 12px 8px,100% 100% !important;
+    background-position: right 12px center,0 0 !important;
+    background-repeat: no-repeat !important;
+    padding-right: 32px !important;
+  }
+  :root [data-wasser] .feld-kopf .pills .glass.select.filter-select.on {
+    box-shadow: var(--wg-rand),inset 0 0 0 2px var(--wg-wasser) !important;
+    color: var(--day-ink) !important;
+  }
+  :root [data-wasser] .glass.panel .panel__head .ico,
+  :root [data-wasser] .m-card h3 .btn.btn--icon > .ico,
+  :root [data-wasser] .project-star { color: var(--wg-metall) !important; }
+  :root [data-wasser] :is(.m-main, .ui, .sheet, .cmd) .btn:not(.btn--danger) .ico {
+    filter: none !important;
+  }
+  :root [data-wasser="mobil"] :is(.project-actions .btn, .m-card > .btn--primary, .m-main > .btn) {
+    justify-content: center;
+    min-height: 44px;
+  }
+  :root [data-wasser] :is(.sheet,.cmd,.m-main,.project-tools,.glass.panel)
+    .btn.btn--ghost:not(.btn--icon,.btn--danger,:disabled):not(:where(.tk *, .feld-spruch *, .tk__quote *)) {
+    background: var(--wg-mulde) !important;
+    box-shadow: inset 0 0 0 1px var(--wg-linie),inset 0 1px 1px #fff6 !important;
+    color: var(--day-ink) !important;
+  }
+  :root [data-wasser] .select option { color: var(--day-ink); background: rgb(var(--wg-grund)); }
+  :root [data-wasser] .ms:not(.done) i { border-color: var(--wg-linie); }
+  :root [data-wasser] .ms.cur .ms__btn i {
+    border-color: var(--wg-wasser);
+    background: rgb(var(--wg-grund));
+    box-shadow: 0 0 0 4px color-mix(in srgb,var(--wg-wasser) 29%, transparent);
+  }
+  :root [data-wasser] .ms.done i, :root [data-wasser] .ms.done::after {
+    background: var(--wg-wasser);
+    border-color: var(--wg-wasser);
+  }
+  :root [data-wasser] input[type="checkbox"]:checked {
+    background-color: #b7d9de;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.4l2.3 2.3 4.5-5.1' fill='none' stroke='%2315303b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+      linear-gradient(180deg,#dcefee,#93c2c7);
+    box-shadow: var(--wg-rand);
+  }
+  :root [data-wasser] input.range::-webkit-slider-runnable-track {
+    background: linear-gradient(90deg,var(--wg-wasser),var(--wg-perle)) 0 0/var(--p,0%) 100% no-repeat,var(--wg-spur);
+  }
+  :root [data-wasser] input.range::-moz-range-progress {
+    background: linear-gradient(90deg,var(--wg-wasser),var(--wg-perle));
+  }
+  :root [data-wasser] input.range::-webkit-slider-thumb {
+    background: radial-gradient(circle at 36% 30%,white,#c8e3e5 46%,#689297);
+    box-shadow: 0 1px 4px #0e223c80,inset 0 0 0 1px #ffffffbe;
+  }
+  :root [data-wasser] input.range::-moz-range-thumb {
+    background: radial-gradient(circle at 36% 30%,white,#c8e3e5 46%,#689297);
+  }
+}

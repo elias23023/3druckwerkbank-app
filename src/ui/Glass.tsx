@@ -15,6 +15,23 @@ export function Progress({ value }: { value: number }) {
   return <div className="progress"><i style={{ width: `${Math.max(0, Math.min(100, value))}%` }} /></div>;
 }
 
+/** Both forms of the same reading use the same value. In system colours
+ * the ordinary progress bar replaces the transparent dial. */
+export function ProgressDial({ value }: { value: number }) {
+  const percent = Math.max(0, Math.min(100, value));
+  return (
+    <div className="progress-dial" role="progressbar" aria-label="Projektfortschritt"
+      aria-valuenow={percent} style={{ '--angle': `${percent * 3.6}deg` } as CSSProperties}>
+      <div className="progress-dial__glass" aria-hidden>
+        <span className="progress-dial__arc" />
+        {percent > 0 && <span className="progress-dial__tip" />}
+      </div>
+      <b>{percent} <small>%</small></b>
+      <Progress value={percent} />
+    </div>
+  );
+}
+
 export function Stack({ parts }: { parts: { value: number; color: string; title?: string }[] }) {
   const total = parts.reduce((a, p) => a + Math.max(0, p.value), 0) || 1; // (foreign data: a rest above the new weight gave negative widths)
   return <div className="stack">{parts.map((p, i) => <i key={i} style={{ width: `${(Math.max(0, p.value) / total) * 100}%`, background: p.color }} title={p.title} />)}</div>;

@@ -40,6 +40,7 @@ export const IHistory = (p: P) => <svg {...base(p)}><path d="M3 12a9 9 0 1 0 3-6
 export const IGit = (p: P) => <svg {...base(p)}><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5a5 5 0 0 1-5 5H8.5"/></svg>;
 export const ICart = (p: P) => <svg {...base(p)}><path d="M3 4h2l2.5 11h11L21 7H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></svg>;
 export const IInfo = (p: P) => <svg {...base(p)}><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></svg>;
+export const IEdit = (p: P) => <svg {...base(p)}><path d="M14.4 5.6 18.5 9.7m-13 9.2-2 .6.6-2 1-3.1L16.8 2.8a1.8 1.8 0 0 1 2.5 0l1.9 1.9a1.8 1.8 0 0 1 0 2.5L9.5 18.9 3.5 20.5" /></svg>;
 export const ICopy = (p: P) => <svg {...base(p)}><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>;
 export const ITrash = (p: P) => <svg {...base(p)}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>;
 export const IImage = (p: P) => <svg {...base(p)}><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-8 8"/></svg>;

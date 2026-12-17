@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useState } from 'react';
 import type { Project } from '../types';
 import { useStore, availableGrams, archivedProjects, printProgress, printRemainingMin, STAGE_COLOR, isProjectBlocked } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { navigate } from '../router';
-import { Panel } from '../ui/Glass';
+import { Panel, ProgressDial } from '../ui/Glass';
+import { Glaskante, spiegelung } from '../ui/Glaskante';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
-import { IChevL, IChevR, IPlus, IStar, IArrowR, ICopy, IPrinter, ISpool, IClock, IGit, ICheck, ISun, IBolt, IArchive } from '../ui/Icons';
+import { ICube, IEdit, IChevL, IChevR, IPlus, IStar, IArrowR, ICopy, IPrinter, ISpool, IClock, IGit, ICheck, ISun, IBolt, IArchive } from '../ui/Icons';
 import { islandSrc } from '../scene/Island';
 import { useNow } from '../lib/time';
 import { fmtDuration, fmtGrams } from '../lib/format';
@@ -41,7 +42,8 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
   const shortage = p ? p.requiredSpools.map((r) => { const sp = spools.find((x) => x.id === r.spoolId); return sp && availableGrams(sp) < r.grams ? { sp, missing: r.grams - availableGrams(sp) } : null; }).find(Boolean) : null;
   const pv = weather?.data.hourly.length ? bestPvWindow(weather.data.hourly, settings.pvKwp, Math.max(2, Math.ceil((job?.estimatedMinutes ?? 120) / 60)), now) : null;
   const similar = p ? projects.filter((x) => x.id !== p.id && (x.type === p.type || x.areas.some((a) => p.areas.includes(a)))).slice(0, 3) : [];
-  const stageLabel = (x: Project) => (prints.some((pr) => pr.projectId === x.id && pr.status === 'läuft') ? 'Wird gedruckt' : isBlocked(x) ? 'Blockiert' : x.stage);
+  const printing = p && prints.some(pr => pr.projectId === p.id && pr.status === 'läuft');
+  const blocked = p && isBlocked(p);
   const pillOn = (s: StatusF) => filter.status === s ? ' pill--on' : '';
 
   return (
@@ -63,29 +65,47 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
       {p ? (
         <>
           <div className="project-hero">
-            {/* name, description and stage on one label (they stood loose on the lake); chips and buttons stay as they are */}
-            <div className="project-hero__schild feld-etikett">
-            <h2>{p.name}</h2>
-            <p className="desc">{p.description}</p>
-            <div className="status-row">
-              <span className={`pill ${job?.status === 'läuft' ? 'pill--ok' : isBlocked(p) ? 'pill--bad' : 'pill--acc'}`} style={{ textShadow: 'none' }}><i className="dot" style={{ background: job?.status === 'läuft' ? '#4ccf7a' : STAGE_COLOR[p.stage] }} />{stageLabel(p)}</span>
-              <div className="progress"><i style={{ width: `${p.progress}%` }} /></div>
-              <b>{p.progress} %</b>
+            <div className="project-hero__schild feld-etikett" onPointerMove={spiegelung}>
+              <Glaskante />
+              <div key={p.id} className="project-hero__details">
+                <div className="status-row">
+                  <div className="project-hero__copy">
+                    <div className="project-hero__stage">
+                      <span className={`pill ${printing ? 'pill--ok' : blocked ? 'pill--bad' : 'pill--acc'}`}
+                        style={{ '--etikett-punkt': printing ? '#4ccf7a' : blocked ? '#ff8b82' : STAGE_COLOR[p.stage] } as CSSProperties}>
+                        {printing ? 'Wird gedruckt' : blocked ? 'Blockiert' : p.stage}
+                      </span>
+                    </div>
+                    <h2 className={p.name.length > 44 ? 'project-hero__long' : undefined}>{p.name}</h2>
+                    {p.description && <p className="desc">{p.description}</p>}
+                  </div>
+                  <ProgressDial value={p.progress} />
+                </div>
+                <div className="chips">
+                  {job && <span className="chip"><IPrinter />{devices.find(d => d.id === job.printerId)?.name}</span>}
+                  {needSpool && <span className="chip"><ISpool />{needSpool.material}</span>}
+                  {job && <span className="chip"><IClock />{job.status === 'läuft' ? `noch ${fmtDuration(printRemainingMin(job, now.getTime()))}` : fmtDuration(job.estimatedMinutes)}</span>}
+                  {curVersion && <span className="chip"><IGit />{curVersion.label}</span>}
+                  <span className="chip"><ICube />{p.type}</span>
+                </div>
+              </div>
             </div>
-            </div>
-            <div className="chips">
-              {job ? <span className="glass chip"><IPrinter width={14} height={14} />{devices.find((d) => d.id === job.printerId)?.name}</span> : null}
-              {needSpool ? <span className="glass chip"><ISpool width={14} height={14} />{needSpool.material}</span> : null}
-              {job ? <span className="glass chip"><IClock width={14} height={14} />{job.status === 'läuft' ? `noch ${fmtDuration(printRemainingMin(job, now.getTime()))}` : fmtDuration(job.estimatedMinutes)}</span> : null}
-              {curVersion ? <span className="glass chip"><IGit width={14} height={14} />{curVersion.label}</span> : null}
-              <span className="glass chip">{p.type}</span>
-            </div>
-            <div className="row" style={{ gap: 8, marginTop: 4 }}>
-              <button className="btn btn--primary" onClick={() => navigate({ world: 'projekte', projectId: p.id })}>Projekt öffnen <IArrowR width={14} height={14} /></button>
-              <button className="glass btn btn--sm" onClick={() => openSheet({ kind: 'projektForm', projectId: p.id })}>Bearbeiten</button>
-              <button className="glass btn btn--sm btn--icon" title="Duplizieren" aria-label="Projekt duplizieren" onClick={() => { duplicateProject(p.id); setIndex(0); }}><ICopy width={14} height={14} /></button>
-              <button className="glass btn btn--sm btn--icon" title="Favorit" aria-label={p.favorite ? 'Favorit entfernen' : 'Als Favorit merken'} aria-pressed={p.favorite} onClick={() => toggleFavorite(p.id)} style={{ color: p.favorite ? '#ffd77a' : undefined }}><IStar width={14} height={14} fill={p.favorite ? 'currentColor' : 'none'} /></button>
-              <button className="glass btn btn--sm" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neu</button>
+            <div className="project-hero__actions">
+              <button className="btn btn--primary" onClick={() => navigate({ world: 'projekte', projectId: p.id })}>
+                Projekt öffnen <IArrowR />
+              </button>
+              <div className="project-hero__tools" role="group" aria-label="Projektaktionen">
+                <button className="btn btn--sm" onClick={() => openSheet({ kind: 'projektForm', projectId: p.id })}>
+                  <IEdit /> Bearbeiten
+                </button>
+                <button className="btn btn--sm btn--icon" title="Duplizieren" aria-label="Projekt duplizieren"
+                  onClick={() => { duplicateProject(p.id); setIndex(0); }}><ICopy /></button>
+                <button className="btn btn--sm btn--icon" title="Favorit" aria-label={p.favorite ? 'Favorit entfernen' : 'Als Favorit merken'}
+                  aria-pressed={p.favorite} onClick={() => toggleFavorite(p.id)}>
+                  <IStar fill={p.favorite ? 'currentColor' : 'none'} />
+                </button>
+                <button className="btn btn--sm" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus /> Neu</button>
+              </div>
             </div>
           </div>
 

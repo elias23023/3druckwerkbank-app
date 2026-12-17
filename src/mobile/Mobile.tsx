@@ -18,7 +18,7 @@ import { sceneLook, type Look } from '../scene/looks';
 import type { Route } from '../router';
 import { islandSrc, islandNightSrc, ASSET_VERSION } from '../scene/Island';
 import { HeaderTools, WorkshopMark } from '../ui/TopBar';
-import { Check, Progress, Stack } from '../ui/Glass';
+import { Check, Progress, ProgressDial, Stack } from '../ui/Glass';
 import { Jahrbuch } from '../ui/Jahrbuch';
 import { archiveReports } from '../lib/jahrbuch';
 import { Rollenkarte } from '../ui/Filamentrolle';
@@ -33,7 +33,7 @@ import { CommandBar } from '../ui/CommandBar';
 import { Toast } from '../ui/Toast';
 import { weich, leer } from '../ui/gehen';
 import { STAGES, type Project } from '../types';
-import { IHome, IClock, IFlag, ILayers, IList, IBolt, IGear, IPrinter, ISun, IArchive, IArrowL, IChevR, IPlus, ISkip, IPlay, ISpool, IWrench, ICal, ICart, ITrash } from '../ui/Icons';
+import { IEdit, IHome, IClock, IFlag, ILayers, IList, IBolt, IGear, IPrinter, ISun, IArchive, IArrowL, IChevR, IPlus, ISkip, IPlay, ISpool, IWrench, ICal, ICart, ITrash } from '../ui/Icons';
 
 type Tab = 'start' | 'heute' | 'projekte' | 'wetter' | 'mehr';   // the weather has its own tab (owner, 1.12.: more important than the material, which is behind "Mehr" now)
 /** Uhrzeit für heute, „Morgen“ für den Folgetag, sonst Wochentag und Datum. */
@@ -254,13 +254,26 @@ function MProjekte() {
   return (
     <Card title="Projekte" icon={<IFlag />} count={list.length}>
       {list.length === 0 ? <span className="muted small">{arch ? `Kein laufendes Projekt. ${arch === 1 ? '1 Projekt liegt' : `${arch} Projekte liegen`} im Archiv.` : 'Noch kein Projekt. Leg dein erstes Projekt an: eine Idee und ein Name reichen für den Anfang.'}</span> : null}
-      {list.map((p) => (
-        <div key={p.id} className="m-row m-row--click" {...tipp(() => navigate({ world: 'projekte', projectId: p.id }))}>
-          <InselMini p={p} />
-          <div className="col grow" style={{ gap: 4, minWidth: 0 }}><div className="row"><b className="small ellipsis grow">{p.name}</b>{p.favorite ? <span className="project-star">★</span> : null}</div><Progress value={p.progress} /><span className={blocked(p) ? 'xs project-blocked' : 'xs muted'}><i className="dot" style={{ background: blocked(p) ? '#ff6b6b' : STAGE_COLOR[p.stage], marginRight: 5 }} />{blocked(p) ? 'Blockiert' : p.stage} · {p.progress} %</span></div>
-          <IChevR className="muted" />
-        </div>
-      ))}
+      {list.map(p => {
+        const stopped = blocked(p);
+        return (
+          <div key={p.id} className="m-row m-row--click project-preview" {...tipp(() => navigate({ world: 'projekte', projectId: p.id }))}>
+            <InselMini p={p} />
+            <div className="project-preview__body">
+              <div className="row">
+                <b className="small">{p.name}</b>
+                {p.favorite && <span className="project-star">★</span>}
+              </div>
+              <Progress value={p.progress} />
+              <span className={stopped ? 'xs project-blocked' : 'xs muted'}>
+                <i className="dot" style={{ background: stopped ? '#ff6b6b' : STAGE_COLOR[p.stage] }} />
+                {stopped ? 'Blockiert' : p.stage} · {p.progress} %
+              </span>
+            </div>
+            <IChevR className="muted" />
+          </div>
+        );
+      })}
       <button className="btn btn--primary" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neues Projekt</button>
       {list.length === 0 && arch ? <button className="btn" onClick={() => navigate({ world: 'archiv' })}><IArchive width={14} height={14} /> Zum Archiv</button> : null}
     </Card>
@@ -277,12 +290,35 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
       <button className="m-back" onClick={() => navigate({ world: 'projekte' })}><IArrowL width={16} height={16} /> Projekte</button>
       <div className={`m-insel${p.island.kind === 'eigenes' && p.island.photoDataUrl ? ' m-insel--foto' : ''}`} aria-hidden><img src={p.island.kind === 'eigenes' && p.island.photoDataUrl ? p.island.photoDataUrl : islandSrc(p.island.libraryId, 640)} alt="" /></div>
       <Card>
-        <div className="m-hero"><div className="col grow" style={{ gap: 6 }}><h2>{p.name}</h2>{p.description ? <span className="small muted">{p.description}</span> : null}</div></div>
+        <div className="m-hero project-summary">
+          <div className="col grow">
+            <h2>{p.name}</h2>
+            {p.description && <span className="small muted">{p.description}</span>}
+          </div>
+          <ProgressDial value={p.progress} />
+        </div>
         {/* an archived project rests: its station stays „Abgeschlossen“ and no print is planned until it is opened again */}
         {p.archivedAt ? <span className="pill pill--acc xs" style={{ alignSelf: 'flex-start' }}>Archiviert {fmtDate(p.archivedAt)}</span> : null}
-        <div className="row" style={{ gap: 8 }}><select className="select" style={{ flex: 1 }} value={p.stage} disabled={!!p.archivedAt} aria-label="Entwicklungsstation" title={p.archivedAt ? 'Archiviert: zum Ändern das Projekt wieder öffnen' : undefined} onChange={(e) => st.setStage(p.id, e.target.value as Project['stage'])}>{STAGES.map((x) => <option key={x}>{x}</option>)}</select><b style={{ width: 54, textAlign: 'right' }}>{p.progress} %</b></div>
-        <Progress value={p.progress} />
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'projektForm', projectId: p.id })}>Bearbeiten</button>{!p.archivedAt ? <button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPrinter width={13} height={13} /> Druck planen</button> : null}{!p.archivedAt ? <button className="btn btn--sm btn--primary" onClick={() => st.openSheet({ kind: 'abschliessen', projectId: p.id })}><IArchive width={13} height={13} /> Abschließen</button> : <button className="btn btn--sm btn--primary" onClick={() => st.reopenProject(p.id)}>Wieder öffnen</button>}</div>
+        <div className="row project-stage">
+          <select className="select" style={{ flex: 1 }} value={p.stage} disabled={!!p.archivedAt}
+            aria-label="Entwicklungsstation" title={p.archivedAt ? 'Archiviert: zum Ändern das Projekt wieder öffnen' : undefined}
+            onChange={(e) => st.setStage(p.id, e.target.value as Project['stage'])}>
+            {STAGES.map(x => <option key={x}>{x}</option>)}
+          </select>
+        </div>
+        <div className="project-actions">
+          <button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'projektForm', projectId: p.id })}>
+            <IEdit width={15} height={15} /> Bearbeiten
+          </button>
+          {!p.archivedAt ? <button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'neuerDruck', projectId: p.id })}>
+            <IPrinter width={13} height={13} /> Druck planen
+          </button> : null}
+          {!p.archivedAt ? <button className="btn btn--sm btn--primary" onClick={() => st.openSheet({ kind: 'abschliessen', projectId: p.id })}>
+            <IArchive width={13} height={13} /> Abschließen
+          </button> : <button className="btn btn--sm btn--primary" onClick={() => st.reopenProject(p.id)}>
+            Wieder öffnen
+          </button>}
+        </div>
       </Card>
       <button className="btn" type="button" onClick={() => st.openSheet({ kind: 'projektDetail', projectId:p.id, tab:'dateien' })}>
         <ILayers width={16} height={16} /> Dateien &amp; 3D-Ansicht
