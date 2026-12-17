@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { fmtDuration, fmtNum, fmtTime, relTime } from '../lib/format';
-import { bestPvWindow, dailyPvKwh, hasPlace, hoursFrom, pressureTrend, pvKw, todayDaily, uvLabel, weatherAlerts, wmo } from '../lib/weather';
+import { dailyPvKwh, hasPlace, hoursFrom, pressureTrend, pvKw, todayDaily, uvLabel, weatherAlerts, wmo } from '../lib/weather';
+import { Solarplan, useSolarplan } from '../ui/Solarplan';
 import { KeinOrt, OrtKnopf } from '../ui/Ort';
 import { sunTurn } from '../lib/sun';
 import { WeatherIcon } from '../ui/WeatherIcon';
@@ -29,7 +30,7 @@ function Karte({ title, icon, right, children }: { title: string; icon?: React.R
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function MWetter({ now }: { now: Date }) {
-  const { weather, settings, prints } = useStore(useShallow((st) => ({ weather: st.weather, settings: st.settings, prints: st.prints })));
+  const { weather, settings } = useStore(useShallow((st) => ({ weather: st.weather, settings: st.settings })));
   const setWeather = useStore((st) => st.setWeather);
   const [ansicht, setAnsicht] = useState<Ansicht>(gemerkt);
   // what is chosen in the diagrams of the view: diagrams over the same hours or days share one choice (wahl), the others have their own
@@ -56,10 +57,8 @@ export function MWetter({ now }: { now: Date }) {
 
   const trend = hat ? pressureTrend(d!.hourly, now) : null;
   const alerts = hat ? weatherAlerts(d!, now) : [];
-  const queued = prints.filter((p) => p.status === 'wartend');
-  const dur = Math.max(2, Math.ceil((queued[0]?.estimatedMinutes ?? 120) / 60));
-  const pv = hat ? bestPvWindow(d!.hourly, settings.pvKwp, dur, now) : null;
-  const fenster = useMemo(() => { if (!pv) return null; const von = dreiTage.findIndex((h) => h.time === pv.start); const bis = dreiTage.findIndex((h) => h.time === pv.end); return von >= 0 && bis >= von ? { von, bis: bis + 1, text: 'bestes Fenster' } : null; }, [pv?.start, pv?.end, dreiTage]); // eslint-disable-line react-hooks/exhaustive-deps
+  const plan = useSolarplan(now, dreiTage);
+  const fenster = plan.result.best?.mark;
   const turn = sunTurn(d, now);
   const morgen = today && d ? d.daily[d.daily.indexOf(today) + 1] : undefined;
   const refresh = () => { if (weather) setWeather({ ...weather, fetchedAt: new Date(0).toISOString() }); };
@@ -69,7 +68,7 @@ export function MWetter({ now }: { now: Date }) {
   const stand = cur ? (cur.time.startsWith(heute) ? fmtTime(cur.time) : `${new Date(cur.time).toLocaleDateString('de-AT', { day: 'numeric', month: 'numeric' })} ${fmtTime(cur.time)}`) : '';
   const gemeinsam = { stunden, jetzt, aktiv: wahl, onAktiv: setWahl, naechte };
   // no solar plant entered (0 kWp): nothing here speaks of solar power
-  const solar = settings.pvKwp > 0;
+  const solar = !!plan.preset;
 
   // no place chosen yet (a new workshop): one card that says so and leads to the search
   if (!hasPlace(settings.location)) return (
@@ -127,14 +126,14 @@ export function MWetter({ now }: { now: Date }) {
             <UvVerlauf stunden={heuteStunden} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} />
             {today?.uvMax !== undefined ? <span className="xs faint">UV-Index heute höchstens {zahl(today.uvMax, 1)} ({uvLabel(today.uvMax)})</span> : null}
           </Karte>
+          {solar ? <Karte title="Solarplanung" icon={<IEnergy />} right="Schätzung"><Solarplan plan={plan} /></Karte> : null}
           {solar ? <Karte title="Solarstrom" icon={<IEnergy />} right="Schätzung">
               <>
                 <SolarVerlauf stunden={dreiTage} jetzt={jetzt} aktiv={wahl2} onAktiv={setWahl2} kwp={settings.pvKwp} fenster={fenster} />
                 <div className="m-wx-werte">
                   <div className="m-stat"><span><IEnergy />Heute</span><b>≈ {zahl(kwh[heute] ?? 0, 1)} kWh</b><small>{morgen ? `morgen ≈ ${zahl(kwh[morgen.date] ?? 0, 1)} kWh` : ''}</small></div>
-                  <div className="m-stat"><span><IClock />Bestes Fenster</span><b>{pv ? `${fmtTime(pv.start)}–${fmtTime(new Date(new Date(pv.end).getTime() + 3600_000))}` : '–'}</b><small>{pv ? `${pv.start.startsWith(heute) ? 'heute' : new Date(pv.start).toLocaleDateString('de-AT', { weekday: 'long' })}, ≈ ${zahl(pv.kwh, 1)} kWh` : 'keines in 48 h'}</small></div>
+                  <div className="m-stat"><span><IEnergy />PV-Anlage</span><b>{zahl(settings.pvKwp, settings.pvKwp % 1 ? 1 : 0)} kWp</b><small>Wetterprognose</small></div>
                 </div>
-                <span className="xs faint">{pv ? `Fenster für ${queued[0] ? `„${queued[0].name}“ (${fmtDuration(queued[0].estimatedMinutes)})` : `einen ${dur}-h-Druck`}. ` : ''}Anlage {zahl(settings.pvKwp, settings.pvKwp % 1 ? 1 : 0)} kWp × Einstrahlung / 1000 × 0,82.</span>
               </>
           </Karte> : null}
           {settings.pvKwp > 0 ? <Karte title="Solarstrom je Tag" icon={<ICal />} right="kWh"><Saeulen titel="Solarstrom je Tag in Kilowattstunden" tage={tage} heute={heute} werte={je.strom} ton="warm" name="Solarstrom" einheit="kWh" stellen={1} hoehe={84} still="keine Sonne erwartet" aktiv={wahl3} onAktiv={setWahl3} /></Karte> : null}

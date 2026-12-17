@@ -6,7 +6,10 @@ import { todayDaily } from '../lib/weather';
 import { timeLook, NIGHT_LOOKS } from '../scene/looks';
 import { tagwerk, tagBeginn, type Tagwerk } from '../lib/tagwerk';
 import { useBambu } from '../lib/bambu';
+import { ISparkle } from './Icons';
 import { Glaskante, spiegelung } from './Glaskante';
+import { ersteBlattseite } from '../lib/geraetegrafik';
+import { ersteSeite, type Blattwahl, type Blattwechsel } from '../lib/designprofile';
 
 /**
  * The quote sheet has a back (design direction A, 13 Dec 2026): from the blue hour at the place until the morning it shows the
@@ -18,9 +21,15 @@ import { Glaskante, spiegelung } from './Glaskante';
 export type Seite = 'spruch' | 'tagwerk';
 
 // the side the owner turned the sheet to: one choice for every world and both shells, for this visit only
-let wahl: { seite: Seite; abend: boolean } | null = null; const subs = new Set<() => void>();
+let wahl: Blattwechsel | null = null; const subs = new Set<() => void>();
 const waehlen = (next: typeof wahl) => { wahl = next; subs.forEach((f) => f()); };
 const useWahl = () => useSyncExternalStore((l) => { subs.add(l); return () => { subs.delete(l); }; }, () => wahl);
+
+/** Choosing a profile starts on its chosen side, even after turning the previous sheet by hand. */
+export function blattVorgeben(vorgabe: Blattwahl) {
+  waehlen(null);
+  return ersteBlattseite.waehle(vorgabe);
+}
 
 export interface Blatt {
   seite: Seite; spruch: string; tw: Tagwerk; abend: boolean;
@@ -42,12 +51,15 @@ export function useBlatt(now: Date): Blatt {
   const minute = Math.floor(now.getTime() / 60_000), frueh = abend && now.getHours() < 12;
   const tw = useMemo(() => { const t = new Date(minute * 60_000); return tagwerk({ prints, devices }, t, { seit: tagBeginn(t, frueh), meldungen: bambu.devices }); }, [prints, devices, bambu.devices, minute, frueh]);
   const gewaehlt = useWahl();
+  const vorgabe = ersteBlattseite.useWahl();
   const wendbar = !tw.leer;
-  const seite: Seite = !wendbar ? 'spruch' : gewaehlt && gewaehlt.abend === abend ? gewaehlt.seite : abend ? 'tagwerk' : 'spruch';
+  const seite = ersteSeite(vorgabe, abend, wendbar, gewaehlt);
   // (derived state: a new side, by a tap or by the hour, is a new turn)
   const [gezeigt, setGezeigt] = useState({ seite, mal: 0 });
   if (gezeigt.seite !== seite) setGezeigt({ seite, mal: gezeigt.mal + 1 });
-  return { seite, spruch: quoteOfDay(now), tw, abend, wendbar, wenden: () => waehlen({ seite: seite === 'tagwerk' ? 'spruch' : 'tagwerk', abend }), mal: gezeigt.mal };
+  return { seite, spruch: quoteOfDay(now), tw, abend, wendbar,
+    wenden: () => waehlen({ seite: seite === 'tagwerk' ? 'spruch' : 'tagwerk', abend, vorgabe }),
+    mal: gezeigt.mal };
 }
 
 /** The mark of the Tagwerk: an evening sun on the line of the horizon, in the amber of the quote mark. */
@@ -90,7 +102,14 @@ export function Blattlandschaft({ abend }: { abend: boolean }) {
   </>;
 }
 
-/** Phone: the sheet at the foot of the card of the day (start tab). */
+export function Ideenknopf() {
+  const open = useStore(s => s.openSheet);
+  return <button type="button" className="idee-merken" onClick={() => open({kind: 'projektForm'})}>
+    <ISparkle width={17} height={17} /> Idee festhalten
+  </button>;
+}
+
+/** Phone: a separate window under the card of the day. */
 export function SpruchMobil({ now }: { now: Date }) {
   const blatt = useBlatt(now); const tw = blatt.seite === 'tagwerk';
   return (
@@ -100,6 +119,7 @@ export function SpruchMobil({ now }: { now: Date }) {
       {tw ? <Abendsonne className="tk__quote-marke tw-sonne" /> : <span className="tk__quote-marke" aria-hidden>“</span>}
       <p className={`tk__quote-text${blatt.mal ? ' blatt--weich' : ''}`} key={blatt.mal} aria-live="polite"><Blatttext blatt={blatt} /></p>
       <Blattfuss blatt={blatt} className="tk__quote-fuss" />
+      <Ideenknopf />
     </div>
   );
 }

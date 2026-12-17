@@ -1,4 +1,6 @@
+import { Modellansicht } from '../ui/Modellansicht';
 import { Projektaufgabe } from '../ui/Projektaufgabe';
+import { Projekttagebuch } from '../ui/Projekttagebuch';
 import { fuell } from '../ui/lichtspur';
 import { useEffect, useRef, useState } from 'react';
 import { CHECKLISTS, type FileRef, type Project } from '../types';
@@ -14,10 +16,9 @@ import { useNow } from '../lib/time';
 export type DetailTab = 'meilensteine' | 'aufgaben' | 'versionen' | 'drucke' | 'dateien' | 'material' | 'werkzeuge' | 'notizen' | 'historie';
 export const TABS: { id: DetailTab; label: string; icon: React.ReactNode }[] = [
   { id: 'meilensteine', label: 'Meilensteine', icon: <IFlag /> }, { id: 'aufgaben', label: 'Aufgaben', icon: <ICheck /> }, { id: 'versionen', label: 'Versionen', icon: <IGit /> }, { id: 'drucke', label: 'Drucke', icon: <IPrinter /> },
-  { id: 'dateien', label: 'Dateien', icon: <IFile /> }, { id: 'material', label: 'Material', icon: <ILayers /> }, { id: 'werkzeuge', label: 'Werkzeuge', icon: <IWrench /> }, { id: 'notizen', label: 'Notizen', icon: <ISparkle /> }, { id: 'historie', label: 'Historie', icon: <IHistory /> },
+  { id: 'dateien', label: 'Dateien', icon: <IFile /> }, { id: 'material', label: 'Material', icon: <ILayers /> }, { id: 'werkzeuge', label: 'Werkzeuge', icon: <IWrench /> }, { id: 'notizen', label: 'Notizen', icon: <ISparkle /> }, { id: 'historie', label: 'Tagebuch', icon: <IHistory /> },
 ];
 export const VSTAT: Record<string, string> = { aktuell: 'pill--on', beste: 'pill--ok', final: 'pill--acc', verworfen: '' };
-export const HCOL: Record<string, string> = { angelegt: '#7cc6ff', meilenstein: '#4ccf7a', version: '#c59bff', druck: '#ffbd6b', entscheidung: '#9fd4ff', fehler: '#ff6b6b', erfahrung: '#ffe29a', material: '#8fd1a0', abgeschlossen: '#ffd77a', notiz: '#cfd6e0' };
 
 export function MilestonesFull({ p }: { p: Project }) {
   const s = useStore(); const [newMs, setNewMs] = useState('');
@@ -157,6 +158,7 @@ export function FilesFull({ p }: { p: Project }) {
   const addPhoto = useAddPhoto(p); const addFile = useAddFile(p); const removeFile = useStore((st) => st.removeFile);
   return (
     <>
+      <Modellansicht key={p.id} />
       {p.files.length === 0 ? <p className="muted small">Noch keine Dateien.</p> : (
         <div className="grid3">
           {p.files.map((f) => <div key={f.id} {...weich(f.id)} className="col" style={{ alignItems: 'center', gap: 3 }} title={f.name}><div className="thumb" style={{ width: '100%', height: 64, borderRadius: 8 }}>{f.dataUrl ? <img src={f.dataUrl} alt="" /> : <span className="xs muted" style={{ textTransform: 'uppercase' }}>{f.kind}</span>}</div>{f.url ? <a className="xs ellipsis" style={{ maxWidth: '100%' }} href={f.url} download={f.name} title="Herunterladen">{f.name}</a> : <span className="xs ellipsis" style={{ maxWidth: '100%' }}>{f.name}</span>}<span className="row xs faint" style={{ gap: 4 }}>{f.size ? `${(f.size / 1e6).toFixed(1)} MB` : fmtDate(f.createdAt)}<button className="btn btn--icon btn--ghost" style={{ width: 20, height: 20 }} title="Datei entfernen" aria-label={`${f.name} entfernen`} onClick={() => { if (confirm(`„${f.name}“ aus dem Projekt entfernen?`)) removeFile(p.id, f.id); }}><ITrash width={11} height={11} /></button></span></div>)}
@@ -166,7 +168,7 @@ export function FilesFull({ p }: { p: Project }) {
         <label className="btn btn--sm"><IImage width={12} height={12} /> Foto hinzufügen<input type="file" accept="image/*" className="datei-leise" aria-label="Foto hinzufügen" onChange={(e) => { const f = e.target.files?.[0]; if (f) addPhoto(f); e.currentTarget.value = ''; }} /></label>
         {liveMode ? <label className="btn btn--sm"><IFile width={12} height={12} /> Datei hinzufügen<input type="file" aria-label="Datei hinzufügen" className="datei-leise" onChange={(e) => { const f = e.target.files?.[0]; if (f) void addFile(f); e.currentTarget.value = ''; }} /></label> : null}
       </div>
-      <p className="xs faint">{liveMode ? 'Mit Konto liegen Fotos und Dateien (STL, 3MF, bis 25 MB) auf dem Server. Eine 3D-Ansicht folgt später.' : 'STL/3MF-Ansicht folgt später; Modelle sind hier Platzhalter.'}</p>
+      {liveMode && <p className="xs faint">Mit Konto liegen hochgeladene Fotos und Dateien (STL, 3MF, bis 25 MB) auf dem Server.</p>}
     </>
   );
 }
@@ -219,7 +221,7 @@ export function ToolsFull({ p }: { p: Project }) {
 }
 
 /** Notizfeld, das beim Verlassen des Felds und beim Schließen speichert (kein Verlust bei Esc oder Klick daneben). */
-export function NotesField({ p, minHeight }: { p: Project; minHeight?: number }) {
+function NotesEditor({ p, minHeight }: { p: Project; minHeight?: number }) {
   const [notes, setNotes] = useState(p.notes);
   const ref = useRef(notes); ref.current = notes;
   const dirty = useRef(false);   // only what was typed here is written back: an untouched field must not overwrite newer notes (sheet, other member)
@@ -229,29 +231,27 @@ export function NotesField({ p, minHeight }: { p: Project; minHeight?: number })
   return <textarea data-sofort className="textarea" value={notes} placeholder="Notizen zum Projekt …" onChange={(e) => { dirty.current = true; setNotes(e.target.value); }} onBlur={save} style={minHeight ? { minHeight } : undefined} />;
 }
 
+/** The mobile project card can open the same diary directly, next to the undated notes. */
+export function NotesField({ p }: { p: Project }) {
+  const open = useStore(s => s.openSheet);
+  return <>
+    <NotesEditor p={p} key={p.id} />
+    <button type="button" className="btn tagebuch-oeffnen"
+      onClick={() => open({ kind: 'projektDetail', projectId: p.id, tab: 'historie' })}>
+      <IHistory width={16} height={16} /> Tagebuch öffnen
+    </button>
+  </>;
+}
+
 export function NotesFull({ p }: { p: Project }) {
   const s = useStore(); const [exp, setExp] = useState('');
   return (
     <>
-      <NotesField p={p} key={p.id} minHeight={90} />
+      <NotesEditor p={p} key={p.id} minHeight={90} />
       <b className="small">Erfahrungen</b>
       {p.experiences.length === 0 ? <p className="muted small">Noch keine festgehalten.</p> : p.experiences.map((x, i) => <div key={i} className="row small"><ISparkle width={13} height={13} style={{ color: '#ffe29a', flex: 'none' }} /><span>{x}</span></div>)}
       <input className="input" placeholder="Erfahrung festhalten … (Enter)" value={exp} onChange={(e) => setExp(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && exp.trim()) { s.addExperience(p.id, exp.trim()); setExp(''); } }} />
     </>
-  );
-}
-
-export function HistoryFull({ p, limit }: { p: Project; limit?: number }) {
-  const items = limit ? p.history.slice(0, limit) : p.history;
-  return (
-    <div className="timeline">
-      {items.map((h, i) => (
-        <div key={h.id}>
-          <div className="col" style={{ alignItems: 'center', gap: 0 }}><span className="tl-dot" style={{ background: HCOL[h.type] ?? '#fff' }} />{i < items.length - 1 ? <span className="tl-line" /> : null}</div>
-          <div className="col grow" style={{ gap: 0, paddingBottom: 6 }}><span className="small">{h.title}</span><span className="xs muted">{h.detail ? `${h.detail} · ` : ''}{fmtDate(h.at)}</span></div>
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -262,7 +262,7 @@ export function ProjektDetailSheet({ projectId, tab: initial }: { projectId: str
   return (
     <Sheet title={`${p.name} · ${t.label}`} icon={t.icon} onClose={s.closeSheet}>
       <div className="tabs tabs--raster">{TABS.map((x) => <button key={x.id} aria-pressed={x.id === tab} className={x.id === tab ? 'on' : ''} onClick={() => setTab(x.id)}>{x.label}</button>)}</div>
-      {tab === 'meilensteine' ? <MilestonesFull p={p} /> : tab === 'aufgaben' ? <TasksFull p={p} /> : tab === 'versionen' ? <VersionsFull p={p} /> : tab === 'drucke' ? <PrintsFull p={p} /> : tab === 'dateien' ? <FilesFull p={p} /> : tab === 'material' ? <MaterialFull p={p} /> : tab === 'werkzeuge' ? <ToolsFull p={p} /> : tab === 'notizen' ? <NotesFull p={p} /> : <HistoryFull p={p} />}
+      {tab === 'meilensteine' ? <MilestonesFull p={p} /> : tab === 'aufgaben' ? <TasksFull p={p} /> : tab === 'versionen' ? <VersionsFull p={p} /> : tab === 'drucke' ? <PrintsFull p={p} /> : tab === 'dateien' ? <FilesFull p={p} /> : tab === 'material' ? <MaterialFull p={p} /> : tab === 'werkzeuge' ? <ToolsFull p={p} /> : tab === 'notizen' ? <NotesFull p={p} /> : <Projekttagebuch key={p.id} p={p} />}
     </Sheet>
   );
 }

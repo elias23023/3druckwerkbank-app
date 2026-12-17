@@ -1,0 +1,90 @@
+/* Only tint the two refracted edges. Text, backdrop and the moving water control
+   keep the chosen theme, system contrast and reduced-motion behaviour. */
+:root [data-wasser] .lichtsaum[data-saum="rose"] {
+  --k-licht: 255,173,149;
+  --k-wasser: 248,156,194;
+  --lens-glint: var(--k-licht);
+}
+:root [data-wasser] .lichtsaum[data-saum="salbei"] {
+  --k-licht: 250,223,131;
+  --k-wasser: 122,225,182;
+  --lens-glint: var(--k-licht);
+}
+[data-wasser] .sheet .designstudio {
+  --studio-inset: 5px;
+  --studio-rand: max(0px, var(--wa-drop-pad, 14px) - var(--studio-inset));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: none;
+  gap: 5px;
+  min-width: 0;
+  padding-inline: var(--studio-inset);
+  color: var(--day-ink);
+}
+/* The glass controls refract the surrounding pixels beyond their borders. */
+[data-wasser] .designstudio .btn.designstudio__kopf {
+  margin-inline: var(--studio-rand);
+  gap: 8px;
+  padding-inline: 12px;
+  white-space: normal;
+  min-height: 42px;
+  justify-content: flex-start;
+  font-weight: 650;
+  text-align: left;
+}
+[data-wasser] .designstudio__kopf svg { flex: none; }
+[data-wasser] .designstudio__kopf svg:last-of-type { margin-inline-start: auto; }
+[data-wasser] .designstudio__kopf[aria-expanded="true"] svg:last-of-type { transform: rotate(180deg); }
+[data-wasser] .designstudio .glasprobe__fenster { min-height: 105px; padding-right: 38%; }
+[data-wasser] .designstudio__insel {
+  position: absolute;
+  right: 3%;
+  top: 8%;
+  width: 34%;
+  height: 84%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 6px #331e352b);
+}
+[data-wasser] .designstudio__legende {
+  line-height: 1.45;
+  padding-inline: 5px;
+  overflow-wrap: anywhere;
+}
+[data-wasser] .designstudio__inhalt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin: 8px 0 4px;
+  padding-block: 12px;
+  border-block: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+[data-wasser] .designstudio__inhalt > .field { min-width: 0; }
+[data-wasser] .designstudio__stand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 17px;
+  line-height: 1.4;
+  background: linear-gradient(125deg, rgba(var(--k-licht),.12), transparent), rgba(var(--k-basis), .4);
+  box-shadow: inset 0 1px 1px #fff6, inset 0 -1px 2px #25162d20;
+}
+[data-wasser] .designstudio__aktionen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 4px;
+  padding-inline: var(--studio-rand);
+}
+[data-wasser] .designstudio__aktionen .btn { flex: 1 1 auto; white-space: normal; }
+:root [data-wasser="mobil"] .sheet .designstudio :is(.btn, .seg button, .select) { min-height: 44px; }
+@media (max-width: 390px) {
+  :root [data-wasser="mobil"] .designstudio .seg button { padding-inline: 6px; }
+  [data-wasser] .designstudio .glasprobe { padding: 8px; }
+  [data-wasser] .designstudio .glasprobe__fenster { padding-left: 14px; }
+}
+@media (forced-colors: active) {
+  [data-wasser] .designstudio__stand { border: 1px solid CanvasText; background: Canvas; }
+  [data-wasser] .designstudio .designstudio__legende { color: CanvasText; }
+}

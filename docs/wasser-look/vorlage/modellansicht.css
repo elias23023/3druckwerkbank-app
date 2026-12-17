@@ -1,0 +1,61 @@
+/* The glass controls inherit the same button treatment as the surrounding project sheet. */
+[data-wasser] .modell {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  gap: 8px;
+  /* The glass canvas around each edge button projects 13px beyond its hit target. */
+  padding: 11px 15px;
+  border: 1px solid var(--day-edge);
+  border-radius: 22px;
+  color: var(--day-ink);
+  background:
+    radial-gradient(ellipse at 20% 0, #b9eaff29, transparent 70%),
+    rgba(var(--day-base), .78);
+  box-shadow: inset 0 1px 1px #fff7, inset 0 -1px 2px #11365030, 0 6px 16px -12px #0e304962;
+}
+.modell__kopf, .modell__datei, .modell__werkzeug, .modell__kopf strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.modell__kopf, .modell__datei { justify-content: space-between; }
+.modell__kopf, .modell__werkzeug { flex-wrap: wrap; }
+.modell__kopf strong .ico { color: var(--day-warm); }
+.modell__datei b { min-width: 0; }
+.modell__werkzeug { justify-content: center; }
+.modell__werkzeug span { text-align: center; min-width: 48px; }
+.modell__daten, .modell__werkzeug { font-variant-numeric: tabular-nums; }
+.modell__daten { overflow-wrap: anywhere; }
+[data-wasser] .modell .btn { flex: none; min-height: 44px; }
+[data-wasser] .modell .btn.btn--icon { width: 44px; height: 44px; font-size: 20px; }
+.modell__raum {
+  position: relative;
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse 42% 5% at 50% 92%, #092e5061, transparent),
+    radial-gradient(ellipse at 25% 0, #d2f3ff57, transparent 72%),
+    radial-gradient(circle, #79a8c35e 1px, transparent 1.2px) center / 18px 18px,
+    linear-gradient(#193d6012, #70bbd435);
+  box-shadow: inset 0 2px 6px #001c3940, inset 0 0 0 1px #6693b877, 0 1px 0 #fff8;
+}
+.modell__raum canvas {
+  display: block;
+  width: 100%;
+  height: clamp(185px, 28vh, 284px);
+  border-radius: inherit;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.modell__raum canvas:active { cursor: grabbing; }
+.modell__raum canvas:focus-visible, .modell .btn:has(.datei-leise:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .modell__raum { border: 1px solid CanvasText; }
+  .modell .btn:has(.datei-leise:focus-visible) { outline: 2px dashed Highlight !important; }
+}

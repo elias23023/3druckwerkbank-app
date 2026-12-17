@@ -1,0 +1,182 @@
+import { memo, useEffect, useId, useState } from 'react';
+import { etikett } from '../lib/etikett';
+import { fmtDate, fmtGrams } from '../lib/format';
+import { availableGrams } from '../store';
+import type { Spool } from '../types';
+import { IChevR, IDownload } from './Icons';
+
+type Stand = Pick<Spool, 'initialGrams' | 'remainingGrams' | 'colorHex'>;
+const fraction = (s: Stand) => Math.min(1, Math.max(0, s.remainingGrams / Math.max(1, s.initialGrams)));
+const color = (s: Stand) => /^#[0-9a-f]{6}$/i.test(s.colorHex) ? s.colorHex : '#80868d';
+const pct = (s: Stand) => Math.round(fraction(s) * 100);
+
+// Orthographic projection. The end discs are ellipses, the turns share the cylinder's tangent.
+const depth = 0.62, back = 52, front = 105, top = 69, core = 19, full = 54;
+const num = (x: number) => +x.toFixed(2);
+const side = (x: number, r: number) => 'M' + x + ' ' + (top - r) + 'a' + num(depth * r) + ' ' + r + ' 0 0 0 0 ' + (2 * r);
+const barrel = (r: number, a = back, b = front) => side(a, r) + 'H' + b + 'a' + num(depth * r) + ' ' + r + ' 0 0 1 0 ' + (-2 * r) + 'Z';
+const circle = (r: number) => 'M0 ' + (-r) + 'a' + r + ' ' + r + ' 0 1 0 0 ' + (2 * r) + 'a' + r + ' ' + r + ' 0 1 0 0 ' + (-2 * r) + 'Z';
+const ring = (outside: number, inside: number) => circle(outside) + circle(inside);
+const disc = (x: number) => 'translate(' + x + ' ' + top + ') scale(' + depth + ' 1)';
+
+/** Windings occupy an annulus. Half the filament fills half its area, not half the radius.
+ *  Reservations stay physically on the spool. No moving parts, textures or paint loop. */
+export const Filamentrolle = memo(function Filamentrolle({ spool }: { spool: Stand }) {
+  const uid = 'fr' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const paint = (name: string) => 'url(#' + uid + name + ')';
+  const r = num(Math.sqrt(core * core + fraction(spool) * (full * full - core * core)));
+  const hex = color(spool);
+  const turns = Array.from({ length: 28 }, (_, i) => side(num(back + (i + 1) * (front - back) / 29), r)).join('');
+  const layers = Array.from({ length: Math.floor((r - core) / 1.7) }, (_, i) => circle(num(r - (i + 1) * 1.7))).join('');
+  const level = spool.remainingGrams <= 0 ? 'Leer' : pct(spool) ? pct(spool) + ' % Rest' : 'Unter 1 % Rest';
+  return <svg className="filamentrolle" viewBox="0 0 160 146" width="160" height="146"
+    role="img" aria-label={level} data-fuellung={pct(spool)} fillRule="evenodd">
+    <defs>
+      <radialGradient id={uid + 'shadow'}>
+        <stop stopColor="#0d131b" stopOpacity=".46" /><stop offset="1" stopColor="#101827" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id={uid + 'glass'} x2=".8" y2="1">
+        <stop stopColor="#ffffff" stopOpacity=".78" />
+        <stop offset=".23" stopColor="#b0d1db" stopOpacity=".14" />
+        <stop offset=".5" stopColor="#5a7584" stopOpacity=".23" />
+        <stop offset=".72" stopColor="#e0f1f8" stopOpacity=".09" />
+        <stop offset="1" stopColor="#5d7789" stopOpacity=".56" />
+      </linearGradient>
+      <linearGradient id={uid + 'edge'} x2=".86" y2="1">
+        <stop stopColor="#5c7582" /><stop offset=".19" stopColor="#fcffff" />
+        <stop offset=".33" stopColor="#a8bdc6" /><stop offset=".48" stopColor="#4a5967" />
+        <stop offset=".72" stopColor="#d2e6ee" /><stop offset=".88" stopColor="#879ba4" />
+        <stop offset="1" stopColor="#44505b" />
+      </linearGradient>
+      <linearGradient id={uid + 'shaft'} x2="0" y2="1">
+        <stop stopColor="#28313c" /><stop offset=".22" stopColor="#829197" />
+        <stop offset=".47" stopColor="#4f5b62" /><stop offset=".86" stopColor="#26303c" />
+        <stop offset="1" stopColor="#54606b" />
+      </linearGradient>
+      <linearGradient id={uid + 'satin'} x2="0" y2="1">
+        <stop stopColor="#241d26" stopOpacity=".28" />
+        <stop offset=".14" stopColor="#fff7df" stopOpacity=".06" />
+        <stop offset=".23" stopColor="#fffdf3" stopOpacity=".52" />
+        <stop offset=".31" stopColor="#fff7ea" stopOpacity=".1" />
+        <stop offset=".46" stopColor="#ffffff" stopOpacity="0" />
+        <stop offset=".79" stopColor="#10111e" stopOpacity=".46" />
+        <stop offset=".94" stopColor="#0c0c14" stopOpacity=".63" />
+        <stop offset="1" stopColor="#e5f5ff" stopOpacity=".12" />
+      </linearGradient>
+      <radialGradient id={uid + 'face'} cx=".34" cy=".25" r=".75">
+        <stop stopColor="#ffffff" stopOpacity=".27" />
+        <stop offset=".56" stopColor="#ffffff" stopOpacity="0" />
+        <stop offset="1" stopColor="#171625" stopOpacity=".36" />
+      </radialGradient>
+    </defs>
+    <ellipse cx="79" cy="134" rx="66" ry="9" fill={paint('shadow')} />
+    <g transform="rotate(10 80 69)">
+      <path d={barrel(61, back - 4, back)} fill={paint('edge')} />
+      <g transform={disc(back)}>
+        <path d={ring(61, 13)} fill={paint('glass')} stroke={paint('edge')} strokeWidth="2" />
+        <path d={ring(58, 55)} fill={paint('edge')} opacity=".8" />
+      </g>
+      <path d={barrel(core)} fill={paint('shaft')} />
+      <path d={side(back + 5, core) + side(front - 6, core)} stroke="#172330" strokeWidth="1.6" fill="none" />
+      {spool.remainingGrams > 0 ? <g className="filamentrolle__faden" fill={hex}>
+        <path d={barrel(r)} />
+        <path d={barrel(r)} fill={paint('satin')} />
+        <path d={turns} fill="none" stroke="#151321" strokeOpacity=".38" strokeWidth=".87" />
+        <path d={turns} fill="none" stroke="#fffcf3" strokeOpacity=".33" strokeWidth=".58" transform="translate(.71 0)" />
+        <g transform={disc(front)}>
+          <path d={ring(r, core)} />
+          <path d={ring(r, core)} fill={paint('face')} />
+          <path d={layers} fill="none" stroke="#0a1120" strokeOpacity=".36" strokeWidth=".75" />
+          <path d={layers} fill="none" stroke="#ffffff" strokeOpacity=".26" strokeWidth=".56" transform="translate(.7 .7)" />
+        </g>
+      </g> : null}
+      <path d={barrel(61, front, front + 4)} fill={paint('edge')} />
+      <g transform={disc(front + 4)}>
+        <path d={ring(61, 14)} fill={paint('glass')} stroke={paint('edge')} strokeWidth="2.2" />
+        <path d={ring(60, 56)} fill={paint('edge')} opacity=".7" />
+        <circle r="55" fill="none" stroke="#f8ffff" strokeOpacity=".67" />
+        {[0, 60, 120, 180, 240, 300].map(angle => <g key={angle} transform={'rotate(' + angle + ')'}>
+          <path d="M-5-20 -2-55H2L5-20" fill="#d9e8ed" fillOpacity=".23" stroke="#f4fbff" strokeOpacity=".53" />
+          <path d="M5-20 2-55" stroke="#273647" strokeOpacity=".45" />
+          <path d="M12-50a51.4 51.4 0 0 1 23 12" fill="none" stroke="#223140" strokeOpacity=".45" strokeWidth="3" strokeLinecap="round" />
+          <circle cy="-52" r="1.75" fill="#273447" stroke="#eef9ff" strokeOpacity=".85" strokeWidth=".7" />
+        </g>)}
+        <path d={ring(22, 12)} fill={paint('shaft')} stroke={paint('edge')} strokeWidth="1.5" />
+        <path d={ring(19, 13)} fill={paint('edge')} />
+        <circle r="12" fill="#111a24" stroke="#293749" strokeWidth="2" />
+        <path d="M-6-10Q8 0-5 10A11.5 11.5 0 0 0-6-10" fill={paint('shaft')} />
+        <path d="M-57-17A59 59 0 0 1 9-58" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" />
+      </g>
+    </g>
+  </svg>;
+});
+
+function Reserve({ spool, detail = false }: { spool: Spool; detail?: boolean }) {
+  const free = availableGrams(spool);
+  const held = Math.min(spool.remainingGrams, spool.reservedGrams);
+  const lack = Math.max(0, spool.reservedGrams - held);
+  const scale = 100 / Math.max(1, spool.initialGrams, spool.remainingGrams);
+  return <>
+    <span className="rollenstand" aria-hidden="true">
+      <i style={{ width: free * scale + '%' }} /><i style={{ width: held * scale + '%' }} />
+    </span>
+    <span className="rollenwerte">
+      <b>{spool.remainingGrams === 0 ? 'Leer' : fmtGrams(free) + ' frei'}</b>
+      {spool.reservedGrams > 0 || detail ? <span>{fmtGrams(spool.reservedGrams)} reserviert</span> : null}
+    </span>
+    {lack ? <b className="rollenwarnung">Für Reservierungen fehlen {fmtGrams(lack)}</b> : null}
+  </>;
+}
+
+export function Rollenkarte({ spool, mobil, onOpen }: { spool: Spool; mobil?: boolean; onOpen: () => void }) {
+  return <button type="button" className={'rollenkarte ' + (mobil ? 'm-row m-row--click' : 'item item--click')} onClick={onOpen}>
+    <Filamentrolle spool={spool} />
+    <span className="rolleninfo">
+      <b className="rollentitel"><i style={{ backgroundColor: color(spool) }} /><span className="ellipsis">{spool.label}</span></b>
+      <span className="ellipsis muted">{[spool.material, spool.brand, spool.location].filter(Boolean).join(' · ')}</span>
+      <Reserve spool={spool} />
+      {spool.lastDriedAt && !mobil ? <span className="muted">Getrocknet am {fmtDate(spool.lastDriedAt)}</span> : null}
+    </span>
+    {mobil ? <IChevR className="muted" /> : null}
+  </button>;
+}
+
+function Etikett({ id }: { id: string }) {
+  const [label, setLabel] = useState<{ href: string; short: string } | null>();
+  useEffect(() => {
+    let active = true;
+    etikett(id, location.origin).then(({ svg, code }) => {
+      if (active) setLabel({ href: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), short: code.slice(0, 8) });
+    }).catch(() => { if (active) setLabel(null); });
+    return () => { active = false; };
+  }, [id]);
+  if (!label) return <p role="status">{label === null ? 'Für diese Webadresse ist kein QR-Etikett verfügbar.' : 'Etikett wird erstellt …'}</p>;
+  return <div className="rollenetikett__inhalt">
+    <img alt="QR-Etikett für diese Rolle" src={label.href} width="196" height="222" />
+    <div>
+      <b>Mit der Handykamera öffnen</b>
+      <p>Der Code enthält nur die Webadresse und eine Rollenkennung. Er funktioniert in derselben Werkstatt auf dieser Website.</p>
+      <a className="btn btn--sm" href={label.href} download={'Rolle-' + label.short + '.svg'}>
+        <IDownload width={16} height={16} /> Etikett als SVG
+      </a>
+    </div>
+  </div>;
+}
+
+export function Rollendetail({ spool }: { spool: Spool }) {
+  const [expanded, setExpanded] = useState(false);
+  return <>
+    <div className="rollendetail">
+      <Filamentrolle spool={spool} />
+      <div className="rolleninfo">
+        <b>{fmtGrams(spool.remainingGrams)} von {fmtGrams(spool.initialGrams)} übrig</b>
+        <Reserve spool={spool} detail />
+        <span className="muted">{fmtGrams(Math.max(0, spool.initialGrams - spool.remainingGrams))} verbraucht</span>
+      </div>
+    </div>
+    <details className="rollenetikett" onToggle={e => setExpanded(e.currentTarget.open)}>
+      <summary>QR-Etikett für die Rolle</summary>
+      {expanded ? <Etikett key={spool.id} id={spool.id} /> : null}
+    </details>
+  </>;
+}

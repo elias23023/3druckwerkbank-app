@@ -1,4 +1,5 @@
 import type { PointerEvent } from 'react';
+import { lichtsaum } from '../lib/geraetegrafik';
 
 // Only the decorative rim receives pointer coordinates. No React updates or idle loop.
 export function spiegelung(event: PointerEvent<HTMLElement>) {
@@ -13,5 +14,6 @@ export function spiegelung(event: PointerEvent<HTMLElement>) {
 }
 
 export function Glaskante() {
-  return <span className="lichtsaum" aria-hidden />;
+  const licht = lichtsaum.useWahl();
+  return <span className="lichtsaum" data-saum={licht} aria-hidden />;
 }

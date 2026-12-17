@@ -149,5 +149,5 @@
 .m-islands button { flex: 0 0 132px; display: grid; justify-items: center; align-items: end; scroll-snap-align: start; border-radius: 18px; padding: 0; }
 .m-islands button:first-child { flex-basis: 152px; }
 .m-islands img { display: block; width: 100%; height: 104px; object-fit: contain; object-position: center bottom; pointer-events: none; }
-.m-islands .island__label--schild { margin-top: -26px; }
+.m-islands .island__label--schild { margin-top: -37px; }
 .m-islands button:focus-visible { outline: 3px solid var(--accent-2); outline-offset: -3px; }

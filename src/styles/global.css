@@ -317,7 +317,7 @@ p { margin: 0; }
 .sim-item:hover { background: rgba(255,255,255,.12); }
 .sim-item img { width: 36px; height: 36px; object-fit: contain; }
 /* start hint, halo, spotlight, weather fx */
-.scroll-hint { position: absolute; left: 3.2%; bottom: 13%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; color: rgba(255,255,255,.85); font-size: 13px; text-shadow: 0 1px 8px rgba(0,0,0,.6); animation: bob 2.4s ease-in-out infinite; }
+.scroll-hint { position: absolute; left: 3.2%; bottom: 3%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; color: rgba(255,255,255,.85); font-size: 13px; text-shadow: 0 1px 8px rgba(0,0,0,.6); animation: bob 2.4s ease-in-out infinite; }
 .scroll-hint .ico { width: 22px; height: 22px; }
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
 :root[data-motion="reduziert"] .scroll-hint { animation: none; }
@@ -403,7 +403,7 @@ p { margin: 0; }
 @keyframes season-fall { 0% { transform: translate3d(0, 0, 0); } 25% { transform: translate3d(var(--dx), 28vh, 0); } 50% { transform: translate3d(calc(var(--dx) * -1), 56vh, 0); } 75% { transform: translate3d(var(--dx), 84vh, 0); } 100% { transform: translate3d(0, 112vh, 0); } }
 @keyframes season-tumble { 0% { transform: translate3d(0, 0, 0) rotate(var(--rot)); } 25% { transform: translate3d(var(--dx), 28vh, 0) rotate(calc(var(--rot) + 160deg)); } 50% { transform: translate3d(calc(var(--dx) * -1), 56vh, 0) rotate(calc(var(--rot) + 380deg)); } 75% { transform: translate3d(var(--dx), 84vh, 0) rotate(calc(var(--rot) + 540deg)); } 100% { transform: translate3d(0, 112vh, 0) rotate(calc(var(--rot) + 720deg)); } }
 @keyframes season-glow { 0%, 100% { opacity: 0; transform: translate3d(0, 0, 0); } 30% { opacity: 1; transform: translate3d(calc(var(--dx) * .3), -10px, 0); } 60% { opacity: .35; transform: translate3d(calc(var(--dx) * .55), -22px, 0); } 80% { opacity: .9; transform: translate3d(calc(var(--dx) * .4), -30px, 0); } }
-.season-fx--still i, :root[data-motion="reduziert"] .season-fx i { animation: none !important; opacity: .35; top: calc(10% + var(--delay, 0s) * 0); }
+.season-fx--still i, :root[data-motion="reduziert"] .season-fx i { animation: none !important; opacity: .22 !important; top: var(--ruhe-y, 45%); will-change: auto; }
 .stage[data-season="winter"] .ground-mist { opacity: 1.15; }
 
 /* ---------- flow columns for side panels ---------- */
@@ -665,7 +665,8 @@ p { margin: 0; }
 /* owner's wish of 30 Nov: the labels calm and even, not playfully round; the short one-line labels are plain pills */
 .topbar .brand.feld-etikett, .scroll-hint.feld-etikett, .heute-time .feld-etikett { border-radius: 999px; }
 .scroll-hint.feld-etikett { padding: 7px 12px 7px 18px; gap: 8px; font-weight: 600; letter-spacing: .01em; }
-.scroll-hint.feld-etikett .ico { animation: scroll-nick 2.4s ease-in-out infinite; }
+.scroll-hint.feld-etikett .ico { animation: scroll-nick 2.4s ease-in-out infinite; animation-play-state: var(--wa-lauf, running) !important; }
+:root[data-motion="reduziert"] .scroll-hint.feld-etikett .ico { animation: none; }
 @keyframes scroll-nick { 0%, 100% { transform: translateY(-1px); } 50% { transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .scroll-hint.feld-etikett .ico { animation: none; } }
 .topbar .topbar__clock.chip { margin-left: 0; gap: 9px; padding: 5px 13px; align-self: flex-start; margin-top: 4px; text-align: left; white-space: nowrap; }   /* 30 px high and up at the top edge of the buttons, not 40: the small island right of the search field reaches up to y 51 (2000 x 993) */

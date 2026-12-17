@@ -1,0 +1,131 @@
+/* Kopie – nicht von Hand ändern. Quelle: docs/wasser-look/vorlage. Neu holen: node scripts/wasser/uebernehmen.mjs */
+/* The guide uses the free sky below the greeting. No mask, no blocking overlay. */
+@media (min-width: 1431px) and (min-height: 821px) {
+  .stage .ui .start-neben:has(> :is(.reise, .erststart)) {
+    top: 41%;
+    bottom: 39%;
+    left: 3.2%;
+    width: min(320px, calc(12.6cqw / var(--ui-scale, 1)));
+  }
+}
+.stage .ui .start-neben > :is(.reise, .erststart) {
+  grid-column: 1 / -1;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.stage .ui .start-neben .erststart .btn {
+  white-space: normal;
+  padding-inline: 8px;
+  flex: 1 1 auto;
+}
+.stage .ui .start-neben .erststart__wahl { gap: 5px; }
+.stage .ui .start-neben .erststart__wahl .btn--primary { flex-basis: 100%; }
+[data-wasser] .reise-einstieg {
+  display: flex;
+  padding-inline: var(--wa-drop-pad, 14px);
+  justify-content: center;
+}
+[data-wasser] .reise-start { white-space: normal; }
+[data-wasser] .reise-hilfe summary {
+  display: list-item;
+  font-weight: 600;
+  padding: 10px 0;
+  cursor: pointer;
+}
+[data-wasser] .reise-hilfe details p { margin: 0 0 12px; line-height: 1.5; }
+[data-wasser] .reise-hilfe details + details { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+:root [data-wasser] :is(.glass.panel.reise, .glass.m-card.reise) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  border-radius: 24px !important;
+  padding: 10px 15px 13px;
+  color: var(--day-ink);
+  text-shadow: var(--day-shade);
+  background:
+    radial-gradient(ellipse 66% 45% at 12% 0%,rgba(var(--k-licht),.16),transparent),
+    linear-gradient(145deg,#fff1,transparent 58%,rgba(var(--k-wasser),.10)),
+    rgba(var(--day-base),var(--reise-deckung,.80)) !important;
+  backdrop-filter: var(--k-filter) !important;
+  -webkit-backdrop-filter: var(--k-filter) !important;
+  box-shadow: var(--k-saum) !important;
+}
+:root[data-karten-kontrast] [data-wasser] .reise { --reise-deckung: .96; }
+[data-wasser] .reise > * { flex: none; }
+[data-wasser] .reise__kopf, [data-wasser] .reise__weg, [data-wasser] .reise__kopf > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+}
+[data-wasser] .reise__kopf { font-size: 12px; line-height: 1.25; }
+[data-wasser] .reise__kopf > span { font-weight: 650; color: var(--day-warm); }
+[data-wasser] .reise__kopf button {
+  color: inherit;
+  font-size: inherit;
+  min-height: 26px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 2px 0;
+}
+[data-wasser] .reise .select {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--display, Georgia, serif);
+  font-size: 17px;
+  font-weight: 650;
+  padding-block: 5px;
+  color-scheme: var(--day-scheme);
+}
+[data-wasser] .reise__text { min-height: 4.05em; font-size: 13px; line-height: 1.35; }
+[data-wasser] .reise__text p { line-height: inherit; margin: 0; overflow-wrap: anywhere; }
+[data-wasser] .reise__weg { flex-wrap: wrap; }
+[data-wasser] .reise__weg .btn.btn--sm { padding-inline: 9px; gap: 2px; }
+[data-wasser] .reise__weg .btn:last-child { margin-inline-start: auto; }
+[data-wasser] .reise__kopf button:focus-visible,
+[data-wasser] .reise-hilfe summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+[data-wasser] :is(.tk, .feld-spruch, .tk__quote)[data-reise-licht] {
+  outline: 2px solid rgba(var(--k-licht), .97);
+  outline-offset: 3px;
+}
+[data-wasser] [data-insel][data-reise-licht] {
+  isolation: isolate;
+}
+[data-wasser] .m-islands [data-reise-licht] { position: relative; }
+[data-wasser] [data-insel][data-reise-licht]::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: -5% -4%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(ellipse closest-side, #fffeddcc 12%, #ffce86a3 61%, #fff8df55 81%, transparent);
+}
+:root[data-motion="voll"] [data-wasser] :is(.reise__text p,[data-insel][data-reise-licht]::before) {
+  animation: reisefunke .38s ease-out both;
+}
+@keyframes reisefunke { from { opacity: .25; } to { opacity: 1; } }
+:root [data-wasser="mobil"] .glass.m-card.reise {
+  flex: none;
+  padding: 8px 17px 14px;
+  gap: 7px;
+}
+/* The glass tab bar floats over the scrollport. Allow for one extra wrapped
+   line when a tip opens on a narrow phone. */
+[data-wasser="mobil"] .m-main:has(> .reise) {
+  scroll-padding-block-end: calc(108px + env(safe-area-inset-bottom));
+}
+:root [data-wasser="mobil"] :is(.reise button, .reise .select, .reise-start, .reise-hilfe summary) {
+  min-height: 44px;
+}
+[data-wasser="mobil"] .reise__text { font-size: 14px; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-motion="voll"] [data-wasser] :is(.reise__text p,[data-insel][data-reise-licht]::before) { animation: none; }
+}
+@media (forced-colors: active) {
+  [data-wasser] [data-reise-licht] { outline: 3px solid Highlight !important; }
+  [data-wasser] [data-insel][data-reise-licht]::before { display: none; }
+  [data-wasser] .reise { border: 1px solid CanvasText; }
+}

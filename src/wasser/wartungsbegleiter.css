@@ -1,0 +1,86 @@
+/* Kopie – nicht von Hand ändern. Quelle: docs/wasser-look/vorlage. Neu holen: node scripts/wasser/uebernehmen.mjs */
+/* The guide uses the same water selection, buttons and inputs as the rest of the device sheet. */
+.pflegeplan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  flex: none;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 20px;
+  background: linear-gradient(140deg, #ffffff1f, #a5deef09 45%, transparent 78%);
+  box-shadow: inset 0 1px 0 var(--day-edge, #fff4), inset 0 -12px 24px #6d9db010;
+  color: var(--day-ink, inherit);
+  text-shadow: var(--day-shade, inherit);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.pflegeplan [hidden] { display: none; }
+.pflegeplan :is(.pflegeplan__kopf, .pflegeplan__zahlen, .pflegeplan__aktionen, .pflegeplan__teil) {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+}
+.pflegeplan__kopf b { font-size: 15px; }
+.pflegeplan__kopf span { margin-left: auto; }
+.pflegeplan .seg { padding: 3px; border-radius: 22px; }
+.pflegeplan .seg > button { flex: 1 1 auto; }
+.pflegeplan__zahlen > span { flex: 1; }
+.pflegeplan__zahlen b { font-size: 17px; margin-right: 3px; }
+.pflegeplan__termine { padding: 0 0 0 7px; list-style: none; margin: 0; }
+.pflegeplan__termine li {
+  display: grid;
+  position: relative;
+  padding: 1px 0 7px 14px;
+  border-left: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.pflegeplan__termine li:last-child { padding-bottom: 0; border-left-color: transparent; }
+.pflegeplan__termine li::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  position: absolute;
+  top: 5px;
+  left: -5.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 21%, white, transparent 37%), linear-gradient(#83bfd2, #507e92 65%, #e0f6ff);
+  box-shadow: 0 1px 3px #16263344, inset 0 1px 2px #ffffff90;
+}
+.pflegeplan__termine li[data-faellig="true"]::before {
+  background: radial-gradient(circle at 32% 21%, white, transparent 37%), linear-gradient(#ffc16f, #bd7333 65%, #ffddb3);
+}
+.pflegeplan :is(.pflegeplan__termine span, .pflegeplan__ort, .pflegeplan__name span) {
+  font-size: 12px;
+  color: var(--day-soft, inherit);
+}
+.pflegeplan :is(.pflegeplan__termine li[data-faellig="true"] span, summary, .pflegeplan__teil strong, .link) {
+  color: var(--day-warm, inherit);
+}
+.pflegeplan :is(.pflegeplan__teile, .pflegeplan__schritt, .pflegeplan__name) {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.pflegeplan__schritt strong { font-family: var(--display); font-size: 19px; }
+.pflegeplan__schritt progress { width: 100%; height: 9px; accent-color: var(--day-warm, currentColor); }
+.pflegeplan__teil { padding-bottom: 5px; border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+.pflegeplan .pflegeplan__name { flex: 1; text-align: left; gap: 1px; border-radius: 8px; padding: 3px 1px; }
+.pflegeplan .pflegeplan__name b { text-decoration: underline; text-underline-offset: 3px; }
+.pflegeplan .pflegeplan__aktionen { flex-wrap: wrap; }
+.pflegeplan .pflegeplan__aktionen > .btn:not(.btn--icon) { justify-content: center; flex: 1 1 auto; text-decoration: none; }
+.pflegeplan .pflegeplan__teil > b { min-width: 2ch; text-align: center; }
+.pflegeplan .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pflegeplan label { display: grid; min-width: 0; gap: 4px; }
+.pflegeplan summary { cursor: pointer; font-weight: 600; padding-block: 7px; }
+.pflegeplan details p { margin-bottom: 6px; }
+.pflegeplan__ort { border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); padding-top: 6px; }
+@media (max-width: 600px), (pointer: coarse) {
+  .pflegeplan { padding: 10px; }
+  :root [data-wasser] .sheet .pflegeplan :is(.seg button, .btn, .link, summary, .pflegeplan__name) { min-height: 44px; }
+  .pflegeplan .btn--icon { min-width: 44px; }
+  .pflegeplan summary { padding-block: 13px; }
+  .pflegeplan .seg button { padding-inline: 5px; }
+}

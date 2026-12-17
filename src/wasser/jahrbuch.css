@@ -1,0 +1,100 @@
+/* Kopie – nicht von Hand ändern. Quelle: docs/wasser-look/vorlage. Neu holen: node scripts/wasser/uebernehmen.mjs */
+/* A single, still page inside the archive's glass. Seg and buttons keep the existing water surface. */
+.panel-col > .panel.jahrbuch-panel { max-height: 69%; }
+/* Keep the archive's totals together with the monthly plot. */
+.panel-col:has(> .jahrbuch-panel) ~ .panel-col--right.panel-col--gleich > .panel:first-child { flex-grow: 1.32; }
+.panel-col:has(> .jahrbuch-panel) ~ .panel-col--right.panel-col--gleich > .panel:nth-child(2) { flex-grow: .68; }
+.jahrbuch {
+  --jahrbuch-inset: 5px;
+  padding-inline: var(--jahrbuch-inset);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.jahrbuch__kopf, .jahrbuch__aktionen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.jahrbuch__kopf strong {
+  font: 600 26px/1.1 var(--display, Georgia, serif);
+  color: var(--day-warm);
+  letter-spacing: -.025em;
+}
+.jahrbuch__kopf .select {
+  width: 99px;
+  font-weight: 600;
+  font-size: 14px;
+  color-scheme: var(--day-scheme);
+}
+.jahrbuch__seite, .jahrbuch--leer {
+  display: grid;
+  grid-template-columns: min(28%, 96px) minmax(0, 1fr);
+  align-items: center;
+  padding: 10px 12px;
+  gap: 6px 12px;
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 10% 12%, #f9cb791a, transparent 54%), rgba(var(--day-base), .35);
+  box-shadow: inset 0 1px 1px var(--day-edge), inset 0 -1px 4px #b1dbff47, 0 3px 6px -4px #08153647;
+}
+.jahrbuch__seite img, .jahrbuch--leer img { width: 100%; height: 74px; object-fit: contain; }
+.jahrbuch__seite img.jahrbuch__foto { object-fit: cover; border-radius: 11px; }
+.jahrbuch__inhalt { display: grid; gap: 3px; }
+.jahrbuch__inhalt time { color: var(--day-warm); font-size: 12px; font-weight: 600; }
+.jahrbuch__inhalt b { display: flex; gap: 5px; align-items: baseline; font: 600 18px/1.18 var(--display, Georgia, serif); }
+.jahrbuch__inhalt .ico { flex: none; color: var(--day-warm); fill: currentColor; }
+.jahrbuch__seite p {
+  grid-column: 1 / -1;
+  color: var(--day-soft);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.jahrbuch__aktionen { justify-content: center; }
+.jahrbuch__aktionen .btn.btn--icon { width: 36px; height: 36px; }
+.jahrbuch__aktionen .btn.btn--icon:first-child { margin-right: auto; }
+.jahrbuch__aktionen .btn.btn--icon:last-child { margin-left: auto; }
+.jahrbuch__nummer { text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.jahrbuch__statistik { display: grid; gap: 7px; }
+.jahrbuch__statistik .grid2 { gap: 9px; margin-bottom: 4px; }
+.jahrbuch__statistik .stat b { font-family: var(--display, Georgia, serif); }
+.jahrbuch__statistik .stat span { font-size: 12px; }
+.jahrbuch__monate { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
+.jahrbuch__monate > div { display: flex; flex-direction: column; justify-content: end; gap: 3px; text-align: center; font-size: 11px; }
+.jahrbuch__monate i {
+  border-radius: 8px 8px 2px 2px;
+  background: linear-gradient(165deg, var(--day-warm), transparent 200%);
+  box-shadow: inset 0 1px 2px var(--day-edge);
+}
+[data-wasser="mobil"] .jahrbuch { font-size: 14px; }
+[data-wasser="mobil"] .jahrbuch .seg > button,
+[data-wasser="mobil"] .jahrbuch .select,
+[data-wasser="mobil"] .jahrbuch .btn { min-height: 44px; }
+[data-wasser="mobil"] .jahrbuch .btn.btn--icon { min-width: 44px; }
+/* The glass buttons cast light beyond their borders. Reserve the full canvas
+   on both sides without clipping its refraction or reducing the hit area. */
+[data-wasser="mobil"] .jahrbuch__aktionen {
+  padding-inline: max(0px, var(--wa-drop-pad, 14px) - var(--jahrbuch-inset));
+}
+@media (max-width: 364px) {
+  .jahrbuch__kopf .select { width: 90px; }
+  .jahrbuch__seite { grid-template-columns: 24% minmax(0, 1fr); }
+  .jahrbuch__inhalt b { font-size: 16px; }
+  .jahrbuch__aktionen .btn.btn--sm { justify-content: center; }
+  [data-wasser="mobil"] .jahrbuch__aktionen:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+  .jahrbuch__aktionen .btn.btn--icon:first-child { grid-area: 1 / 1 / 3 / 2; }
+  .jahrbuch__aktionen .btn.btn--icon:last-child { grid-area: 1 / 3 / 3 / 4; }
+}
+@media (forced-colors: active) {
+  .jahrbuch__monate i { background: CanvasText; forced-color-adjust: none; }
+  .jahrbuch__seite { border: 1px solid CanvasText; }
+}

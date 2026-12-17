@@ -1,4 +1,5 @@
 import { Projektaufgabe } from '../ui/Projektaufgabe';
+import { TagebuchVorschau, useProjektverlauf } from '../ui/Projekttagebuch';
 import { useState, type ReactNode } from 'react';
 import type { Project } from '../types';
 import { STAGES } from '../types';
@@ -10,7 +11,7 @@ import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { IArrowL, IPlus, IFlag, ICheck, IGit, IPrinter, IFile, ILayers, IHistory, ICopy, IArchive, IImage, IWrench, ISparkle, IChevR } from '../ui/Icons';
 import { fmtDate, fmtDuration, fmtGrams } from '../lib/format';
 import { useNow } from '../lib/time';
-import { HCOL, VSTAT, useAddPhoto, type DetailTab } from '../forms/ProjektDetail';
+import { VSTAT, useAddPhoto, type DetailTab } from '../forms/ProjektDetail';
 import { Check } from '../ui/Glass';
 
 // The panels that are rarely needed are folded into their header line (title and count); which of them stand open is
@@ -28,6 +29,7 @@ export function ProjektInnen({ project: p }: { project: Project }) {
   const [auf, setAuf] = useState<Falt[]>(readFalt);
   const toggle = (k: Falt) => { const n = auf.includes(k) ? auf.filter((x) => x !== k) : [...auf, k]; setAuf(n); try { sessionStorage.setItem(FALT_KEY, JSON.stringify(n)); } catch { /* private mode: it is then remembered until the page is left */ } };
   const addPhoto = useAddPhoto(p);
+  const verlauf = useProjektverlauf(p);
   const ms = [...p.milestones].sort((a, b) => a.order - b.order);
   const curMs = ms.find((m) => !m.done && !m.skipped);
   const open = (t: DetailTab) => s.openSheet({ kind: 'projektDetail', projectId: p.id, tab: t });
@@ -90,7 +92,7 @@ export function ProjektInnen({ project: p }: { project: Project }) {
       <div className="panel-col panel-col--right innen-spalte" style={{ right: '3.2%', top: '24%', bottom: '26.5%', width: '22%' }}>
         {falt('dateien', 'Dateien', <IFile />, docs.length, 'dateien', 140, () => <>
         {docs.length === 0 ? <p {...leer()} className="muted small">Noch keine Dateien.</p> : docs.slice(0, 3).map((f) => <div key={f.id} {...weich(f.id, () => !useStore.getState().projects.some((x) => x.files.some((y) => y.id === f.id)))} className="row small"><IFile width={14} height={14} className="muted" />{f.url ? <a className="grow ellipsis" href={f.url} download={f.name}>{f.name}</a> : <span className="grow ellipsis">{f.name}</span>}<span className="xs muted">{f.size ? `${(f.size / 1e6).toFixed(1)} MB` : f.kind}</span></div>)}
-        <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => open('dateien')}>Dateien verwalten <IChevR width={12} height={12} /></button>
+        <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => open('dateien')}>Dateien &amp; 3D-Ansicht <IChevR width={12} height={12} /></button>
         </>)}
         <Panel title="Drucke" icon={<IPrinter />} right={more('drucke')} delay={100}
           foot={p.archivedAt ? undefined : <button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPlus width={12} height={12} /> Neuen Druck planen</button>}>
@@ -118,16 +120,15 @@ export function ProjektInnen({ project: p }: { project: Project }) {
               {photos.slice(0, 4).map((f) => <div key={f.id} className="thumb" style={{ width: 50, height: 50 }} title={f.name}>{f.dataUrl ? <img src={f.dataUrl} alt="" /> : <IImage width={18} height={18} className="muted" />}</div>)}
               <label className="thumb" role="button" tabIndex={0} aria-label="Foto hinzufügen" style={{ width: 50, height: 50, cursor: 'pointer' }} title="Foto hinzufügen" onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input')?.click(); } }}><IPlus width={18} height={18} /><input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) addPhoto(f); e.currentTarget.value = ''; }} /></label>
             </div>
-          ) : tab === '3d' ? <p className="muted small" style={{ maxHeight: 54, overflow: 'hidden' }}>STL/3MF-Betrachter folgt später. {p.files.filter((f) => f.kind === 'stl' || f.kind === '3mf').map((f) => f.name).join(', ') || 'Kein Modell hinterlegt.'}</p> : (
+          ) : tab === '3d' ? <button type="button" className="btn btn--sm" onClick={() => open('dateien')}>Dateien &amp; 3D-Ansicht</button> : (
             <><p className="small ellipsis" style={{ whiteSpace: 'normal', maxHeight: 36, overflow: 'hidden' }}>{p.notes || 'Keine Notizen.'}</p><div className="row" style={{ gap: 8 }}>{p.experiences[0] ? <span className="xs muted grow ellipsis"><ISparkle width={11} height={11} style={{ color: '#ffe29a' }} /> {p.experiences[p.experiences.length - 1]}</span> : <span className="grow" />}<button className="btn btn--sm btn--ghost" style={{ flex: 'none' }} onClick={() => open('notizen')}>Bearbeiten</button></div></>
           )}</div>
         </Panel>
         {falt('werkzeuge', 'Werkzeuge', <IWrench />, tools.length, 'werkzeuge', 260, () => <>
           {tools.length === 0 ? <div className="col" style={{ gap: 4 }}><p className="muted small">Keine Werkzeuge zugeordnet.</p><button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => open('werkzeuge')}><IPlus width={12} height={12} /> Werkzeug zuordnen</button></div> : tools.slice(0, 3).map((t) => <div key={t.id} className="row small"><IWrench width={14} height={14} className="muted" /><span className="grow ellipsis">{t.name}</span><span className="row xs" style={{ gap: 4 }}><i className="dot" style={{ background: toolCol[t.status] ?? '#8a8f96' }} />{t.status}</span></div>)}
         </>)}
-        {falt('historie', 'Historie', <IHistory />, p.history.length, 'historie', 300, () => <>
-          {p.history.slice(0, 3).map((h) => <div key={h.id} className="row small"><span className="dot" style={{ background: HCOL[h.type] ?? '#fff' }} /><span className="grow ellipsis">{h.title}</span><span className="xs muted" style={{ flex: 'none' }}>{fmtDate(h.at).slice(0, 6)}</span></div>)}
-        </>)}
+        {falt('historie', 'Tagebuch', <IHistory />, verlauf.length, 'historie', 300,
+          () => <TagebuchVorschau items={verlauf} open={() => open('historie')} />)}
       </div>
       <Spruchfeld />
     </>

@@ -7,44 +7,48 @@ import type { LibraryIsland } from '../types';
 import { IArrowR } from '../ui/Icons';
 
 export const ISLAND_META: Record<LibraryIsland, { w: number; h: number; disc?: { cx: number; cy: number; rx: number; ry: number } }> = {
-  werkstatt: { w: 1988, h: 2256 }, elektronik: { w: 2026, h: 2241 }, ideen: { w: 1994, h: 2263 },
-  rahmen: { w: 2048, h: 2167 }, staffelei: { w: 2048, h: 1890 },
-  // the six main islands (wide format): the user's pictures of Nov 2026, redone as photographs through his picture AI on 27 Nov (source 2048 px)
-  // since 2 Dec 2026 ("Gipfelkronen", round 2): the flat top of a limestone summit with an alpine meadow and one landmark each, a blank name panel in the rock
-  // (owner's Higgsfield account, Nano Banana Pro 4K; panels enlarged and the clock numerals of Heute set by script; prompts: docs/Prompts-Hauptinseln-2026-12.md)
-  heute: { w: 2048, h: 1412 }, projekte: { w: 2048, h: 1590 }, druck: { w: 2048, h: 1335 }, material: { w: 2048, h: 1425 }, wetter: { w: 2048, h: 1583 }, archiv: { w: 2048, h: 1421 },
-  drucker: { w: 2016, h: 2210 },
-  'projekt-garten': { w: 2048, h: 2205 }, 'projekt-haushalt': { w: 2045, h: 2223 }, 'projekt-fahrzeug': { w: 1974, h: 2231 }, 'projekt-buero': { w: 2017, h: 2206 },
-  'projekt-hobby': { w: 2002, h: 2211 }, 'projekt-technik': { w: 2006, h: 2214 }, 'projekt-deko': { w: 2035, h: 2206 }, 'projekt-modell': { w: 2005, h: 2209 },
-  haus: { w: 1920, h: 1928 }, vitrine: { w: 1802, h: 1835 }, druckhuette: { w: 2048, h: 2139 }, pergola: { w: 2048, h: 1933 }, holz: { w: 2040, h: 2108 }, it: { w: 1916, h: 1960 },
-  labor: { w: 2048, h: 2061 }, spulen: { w: 2047, h: 2046 }, solar: { w: 2044, h: 1993 }, metall: { w: 2048, h: 1947 }, atelier: { w: 1986, h: 2128 }, observatorium: { w: 1996, h: 1893 },
-  planung: { w: 2025, h: 2034 }, 'garten-ring': { w: 2048, h: 1338 }, pavillon: { w: 2048, h: 1430 },
+  werkstatt: { w: 1536, h: 1728 }, elektronik: { w: 1772, h: 1488 }, ideen: { w: 1836, h: 1632 },
+  rahmen: { w: 1704, h: 1676 }, staffelei: { w: 1760, h: 1788 },
+  // Higgsfield, December 2026. Bounds measured on the shared alpha masks after trimming.
+  heute: { w: 2048, h: 1362 }, projekte: { w: 2048, h: 1532 }, druck: { w: 2048, h: 1548 }, material: { w: 2040, h: 1708 }, wetter: { w: 2048, h: 1608 }, archiv: { w: 2048, h: 1656 },
+  drucker: { w: 1780, h: 1352 },
+  'projekt-garten': { w: 1732, h: 1624 }, 'projekt-haushalt': { w: 1736, h: 1652 }, 'projekt-fahrzeug': { w: 1696, h: 1668 }, 'projekt-buero': { w: 1604, h: 1464 },
+  'projekt-hobby': { w: 1736, h: 1480 }, 'projekt-technik': { w: 1796, h: 1604 }, 'projekt-deko': { w: 1752, h: 1436 }, 'projekt-modell': { w: 1788, h: 1696 },
+  haus: { w: 1692, h: 1600 }, vitrine: { w: 1796, h: 1704 }, druckhuette: { w: 1656, h: 1344 }, pergola: { w: 1792, h: 1696 }, holz: { w: 1792, h: 1736 }, it: { w: 1824, h: 1740 },
+  labor: { w: 1740, h: 1364 }, spulen: { w: 1544, h: 1352 }, solar: { w: 1796, h: 1604 }, metall: { w: 1800, h: 1560 }, atelier: { w: 1596, h: 1660 }, observatorium: { w: 1784, h: 1660 },
+  planung: { w: 1772, h: 1564 }, 'garten-ring': { w: 2048, h: 1340 }, pavillon: { w: 2048, h: 1433 },
   // project islands by type and by area (wide format, waterfall fades out at the lower end)
-  'art-gehaeuse': { w: 2048, h: 1391 }, 'art-halterung': { w: 2048, h: 1410 }, 'art-organizer': { w: 2048, h: 1383 }, 'art-reparatur': { w: 2048, h: 1427 },
-  'bereich-smarthome': { w: 2048, h: 1407 }, 'bereich-garten': { w: 2048, h: 1386 }, 'bereich-haushalt': { w: 2048, h: 1392 }, 'bereich-technik': { w: 2048, h: 1404 }, 'bereich-werkstatt': { w: 2048, h: 1393 },
+  'art-gehaeuse': { w: 1988, h: 1384 }, 'art-halterung': { w: 2048, h: 1279 }, 'art-organizer': { w: 2048, h: 1434 }, 'art-reparatur': { w: 2048, h: 1278 },
+  'bereich-smarthome': { w: 1848, h: 1200 }, 'bereich-garten': { w: 2048, h: 1294 }, 'bereich-haushalt': { w: 2048, h: 1425 }, 'bereich-technik': { w: 2048, h: 1335 }, 'bereich-werkstatt': { w: 2048, h: 1469 },
 };
-/** The blank glass of the name panel in the rock of each main island (percent of the sprite box, measured: scripts in the
- *  scratchpad of 2 Dec, see docs/Prompts-Hauptinseln-2026-12.md). The app writes the name onto it in Fraunces. `--fs` sets the
+/** Inner edge of the six name panels, measured on the final trimmed day and night images, 17 Dec 2026.
+ *  The app writes the name onto the glass in Fraunces. `--fs` sets the
  *  letters to 3.1 % of the island's width on every island (cqw of the panel box), so all six names have the same size. */
 const schild = (left: number, top: number, width: number, height: number): CSSProperties => ({ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%`, ['--fs' as string]: `${(310 / width).toFixed(2)}cqw` });
 export const SCHILD_BOX: Partial<Record<LibraryIsland, CSSProperties>> = {
-  heute: schild(40.04, 61.9, 19.14, 7.58), projekte: schild(40.53, 61.45, 21.09, 7.55), druck: schild(39.6, 57.75, 21.14, 9.06),
-  material: schild(39.6, 60.21, 21.29, 6.81), wetter: schild(38.09, 62.22, 21.14, 8.28), archiv: schild(39.79, 64.11, 21.09, 7.32),
+  heute: schild(38.96, 69.9, 21.88, 9.03), projekte: schild(36.87, 73.3, 25.73, 10.38), druck: schild(36.52, 72.8, 27.1, 6.98),
+  material: schild(34.02, 66.16, 33.53, 7.2), wetter: schild(33.94, 73.88, 32.08, 7.71), archiv: schild(34.38, 71.14, 31.69, 7.91),
 };
 /** Where the small sign of an island hangs (src/scene/Lebenszeichen.tsx): centred under the glass of its name panel, a little below its frame. */
 const unterTafel = (box: CSSProperties): CSSProperties => ({ left: `${(parseFloat(String(box.left)) + parseFloat(String(box.width)) / 2).toFixed(2)}%`, top: `calc(${(parseFloat(String(box.top)) + parseFloat(String(box.height))).toFixed(2)}% + var(--u) * 1.7)` });
-/** The clock face of the Heute island: centre 35.89 % / 18.83 % of the sprite, radius 4.86 % of its width (up to the painted brass bezel). */
-export const UHR_BOX: CSSProperties = { left: `${35.89 - 4.86}%`, top: `${18.83 - 4.86 * 2048 / 1412}%`, width: `${2 * 4.86}%`, aspectRatio: '1' };
+/** The painted dial is slightly elliptical. Leave the bezel visible and cover the printed numerals
+ *  with one extra source pixel. Stretch the entire SVG, including its hands, around the same centre. */
+const zifferblatt = (x: number, y: number, rx: number, ry: number): CSSProperties => ({
+  left: `${100 * x / ISLAND_META.heute.w}%`, top: `${100 * y / ISLAND_META.heute.h}%`,
+  width: `${200 * rx / ISLAND_META.heute.w}%`, aspectRatio: '1',
+  transform: `translate(-50%, -50%) scaleY(${ry / rx})`,
+});
+export const UHR_BOX = zifferblatt(800, 306, 66, 75);
 /** below this width (cqw of the stage) the name on the panel would be smaller than about 11 px: the drawn sign below the island takes over */
 const TAFEL_AB = 19;
 /** Where a photo goes on the two frame islands (percent of the sprite box): the board face / the opening of the easel frame. */
 export const FRAME_BOX: Partial<Record<LibraryIsland, CSSProperties>> = {
-  rahmen: { left: '26.2%', right: '22.9%', top: '5%', bottom: '65.3%' },
-  staffelei: { left: '29%', right: '29.3%', top: '22.5%', bottom: '47%' },
+  rahmen: { left: '26.7%', right: '26.64%', top: '6.09%', bottom: '58.65%' },
+  staffelei: { left: '30.34%', right: '28.13%', top: '17.45%', bottom: '53.58%' },
 };
 /** Bump when an image under /img changes its content (islands, landscapes, phone backgrounds): the CDN and browsers cache
  *  /img/* for a year (immutable), so the URL must change; it also names the image cache of the installed app (sw.js). */
-export const ASSET_VERSION = '20261202c';
+export const ASSET_VERSION = '20261217a';
 /** Stored projects may name an island this build does not know (data from a newer or older app version): draw the
  *  default island instead of a missing image or a crash. The stored id stays untouched, so nothing is overwritten. */
 export const knownIsland = (id: LibraryIsland): LibraryIsland => (Object.prototype.hasOwnProperty.call(ISLAND_META, id) ? id : 'werkstatt');
@@ -137,6 +141,7 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   const zeichen = status?.zeichen ? status : undefined;
   return (
     <div className={`island${active ? ' island--active' : ''}${onClick ? ' island--click' : ''}${halo ? ' island--halo' : ''}${spotlight ? ' island--spot' : ''}${lichtAn && night ? ' island--hof' : ''}`} style={style} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick && opacity !== 0 ? 0 : -1} aria-hidden={opacity === 0 ? true : undefined} aria-label={title ?? label}
+      data-insel={image}
       onKeyDown={(e) => { if (onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }}>
       <div className={`island__body${nachtZeit && !night ? ' island__body--dunkel' : ''}${night && wartet ? ' island__body--wartet' : ''}`} style={{ position: 'relative', width: '100%', aspectRatio: `${meta.w} / ${meta.h}` }}>
         {dayWanted ? <img className={`island__img${neu ? ' island__img--neu' : ''}${night && lit ? ' island__img--weg' : ''}`} src={src} srcSet={srcSet} sizes={gross ? `${Math.round(size * 1.1)}vw` : sizes} alt="" width={meta.w} height={meta.h} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setDayReady(true); }} onLoad={() => setDayReady(true)} /> : null}

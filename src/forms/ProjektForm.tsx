@@ -5,7 +5,7 @@ import { Sheet } from '../ui/Sheet';
 import { Field, Seg } from '../ui/Glass';
 import { AREAS, PROJECT_TYPES, MILESTONE_TEMPLATES, type LibraryIsland, type Project } from '../types';
 import { id, nowIso } from '../lib/format';
-import { islandSrc, ISLAND_META } from '../scene/Island';
+import { islandSrc, ISLAND_META, FRAME_BOX } from '../scene/Island';
 import { navigate } from '../router';
 import { IFlag, ITrash, IArrowR, IArrowL } from '../ui/Icons';
 import { useProjectPhotos } from './useProjectPhotos';
@@ -224,7 +224,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
               <Field label="Rahmen-Insel"><Seg value={easel ? 'staffelei' : 'rahmen'} options={[{ v: 'rahmen', l: 'Holztafel' }, { v: 'staffelei', l: 'Staffelei' }]} onChange={(v) => upd({ island: { ...d.island, libraryId: v } })} /></Field>
               <div className="frame-preview">
                 <img src={islandSrc(easel ? 'staffelei' : 'rahmen', 640)} alt="" width={meta.w} height={meta.h} />
-                <div style={easel ? { position: 'absolute', left: '28%', top: '21.5%', width: '44%', height: '32%', background: '#1a1a1a', cursor: 'move', touchAction: 'none' } : { position: 'absolute', left: '51.5%', top: '21%', transform: 'translate(-50%, -50%)', width: fr.ratio === 'hoch' ? '21%' : fr.ratio === 'quadrat' ? '28%' : '44%', aspectRatio: fr.ratio === 'quer' ? '4/3' : fr.ratio === 'hoch' ? '3/4' : '1/1', padding: '2.5%', background: fr.style === 'holz' ? 'linear-gradient(135deg,#8a5a2b,#5a391a)' : 'linear-gradient(135deg,#b9bec7,#6c737d)', boxShadow: '0 8px 20px rgba(0,0,0,.45)', cursor: 'move', touchAction: 'none' }}
+                <div style={easel ? { position: 'absolute', ...FRAME_BOX.staffelei, background: '#1a1a1a', cursor: 'move', touchAction: 'none' } : { position: 'absolute', left: '50.03%', top: '23.72%', transform: 'translate(-50%, -50%)', width: fr.ratio === 'hoch' ? '26.01%' : fr.ratio === 'quadrat' ? '34.68%' : '46.65%', aspectRatio: fr.ratio === 'quer' ? '4/3' : fr.ratio === 'hoch' ? '3/4' : '1/1', padding: '2.5%', background: fr.style === 'holz' ? 'linear-gradient(135deg,#8a5a2b,#5a391a)' : 'linear-gradient(135deg,#b9bec7,#6c737d)', boxShadow: '0 8px 20px rgba(0,0,0,.45)', cursor: 'move', touchAction: 'none' }}
                   onPointerDown={(e) => { const sx = e.clientX, sy = e.clientY, ox = fr.offsetX, oy = fr.offsetY; const el = e.currentTarget; el.setPointerCapture(e.pointerId); const mv = (ev: PointerEvent) => upd({ island: { ...d.island, frame: { ...fr, offsetX: ox + (ev.clientX - sx) / 2, offsetY: oy + (ev.clientY - sy) / 2 } } }); const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); }; el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }}>
                   <div style={{ width: '100%', height: '100%', overflow: 'hidden', background: '#222' }}><img src={d.island.photoDataUrl} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `translate(${fr.offsetX}%, ${fr.offsetY}%) scale(${fr.zoom})` }} /></div>
                 </div>

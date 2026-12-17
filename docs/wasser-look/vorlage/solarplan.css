@@ -1,0 +1,40 @@
+/* The same controls in the weather panel and the phone's glass card. */
+.solarplan {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--day-ink);
+  font-variant-numeric: tabular-nums;
+}
+.solarplan__werte {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid var(--day-edge);
+  border-radius: 17px;
+  background:
+    radial-gradient(ellipse at 92% 10%, #ffc27023, transparent 70%),
+    linear-gradient(170deg, #c8efff16, transparent 64%),
+    rgba(var(--day-base), .8);
+  box-shadow: inset 0 1px 1px #fff5, inset 0 -1px 2px #17375127, 0 5px 14px -11px #042c4870;
+}
+.solarplan__werte strong { color: var(--day-warm); font-size: 15px; }
+.solarplan__werte .progress { flex: none; width: 100%; }
+.solarplan__zeile { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.solarplan__werte .solarplan__zeile { flex-wrap: wrap; }
+/* Leave room for the drop's expanded hit area, including at the right edge of a scrollable panel. */
+.solarplan__zeile > .btn { flex: none; margin-inline-end: 15px; }
+.solarplan__zeile > span { min-width: 0; }
+.solarplan__felder { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.solarplan__felder label { display: grid; min-width: 0; gap: 4px; font-weight: 600; }
+.solarplan__felder .input { min-width: 0; width: 100%; font-size: 15px; font-weight: 600; }
+.solarplan summary { cursor: pointer; padding: 5px 1px; font-weight: 600; }
+.solarplan summary:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.solarplan__details { display: grid; gap: 5px; line-height: 1.45; overflow-wrap: anywhere; }
+.solarplan__details p { color: var(--day-soft); }
+.m-main .solarplan .input { min-height: 44px; font-size: 16px; }
+.m-main .solarplan .btn { min-height: 44px; }
+.m-main .solarplan summary { min-height: 44px; padding-block: 12px; }

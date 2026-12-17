@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { WorldId } from './types';
 
-export type Route = { world: WorldId | 'start'; projectId?: string };
+export type Route = { world: WorldId | 'start'; projectId?: string; spoolCode?: string };
 
 export function parseHash(h: string): Route {
   const parts = h.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -10,10 +10,12 @@ export function parseHash(h: string): Route {
   if (!w || parts[0] === 'start') return { world: 'start' };
   if (!worlds.includes(w)) return { world: 'start' };
   if (w === 'projekte' && parts[1]) { try { return { world: 'projekte', projectId: decodeURIComponent(parts[1]) }; } catch { return { world: 'projekte' }; } }
+  if (w === 'material' && parts.length === 2 && /^[a-f0-9]{24}$/.test(parts[1])) return { world: w, spoolCode: parts[1] };
   return { world: w };
 }
 
 export function routeHash(r: Route): string {
+  if (r.world === 'material' && r.spoolCode && /^[a-f0-9]{24}$/.test(r.spoolCode)) return '#/material/' + r.spoolCode;
   return r.world === 'projekte' && r.projectId ? `#/projekte/${encodeURIComponent(r.projectId)}` : `#/${r.world}`;
 }
 

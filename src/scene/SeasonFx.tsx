@@ -30,7 +30,7 @@ export function SeasonFx({ season, night, reduced }: { season: Season; night: bo
     <div className={`season-fx season-fx--${kind}${reduced ? ' season-fx--still' : ''}`} data-season={season} aria-hidden>
       {items.map((p) => (
         <i key={p.i} style={{ left: `${p.left}%`, top: kind === 'firefly' || kind === 'pollen' ? `${p.top}%` : undefined, width: p.size, height: kind === 'leaf' ? p.size * 0.62 : kind === 'petal' ? p.size * 0.7 : p.size, background: p.colour, opacity: p.op,
-          ['--dur' as string]: `${p.dur.toFixed(1)}s`, ['--delay' as string]: `${p.delay.toFixed(1)}s`, ['--dx' as string]: `${p.dx}px`, ['--rot' as string]: `${p.rot}deg` }} />
+          ['--ruhe-y' as string]: `${p.top}%`, ['--dur' as string]: `${p.dur.toFixed(1)}s`, ['--delay' as string]: `${p.delay.toFixed(1)}s`, ['--dx' as string]: `${p.dx}px`, ['--rot' as string]: `${p.rot}deg` }} />
       ))}
     </div>
   );

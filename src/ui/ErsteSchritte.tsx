@@ -6,6 +6,7 @@ import { hasPlace } from '../lib/weather';
 import { navigate } from '../router';
 import { openPlace } from './Ort';
 import { ICheck, IChevR, IFlag } from './Icons';
+import { Reisekarte, ReiseStart, useReise } from './Entdeckungsreise';
 
 type Step = { key: string; label: string; done: boolean; go: () => void };
 
@@ -18,6 +19,11 @@ type Step = { key: string; label: string; done: boolean; go: () => void };
  * Rules: block „Erste Schritte“ in src/styles/global.css.
  */
 export function ErsteSchritte({ variant }: { variant: 'desktop' | 'mobil' }) {
+  const index = useReise();
+  return index === null ? <Einrichtung variant={variant} /> : <Reisekarte index={index} variant={variant} />;
+}
+
+function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
   const { hidden, place, printer, spool, projects, printed } = useStore(useShallow((s) => ({ hidden: !!s.settings.firstStepsHidden, place: hasPlace(s.settings.location), printer: s.devices.some((d) => d.kind === 'drucker'), spool: s.spools.length > 0, projects: s.projects, printed: s.prints.length > 0 })));
   const openSheet = useStore((s) => s.openSheet); const setSettings = useStore((s) => s.setSettings); const toast = useStore((s) => s.toast);
   const steps: Step[] = [
@@ -37,11 +43,12 @@ export function ErsteSchritte({ variant }: { variant: 'desktop' | 'mobil' }) {
   const hide = () => { setSettings({ firstStepsHidden: true }); toast('Erste Schritte ausgeblendet.'); };
   // the rows are the shell's own rows (desktop .item, phone .m-row), so the look draws them like every other row
   const row = variant === 'desktop' ? 'item es-zeile' : 'm-row es-zeile', tap = variant === 'desktop' ? ' item--click' : ' m-row--click';
-  const body = all
+  const zeilen = all
     ? <button className={`${row}${tap} es-zeile--weiter`} onClick={planPrint}><span className="grow">Nächster Schritt: Ersten Druck planen</span><IChevR width={14} height={14} aria-hidden /></button>
     : steps.map((s) => (s.done
       ? <div key={s.key} className={`${row} es-zeile--fertig`} aria-label={`${s.label}: erledigt`}><span className="es-haken" aria-hidden><ICheck width={11} height={11} /></span><span className="grow">{s.label}</span></div>
       : <button key={s.key} className={`${row}${tap}`} onClick={s.go} aria-label={`${s.label}: offen`}><span className="es-haken" aria-hidden /><span className="grow">{s.label}</span><IChevR width={14} height={14} aria-hidden /></button>));
+  const body = <>{zeilen}<ReiseStart kurz /></>;
   const sub = <span className="es-stand">{done} von {steps.length} erledigt</span>;
   const away = <button className="es-weg" onClick={hide} title="Die Karte nicht mehr zeigen">Ausblenden</button>;
   return variant === 'desktop'

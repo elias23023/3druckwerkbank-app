@@ -10,9 +10,9 @@ import type { LibraryIsland, WorldId } from '../types';
  * sleeps with the water and does not exist with reduced motion.
  */
 
-/** Where the warm air leaves the roof (percent of the picture): above the printer in the workshop of the Druck island.
+/** Opening below the cap of the Druck island chimney at (901.5, 33) in the 2048 × 1548 source.
  *  A new picture of that island needs this measured again, like the clock of Heute. */
-export const LUFT_BOX: Partial<Record<LibraryIsland, CSSProperties>> = { druck: { left: '39.5%', top: '0.9%' } };
+export const LUFT_BOX: Partial<Record<LibraryIsland, CSSProperties>> = { druck: { left: '44.02%', top: '2.13%' } };
 
 /** At nightfall the lanterns of the main islands go on in this order (Heute first, then round the start world), one every
  *  `LATERNE_TAKT` ms. Only when night falls while the app is open (Island.tsx). */

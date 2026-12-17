@@ -182,7 +182,6 @@ export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: str
         <div className={tile}><SeasonIcon /><div><b>{SEASON_META[season].label}</b><span>{SEASON_META[season].next} in {days} {days === 1 ? 'Tag' : 'Tagen'}</span></div></div>
         {cur && settings.pvKwp > 0 ? <div className={tile}><IEnergy /><div><b>Solarfenster</b><span>{pvStart ? `${sameDay(new Date(pvStart), now) ? 'heute' : 'morgen'} ab ${fmtTime(pvStart)}` : 'keines in 48 h'}</span></div></div> : null}
       </div>
-      {settings.showQuote && !desktop ? <SpruchMobil now={now} /> : null}
     </>
   );
   return desktop
@@ -192,10 +191,11 @@ export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: str
         <Glaskante />
         <div className="panel__body" ref={fitBody}><div className="tk__fit" ref={fitInner}>{inner}</div></div>
       </section>
-    : <section className={`glass m-card m-today tk${himmel ? ' tk--himmel' : ''}`}
+    : <><section className={`glass m-card m-today tk${himmel ? ' tk--himmel' : ''}`}
         onPointerMove={spiegelung} onPointerDown={spiegelung}>
         {himmel ? <Himmel kind={himmel} /> : null}
         <Glaskante />
         {inner}
-      </section>;
+      </section>
+      {settings.showQuote && <SpruchMobil now={now} />}</>;
 }

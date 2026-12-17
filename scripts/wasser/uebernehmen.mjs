@@ -1,4 +1,4 @@
-// Holt die Vorlage des Wasser-Looks in die App: kopiert die drei Stylesheets und das Skript aus
+// Holt die Vorlage des Wasser-Looks in die App: kopiert die Stylesheets und das Skript aus
 // docs/wasser-look/vorlage nach src/wasser. Die Kopien nie von Hand ändern; die Quelle ist die Vorlage.
 //
 //   node scripts/wasser/uebernehmen.mjs
@@ -12,7 +12,8 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const FROM = path.join(REPO, 'docs/wasser-look/vorlage'), TO = path.join(REPO, 'src/wasser');
 const HEAD = '/* Kopie – nicht von Hand ändern. Quelle: docs/wasser-look/vorlage. Neu holen: node scripts/wasser/uebernehmen.mjs */\n';
 fs.mkdirSync(TO, { recursive: true });
-for (const [from, to] of [['kern.css', 'kern.css'], ['mobil.css', 'mobil.css'], ['desktop.css', 'desktop.css'], ['wasser.js', 'wasser-skript.js']]) {
+const styles = ['kern.css', 'mobil.css', 'desktop.css', 'kristall.css', 'druckplan.css', 'jahrbuch.css', 'modellansicht.css', 'solarplan.css', 'filament.css', 'designprofile.css', 'wartungsbegleiter.css', 'hinweise.css', 'projekttagebuch.css', 'entdeckungsreise.css'];
+for (const [from, to] of [...styles.map(name => [name, name]), ['wasser.js', 'wasser-skript.js']]) {
   fs.writeFileSync(path.join(TO, to), HEAD + fs.readFileSync(path.join(FROM, from), 'utf8'));
   console.log(`${from} -> src/wasser/${to}`);
 }

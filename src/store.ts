@@ -8,6 +8,8 @@ import { isDemo, storageName } from './lib/workspace';
 import { id, nowIso, clamp, fmtGrams, resultLabel } from './lib/format';
 
 export const taskDraftKey = (projectId: string) => 'aufgabe:' + projectId;
+// Quote the id to prevent a prefix match between imported ids such as "a" and "a:b".
+export const journalDraftKey = (projectId: string, scope = '') => 'tagebuch:' + JSON.stringify(projectId) + ':' + scope;
 
 export type SheetKind =
   | { kind: 'projektForm'; projectId?: string }
@@ -43,7 +45,7 @@ export interface Store extends PersistedState {
   // projects
   upsertProject: (p: Project) => void; deleteProject: (pid: string) => void; duplicateProject: (pid: string) => string;
   toggleFavorite: (pid: string) => void; setProgress: (pid: string, progress: number, manual?: boolean) => void; setStage: (pid: string, stage: Project['stage']) => void;
-  addHistory: (pid: string, type: HistoryType, title: string, detail?: string) => void;
+  addHistory: (pid: string, type: HistoryType, title: string, detail?: string, draftKey?: string) => void;
   setMilestone: (pid: string, mid: string, patch: Partial<Milestone>) => void; addMilestone: (pid: string, title: string) => void; moveMilestone: (pid: string, mid: string, dir: -1 | 1) => void;
   addVersion: (pid: string, v: Omit<Version, 'id' | 'createdAt'>) => void; setVersionStatus: (pid: string, vid: string, status: VersionStatus) => void; updateVersion: (pid: string, vid: string, patch: Partial<Version>) => void;
   setNotes: (pid: string, notes: string) => void; addExperience: (pid: string, text: string) => void; addFile: (pid: string, f: Project['files'][number]) => void;
@@ -68,7 +70,7 @@ export interface Store extends PersistedState {
   removeFile: (pid: string, fid: string) => void; deleteShopping: (sid: string) => void;
   toggleShopping: (sid: string) => void; addShopping: (s: Omit<ShoppingItem, 'id' | 'done'>) => void;
   assignPrint: (prid: string, projectId: string) => void; setProjectTools: (pid: string, toolIds: string[]) => void; setToolStatus: (toolId: string, status: Device['status']) => void;
-  restoreProject: (pid: string) => void; purgeProject: (pid: string) => void; setTemplate: (pid: string, on: boolean) => void;
+  restoreProject: (pid: string) => void; purgeProject: (pid: string, journalKey?: string | null) => void; setTemplate: (pid: string, on: boolean) => void;
   addEnergy: (e: Omit<EnergyEntry, 'id'>) => void; deleteEnergy: (eid: string) => void;
   ignorePrint: (prid: string, on: boolean) => void; projectFromPrint: (prid: string) => string; setWaitReason: (prid: string, reason?: string) => void;
   touchRecent: (id: string) => void; spotlight: (projectId: string) => void; addMaintenance: (deviceId: string, title: string, dueIso: string, extra?: Pick<MaintenanceItem, 'url' | 'everyDays' | 'note'>) => void; setMaintenance: (deviceId: string, mid: string, patch: Partial<Pick<MaintenanceItem, 'note' | 'title' | 'due' | 'url' | 'everyDays'>>) => void; addTasks: (pid: string, titles: string[], kind?: Task['kind']) => void;
@@ -247,8 +249,9 @@ export const useStore = create<Store>()(
         }),
         deleteProject: (pid) => { for (const pr of get().prints) if (pr.projectId === pid && (pr.status === 'wartend' || pr.status === 'geplant')) get().cancelPrint(pr.id); updProject(pid, (p) => ({ ...p, deletedAt: nowIso() })); },
         restoreProject: (pid) => updProject(pid, (p) => ({ ...p, deletedAt: undefined, history: [ev('entscheidung', 'Aus dem Papierkorb wiederhergestellt'), ...p.history] })),
-        purgeProject: (pid) => {
+        purgeProject: (pid, journalKey = journalDraftKey(pid)) => {
           if (taskDraftKey(pid) in get().ui.drafts) get().clearDraft(taskDraftKey(pid));
+          if (journalKey?.startsWith(journalDraftKey(pid)) && journalKey in get().ui.drafts) get().clearDraft(journalKey);
           // offene Drucke des Projekts abbrechen (gibt Reservierungen frei), fertige wandern ohne Projekt in den Eingang
           for (const pr of get().prints) if (pr.projectId === pid && (pr.status === 'wartend' || pr.status === 'läuft' || pr.status === 'geplant')) get().cancelPrint(pr.id);
           set((s) => ({ projects: s.projects.filter((p) => p.id !== pid), tasks: s.tasks.filter((t) => t.projectId !== pid), reports: s.reports.filter((r) => r.projectId !== pid), prints: s.prints.filter((p) => p.projectId !== pid || p.status === 'fertig').map((p) => (p.projectId === pid ? { ...p, projectId: undefined, imported: true } : p)) }));
@@ -282,7 +285,19 @@ export const useStore = create<Store>()(
         setProgress: (pid, progress, manual = true) => updProject(pid, (p) => ({ ...p, progress: clamp(Math.round(progress), 0, 100), progressManual: manual })),
         // (an archived project keeps „Abgeschlossen“ until it is opened again: reopenProject)
         setStage: (pid, stage) => { if (get().projects.some((p) => p.id === pid && p.archivedAt)) return; updProject(pid, (p) => ({ ...p, stage, history: [ev('entscheidung', `Station: ${stage}`), ...p.history] })); },
-        addHistory: (pid, type, title, detail) => updProject(pid, (p) => ({ ...p, history: [ev(type, title, detail), ...p.history] })),
+        addHistory: (pid, type, title, detail, draftKey) => set((s) => {
+          const project = s.projects.find(p => p.id === pid);
+          if (!project) return s;
+          // A project may have been closed elsewhere while a draft was open. Keep that draft for later.
+          if (draftKey !== undefined && (!draftKey.startsWith(journalDraftKey(pid)) || type !== 'notiz' ||
+            !title.trim() || project.archivedAt || project.deletedAt)) return s;
+          const next = touch({ ...project, history: [ev(type, title, detail), ...project.history] });
+          const projects = s.projects.map(p => p === project ? next : p);
+          if (!draftKey || !(draftKey in s.ui.drafts)) return { projects };
+          const drafts = { ...s.ui.drafts };
+          delete drafts[draftKey];
+          return { projects, ui: { ...s.ui, drafts } };
+        }),
         setMilestone: (pid, mid, patch) => updProject(pid, (p) => {
           const milestones = p.milestones.map((m) => (m.id === mid ? { ...m, ...patch } : m));
           const m = milestones.find((x) => x.id === mid); if (!m) return p;

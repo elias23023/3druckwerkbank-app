@@ -4,10 +4,11 @@ import { useMemo, useState } from 'react';
 import { useStore, availableGrams, liveProjects } from '../store';
 import { weich } from '../ui/gehen';
 import { useShallow } from 'zustand/react/shallow';
-import { fmtDate, fmtGrams, fmtNum } from '../lib/format';
+import { fmtGrams, fmtNum } from '../lib/format';
 import { useMaterialbestand } from '../lib/material';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
-import { PanelColumn, Panel, Stack, Stat } from '../ui/Glass';
+import { PanelColumn, Panel, Stat } from '../ui/Glass';
+import { Rollenkarte } from '../ui/Filamentrolle';
 import { ILayers, ISpool, ICart, IPlus, IList, IStar, IX } from '../ui/Icons';
 import { FILAMENT_CATALOG } from '../types';
 
@@ -63,16 +64,7 @@ export function Material() {
         foot={mats.length > 1 ? <><div className="pills"><button aria-pressed={mat === 'alle'} className={`pill xs${mat === 'alle' ? ' pill--on' : ''}`} onClick={() => setMat('alle')}>Alle</button>{mats.map((m) => <button key={m} aria-pressed={mat === m} className={`pill xs${mat === m ? ' pill--on' : ''}`} onClick={() => setMat(m)}>{m}</button>)}</div></> : undefined}>
         {spools.length === 0 ? <div className="col" style={{ gap: 8, alignItems: 'flex-start' }}><p className="small">Noch keine Rolle angelegt. Mit deinen Rollen siehst du Bestand, Reservierungen und Verbrauch auf einen Blick.</p><button className="btn btn--primary btn--sm" onClick={() => openSheet({ kind: 'spule' })}><IPlus width={12} height={12} /> Erste Rolle anlegen</button></div> : list.length === 0 ? <p className="muted small">Keine Rolle passt zur Suche.</p> : null}
         <div className="spool-grid">
-          {list.map((s) => (
-            <div key={s.id} className="item item--click" style={{ alignItems: 'flex-start' }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') openSheet({ kind: 'spule', spoolId: s.id }); }} onClick={() => openSheet({ kind: 'spule', spoolId: s.id })}>
-              <span className="swatch" style={{ background: s.colorHex }} />
-              <div className="grow col" style={{ gap: 3 }}>
-                <div className="row"><b className="small ellipsis grow">{s.label}</b><span className="xs muted">{s.brand}</span></div>
-                <Stack parts={[{ value: availableGrams(s), color: '#4ccf7a', title: 'verfügbar' }, { value: s.reservedGrams, color: '#ffb547', title: 'reserviert' }, { value: s.initialGrams - s.remainingGrams, color: 'rgba(255,255,255,.14)', title: 'verbraucht' }]} />
-                <span className="xs muted">{fmtGrams(availableGrams(s))} frei{s.reservedGrams ? ` · ${s.reservedGrams} g res.` : ''} · {s.location}{s.lastDriedAt ? ` · getrocknet ${fmtDate(s.lastDriedAt)}` : ''}</span>
-              </div>
-            </div>
-          ))}
+          {list.map(s => <Rollenkarte key={s.id} spool={s} onOpen={() => openSheet({ kind: 'spule', spoolId: s.id })} />)}
         </div>
       </Panel>
 

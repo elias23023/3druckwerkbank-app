@@ -27,6 +27,11 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.locator('.island__tafel').count(),6);
     assert.equal(await page.locator('.tk__date b:visible, .start-weekday:visible').count(),1);
+    const fits = await page.locator('.tk--desk > .panel__body').evaluate(body => {
+      const area = body.getBoundingClientRect();
+      return [...body.querySelectorAll('.tk-fact')].every(f => f.getBoundingClientRect().bottom <= area.bottom + 1);
+    });
+    assert(fits, 'Kein abgeschnittener Wetter- oder Solarhinweis bei '+width);
     const card = page.locator('.blatt__wende');
     await card.click();
     await page.waitForSelector('[data-turn="tagwerk"]');

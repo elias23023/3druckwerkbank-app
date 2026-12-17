@@ -1,0 +1,67 @@
+/* Kopie – nicht von Hand ändern. Quelle: docs/wasser-look/vorlage. Neu holen: node scripts/wasser/uebernehmen.mjs */
+/* The existing Seg control supplies the moving water selection. The glass timeline itself stays still. */
+.tagebuch, .tagebuch-kurz {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  flex: none;
+  color: var(--day-ink, inherit);
+  text-shadow: var(--day-shade, inherit);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.tagebuch-kurz { text-align: left; width: 100%; gap: 4px; border-radius: 10px; }
+.tagebuch-kurz .row { min-width: 0; gap: 7px; }
+.tagebuch-kurz .row:last-child { color: var(--day-warm, inherit); font-weight: 650; }
+.tagebuch-kurz .xs { flex: none; }
+:root [data-wasser] .m-card .tagebuch-oeffnen { min-height: 44px; margin-top: 6px; justify-content: center; }
+.tagebuch__eingabe {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 20px;
+  background: linear-gradient(145deg, #ffffff25, #bde8fc0c 46%, transparent 85%);
+  box-shadow: inset 0 1px 0 var(--day-edge, #fff5), inset 0 -12px 25px #77b8c810;
+}
+.tagebuch .textarea { min-height: 70px; resize: vertical; }
+.tagebuch__eingabe .row { gap: 10px; }
+.tagebuch__eingabe .btn { flex: none; }
+.tagebuch__kopf { display: flex; align-items: baseline; gap: 8px; justify-content: space-between; }
+.tagebuch__kopf h3 { font-family: var(--display); font-size: 19px; color: var(--day-ink, inherit); }
+.tagebuch__eingabe .grow, .tagebuch__kopf { font-size: 12px; color: var(--day-soft, inherit); }
+:root [data-wasser] .sheet .tagebuch .seg { width: 100%; padding: 3px; border-radius: 22px; }
+.tagebuch .seg > button { flex: 1 1 auto; }
+.tagebuch__verlauf h4 {
+  margin: 6px 0 10px;
+  font-size: 13px;
+  color: var(--day-warm, inherit);
+}
+.tagebuch__verlauf article {
+  position: relative;
+  margin-left: 6px;
+  padding: 0 0 14px 18px;
+  border-left: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+.tagebuch__verlauf article:has(+ h4), .tagebuch__verlauf article:last-child { border-color: transparent; padding-bottom: 5px; }
+.tagebuch__verlauf :is(b, p) { white-space: pre-wrap; }
+.tagebuch__verlauf b { display: block; font-size: 14px; margin-block: 1px; }
+.tagebuch-tropfen {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 20%, white, transparent 37%),
+    linear-gradient(#acddef, var(--tinte, #4081a1) 62%, #d7f0ff);
+  box-shadow: inset 0 1px 1px #ffffff90, 0 1px 3px #1626334d;
+}
+.tagebuch__verlauf .tagebuch-tropfen { position: absolute; top: 3px; left: -6px; }
+[data-art="fehler"] > .tagebuch-tropfen { --tinte: #b53f38; }
+:is([data-art="aufgabe"], [data-art="meilenstein"]) > .tagebuch-tropfen { --tinte: #268063; }
+:is([data-art="druck"], [data-art="abgeschlossen"]) > .tagebuch-tropfen { --tinte: #b57835; }
+@media (max-width: 600px), (pointer: coarse) {
+  :root [data-wasser] .sheet .tagebuch :is(.seg button, .btn, .input) { min-height: 44px; }
+  :root [data-wasser] .sheet .tagebuch .seg button { padding-inline: 5px; }
+}

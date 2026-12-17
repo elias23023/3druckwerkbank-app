@@ -5,6 +5,7 @@ import { ISparkle, IFlag, IUser, IGear, IChevR, IInfo } from './Icons';
 import { workspace, WORKSPACE_META, switchWorkspace, peekWorkspace, type Workspace } from '../lib/workspace';
 import { activeProjects } from '../store';
 import { mehr } from '../lib/format';
+import { reiseStarten } from './Entdeckungsreise';
 
 /** One area on the sheet. At module level: defined inside the sheet it was a new component with every render, and React
     replaced its button about once a second (the look then showed a new, not yet painted button each time). */
@@ -53,7 +54,8 @@ export function MenueSheet() {
         <MenueRow icon={<IUser />} title="Konto" hint="Anmelden, Abgleich, gemeinsame Werkstatt" onClick={() => open({ kind: 'konto' })} />
         <MenueRow icon={<IGear />} title="Einstellungen" hint="Ort, Erscheinungsbild, Export und Import" onClick={() => open({ kind: 'einstellungen' })} />
         <MenueRow icon={workspace === 'demo' ? <ISparkle /> : <IFlag />} title="Bereich" hint={`Aktiv: ${m.label}`} onClick={() => open({ kind: 'bereich' })} />
-        <MenueRow icon={<IInfo />} title="Über diesen Entwurf" hint="Was funktioniert, was noch fehlt" onClick={() => open({ kind: 'ueber' })} />
+        <MenueRow icon={<ISparkle />} title="Entdeckungsreise" hint="Karten und sechs Inseln erkunden" onClick={reiseStarten} />
+        <MenueRow icon={<IInfo />} title="Über diesen Entwurf" hint="Funktionen und Hilfe" onClick={() => open({ kind: 'ueber' })} />
       </div>
     </Sheet>
   );

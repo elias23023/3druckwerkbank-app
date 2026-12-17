@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useStore, availableGrams } from '../store';
+import { useStore } from '../store';
 import { Sheet } from '../ui/Sheet';
-import { Field, Stack } from '../ui/Glass';
+import { Rollendetail } from '../ui/Filamentrolle';
+import { Field } from '../ui/Glass';
 import { COLOR_REFS, DRYING_PROFILES, type Spool } from '../types';
-import { id, nowIso, fmtDate, fmtGrams } from '../lib/format';
+import { id, nowIso, fmtDate } from '../lib/format';
 import { ISpool, ITrash } from '../ui/Icons';
 
 const MATS = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'PA', 'PC'];
@@ -32,8 +33,7 @@ export function SpuleForm({ spoolId }: { spoolId?: string }) {
       foot={<><button className="btn btn--primary" onClick={save} disabled={!d.label.trim()}>Speichern</button><button className="btn btn--ghost" onClick={close}>Abbrechen</button>{!d.label.trim() ? <span className="xs muted grund" role="status">Bezeichnung fehlt</span> : null}{existing ? <button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} aria-label="Rolle löschen" title="Rolle löschen" onClick={() => { if (confirm(`Rolle „${existing.label}“ löschen? Sie wird auch aus AMS-Slots und dem Materialbedarf der Projekte entfernt.`)) { s.deleteSpool(existing.id); close(); } }}><ITrash width={13} height={13} /></button> : null}</>}>
       {existing ? (
         <div className="col" style={{ gap: 6 }}>
-          <Stack parts={[{ value: availableGrams(existing), color: '#4ccf7a' }, { value: existing.reservedGrams, color: '#ffb547' }, { value: Math.max(0, existing.initialGrams - existing.remainingGrams), color: 'rgba(255,255,255,.14)' }]} />
-          <div className="row small" style={{ gap: 12 }}><span><span className="dot" style={{ background: '#4ccf7a' }} /> {fmtGrams(availableGrams(existing))} verfügbar</span><span><span className="dot" style={{ background: '#ffb547' }} /> {existing.reservedGrams} g reserviert</span><span className="muted">{Math.max(0, existing.initialGrams - existing.remainingGrams)} g verbraucht</span></div>
+          <Rollendetail spool={existing} />
           {usedBy.length ? <span className="xs muted">Eingeplant in: {usedBy.map((p) => p.name).join(', ')}</span> : null}
           <div className="row" style={{ gap: 6 }}>
             <input className="input" type="number" min={1} style={{ width: 90 }} placeholder="Gramm" value={book} onChange={(e) => setBook(e.target.value)} />

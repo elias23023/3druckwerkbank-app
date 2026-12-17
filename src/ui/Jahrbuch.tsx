@@ -1,0 +1,102 @@
+import { useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { fmtGrams, fmtNum, mehr } from '../lib/format';
+import { yearbook, type Chapter } from '../lib/jahrbuch';
+import { navigate } from '../router';
+import { islandSrc } from '../scene/Island';
+import { useStore } from '../store';
+import { Seg, Stat } from './Glass';
+import { IChevL, IChevR, IStar } from './Icons';
+
+const date = new Intl.DateTimeFormat('de-AT', { day: 'numeric', month: 'long' });
+const month = new Intl.DateTimeFormat('de-AT', { month: 'long' });
+const names = Array.from({ length: 12 }, (_, i) => month.format(new Date(2026, i, 1)));
+
+function Statistics({ book }: { book: Chapter }) {
+  const maximum = Math.max(...book.months);
+  const byMonth = book.months.flatMap((count, index) => count ? [`${names[index]} ${count}`] : []);
+  const unknown = book.prints - book.successes - book.failures - book.rework;
+  return (
+    <div className="jahrbuch__statistik">
+      <div className="grid2">
+        <Stat value={fmtNum(book.started)} label="Projekte begonnen" />
+        <Stat value={fmtNum(book.archived)} label="Projekte abgeschlossen" />
+        <Stat value={fmtNum(book.milestones)} label="Meilensteine mit Datum" />
+        <Stat value={book.weighed ? fmtGrams(book.grams) : '–'} label="Filament erfasst" />
+      </div>
+      {maximum > 0 ? <>
+        <b>{mehr(book.prints, 'Druck', 'Drucke')} mit Enddatum</b>
+        <div className="jahrbuch__monate" role="img" aria-label={`Drucke je Monat · ${byMonth.join(', ')}`}>
+          {book.months.map((count, i) => (
+            <div key={i} title={`${names[i]} · ${mehr(count, 'Druck', 'Drucke')}`}>
+              <i style={{ height: count ? Math.max(4, count / maximum * 32) : 1 }} />
+              <span>{names[i][0]}</span>
+            </div>
+          ))}
+        </div>
+        <p>{[
+          `${fmtNum(book.successes)} gelungen`,
+          book.rework ? `${fmtNum(book.rework)} mit Nacharbeit` : '',
+          book.failures ? mehr(book.failures, 'Fehldruck', 'Fehldrucke') : '',
+          unknown ? `${fmtNum(unknown)} ohne Ergebnis` : '',
+        ].filter(Boolean).join(' · ')}</p>
+        {book.weighed !== book.prints && <p className="muted">Materialverbrauch für {book.weighed} von {book.prints} erfasst.</p>}
+      </> : <p className="muted">Für dieses Jahr gibt es noch keine datierten Druckergebnisse.</p>}
+    </div>
+  );
+}
+
+function Memories({ book }: { book: Chapter }) {
+  const openSheet = useStore(s => s.openSheet);
+  const [page, setPage] = useState(0);
+  const count = book.moments.length;
+  if (!count) return <p>Hier erscheinen deine Projekte, Erlebnisse und gelungenen Drucke aus {book.year}.</p>;
+  const index = Math.min(page, count - 1);
+  const { at, project, report, print, title, text } = book.moments[index];
+  const image = project?.island.kind === 'eigenes' && project.island.photoDataUrl;
+  const next = (step: number) => setPage((index + step + count) % count);
+  return <>
+    <div className="jahrbuch__seite" aria-live="polite" aria-atomic="true">
+      <img alt="" src={image || islandSrc(project?.island.libraryId ?? 'druck', 256)} className={image ? 'jahrbuch__foto' : ''} />
+      <div className="jahrbuch__inhalt">
+        <time dateTime={new Date(at).toISOString()}>{date.format(at)}</time>
+        <b>{project?.favorite && <IStar width={14} height={14} aria-label="Favorit" />} {project?.name || print?.name}</b>
+        <span>{title}</span>
+      </div>
+      {project && <p>{text}</p>}
+    </div>
+    <div className="jahrbuch__aktionen">
+      {count > 1 && <button type="button" className="btn btn--icon" aria-label="Vorige Erinnerung" onClick={() => next(-1)}><IChevL /></button>}
+      {project ? <button type="button" className="btn btn--sm" onClick={() => navigate({ world: 'projekte', projectId: project.id })}>Zum Projekt</button>
+        : print && <button type="button" className="btn btn--sm" onClick={() => openSheet({ kind: 'druck', printId: print.id })}>Zum Druck</button>}
+      {report && <button type="button" className="btn btn--sm" onClick={() => openSheet({ kind: 'bericht', reportId: report.id })}>Bericht</button>}
+      {count > 1 && <button type="button" className="btn btn--icon" aria-label="Nächste Erinnerung" onClick={() => next(1)}><IChevR /></button>}
+    </div>
+    {count > 1 && <span className="jahrbuch__nummer muted">Erinnerung {index + 1} von {count}</span>}
+  </>;
+}
+
+/** Both layouts share the same year, statistics and personal memories. No persistent state. */
+export function Jahrbuch() {
+  const source = useStore(useShallow(s => ({ projects: s.projects, reports: s.reports, prints: s.prints })));
+  const books = useMemo(() => yearbook(source, new Date()), [source]);
+  const [year, setYear] = useState<number>();
+  const [view, setView] = useState<'momente' | 'statistik'>('momente');
+  const book = books.find(b => b.year === year) ?? books[0];
+  if (!book) return <div className="jahrbuch jahrbuch--leer">
+    <img alt="" src={islandSrc('archiv', 256)} />
+    <p>Dein Jahrbuch beginnt mit dem ersten Projekt oder einem abgeschlossenen Druck. Erinnerungen und Meilensteine kommen von selbst dazu.</p>
+  </div>;
+  return (
+    <div className="jahrbuch">
+      <div className="jahrbuch__kopf">
+        {books.length > 1 ?
+          <select className="select" aria-label="Jahr im Werkstattjahrbuch" value={book.year} onChange={event => setYear(Number(event.target.value))}>
+            {books.map(b => <option key={b.year} value={b.year}>{b.year}</option>)}
+          </select> : <strong>{book.year}</strong>}
+        <Seg value={view} onChange={setView} options={[{ v: 'momente', l: 'Momente' }, { v: 'statistik', l: 'Statistik' }]} />
+      </div>
+      {view === 'momente' ? <Memories key={book.year} book={book} /> : <Statistics book={book} />}
+    </div>
+  );
+}

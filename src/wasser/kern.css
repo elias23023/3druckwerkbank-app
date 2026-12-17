@@ -1698,7 +1698,7 @@
 /* -- Not to be had: matt, not glass. No fill of light, no light edge, no shade, a broken line instead of the rim (an
       outline drawn inside: nothing changes its size), dim letters. The leise Knopf (ghost) keeps its fine closed rim and
       its white letters, so the two no longer look alike. -- */
-[data-wasser] .btn:disabled:not(#wa-nie) { opacity: 1 !important; filter: none !important; background: rgba(255,255,255,.035) !important; box-shadow: none !important; outline: 1px dashed rgba(255,255,255,.36) !important; outline-offset: -1px !important; color: rgba(255,255,255,.56) !important; text-shadow: none !important; cursor: not-allowed; }
+[data-wasser] .btn:disabled:not(#wa-nie) { opacity: 1 !important; filter: none !important; background: rgba(255,255,255,.035) !important; box-shadow: none !important; outline: 1px dashed color-mix(in srgb, currentColor 50%, transparent) !important; outline-offset: -1px !important; color: var(--day-soft) !important; text-shadow: none !important; cursor: not-allowed; }
 
 /* Licht über den Wolken. The same two panes in both shells, independent of the hour of the sky. */
 [data-wasser] :is(.glass.tk, .glass.feld-spruch, .tk__quote) {
@@ -1729,12 +1729,18 @@
     linear-gradient(152deg, rgba(var(--lens-glint), .14), transparent 42%, rgba(var(--lens-glint), .055) 76%, #ffd98921);
 }
 [data-wasser] .blatt-landschaft::before {
-  background: url('/img/ideeninsel-hf1.webp') center / 100% auto no-repeat;
+  background: url('/img/ideenfenster.webp?v=20261217a') center / 100% auto no-repeat;
   translate: 4% 0;
   mask-image: radial-gradient(ellipse 24% 61% at 77% 51%, #000 31%, #0009 52%, #0002 76%, transparent 100%);
   filter: brightness(.74) contrast(1.15) saturate(1.26);
 }
 :root[data-wa-ton="klar"] [data-wasser] .blatt-landschaft::before { filter: none; }
+[data-wasser] .blatt-landschaft:has(.blatt-fenster[data-abend="true"])::before {
+  background-image: url('/img/ideenfenster-nacht.webp?v=20261217a');
+}
+[data-wasser]:is([data-look="nacht"],[data-look="blau"],[data-look="daemmerung"]) .tk .tk-day::before {
+  background-image: url('/img/sonnenpfad-nacht.webp?v=20261217a');
+}
 [data-wasser] .blatt-landschaft::after {
   background: linear-gradient(90deg, transparent, rgba(var(--day-base), .33) 54%, transparent 74%);
   border-radius: inherit;
@@ -1745,12 +1751,9 @@
   position: absolute; width: 100%; aspect-ratio: 900 / 506;
   left: 4%; top: 50%; translate: 0 -50%;
   background:
-    radial-gradient(ellipse .85% 2.2% at 74.6% 43.4%, #fffbd6 33%, #ffb237 63%, transparent),
-    radial-gradient(ellipse .6% 1.75% at 77.5% 43.5%, #fff6bf 25%, #ffb638 59%, transparent),
-    radial-gradient(ellipse .52% 1.65% at 79.4% 43.5%, #fff6bf 25%, #ffad2d 57%, transparent),
-    radial-gradient(ellipse 5% 8% at 74.6% 43.4%, #ffa31acd, transparent),
-    radial-gradient(ellipse 5% 7% at 78.4% 43.5%, #ff9119a8, transparent),
-    radial-gradient(ellipse 9% 4% at 74% 50%, #ffbd495e, transparent);
+    radial-gradient(ellipse 4% 8% at 75% 37%, #ffbd5866, transparent),
+    radial-gradient(ellipse 8% 12% at 75% 55%, #ffc26585, transparent),
+    radial-gradient(ellipse 3% 6% at 62.7% 54%, #ffcc7599, transparent);
   opacity: 0;
 }
 [data-wasser] .blatt-fenster[data-abend="true"] { opacity: .88; }
@@ -1826,6 +1829,9 @@
   min-height: 44px;
   padding-inline: 14px;
   border-radius: 22px;
+  --gk-under: rgba(var(--day-base),.83);
+  --gk-fill: linear-gradient(160deg, #ffffff24, transparent 38%, #b4e8ff11);
+  background: var(--gk-fill), var(--gk-under) !important;
   color: var(--day-ink) !important;
   text-decoration: none;
 }
@@ -1971,7 +1977,7 @@
 /* A small sample of the same glass. Share the artwork without a second weather movie. */
 [data-wasser] .glasprobe {
   margin-block: 4px; padding: 11px 16px; border-radius: 21px;
-  background: #85abc7 url('/img/tageslicht-hf1.webp') center 66% / cover;
+  background: #85abc7 url('/img/sonnenpfad.webp?v=20261217a') center 66% / cover;
   box-shadow: inset 0 1px 5px #14213560;
 }
 [data-wasser] .glasprobe[data-abend="true"] { background-color: #495478; background-blend-mode: multiply; }
@@ -2021,7 +2027,7 @@
 [data-wasser] .tk .tk-day { isolation: isolate; }
 [data-wasser] .tk .tk-day::before {
   content: ""; pointer-events: none; position: absolute; z-index: -1;
-  inset: -34px -14px 11px; background: url('/img/tageslicht-hf1.webp') center 72% / cover no-repeat;
+  inset: -34px -14px 11px; background: url('/img/sonnenpfad.webp?v=20261217a') center 72% / cover no-repeat;
   opacity: .8;
   mask-image: linear-gradient(transparent 8%, black 47%, black 58%, transparent 88%);
 }

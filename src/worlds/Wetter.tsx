@@ -4,7 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { useNow } from '../lib/time';
 import { sunTurn } from '../lib/sun';
 import { fmtDayShort, fmtDuration, fmtNum, fmtTime, relTime } from '../lib/format';
-import { bestPvWindow, bestHours, comfort, dailyPvKwh, dryWindow, hasPlace, hoursFrom, pvKw, todayDaily, uvLabel, weatherAlerts, wmo } from '../lib/weather';
+import { bestHours, comfort, dailyPvKwh, dryWindow, hasPlace, hoursFrom, pvKw, todayDaily, uvLabel, weatherAlerts, wmo } from '../lib/weather';
+import { Solarplan, useSolarplan, solarZeit } from '../ui/Solarplan';
 import { KeinOrt, OrtKnopf } from '../ui/Ort';
 import { resolveSeason, SEASON_META, daysUntilNextSeason } from '../lib/season';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
@@ -23,7 +24,7 @@ const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
 
 export function Wetter() {
   const now = useNow(1000);
-  const { weather, settings, prints } = useStore(useShallow((s) => ({ weather: s.weather, settings: s.settings, prints: s.prints })));
+  const { weather, settings } = useStore(useShallow((s) => ({ weather: s.weather, settings: s.settings })));
   const setWeather = useStore((s) => s.setWeather);
   const [sortBy, setSortBy] = useState<'pv' | 'zeit'>('pv');
   const [reiter, setReiter] = useState<Reiter>('stunden');
@@ -35,9 +36,6 @@ export function Wetter() {
   const minute = Math.floor(now.getTime() / 60_000), hour = Math.floor(now.getTime() / 3600_000);
   const hours = useMemo(() => (d?.hourly ?? []).filter((h) => new Date(h.time).getTime() >= now.getTime() - 3600_000).slice(0, 24), [d, hour]); // eslint-disable-line react-hooks/exhaustive-deps
   const maxPv = Math.max(0.01, ...hours.map((h) => pvKw(h.ghi, settings.pvKwp)));
-  const queued = prints.filter((p) => p.status === 'wartend');
-  const dur = Math.max(2, Math.ceil((queued[0]?.estimatedMinutes ?? 120) / 60));
-  const pv = d?.hourly.length ? bestPvWindow(d.hourly, settings.pvKwp, dur, now) : null;
   const dry = d?.hourly.length ? dryWindow(d.hourly, 3, now) : null;
   const best = useMemo(() => { const b = d?.hourly.length ? bestHours(d.hourly, settings.pvKwp, 8, now) : []; return sortBy === 'zeit' ? [...b].sort((a, c) => a.time.localeCompare(c.time)) : b; }, [d, settings.pvKwp, minute, sortBy]); // eslint-disable-line react-hooks/exhaustive-deps
   const alerts = d?.hourly.length ? weatherAlerts(d, now) : [];
@@ -53,11 +51,12 @@ export function Wetter() {
   const tage = useMemo(() => (d?.daily ?? []).filter((x) => x.date >= heute).slice(0, 7), [d, heute]);
   const kwh = useMemo(() => dailyPvKwh(d?.hourly ?? [], settings.pvKwp), [d, settings.pvKwp]);
   const je = useMemo(() => tagesReihen(tage, kwh), [tage, kwh]);
-  const fenster = useMemo(() => { if (!pv) return null; const von = dreiTage.findIndex((h) => h.time === pv.start), bis = dreiTage.findIndex((h) => h.time === pv.end); return von >= 0 && bis >= von ? { von, bis: bis + 1, text: 'bestes Fenster' } : null; }, [pv?.start, pv?.end, dreiTage]); // eslint-disable-line react-hooks/exhaustive-deps
+  const plan = useSolarplan(now, dreiTage);
+  const fenster = plan.result.best?.mark;
   const [spLo, spHi] = spanneBereich(d?.daily ?? []);
   const kopf = REITER.find((r) => r.id === reiter)!;
   // no solar plant entered (0 kWp): nothing here speaks of solar power - no bars, no estimate, no best hours by yield
-  const solar = settings.pvKwp > 0;
+  const solar = !!plan.preset;
   const jahreszeit = (
     <Panel title={`Jahreszeit · ${SEASON_META[resolveSeason(settings.season, now)].label}`} icon={<ISun />} delay={160} right={<span className="xs faint">noch {daysUntilNextSeason(now)} Tage</span>}>
       <div className="col" style={{ gap: 6 }}>{SEASON_META[resolveSeason(settings.season, now)].tips.map((t) => <span key={t} className="small">• {t}</span>)}</div>
@@ -170,13 +169,22 @@ export function Wetter() {
         </div>
       </Panel>
 
+      {solar && reiter === 'sonne' ? (
+        <Panel title="Solarplanung" icon={<IEnergy />} className="solarplan-panel" delay={200}>
+          <Solarplan plan={plan} />
+        </Panel>
+      ) : (
       <Panel title={solar ? 'Beste Stunden & Zeitfenster' : 'Zeitfenster & Hinweise'} icon={<IEnergy />} right={!solar ? undefined : <div className="tabs" style={{ padding: 2 }}><button aria-pressed={sortBy === 'pv'} className={sortBy === 'pv' ? 'on' : ''} style={{ padding: '2px 8px' }} onClick={() => setSortBy('pv')}>nach PV</button><button aria-pressed={sortBy === 'zeit'} className={sortBy === 'zeit' ? 'on' : ''} style={{ padding: '2px 8px' }} onClick={() => setSortBy('zeit')}>nach Zeit</button></div>} delay={200}>
+        {solar && <div className="solarplan__zeile">
+          <span className="xs">{plan.result.best ? solarZeit(plan.result.best.start, plan.result.best.end, plan.now) : 'Druck mit Solarstrom'}</span>
+          <button type="button" className="btn btn--sm" onClick={() => zeige('sonne')}>Solarfenster planen</button>
+        </div>}
         {!solar ? null : best.length ? <div className="pills">{best.map((h) => <span key={h.time} className={`pill xs ${h.q === 'sehr gut' ? 'pill--ok' : h.q === 'gut' ? 'pill--acc' : ''}`} title={h.q}>{fmtDayShort(h.time)} {fmtTime(h.time)} · {fmtNum(h.kw, 1)} kW</span>)}</div> : <p className="small muted">Keine geeigneten Stunden (≥ 0,5 kW, ≤ 60 % Regen) in 48 h.</p>}
-        {pv ? <div className="col" style={{ gap: 2 }}><b className="small">Druck mit Solarstrom</b><span className="small">{fmtTime(pv.start)}–{fmtTime(new Date(new Date(pv.end).getTime() + 3600_000))} Uhr ({fmtDayShort(pv.start)}), ≈ {fmtNum(pv.kwh, 1)} kWh</span><span className="xs muted">für {queued[0] ? `„${queued[0].name}“ (${fmtDuration(queued[0].estimatedMinutes)})` : `einen ${dur}-h-Druck`}, gesamte Druckdauer berücksichtigt</span></div> : null}
         {dry ? <div className="col" style={{ gap: 2 }}><b className="small">Trocken & windstill für Außenarbeit</b><span className="small">{fmtDayShort(dry.start)} {fmtTime(dry.start)}–{fmtTime(new Date(new Date(dry.end).getTime() + 3600_000))} Uhr</span></div> : null}
         {alerts.map((al, i) => <div key={i} className={`alert ${al.level}`}>{al.level === 'warn' ? <IBolt width={16} height={16} style={{ color: '#ffb547', flex: 'none' }} /> : <IInfo width={16} height={16} style={{ flex: 'none' }} />}<div className="col" style={{ gap: 0 }}><b className="small">{al.title}</b><span className="xs muted">{al.detail}</span></div></div>)}
         {solar ? <span className="pill pill--warn xs" style={{ alignSelf: 'flex-start' }}>PV = kWp × Einstrahlung / 1000 × 0,82 · Schätzung</span> : !dry && !alerts.length ? <p className="small muted">{cur ? 'Kein trockenes, ruhiges Fenster in Sicht.' : '–'}</p> : null}
       </Panel>
+      )}
       </PanelColumn>
       <Spruchfeld />
     </>

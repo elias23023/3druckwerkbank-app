@@ -12,6 +12,17 @@ import '../mobile/mobile.css';
 import './kern.css';
 import './mobil.css';
 import './desktop.css';
+import './kristall.css';
+import './druckplan.css';
+import './jahrbuch.css';
+import './modellansicht.css';
+import './solarplan.css';
+import './filament.css';
+import './designprofile.css';
+import './wartungsbegleiter.css';
+import './hinweise.css';
+import './projekttagebuch.css';
+import './entdeckungsreise.css';
 import './wasser-skript.js'; // Nebenwirkung: window.Wasser
 import { useEffect } from 'react';
 

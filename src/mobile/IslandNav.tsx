@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useBildqualitaet } from '../lib/geraetegrafik';
+import { lieblingsinsel, useBildqualitaet } from '../lib/geraetegrafik';
+import { inselReihenfolge } from '../lib/designprofile';
 import { navigate } from '../router';
 import { islandSrc, islandNightSrc } from '../scene/Island';
 import { NIGHT_LOOKS, type Look } from '../scene/looks';
@@ -18,12 +19,13 @@ function Inselbild({ world, night, fein }: { world: WorldId; night: boolean; fei
 export function IslandNav({ look }: { look: Look }) {
   const night = NIGHT_LOOKS.has(look);
   const qualitaet = useBildqualitaet();
-  return <nav className="m-islands" aria-label="Inseln">
-    {ORDER.map(world => {
+  const ziel = lieblingsinsel.useWahl();
+  return <nav className="m-islands" aria-label="Inseln" key={ziel}>
+    {inselReihenfolge(ORDER, ziel).map(world => {
       // The carousel slots are 152 and 132 CSS px. A 264 px target still looks good at 256 px.
-      const pixels = (world === 'heute' ? 152 : 132) * window.devicePixelRatio;
+      const pixels = (world === ziel ? 152 : 132) * window.devicePixelRatio;
       const fein = qualitaet === 'fein' || (qualitaet === 'auto' && pixels > 288);
-      return <button key={world} onClick={() => navigate({ world })}
+      return <button key={world} data-insel={world} onClick={() => navigate({ world })}
         onKeyDown={e => {
           if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
           e.preventDefault();

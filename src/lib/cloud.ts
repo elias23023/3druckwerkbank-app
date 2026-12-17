@@ -156,6 +156,10 @@ const counts = (s: PersistedState, updatedAt?: string | null): SyncCounts => ({ 
 /** Kopie des lokalen Standes, bevor er durch den Stand aus dem Konto ersetzt wird (eine Kopie, wird überschrieben). */
 type Place = { userId: number; wid: number };
 let place: Place | null = null; // Node build: account and workshop that src/lib/live.ts has opened
+// Read the verified workshop only. A remembered selection may belong to another account.
+export function aktuelleWerkstatt(userId: number) {
+  return place?.userId === userId ? place.wid : null;
+}
 /** `where`: the workshop this state belongs to (Node build). Without it the copy belongs to no workshop of the account and can only be looked at. */
 function backupLocal(reason: string, where?: Place) {
   const state = snapshot(); if (!hasData(state)) return;

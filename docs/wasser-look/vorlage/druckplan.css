@@ -1,0 +1,103 @@
+/* Existing glass panels, segmented water control and glass buttons. No extra filter or animation. */
+.panel-col:has(> .dp-panel) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+.panel-col:has(> .dp-panel) > .panel > .panel__body { min-height: 0; }
+.druckplan {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+  min-width: 0;
+  color: var(--day-ink, inherit);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  --dp-line: color-mix(in srgb, currentColor 18%, transparent);
+}
+.druckplan :is(.dp-head, .dp-row, .dp-line, .dp-tools, .dp-empty, .dp-filters) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 6px;
+}
+.druckplan .dp-head { flex-wrap: wrap; }
+.druckplan .dp-head .seg { flex: 1 0 auto; flex-wrap: nowrap; border-radius: 20px; padding: 3px; }
+.druckplan .dp-head .seg button { flex: 1; }
+.druckplan .select {
+  flex: 1 1 110px;
+  min-width: 0;
+  max-width: 100%;
+  width: 0;
+  padding: 6px 28px 6px 9px;
+  text-overflow: ellipsis;
+  font-size: inherit;
+}
+.druckplan .dp-tools { flex-wrap: wrap; padding: 2px 0 8px; }
+.druckplan .dp-tools .select { flex-basis: 130px; }
+.druckplan .dp-empty { flex-wrap: wrap; }
+.druckplan .dp-caption { line-height: 1.25; }
+.druckplan .dp-details {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  text-align: left;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 3px;
+  border-radius: 10px;
+  text-shadow: inherit;
+}
+.druckplan .dp-line { width: 100%; }
+.druckplan .dp-line > :not(.ellipsis) { flex: none; max-width: 100%; overflow-wrap: anywhere; }
+.druckplan .dp-details > .ellipsis { max-width: 100%; }
+.druckplan .dp-job { position: relative; padding-left: 17px; }
+.druckplan .dp-job::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 14px;
+  bottom: -14px;
+  width: 1px;
+  background: var(--dp-line);
+}
+.druckplan .dp-job:last-child::before { display: none; }
+.druckplan .dp-job::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: 1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 22%, #fff 4%, transparent 35%),
+    radial-gradient(ellipse at 60% 100%, #ffffffa8, transparent 56%), var(--dp-drop, #69a6c4);
+  box-shadow: inset 0 1px 2px #ffffffd1, inset 0 -2px 3px #102f4261, 0 1px 3px #19313e54;
+}
+.druckplan .dp-job[data-status="aktiv"] { --dp-drop: #3aba9e; }
+.druckplan .dp-job[data-status="hinweis"] { --dp-drop: #e69b4c; }
+.druckplan .dp-note { color: var(--day-warm, inherit); overflow-wrap: anywhere; font-weight: 600; }
+.druckplan .dp-summary {
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--dp-line);
+  border-radius: 12px;
+  padding: 6px 10px;
+  background: linear-gradient(150deg, #fff1, transparent 80%);
+  box-shadow: inset 0 1px 0 var(--day-edge, #fff3);
+}
+.druckplan .dp-history + .dp-history { border-top: 1px solid var(--dp-line); border-top-right-radius: 0; border-top-left-radius: 0; }
+@media (hover: hover) {
+  .druckplan .dp-details:hover { background-color: color-mix(in srgb, currentColor 6%, transparent); }
+}
+.m-card .druckplan { gap: 8px; font-size: 13px; }
+.m-card .druckplan .select { font-size: 16px; }
+.m-card .druckplan :is(.dp-details, .btn, .seg button, .select) { min-height: 44px; }
+.m-card .druckplan .btn--icon { min-width: 44px; }
+.m-card .druckplan .dp-details { padding-block: 9px; }
+.m-card .druckplan .dp-job::after { top: 13px; }
+.m-card .druckplan .dp-job::before { top: 17px; bottom: -17px; }

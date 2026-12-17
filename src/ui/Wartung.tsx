@@ -11,6 +11,7 @@ import { useNow } from '../lib/time';
 import { fmtDate, relTime } from '../lib/format';
 import { wartungsseite, wartungspunkte, ABSTAND, abstandText } from '../lib/wartung';
 import { Check, Field } from './Glass';
+import { Wartungsbegleiter } from './Wartungsbegleiter';
 import { ITrash } from './Icons';
 import type { Device, MaintenanceItem } from '../types';
 
@@ -37,6 +38,8 @@ export function WartungFeld({ d }: { d: Device }) {
     </div>
   );
   return (
+    <>
+    <Wartungsbegleiter d={d} now={now} />
     <Field label="Wartung · Checkliste">
       {seite ? <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><a className="btn btn--sm" href={seite.url} target="_blank" rel="noreferrer noopener">Wartungsseite des Herstellers ↗</a><span className="xs muted ellipsis" style={{ minWidth: 0 }}>{seite.seite}{seite.eigen ? '' : ' (englisch)'}</span></div>
         : <span className="xs muted">Zu diesem Modell ist keine Wartungsseite hinterlegt. Unter „Bearbeiten“ kannst du den Link des Herstellers eintragen.</span>}
@@ -53,5 +56,6 @@ export function WartungFeld({ d }: { d: Device }) {
         {alle ? fertig.slice(0, 30).map(punkt) : null}
       </div> : null}
     </Field>
+    </>
   );
 }

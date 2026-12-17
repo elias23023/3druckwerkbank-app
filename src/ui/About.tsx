@@ -5,12 +5,14 @@ import { Sheet } from './Sheet';
 import { Field, Seg } from './Glass';
 import { kartenglas, inselbilder } from '../lib/geraetegrafik';
 import { IGear, IInfo, IDownload, IUpload, IRefresh, ITrash, IUser, IPrinter, IWrench } from './Icons';
-import { fmtDate, fmtNum, fmtTime } from '../lib/format';
-import { searchPlaces, hasPlace, todayDaily, type Place } from '../lib/weather';
-import { greeting } from '../lib/time';
-import { timeLook, NIGHT_LOOKS } from '../scene/looks';
-import { Blattlandschaft } from './Tagwerk';
-import { spiegelung } from './Glaskante';
+import { fmtDate, fmtNum } from '../lib/format';
+import { searchPlaces, hasPlace, type Place } from '../lib/weather';
+import { Dateipaket } from './Dateipaket';
+import { aktuellerTagebuchSchluessel } from './useProjektEntwurf';
+import { Designstudio } from './Designstudio';
+import { ReiseStart } from './Entdeckungsreise';
+import { stationen } from '../lib/entdeckungsreise';
+import { Hinweiszeiten } from './Hinweiszeiten';
 import { workspace, WORKSPACE_META, isDemo, storageName } from '../lib/workspace';
 
 /** The state of this build stands in the page itself (vite.config.ts writes it as <meta>), not in the scripts. */
@@ -56,21 +58,6 @@ function OrtFeld({ focus }: { focus?: boolean }) {
   );
 }
 
-function Glasvorschau() {
-  const name = useStore(s => s.settings.userName);
-  const weather = useStore(s => s.weather);
-  const now = new Date();
-  const heute = todayDaily(weather?.data, now);
-  const abend = NIGHT_LOOKS.has(timeLook(now, heute?.sunrise, heute?.sunset));
-  return <div className="glasprobe" aria-hidden data-abend={abend}>
-    <div className="glasprobe__fenster" onPointerMove={spiegelung} onPointerDown={spiegelung}>
-      <Blattlandschaft abend={abend} />
-      <span className="glasprobe__gruss">{greeting(now)}{name ? ', ' + name : ''}</span>
-      <span className="glasprobe__zeit">{fmtTime(now)}</span>
-    </div>
-  </div>;
-}
-
 export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
   const s = useStore();
   const st = s.settings;
@@ -78,7 +65,7 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
   const bilder = inselbilder.useWahl();
   const [err, setErr] = useState('');
   const [en, setEn] = useState({ wh: '', projectId: '', source: 'messung' as 'messung' | 'schaetzung', note: '' });
-  const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-export-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Sicherung gespeichert: ${a.download}`); };
+  const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-export-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Download angefordert für ${a.download}`); };
   // what a chosen file is, before anything is asked or replaced
   const fileError = (t: string) => { try { const j = JSON.parse(t); return j && j.version === 1 && Array.isArray(j.projects) ? '' : 'Das ist keine Sicherung der 3Druckwerkbank.'; } catch { return 'Die Datei ist kein gültiges JSON.'; } };
   const trash = s.projects.filter((p) => p.deletedAt);
@@ -96,7 +83,6 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
         ]} onChange={(v) => {
           if (!kartenglas.waehle(v)) s.toast('Der Browser konnte die Glaswahl nur für diese Sitzung übernehmen.');
         }} />
-        <Glasvorschau />
         <span className="xs muted">Nur auf diesem Gerät. „System“ zeigt Flüssigglas, außer dein Gerät reduziert Transparenz.</span>
       </Field>
       <Field label="Bildqualität der sechs Hauptinseln">
@@ -108,13 +94,19 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
         <span className="xs muted">Nur auf diesem Gerät. {bilder === 'auto' ? 'Passt sich dem Bildschirm und dem Datensparmodus an.' :
           bilder === 'sparsam' ? 'Kleinere Bilder sparen Daten und Speicher.' : 'Mehr Details an Gebäuden und Felsen. Lädt größere Bilder.'}</span>
       </Field>
+      <Designstudio />
+      <div className="reise-einstieg"><ReiseStart /></div>
       <div className="grid2 grid2--wahl">
         <Field label="Jahreszeit" className="feld-breit"><Seg value={st.season ?? 'auto'} options={[{ v: 'auto', l: 'Auto' }, { v: 'fruehling', l: 'Frühling' }, { v: 'sommer', l: 'Sommer' }, { v: 'herbst', l: 'Herbst' }, { v: 'winter', l: 'Winter' }]} onChange={(v) => s.setSettings({ season: v })} /></Field>
         <Field label="Bewegung"><Seg value={st.motion} options={[{ v: 'auto', l: 'System' }, { v: 'voll', l: 'Voll' }, { v: 'reduziert', l: 'Reduziert' }]} onChange={(v) => s.setSettings({ motion: v })} /></Field>
         <Field label={`Parallaxe ${Math.round((st.parallax ?? 1) * 100)} %`}><input className="range" type="range" style={fuell(st.parallax ?? 1, 0, 1.5)} min={0} max={1.5} step={0.1} value={st.parallax ?? 1} onChange={(e) => s.setSettings({ parallax: Number(e.target.value) })} /></Field>
       </div>
       <label className="row small" style={{ cursor: 'pointer' }}><input type="checkbox" checked={st.showQuote} onChange={(e) => s.setSettings({ showQuote: e.target.checked })} /> Spruch des Tages anzeigen (wechselt täglich und nach Tageszeit)</label>
-      <Field label="Hinweise"><Seg value={st.notifications ?? 'alle'} options={[{ v: 'alle', l: 'Alle' }, { v: 'wichtig', l: 'Nur wichtige' }, { v: 'aus', l: 'Aus' }]} onChange={(v) => s.setSettings({ notifications: v })} /></Field>
+      <Field label="Hinweise">
+        <Seg value={st.notifications ?? 'alle'} options={[{ v: 'alle', l: 'Alle' }, { v: 'wichtig', l: 'Nur wichtige' }, { v: 'aus', l: 'Aus' }]} onChange={(v) => s.setSettings({ notifications: v })} />
+        <span className="xs muted">„Nur wichtige“ zählt Warnungen und Konflikte. „Aus“ blendet die Zahl aus.</span>
+      </Field>
+      <Hinweiszeiten />
       <div className="grid2">
         <Field label="Standarddrucker"><select className="select" value={st.defaultPrinterId ?? ''} onChange={(e) => s.setSettings({ defaultPrinterId: e.target.value || undefined })}><option value="">{s.devices.some((d) => d.kind === 'drucker') ? '–' : 'noch kein Drucker'}</option>{s.devices.filter((d) => d.kind === 'drucker').map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
         <Field label="Bevorzugte Materialien">{mats.length === 0 ? <span className="xs muted" style={{ padding: '4px 0' }}>Noch keine Rollen</span> : <div className="pills pills--frei">{mats.map((m) => <button key={m} type="button" aria-pressed={!!st.preferredMaterials?.includes(m)} className={`pill${st.preferredMaterials?.includes(m) ? ' pill--on' : ''}`} onClick={() => s.setSettings({ preferredMaterials: st.preferredMaterials?.includes(m) ? st.preferredMaterials.filter((x) => x !== m) : [...(st.preferredMaterials ?? []), m] })}>{m}</button>)}</div>}</Field>
@@ -156,28 +148,45 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
           <button className="btn btn--sm btn--ghost btn--danger" onClick={() => { if (confirm(isDemo ? 'Alle Daten durch die Demodaten ersetzen?' : 'Wirklich alle Projekte, Rollen, Drucke und Termine in „Meine Werkstatt“ löschen? Deine Geräte, Werkzeuge und Einstellungen bleiben. Bist du angemeldet, wird der leere Stand auch in dein Konto übernommen.')) s.resetDemo(); }}><IRefresh width={13} height={13} /> {isDemo ? 'Demodaten zurücksetzen' : 'Werkstatt leeren'}</button>
         </div>
         {err ? <span className="pill pill--bad xs">{err}</span> : null}
+        <Dateipaket />
         <span className="xs muted">Speicher: {fmtNum(bytes.total / 1024)} KB von ≈ 5 MB belegt, davon {fmtNum(bytes.photos / 1024)} KB Fotos. {isDemo ? 'Die Beispiel-Werkstatt liegt nur in diesem Browser.' : 'Die Daten liegen in diesem Browser. Bist du angemeldet, zusätzlich in deinem Konto.'}{bytes.total > 4_000_000 ? ' Der Speicher ist fast voll: Fotos entfernen oder exportieren.' : ''}</span>
       </Field>
       <Field label={`Papierkorb (${trash.length})`}>
-        {trash.length === 0 ? <span className="xs muted">Leer.</span> : trash.map((p) => <div key={p.id} className="row small"><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.deletedAt)}</span><button className="btn btn--sm" onClick={() => { s.restoreProject(p.id); s.toast(`„${p.name}“ wiederhergestellt`); }}>Wiederherstellen</button><button className="btn btn--sm btn--ghost btn--danger" onClick={() => { if (confirm(`„${p.name}“ endgültig löschen? Aufgaben und offene Drucke des Projekts werden entfernt, fertige Drucke bleiben im Eingang erhalten.`)) s.purgeProject(p.id); }}>Endgültig</button></div>)}
+        {trash.length === 0 ? <span className="xs muted">Leer.</span> : trash.map((p) => <div key={p.id} className="row small"><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.deletedAt)}</span><button className="btn btn--sm" onClick={() => { s.restoreProject(p.id); s.toast(`„${p.name}“ wiederhergestellt`); }}>Wiederherstellen</button><button className="btn btn--sm btn--ghost btn--danger" onClick={() => { if (confirm(`„${p.name}“ endgültig löschen? Aufgaben und offene Drucke des Projekts werden entfernt, fertige Drucke bleiben im Eingang erhalten.`)) s.purgeProject(p.id, aktuellerTagebuchSchluessel(p.id)); }}>Endgültig</button></div>)}
       </Field>
     </Sheet>
   );
 }
 
-const OK = ['Alle 17 Inselbilder vom Nutzer erzeugt (Welten, Projektwelten, Rahmen für eigene Fotos), einheitlicher heller Stil', 'Acht Projektwelten (Garten, Küche & Haushalt, Fahrzeug, Büro, Hobby, Technik, Deko, Modellbau) als Inselbilder vom Nutzer, werden im Projektformular nach Bereich und Art vorgeschlagen', 'Jahreszeiten: automatisch nach Datum (oder fest in den Einstellungen) färben die Inseln, legen eine Stimmung über die Landschaft, lassen Blütenblätter, Pollen und Glühwürmchen, Laub oder Schneestaub treiben; Startwelt zeigt Jahreszeit und Tage bis zur nächsten, Wetterwelt gibt Werkstatt-Tipps je Jahreszeit', 'Uhr auf der Heute-Insel: ein modernes Zifferblatt mit Zahlen im Messingring des Pavillons, die Zeiger laufen mit der echten Zeit; die Namen der Welten stehen auf den Tafeln im Fels', 'Mobiler Begleiter: unter 900 px Breite eine eigene einfache Oberfläche mit Reitern Start, Heute, Projekte, Material, Mehr (gleiche Daten, gleiche Formulare); Tablet quer und Desktop zeigen die räumliche Werkstatt', 'Startwelt (Variante B): Uhr, Datum, Begrüßung, Wetter, Spruch, Landschaft nach Tageszeit, Inseln als Orientierung, Scrollen = Erkunden', 'Räumliche Navigation: Welten als große Inseln, aktive Welt vorn, Parallaxe, Wolken unter den Inseln, Tag/Dämmerung/Nacht nach echtem Sonnenstand', 'Echtes Wetter von Open-Meteo: aktuell, 24 h mit Temperaturkurve, 7 Tage, Tageslicht, Luftdruck, UV, Wetter-Hinweise (Regelbasiert), beste 8 Stunden nach PV-Regel des Plans', 'Projekt-Flow in fünf Schritten: Idee, Projektart (11 Arten + eigene), Einsatzbereiche (12 + eigene), Projektwelt (3 Vorschläge, eigenes Bild mit Rahmen), Details; Meilenstein-Vorlagen je Projektart; Lichtmoment im Karussell', 'Projekte-Welt: Karussell, Status an der Insel (Bereit/Blockiert/Geplant), Fortschritt, Chips, Aktuelles im Projekt, Ähnliche Projekte, Filter mit Zählern', 'Innenwelt rund um die Insel: Meilensteine, Versionen (Vergleich), Material, Drucke, Dateien, Aufgaben (mit Checklisten-Vorlagen), Werkzeuge, Bilder/3D/Notizen, Historie; Vollansichten als Seitenpanel', 'Drucke planen, Warteschlange mit Bereit/Blockiert und Wartegrund, Ergebnis Erfolg/Nacharbeit/Fehldruck (Nacharbeit → Aufgabe), Eingang mit Projektvorschlägen (hoch/mittel/niedrig), neues Projekt aus Druck, Ignorieren', 'AMS-Slots mit Füllstand, Statistiken 30 Tage, Energie-Messwerte (Messung ≠ Schätzung), Kalibrierungs-Vorlagen am Gerät', 'Material: Rollen einzeln (vorhanden/reserviert/verfügbar, Verbrauch genau einmal gebucht), Trocknung planen mit Geräteprofilen, Herstellerfarben, Produktkatalog (16) und Materialvergleich, Top-Materialien, Einkaufsliste', 'Archiv: Galerie, Zeitreise, beliebte Tags, Wiederentdecken, Filter (Art, Bereich, Material, Drucker, Jahr), Vorlagen (manuell oder beim Abschluss), Erfahrungen', 'Hinweise-Glocke mit Konflikten (Wartung, Fehlmengen, Fehldruck ohne Folge, leere Rollen, Eingang, fehlendes Werkzeug, Final-Version → Abschluss), Halo an blockierten Inseln', 'Papierkorb mit Wiederherstellen, Export/Import als JSON, Demodaten zurücksetzen, Speicheranzeige, Einstellungen (Name, Thema, Bewegung, Parallaxe, Hinweise, Standarddrucker, Materialien, PV, Strompreis)', 'Suche mit Strg+K über Projekte, Versionen, Aufgaben, Drucke, Rollen, Geräte, Historie; zuletzt genutzt gewichtet', 'Eigene Drucker, AMS, Trockner und Werkzeuge anlegen, bearbeiten und löschen; Wartung mit Fälligkeit planen', 'Rückgängig nach dem Löschen oder Abbrechen (einige Sekunden lang im Hinweis unten)', 'Freie Ortswahl für Wetter, Tageslicht und Solarfenster (Suche nach Ort oder Postleitzahl, eigener Standort)', 'Einkaufsliste auch im mobilen Begleiter', 'Zwei Bereiche: Beispiel-Werkstatt mit Demodaten und „Meine Werkstatt“ mit leerem Start', 'Konto mit Google oder E-Mail und Synchronisation von „Meine Werkstatt“ über den eigenen Webspace (PHP und MySQL bei Hostinger)'];
-const DEMO = ['Druckfortschritt (läuft nach der geschätzten Dauer mit, keine Geräteanbindung; das Ergebnis buchst du selbst)', 'Solarstrom und Stromschätzung (Formel kWp × Einstrahlung / 1000 × 0,82), Wetter-Hinweise sind Regeln, keine amtlichen Warnungen', 'Kalendertermine (Beispiele), Dateien und 3D-Modelle (Platzhalter; eigene Fotos werden gespeichert)', 'Projektvorschläge im Eingang (einfacher Namensabgleich)', 'Landschaft wechselt nach echtem Sonnenstand (Morgendämmerung, Sonnenaufgang, Morgen, Mittag, Nachmittag, goldene Stunde, Sonnenuntergang, blaue Stunde, Mondnacht) und bei Nebel, Regen oder bedecktem Himmel nach dem echten Wetter'];
-const LATER = ['Persönliche Freigabe, Rollen (Eigentümer/Bearbeiter/Leser), feinerer Offline-Abgleich je Eintrag', 'Entwicklungszweige (V3A/V3B), Merge mit Änderungsbericht, räumliche Zeitreise, Wiederherstellen alter Zustände', 'Lebendige Vorlagen und ähnliche Projekte mit selektiver Übernahme und Konfliktansicht', 'STL/3MF-Betrachter und automatische Renders, Slicer-Import, Druckeranbindung, Kameras, Sensoren, reale PV-Daten, dynamische Stromtarife', 'Natürliche Sprache in der Suche, Werkstattkalender (Woche/Monat), externe Kalender, Push, installierbare App', 'Gerätevorlagen (X2D, A1, AMS 2 Pro, AMS HT), Düsenverwaltung, Diagnose mit Symptomen, Etiketten/QR-Erkennung'];
-
 export function UeberSheet() {
-  const s = useStore();
+  const closeSheet = useStore(s => s.closeSheet);
+  const openSheet = useStore(s => s.openSheet);
   return (
-    <Sheet title="Über diesen Entwurf" icon={<IInfo />} onClose={s.closeSheet} foot={<button className="btn" onClick={() => s.openSheet({ kind: 'einstellungen' })}>Zurück zu den Einstellungen</button>}>
-      <p className="small">3Druckwerkbank, Stand {standMeta('wb-stand-datum') || 'unbekannt'} (<span title="Kennung dieses Stands">{standMeta('wb-stand') || 'unbekannt'}</span>). Die App läuft im Browser; „Meine Werkstatt“ lässt sich über ein Konto auf dem eigenen Webspace synchronisieren. Grundlage: Gesamtprompt, Bildreferenzen und der Gesamtplan (Nachtrag 30.09. + Fachübersicht 25.09.2026).</p>
-      <Field label="Funktioniert bereits">{OK.map((x) => <span key={x} className="small">✓ {x}</span>)}</Field>
-      <Field label="Nur demonstriert">{DEMO.map((x) => <span key={x} className="small muted">◐ {x}</span>)}</Field>
-      <Field label="Kommt später">{LATER.map((x) => <span key={x} className="small faint">○ {x}</span>)}</Field>
-      <p className="xs faint">Bilder: neun Landschaften und die Inseln für Heute, Material, Wetter, Archiv und Drucker vom Nutzer per KI erzeugt; Werkstatt-, Elektronik-, Ideeninsel, Rahmenbasis und Landschaft aus den vorhandenen Assets. Wetterdaten: Open-Meteo. Ohne Anmeldung verlassen keine Werkstattdaten diesen Browser.</p>
+    <Sheet title="Über diesen Entwurf" icon={<IInfo />} onClose={closeSheet}
+      foot={<button className="btn" onClick={() => openSheet({ kind: 'einstellungen' })}>Zurück zu den Einstellungen</button>}>
+      <p className="small">3Druckwerkbank, Stand {standMeta('wb-stand-datum') || 'unbekannt'} (
+        <span title="Kennung dieses Stands">{standMeta('wb-stand') || 'unbekannt'}</span>).
+        Die Werkbank läuft als Web-App auf dem Computer und am Handy.</p>
+      <div className="reise-einstieg"><ReiseStart /></div>
+      <Field label="Hilfe zur Werkbank">
+        <div className="reise-hilfe">
+          {stationen.map(station => <details key={station.ziel}>
+            <summary>{station.titel}</summary>
+            <p className="small">{station.text} {station.tipp}</p>
+          </details>)}
+        </div>
+      </Field>
+      <Field label="Beispiel und eigene Werkstatt">
+        <p className="small">Die Beispiel-Werkstatt enthält erfundene Daten. Sie liegt getrennt von deiner
+          eigenen Werkstatt im Browser. Über „Bereich“ kannst du wechseln.</p>
+        <p className="small">Unter „Konto“ siehst du den Abgleich deiner eigenen Werkstatt.
+          In den Einstellungen kannst du für den aktiven Bereich eine JSON-Sicherung herunterladen.</p>
+      </Field>
+      <Field label="Messwerte und Schätzungen">
+        <p className="small">Druckzeiten und Solarfenster sind Planungshilfen. Wetterdaten stammen von Open-Meteo.
+          Die Wetterhinweise der Werkbank ersetzen keine amtlichen Warnungen.</p>
+      </Field>
+      <p className="xs muted">Die Inseln und Landschaften verbinden eigene Bildvorlagen mit KI-generierten Motiven.</p>
     </Sheet>
   );
 }

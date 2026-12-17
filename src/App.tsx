@@ -54,6 +54,25 @@ export function App() {
   const prints = useStore((s) => s.prints);
   const [carousel, setCarousel] = useState(0);
 
+  // QR labels point into this workspace. Wait for a synced roll and never replace an open form.
+  useEffect(() => {
+    const code = route.spoolCode;
+    if (!code || sheet || commandOpen) return;
+    let active = true;
+    const message = 'Diese Rolle ist in der aktuellen Werkstatt noch nicht verfügbar.';
+    const wait = window.setTimeout(() => { if (active) useStore.getState().toast(message); }, 4000);
+    void import('./lib/etikett').then(({ findeRollenId }) => findeRollenId(spools, code)).then(id => {
+      if (!id || !active) return;
+      const store = useStore.getState();
+      if (store.ui.sheet || store.ui.commandOpen || location.hash !== '#/material/' + code) return;
+      clearTimeout(wait);
+      history.replaceState(history.state, '', '#/material');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      store.openSheet({kind:'spule', spoolId:id});
+    }).catch(() => { /* Keep the overview and the message if offline. */ });
+    return () => { active = false; clearTimeout(wait); };
+  }, [route.spoolCode, spools, sheet, commandOpen]);
+
   const reducedPref = useMedia('(prefers-reduced-motion: reduce)');
   const reducedTransparency = useMedia('(prefers-reduced-transparency: reduce)');
   const glas = kartenglas.useWahl();
