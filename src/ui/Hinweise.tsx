@@ -63,7 +63,6 @@ export function HinweisKnopf({ now, mobil }: { now: Date; mobil?: boolean }) {
   const label = info && !zahl ? 'Hinweise · ' + info : 'Hinweise (' + zahl + ')';
   return (
     <button className={mobil ? 'glass m-ico' : 'glass chip btn--icon'} type="button" aria-label={label}
-      style={mobil ? undefined : { width: 40, height: 40, position: 'relative' }}
       title={info || 'Hinweise'} onClick={() => open({ kind: 'hinweise' })}>
       <IBolt />
       {zahl > 0 && <span className="badge hinweiszahl" aria-hidden>{zahl}</span>}

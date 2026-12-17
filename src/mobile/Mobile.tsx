@@ -17,8 +17,7 @@ import { IslandNav } from './IslandNav';
 import { sceneLook, type Look } from '../scene/looks';
 import type { Route } from '../router';
 import { islandSrc, islandNightSrc, ASSET_VERSION } from '../scene/Island';
-import { workspace, WORKSPACE_META } from '../lib/workspace';
-import { Logo } from '../ui/TopBar';
+import { HeaderTools, WorkshopMark } from '../ui/TopBar';
 import { Check, Progress, Stack } from '../ui/Glass';
 import { Jahrbuch } from '../ui/Jahrbuch';
 import { archiveReports } from '../lib/jahrbuch';
@@ -33,9 +32,8 @@ import { SheetHost, MWetter, NotesField, BambuKarte, BambuWerte, BambuAmsFeld, B
 import { CommandBar } from '../ui/CommandBar';
 import { Toast } from '../ui/Toast';
 import { weich, leer } from '../ui/gehen';
-import { HinweisKnopf } from '../ui/Hinweise';
 import { STAGES, type Project } from '../types';
-import { IHome, IClock, IFlag, ILayers, IList, ISearch, IBolt, IGear, IUser, IPrinter, ISun, IArchive, IArrowL, IChevR, IPlus, ISkip, IPlay, ISpool, IWrench, ICal, ICart, ITrash } from '../ui/Icons';
+import { IHome, IClock, IFlag, ILayers, IList, IBolt, IGear, IPrinter, ISun, IArchive, IArrowL, IChevR, IPlus, ISkip, IPlay, ISpool, IWrench, ICal, ICart, ITrash } from '../ui/Icons';
 
 type Tab = 'start' | 'heute' | 'projekte' | 'wetter' | 'mehr';   // the weather has its own tab (owner, 1.12.: more important than the material, which is behind "Mehr" now)
 /** Uhrzeit für heute, „Morgen“ für den Folgetag, sonst Wochentag und Datum. */
@@ -138,7 +136,6 @@ export function Mobile() {
   const route = useRoute();
   const now = useNow(1000);
   const s = useStore(useShallow((st) => ({ settings: st.settings, weather: st.weather, sheet: st.ui.sheet, commandOpen: st.ui.commandOpen, projects: st.projects })));
-  const openSheet = useStore((st) => st.openSheet); const setCommand = useStore((st) => st.setCommand);
   useWasser();
   const today = todayDaily(s.weather?.data, now);
   const look: Look = sceneLook(now, today?.sunrise, today?.sunset, s.weather?.data.hourly.length ? s.weather.data.current.code : undefined);
@@ -155,11 +152,8 @@ export function Mobile() {
     <div className="m-shell" data-wasser="mobil" data-look={look} data-nacht={look === 'blau' || look === 'daemmerung' ? 'daemmer' : undefined}>
       <SceneBg src={sceneSrc(scene, night)} srcSet={sceneSrcSet(scene, night)} />
       <header className="m-head">
-        <button className="brand" onClick={() => navigate({ world: 'start' })}><Logo size={30} /><div><b>3Druckwerkbank</b><span className={`ws-chip ws-chip--${workspace} ws-chip--mini`} role="button" aria-label={`Bereich: ${WORKSPACE_META[workspace].label}. Wechseln`} onClick={(e) => { e.stopPropagation(); openSheet({ kind: 'bereich' }); }}><i className="dot" />{WORKSPACE_META[workspace].short}</span></div></button>
-        <span className="spacer" />
-        <button className="glass m-ico" onClick={() => setCommand(true)} aria-label="Suche"><ISearch /></button>
-        <HinweisKnopf now={now} mobil />
-        <button className="glass m-ico" onClick={() => openSheet({ kind: 'menue' })} aria-label="Konto und Einstellungen"><IUser /></button>
+        <WorkshopMark mobile />
+        <HeaderTools now={now} mobile />
       </header>
       <main className="m-main" data-seite={scene} key={scene + (project?.id ?? '')}>
         {tab === 'start' ? <MStart now={now} look={look} /> : tab === 'heute' ? <MHeute now={now} /> : tab === 'projekte' ? (project ? <MProjekt p={project} now={now} /> : <MProjekte />) : tab === 'wetter' ? <MWetter now={now} /> : route.world === 'material' ? <><button className="m-back" onClick={() => navigate({ world: 'druck' })}><IArrowL width={16} height={16} /> Mehr</button><MMaterial /></> : <MMehr now={now} world={route.world} />}

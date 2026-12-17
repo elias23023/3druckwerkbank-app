@@ -1,0 +1,103 @@
+// Isolated demo. Exercise both workspace names in a fresh local browser only.
+import assert from 'node:assert/strict';
+import { APP, pw, wetterRoute } from './lib.mjs';
+
+const origin = new URL(APP);
+assert(['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname));
+const browser = await pw.chromium.launch();
+const screens = [
+  [320, 680], [360, 800], [375, 812], [376, 812], [390, 844], [900, 920],
+  [901, 720], [971, 740], [1041, 745], [1191, 780], [1431, 821], [2000, 993], [2554, 1262],
+];
+try {
+  const page = await browser.newPage({ timezoneId: 'Europe/Vienna', serviceWorkers: 'block',
+    viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.stack ?? e.message));
+  page.setDefaultTimeout(15000);
+  const now = new Date('2026-12-17T20:37:00+01:00');
+  await page.clock.setFixedTime(now);
+  await page.addInitScript(() => localStorage.setItem('3druckwerkbank:willkommen', '1'));
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin.origin) return route.abort();
+    if (url.pathname === '/api/health') {
+      return route.fulfill({ json: { configured: true, user: { id: 8, name: 'Paul', email: 'p@example.test', provider: 'email' } } });
+    }
+    if (url.pathname === '/api/workshops') return route.fulfill({ json: { workshops: [] } });
+    if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
+    return route.continue();
+  });
+  await wetterRoute(page, 'nebel', +now);
+  await page.goto(APP + '/#/start');
+  const header = page.locator('.m-head, .topbar');
+  const mark = header.locator('.workshop-mark');
+  const badge = header.locator('.hinweiszahl');
+  const area = header.locator('.ws-chip');
+  const close = async () => {
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.sheet,.cmd') && !history.state?.wbBogen);
+  };
+  for (const workspace of ['Beispiel', 'Meine Werkstatt']) {
+    await area.getByText(workspace, { exact: true }).waitFor();
+    for (const world of ['start', 'heute']) {
+      await page.goto(APP + '/#/' + world);
+      for (const [width, height] of screens) {
+        const mobile = width <= 900;
+        await page.setViewportSize({ width, height });
+        await page.locator(mobile ? '.m-main[data-seite="' + world + '"]' : '[data-world="' + world + '"] .topbar').waitFor();
+        await mark.waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        if (workspace === 'Beispiel') {
+          await badge.waitFor();
+          await badge.evaluate(el => { el.textContent = '100'; });
+        }
+        const issues = await header.evaluate(el => {
+          const problems = [];
+          const controls = [...el.querySelectorAll('button, .topbar__clock')].filter(e => e.offsetWidth);
+          let end = 0;
+          for (const node of controls) {
+            const box = node.getBoundingClientRect();
+            const label = node.getAttribute('aria-label') || node.className;
+            if (box.left < end - .5 || box.right > innerWidth || box.top < 0) problems.push(label + ' overlaps or clipped');
+            if (node.closest('.head-tools,.workshop-mark') && Math.min(box.width, box.height) < 43.9) problems.push(label + ' <44');
+            end = box.right;
+          }
+          const avatar = el.querySelector('.topbar__initial')?.getBoundingClientRect();
+          if (!avatar || avatar.width !== avatar.height) problems.push('account not round');
+          const start = el.querySelector('.topbar--start .topbar__search')?.getBoundingClientRect();
+          if (start && Math.abs(start.left + start.width / 2 - innerWidth / 2) > 1) problems.push('search not centred');
+          return problems;
+        });
+        assert.deepEqual(issues, [], [workspace, world, width, ...issues].join(' '));
+        if (world !== 'start' || workspace !== 'Beispiel' || ![390, 2000].includes(width)) continue;
+        await area.focus();
+        await page.keyboard.press('Enter');
+        await page.getByRole('dialog', { name: 'Bereich wählen' }).waitFor();
+        await close();
+        for (const [selector, title] of [
+          ['[aria-label^="Hinweise"]', 'Hinweise'],
+          ['.topbar__konto', mobile ? 'Konto und Einstellungen' : 'Konto'],
+          ...(mobile ? [] : [['[aria-label="Einstellungen"]', 'Einstellungen']]),
+        ]) {
+          const button = header.locator(selector);
+          if (mobile) await button.tap(); else await button.click();
+          await page.getByRole('dialog', { name: title, exact: true }).waitFor();
+          await close();
+        }
+        await header.locator('[aria-label^="Suche"]').click();
+        await page.getByRole('combobox', { name: 'Werkstatt durchsuchen' }).waitFor();
+        await close();
+      }
+      console.log(workspace, world, screens.length, 'Formate geprüft');
+    }
+    await header.locator('.workshop-home').click();
+    await page.waitForURL('**/#/start');
+    if (workspace === 'Beispiel') {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator('.m-head .ws-chip').tap();
+      await page.getByRole('button', { name: 'Zu „Meine Werkstatt“ wechseln' }).tap();
+    }
+  }
+  assert.deepEqual(errors, []);
+} finally { await browser.close(); }

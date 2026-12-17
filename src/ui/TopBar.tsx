@@ -1,7 +1,7 @@
 import { useStore } from '../store';
 import { useNow } from '../lib/time';
 import { fmtLongDate, fmtTime, fmtNum } from '../lib/format';
-import { IGear, ISearch, IUser } from './Icons';
+import { IChevR, IGear, ISearch, IUser } from './Icons';
 import { useAuth } from '../lib/cloud';
 import { workspace, WORKSPACE_META } from '../lib/workspace';
 import { WeatherIcon } from './WeatherIcon';
@@ -16,11 +16,58 @@ export function Logo({ size = 36 }: { size?: number }) {
   return <img className="brand__logo" src={logoUrl} width={size} height={size} alt="" aria-hidden draggable={false} />;
 }
 
+/** The two native controls are separate hit areas, including on small phones. */
+export function WorkshopMark({ mobile = false }: { mobile?: boolean }) {
+  const openSheet = useStore(s => s.openSheet);
+  const area = WORKSPACE_META[workspace];
+  const name = <b className="workshop-name">3Druckwerkbank</b>;
+  return (
+    <div className="workshop-mark">
+      <button className="workshop-home" type="button" onClick={() => navigate({ world: 'start' })}
+        aria-label="3Druckwerkbank – Zur Startwelt" title="Zur Startwelt">
+        <span className="workshop-seal"><Logo size={44} /></span>
+        {!mobile && <span>{name}<span className="brand__motto">Ideen. Machen. Erleben.</span></span>}
+      </button>
+      <button type="button" className={`ws-chip ws-chip--${workspace}`}
+        onClick={() => openSheet({ kind: 'bereich' })} title={area.hint}
+        aria-label={`Bereich: ${area.label}. Wechseln`} aria-haspopup="dialog">
+        {mobile && name}
+        <span className="workshop-area">
+          <i className="dot" />{area.short}<IChevR width={14} height={14} aria-hidden />
+        </span>
+      </button>
+    </div>
+  );
+}
+
+export function HeaderTools({ now, mobile = false }: { now: Date; mobile?: boolean }) {
+  const { user, configured } = useAuth();
+  const openSheet = useStore(s => s.openSheet);
+  const setCommand = useStore(s => s.setCommand);
+  const account = user ? `Konto: ${user.email}` : 'Konto';
+  const initial = (user?.name?.trim() || user?.email || 'K').slice(0, 1).toUpperCase();
+  return (
+    <div className="head-tools" role="group" aria-label="Werkstattmenü">
+      {mobile && <button className="glass m-ico" onClick={() => setCommand(true)} aria-label="Suche"><ISearch /></button>}
+      <HinweisKnopf now={now} mobil={mobile} />
+      {!mobile && (
+        <button className="glass chip btn--icon" onClick={() => openSheet({ kind: 'einstellungen' })}
+          aria-label="Einstellungen" title="Einstellungen"><IGear /></button>
+      )}
+      <button className={`glass topbar__konto ${mobile ? 'm-ico' : 'chip btn--icon'}`}
+        onClick={() => openSheet({ kind: mobile ? 'menue' : 'konto' })}
+        aria-label={mobile ? 'Konto und Einstellungen' : account}
+        title={mobile ? 'Konto und Einstellungen' : user?.email ?? (configured ? 'Anmelden' : 'Konto')}>
+        {user?.avatar && !mobile ? <img src={user.avatar} alt="" referrerPolicy="no-referrer" />
+          : user ? <span className="topbar__initial" aria-hidden>{initial}</span> : <IUser />}
+      </button>
+    </div>
+  );
+}
+
 export function TopBar() {
   const now = useNow(1000);
   const weather = useStore((s) => s.weather);
-  const auth = useAuth(); const session = auth.user; const avatar = session?.avatar ?? undefined;
-  const openSheet = useStore((s) => s.openSheet);
   const setCommand = useStore((s) => s.setCommand);
   const cur = weather?.data.hourly.length ? weather.data.current : undefined;
   // Start world: clock, date, greeting and weather stand in the card of the day (src/ui/Tageskarte.tsx), so the bar does not repeat them there
@@ -28,8 +75,7 @@ export function TopBar() {
   const world = useRoute().world; const onStart = world === 'start';
   return (
     <header className={`topbar${onStart ? ' topbar--start' : ''}`}>
-      <button className="brand feld-etikett" onClick={() => navigate({ world: 'start' })} title="Zur Startwelt"><Logo /><div><b>3Druckwerkbank</b><span>Ideen. Machen. Erleben.</span></div></button>
-      <button className={`glass chip ws-chip ws-chip--${workspace}`} onClick={() => openSheet({ kind: 'bereich' })} title={WORKSPACE_META[workspace].hint} aria-label={`Bereich: ${WORKSPACE_META[workspace].label}`}><i className="dot" />{WORKSPACE_META[workspace].short}</button>
+      <WorkshopMark />
       <button className="glass chip topbar__search desktop-only" onClick={() => setCommand(true)} aria-label="Suche öffnen (Strg+K)">
         <ISearch /> <span className="muted">Befehl eingeben oder suchen …</span> <kbd className="pill xs" style={{ marginLeft: 'auto' }}>Strg K</kbd>
       </button>
@@ -39,9 +85,7 @@ export function TopBar() {
         {world === 'heute' ? null : <b>{fmtTime(now)}</b>}<span>{fmtLongDate(now)}</span>
         {cur && world !== 'wetter' ? <span className="topbar__wx" aria-label={`${fmtNum(cur.temp)} °C, ${wmo(cur.code).label}`}><WeatherIcon code={cur.code} isDay={cur.isDay} />{fmtNum(cur.temp)} °C</span> : !cur && weather?.error ? <span className="topbar__wx topbar__wx--aus">Wetter nicht verfügbar</span> : null}
       </div>}
-      <HinweisKnopf now={now} />
-      <button className="glass chip btn--icon topbar__konto" onClick={() => openSheet({ kind: 'konto' })} aria-label={session ? `Konto: ${session.email}` : 'Konto'} title={session ? session.email : auth.configured ? 'Anmelden' : 'Konto'} style={{ width: 40, height: 40 }}>{avatar ? <img src={avatar} alt="" referrerPolicy="no-referrer" /> : session ? <span className="topbar__initial">{(session.name || session.email || 'K').slice(0, 1).toUpperCase()}</span> : <IUser />}</button>
-      <button className="glass chip btn--icon" onClick={() => openSheet({ kind: 'einstellungen' })} aria-label="Einstellungen" style={{ width: 40, height: 40 }}><IGear /></button>
+      <HeaderTools now={now} />
     </header>
   );
 }
