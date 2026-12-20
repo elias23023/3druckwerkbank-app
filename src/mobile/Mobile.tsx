@@ -162,7 +162,7 @@ export function Mobile() {
         {TABS.map((t) => <button key={t.id} className={t.id === tab ? 'on' : ''} onClick={() => go(t.id)} aria-current={t.id === tab ? 'page' : undefined}>{t.icon}<span>{t.label}</span></button>)}
       </nav>
       {s.sheet ? <SheetHost sheet={s.sheet} /> : null}
-      {s.commandOpen ? <CommandBar /> : null}
+      {s.commandOpen ? <CommandBar mobile /> : null}
       <Toast />
     </div>
   );
@@ -354,7 +354,7 @@ function MMaterial() {
   return (
     <>
       <div className="m-grid2"><div className="glass m-stat"><b>{spools.length}</b><span>Rollen</span></div><div className="glass m-stat"><b>{fmtGrams(spools.reduce((a, x) => a + availableGrams(x), 0))}</b><span>verfügbar</span></div></div>
-      {shortages.length ? <Card title="Fehlmengen" icon={<IBolt />}>{shortages.map((x, i) => { const title = `${x.sp.label} nachkaufen`; const listed = shopping.some((it) => !it.done && it.title === title); return <div key={i} className="m-row"><div className="col grow" style={{ gap: 1 }}><span className="small" style={{ color: '#ffb0b0' }}>{x.sp.label}: fehlen {fmtGrams(x.missing)}</span><span className="xs muted">{x.p.name}</span></div><button className="btn btn--sm" disabled={listed} onClick={() => sh.add({ title, qty: '1', price: x.sp.price, projectId: x.p.id, url: x.sp.reorderUrl })}>{listed ? 'Auf der Liste' : '+ Liste'}</button></div>; })}</Card> : null}
+      {shortages.length ? <Card title="Fehlmengen" icon={<IBolt />}>{shortages.map((x, i) => { const title = `${x.sp.label} nachkaufen`; const listed = shopping.some((it) => !it.done && it.title === title); return <div key={i} className="m-row"><div className="col grow" style={{ gap: 1 }}><span className="small material-fehlmenge">{x.sp.label}: fehlen {fmtGrams(x.missing)}</span><span className="xs muted">{x.p.name}</span></div><button className="btn btn--sm" disabled={listed} onClick={() => sh.add({ title, qty: '1', price: x.sp.price, projectId: x.p.id, url: x.sp.reorderUrl })}>{listed ? 'Auf der Liste' : '+ Liste'}</button></div>; })}</Card> : null}
       <Card title="Rollen" icon={<ISpool />}>
         {mats.length > 1 ? <div className="pills"><button aria-pressed={wahl === 'alle'} className={`pill${wahl === 'alle' ? ' pill--on' : ''}`} onClick={() => setMat('alle')}>Alle</button>{mats.map((m) => <button key={m} aria-pressed={wahl === m} className={`pill${wahl === m ? ' pill--on' : ''}`} onClick={() => setMat(m)}>{m}</button>)}</div> : null}
         {spools.length === 0 ? <span className="muted small">Noch keine Rolle angelegt. Mit deinen Rollen behältst du Bestand und Verbrauch im Blick.</span> : null}

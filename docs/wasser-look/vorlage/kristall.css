@@ -135,7 +135,7 @@
 :root [data-wasser] .tk.tk--desk .tk__motto { font-size:12px; }
 :root [data-wasser] .tk.tk--desk .tk__date { font-size:14px; }
 :root [data-wasser] .tk .tk-day::before {
-  inset:-42px -8px 2px; opacity:.96;
+  inset:-42px -8px 2px;
   mask-image: linear-gradient(transparent 8%,black 47%,black 54%,transparent 86%);
 }
 :root [data-wasser] .tk .tk-day .tb { filter:saturate(1.25) drop-shadow(0 1px 2px #22143166); }

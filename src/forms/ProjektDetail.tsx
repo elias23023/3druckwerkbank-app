@@ -90,8 +90,22 @@ export function VersionsFull({ p }: { p: Project }) {
       </div>
       <div className="row"><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'version', projectId: p.id })}><IPlus width={12} height={12} /> Version anlegen</button><span className="xs faint">{cmp.length === 2 ? 'Vergleich:' : 'Zwei Versionen anklicken zum Vergleichen'}</span></div>
       {cmpV.length === 2 ? (
-        <div className="grid2 small" style={{ background: 'rgba(0,0,0,.2)', borderRadius: 10, padding: 8 }}>
-          {cmpV.map((v) => <div key={v.id} className="col"><b>{v.label} <span className={`pill xs ${VSTAT[v.status]}`}>{v.status}</span></b><span className="xs muted">Maße: {v.dims ?? '–'}</span><span className="xs muted">Material: {v.material ?? '–'}</span><span className="xs muted">Einstellungen: {v.settings ?? '–'}</span><span className="xs">{v.changes.map((c) => <span key={c} className="pill xs" style={{ margin: '2px 2px 0 0', background: cmpV.every((o) => o.changes.includes(c)) ? undefined : 'rgba(255,189,107,.25)' }}>{c}</span>)}</span>{v.notes ? <span className="xs">{v.notes}</span> : null}</div>)}
+        <div className="grid2 small versionsvergleich">
+          {cmpV.map(v => (
+            <div key={v.id} className="col">
+              <b>{v.label} <span className={`pill xs ${VSTAT[v.status]}`}>{v.status}</span></b>
+              <span className="xs muted">Maße: {v.dims ?? '–'}</span>
+              <span className="xs muted">Material: {v.material ?? '–'}</span>
+              <span className="xs muted">Einstellungen: {v.settings ?? '–'}</span>
+              <span className="xs">
+                {v.changes.map(c => {
+                  const common = cmpV.every(o => o.changes.includes(c));
+                  return <span key={c} className={common ? 'pill xs' : 'pill xs versionsunterschied'}>{c}</span>;
+                })}
+              </span>
+              {v.notes ? <span className="xs">{v.notes}</span> : null}
+            </div>
+          ))}
         </div>
       ) : null}
     </>

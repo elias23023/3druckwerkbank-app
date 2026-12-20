@@ -7,6 +7,7 @@ assert(['localhost','127.0.0.1','[::1]'].includes(origin.hostname));
 const sel = ['.progress-dial b','.project-hero h2','.project-hero .desc','.project-hero .chip','.project-hero .btn','.project-hero .pill','.topbar__clock b','.topbar__clock span',
   '.panel__head h3','.panel__body .small.ellipsis','.panel__body .xs.muted','.panel__body .xs.faint','.panel .tbl td b','.panel .tbl th','.panel .pill','.panel .btn',
   '.m-card .m-row .muted','.m-row .ellipsis','.m-card h3','.m-card .btn','.m-back','.m-kachel b','.m-kachel span','.m-card .xs','header .workshop-name','header .workshop-area','header .brand__motto','header .hinweiszahl','header .topbar__initial',
+  '.m-grid2 > .m-stat b','.m-grid2 > .m-stat > span','.material-fehlmenge','.tagesstand > span','.hours-mini b','.hour b','.wx-tabs button',
   '.feld-kopf h1','.feld-kopf__sub','.cmd__item .grow','.cmd__item small','.cmd__group','.sheet__head h2',
   '.sheet .field label','.sheet .seg button','.glasprobe__gruss','.glasprobe__zeit','.sheet .field > .xs.muted'];
 const browser = await pw.chromium.launch();

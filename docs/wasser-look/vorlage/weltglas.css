@@ -1,0 +1,362 @@
+/* Gemeinsames Material der Welten. Die Außenfläche bricht das Licht,
+   die Bedienelemente darauf benötigen keine weiteren Weichzeichner. */
+:root [data-wasser] {
+  --wg-nebel: 27,33,45;
+  --wg-eis: 155,215,223;
+  --wg-farbe: #b7dfe1;
+  --wg-flanke: #a7dce882;
+  --wg-glas: .71;
+  --wg-platte: linear-gradient(155deg,#ffffff13,transparent 58%,#8cdaea0f),
+    rgba(var(--wg-grund),.31);
+  --wg-innen: inset 0 1px 1px #ffffff57, inset 0 0 0 1px #dbf7ff24,
+    inset 0 -3px 6px -4px #bde8fc52,0 3px 6px -5px var(--k-tiefe);
+  --wg-aktiv: linear-gradient(165deg,#ffffff38,transparent 52%,#cefdff19),var(--wg-aktion);
+  --wg-auswahl: inset 0 0 0 1.5px var(--wg-wasser), inset 0 2px 3px #ffffff54,
+    inset 0 -4px 8px -4px var(--wg-flanke),0 3px 9px -5px var(--k-tiefe);
+  --wg-schale: inset 0 1.5px 1px #fffd, inset 1px 0 1px #fff6,
+    inset -1px -1px 2px var(--wg-flanke), inset 0 -5px 7px -6px #baf3ffbb,
+    inset 0 6px 9px -8px white, inset 0 0 0 3px #ffffff0f,
+    0 1px 2px #0f233324, 0 15px 32px -14px #0d1d3673;
+  --wg-spiegelung:
+    radial-gradient(ellipse 52% 12px at 30% -3px,#fff9,transparent),
+    radial-gradient(ellipse 40% 13px at 71% 104%,var(--wg-flanke),transparent),
+    radial-gradient(ellipse 52% 91% at 108% -24%,rgba(var(--wg-eis),.19),transparent),
+    linear-gradient(127deg,#f6fcff0e,transparent 43%,#8ec9d408);
+  --wg-fenster: var(--wg-spiegelung),rgba(var(--wg-nebel),var(--wg-glas));
+}
+:root[data-wa-ton="klar"] [data-wasser] {
+  --wg-nebel: 240,249,250;
+  --wg-farbe: #23555e;
+  --wg-flanke: #76adb980;
+  --wg-glas: .64;
+  --wg-platte: linear-gradient(145deg,#ffffff91,transparent 72%),rgba(222,239,243,.33);
+  --wg-innen: inset 0 1.5px 1px #fffe, inset 0 0 0 1px #62819f38,
+    inset 0 -4px 9px -6px #75aabb8f,0 3px 7px -5px #0d30445c;
+  --wa-focus-sitz: rgba(242,251,255,.82);
+}
+:root[data-karten-kontrast] [data-wasser] { --wg-glas: .98; }
+
+/* Unter der Heute-Insel. Nur Text und Symbole, kein weiterer Schalter. */
+[data-wasser] .heute-time .feld-etikett.tagesstand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 5px 0;
+  padding: 9px 5px;
+  border-radius: 24px;
+}
+[data-wasser] .tagesstand > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-inline: clamp(9px,.86vw,17px);
+  margin: 0;
+  font-size: clamp(12px,.78vw,15px);
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+}
+[data-wasser] .tagesstand .ico { width: 17px; height: 17px; }
+[data-wasser] .tagesstand > span + span { border-inline-start: 1px solid var(--wg-linie); }
+[data-wasser] .versionsvergleich { border-radius: 18px; padding: 10px; overflow-wrap: anywhere; }
+[data-wasser] .versionsvergleich > .col { min-width: 0; }
+[data-wasser] .versionsvergleich span.pill {
+  max-width: 100%;
+  white-space: normal;
+  margin: 2px 2px 0 0;
+}
+[data-wasser] .versionsunterschied { font-weight: 700; }
+[data-wasser] .cmd .cmd__input { gap: 12px; }
+[data-wasser] .cmd .cmd__input input { min-width: 0; text-overflow: ellipsis; }
+[data-wasser] .cmd .cmd__group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  letter-spacing: .12em;
+  font-weight: 700;
+  padding-block: 13px 6px;
+}
+[data-wasser] .cmd .cmd__group::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  margin-left: 5px;
+  background: linear-gradient(90deg, var(--wg-linie), transparent);
+}
+[data-wasser] .cmd .cmd__item { border-radius: 16px; }
+[data-wasser] .cmd .cmd__list { margin-bottom: 12px; scroll-padding-block: 4px; }
+[data-wasser="mobil"] .cmd .cmd__input .cmd__close {
+  min-width: 44px;
+  min-height: 44px;
+  margin-block: -6px;
+}
+[data-wasser] .cmd .cmd__item .grow { font-weight: 550; }
+[data-wasser="mobil"] .cmd .cmd__item {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 8px 12px;
+}
+[data-wasser="mobil"] .cmd .cmd__item small { font-size: 12px; max-width: 100% !important; }
+[data-wasser="mobil"] .cmd .cmd__input { padding-inline: 14px; gap: 8px; }
+[data-wasser] .sheet .field > label { font-weight: 570; }
+[data-wasser] .panel .tbl :is(td,th), [data-wasser] .stat b { font-variant-numeric: tabular-nums; }
+[data-wasser] .panel .tbl :is(td,th) { border-color: var(--wg-linie); }
+[data-wasser] .sheet .sheet__head h2 { font-family: var(--display); }
+
+@media (forced-colors:none) {
+  /* Die großen Glasflächen. Die beiden Bildkarten haben ihre eigene Optik. */
+  :root [data-wasser] :is(.ui .glass.panel, .m-main .glass.m-card, .glass.es, .glass.sheet, .glass.cmd)
+    :where(.panel__body, .sheet__body, .cmd__list) { scrollbar-color: var(--wg-linie) transparent; }
+  :root [data-wasser] :is(.ui .glass.panel, .m-main .glass.m-card, .glass.es, .glass.sheet, .glass.cmd):not(.tk,.feld-spruch) {
+    background: var(--wg-fenster) !important;
+    box-shadow: var(--wg-schale) !important;
+    border-color: transparent !important;
+    color: var(--day-ink);
+    text-shadow: var(--day-shade);
+    --text: var(--day-ink);
+    --text-2: var(--day-soft);
+    --text-3: var(--day-soft);
+  }
+  :root [data-wasser] :is(.ui .glass.panel, .m-main .glass.m-card):not(.tk,.feld-spruch) {
+    border-radius: 24px !important;
+  }
+  :root [data-wasser] :is(.glass.sheet,.glass.cmd) {
+    --wg-fenster: var(--wg-spiegelung),rgba(var(--wg-nebel),max(.81, var(--k-feld)));
+  }
+  :root [data-wasser] :is(.glass.panel, .glass.m-card):not(.tk,.feld-spruch) > :is(.panel__head,h3) {
+    color: var(--day-ink);
+    text-shadow: var(--day-shade);
+  }
+  :root [data-wasser] :is(.glass.panel > .panel__head, .m-card > h3, .sheet__head) > svg.ico:first-child {
+    color: var(--wg-farbe) !important;
+    stroke-width: 1.7;
+    border-radius: 50%;
+    background: var(--wg-platte);
+    box-shadow: var(--wg-innen);
+    box-sizing: content-box;
+    padding: 6px;
+    margin: -6px 2px -6px -4px;
+  }
+  :root [data-wasser] :is(.glass.panel > .panel__head, .m-card > h3:first-child)::after {
+    background: linear-gradient(90deg,transparent 1%, var(--wg-linie) 15%, var(--wg-linie) 50%,transparent);
+    box-shadow: 0 1px #ffffff0d;
+  }
+  :root [data-wasser] :is(.glass.panel .panel__head,.glass.m-card > h3) > span.pill:not(.pill--bad,.pill--ok,.pill--warn) {
+    background: var(--wg-platte) !important;
+    color: var(--day-ink) !important;
+    box-shadow: var(--wg-innen) !important;
+    font-weight: 620;
+    font-variant-numeric: tabular-nums;
+  }
+  :root [data-wasser] .glass.panel.feld-kopf:not(.tk,.feld-spruch) {
+    background: radial-gradient(ellipse 68% 115% at -16% 135%,rgba(var(--wg-eis),.12),transparent),
+      var(--wg-fenster) !important;
+  }
+  :root [data-wasser] .feld-kopf--gruss h1 { color: var(--wg-farbe); }
+  :root [data-wasser] .feld-kopf .feld-kopf__sub { color: var(--day-soft); }
+  :root [data-wasser] :is(.heute-time .tagesstand.feld-etikett, .m-main .m-back, .scroll-hint.feld-etikett) {
+    background: var(--wg-fenster) !important;
+    border-color: transparent !important;
+    box-shadow: var(--wg-rand),0 8px 17px -9px var(--k-tiefe) !important;
+    text-shadow: var(--day-shade);
+    color: var(--day-ink) !important;
+    -webkit-backdrop-filter: var(--k-filter) !important;
+    backdrop-filter: var(--k-filter) !important;
+  }
+  :root [data-wasser] .heute-time .tagesstand > span { color: var(--day-ink); }
+  :root [data-wasser] .tagesstand .ico { color: var(--wg-farbe); }
+  :root [data-wasser] :is(.m-main, .ui, .sheet) :is(.link, .back) {
+    color: var(--day-ink);
+    text-decoration-color: var(--wg-wasser);
+    text-underline-offset: .22em;
+  }
+  /* Im Lesebereich ruhige Reihen, beim Zeigen oder Tippen eine eigene Linse. */
+  :root [data-wasser] :is(.glass.panel,.glass.m-card) :is(.item,.sim-item,.dev-row,.m-row)
+    :where(.small,.xs) { text-shadow: var(--day-shade); }
+  :root [data-wasser] :is(.glass.panel,.glass.m-card) :is(.item,.sim-item,.dev-row,.m-row):not(
+    .tk-fact,.project-preview,.rollenkarte,.item--on,:where(.tk *, .feld-spruch *)) {
+    background: linear-gradient(114deg,#ffffff09,transparent 65%) !important;
+    border-radius: 14px !important;
+    box-shadow: inset 0 -1px var(--wg-linie) !important;
+  }
+  :root [data-wasser] :is(.glass.panel .item--on, .m-main .m-stat,
+    .glass.m-card > .m-row:not(.project-preview,.tk-fact,.rollenkarte),
+    .sheet .item:not(.menue-row,.place-hit,.item--on), .sheet .versionsvergleich) {
+    background: var(--wg-platte) !important;
+    box-shadow: var(--wg-innen) !important;
+    border-radius: 16px;
+  }
+  :root [data-wasser] :is(.panel, .sheet, .m-card) :is(.item,.sim-item,.dev-row,.m-row):is(
+    .item--click,.sim-item,.dev-row,.m-row--click):is(:hover,:focus-visible):not(.project-preview,.rollenkarte) {
+    background: var(--wg-platte) !important;
+    box-shadow: var(--wg-rand) !important;
+  }
+  :root [data-wasser] :is(.sheet,.panel) .item.item--on,
+  :root [data-wasser] .sheet .versionsvergleich span.pill.versionsunterschied {
+    color: var(--day-ink) !important;
+    background: var(--wg-platte) !important;
+    box-shadow: var(--wg-auswahl) !important;
+  }
+  :root [data-wasser] .m-stat > b { font-family: var(--display); }
+  :root [data-wasser] .m-main .m-grid2 > .glass.m-stat {
+    background: var(--wg-fenster) !important;
+    box-shadow: var(--wg-schale) !important;
+    -webkit-backdrop-filter: var(--k-filter) !important;
+    backdrop-filter: var(--k-filter) !important;
+  }
+  :root [data-wasser] .m-main .m-stat :is(b,span,small) {
+    color: var(--day-ink) !important;
+    text-shadow: var(--day-shade);
+  }
+  :root [data-wasser] .m-card .material-fehlmenge {
+    color: #ffcdcb !important;
+    font-weight: 650;
+  }
+  :root[data-wa-ton="klar"] [data-wasser] .m-card .material-fehlmenge { color: #782f3b !important; }
+  :root [data-wasser] :is(.panel,.sheet,.m-card) .stat span { color: var(--day-soft); }
+  :root [data-wasser] .panel .tbl tbody tr:hover { background-color: var(--wg-mulde); }
+  :root [data-wasser] :is(.m-card,.panel,.sheet) :is(.check:not(.check--on,.check--skip)) {
+    background: radial-gradient(ellipse at 42% 8%,#ffffff38,transparent 50%),var(--wg-mulde) !important;
+    box-shadow: var(--wg-innen),inset 0 0 0 1px var(--wg-linie) !important;
+  }
+  :root [data-wasser] :is(.m-card,.panel,.sheet) .check.check--on {
+    color: var(--wg-tinte) !important;
+    background: var(--wg-aktiv) !important;
+    box-shadow: var(--wg-rand) !important;
+  }
+
+  /* Der bewegliche Tropfen bleibt die Auswahl. Nur das Glas darunter ändern. */
+  :root [data-wasser] :is(.glass.panel, .glass.m-card, .sheet, .cmd)
+    :is(.tabs, .seg, .pills:has(> button.pill):not(.pills--frei)) {
+    background: linear-gradient(174deg,var(--wg-mulde),transparent 82%),
+      rgba(var(--wg-grund),.67) !important;
+    box-shadow: inset 0 2px 6px -2px #071d334c,inset 0 0 0 1px var(--wg-linie),0 1px 1px #ffffff69 !important;
+    border-radius: 24px;
+  }
+  :root [data-wasser] :is(.panel,.sheet,.m-card) button.pill > span.pill {
+    color: var(--day-ink) !important;
+    background: var(--wg-mulde) !important;
+    box-shadow: inset 0 0 0 1px var(--wg-linie) !important;
+  }
+  :root [data-wasser] :is(.sheet,.m-card,.panel) .pills--frei > button.pill,
+  :root [data-wasser] :is(.sheet,.m-card,.panel) button.glass.pill:not(.pills > *) {
+    background: var(--wg-platte) !important;
+    color: var(--day-ink) !important;
+    box-shadow: var(--wg-innen) !important;
+  }
+  :root [data-wasser] :is(.sheet,.m-card,.panel) :is(.pills--frei > button.pill.pill--on,
+    button.glass.pill.pill--on:not(.pills > *)) {
+    background: var(--wg-platte) !important;
+    box-shadow: var(--wg-auswahl) !important;
+    color: var(--day-ink) !important;
+  }
+  :root [data-wasser] :is(.panel,.m-main,.sheet,.cmd)
+    .btn.btn--ghost:not(.btn--danger,:disabled):not(:where(.tk *, .feld-spruch *, .tk__quote *)) {
+    background: var(--wg-platte) !important;
+    color: var(--day-ink) !important;
+    box-shadow: var(--wg-innen) !important;
+    border-color: transparent !important;
+  }
+  :root [data-wasser] :is(.panel,.m-main,.sheet,.cmd)
+    .btn.btn--icon:not(.btn--danger,:disabled):not(:where(.tk *, .feld-spruch *, .tk__quote *)) {
+    border-radius: 50% !important;
+    box-shadow: var(--wg-rand) !important;
+  }
+  :root [data-wasser] :is(.panel,.m-main,.sheet,.cmd)
+    .btn.btn--ghost:not(.btn--danger,:disabled):is(:hover,:focus-visible):not(:where(.tk *, .feld-spruch *, .tk__quote *)) {
+    box-shadow: var(--wg-rand) !important;
+    background: var(--wg-schimmer),rgba(var(--wg-grund),.62) !important;
+  }
+  :root [data-wasser] :is(.panel,.m-main,.sheet,.cmd)
+    .btn.btn--ghost:not(.btn--danger,:disabled):active {
+    box-shadow: inset 0 2px 5px #0f233356, inset 0 -1px 1px #ffffff97 !important;
+  }
+  :root [data-wasser] :is(.panel,.m-main,.sheet,.cmd)
+    .btn.btn--ghost[aria-pressed="true"]:not(.btn--danger,:disabled) {
+    box-shadow: var(--wg-auswahl) !important;
+  }
+  :root [data-wasser] :is(.panel, .sheet, .m-card, .feld-kopf) :is(.input,.select,.textarea):not(:disabled):hover {
+    box-shadow: inset 0 0 0 1px var(--wg-wasser),inset 0 2px 6px -2px #0d23374d,0 1px 1px #fffa !important;
+  }
+  :root [data-wasser] :is(.panel, .sheet, .m-card, .feld-kopf)
+    :is(.input,.select,.textarea):not(:disabled):focus-visible {
+    outline: 2px solid var(--wg-fokus) !important;
+    outline-offset: 1px !important;
+    box-shadow: var(--wg-innen) !important;
+  }
+  :root [data-wasser] .sheet .sheet__foot {
+    background: linear-gradient(175deg,rgba(var(--wg-grund),.46),rgba(var(--wg-grund),.86));
+    box-shadow: inset 0 1px var(--wg-linie);
+  }
+  :root [data-wasser] :is(.sheet .sheet__head, .cmd .cmd__input) {
+    border-color: var(--wg-linie);
+    background: linear-gradient(150deg,#ffffff10,transparent 65%);
+  }
+
+  /* Suche, kleine Anzeigen und der Aufruf zum Festhalten einer Idee. */
+  :root [data-wasser] .topbar .glass.topbar__search.chip {
+    background: var(--wg-fenster) !important;
+    box-shadow: var(--wg-rand),0 8px 18px -10px var(--k-tiefe) !important;
+    color: var(--day-ink) !important;
+  }
+  :root [data-wasser] :is(.topbar__search,.cmd__input) kbd {
+    color: var(--day-ink) !important;
+    background: var(--wg-platte) !important;
+    box-shadow: var(--wg-innen) !important;
+    border-color: transparent !important;
+  }
+  :root [data-wasser] .cmd .cmd__group { color: var(--day-ink) !important; }
+  :root [data-wasser] .cmd .cmd__item { color: var(--day-ink); }
+  :root [data-wasser] .glass.cmd .cmd__item.on {
+    background: var(--wg-aktiv) !important;
+    box-shadow: var(--wg-rand) !important;
+  }
+  :root [data-wasser] .glass.cmd .cmd__item.on :is(.grow,small) {
+    color: var(--wg-tinte) !important;
+    text-shadow: none !important;
+  }
+  :root [data-wasser] .cmd .cmd__item:not(.on) small { color: var(--day-soft); }
+  :root [data-wasser] :is(.feld-spruch,.tk__quote) .idee-merken {
+    color: var(--wg-tinte);
+    background: var(--wg-aktiv);
+    text-shadow: none;
+    box-shadow: var(--wg-rand),0 4px 12px -5px var(--k-tiefe);
+  }
+  :root [data-wasser] :is(.feld-spruch,.tk__quote) .idee-merken .ico { color: inherit; }
+  :root [data-wasser] :is(.feld-spruch,.tk__quote) .idee-merken:focus-visible { outline-color: var(--wg-fokus); }
+  :root [data-wasser] .tk.tk .tk-facts .tk-fact.tk-fact {
+    background: var(--wg-schimmer),rgba(var(--wg-grund),.6) !important;
+    box-shadow: var(--wg-rand),inset 0 -5px 8px -6px var(--wg-flanke) !important;
+  }
+  :root [data-wasser] .tk.tk .tk-facts .tk-fact.tk-fact .ico { color: var(--wg-farbe); }
+  :root [data-wasser="mobil"] .m-main[data-seite="wetter"] > .tabs.wx-tabs[role="tablist"] {
+    --wa-wahl-on-ink: var(--day-ink);
+    --wa-tab-halo: var(--day-shade);
+    background: var(--wg-fenster) !important;
+    box-shadow: var(--wg-rand) !important;
+    -webkit-backdrop-filter: var(--k-filter);
+    backdrop-filter: var(--k-filter);
+    border-radius: 26px;
+  }
+  :root [data-wasser] .m-main > .tabs.wx-tabs button {
+    color: var(--day-ink) !important;
+    text-shadow: var(--day-shade);
+  }
+  :root [data-wasser] nav.glass[aria-label]:is(.dock,.m-tabs):not([hidden]) {
+    background: var(--wg-fenster) !important;
+    box-shadow: var(--wg-rand),0 10px 24px -8px var(--k-tiefe) !important;
+  }
+  :root [data-wasser] .toast:not(.toast--error) {
+    background: var(--wg-schimmer),rgba(var(--wg-grund),.93) !important;
+    box-shadow: var(--wg-rand) !important;
+    color: var(--day-ink) !important;
+  }
+}
+@media (forced-colors:active) {
+  [data-wasser] .versionsunterschied { outline: 2px solid Highlight; }
+  [data-wasser] .tagesstand { border: 1px solid CanvasText; }
+}

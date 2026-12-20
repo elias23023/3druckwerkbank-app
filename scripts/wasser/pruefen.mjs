@@ -27,7 +27,7 @@
 //  11 Regler (--regler, about three minutes)  the governor of the drops, fed pretended slow pictures (start option debug.cost):
 //                  it steps down, climbs after the wait, a climb that fails doubles the wait, a climb that holds sets it back
 import fs from 'fs';
-import { session, args, abs, lookDir, isTemplate, lookArg, sayLook, inSync, fail, abschied, ENGINES } from './lib.mjs';
+import { session, args, abs, lookDir, isTemplate, lookArg, sayLook, inSync, fail, abschied, diff, ENGINES } from './lib.mjs';
 const a = args({ engine: 'chromium', ton: '', look: 'auto', bild: '' }, { flags: ['app', 'regler'], choices: { engine: ENGINES, ton: ['dunkel', 'klar'] } }); if (a._.length) fail(`this tool takes no word without "--": ${a._.join(' ')}`);
 const appLook = lookArg(a.look), hLook = lookArg(a.look, { harness: true }); if (!isTemplate(hLook)) fail(`--look ${a.look}: this tool checks a copy of the template (kern.css, mobil.css, desktop.css, wasser.js)`);
 const s0 = await session({ engine: a.engine }); let fails = 0; console.log(`harness page: ${hLook === 'vorlage' ? 'the template (docs/wasser-look/vorlage)' : lookDir(hLook)}`);
@@ -36,7 +36,20 @@ if (off && off.length) console.log(`!!   src/wasser differs from the template ($
 const s = { ...s0, harness: (o) => s0.harness({ look: hLook, ...o }), app: async (o) => { const h = await s0.app({ look: appLook, ...o }); sayLook(h); return h; } };   // every page of this run gets the look that was asked for
 const check = (ok, name, found) => { if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name.padEnd(58)} ${typeof found === 'string' ? found : JSON.stringify(found)}`); };
 const noErr = (h, name) => { const e = h.errors.filter((x) => !/open-meteo|Failed to load resource|ERR_|net::/i.test(x)); check(!e.length, `${name}: no page error`, e.length ? e.slice(0, 3) : 'none'); };
-const centre = async (p, sel, i = 0) => { const r = await p.locator(sel).nth(i).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+// The fixed tab bar can cover a button whose box is already inside the viewport.
+// Check the actual hit, including for taps that must not produce a ring.
+const centre = (p, sel, i = 0) => p.locator(sel).nth(i).evaluate((el) => {
+  const hit = () => {
+    const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    return el.contains(document.elementFromPoint(x, y)) ? [x, y] : null;
+  };
+  const visible = hit();
+  if (visible) return visible;
+  el.scrollIntoView({ block: 'center', behavior: 'instant' });
+  const point = hit();
+  if (!point) throw new Error('Tap target still covered: ' + el.outerHTML.slice(0, 100));
+  return point;
+});
 const tap = async (p, sel, i = 0) => { const [x, y] = await centre(p, sel, i); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.up(); };
 const flights = (p, sel = '.m-tabs') => p.evaluate((sel) => document.querySelector(sel).getAnimations({ subtree: true }).filter((an) => an.effect && an.effect.pseudoElement === '::before' && !(an instanceof CSSTransition) && !(an instanceof CSSAnimation)).length, sel);
 const rings = (p) => p.evaluate(() => document.querySelectorAll('.wa-floor .wa-ring').length);
@@ -147,13 +160,16 @@ const sig = (p, sel) => p.evaluate((sel) => { const c = document.querySelector(s
 {
   const h = await s.harness({ ton: a.ton, touch: true }); const p = h.page;
   const left = () => p.evaluate(() => ({ canvases: document.querySelectorAll('.w3-drop').length, on: document.querySelectorAll('[data-w3]').length, lights: document.querySelectorAll('.wa-licht').length, floors: document.querySelectorAll('.wa-floor').length, ruht: document.querySelectorAll('[data-wa-ruht]').length, state: window.Wasser.info.state }));
+  // Compare active drops at the same scroll position before and after the restart.
+  await centre(p, CARD_BTN);
+  await p.waitForTimeout(500);
   const first = await left(); await tap(p, CARD_BTN); await p.waitForTimeout(80);
   await p.evaluate(() => window.Wasser.stop()); await p.waitForTimeout(300); const l = await left();
   check(l.canvases + l.on + l.lights + l.floors + l.ruht === 0 && l.state === 'stopped', '7 stop(): nothing left behind', l);
   await tap(p, CARD_BTN); await p.waitForTimeout(120); check(await rings(p) === 0, '7 after stop(): a tap sends no ring', await rings(p));
   await tap(p, '.m-tabs button', 3); await p.waitForTimeout(700); check(await flights(p) === 0 && await p.evaluate(() => getComputedStyle(document.querySelector('.m-tabs')).getPropertyValue('--wa-tab').trim()) === '3', '7 after stop(): the bead still moves, by CSS alone', '');
   await p.evaluate(() => { window.Wasser.start(); window.Wasser.start(); }); await p.waitForTimeout(1500); const again = await left();
-  check(JSON.stringify(again) === JSON.stringify(first), '7 start() twice: one instance, everything is back as it was', again);   // (the page has 18 buttons and 4 cards, six buttons and one card of them in the hidden close-up)
+  check(JSON.stringify(again) === JSON.stringify(first), '7 start() twice: one instance, everything is back as it was', { first, again });   // (the page has 18 buttons and 4 cards, six buttons and one card of them in the hidden close-up)
   await p.evaluate(() => window.Wasser.start({ drops: '.m-ico', light: '', ringOn: '' })); await p.waitForTimeout(1200); const opt = await left();
   check(opt.canvases === 3 && opt.lights === 0, '7 options: drops ".m-ico" only, no light', opt);
   await tap(p, CARD_BTN); await p.waitForTimeout(120); check(await rings(p) === 0, '7 options: ringOn "" switches the ring off', await rings(p));
@@ -207,9 +223,23 @@ if (a.app) {
   // with reduced motion the water is one still picture: the tapped drop behind the sheet must be the very picture of the same
   // drop when the sheet is opened without touching anything (element.click(): no pointer, no press)
   { const r = await s.app({ ton: a.ton, reduced: true }); const q = r.page;
-    await q.evaluate((sel) => document.querySelector(sel).click(), GEAR); await q.waitForTimeout(700); const ref = await sig(q, GEAR); await r.closeSheet(); await q.waitForTimeout(500);
-    await r.sheet('menue'); await q.waitForTimeout(700); const tapped = await sig(q, GEAR);
-    check(ref && tapped === ref, '9 app: reduced motion: the tapped drop behind the sheet is its picture at rest', ref && tapped === ref ? 'the same pixels' : 'OTHER PIXELS than at rest'); noErr(r, '9'); await r.close(); }
+    // The glass header hides its internal canvas. Compare the composited button in the same open menu.
+    const picture = async () => {
+      await q.waitForSelector('.sheet .menue-row');
+      const clip = await q.locator(GEAR).boundingBox();
+      if (!clip) throw new Error('Missing account button');
+      return q.screenshot({ clip });
+    };
+    await q.evaluate((sel) => document.querySelector(sel).click(), GEAR); await q.waitForTimeout(700);
+    const ref = await picture(); await r.closeSheet(); await q.waitForTimeout(500);
+    await r.sheet('menue');
+    const tapped = await picture(), frames = await q.evaluate(() => window.Wasser.info.frames);
+    await q.waitForTimeout(1000);
+    const rest = await picture(), later = await q.evaluate(() => window.Wasser.info.frames);
+    const changed = (await diff(ref, tapped)).outside, drift = (await diff(tapped, rest)).outside;
+    check(changed === 0 && drift === 0 && Number.isFinite(frames) && later === frames,
+      '9 app: reduced motion: tapped button matches rest and stays still', { changed, drift, frames, later });
+    noErr(r, '9'); await r.close(); }
 }
 /* 10: pull and arrival of the light, the bounds of the master token, the two tones */
 {
@@ -240,7 +270,7 @@ if (a.app) {
   const badLim = lim.filter(([lv, , lit, far, slide, lag]) => lit < 0.1 - 1e-6 || far < 0.1 - 1e-6 || lit > 2.4 + 1e-6 || far > 2.4 + 1e-6 || slide > 24.01 || lag > 28.01 || (lv === 0 && (lit !== 1 || far !== 1 || slide || lag)));
   check(!badLim.length && lim.length === 10, '10 --wa-leben 0 .. 2 at full pull: lean within 0.1 .. 2.4, slide at most 24 px, lag at most 28 px', lim.map((r) => `${r[0]}/${r[1] > 0 ? '+' : '-'}: ${r[2]} ${r[3]} ${r[4]}px ${+r[5].toFixed(1)}px`).join('  '));
   noErr(h, '10'); await h.close();
-  const css = fs.readFileSync(`${lookDir(hLook)}/kern.css`, 'utf8'); const bare = css.replace(/\/\*[^]*?\*\//g, '');
+  const css = fs.readFileSync(`${lookDir(hLook)}/kern.css`, 'utf8'); const bare = css.replace(/\r\n?/g, '\n').replace(/\/\*[^]*?\*\//g, '');
   const block = (from) => { const i = bare.indexOf(from), j = bare.indexOf('\n}', i); return i < 0 ? [] : bare.slice(i, j).match(/--[a-z0-9-]+(?=\s*:)/g) || []; };
   const dunkel = block('[data-wasser] {\n  --wa-drop-red'), klar = block(':root[data-wa-ton="klar"] [data-wasser] {'), named = (bare.match(/data-wa-ton/g) || []).length;
   check(dunkel.length > 40 && JSON.stringify(dunkel) === JSON.stringify(klar) && named === 1, '10 the two tones: the same tokens in the same order, one rule names the tone', `${dunkel.length} and ${klar.length} tokens, data-wa-ton in ${named} rule(s)`);

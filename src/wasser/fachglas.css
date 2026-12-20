@@ -1,0 +1,205 @@
+/* Kopie – nicht von Hand ändern. Quelle: docs/wasser-look/vorlage. Neu holen: node scripts/wasser/uebernehmen.mjs */
+/* Die Fachansichten nutzen dasselbe Licht wie das Projektfeld. Die feinen
+   Scheiben im Inneren greifen auf das bereits weichgezeichnete Glas zurück. */
+@media (forced-colors: none) {
+  :root [data-wasser] :is(.dp-summary, .solarplan__werte, .pflegeplan, .modell,
+                          .jahrbuch__seite, .jahrbuch--leer, .rollendetail) {
+    background: var(--wg-platte);
+    box-shadow: var(--wg-innen);
+    border-color: transparent;
+    color: var(--day-ink);
+    border-radius: 20px;
+  }
+  :root [data-wasser] :is(.dp-summary > b, .solarplan__werte strong, .pflegeplan__kopf b,
+                          .modell__kopf strong, .rollendetail .rolleninfo > b:first-child) {
+    font: 570 16px/1.2 var(--display);
+    color: var(--day-ink);
+  }
+  :root [data-wasser] :is(.druckprobe, .pflegeplan, .rollenetikett, .solarplan) summary {
+    padding-inline: 10px;
+    background: var(--wg-platte);
+    border-radius: 14px;
+    box-shadow: var(--wg-innen);
+    color: var(--day-ink);
+  }
+  :root [data-wasser] :is(.druckprobe, .pflegeplan, .rollenetikett, .solarplan) summary::marker {
+    color: var(--wg-wasser);
+  }
+  :root [data-wasser] :is(.druckprobe, .pflegeplan, .rollenetikett, .solarplan)
+    :is(details[open] > summary, summary:hover) { box-shadow: var(--wg-auswahl); }
+
+  /* Laufender Druck und Materialbestand. Nur der Fortschritt bekommt
+     Petrol. Die Segmente im Materialring behalten ihre Zuordnung. */
+  :root [data-wasser] :is(.donut > svg, .bl__ring, .dp-ring, svg:has(> defs > [id="pg"])) {
+    border-radius: 50%;
+    background:
+      radial-gradient(ellipse 75% 40% at 36% 0%, #fff4, transparent),
+      radial-gradient(closest-side, rgba(var(--wg-grund),.76) 62%, transparent 76%),
+      var(--wg-mulde);
+    color: var(--day-ink);
+    box-shadow: var(--wg-rand);
+  }
+  [data-wasser] :is(.donut, .bl__ring, svg:has(> defs > [id="pg"])) text[opacity] {
+    opacity: 1;
+    fill: var(--day-soft);
+  }
+  [data-wasser] :is(.bl__ring, svg:has(> defs > [id="pg"])) circle:first-of-type {
+    stroke: var(--wg-spur);
+  }
+  [data-wasser] :is([id="pg"], [id="blg"]) stop:first-child { stop-color: var(--wg-wasser); }
+  [data-wasser] :is([id="pg"], [id="blg"]) stop:last-child { stop-color: var(--wg-perle); }
+  :root [data-wasser] :is(.druckprobe, .pflegeplan__schritt) progress { accent-color: var(--wg-wasser); }
+  [data-wasser] .druckplan { --dp-line: var(--wg-linie); }
+  [data-wasser] .druckplan .dp-details {
+    background: var(--wg-platte);
+    border-radius: 13px;
+    box-shadow: var(--wg-innen);
+    color: var(--day-ink);
+    padding-inline: 9px;
+  }
+  [data-wasser] .druckplan .dp-job + .dp-job,
+  [data-wasser] .druckplan .dp-history + .dp-history { margin-block-start: 5px; }
+  [data-wasser] .druckplan .dp-history + .dp-history { border-top: 0; }
+  [data-wasser] .druckplan .dp-job:has(.dp-tools) .dp-details { box-shadow: var(--wg-auswahl); }
+  [data-wasser] .druck-stats { border-color: var(--wg-linie); }
+  [data-wasser] .druck-stats__kopf {
+    padding: 6px 12px;
+    background: var(--wg-platte);
+    border-radius: 18px;
+    box-shadow: var(--wg-rand);
+  }
+  [data-wasser] .druck-stats__kopf[aria-expanded="true"] { box-shadow: var(--wg-auswahl); }
+
+  /* Eigene Mulden für Fach, Temperatur und Werkzeug. Keine Tönung der Rollen. */
+  :root [data-wasser] :is(.ams > div, .bl-werte .bl-wert, .m-wx-werte .m-stat) {
+    color: var(--day-ink);
+    --text-2: var(--day-soft);
+    background: var(--wg-platte);
+    box-shadow: var(--wg-innen);
+    border-radius: 15px;
+    min-width: 0;
+  }
+  :root [data-wasser] :is(.bl-ams .ams > .on, .bl-werte .bl-wert--aktiv) {
+    box-shadow: var(--wg-auswahl);
+  }
+  [data-wasser] .bl-wert i { background: var(--wg-spur); }
+  [data-wasser] .bl-wert u { background: linear-gradient(90deg, var(--wg-wasser), var(--wg-perle)); }
+  [data-wasser] .pflegeplan__zahlen span {
+    text-align: center;
+    background: var(--wg-mulde);
+    border-radius: 12px;
+    box-shadow: var(--wg-innen);
+    padding-block: 4px;
+  }
+  [data-wasser] .pflegeplan__zahlen b { font-family: var(--display); }
+  [data-wasser] .pflegeplan .pflegeplan__name { padding-inline: 7px; }
+  [data-wasser] .pflegeplan__name b { text-decoration-color: var(--wg-wasser); }
+  [data-wasser] .pflegeplan__teil { border-color: var(--wg-linie); }
+
+  /* Die Rollenform und der QR-Code bleiben frei von Reflexionen. */
+  :root [data-wasser] :is(.panel .spool-grid, .m-card) button.rollenkarte {
+    background: var(--wg-platte) !important;
+    border-radius: 18px !important;
+    box-shadow: var(--wg-innen) !important;
+    color: var(--day-ink);
+  }
+  :root [data-wasser] .rollendetail { padding: 10px; }
+  [data-wasser] .rollenkarte .rollentitel {
+    font: 580 15px/1.18 var(--display);
+    color: var(--day-ink);
+  }
+  [data-wasser] .rollenstand { background: var(--wg-spur); }
+  [data-wasser] .rollenstand > i:first-child {
+    background: linear-gradient(180deg,#ffffff47,transparent 58%,#09283519),
+      linear-gradient(90deg,var(--wg-wasser),var(--wg-perle));
+  }
+  [data-wasser] .rollenetikett { border: 0; }
+  [data-wasser] .rollenetikett[open] > summary { margin-bottom: 10px; }
+
+  /* Wetterzeichen über der Insel und die gleichen Messwerte auf dem Handy. */
+  :root [data-wasser="desktop"] .ui .glass.wchip {
+    border-radius: 21px;
+    color: var(--day-ink);
+    text-shadow: var(--day-shade);
+    background: var(--wg-schimmer), rgba(var(--wg-grund),var(--k-feld)) !important;
+    box-shadow: var(--wg-rand) !important;
+    -webkit-backdrop-filter: var(--k-filter) !important;
+    backdrop-filter: var(--k-filter) !important;
+  }
+  :root [data-wasser] :is(.ui .glass.wchip, .m-wx-werte .m-stat > span, .modell__kopf strong) .ico {
+    color: var(--wg-wasser);
+  }
+  [data-wasser] .wchip b { font-family: var(--display); font-variant-numeric: lining-nums tabular-nums; }
+  :root [data-wasser] .hours-mini > div,
+  :root [data-wasser] .hours .hour {
+    background: var(--wg-platte) !important;
+    color: var(--day-ink);
+    box-shadow: var(--wg-innen) !important;
+  }
+  :root [data-wasser] .hours .hour.now {
+    box-shadow: var(--wg-auswahl) !important;
+  }
+  :root [data-wasser] .hours .hour.wx-gewaehlt { outline-color: var(--wg-wasser); }
+  :root [data-wasser] .m-card .hours .hour .wx-risiko[data-nass] { color: var(--day-ink); font-weight: 650; }
+  /* Die farbigen Messreihen entsprechen auf hellem Glas der Desktop-Legende. */
+  :root[data-wa-ton="klar"] [data-wasser="mobil"] .m-main[data-seite="wetter"] :is(.wx, .wx-spanne) {
+    --wx-warm: #84420a;
+    --wx-wasser: #134a73;
+    --wx-luft: #344c65;
+    --wx-gut: #085638;
+    --wx-grund: #eef6ff;
+    --wx-gitter: #20395930;
+  }
+  [data-wasser] .wx-spanne { background: var(--wg-spur); }
+  [data-wasser] .solarplan__details { padding-inline: 4px; }
+
+  /* Archiv, Jahrbuch und Druckstatistik. Der Zähler für einen leeren Monat
+     behält die neutrale, direkt am Balken gesetzte Farbe. */
+  :root [data-wasser] :is(.bars > div > i, .jahrbuch__monate i) {
+    border-radius: 9px 9px 3px 3px;
+    background: linear-gradient(105deg, #fff4, transparent 47%),
+      linear-gradient(var(--wg-perle), var(--wg-wasser));
+    box-shadow: inset 0 1px 1px #fff8, inset 0 0 0 1px var(--wg-linie);
+  }
+  [data-wasser] .jahrbuch__kopf strong,
+  [data-wasser] .jahrbuch__inhalt time { color: var(--day-ink); }
+  [data-wasser] .jahrbuch__seite p { padding-top: 6px; border-top: 1px solid var(--wg-linie); }
+  :root [data-wasser] .gallery .gcard {
+    min-width: 0;
+    background: var(--wg-platte);
+    border-radius: 18px;
+    box-shadow: var(--wg-rand);
+  }
+  [data-wasser] .gallery .gcard > img {
+    background: radial-gradient(ellipse at 42% 65%, #b1e4eb30, transparent 64%);
+  }
+  [data-wasser] .gallery .gcard > div {
+    background: var(--wg-mulde);
+    border-top: 1px solid var(--wg-linie);
+    gap: 4px;
+    flex: 1;
+  }
+  [data-wasser] .gallery .gcard .row { flex-direction: row; padding: 0; gap: 5px; }
+  [data-wasser] .gallery .gcard b { font: 570 15px/1.2 var(--display); }
+
+  /* Modell, Werkzeugleiste und Zeichenfläche behalten die volle Nutzfläche. */
+  [data-wasser] .modell__raum {
+    background:
+      radial-gradient(ellipse 42% 5% at 50% 92%, #092e5052, transparent),
+      radial-gradient(ellipse at 24% -12%, #d2f3ff30, transparent 68%),
+      radial-gradient(circle, var(--wg-linie) 1px, transparent 1.2px) center / 18px 18px,
+      var(--wg-mulde);
+    box-shadow: var(--wg-innen);
+  }
+  [data-wasser] .modell__werkzeug > span {
+    color: var(--day-ink);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (hover: hover) {
+    :root [data-wasser] :is(.panel .spool-grid, .m-card) button.rollenkarte:hover,
+    :root [data-wasser] :is(.gallery .gcard, .druck-stats__kopf, .dp-details, .pflegeplan__name):hover {
+      box-shadow: var(--wg-auswahl) !important;
+    }
+  }
+}

@@ -92,7 +92,14 @@ export async function openDesktop({ look = 'auto', format = '2000', ton = '', ze
   const search = async (text = '') => { await page.keyboard.press('Control+k'); await page.waitForSelector('.cmd', { timeout: 4000 }); if (text) await page.keyboard.type(text, { delay: 40 }); await page.waitForTimeout(500); };
   const closeSearch = async () => { if (await page.locator('.cmd').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(350); } };
   // a real toast with "Rückgängig": a queued print is taken out of the queue in the world "druck" (the app asks with confirm())
-  const toast = async () => { await go('druck'); page.once('dialog', (d) => d.accept()); await click(page.locator('.panel [aria-label="Aus Warteschlange entfernen"]'), 500); await page.waitForSelector('.toast', { timeout: 4000 }); };
+  const toast = async () => {
+    await go('druck');
+    const tools = page.locator('.panel .dp-job [aria-label^="Reihenfolge und Wartegrund"]').first();
+    if (await tools.getAttribute('aria-expanded') !== 'true') await click(tools);
+    page.once('dialog', (d) => d.accept());
+    await click(page.locator('.panel .dp-tools [aria-label="Aus Warteschlange entfernen"]'), 500);
+    await page.waitForSelector('.toast .toast__undo', { timeout: 4000 });
+  };
   // the other workspace ('echt' = Meine Werkstatt, starts completely empty); the page reloads, look and tone are set again
   const bereich = async (ws) => { await page.evaluate((x) => { localStorage.setItem('3druckwerkbank:bereich', x); location.hash = '#/start'; }, ws); await load(() => page.reload({ waitUntil: 'networkidle' })); await inject(); await page.waitForTimeout(900); };
   const welt = async (name) => (name === 'innen' ? project() : go(name));

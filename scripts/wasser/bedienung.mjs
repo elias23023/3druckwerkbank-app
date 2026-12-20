@@ -63,6 +63,16 @@ try {
     const box = page.getByRole('combobox', { name:'Werkstatt durchsuchen' });
     await box.waitFor();
     const items = page.locator('.cmd__item');
+    const close = page.getByRole('button', { name:'Suche schließen' });
+    if (width <= 900) {
+      const area = await close.boundingBox();
+      assert(area && area.width >= 44 && area.height >= 44);
+      await close.click();
+      await page.waitForSelector('.cmd',{state:'detached'});
+      assert(await opener.evaluate(e=>document.activeElement===e));
+      await page.keyboard.press('Enter');
+      await box.waitFor();
+    }
     await items.nth(4).hover();
     assert.equal(await items.nth(4).getAttribute('aria-selected'), 'true');
     await page.keyboard.press('Escape');
@@ -74,7 +84,8 @@ try {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     for (const [key,index] of [['Tab',0],['Shift+Tab',0],['ArrowDown',1],['ArrowDown',2],['ArrowUp',1]]) {
       await page.keyboard.press(key);
-      assert(await box.evaluate(e=>document.activeElement===e));
+      const focused = width <= 900 && key === 'Tab' ? close : box;
+      assert(await focused.evaluate(e=>document.activeElement===e));
       assert.equal(await items.nth(index).getAttribute('aria-selected'), 'true');
       assert.equal(await box.getAttribute('aria-activedescendant'), await page.locator('.cmd__item.on').getAttribute('id'));
     }

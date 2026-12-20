@@ -25,6 +25,9 @@ import './projekttagebuch.css';
 import './entdeckungsreise.css';
 import './kopfleiste.css';
 import './werkglas.css';
+import './weltglas.css';
+import './formglas.css';
+import './fachglas.css';
 import './wasser-skript.js'; // Nebenwirkung: window.Wasser
 import { useEffect } from 'react';
 

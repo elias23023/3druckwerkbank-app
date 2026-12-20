@@ -1,15 +1,28 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { buildIndex, score } from '../lib/search';
-import { ISearch } from './Icons';
+import { IArchive, ICheck, IFlag, IGit, IHistory, IHome, IPrinter, ISearch, ISparkle, ISpool, IWrench, IX } from './Icons';
 import { leaveSheetForCommand } from '../lib/verlauf';
 import { navigate, parseHash } from '../router';
 import { gehtBogen } from './gehen';
 
-export function CommandBar() {
+const groupIcons: Record<string, typeof ISearch> = {
+  Welten: IHome, Projekte: IFlag, Archiv: IArchive, Versionen: IGit, Aufgaben: ICheck,
+  Drucke: IPrinter, Rollen: ISpool, Geräte: IPrinter, Werkzeuge: IWrench, Historie: IHistory, Aktionen: ISparkle,
+};
+
+function ResultGroup({ name }: { name: string }) {
+  const Icon = groupIcons[name] ?? ISearch;
+  return <div className="cmd__group" aria-hidden><Icon width={15} height={15} />{name}</div>;
+}
+
+const searchHint = 'Projekte, Versionen, Aufgaben, Rollen, Geräte … oder „Gehe zu Wetter“';
+
+export function CommandBar({ mobile = false }: { mobile?: boolean }) {
   const s = useStore();
   const [q, setQ] = useState(''); const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const close = () => s.setCommand(false);
   const index = useMemo(() => buildIndex(s, h => navigate(parseHash(h))), [s.projects, s.tasks, s.spools, s.devices, s.prints]); // eslint-disable-line react-hooks/exhaustive-deps
   const recent = s.ui.recent; const favs = useMemo(() => new Set(s.projects.filter((p) => p.favorite).map((p) => p.id)), [s.projects]);
@@ -39,25 +52,36 @@ export function CommandBar() {
   return (
     <div className="cmd-back" ref={gehtBogen} onClick={close}>
       <div className="glass glass--strong cmd" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Suche">
-        <div className="cmd__input"><ISearch />
+        <div className="cmd__input" onKeyDown={e => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === 'Escape') { e.stopPropagation(); close(); }
+          if (e.key === 'Tab') {
+            e.preventDefault();
+            const next = mobile && e.target === input.current ? closeButton : input;
+            next.current?.focus();
+          }
+        }}>
+          <ISearch />
           <input ref={input} value={q} role="combobox" aria-label="Werkstatt durchsuchen" aria-expanded="true"
             aria-autocomplete="list" aria-controls={listId} aria-activedescendant={optionId}
             onChange={e => { setQ(e.target.value); setSel(0); }}
-            placeholder="Projekte, Versionen, Aufgaben, Rollen, Geräte … oder „Gehe zu Wetter“"
+            title={searchHint} placeholder={mobile ? 'Werkstatt durchsuchen …' : searchHint}
             onKeyDown={e => {
               if (e.nativeEvent.isComposing) return;
-              if (e.key === 'Tab') e.preventDefault();
               if (e.key === 'ArrowDown') { e.preventDefault(); if (hits.length) setSel(Math.min(hits.length - 1, active + 1)); }
               if (e.key === 'ArrowUp') { e.preventDefault(); setSel(Math.max(0, active - 1)); }
               if (e.key === 'Enter') { e.preventDefault(); run(active); }
-              if (e.key === 'Escape') { e.stopPropagation(); close(); }
             }} />
-          <kbd className="pill xs">Esc</kbd>
+          {mobile ? (
+            <button type="button" ref={closeButton} className="btn btn--icon cmd__close" onClick={close} aria-label="Suche schließen">
+              <IX aria-hidden />
+            </button>
+          ) : <kbd className="pill xs">Esc</kbd>}
         </div>
         <div className="cmd__list" id={listId} role="listbox" aria-label="Suchergebnisse">
           {hits.length === 0 ? <p className="muted small" style={{ padding: 10 }}>Nichts gefunden. Probiere ein anderes Stichwort.</p> : groups.map((g) => (
             <div key={g} role="group" aria-label={g}>
-              <div className="cmd__group" aria-hidden>{g}</div>
+              <ResultGroup name={g} />
               {hits.map((h, i) => h.group === g ? (
                 <div key={h.id} id={`${listId}-${i}`} role="option" aria-selected={i === active}
                   className={`cmd__item${i === active ? ' on' : ''}`}

@@ -9,7 +9,7 @@ import { bestPvWindow, todayDaily, wmo, dryWindow, hasPlace } from '../lib/weath
 import { KeinOrt, OrtKnopf } from '../ui/Ort';
 import { PanelColumn, Panel, Check, Progress } from '../ui/Glass';
 import { WeatherIcon } from '../ui/WeatherIcon';
-import { ICal, ICheck, IEnergy, IPlay, IPrinter, ISun, IWind, IDrop, ISkip, ISpool, IWrench, IClock, ICube } from '../ui/Icons';
+import { IMoon, ICal, ICheck, IEnergy, IPlay, IPrinter, ISun, IWind, IDrop, ISkip, ISpool, IWrench, IClock, ICube } from '../ui/Icons';
 import { navigate } from '../router';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { sunTurn } from '../lib/sun';
@@ -49,7 +49,19 @@ export function Heute({ phase }: { phase: DayPhase }) {
       {/* head of the world: the greeting (the quote of the day has its own field at the right edge, the place is in the weather panel) */}
       <Weltkopf title={`${greeting(now)}${settings.userName ? `, ${settings.userName}` : ''}`} sub="Heute ist ein guter Tag, etwas zu erschaffen." className="feld-kopf--gruss" />
 
-      <div className="heute-time"><span className="feld-etikett">{phase === 'nacht' ? 'Nacht' : phase === 'tag' ? 'Tag' : phase === 'morgen' ? 'Morgen' : 'Abend'} · {open.length} offen · {running.length === 0 ? 'kein Druck läuft' : running.length === 1 ? '1 Druck läuft' : `${running.length} Drucke laufen`}</span></div>
+      <div className="heute-time">
+        <div className="feld-etikett tagesstand">
+          <span>
+            {phase === 'nacht' || phase === 'abend' ? <IMoon aria-hidden /> : <ISun aria-hidden />}
+            {phase === 'nacht' ? 'Nacht' : phase === 'tag' ? 'Tag' : phase === 'morgen' ? 'Morgen' : 'Abend'}
+          </span>
+          <span><ICheck aria-hidden />{open.length} offen</span>
+          <span>
+            <IPrinter aria-hidden />
+            {running.length === 0 ? 'kein Druck läuft' : running.length === 1 ? '1 Druck läuft' : `${running.length} Drucke laufen`}
+          </span>
+        </div>
+      </div>
 
       {/* both panels the same height (even); the column reaches from under the label of the small Projekte island to just above the bottom row,
           and as wide as the Heute island allows (measured 14.11.: smallest gaps 2000x993 / 1920x1080 in docs/NACHSEHEN-FABLE-felder.md) */}

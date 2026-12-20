@@ -1,0 +1,142 @@
+/* Projektassistent, Einstellungen und mobile Menüs. Die wandernde Blase
+   bleibt auf ::before, auch beim Wechsel über mehrere Zeilen. */
+[data-wasser] .sheet .tiles > .tile {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+[data-wasser] .sheet :is(.tiles > .tile, .island-lib > button, .island-lib > label) {
+  border-radius: 17px;
+}
+[data-wasser] .sheet .island-lib > :is(button, label) { font-weight: 600; }
+[data-wasser] .sheet .island-lib small { font-weight: 450; }
+[data-wasser] .sheet .konto-user > .col { min-width: 0; overflow-wrap: anywhere; }
+[data-wasser] .sheet .konto-avatar { flex: none; }
+[data-wasser] .sheet .menue-row .col { min-width: 0; overflow-wrap: anywhere; }
+[data-wasser] .sheet .ws-chip { cursor: default; }
+[data-wasser="mobil"] .m-kacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-wasser="mobil"] .m-kacheln .m-kachel { grid-template-columns: auto minmax(0, 1fr); }
+[data-wasser="mobil"] .m-kachel > b { overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  [data-wasser="mobil"] .m-kacheln .m-kachel { padding-inline: 9px; column-gap: 6px; }
+  [data-wasser="mobil"] .m-kachel > b { font-size: 13px; }
+  [data-wasser="mobil"] .m-kachel > .ico { width: 18px; height: 18px; }
+}
+
+@media (forced-colors: none) {
+  /* Wo bereits eine Wasserblase liegt, nur das Glas darunter und die
+     schmale Einfassung ändern. Die Schrift bleibt beim Wählen ruhig. */
+  :root [data-wasser] .sheet :is(.tiles > .tile, .island-lib > button, .island-lib > label) {
+    background: var(--wg-platte);
+    box-shadow: var(--wg-innen);
+    color: var(--day-ink);
+    text-shadow: var(--day-shade);
+  }
+  :root [data-wasser] .sheet :is(.tiles, .island-lib) > .on {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--wg-wasser) 12%, transparent), transparent 70%),
+      rgba(var(--wg-grund), .77);
+    box-shadow: var(--wg-auswahl);
+  }
+  :root [data-wasser] .sheet :is(.tiles, .island-lib) small { color: var(--day-soft); }
+  :root [data-wasser] .sheet .steps span {
+    background: var(--wg-spur);
+    box-shadow: inset 0 1px 2px #09243638, 0 1px #ffffff57;
+  }
+  :root [data-wasser] .sheet .steps .on {
+    background: linear-gradient(90deg, var(--wg-wasser), var(--wg-perle));
+    box-shadow: inset 0 1px 1px #ffffff55;
+  }
+  :root [data-wasser] .sheet .frame-preview {
+    border-radius: 20px;
+    background: radial-gradient(ellipse at 50% 80%, #97cfd333, transparent 70%), var(--wg-platte);
+    box-shadow: var(--wg-innen);
+  }
+  :root [data-wasser] .sheet .island-lib img { filter: drop-shadow(0 4px 3px #14233a37); }
+  :root [data-wasser] .sheet :is(.entwurf-hinweis, .bereich-card .faint, .konto-oder) {
+    color: var(--day-soft);
+  }
+  :root [data-wasser] .sheet :is(.reise-hilfe, .druckprobe, .sheet__body) > details > summary {
+    color: var(--day-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--wg-linie);
+    text-underline-offset: .25em;
+  }
+  :root [data-wasser] .sheet summary::marker { color: var(--wg-wasser); }
+
+  /* Freistehende Kacheln brauchen über hellen Wolken mehr Deckung als
+     die Menüreihen im Inneren eines Bogens. */
+  :root [data-wasser="mobil"] .m-kacheln > .glass.m-kachel {
+    border-radius: 21px;
+    background: var(--wg-schimmer), rgba(var(--wg-grund), max(.78, var(--k-feld))) !important;
+    box-shadow: var(--wg-rand), 0 9px 16px -10px var(--k-tiefe) !important;
+    color: var(--day-ink);
+    text-shadow: var(--day-shade);
+  }
+  :root [data-wasser] .sheet :is(.item.menue-row, .item.place-hit) {
+    border-radius: 18px;
+    background: var(--wg-platte);
+    box-shadow: var(--wg-rand);
+  }
+  :root [data-wasser] .sheet .menue-row > .ico:first-child,
+  :root [data-wasser] .sheet .bereich-card .row > .ico:first-child,
+  :root [data-wasser="mobil"] .m-kacheln .m-kachel > .ico {
+    color: var(--wg-wasser);
+    stroke-width: 1.65;
+  }
+  :root [data-wasser] .sheet .menue-row > .ico:last-child { color: var(--day-ink); }
+  :root [data-wasser] .sheet :is(.konto-side, .bereich-card, .designstudio__stand, .ws-chip) {
+    background: var(--wg-platte);
+    box-shadow: var(--wg-innen);
+    color: var(--day-ink);
+  }
+  :root [data-wasser] .sheet .ws-chip--demo .dot { background: var(--wg-wasser); }
+  :root [data-wasser] .sheet .bereich-card--on { box-shadow: var(--wg-auswahl); }
+  :root [data-wasser] .sheet .konto-avatar,
+  :root [data-wasser] .sheet .bereich-card--on .row > span.pill {
+    color: var(--wg-tinte) !important;
+    text-shadow: none !important;
+    background: var(--wg-aktiv) !important;
+    box-shadow: var(--wg-rand) !important;
+  }
+  :root [data-wasser] .sheet .konto-oder::before,
+  :root [data-wasser] .sheet .konto-oder::after { background: var(--wg-linie); }
+  :root [data-wasser] .sheet .sheet__frage {
+    background: var(--wg-schimmer), rgba(var(--wg-grund), .98);
+    color: var(--day-ink);
+    border-color: var(--wg-linie);
+    border-radius: 20px;
+    box-shadow: var(--wg-rand), 0 10px 24px var(--k-tiefe);
+  }
+
+  /* Der Farbwähler behält die tatsächliche Filamentfarbe. */
+  :root [data-wasser] .sheet input[type="color"] {
+    border-radius: 12px;
+    box-shadow: var(--wg-rand);
+    cursor: pointer;
+  }
+  :root [data-wasser] .sheet input[type="color"]::-webkit-color-swatch {
+    border-radius: 9px;
+    border: 1px solid var(--wg-linie);
+  }
+  :root [data-wasser] .sheet input[type="color"]::-moz-color-swatch {
+    border-radius: 9px;
+    border: 1px solid var(--wg-linie);
+  }
+  @media (hover: hover) {
+    :root [data-wasser] .sheet :is(.tiles, .island-lib) > :not(.on):hover,
+    :root [data-wasser] .sheet :is(.item.menue-row, .item.place-hit):hover {
+      box-shadow: var(--wg-rand), inset 0 0 0 1px var(--wg-wasser);
+    }
+  }
+  :root [data-wasser] .sheet :is(.tiles, .island-lib) > :not(.on):active,
+  :root [data-wasser] .sheet :is(.item.menue-row, .item.place-hit):active,
+  :root [data-wasser="mobil"] .m-kacheln > .glass.m-kachel:active {
+    box-shadow: var(--wg-innen), inset 0 2px 6px #11284035 !important;
+  }
+  :root [data-wasser] .sheet :is(.tile, .island-lib button, .menue-row, .place-hit, input[type="color"], summary):focus-visible,
+  :root [data-wasser] .sheet .island-lib label:has(.datei-leise:focus-visible),
+  :root [data-wasser="mobil"] .m-kacheln .m-kachel:focus-visible {
+    outline: 2px solid var(--wg-fokus) !important;
+    outline-offset: 2px;
+  }
+}
