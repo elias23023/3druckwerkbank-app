@@ -8,7 +8,7 @@ export function ohneTermin(
   erste: Iterable<Druckfenster>, aufgaben: readonly Task[],
   projekte: readonly Project[], geraete: readonly Device[],
 ) {
-  const aktiv = new Map(projekte.filter(p => !p.archivedAt && !p.deletedAt).map(p => [p.id, p.name]));
+  const projekteNachId = new Map(projekte.map(p => [p.id, p]));
   const namen = new Map(geraete.map(d => [d.id, d.name]));
   const auswahl: Griff[] = [];
   for (const { job, ready, window, reason } of erste) {
@@ -16,10 +16,11 @@ export function ohneTermin(
     const geraet = namen.get(job.printerId);
     // Ein zurückgestelltes Projekt kann die erste Position noch belegen.
     // Ein vorhandenes Zeitfenster mit Hinweis ist dagegen keine Startsperre.
-    const inaktiv = !!job.projectId && !aktiv.has(job.projectId);
+    const projekt = job.projectId ? projekteNachId.get(job.projectId) : undefined;
+    const inaktiv = !!job.projectId && (!projekt || !!projekt.archivedAt || !!projekt.deletedAt);
     const lage = inaktiv ? 'Projekt nicht mehr aktiv'
       : !window ? reason || 'Auftrag prüfen'
-      : reason || (ready ? 'In der Warteschlange' : 'Nach dem laufenden Druck');
+      : reason || (ready ? 'Laut Plan bereit' : 'Nach dem laufenden Druck');
     auswahl.push({
       art: inaktiv || !window ? 'hindernis' : 'auftrag', id: job.id,
       titel: job.name?.trim() || 'Druck ohne Namen',
@@ -30,10 +31,11 @@ export function ohneTermin(
   const frei = aufgaben.filter(t => !t.done && !t.skipped && !t.due)
     .sort((a, b) => a.order - b.order);
   for (const t of frei) {
-    if (t.projectId && !aktiv.has(t.projectId)) continue;
-    const ort = t.projectId ? aktiv.get(t.projectId) : t.deviceId ? namen.get(t.deviceId) : undefined;
+    const projekt = t.projectId ? projekteNachId.get(t.projectId) : undefined;
+    if (projekt?.archivedAt || projekt?.deletedAt) continue;
+    const ort = projekt?.name || (t.deviceId ? namen.get(t.deviceId) : undefined);
     auswahl.push({ art: 'aufgabe', id: t.id, titel: t.title?.trim() || 'Aufgabe ohne Titel',
-      projekt: t.projectId, hinweis: ort || 'In „Heute“ unter Aufgaben' });
+      projekt: projekt?.id, hinweis: ort || 'In „Heute“ unter Aufgaben' });
   }
   return handgriffe(auswahl);
 }

@@ -32,7 +32,7 @@ function GriffZeile({ griff: g }: { griff: Griff }) {
     : geraet ? { kind: 'geraet', deviceId: geraet } : undefined;
   const inhalt = <>
     <Glasperle art={g.art} />
-    <span><strong>{g.titel}</strong><small>{g.hinweis}</small></span>
+    <span><strong>{g.titel}</strong><small>{begriff[g.art]} · {g.hinweis}</small></span>
   </>;
   if (!ziel) return <div className="tl-zeile tl-griff" data-art={g.art}>{inhalt}</div>;
   return <button type="button" className="tl-zeile tl-griff" data-art={g.art} onClick={() => open(ziel)}>

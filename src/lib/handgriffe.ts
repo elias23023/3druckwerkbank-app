@@ -8,8 +8,9 @@
  * The order:
  *   1. Obstacles come before prints that are free, in the whole list.
  *   2. If there is a task, one task is among the first three.
- *   3. Inside one kind the given order stays. Only on the way into the short view an entry of a project that is
- *      not shown there yet may overtake, and never by more than two places.
+ *   3. Inside one kind the given order stays, in the short view too. Variety only decides who gets into the short
+ *      view: an entry whose project is not among the chosen ones of its own kind (or that has no project) may pass
+ *      at most two others. A task is never pushed out because a print of its project is shown.
  *
  * Pure: no imports, no clock, no store. Nothing is started, nothing is changed, the result holds copies.
  */
@@ -52,16 +53,20 @@ export function handgriffe(kandidaten: readonly Griff[]): Griff[] {
   const hindernisse = von('hindernis'), auftraege = von('auftrag'), aufgaben = von('aufgabe');
 
   const kurz: Griff[] = [];
-  /** Moves the next entry of a list into the short view: the first one, or a near one whose project is not shown yet. */
-  const nimm = (liste: Griff[]): void => {
-    const gezeigt = new Set(kurz.map((g) => g.projekt));
-    const neu = liste.slice(0, WEITE).findIndex((g) => !g.projekt || !gezeigt.has(g.projekt));
-    kurz.push(...liste.splice(Math.max(neu, 0), 1));
+  // Nur bei Platzmangel entscheidet die Projektvielfalt mit. Die wichtigste
+  // Aufgabe bleibt vorn, auch wenn zu ihrem Projekt schon ein Druck ansteht.
+  const nimm = (liste: Griff[], bis: number) => {
+    const auswahl: Griff[] = [];
+    while (liste.length && kurz.length + auswahl.length < bis) {
+      const neu = liste.slice(0, WEITE).findIndex(g => !g.projekt || auswahl.every(w => w.projekt !== g.projekt));
+      auswahl.push(...liste.splice(Math.max(neu, 0), 1));
+    }
+    const rang = (g: Griff) => platz.get(griffKey(g))!;
+    kurz.push(...auswahl.sort((a, b) => rang(a) - rang(b)));
   };
-  // with a task around, the prints get two places and the third is the task's; a place nobody needs goes to the tasks
   const drucke = aufgaben.length ? KURZ - 1 : KURZ;
-  while (kurz.length < drucke && hindernisse.length) nimm(hindernisse);
-  while (kurz.length < drucke && auftraege.length) nimm(auftraege);
-  while (kurz.length < KURZ && aufgaben.length) nimm(aufgaben);
+  nimm(hindernisse, drucke);
+  nimm(auftraege, drucke);
+  nimm(aufgaben, KURZ);
   return [...kurz, ...hindernisse, ...auftraege, ...aufgaben];
 }

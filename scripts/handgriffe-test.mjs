@@ -37,7 +37,26 @@ try {
     }
   }
   const vielfalt = handgriffe([k('aufgabe','a'), k('aufgabe','b'), k('aufgabe','c'), k('aufgabe','d','anders')]);
-  assert.deepEqual(vielfalt.map(g => g.id), ['a', 'd', 'b', 'c']);
+  assert.deepEqual(vielfalt.map(g => g.id), ['a', 'b', 'd', 'c']);
+  const passt = [k('aufgabe','a'), k('aufgabe','b'), k('aufgabe','d','anders')];
+  assert.deepEqual(handgriffe(passt), passt);
+  const reihenfolge = [k('hindernis','1'), k('auftrag','2','p2'),
+    k('aufgabe','a'), k('aufgabe','b','p2'), k('aufgabe','c','p3')];
+  assert.deepEqual(handgriffe(reihenfolge), reihenfolge);
+  assert.deepEqual(handgriffe(vielfalt), vielfalt);
+  // Auch ohne Projekt und bei mehr als drei Aufgaben darf erneutes Sortieren
+  // weder die erste Aufgabe verdrängen noch die Kurzansicht umstellen.
+  const projekte = [undefined, 'p1', 'p2', 'p3'];
+  for (let fall = 0; fall < projekte.length ** 5; fall++) {
+    const liste = Array.from({ length: 5 }, (_, i) => ({
+      ...k('aufgabe', String(i)), projekt: projekte[Math.floor(fall / projekte.length ** i) % projekte.length],
+    }));
+    const einmal = handgriffe(liste);
+    assert.equal(einmal[0].id, '0');
+    assert.deepEqual(handgriffe(einmal), einmal);
+    const kurz = einmal.slice(0, KURZ).map(g => g.id);
+    assert.deepEqual(kurz, [...kurz].sort());
+  }
   const frei = Object.freeze({ id: 'a', title: 'Schleifen', order: 2, projectId: 'p' });
   const verborgen = { id: 'alt', archivedAt: zeit(-10) };
   const schritt = Object.freeze({ id: 'k', name: 'Klemme', printerId: 'd', status: 'wartend' });
@@ -48,10 +67,13 @@ try {
     [verborgen, { id: 'p', name: 'Halter' }], [{ id: 'd', name: 'X1C' }]);
   assert.deepEqual(griffe.map(g => [g.art, g.id, g.hinweis]), [
     ['hindernis', 'k', 'X1C · Wartung überfällig'], ['aufgabe', 'a', 'Halter'],
+    ['aufgabe', 'f', 'In „Heute“ unter Aufgaben'],
   ]);
+  assert.equal(griffe.find(g => g.id === 'f').projekt, undefined);
   assert.deepEqual(ohneTermin([], [], [], []), []);
   const bereit = { job: schritt, ready: true, reason: 'Keine Rolle zugeordnet', window: {start: now, end: now + 60_000} };
   assert.equal(ohneTermin([bereit], [], [], [])[0].art, 'auftrag');
+  assert.equal(ohneTermin([{ ...bereit, reason: undefined }], [], [], [])[0].hinweis, 'Laut Plan bereit');
   const alt = ohneTermin([{ ...bereit, job: { ...schritt, name: ' ', projectId: 'alt' } }], [], [verborgen], [])[0];
   assert.deepEqual([alt.art, alt.titel, alt.hinweis, alt.projekt], ['hindernis', 'Druck ohne Namen', 'Projekt nicht mehr aktiv', undefined]);
   assert.equal(ohneTermin([{ ...bereit, ready: false, reason: undefined }], [], [], [])[0].hinweis, 'Nach dem laufenden Druck');
