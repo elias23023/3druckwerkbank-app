@@ -23,6 +23,9 @@ try {
     ['alle', 'a+'.repeat(50), []], ['blockiert', 'turm', []],
   ]) assert.deepEqual(projektauswahl(rows, filter, query).map(row => row.id), expected, filter + ' ' + query);
   assert.deepEqual(projektauswahl([], 'alle'), []);
+  const partial = { blocked: true };
+  assert.deepEqual(projektauswahl([partial, ...rows], 'alle', 'duese'), [rows[0]]);
+  assert.equal(projektauswahl([partial], 'blockiert')[0], partial);
   assert.equal(projektauswahl(rows, 'blockiert')[0], rows[0]);
   console.log('OK Projektauswahl, deutsche Suche, Sonderzeichen und stabile Reihenfolge');
 } finally { await vite.close(); }

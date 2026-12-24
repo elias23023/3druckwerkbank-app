@@ -1,5 +1,5 @@
 export type Projektwahl = 'alle' | 'favoriten' | 'blockiert';
-type Projektzeile = { name: string; favorite?: boolean; blocked: boolean };
+type Projektzeile = { name?: string; favorite?: boolean; blocked: boolean };
 
 const umlaut: Record<string, string> = { a: 'ä', o: 'ö', u: 'ü' };
 
@@ -25,7 +25,7 @@ export function projektauswahl<P extends Projektzeile>(rows: readonly P[], filte
     if (filter === 'favoriten' && !row.favorite) return false;
     if (filter === 'blockiert' && !row.blocked) return false;
     if (!words.length) return true;
-    const name = normalize(row.name);
+    const name = normalize(row.name ?? '');
     return words.every(word => word.test(name));
   });
 }

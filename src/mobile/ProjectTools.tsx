@@ -21,27 +21,29 @@ export function ProjectTools({ view, onChange, count, total }: {
     <Seg<Projektwahl> value={view.filter} onChange={filter => onChange({ ...view, filter })}
       options={[{ v: 'alle', l: 'Alle' }, { v: 'favoriten', l: 'Favoriten' }, { v: 'blockiert', l: 'Blockiert' }]} />
     <button type="button" className="m-project-search" ref={trigger} aria-expanded={expanded}
-      aria-label={expanded ? 'Projektsuche schließen' : 'Projekte durchsuchen'}
+      aria-label="Projekte durchsuchen"
       onClick={() => expanded ? close() : setExpanded(true)}>
       {expanded ? <IDown /> : <ISearch />}
     </button>
     {expanded && <div className="m-project-query">
       <ISearch width={18} height={18} />
       <input type="search" ref={search} autoFocus={!view.query} value={view.query} placeholder="Projektname"
-        maxLength={100} enterKeyHint="search" autoComplete="off" aria-label="Projektname suchen"
+        maxLength={100} enterKeyHint="search" autoComplete="off" autoCorrect="off"
+        autoCapitalize="none" spellCheck={false} aria-label="Projektname suchen"
         onChange={event => onChange({ ...view, query: event.target.value })}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === 'Escape') { event.preventDefault(); close(); }
           if (event.key === 'Enter') event.currentTarget.blur();
         }} />
-      {view.query && <button type="button" onClick={() => {
+      {/* Keep the software keyboard open when clearing the field with a tap. */}
+      {view.query && <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => {
         onChange({ ...view, query: '' });
         search.current?.focus();
       }} aria-label="Suchtext löschen"><IX width={17} height={17} /></button>}
     </div>}
     <span role="status" className="m-project-status">{count} von {total} {total === 1 ? 'Projekt' : 'Projekten'}</span>
-    {count === 0 && <div className="glass m-card m-project-empty">
+    {count === 0 && total > 0 && <div className="glass m-card m-project-empty">
       <b>{view.query.trim() ? 'Keine passenden Projekte' :
         view.filter === 'favoriten' ? 'Noch keine Favoriten' : 'Kein Projekt ist blockiert'}</b>
       <button type="button" className="btn" onClick={() => {
