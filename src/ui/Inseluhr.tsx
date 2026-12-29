@@ -9,7 +9,7 @@ const T = Array.from({ length: 60 }, (_, i) => i);
 const at = (deg: number, r: number) => [100 + r * Math.sin((deg * Math.PI) / 180), 100 - r * Math.cos((deg * Math.PI) / 180)] as const;
 
 export function Inseluhr() {
-  const now = useNow(1000);
+  const now = useNow('second');   // the second hand; the shared clock (src/lib/time.ts) rests in a hidden tab
   const s = now.getSeconds(), m = now.getMinutes() + s / 60, h = (now.getHours() % 12) + m / 60;
   return (
     <div className="inseluhr-box" style={UHR_BOX}>

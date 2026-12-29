@@ -67,6 +67,7 @@ await page.locator('.sheet .tile', { hasText: 'Halterung / Befestigung' }).click
 await page.locator('.sheet .tile', { hasText: 'Garten & Outdoor' }).click(); await page.locator('.sheet__foot button', { hasText: 'Weiter' }).click(); await page.waitForTimeout(200);
 check('Form suggests 3 worlds', (await page.locator('.sheet .island-lib button').count()) === 3);
 await page.locator('.sheet__foot button', { hasText: 'Weiter' }).click(); await page.waitForTimeout(200);
+await page.waitForTimeout(500);   // (the form ignores "Projekt erstellen" for 0.4 s after the step: a double tap on "Weiter" must not create the project)
 await page.locator('.sheet__foot button', { hasText: 'Projekt erstellen' }).click(); await page.waitForTimeout(800);
 check('New project focused in carousel with template milestones', (await page.locator('.project-hero h2').textContent()) === 'Playwright-Projekt');
 // reset & persistence gone

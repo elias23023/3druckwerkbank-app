@@ -7,7 +7,7 @@ import { projectCarousel, projectInner, worldIslands, startIslands, LABELS, type
 import { Start } from './worlds/Start';
 import { navigate, useRoute } from './router';
 import { useStore, activeProjects, isProjectBlocked, printProgress, STAGE_COLOR } from './store';
-import { dayPhase, useNow } from './lib/time';
+import { dayPhase, onClock, useNow } from './lib/time';
 import { fetchWeather, hasPlace, todayDaily, WEATHER_FIELDS, wmo } from './lib/weather';
 import { mehr } from './lib/format';
 import { TopBar } from './ui/TopBar';
@@ -42,7 +42,10 @@ export function App() {
   const route = useRoute();
   // the title of the page names the world or the opened project (history, window bar, screen reader)
   useEffect(() => { const p = route.projectId ? useStore.getState().projects.find((x) => x.id === route.projectId) : undefined; const w = WORLDS.find((x) => x.id === route.world)?.label; document.title = [p?.name ?? w, '3Druckwerkbank'].filter(Boolean).join(' · '); }, [route.world, route.projectId]);
-  const now = useNow(1000);
+  // The stage (look, phase, signs of the islands, percent of a print) lives with ten seconds: one shared clock (src/lib/time.ts)
+  // ticks for the whole app, and whatever needs the second asks for it itself (the island clock, the worlds' countdowns).
+  // Until 29.12. this was useNow(1000): the stage and every island were rendered anew every second.
+  const now = useNow(10_000);
   const projects = useStore((s) => s.projects);
   const spools = useStore((s) => s.spools);
   const settings = useStore((s) => s.settings);
@@ -131,7 +134,8 @@ export function App() {
 
   // weather fetch with 30 min cache
   const [weatherTick, setWeatherTick] = useState(0);
-  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible') setWeatherTick((n) => n + 1); }, 60_000); const on = () => { if (document.visibilityState === 'visible') setWeatherTick((n) => n + 1); }; document.addEventListener('visibilitychange', on); window.addEventListener('online', on); return () => { clearInterval(t); document.removeEventListener('visibilitychange', on); window.removeEventListener('online', on); }; }, []);
+  // (asked again every minute of the shared clock - it rests in a hidden tab and catches up when the tab shows again - and when the network is back)
+  useEffect(() => { const on = () => setWeatherTick((n) => n + 1); const off = onClock('minute', on); window.addEventListener('online', on); return () => { off(); window.removeEventListener('online', on); }; }, []);
   useEffect(() => {
     const loc = settings.location;
     // no place chosen (a new workshop starts without one): nothing is asked, and a forecast left over from another place goes
@@ -151,7 +155,11 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.location.name, settings.location.lat, settings.location.lon, weather?.fetchedAt, weather?.triedAt, weatherTick]);
 
-  useEffect(() => { tickPrints(now.getTime()); }, [now, tickPrints]);
+  // the estimated end of a print is looked for every second, without rendering anything: the store changes only when one is due
+  useEffect(() => { tickPrints(Date.now()); return onClock('second', tickPrints); }, [tickPrints]);
+  // the light on a new project's island lasts 2.6 s (store): its own timer ends it, the stage's clock is too coarse for that
+  const [, endSpot] = useState(0);
+  useEffect(() => { if (!spot) return; const t = window.setTimeout(() => endSpot(spot.until), Math.max(0, spot.until - Date.now()) + 20); return () => window.clearTimeout(t); }, [spot]);
 
   // keyboard: 1-6 worlds, Ctrl+K, Esc
   useEffect(() => {
@@ -236,7 +244,7 @@ export function App() {
     const p = projects.find((x) => x.id === pl.projectId); if (!p) return null;
     const isActive = pl.depth === 0;
     return (
-      <Island key={pl.key} image={p.island.libraryId} x={pl.x} y={pl.y} size={mobile && !isActive ? 0 : pl.size} depth={pl.depth} active={isActive && !!current} opacity={mobile && !isActive ? 0 : pl.opacity} label={current || isActive ? undefined : pl.label} labelSize="small" status={current || isActive || !pl.label ? undefined : { text: blocked(p.id) ? 'Blockiert' : p.stage, color: blocked(p.id) ? '#ff6b6b' : STAGE_COLOR[p.stage] ?? '#8a8f96' }} eager={isActive} halo={blocked(p.id) ? 'rgba(255,107,107,.55)' : undefined} spotlight={spot?.projectId === p.id && spot.until > now.getTime()}
+      <Island key={pl.key} image={p.island.libraryId} x={pl.x} y={pl.y} size={mobile && !isActive ? 0 : pl.size} depth={pl.depth} active={isActive && !!current} opacity={mobile && !isActive ? 0 : pl.opacity} label={current || isActive ? undefined : pl.label} labelSize="small" status={current || isActive || !pl.label ? undefined : { text: blocked(p.id) ? 'Blockiert' : p.stage, color: blocked(p.id) ? '#ff6b6b' : STAGE_COLOR[p.stage] ?? '#8a8f96' }} eager={isActive} halo={blocked(p.id) ? 'rgba(255,107,107,.55)' : undefined} spotlight={spot?.projectId === p.id && spot.until > Date.now()}
         title={p.name} onClick={current ? undefined : isActive ? () => navigate({ world: 'projekte', projectId: p.id }) : () => setCarousel(active.findIndex((x) => x.id === p.id))}>
         {p.island.kind === 'eigenes' && p.island.photoDataUrl ? <PhotoFrame cfg={p.island} bare={p.island.libraryId === 'staffelei'} /> : null}
       </Island>

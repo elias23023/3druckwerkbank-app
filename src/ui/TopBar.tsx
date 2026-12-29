@@ -66,7 +66,7 @@ export function HeaderTools({ now, mobile = false }: { now: Date; mobile?: boole
 }
 
 export function TopBar() {
-  const now = useNow(1000);
+  const now = useNow('minute');   // the chip shows hours and minutes, the hints reckon in minutes: the bar is rendered once a minute, not every second
   const weather = useStore((s) => s.weather);
   const setCommand = useStore((s) => s.setCommand);
   const cur = weather?.data.hourly.length ? weather.data.current : undefined;

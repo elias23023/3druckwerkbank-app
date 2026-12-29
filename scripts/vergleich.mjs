@@ -7,10 +7,14 @@
 //   Writes <ordner>/index.html: one page for all rounds found in the folder, each pair behind a slider (left: before, right:
 //   after). The page loads only its own files; publish the folder as it is.
 //   A scene that cannot be reached on one of the two builds is left out and named. Nothing here judges: it only shows.
+// node scripts/vergleich.mjs --standbild <adresse> --aus <ordner> [--satz figma] [--nur a,b]
+//   Freezes each scene of the set into ONE self-contained HTML file (<ordner>/<id>.html): no scripts, the stylesheet with
+//   the media queries of this window already decided and viewport units turned into px, every picture and font inside the
+//   file. Made for tools that turn a page into layers (the Figma connector's html_to_figma) and cannot run the app.
 import fs from 'node:fs'; import path from 'node:path';
 import { pw, wetterRoute, zeitOf, sharp, args, abs } from './wasser/lib.mjs';
 
-const o = args({ vorher: '', nachher: '', aus: '', runde: 'r1', titel: '', 'vorher-name': 'vorher', 'nachher-name': 'nachher', nur: '', satz: 'runde1', seite: '', name: 'Vorher und nachher' });
+const o = args({ vorher: '', nachher: '', aus: '', runde: 'r1', titel: '', 'vorher-name': 'vorher', 'nachher-name': 'nachher', nur: '', satz: '', seite: '', name: 'Vorher und nachher', standbild: '', tor: '' });
 const DEMO = '3druckwerkbank:v1';
 const FORMAT = { d2000: { w: 2000, h: 993, handy: false }, d1920: { w: 1920, h: 1080, handy: false }, h390: { w: 390, h: 844, handy: true } };
 const INHALT = '.stage .ui .panel, .m-main > *';
@@ -21,8 +25,13 @@ async function ruhe(page, sel, ms = 12000) {   // wait until the place of the fi
   let last = ''; const end = Date.now() + ms;
   while (Date.now() < end) { const now = await page.evaluate((s) => { const e = document.querySelector(s); if (!e) return ''; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v)).join(','); }, sel); if (now && now === last) return; last = now; await page.waitForTimeout(250); }
 }
-async function auf(browser, base, { format, ton = 'klar', zeit = 'tag', leer = false, aufgaben = [] }) {
+async function auf(browser, base, { format, ton = 'klar', zeit = 'tag', leer = false, aufgaben = [], roh = '' }) {
   const f = FORMAT[format]; const t0 = zeitOf(zeit); const origin = new URL(base).origin;
+  if (roh) {   // a page that is not the app (the sign-in page of a private site): open it, in the tone asked for, nothing else
+    const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: f.w, height: f.h }, deviceScaleFactor: 2, isMobile: f.handy, hasTouch: f.handy, locale: 'de-AT', colorScheme: ton === 'klar' ? 'light' : 'dark', reducedMotion: 'reduce' });
+    const page = await ctx.newPage(); await page.goto(base, { waitUntil: 'networkidle' }); await page.waitForTimeout(800);
+    return { page, handy: f.handy, close: () => ctx.close() };
+  }
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: f.w, height: f.h }, deviceScaleFactor: 2, isMobile: f.handy, hasTouch: f.handy, timezoneId: 'Europe/Vienna', locale: 'de-AT', reducedMotion: 'reduce' });
   const page = await ctx.newPage(); page.setDefaultTimeout(15000); page.setDefaultNavigationTimeout(45000);
   await page.route('**/*', (r) => { const u = r.request().url(); return !/^https?:/.test(u) || new URL(u).origin === origin ? r.continue() : r.abort(); });
@@ -75,7 +84,100 @@ const SAETZE = {
     { id: 'handy-rolle', titel: 'Rolle am Handy', format: 'h390', was: 'Auswahlfelder mit 16 statt 12 px Schrift, Trocknungsprofil passt zum Material.', tun: async (s) => { await s.geh('#/material'); await s.klick('.m-main .m-row--click'); await s.kommt('a spool'); } },
     { id: 'ort', titel: 'Ort wählen, leere Werkstatt', format: 'd2000', leer: true, was: '„Ort wählen“ öffnet einen kleinen eigenen Bogen statt der ganzen Einstellungen.', tun: async (s) => { await s.geh('#/wetter'); await s.klick(s.page.locator('.stage .ui button').filter({ hasText: /Ort (wählen|festlegen)/ })); await s.kommt('Ort'); } },
   ],
+  // the app as it stands, for a design tool: the worlds, two sheets, the phone, and the sign-in page of a private site (--tor).
+  // Desktop at 1920x1080: there the app does not zoom its panels (a design tool does not know CSS zoom).
+  figma: [
+    { id: 'start', titel: 'Start', format: 'd1920', tun: (s) => s.geh('#/start', 1500) },
+    { id: 'heute', titel: 'Heute', format: 'd1920', tun: (s) => s.geh('#/heute', 1500) },
+    { id: 'projekte', titel: 'Projekte', format: 'd1920', tun: (s) => s.geh('#/projekte', 1500) },
+    { id: 'projekt', titel: 'Geöffnetes Projekt', format: 'd1920', tun: (s) => s.projekt() },
+    { id: 'druck', titel: '3D-Druck', format: 'd1920', tun: (s) => s.geh('#/druck', 1500) },
+    { id: 'material', titel: 'Material', format: 'd1920', tun: (s) => s.geh('#/material', 1500) },
+    { id: 'wetter', titel: 'Wetter', format: 'd1920', tun: (s) => s.geh('#/wetter', 1500) },
+    { id: 'archiv', titel: 'Archiv', format: 'd1920', tun: (s) => s.geh('#/archiv', 1500) },
+    { id: 'start-nacht', titel: 'Start, nachts im dunklen Ton', format: 'd1920', ton: 'dunkel', zeit: 'nacht', tun: (s) => s.geh('#/start', 1500) },
+    { id: 'einstellungen', titel: 'Bogen Einstellungen', format: 'd1920', tun: async (s) => { await s.geh('#/start'); await s.klick('.stage .ui [aria-label="Einstellungen"]'); await s.kommt('Einstellungen'); } },
+    { id: 'rolle-neu', titel: 'Bogen Neue Rolle', format: 'd1920', tun: async (s) => { await s.geh('#/material'); await s.klick(s.page.locator('.stage .ui button').filter({ hasText: /^\s*Neue Rolle\s*$/ })); await s.kommt('Neue Rolle'); } },
+    { id: 'handy-start', titel: 'Handy Start', format: 'h390', tun: (s) => s.geh('#/start', 1500) },
+    { id: 'handy-heute', titel: 'Handy Heute', format: 'h390', tun: (s) => s.geh('#/heute', 1500) },
+    { id: 'handy-projekte', titel: 'Handy Projekte', format: 'h390', tun: (s) => s.geh('#/projekte', 1500) },
+    { id: 'handy-projekt', titel: 'Handy Projekt', format: 'h390', tun: (s) => s.projekt() },
+    { id: 'handy-wetter', titel: 'Handy Wetter', format: 'h390', tun: (s) => s.geh('#/wetter', 1500) },
+    { id: 'handy-mehr', titel: 'Handy Mehr', format: 'h390', tun: (s) => s.geh('#/druck', 1500) },
+    { id: 'handy-bearbeiten', titel: 'Handy Projekt bearbeiten', format: 'h390', tun: async (s) => { await s.projekt(); await s.klick(s.page.locator('.m-main button', { hasText: /^\s*Bearbeiten\s*$/ })); await s.kommt('Bearbeiten'); } },
+    { id: 'tor', titel: 'Tor heute', format: 'd1920', roh: 'tor', tun: async () => {} },
+    { id: 'handy-tor', titel: 'Handy Tor heute', format: 'h390', roh: 'tor', tun: async () => {} },
+  ],
 };
+
+// ---- freezing a page into one file ----
+// Runs in the page. What a tool without the app needs: the look as text. Media and supports rules are decided here (the tool's
+// own window is not ours), viewport units become px, pictures are redrawn as WebP (AVIF is not read everywhere) and put
+// into the file, fonts too. Canvases are dropped (start the browser without WebGL and the app paints its plain glass instead).
+async function frieren(page, W, H) {
+  return page.evaluate(async ({ W, H }) => {
+    const cache = new Map();
+    const lesen = (blob) => new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => ok(''); f.readAsDataURL(blob); });
+    // a picture as WebP data, at most `max` px wide (0: as it is)
+    const bild = async (url, max = 0) => {
+      const key = url + '|' + max; if (cache.has(key)) return cache.get(key);
+      let d = '';
+      try {
+        const img = new Image(); img.crossOrigin = 'anonymous'; img.src = url; await img.decode();
+        const k = max && img.naturalWidth > max ? max / img.naturalWidth : 1;
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); d = c.toDataURL('image/webp', 0.88);
+      } catch { d = ''; }
+      cache.set(key, d); return d;
+    };
+    const datei = async (url) => {   // any other file (a font) as it is
+      if (cache.has(url)) return cache.get(url); let d = '';
+      try { d = await lesen(await (await fetch(url)).blob()); } catch { d = ''; }
+      cache.set(url, d); return d;
+    };
+    const px = (text) => text.replace(/(-?\d*\.?\d+)(dvw|svw|lvw|vw|dvh|svh|lvh|vh|vmin|vmax)\b/g, (_, n, u) => `${Math.round(+n * (u.endsWith('w') ? W : u.endsWith('h') ? H : u === 'vmin' ? Math.min(W, H) : Math.max(W, H))) / 100}px`);
+    const urls = async (text, base, font) => {
+      const found = [...text.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)];
+      for (const m of found) { if (m[2].startsWith('data:') || m[2].startsWith('#')) continue; let abs; try { abs = new URL(m[2], base).href; } catch { continue; } const d = font ? await datei(abs) : await bild(abs, Math.min(2600, 2 * W)); text = text.split(m[0]).join(d ? `url("${d}")` : 'none'); }
+      return text;
+    };
+    // 1. the stylesheet, flat
+    const out = [];
+    // one rule as text; a rule that holds others (a container query, a layer, a nested rule) is rebuilt around its children, so a
+    // media query inside it is decided here as well
+    const text = async (r, base) => {
+      if (r instanceof CSSMediaRule) return matchMedia(r.conditionText).matches ? (await kinder(r.cssRules, base)).join('\n') : '';
+      if (r instanceof CSSSupportsRule) return CSS.supports(r.conditionText) ? (await kinder(r.cssRules, base)).join('\n') : '';
+      if (r instanceof CSSImportRule) { try { return (await kinder(r.styleSheet.cssRules, r.styleSheet.href || base)).join('\n'); } catch { return ''; } }
+      if (r instanceof CSSFontFaceRule) { const fam = r.style.getPropertyValue('font-family').replace(/['"]/g, ''); return [...document.fonts].some((f) => f.status === 'loaded' && f.family.replace(/['"]/g, '') === fam) ? urls(r.cssText, base, true) : ''; }   // every cut of a family that is in use (a few hundred kB)
+      if (r.cssRules && r.cssRules.length && !(r instanceof CSSKeyframesRule)) { const kopf = r.cssText.slice(0, r.cssText.indexOf('{')).trim(); const eigen = r.style ? await urls(px(r.style.cssText), base, false) : ''; return `${kopf} { ${eigen} ${(await kinder(r.cssRules, base)).join('\n')} }`; }
+      return urls(px(r.cssText), base, false);
+    };
+    const kinder = async (rules, base) => { const t = []; for (const r of rules) { const x = await text(r, base); if (x) t.push(x); } return t; };
+    for (const sh of document.styleSheets) { try { out.push(...await kinder(sh.cssRules, sh.href || location.href)); } catch { /* foreign sheet */ } }
+    // 2. the page, without the app
+    const live = [...document.querySelectorAll('*')];
+    live.forEach((e, i) => e.setAttribute('data-fz', String(i)));
+    const clone = document.documentElement.cloneNode(true);
+    const von = (c) => live[+c.getAttribute('data-fz')];
+    for (const c of [...clone.querySelectorAll('script, link, noscript, template, style, canvas, source, iframe')]) c.remove();
+    // what cannot be seen is not a layer: hidden parts go (a night picture waiting at opacity 0, a closed menu)
+    for (const c of [...clone.querySelectorAll('body [data-fz]')]) { if (!clone.contains(c)) continue; const e = von(c); const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) { c.remove(); continue; }
+      // a design tool has no colour filter for a layer: a picture with drop-shadow or brightness came out as a grey box. Only blur stays.
+      if (cs.filter !== 'none' && /drop-shadow|brightness|saturate|contrast|hue-rotate|sepia|grayscale/.test(cs.filter)) { const blur = (cs.filter.match(/blur\([^)]*\)/g) || []).join(' '); c.setAttribute('style', `${c.getAttribute('style') || ''};filter:${blur || 'none'} !important`); } }
+    for (const c of [...clone.querySelectorAll('img')]) { const e = von(c); const r = e.getBoundingClientRect(); const d = e.currentSrc || e.src ? await bild(e.currentSrc || e.src, Math.min(2600, Math.max(64, Math.ceil(r.width * 2)))) : ''; if (!d) { c.remove(); continue; } c.setAttribute('src', d); for (const a of ['srcset', 'sizes', 'loading', 'decoding', 'fetchpriority']) c.removeAttribute(a); }
+    for (const c of [...clone.querySelectorAll('video')]) { const e = von(c); let d = ''; try { const k = document.createElement('canvas'); k.width = e.videoWidth; k.height = e.videoHeight; k.getContext('2d').drawImage(e, 0, 0); d = k.toDataURL('image/webp', 0.88); } catch { d = e.poster ? await bild(e.poster) : ''; } const i = document.createElement('img'); if (d) i.setAttribute('src', d); i.className = c.className; i.setAttribute('style', c.getAttribute('style') || ''); c.replaceWith(i); }
+    for (const c of [...clone.querySelectorAll('input, textarea, select')]) { const e = von(c); if (c.tagName === 'TEXTAREA') c.textContent = e.value; else if (c.tagName === 'SELECT') [...c.options].forEach((o, i) => { if (i === e.selectedIndex) o.setAttribute('selected', ''); else o.removeAttribute('selected'); }); else if (e.type === 'checkbox' || e.type === 'radio') { if (e.checked) c.setAttribute('checked', ''); else c.removeAttribute('checked'); } else if (e.type !== 'password' && e.type !== 'file') c.setAttribute('value', e.value); }
+    for (const c of [...clone.querySelectorAll('[style]')]) c.setAttribute('style', await urls(px(c.getAttribute('style')), location.href, false));
+    for (const c of [clone, ...clone.querySelectorAll('[data-fz]')]) c.removeAttribute('data-fz');
+    live.forEach((e) => e.removeAttribute('data-fz'));
+    // (cqw outside any container means the window: the page itself becomes the container, so another window changes nothing)
+    const head = clone.querySelector('head'); const st = document.createElement('style');
+    st.textContent = out.join('\n') + `\nhtml{width:${W}px;height:${H}px;overflow:hidden;container-type:size}body{width:${W}px;height:${H}px;margin:0;position:relative;overflow:hidden;transform:translate(0)}`;
+    head.appendChild(st);
+    return '<!DOCTYPE html>\n' + clone.outerHTML;
+  }, { W, H });
+}
 
 // ---- the page ----
 function seite(dir, name) {
@@ -197,9 +299,29 @@ document.addEventListener('keydown', (e) => { if (e.target === regler || e.altKe
 
 // ---- run ----
 if (o.seite) { seite(abs(o.seite), o.name); process.exit(0); }
+if (o.standbild) {
+  if (!o.aus) { console.error('--standbild needs --aus <ordner>'); process.exit(2); }
+  const satz = SAETZE[o.satz || 'figma']; if (!satz) { console.error(`--satz: "${o.satz}" is none of ${Object.keys(SAETZE).join(' | ')}`); process.exit(2); }
+  const nur = String(o.nur || '').split(',').map((x) => x.trim()).filter(Boolean); const dir = abs(o.aus); fs.mkdirSync(dir, { recursive: true });
+  const browser = await pw.chromium.launch({ args: ['--disable-3d-apis'] });   // no WebGL: the app paints its plain glass, nothing lives in a canvas
+  const liste = [];
+  for (const sz of satz) {
+    if (nur.length && !nur.includes(sz.id)) continue;
+    const base = (sz.roh ? o[sz.roh] : o.standbild).replace(/\/$/, ''); if (!base) { console.log(`LEFT OUT ${sz.id}: no address given with --${sz.roh}`); continue; }
+    let s = null;
+    try {
+      s = await auf(browser, base, sz); await sz.tun(s); const f = FORMAT[sz.format];
+      const html = await frieren(s.page, f.w, f.h); fs.writeFileSync(path.join(dir, sz.id + '.html'), html);
+      await s.page.screenshot({ path: path.join(dir, sz.id + '.jpg'), type: 'jpeg', quality: 70 });
+      liste.push({ id: sz.id, titel: sz.titel, w: f.w, h: f.h, kb: Math.round(html.length / 1024) }); console.log(`ok ${sz.id} ${Math.round(html.length / 1024)} kB`);
+    } catch (e) { console.log(`LEFT OUT ${sz.id}: ${String(e).split('\n')[0].slice(0, 200)}`); }
+    finally { if (s) await s.close(); }
+  }
+  await browser.close(); fs.writeFileSync(path.join(dir, 'liste.json'), JSON.stringify(liste, null, 1)); console.log(`${liste.length} page${liste.length === 1 ? '' : 's'} in ${dir}`); process.exit(0);
+}
 if (!o.vorher || !o.nachher || !o.aus) { console.error('usage: node scripts/vergleich.mjs --vorher <adresse> --nachher <adresse> --aus <ordner> [--runde r1] [--titel "…"]   |   --seite <ordner>'); process.exit(2); }
 if (!/^[a-z0-9-]+$/.test(o.runde)) { console.error('--runde: only a-z, 0-9 and "-"'); process.exit(2); }
-const satz = SAETZE[o.satz]; if (!satz) { console.error(`--satz: "${o.satz}" is none of ${Object.keys(SAETZE).join(' | ')}`); process.exit(2); }
+const satz = SAETZE[o.satz || 'runde1']; if (!satz) { console.error(`--satz: "${o.satz}" is none of ${Object.keys(SAETZE).join(' | ')}`); process.exit(2); }
 const nur = String(o.nur || '').split(',').map((x) => x.trim()).filter(Boolean);
 const ziel = path.join(abs(o.aus), o.runde); for (const d of ['vorher', 'nachher']) fs.mkdirSync(path.join(ziel, d), { recursive: true });
 const browser = await pw.chromium.launch();

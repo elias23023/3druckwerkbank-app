@@ -1,6 +1,7 @@
 // node scripts/zeit-test.mjs   the pure parts of src/lib/time.ts (phase of the day, greeting, quote of the day, hour of a time,
 // same day) and of src/lib/sun.ts (the next change of light, as the Heute ring, the weather panels and the card of the day
-// say it), without a browser. useNow is a hook and is not tested here.
+// say it), without a browser. The shared clock behind useNow is tested through onClock (the hook itself needs React and a
+// browser: scripts/wasser/tempo.mjs counts what it renders); a stand-in for `document` plays the hidden tab.
 // The app does not reckon the sun's course itself: sunrise and sunset come from the forecast (Open-Meteo, local times of the
 // place, to the minute). So there is no tolerance to justify here: sunTurn must give exactly the forecast's minute, rounded up.
 // Set the workshop time zone before anything builds a date formatter, including on UTC runners.
@@ -12,9 +13,13 @@ const bekannt = (name, stillThere, info = '') => { if (stillThere) known += 1; c
 const J = (x) => JSON.stringify(x);
 
 // sun.ts imports its neighbours without a file ending: load the graph the way the app's bundler does (no server, no network)
+// the clock asks document.visibilityState and listens to "visibilitychange": a stand-in, set before time.ts is loaded
+const tab = { visibilityState: 'visible', on: {}, addEventListener(name, f) { this.on[name] = f; }, removeEventListener() {} };
+globalThis.document = tab;
+const zeige = (state) => { tab.visibilityState = state; tab.on.visibilitychange?.(); };
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 try {
-  const { dayPhase, greeting, quoteOfDay, QUOTES, hourOf, sameDay } = await vite.ssrLoadModule('/src/lib/time.ts');
+  const { dayPhase, greeting, quoteOfDay, QUOTES, hourOf, sameDay, onClock } = await vite.ssrLoadModule('/src/lib/time.ts');
   const { sunTurn, sunTurnAt } = await vite.ssrLoadModule('/src/lib/sun.ts');
   const at = (text) => new Date(text);   // "2026-11-13T12:40": local time, as the forecast writes it
 
@@ -29,7 +34,35 @@ try {
   ok('phase: a summer day (21.6., 04:54 to 20:58)', dayPhase(at('2026-06-21T04:00'), '2026-06-21T04:54', '2026-06-21T20:58') === 'nacht' && dayPhase(at('2026-06-21T05:00'), '2026-06-21T04:54', '2026-06-21T20:58') === 'morgen' && dayPhase(at('2026-06-21T13:00'), '2026-06-21T04:54', '2026-06-21T20:58') === 'tag' && dayPhase(at('2026-06-21T21:30'), '2026-06-21T04:54', '2026-06-21T20:58') === 'abend' && dayPhase(at('2026-06-21T22:00'), '2026-06-21T04:54', '2026-06-21T20:58') === 'nacht');
   ok('phase: a day shorter than the two windows (sun up for one hour): morning wins, then evening, never "tag"', dayPhase(at('2026-12-21T11:40'), '2026-12-21T11:00', '2026-12-21T12:00') === 'morgen' && dayPhase(at('2026-12-21T11:50'), '2026-12-21T11:00', '2026-12-21T12:00') === 'abend' && dayPhase(at('2026-12-21T12:46'), '2026-12-21T11:00', '2026-12-21T12:00') === 'nacht');
   ok('phase: the night the clocks go back (25.10.2026) the window still is 45 real minutes: sunrise 06:31 CET, 05:45 is night, 05:46 morning', dayPhase(at('2026-10-25T05:45:59'), '2026-10-25T06:31', '2026-10-25T16:45') === 'nacht' && dayPhase(at('2026-10-25T05:46'), '2026-10-25T06:31', '2026-10-25T16:45') === 'morgen' && dayPhase(new Date('2026-10-25T00:30:00Z'), '2026-10-25T06:31', '2026-10-25T16:45') === 'nacht');
-  bekannt('phase: a sunrise that cannot be read (not empty, not a date) makes every hour "tag", also midnight', dayPhase(at('2026-11-13T00:00'), 'kaputt', 'kaputt') === 'tag', `dayPhase(00:00, "kaputt", "kaputt") = "${dayPhase(at('2026-11-13T00:00'), 'kaputt', 'kaputt')}" (only a missing value falls back to 07:00/18:00; NaN compares false everywhere)`);
+  c = [['00:00', 'nacht'], ['06:14', 'nacht'], ['06:15', 'morgen'], ['07:45', 'tag'], ['12:00', 'tag'], ['17:16', 'abend'], ['18:46', 'nacht'], ['23:59', 'nacht']];
+  const phK = (t) => dayPhase(at(`2026-11-13T${t}`), 'kaputt', 'kaputt');
+  ok('phase: a sunrise and sunset that cannot be read (not empty, not a date) count as missing: a day from 07:00 to 18:00, midnight is night', c.every(([t, want]) => phK(t) === want), J(c.filter(([t, want]) => phK(t) !== want).map(([t, want]) => [t, want, phK(t)])));
+  ok('phase: only one of the two unreadable: the other still counts', dayPhase(at('2026-11-13T16:00'), 'kaputt', SS) === 'abend' && dayPhase(at('2026-11-13T06:30'), SR, 'kaputt') === 'morgen' && dayPhase(at('2026-11-13T17:30'), SR, 'kaputt') === 'abend' && dayPhase(at('2026-11-13T00:00'), SR, 'kaputt') === 'nacht');
+
+  // ---- the shared clock (onClock; steps of 200 and 400 ms stand for seconds and minutes) ----
+  {
+    const fein = [], grob = [], zweiter = []; let timers = 0; const own = globalThis.setTimeout;
+    globalThis.setTimeout = (...a) => { timers += 1; return own(...a); };   // every timer anybody sets while the clock runs
+    const aus = [onClock(200, (t) => fein.push([t, Date.now()])), onClock(200, (t) => zweiter.push(t)), onClock(400, (t) => grob.push(t))];
+    await new Promise((r) => own(r, 1300)); const gesetzt = timers;
+    // (the tolerances leave room for a busy machine: a step may come up to 120 ms late, one may be missed)
+    ok('clock: a listener is told at every full step (200 ms: 6 or 7 times in 1.3 s), with the time of the step', fein.length >= 5 && fein.length <= 7 && fein.every(([t, real]) => t % 200 < 120 && real - t < 100), J(fein.map(([t]) => t % 1000)));
+    ok('clock: two listeners of one step are told together, the same time', zweiter.length === fein.length && zweiter.every((t, i) => t === fein[i][0]), J([fein.length, zweiter.length]));
+    ok('clock: a coarser step (400 ms) is told half as often, on its own boundary, with the time the finer one got', grob.length >= 2 && grob.length <= 4 && grob.every((t) => t % 400 < 120 && fein.some(([f]) => f === t)), J(grob.map((t) => t % 1000)));
+    ok('clock: ONE timer for all three listeners (one per step of the finest, not one per listener)', gesetzt >= fein.length && gesetzt <= fein.length + 4, `${gesetzt} timers set for ${fein.length} steps`);
+    // hidden tab: no timer, nobody is told; shown again: told at once, then on the boundary as before
+    zeige('hidden'); const vor = [fein.length, grob.length, timers]; await new Promise((r) => own(r, 700));
+    ok('clock: in a hidden tab nobody is told and no timer is set', fein.length === vor[0] && grob.length === vor[1] && timers === vor[2], J([vor, [fein.length, grob.length, timers]]));
+    zeige('visible');
+    ok('clock: shown again, every listener whose step has passed is told at once (before any timer)', fein.length === vor[0] + 1 && grob.length === vor[1] + 1 && Date.now() - fein[fein.length - 1][0] < 50, J([vor, [fein.length, grob.length]]));
+    await new Promise((r) => own(r, 450));
+    ok('clock: and it runs on, again on the full step', fein.length >= vor[0] + 2 && fein.slice(-1).every(([t]) => t % 200 < 120), J(fein.slice(-3).map(([t]) => t % 1000)));
+    aus[0](); aus[1](); const n = [fein.length, zweiter.length]; await new Promise((r) => own(r, 500));
+    ok('clock: a listener that has left is not told again, the others are', fein.length === n[0] && zweiter.length === n[1] && grob.length > vor[1] + 1, J([n, fein.length, grob.length]));
+    aus[2](); const t0 = timers; await new Promise((r) => own(r, 500));
+    ok('clock: without listeners no timer is left', timers === t0, `${timers - t0} timers set after the last listener left`);
+    globalThis.setTimeout = own;
+  }
 
   // ---- greeting ----
   const gr = (h, m = 0) => greeting(new Date(2026, 10, 13, h, m));

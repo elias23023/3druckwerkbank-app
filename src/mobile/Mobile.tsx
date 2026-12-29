@@ -67,27 +67,58 @@ const sceneFile = (k: Scene, night: boolean, w: number) => `/img/seite-${k}${nig
 const sceneSrc = (k: Scene, night = false) => sceneFile(k, night, 830);
 const sceneSrcSet = (k: Scene, night = false) => `${sceneFile(k, night, 540)} 540w, ${sceneSrc(k, night)} 830w, ${sceneFile(k, night, 1290)} 1290w`;
 const TAB_SCENES: Scene[] = ['start', 'heute', 'projekte', 'material', 'druck', 'wetter', 'archiv'];   // the pictures of the five tabs ("Mehr" opens on "druck") and of material and archive behind "Mehr"
-/** Loads the pictures of the other tabs in a quiet moment after the start - once per start of the phone view and once more when day turns to night or back, not when the
- *  connection asks to save data - and hands them to the water look, which makes them ready for its drops (Wasser.warm).
- *  So the first visit of a tab waits neither for the network nor for the picture inside the drops. */
+/** Loads the pictures of the other tabs AHEAD, but only once the page is done with its own: the window has loaded, every picture
+ *  and film in view has arrived (the page's background, the islands, the sky of the card of the day), nothing else has come
+ *  in for a moment (pictures the stylesheet asks for cannot be seen any other way) and the browser is idle. Then one picture
+ *  after the other, the likeliest next page first; before each one the page is looked at again (another tab opened
+ *  meanwhile: its pictures go first). Once per start of the phone view and once more when day turns to night or back. Not
+ *  at all when the connection asks to save data or reports 2g. Each picture is handed to the water look, which makes it
+ *  ready for its drops (Wasser.warm). So the first visit of a tab waits neither for the network nor for the picture inside
+ *  the drops, and the first visit of the app does not share its line with pictures nobody sees.
+ *  (Until 29.12.: all six at once, 1.2 s after the start; on a slow line that was in the middle of the page's own pictures.) */
 function usePreloadScenes(current: Scene, night: boolean) {
   useEffect(() => {
-    const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
-    if (nav.connection?.saveData) return;
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
+    if (nav.connection?.saveData || /2g$/.test(nav.connection?.effectiveType ?? '')) return;   // ("slow-2g" and "2g")
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
-    let idle = 0;
-    const load = () => {
-      const imgs: HTMLImageElement[] = [];
-      for (const k of TAB_SCENES) {
-        if (k === current) continue;
-        const img = new Image(); img.decoding = 'async'; img.setAttribute('fetchpriority', 'low');
-        img.sizes = '100vw'; img.srcset = sceneSrcSet(k, night); img.src = sceneSrc(k, night);   // (sizes before srcset, as the page has them)
-        imgs.push(img);
-      }
-      window.Wasser?.warm?.(imgs);
+    const BAR: Scene[] = ['start', 'heute', 'projekte', 'wetter', 'druck', 'material', 'archiv'];   // the order of the tab bar, then what lies behind "Mehr"
+    const queue = TAB_SCENES.filter((k) => k !== current).sort((a, b) => BAR.indexOf(a) - BAR.indexOf(b));
+    const EVENTS = ['load', 'error', 'canplaythrough', 'suspend', 'abort', 'emptied'];   // (none of them bubbles: caught on the way down)
+    const QUIET = 1500;                                           // ms without anything arriving before the line counts as free
+    let stopped = false, timer = 0, idle = 0, since = 0, last = performance.now();
+    // whatever arrives moves the quiet moment on; the scene pictures do not (the store's own, and the page's is an <img> below)
+    let seen: PerformanceObserver | null = null;
+    try { seen = new PerformanceObserver((l) => { if (l.getEntries().some((e) => !e.name.includes('/img/seite-'))) last = performance.now(); }); seen.observe({ type: 'resource' }); } catch { /* no such observer: pictures and films in view still count */ }
+    // what the page itself is still fetching: a picture in view that has not arrived, a film in view that is still coming
+    const busy = () => {
+      const inView = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < window.innerHeight; };
+      return [...document.querySelectorAll('img')].some((i) => !i.complete && inView(i)) || [...document.querySelectorAll('video')].some((v) => v.networkState === 2 && inView(v));
     };
-    const t = window.setTimeout(() => { idle = w.requestIdleCallback ? w.requestIdleCallback(load, { timeout: 3000 }) : window.setTimeout(load, 0); }, 1200);   // after the first pictures of the start
-    return () => { window.clearTimeout(t); if (idle) { if (w.cancelIdleCallback) w.cancelIdleCallback(idle); else window.clearTimeout(idle); } };
+    const unwait = () => { if (!since) return; since = 0; EVENTS.forEach((n) => document.removeEventListener(n, look, true)); window.removeEventListener('load', look); };
+    const fetchOne = () => {
+      idle = 0; const k = queue.shift(); if (stopped || !k) return;
+      const img = new Image(); img.decoding = 'async'; img.setAttribute('fetchpriority', 'low');
+      img.onload = img.onerror = () => { img.onload = img.onerror = null; look(); };   // (a broken address does not hold up the ones behind it)
+      img.sizes = '100vw'; img.srcset = sceneSrcSet(k, night); img.src = sceneSrc(k, night);   // (sizes before srcset, as the page has them)
+      window.Wasser?.warm?.(img);
+    };
+    function look() {
+      if (stopped || idle) return;
+      window.clearTimeout(timer); timer = 0;
+      if (!queue.length) { unwait(); seen?.disconnect(); return; }
+      // (a picture that left the page takes its events with it, and a film says nothing when its last piece has come: look again soon)
+      const wait = document.readyState !== 'complete' || busy() ? QUIET : QUIET - (performance.now() - last);
+      if (wait > 0) {
+        if (!since) { since = Date.now(); EVENTS.forEach((n) => document.addEventListener(n, look, true)); window.addEventListener('load', look); }
+        if (Date.now() - since > 60_000) { unwait(); seen?.disconnect(); return; }   // a line this slow has no room for pictures ahead
+        timer = window.setTimeout(look, wait + 20);
+        return;
+      }
+      unwait();
+      idle = w.requestIdleCallback ? w.requestIdleCallback(fetchOne, { timeout: 1500 }) : window.setTimeout(fetchOne, 200);
+    }
+    timer = window.setTimeout(look, 1200);   // (parts that come a little later, as the sky after the forecast, are on the page by then)
+    return () => { stopped = true; window.clearTimeout(timer); unwait(); seen?.disconnect(); if (idle) { if (w.cancelIdleCallback) w.cancelIdleCallback(idle); else window.clearTimeout(idle); } };
   }, [night]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
@@ -125,8 +156,9 @@ function SceneBg({ src, srcSet }: Bg) {
   }, [next?.on, next?.src]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="m-bg" aria-hidden>
-      <img key={base.src} src={base.src} srcSet={base.srcSet} sizes="100vw" alt="" />
-      {next && !next.bad ? <img key={next.src} ref={img} src={next.src} srcSet={next.srcSet} sizes="100vw" alt="" decoding="async" data-szene={next.on ? 'kommt' : 'laedt'}
+      {/* the page's own background goes first on the line (the store pictures of usePreloadScenes ask with "low") */}
+      <img key={base.src} fetchPriority="high" src={base.src} srcSet={base.srcSet} sizes="100vw" alt="" />
+      {next && !next.bad ? <img key={next.src} ref={img} fetchPriority="high" src={next.src} srcSet={next.srcSet} sizes="100vw" alt="" decoding="async" data-szene={next.on ? 'kommt' : 'laedt'}
         onLoad={(e) => ready(e.currentTarget, next.src)} onError={() => setNext((n) => (n && n.src === next.src ? { ...n, bad: true } : n))}
         onAnimationEnd={(e) => { if (e.target === e.currentTarget) finish(next.src); }} /> : null}
     </div>
