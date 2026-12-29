@@ -47,8 +47,8 @@ export function DatenschutzSheet() {
             <li>deine Werkstätten mit allen Einträgen, deinen Einstellungen samt Ort, den Mitgliedern und offenen Einladungen (die eingeladene Adresse, sieben Tage lang)</li>
             <li>Fotos und Dateien, die du hochlädst. Nur Mitglieder der Werkstatt können sie abrufen.</li>
             <li>bei Konten aus der Zeit vor den gemeinsamen Werkstätten: auch der Stand der Werkstatt von damals</li>
-            <li>Zähler gegen zu viele Versuche, etwa beim Anmelden: eine gekürzte Prüfsumme von Anschluss, Adresse oder Konto mit Uhrzeit. Nach einem Tag werden sie aufgeräumt.</li>
-            <li>mit verbundener Bambu-Cloud: die Adresse des Bambu-Kontos, seine Nummer und der Zugangsschlüssel, verschlüsselt. Dein Bambu-Passwort wird nicht gespeichert.</li>
+            <li>Zähler gegen zu viele Versuche, etwa beim Anmelden: eine gekürzte Prüfsumme von Anschluss, Adresse oder Konto mit Uhrzeit. Was älter als ein Tag ist, wird beim nächsten Aufräumen gelöscht.</li>
+            <li>mit verbundener Bambu-Cloud: die Adresse des Bambu-Kontos und seine Nummer; der Zugangsschlüssel liegt verschlüsselt. Dein Bambu-Passwort wird nicht gespeichert.</li>
             <li>Im Fehlerprotokoll stehen Zeit, Art der Anfrage und Fehlercode, keine Inhalte, Namen oder Adressen.</li>
           </ul>
         ) : <p className="small">Mit Konto liegen deine E-Mail-Adresse, das Passwort als Hash und der Stand deiner Werkstatt auf dem Server dieser Seite.</p>}

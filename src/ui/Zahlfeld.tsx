@@ -15,5 +15,5 @@ export function Zahlfeld({ value, leer, stellen, onChange, className, ...rest }:
   if (!Object.is(seen, value)) { setSeen(value); if (!Object.is(zahl(text) ?? leer, value)) setText(zeigen(value)); }
   return <input {...rest} className={className ?? 'input'} type="number" value={text}
     onChange={(e) => { setText(e.target.value); onChange(zahl(e.target.value) ?? leer); }}
-    onBlur={(e) => { setText(ordnen(text)); rest.onBlur?.(e); }} />;
+    onBlur={(e) => { setText(Object.is(zahl(text) ?? leer, value) ? ordnen(text) : zeigen(value)); rest.onBlur?.(e); }} />;
 }

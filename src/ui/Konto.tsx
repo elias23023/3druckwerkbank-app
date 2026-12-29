@@ -163,7 +163,7 @@ function useKontoLoeschen(user: CloudUser | null) {
     if (!confirm('Die Kopie von „Meine Werkstatt“ in diesem Browser löschen? Das lässt sich nicht zurücknehmen.')) return;
     if (await clearDeviceCopy()) { setKopie(null); toast('Die Kopie auf diesem Gerät ist gelöscht.'); }
   };
-  const zeigt = stand === 'fertig' || (stand !== 'zu' && !!user && user.id === fuer?.id);
+  const zeigt = stand === 'fertig' || stand === 'laeuft' || (stand !== 'zu' && !!user && user.id === fuer?.id);
   return { stand, zeigt, konto: fuer, hatPasswort, passwort, setPasswort, fehler, kopie, fremd, feld, oeffnen, zurueck, loeschen, abmelden, kopieLoeschen, kann: stand === 'offen' && kannLoeschen({ hatPasswort, passwort, laeuft: false }) };
 }
 
@@ -178,7 +178,7 @@ function LoeschInhalt({ weg }: { weg: Weg }) {
             <span className="small">In diesem Browser liegt noch die Kopie von „Meine Werkstatt“: {describe(weg.kopie)}. Sie gehört jetzt nur noch diesem Gerät. Fotos, die als Datei auf dem Server lagen, fehlen darin.</span>
             <button className="btn btn--sm btn--danger" style={{ alignSelf: 'flex-start' }} onClick={() => { void weg.kopieLoeschen(); }}>Kopie auf diesem Gerät löschen</button>
           </Field>
-        ) : <p className="small muted">Auf diesem Gerät liegt nichts mehr aus deiner Werkstatt.</p>}
+        ) : <p className="small muted">Von deinen Einträgen liegt nichts mehr auf diesem Gerät. Name, Ort, Aussehen und eine Sicherungskopie, falls es eine gibt, bleiben in diesem Browser, bis du die Websitedaten dieser Seite löschst.</p>}
       </>
     );
   }
@@ -199,7 +199,7 @@ function LoeschInhalt({ weg }: { weg: Weg }) {
           <li>die Werkstätten anderer, samt dem, was du dort eingetragen hast: Sie gehören ihren Eigentümern.</li>
           {isPrivateSite()
             ? <li>Auf diesem Gerät bleibt nichts: Diese Seite ist privat, mit dem Konto verschwindet auch die Kopie in diesem Browser.</li>
-            : <li>die Kopie auf diesem Gerät: Sie bleibt in diesem Browser, bis du sie entfernst. Den Knopf dafür siehst du gleich nach dem Löschen. Fotos, die als Datei auf dem Server liegen, fehlen dann darin.</li>}
+            : <li>die Kopie deiner eigenen Werkstatt auf diesem Gerät: Sie bleibt in diesem Browser, bis du sie entfernst. Den Knopf dafür siehst du gleich nach dem Löschen. Fotos, die als Datei auf dem Server liegen, fehlen dann darin. Die Kopie der Werkstatt von jemand anderem wird mit dem Konto von diesem Gerät entfernt, samt Entwürfen und Änderungen, die noch nicht gesendet sind.</li>}
         </ul>
         {isDemo ? null : <span className="xs muted">Was du behalten willst, sichere vorher: <button className="link" type="button" onClick={exportDatei}>JSON exportieren</button></span>}
       </Field>

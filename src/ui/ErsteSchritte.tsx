@@ -26,7 +26,7 @@ export function ErsteSchritte({ variant }: { variant: 'desktop' | 'mobil' }) {
 }
 
 function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
-  const { hidden, place, printer, spool, projects, printed, started, booked, startId, dueId } = useStore(useShallow((s) => ({ hidden: !!s.settings.firstStepsHidden, place: hasPlace(s.settings.location), printer: s.devices.some((d) => d.kind === 'drucker'), spool: s.spools.length > 0, projects: s.projects, printed: s.prints.length > 0,
+  const { hidden, place, printer, spool, projects, printed, started, booked, startId, dueId } = useStore(useShallow((s) => ({ hidden: !!s.settings.firstStepsHidden, place: hasPlace(s.settings.location), printer: s.devices.some((d) => d.kind === 'drucker'), spool: s.spools.length > 0, projects: s.projects, printed: s.prints.some((p) => p.booked || (!p.imported && (p.status === 'geplant' || p.status === 'wartend' || p.status === 'läuft'))),
     // the first print on its way: started (it runs or ran; a print taken over from the Bambu cloud was not started here), booked,
     // and the print the two lines lead to: the first that waits in front of a free printer, the one whose result is due
     started: s.prints.some((p) => p.status === 'läuft' || p.booked || (!!p.startedAt && !p.imported)), booked: s.prints.some((p) => p.booked),
@@ -43,7 +43,9 @@ function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
   const show = !isDemo && !hidden;
   // past the first booked result the card has done its work: it is put away for good (also when the workshop is emptied later)
   const over = show && all && printed && started && booked;
-  useEffect(() => { if (over) setSettings({ firstStepsHidden: true }); }, [over, setSettings]);
+  // not while an undo is on offer: writing the settings would make the booked result impossible to take back (the card is hidden by `over` anyway)
+  const undoOffen = useStore((s) => !!s.ui.toast?.undo);
+  useEffect(() => { if (over && !undoOffen) setSettings({ firstStepsHidden: true }); }, [over, undoOffen, setSettings]);
   if (!show || over) return null;
   // the first print is planned in a project: the newest running one, opened with the planning sheet
   const planPrint = () => { const p = activeProjects(projects)[0]; if (!p) { navigate({ world: 'projekte' }); return; } navigate({ world: 'projekte', projectId: p.id }); openSheet({ kind: 'neuerDruck', projectId: p.id }); };

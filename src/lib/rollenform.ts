@@ -49,6 +49,6 @@ export function farbwort(hex: string): string {
  */
 export function rollenname(material: string, colorName: string, colorHex: string): string {
   const mat = String(material ?? '').trim(), farbe = String(colorName ?? '').trim() || farbwort(colorHex);
-  if (farbe && mat && farbe.toUpperCase().startsWith(mat.toUpperCase())) return farbe;
+  if (farbe && mat && farbe.toUpperCase().startsWith(mat.toUpperCase()) && !/^\p{L}/u.test(farbe.slice(mat.length))) return farbe; // "Platin" does not name PLA
   return [mat, farbe].filter(Boolean).join(' ') || 'Rolle';
 }

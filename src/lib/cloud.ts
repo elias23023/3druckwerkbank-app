@@ -97,6 +97,7 @@ export function saveWarning(): string | null {
 const LIVE_META = '3druckwerkbank:live'; // the same key as META_KEY in src/lib/live.ts: which workshop the copy in this browser belongs to
 const ECHT_KEY = '3druckwerkbank:echt:v1';
 let copyRemoved = false;
+let leaving = false; // the account is being deleted: the server reports its workshops as gone while it works, the live sync must not start anew
 /**
  * Node build: the copy in this browser is the workshop of somebody else (the account is a member there, not the owner, or not even
  * that any more). The server is asked, so this works only while the session lives; without an answer the copy counts as the account's
@@ -114,7 +115,8 @@ async function foreignCopy(): Promise<boolean> {
  * workshop of which account the copy belonged to (with the mark left, the next sign-in would send the missing entries to that
  * workshop as deletions, see `open` in src/lib/live.ts). Only without a session: a running sync would carry the empty state on.
  * `all`: the place, the other settings, the weather and the backup copy go too; the look (light or dark, motion) stays.
- * Without `all` the own settings stay (they are the member's, not the workshop's).
+ * Without `all` the own settings stay (they are the member's, not the workshop's); with the example open the whole stored text of
+ * "Meine Werkstatt" goes, settings and drafts included.
  */
 export async function clearDeviceCopy(all = true): Promise<boolean> {
   if (auth.user) return false;
@@ -148,10 +150,13 @@ export async function deleteAccount(password: string): Promise<{ private: boolea
   const foreign = await foreignCopy();
   if (account !== auth.user) throw Object.assign(new Error('Nicht angemeldet.'), { status: 401, kind: 'auth' });
   let r: { private?: boolean };
+  leaving = true;
   try { r = await call<{ private?: boolean }>('/auth/delete', { json: { password } }); }
-  catch (e) { if ((e as { status?: number }).status === 401) internals.signedOut(); throw e; }
+  catch (e) { leaving = false; if ((e as { status?: number }).status === 401) internals.signedOut(); throw e; }
   setAuth({ user: null });
   stopSync();
+  if (liveLoaded) { try { (await liveMod()).stop(); } catch { /* nothing runs */ } }
+  leaving = false;
   if (r.private) { leavePrivate(); return { private: true, foreign }; }
   await forgetFiles();
   try { for (const k of [LIVE_META, META_KEY, `3druckwerkbank:werkstatt:${account.id}`]) localStorage.removeItem(k); } catch { /* no storage */ }
@@ -172,12 +177,18 @@ async function endSession(everywhere: boolean) {
       'Änderungen sind möglicherweise nur auf diesem Gerät vorhanden.';
     const reason = [warning, draft && 'Auf diesem Gerät gibt es noch lokale Entwürfe.', risk].filter(Boolean).join(' ');
     if (!window.confirm(reason + '\n\nTrotzdem ' + (everywhere ? 'auf allen Geräten ' : '') + 'abmelden?')) return false;
-  }
+  } else if (foreign && isDemo && !privateSite && !window.confirm('In „Meine Werkstatt“ liegt auf diesem Gerät die Kopie einer fremden Werkstatt. Beim Abmelden wird sie entfernt, samt Entwürfen und Änderungen, die noch nicht gesendet sind.\n\nTrotzdem ' + (everywhere ? 'auf allen Geräten ' : '') + 'abmelden?')) return false;
   const r = await call<{ private?: boolean }>(everywhere ? '/auth.php?a=logout-all' : '/auth.php?a=logout', { json: {} });
   setAuth({ user: null });
   stopSync();
   copyRemoved = false;
-  if (r?.private) leavePrivate(); else { await forgetFiles(); if (foreign) copyRemoved = await clearDeviceCopy(false); }
+  if (r?.private) leavePrivate(); else {
+    await forgetFiles();
+    if (foreign) {
+      copyRemoved = await clearDeviceCopy(false);
+      if (copyRemoved && account) { try { localStorage.removeItem(`3druckwerkbank:werkstatt:${account.id}`); } catch { /* no storage */ } } // the next sign-in opens the own workshop, where local entries are taken over or the user chooses
+    }
+  }
   return true;
 }
 /** What the sign-out that just ended has to say (once, as a hint). */
@@ -441,4 +452,4 @@ export const liveMode = NODE_API;
 let liveLoaded = false;
 let livePending: (() => boolean) | undefined;
 const liveMod = () => import('./live');
-export const internals = { call, hash, hasData, snapshot, backupLocal, setPlace: (p: Place | null) => { place = p; }, setSync, getSync: () => syncState, signedOut: () => { const was = !!auth.user; setAuth({ user: null }); stopSync(); if (privateSite && was) leavePrivate(); else void forgetFiles(); } }; // private site: a session that ended elsewhere ("Überall abmelden", expired) must not leave the workshop on the screen
+export const internals = { call, hash, hasData, snapshot, backupLocal, setPlace: (p: Place | null) => { place = p; }, setSync, getSync: () => syncState, leaving: () => leaving, signedOut: () => { const was = !!auth.user; setAuth({ user: null }); stopSync(); if (privateSite && was) leavePrivate(); else void forgetFiles(); } }; // private site: a session that ended elsewhere ("Überall abmelden", expired) must not leave the workshop on the screen

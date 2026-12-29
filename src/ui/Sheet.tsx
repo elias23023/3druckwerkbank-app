@@ -66,7 +66,7 @@ export function Sheet({ title, onClose, children, foot, icon, sofort }: { title:
   // so it notes how far everything around the sheet is rolled; right after the commit that is put back.
   const rolled = useRef<[HTMLElement, number, number][]>([]);
   const auto = useRef<HTMLElement | null>(null);
-  const setBack = useCallback((el: HTMLDivElement | null) => { if (el) { rolled.current = []; for (let p = el.parentElement; p; p = p.parentElement) rolled.current.push([p, p.scrollLeft, p.scrollTop]); } return gehtBogen(el); }, []);
+  const setBack = useCallback((el: HTMLDivElement | null) => { if (el) { rolled.current = []; for (let p = el.parentElement; p; p = p.parentElement) rolled.current.push([p, p.scrollLeft, p.scrollTop]); const a = document.activeElement; if (!there(opener.current?.[0]) && a instanceof HTMLElement && a !== document.body && !a.closest('.sheet')) opener.current = trailOf(a); /* opened from the search: its own opener has the focus again by now, before a field with autoFocus takes it */ } return gehtBogen(el); }, []);
   // the phone shell: a sheet without a foot gets one with "Fertig" (the X at the top is out of the thumb's reach)
   const [handy, setHandy] = useState(() => !!document.querySelector('.m-shell'));
   useLayoutEffect(() => {
@@ -97,7 +97,7 @@ export function Sheet({ title, onClose, children, foot, icon, sofort }: { title:
       if (items.length === 0) return;
       const first = items[0], last = items[items.length - 1];
       if (!el.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
-      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (e.shiftKey && (document.activeElement === first || document.activeElement === el)) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
     const warn = (event: BeforeUnloadEvent) => {

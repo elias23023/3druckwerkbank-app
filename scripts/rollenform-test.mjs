@@ -26,5 +26,6 @@ ok('what is no colour has no word', farbwort('') === '' && farbwort('blau') === 
 ok('a new spool without a name: material and colour', rollenname('PLA', '', '#4a90d9') === 'PLA Blau');
 ok('the typed colour name wins', rollenname('PETG', 'Eisblau', '#000000') === 'PETG Eisblau');
 ok('a colour name that starts with the material stands alone', rollenname('PETG', 'PETG HF Yellow', '#FFD00B') === 'PETG HF Yellow');
+ok('a colour name that only begins with the same letters keeps the material', rollenname('PLA', 'Platin', '#cccccc') === 'PLA Platin' && rollenname('PLA', 'PLA+ Rot', '#ff0000') === 'PLA+ Rot' && rollenname('PLA', 'PLA-CF Schwarz', '#000000') === 'PLA-CF Schwarz');
 ok('no colour: the material alone; nothing at all: "Rolle"', rollenname('ABS', '', 'x') === 'ABS' && rollenname('', '', '') === 'Rolle' && rollenname(' ', ' ', '#fff') === 'Weiß');
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

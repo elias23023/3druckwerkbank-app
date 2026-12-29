@@ -145,7 +145,7 @@ async function pushOnce(g: number) {
     const err = e as Error & { kind?: string; status?: number };
     if (err.status === 401) { c.signedOut(); return; }
     if (err.status === 403 && err.kind === 'forbidden') { toast('Du hast in dieser Werkstatt nur Lesezugriff. Die Änderung wurde nicht gespeichert.'); await reload(g); return; }
-    if (err.status === 404) { toast('Diese Werkstatt gibt es für dich nicht mehr.'); dropPictures(); void start(userId); return; }
+    if (err.status === 404) { if (c.leaving()) return; toast('Diese Werkstatt gibt es für dich nicht mehr.'); dropPictures(); void start(userId); return; }
     if (err.status === 400 || err.status === 413) { c.setSync({ status: 'fehler', error: err.message }); return; } // ein Eintrag wird abgelehnt: nicht in Dauerschleife wiederholen
     c.setSync({ status: 'fehler', error: `${err.message} Neuer Versuch folgt automatisch.` });
     if (retry) clearTimeout(retry); retry = setTimeout(() => { retry = null; if (g === gen) void pull(g, true).then(() => { if (g === gen) void push(); }); }, 15_000); // nach einer Pause zuerst holen, was inzwischen geschah
@@ -198,7 +198,7 @@ function arm(g: number) {
   es.onerror = () => setLive({ online: false });
   es.onmessage = (m) => {
     if (g !== gen) return; let d: { rev?: number; client?: string; members?: boolean; gone?: boolean; removed?: number; printers?: boolean } = {}; try { d = JSON.parse(m.data); } catch { return; }
-    if (d.gone || d.removed === userId) { toast(d.gone ? 'Diese Werkstatt wurde gelöscht.' : 'Du bist nicht mehr Mitglied dieser Werkstatt.'); dropPictures(); void start(userId); return; }
+    if (d.gone || d.removed === userId) { if (c.leaving()) return; toast(d.gone ? 'Diese Werkstatt wurde gelöscht.' : 'Du bist nicht mehr Mitglied dieser Werkstatt.'); dropPictures(); void start(userId); return; }
     if (d.members) void loadMembers();
     if (d.printers) void loadBambu(wid);
     if (d.rev && d.rev > rev && d.client !== clientId) { if (pullTimer) clearTimeout(pullTimer); pullTimer = setTimeout(() => { pullTimer = null; if (g === gen && !pushing) void pull(g); else if (g === gen) again = true; }, 150); }
@@ -306,6 +306,7 @@ export async function loadMembers() { if (!wid) return; try { const r = await c.
 
 /** Nach der Anmeldung. */
 export async function start(uid: number) {
+  if (c.leaving()) return; // the account is being deleted
   stop(true); const g = ++gen; userId = uid; setLive({ on: true });
   c.setSync({ status: 'lädt', error: undefined });
   let list: Workshop[];

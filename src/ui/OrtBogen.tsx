@@ -19,7 +19,7 @@ export function OrtSuche({ focus, onPick, className }: { focus?: boolean; onPick
   // an answer that comes after the piece is gone (the position can take ten seconds) must not choose anything any more
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  useEffect(() => { if (!focus) return; const el = box.current; if (!el) return; el.scrollIntoView({ block: 'center' }); el.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true }); }, [focus]);
+  useEffect(() => { if (!focus) return; const el = box.current; if (!el) return; const body = el.closest<HTMLElement>('.sheet__body'); if (body) { const r = el.getBoundingClientRect(), b = body.getBoundingClientRect(); body.scrollTop += r.top - b.top - (b.height - r.height) / 2; } /* only the sheet's body rolls, never the stage behind it */ el.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true }); }, [focus]);
   const [q, setQ] = useState(''); const [hits, setHits] = useState<Place[] | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const pick = (name: string, lat: number, lon: number, tz: string) => { setLocation({ name, lat, lon, tz }); setHits(null); setQ(''); setErr(''); toast(`Ort für das Wetter: ${name.split(',')[0]}`); onPick?.(); };
   const search = async () => {

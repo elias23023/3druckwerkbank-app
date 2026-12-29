@@ -203,7 +203,7 @@ export function MaterialFull({ p }: { p: Project }) {
           <div key={r.spoolId} className="col" style={{ gap: 3 }}>
             <div className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 16, height: 16 }} /><span className="grow ellipsis">{sp.label}</span><b>{r.grams} g</b></div>
             <Stack parts={[{ value: avail, color: '#4ccf7a', title: 'verfügbar' }, { value: sp.reservedGrams, color: '#ffb547', title: 'reserviert' }, { value: sp.initialGrams - sp.remainingGrams, color: 'rgba(255,255,255,.15)', title: 'verbraucht' }]} />
-            <span className={`xs ${short ? 'pill pill--bad hinweis-lang' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{short ? `Fehlen ${fmtGrams(r.grams - avail)} – Alternative: ${s.spools.find((x) => x.material === sp.material && x.id !== sp.id && availableGrams(x) >= r.grams)?.label ?? 'keine'}` : `${fmtGrams(avail)} verfügbar · ${sp.location}`}</span>
+            <span className={`xs ${short ? 'pill pill--bad hinweis-lang' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{short ? `Fehlen ${fmtGrams(r.grams - avail)} – Alternative: ${s.spools.find((x) => x.material === sp.material && x.id !== sp.id && availableGrams(x) >= r.grams)?.label ?? 'keine'}` : `${fmtGrams(avail)} verfügbar${sp.location ? ` · ${sp.location}` : ''}`}</span>
           </div>
         );
       })}

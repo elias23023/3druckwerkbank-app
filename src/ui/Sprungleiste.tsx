@@ -58,21 +58,24 @@ export function Sprungleiste({ ziele, label = 'Abschnitte' }: { ziele: Sprungzie
     };
     const own = () => { jump.current = false; };   // the person rolls: the bar follows again at once
     read();
+    body.style.scrollPaddingTop = `${el.offsetHeight + 8}px`; // a field that takes the focus must not come to rest under the bar
     body.addEventListener('scroll', onScroll, { passive: true });
     body.addEventListener('wheel', own, { passive: true }); body.addEventListener('touchmove', own, { passive: true });
-    return () => { window.clearTimeout(rest); body.removeEventListener('scroll', onScroll); body.removeEventListener('wheel', own); body.removeEventListener('touchmove', own); };
+    return () => { window.clearTimeout(rest); body.style.scrollPaddingTop = ''; body.removeEventListener('scroll', onScroll); body.removeEventListener('wheel', own); body.removeEventListener('touchmove', own); };
   }, [ids]);
-  const go = (id: string) => {
+  const go = (id: string, tasten = false) => {
     const el = bar.current; const body = el?.parentElement; const w = el && body ? weg(el, body, ids) : null; const k = w ? w.ids.indexOf(id) : -1; if (!body || !w || k < 0) return;
     const to = Math.max(0, Math.min(w.max, w.beginn[k]));
     setOn(id);
+    // by keyboard the focus goes along to the heading, else the next Tab would undo the jump
+    if (tasten) { const h = document.getElementById(id); if (h) { if (!h.hasAttribute('tabindex')) h.tabIndex = -1; h.focus({ preventScroll: true }); } }
     if (Math.abs(to - body.scrollTop) < 2) return;
     jump.current = true;
     body.scrollTo({ top: to, behavior: ruhig() ? 'auto' : 'smooth' });
   };
   return (
     <nav ref={bar} className="sprung" aria-label={label}>
-      <div className="tabs">{ziele.map((z) => <button key={z.id} type="button" aria-pressed={z.id === on} className={z.id === on ? 'on' : ''} onClick={() => go(z.id)}>{z.name}</button>)}</div>
+      <div className="tabs">{ziele.map((z) => <button key={z.id} type="button" aria-pressed={z.id === on} className={z.id === on ? 'on' : ''} onClick={(e) => go(z.id, e.detail === 0)}>{z.name}</button>)}</div>
     </nav>
   );
 }
