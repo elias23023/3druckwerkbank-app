@@ -1,5 +1,6 @@
 // A simulated workshop, no account, files, hardware or network outside the local preview.
 // VITE_API=node npm run build, then WASSER_APP=http://127.0.0.1:4173 node scripts/wasser/abgleich.mjs
+// (Any local server that hands out a Node build will do, e.g. the test variant of scripts/ws-lokal.sh: every call to /api is answered here.)
 import assert from 'node:assert/strict';
 import { APP, pw } from './lib.mjs';
 const origin = new URL(APP);
@@ -57,35 +58,46 @@ try {
   console.log('Sendeversuche',sent);
   assert(saved.has('spools/valid') && !saved.has('projects/large'));
   const checkLocal = async () => {
-    await page.locator('.sheet').getByText(/Gartenhaus.*3 MB/).waitFor();
+    await page.locator('.sheet').getByText(/Gartenhaus.*zu groß/).waitFor(); // (the app's own sentence for an entry the server refused as too large, src/lib/syncBatch.ts; the server's "über 3 MB" is not shown any more)
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1')).state.projects[0].description.length), 3200000);
   };
   await checkLocal();
   await page.waitForTimeout(1000);
   assert.equal(sent.length, 2);
+  // The account sheet asks inside itself (.konto-frage), no dialog of the browser: one that still opens is noted and fails below.
+  const dialogs = []; page.on('dialog', d => { dialogs.push(d.message()); void d.dismiss(); });
+  const frage = page.locator('.sheet .konto-frage');
   for (const name of ['Abmelden', 'Überall abmelden']) {
-    if (name === 'Überall abmelden') page.once('dialog', d => d.accept());
-    const warning = new Promise(resolve => {
-      const detect = async d => {
-        if (!d.message().includes('Trotzdem')) return;
-        page.off('dialog', detect);
-        resolve(d.message());
-        await d.dismiss();
-      };
-      page.on('dialog', detect);
-    });
-    await page.getByRole('button', { name, exact:true }).click();
-    assert.match(await warning, /Gartenhaus.*gelöscht/);
+    await page.locator('.sheet').getByRole('button', { name, exact:true }).click();
+    if (name === 'Überall abmelden') {
+      // its own question first; a yes counts only half a second after the question stands on the page
+      await frage.locator('p').filter({ hasText: 'Auf allen Geräten abmelden?' }).waitFor();
+      assert.equal(logout,0);
+      await page.waitForTimeout(700);
+      await frage.getByRole('button', { name, exact:true }).click();
+    }
+    const warning = frage.locator('p').filter({ hasText: 'Trotzdem' });
+    await warning.waitFor();
+    assert.match(await warning.innerText(), /Gartenhaus.*gelöscht/);
+    await frage.getByRole('button', { name:'Trotzdem abmelden', exact:true }).waitFor();
+    await frage.getByRole('button', { name:'Abbrechen', exact:true }).click();
+    await frage.waitFor({ state:'detached' });
     assert.equal(logout,0);
   }
+  assert.deepEqual(dialogs,[]);
   await page.reload({ waitUntil: 'networkidle' });
   await page.locator('.topbar__konto').click();
   await checkLocal();
   assert.equal(sent.filter(batch => batch.includes('spools/valid')).length,2);
   reject = false;
   await page.getByText('Noch einmal versuchen', { exact: true }).click();
-  await page.locator('.sheet').getByText(/Gespeichert, zuletzt/).waitFor();
+  // right after a sync asked for by hand the line says when it was done; opened anew, the sheet says since when everything is saved
+  await page.locator('.sheet').getByText(/Abgeglichen um \d\d:\d\d\. Alles gespeichert\./).waitFor();
   assert(saved.has('projects/large'));
+  await page.locator('.sheet__head').getByRole('button', { name:'Schließen', exact:true }).click();
+  await page.locator('.sheet').first().waitFor({ state:'detached' });
+  await page.locator('.topbar__konto').click();
+  await page.locator('.sheet').getByText(/Gespeichert, zuletzt/).waitFor();
   await page.evaluate(() => {
     localStorage.setItem('3druckwerkbank:kartenglas', 'kontrast');
     localStorage.setItem('3druckwerkbank:inselbilder', 'sparsam');

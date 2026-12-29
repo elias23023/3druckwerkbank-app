@@ -3,7 +3,7 @@ const { chromium } = require('/opt/node-tools/node_modules/playwright/index.js')
 const pw = process.env.WBPW; const base = process.env.WBHOST || 'https://antiquewhite-falcon-428175.hostingersite.com'; // (WBHOST: e.g. a local test variant)
 const out = []; const ok = (n, c, i = '') => { out.push(c); console.log(`${c ? 'OK  ' : 'FAIL'} ${n} ${c ? '' : i}`); };
 const b = await chromium.launch();
-const mk = async () => { const c = await b.newContext({ viewport: { width: 1920, height: 1080 }, timezoneId: 'Europe/Vienna', locale: 'de-AT' }); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('dialog', (d) => d.accept()); await p.addInitScript(() => { try { localStorage.setItem('3druckwerkbank:bereich', 'echt'); } catch {} }); return { c, p, errs }; };
+const mk = async () => { const c = await b.newContext({ viewport: { width: 1920, height: 1080 }, timezoneId: 'Europe/Vienna', locale: 'de-AT' }); const p = await c.newPage(); const errs = [], dialogs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('dialog', (d) => { dialogs.push(d.message()); return d.accept(); }); await p.addInitScript(() => { try { localStorage.setItem('3druckwerkbank:bereich', 'echt'); localStorage.setItem('3druckwerkbank:willkommen', '1'); } catch {} }); return { c, p, errs, dialogs }; }; // (willkommen: the welcome of a first visit is a window over the wide desktop scene, these checks are not about the first visit; dialogs: the app asks inside its sheets, a dialog of the browser is noted)
 const api = (p, path, json) => p.evaluate(async ([path, json]) => { const r = await fetch('/api' + path, json === null ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }); return { s: r.status, j: await r.json().catch(() => null) }; }, [path, json ?? null]);
 const names = (p, coll = 'devices') => p.evaluate((coll) => (JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1') || '{}').state?.[coll] ?? []).map((d) => d.name ?? d.title), coll);
 const waitFor = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 300)); } return false; };
@@ -11,6 +11,10 @@ const closeSheet = async (p) => { for (let i = 0; i < 3 && await p.locator('.she
 const addDevice = async (p, name, kind = 'werkzeug') => { await closeSheet(p); await p.evaluate(() => { location.hash = '#/druck'; }); await p.waitForTimeout(500); await p.locator('.panel-col button', { hasText: 'verwalten' }).first().click(); await p.waitForTimeout(300);
   if (await p.locator('.sheet .tabs button', { hasText: 'Werkzeuge' }).count()) { await p.locator('.sheet .tabs button', { hasText: kind === 'werkzeug' ? 'Werkzeuge' : 'Drucker' }).click(); await p.locator('.sheet__foot button', { hasText: kind === 'werkzeug' ? 'Werkzeug anlegen' : 'Drucker' }).click(); await p.waitForTimeout(300); }
   await p.locator('.sheet input.input').first().fill(name); await p.locator('.sheet__foot button', { hasText: 'Speichern' }).click(); await p.waitForTimeout(400); await closeSheet(p); };
+// The shared workshops have their own sheet (src/ui/WerkstattBogen.tsx); the account sheet keeps one row that leads there: "Werkstatt: <name> · verwalten".
+const openWs = async (p) => { if (await p.locator('.sheet input[aria-label="Name der neuen Werkstatt"]').count() && await p.locator('.sheet .ws-wahl').count()) return true; await closeSheet(p); await p.locator('.topbar button[aria-label^="Konto"]').click(); const row = p.locator('.sheet .konto-zeile'); if (!(await waitFor(async () => (await row.count()) === 1))) return false; await row.click(); return waitFor(async () => (await p.locator('.sheet .ws-wahl').count()) === 1); };
+const openName = (p) => p.locator('.sheet .ws-name').textContent({ timeout: 1000 }).catch(() => ''); // the workshop that is open, as the sheet names it
+const toWorkshop = (p, text) => p.locator('.sheet .ws-wahl__zeile', { hasText: text }).click(); // a row of the list opens another workshop
 // wait for the test variant (direct registration)
 const tag = Date.now().toString(36); const mailB = `wb-e-${tag}@example.com`;
 const A = await mk(), B = await mk();
@@ -22,19 +26,25 @@ await B.p.reload({ waitUntil: 'networkidle' }); await B.p.waitForTimeout(2500);
 await A.p.goto(`${base}/#/druck`, { waitUntil: 'networkidle' }); await A.p.waitForTimeout(600);
 await A.p.locator('.topbar button[aria-label^="Konto"]').click(); await A.p.waitForTimeout(500);
 await A.p.locator('.sheet input[type="email"]').first().fill('werkbank-test2@example.com'); await A.p.locator('.sheet input[type="password"]').fill(pw); await A.p.locator('.sheet button[type="submit"]').click();
-ok('A sees the workshop section', await waitFor(async () => (await A.p.locator('.sheet select[aria-label="Werkstatt wählen"]').count()) === 1), '');
+const told = await waitFor(async () => (await A.p.locator('.sheet__head', { hasText: 'Angemeldet' }).count()) === 1); // the sheet answers the sign-in with "Angemeldet", the workshops are one row further
+ok('A sees the workshop section', told && await openWs(A.p), `"Angemeldet": ${told}`);
 const wname = 'Team ' + tag;
 await A.p.locator('.sheet input[aria-label="Name der neuen Werkstatt"]').fill(wname); await A.p.locator('.sheet button', { hasText: /^Anlegen$/ }).click();
-ok('A creates and enters a shared workshop', await waitFor(async () => /Team/.test(await A.p.locator('.sheet select[aria-label="Werkstatt wählen"] option:checked').textContent() ?? '')), '');
-ok('A shows the live connection', await waitFor(async () => (await A.p.locator('.sheet .pill', { hasText: /^live$/ }).count()) === 1), '');
+ok('A creates and enters a shared workshop', await waitFor(async () => (await A.p.locator('.sheet .ws-wahl__zeile[aria-pressed="true"]', { hasText: wname }).count()) === 1 && (await openName(A.p)) === wname), await openName(A.p));
+ok('A shows the live connection', await waitFor(async () => (await A.p.locator('.sheet .pill[role="status"]', { hasText: /^verbunden$/ }).count()) === 1), '');
 const list = await api(A.p, '/workshops'); const W = list.j.workshops.find((w) => w.name === wname)?.id;
 await addDevice(A.p, 'Team-Drucker', 'drucker');
 ok('A adds a printer, stored per entry on the server', await waitFor(async () => { const r = await api(A.p, `/workshops/${W}/items?since=0`); return r.j?.items?.some((i) => i.coll === 'devices' && i.value?.name === 'Team-Drucker'); }), '');
 const inv = await api(A.p, `/workshops/${W}/invites`, { email: mailB, role: 'editor' }); ok('A invites B', inv.s === 200 && !!inv.j?.testToken, JSON.stringify(inv.j));
 // B opens the link from the "mail"
 await B.p.goto(`${base}/#/einladung/${inv.j.testToken}`, { waitUntil: 'networkidle' });
-ok('B accepts through the link and sees the shared printer', await waitFor(async () => (await names(B.p)).includes('Team-Drucker'), 12000), JSON.stringify(await names(B.p)));
-ok('A sees B as a member without reloading', await (async () => { await A.p.locator('.topbar button[aria-label^="Konto"]').click(); return waitFor(async () => (await A.p.locator('.sheet .field', { hasText: 'Mitglieder (2)' }).count()) === 1); })(), '');
+// the link is not used by itself any more: the sheet says which workshop it is and who invites, and waits for "Annehmen"
+const asked = await waitFor(async () => { const t = await B.p.locator('.sheet').first().textContent().catch(() => '') ?? ''; return t.includes('werkbank-test2 lädt dich in die Werkstatt') && t.includes(`„${wname}“`) && t.includes(mailB); });
+await B.p.waitForTimeout(1500); const before = await api(B.p, '/workshops');
+ok('the link says which workshop and who invites, and nothing is accepted before "Annehmen"', asked && before.s === 200 && !before.j.workshops.some((w) => w.id === W) && !(await names(B.p)).includes('Team-Drucker'), JSON.stringify([asked, before.j?.workshops?.map((w) => w.name), (await B.p.locator('.sheet').first().textContent().catch(() => '') ?? '').slice(0, 200)]));
+await B.p.locator('.sheet__foot button', { hasText: /^Annehmen$/ }).click();
+ok('B accepts through the link and sees the shared printer', await waitFor(async () => (await names(B.p)).includes('Team-Drucker'), 12000) && await waitFor(async () => (await B.p.locator('.sheet', { hasText: `Du bist jetzt in „${wname}“ (Bearbeiter)` }).count()) === 1), JSON.stringify(await names(B.p)));
+ok('A sees B as a member without reloading', await openWs(A.p) && await waitFor(async () => (await A.p.locator('.sheet .field', { hasText: 'Mitglieder (2)' }).count()) === 1), '');
 await closeSheet(A.p);
 // live both ways
 await addDevice(B.p, 'Zange von B');
@@ -60,9 +70,8 @@ const idB = reg.j.user.id; await api(A.p, `/workshops/${W}/members/${idB}`, { ro
 await B.p.waitForTimeout(1500); await addDevice(B.p, 'Darf nicht');
 ok('reader\'s change is refused and reverted', await waitFor(async () => !(await names(B.p)).includes('Darf nicht'), 10000) && !(await names(A.p)).includes('Darf nicht'), JSON.stringify(await names(B.p)));
 // B back to the personal workshop: own (empty) data, shared data gone from the screen
-await closeSheet(B.p); await B.p.locator('.topbar button[aria-label^="Konto"]').click(); await B.p.waitForTimeout(500);
-const personalB = await B.p.locator('.sheet select[aria-label="Werkstatt wählen"] option', { hasText: 'persönlich' }).getAttribute('value');
-await B.p.locator('.sheet select[aria-label="Werkstatt wählen"]').selectOption(personalB);
+await closeSheet(B.p); await openWs(B.p); await B.p.waitForTimeout(500);
+await toWorkshop(B.p, 'Deine eigene'); // (the own workshop of an account is the row "Deine eigene · nur du")
 ok('B switches to the personal workshop', await waitFor(async () => !(await names(B.p)).includes('Team-Drucker')), JSON.stringify(await names(B.p)));
 // A reloads: state comes back from the server, nothing duplicated
 await A.p.reload({ waitUntil: 'networkidle' }); await A.p.waitForTimeout(3000);
@@ -72,9 +81,8 @@ await A.c.setOffline(true); await addDevice(A.p, 'Offline von A'); await A.p.wai
 await api(A.p, `/workshops/${W}/members/${idB}`, { role: 'editor' });
 ok('a change made offline reaches the server after reconnecting', await waitFor(async () => { const r = await api(A.p, `/workshops/${W}/items?since=0`).catch(() => null); return r?.j?.items?.some((i) => i.value?.name === 'Offline von A'); }, 40000), '');
 // personal workshop of A gets content; a fresh browser with own local data must be asked which state counts
-await closeSheet(A.p); await A.p.locator('.topbar button[aria-label^="Konto"]').click(); await A.p.waitForTimeout(500);
-const personalA = await A.p.locator('.sheet select[aria-label="Werkstatt wählen"] option', { hasText: 'persönlich' }).getAttribute('value');
-await A.p.locator('.sheet select[aria-label="Werkstatt wählen"]').selectOption(personalA); await A.p.waitForTimeout(2500);
+await closeSheet(A.p); await openWs(A.p); await A.p.waitForTimeout(500);
+await toWorkshop(A.p, 'Deine eigene'); await A.p.waitForTimeout(2500);
 ok('A back in the personal workshop without the shared entries', !(await names(A.p)).includes('Team-Drucker'), JSON.stringify(await names(A.p)));
 if (!(await names(A.p)).includes('Privat A')) await addDevice(A.p, 'Privat A'); await A.p.waitForTimeout(2500);
 const D = await mk(); await D.p.goto(`${base}/#/druck`, { waitUntil: 'networkidle' }); await D.p.waitForTimeout(600);
@@ -86,7 +94,16 @@ await D.p.locator('.sheet button', { hasText: 'Stand aus dem Konto übernehmen' 
 const bak = await D.p.evaluate(() => { const x = JSON.parse(localStorage.getItem('3druckwerkbank:echt:sicherung') || 'null'); return x ? x.state.devices.map((d) => d.name) : null; });
 ok('taking the account state keeps a backup of the browser state', (await names(D.p)).includes('Privat A') && !(await names(D.p)).includes('Lokal D') && !!bak?.includes('Lokal D'), JSON.stringify([await names(D.p), bak]));
 A.errs.push(...D.errs);
-// cleanup
+// the owner deletes the shared workshop: the question is asked inside the sheet (no dialog of the browser) and wants the name typed
+const dialogsBefore = A.dialogs.length; const still = async () => (await api(A.p, '/workshops')).j?.workshops?.some((w) => w.id === W);
+await closeSheet(A.p); await openWs(A.p); await toWorkshop(A.p, wname); await waitFor(async () => (await openName(A.p)) === wname);
+await A.p.locator('.sheet button', { hasText: 'Werkstatt löschen …' }).click();
+const frage = A.p.locator('.sheet .ws-frage'); const yes = frage.locator('button', { hasText: /^Werkstatt löschen$/ });
+await yes.click(); await A.p.waitForTimeout(800); // without the name: nothing happens but the sentence
+const kept = (await frage.locator('[role="alert"]', { hasText: 'Der Name stimmt nicht überein.' }).count()) === 1 && await still();
+await frage.locator('input').fill(wname); await yes.click();
+ok('deleting a workshop is asked in the sheet and wants its name typed', kept && await waitFor(async () => !(await still())) && A.dialogs.length === dialogsBefore, JSON.stringify([kept, A.dialogs.slice(dialogsBefore)]));
+// cleanup (should the sheet not have done it)
 await api(A.p, `/workshops/${W}/delete`, {});
 ok('no page errors', A.errs.length + B.errs.length === 0, [...A.errs, ...B.errs].join(' | ').slice(0, 300));
 console.log(`${out.filter(Boolean).length}/${out.length} passed`); await b.close();
