@@ -4,7 +4,7 @@ import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { Field, Seg } from './Glass';
 import { kartenglas, inselbilder } from '../lib/geraetegrafik';
-import { IGear, IInfo, IDownload, IUpload, IRefresh, ITrash, IUser, IPrinter, IWrench, IChevR } from './Icons';
+import { IGear, IInfo, IDownload, IUpload, IRefresh, ITrash, IUser, IPrinter, IWrench, IChevR, IFlag } from './Icons';
 import { weich } from './gehen';
 import { fmtDate, fmtNum, sourceLabel } from '../lib/format';
 import { OrtSuche } from './OrtBogen';
@@ -16,6 +16,8 @@ import { ReiseStart } from './Entdeckungsreise';
 import { stationen } from '../lib/entdeckungsreise';
 import { Hinweiszeiten } from './Hinweiszeiten';
 import { workspace, WORKSPACE_META, isDemo, storageName } from '../lib/workspace';
+import { schritteStand } from '../lib/erstertag';
+import { hasPlace } from '../lib/weather';
 
 /** The state of this build stands in the page itself (vite.config.ts writes it as <meta>), not in the scripts. */
 const standMeta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? '';
@@ -87,6 +89,12 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
       <Field label="Geräte & Werkzeuge">
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'geraete' })}><IPrinter width={13} height={13} /> Drucker &amp; Geräte ({s.devices.filter((d) => d.kind !== 'werkzeug').length})</button><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'geraete', tab: 'werkzeuge' })}><IWrench width={13} height={13} /> Werkzeuge ({s.devices.filter((d) => d.kind === 'werkzeug').length})</button><span className="xs muted">Eigene Drucker, AMS, Trockner und Werkzeuge anlegen, bearbeiten und löschen.</span></div>
       </Field>
+      {/* the card „Erste Schritte“ was put away with „Ausblenden“ and still has something to show: the way back (src/ui/ErsteSchritte.tsx) */}
+      {!isDemo && st.firstStepsHidden && !schritteStand(s, hasPlace(st.location)).fertig ? (
+        <Field label="Erste Schritte">
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button className="btn btn--sm" onClick={() => { s.setSettings({ firstStepsHidden: undefined }); s.toast('Die Karte „Erste Schritte“ steht wieder auf der Startseite.'); }}><IFlag width={13} height={13} /> Erste Schritte wieder zeigen</button><span className="xs muted">Die Karte auf der Startseite ist ausgeblendet.</span></div>
+        </Field>
+      ) : null}
       <div className="hr" />
       <h3 className="ein-titel" id="ein-ort">Ort &amp; Energie</h3>
       <OrtSuche focus={focus === 'ort'} />

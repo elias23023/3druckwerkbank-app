@@ -24,7 +24,7 @@ const months = { fruehling:'04', sommer:'07', herbst:'10', winter:'12' };
 try {
   for (const [width,height] of [[390,844],[2000,993],[1920,1080]]) {
     const page = await b.newPage({viewport:{width,height}, reducedMotion:'reduce',timezoneId:'Europe/Vienna', serviceWorkers:'block'});
-    await page.addInitScript(mode => localStorage.setItem('3druckwerkbank:kartenglas', mode), strong ? 'kontrast' : 'fluss');
+    await page.addInitScript(mode => { localStorage.setItem('3druckwerkbank:kartenglas', mode); localStorage.setItem('3druckwerkbank:willkommen', '1'); }, strong ? 'kontrast' : 'fluss');   // (the welcome window of a first visit would veil the labels)
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin !== origin.origin) return route.abort();

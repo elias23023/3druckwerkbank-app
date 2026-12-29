@@ -1,11 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 // Schriften vom eigenen Server (kein Abruf bei Google Fonts)
-import './styles/schrift.css';   // Inter (only the sets of characters a page really uses)
-import '@fontsource/caveat/latin-500.css';
-import '@fontsource/caveat/latin-600.css';
-import '@fontsource/fraunces/latin-500.css';   // the display face of the card of the day (clock, temperature)
-import '@fontsource/fraunces/latin-600.css';
+import './styles/schrift.css';   // Inter, Fraunces and Caveat: only woff2, only the files a page really uses
 import './styles/tokens.css';
 import './styles/global.css';
 import { App } from './App';

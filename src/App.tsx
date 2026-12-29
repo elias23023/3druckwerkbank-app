@@ -11,6 +11,7 @@ import { dayPhase, onClock, useNow } from './lib/time';
 import { fetchWeather, hasPlace, todayDaily, WEATHER_FIELDS, wmo } from './lib/weather';
 import { mehr } from './lib/format';
 import { TopBar } from './ui/TopBar';
+import { useOffenerName } from './ui/Bereich';
 import { Dock } from './ui/Dock';
 import { CommandBar } from './ui/CommandBar';
 import { Toast } from './ui/Toast';
@@ -22,9 +23,9 @@ import { Inseluhr } from './ui/Inseluhr';
 import { LATERNEN } from './scene/Lebenszeichen';
 import { lebenszeichen, type Zeicheninsel } from './lib/tagwerk';
 import { useBambu } from './lib/bambu';
-import { useAuth, useCloudBoot, startSync, stopSync, confirmEmail, liveMode, useAuthUser } from './lib/cloud';
+import { useAuth, useCloudBoot, startSync, stopSync, confirmEmail, liveMode } from './lib/cloud';
 import { resolveSeason } from './lib/season';
-import { isDemo, switchWorkspace } from './lib/workspace';
+import { einladungZeigen } from './ui/Einladung';
 import { WORLDS, type LibraryIsland, type WorldId } from './types';
 
 const WORLD_IMAGE: Record<WorldId, LibraryIsland> = { heute: 'heute', projekte: 'projekte', druck: 'druck', material: 'material', wetter: 'wetter', archiv: 'archiv' };
@@ -41,7 +42,8 @@ function useHeld<T>(value: T, hold: boolean) { const [kept, setKept] = useState(
 export function App() {
   const route = useRoute();
   // the title of the page names the world or the opened project (history, window bar, screen reader)
-  useEffect(() => { const p = route.projectId ? useStore.getState().projects.find((x) => x.id === route.projectId) : undefined; const w = WORLDS.find((x) => x.id === route.world)?.label; document.title = [p?.name ?? w, '3Druckwerkbank'].filter(Boolean).join(' · '); }, [route.world, route.projectId]);
+  const wsName = useOffenerName();   // (the open workshop in the tab's title: one place writes the title, src/ui/Bereich.tsx only hands the name)
+  useEffect(() => { const p = route.projectId ? useStore.getState().projects.find((x) => x.id === route.projectId) : undefined; const w = WORLDS.find((x) => x.id === route.world)?.label; document.title = [p?.name ?? w, wsName, '3Druckwerkbank'].filter(Boolean).join(' · '); }, [route.world, route.projectId, wsName]);
   // The stage (look, phase, signs of the islands, percent of a print) lives with ten seconds: one shared clock (src/lib/time.ts)
   // ticks for the whole app, and whatever needs the second asks for it itself (the island clock, the worlds' countdowns).
   // Until 29.12. this was useNow(1000): the stage and every island were rendered anew every second.
@@ -113,14 +115,12 @@ export function App() {
         confirmEmail(m[1]).then(() => { st.toast('Adresse bestätigt. Dein Konto ist angelegt.'); st.openSheet({ kind: 'konto' }); }).catch((e: Error) => { st.toast(e.message || 'Der Link ist ungültig oder abgelaufen.'); st.openSheet({ kind: 'konto' }); });
         return;
       }
-      if ((m = /^#\/einladung\/([a-f0-9]{64})/.exec(h)) && liveMode) {
-        const token = m[1]; window.location.hash = '#/start';
-        void import('./lib/live').then((l) => {
-          l.rememberInvite(token);
-          if (isDemo) { switchWorkspace('echt'); return; } // gemeinsame Werkstätten gibt es nur in „Meine Werkstatt“; die Einladung übersteht das Neuladen
-          st.openSheet({ kind: 'konto' }); if (!useAuthUser()) st.toast('Einladung erkannt. Melde dich an, um sie anzunehmen.');
-        });
-      }
+      // Nothing is accepted here any more: the sheet first says which workshop it is, who invites and which account is signed in
+      // (src/ui/Einladung.tsx). A broken link gets its sentence too, so every `#/einladung/…` is taken, not only a well-formed one.
+      // The entry with the token is replaced, not followed by a new one: left in the tab's history, „Zurück“ led onto the link
+      // again (after accepting it: „ungültig oder abgelaufen“), and there was no way back past it. (No `hashchange` is needed:
+      // the route of `#/einladung/…` is the start already.)
+      if ((m = /^#\/einladung\/([^/?#]*)/.exec(h)) && liveMode) { try { history.replaceState(history.state, '', '#/start'); } catch { window.location.hash = '#/start'; } einladungZeigen(m[1]); }
     };
     handle(); window.addEventListener('hashchange', handle); return () => window.removeEventListener('hashchange', handle);
   }, []);

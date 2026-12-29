@@ -1,0 +1,101 @@
+/* ---- Runde 29.12., Teil 2: the welcome and the first day ---- */
+/* Sizes and layout of the app (never the look: no look selector here). Desktop only: root .stage; phone: root .m-shell. */
+
+/* ---- Willkommen ---- (src/ui/Erststart.tsx) the first start in a fresh browser: what the app is, the two ways on, one line
+   about the account. Desktop: a modal <dialog> in the middle of the scene (it stands in the column .start-neben in the
+   document, the browser lifts it into the top layer). Phone: the first card of Start, in the flow.
+   The base (.erststart: a column with a gap) is the block "Erster Start" in global.css. */
+.willkommen__titel { margin: 0; font-family: var(--display); font-weight: 600; letter-spacing: .002em; text-wrap: balance; }
+.willkommen__was { margin: 0; line-height: 1.45; text-wrap: pretty; }
+.willkommen__wege { display: grid; gap: 10px; }
+/* a way: its name, one sentence, its buttons at the foot (both ways end on one line when they stand side by side) */
+.willkommen__weg { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px 14px; border-radius: 16px;
+  background: color-mix(in srgb, currentColor 6%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent); }
+.willkommen__weg h3 { margin: 0; font-family: var(--font); font-weight: 600; letter-spacing: 0; }
+.willkommen__weg p { margin: 0; line-height: 1.45; font-weight: 400; text-wrap: pretty; }
+.willkommen__taten { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
+.willkommen__taten .btn { justify-content: center; }
+.willkommen__konto { margin: 0; line-height: 1.45; font-weight: 400; text-wrap: pretty; }
+/* (while the server is asked the line is empty and keeps the room of the two lines it has on a server with accounts) */
+.willkommen__konto:empty { min-height: 2.9em; }
+
+/* Desktop. The column is zoomed with --ui-scale (0.92 on a 2000x993 screen) and the window with it, so a size that must
+   hold on the screen (40 px for a button) is reckoned back. The selectors name the column: the look sets sizes for the
+   former slip of paper there (.stage .ui .start-neben .erststart .btn) and comes later in the stylesheet. */
+.stage .ui .start-neben > dialog.willkommen { position: fixed; inset: 0; margin: auto; box-sizing: border-box;
+  width: min(calc(640px / var(--ui-scale, 1)), calc((100vw - 48px) / var(--ui-scale, 1))); height: fit-content;
+  max-height: calc((100vh - 96px) / var(--ui-scale, 1)); padding: 0; overflow: auto; pointer-events: auto; color: var(--text); }
+.stage dialog.willkommen:focus { outline: none; }   /* (the window holds the focus at the start: no ring around the whole of it) */
+.stage dialog.willkommen::backdrop { background: rgba(6, 18, 32, .34); }
+:root[data-wa-ton="klar"] .stage dialog.willkommen::backdrop { background: rgba(232, 241, 249, .3); }
+.stage .willkommen__blatt { display: flex; flex-direction: column; gap: 14px; padding: 26px 28px 22px; }
+.stage .willkommen__titel { font-size: 26px; line-height: 1.15; }
+.stage .ui .start-neben .erststart .willkommen__was { font-size: 15px; font-weight: 500; text-wrap: balance; }
+.stage .willkommen__wege { grid-template-columns: 1fr 1fr; gap: 12px; }
+.stage .willkommen__weg h3 { font-size: 15px; }
+.stage .ui .start-neben .erststart .willkommen__weg p { font-size: 13.5px; text-wrap: pretty; }
+.stage .ui .start-neben .erststart.willkommen .btn { flex: 0 1 auto; white-space: nowrap; min-height: calc(40px / var(--ui-scale, 1)); padding-inline: 16px; font-size: 13.5px; }
+.stage .ui .start-neben .erststart.willkommen .btn--primary { flex: 1 1 auto; }
+.stage .ui .start-neben .erststart .willkommen__konto { font-size: 12.5px; text-wrap: pretty; }
+/* A narrow or low window: the desktop is a page that rolls and the welcome a card in its flow, over both columns (global.css,
+   block "Narrow desktop"). Nothing is zoomed there, so the sizes are said as they are. */
+@media (min-width: 901px) and ((max-width: 1430px) or (max-height: 820px)) {
+  /* (first on the page, before the card of the day and the quote: a newcomer reads what this is before anything else) */
+  .stage .ui .start-neben > section.willkommen { order: -3; gap: 12px; padding: 20px 22px 18px; }
+  .stage .ui .start-neben .erststart.willkommen .btn { min-height: 40px; }
+}
+
+/* Phone: the card in the flow. Every button takes a finger (44 px), the main one the whole line. */
+.m-shell .m-card.willkommen { gap: 12px; padding: 18px 16px 16px; }
+.m-shell .willkommen__titel { font-size: 22px; line-height: 1.18; }
+.m-shell .willkommen__was { font-size: 15px; font-weight: 500; }
+.m-shell .willkommen__weg h3 { font-size: 15px; display: block; }
+.m-shell .willkommen__weg p { font-size: 14px; }
+.m-shell .m-card.willkommen .btn { flex: 1 1 auto; min-height: 44px; padding-inline: 12px; font-size: 14.5px; white-space: nowrap; }
+.m-shell .willkommen__konto { font-size: 13px; }
+/* a small phone (320 px): the whole welcome stays above the bar of tabs, "Umsehen" and the tour beside each other */
+@media (max-width: 359px) {
+  .m-shell .m-card.willkommen { gap: 9px; padding: 14px 12px 12px; }
+  .m-shell .willkommen__titel { font-size: 20px; }
+  .m-shell .willkommen__was { font-size: 14px; }
+  .m-shell .willkommen__weg { padding: 10px 10px 11px; gap: 4px; }
+  .m-shell .willkommen__weg p { font-size: 13.5px; }
+  .m-shell .m-card.willkommen .btn { padding-inline: 9px; font-size: 14px; }
+}
+
+/* ---- Erste Schritte: the foot ---- (src/ui/ErsteSchritte.tsx) the tour and the account are no steps: two quiet links under
+   the four rows on the desktop, a row of its own and a line on the phone. */
+.es-dabei { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+.es-dabei svg { flex: none; }
+.stage .es .es-fuss { justify-content: space-between; gap: 6px 8px; margin-top: 0; }
+.stage .es .es-fuss .es-weg { font-size: 12px; padding: 3px 0; }
+/* the four rows fill the list and it never rolls: no room for a fading edge at its foot (a panel's body keeps 11 px for that) */
+.stage .panel-col > .es > .panel__body.es-liste { gap: 3px; padding-bottom: 3px; -webkit-mask-image: none; mask-image: none; }
+.stage .es .es-fuss .es-weg:first-child { padding-left: 0; }
+/* The room of the card in the wide scene, where the look places its column (left 3.2 %, top 41 %, 17cqw wide, down to 60 %).
+   The scene is a 16:9 frame fitted into the window, the islands stand at fixed places of it:
+     the picture of the Material island begins 13 % of the frame's height below the middle of the window,
+     the picture of the Projekte island 33.1 % of the frame's width left of the middle.
+   With its foot the card needs 24 px more height than the look's column gives, so the column goes down to 5 px above the
+   Material island; and it ends 10 px left of the Projekte island (at 16:9 and 16:10 the look's 17cqw reached up to 64 px
+   into that island's picture, the card stood on its first tree). The column is zoomed, so lengths are reckoned back.
+   The selector outweighs the look's (.stage .ui .start-neben), which comes later in the stylesheet. */
+@media (min-width: 1431px) and (min-height: 821px) {
+  .stage .ui .panel-col.start-neben:has(> .es) {
+    bottom: calc((50vh - 0.13 * min(56.25vw, 100vh) + 5px) / var(--ui-scale, 1));
+    width: min(17cqw, calc((46.8vw - 0.33125 * min(100vw, 177.78vh) - 10px) / var(--ui-scale, 1)));
+  }
+}
+/* narrower than 16:9 the card is too narrow for both links with the word in brackets (the title of the link still says it) */
+@media (max-aspect-ratio: 1775/1000) { .stage .es .es-frei { display: none; } }
+/* ... and at 16:10 its longest row needs every pixel to stay on one line (a row of two lines makes the list roll) */
+@media (min-width: 1431px) and (min-height: 821px) and (max-aspect-ratio: 1775/1000) {
+  .stage .ui .panel-col.start-neben > .es { padding-inline: 10px; }
+  .stage .ui .start-neben > .es .es-zeile { padding-inline: 7px; gap: 6px; }
+  .stage .ui .start-neben > .es .panel__head { gap: 6px; }
+  .stage .ui .start-neben > .es .panel__head h3 { white-space: nowrap; }   /* (a title of two lines costs the list a row) */
+}
+/* phone: the optional row says in a second line what it is for; its ring is dashed (no duty) */
+.es-zeile small { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 400; line-height: 1.3; }
+.es-zeile--frei .es-haken { border-style: dashed; }
+.m-shell .es .es-dabei { font-size: 13px; padding: 2px 4px 0; }

@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import mysql from 'mysql2/promise';
@@ -17,6 +18,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { migrateWorkshops, mountWorkshops } from './workshops.js';
 import { migrateFiles, mountFiles } from './files.js';
 import { migrateBambu, mountBambu } from './bambu.js';
+import { makeGate } from './tor.js';
 
 import os from 'node:os';
 import { stagingDomain, isStaging, checkStagingDb, checkStagingStorage, stagingPaths, startupSteps } from './staging.js';
@@ -57,7 +59,7 @@ function loadConfig() {
   const candidates = [e.WERKBANK_CONFIG, cut >= 0 ? path.join(here.slice(0, cut), 'domains', ...rel) : null, path.join(os.homedir(), 'domains', ...rel), path.join(here, '..', 'werkbank-private', 'config.php')].filter(Boolean);
   try {
     const file = candidates.find((c) => fs.existsSync(c)); if (!file) throw new Error('none');
-    const php = fs.readFileSync(file, 'utf8'); const map = { db_name: 'DB_NAME', db_user: 'DB_USER', db_pass: 'DB_PASS', google_client_id: 'GOOGLE_CLIENT_ID', mail_from: 'MAIL_FROM', base_url: 'BASE_URL', smtp_host: 'SMTP_HOST', smtp_port: 'SMTP_PORT', smtp_user: 'SMTP_USER', smtp_pass: 'SMTP_PASS', app_secret: 'APP_SECRET' };
+    const php = fs.readFileSync(file, 'utf8'); const map = { db_name: 'DB_NAME', db_user: 'DB_USER', db_pass: 'DB_PASS', google_client_id: 'GOOGLE_CLIENT_ID', mail_from: 'MAIL_FROM', base_url: 'BASE_URL', smtp_host: 'SMTP_HOST', smtp_port: 'SMTP_PORT', smtp_user: 'SMTP_USER', smtp_pass: 'SMTP_PASS', app_secret: 'APP_SECRET', contact: 'WERKBANK_CONTACT' };
     for (const [name, value] of Object.entries(phpPairs(php))) { const k = map[name]; if (k && !out[k] && !(ownDb && k.startsWith('DB_'))) out[k] = value; }
   } catch { /* no PHP config here: environment only */ }
   return out;
@@ -97,6 +99,9 @@ if (onStaging && (!PRIVATE.on || !PRIVATE.emails.size)) {
 const allowed = (email) => !PRIVATE.on || PRIVATE.emails.has(String(email ?? '').toLowerCase());
 
 const env = loadConfig();
+// Whom to ask about one's data: one line of the operator (`contact` in config.php, or WERKBANK_CONTACT), shown on the privacy page.
+// The long name on purpose: the environment is taken over as a whole, and a bare CONTACT set for another reason must not be published.
+const CONTACT = String(env.WERKBANK_CONTACT ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim().slice(0, 200);
 // Mail links from the staging app must not send users to production.
 const BASE_URL = onStaging ? 'https://' + stagingDomain : /^https:\/\/[a-z0-9.-]+$/i.test(env.BASE_URL ?? '') ? env.BASE_URL : 'https://3druckwerkbank.com';
 const SESSION_DAYS = 30; // sliding: extended while the account is in use
@@ -115,8 +120,9 @@ const q = (sql, params = []) => new Promise((resolve, reject) => {
 });
 const one = async (sql, params = []) => (await q(sql, params))[0] ?? null;
 
-class ApiError extends Error { constructor(status, message, kind = 'error') { super(message); this.status = status; this.kind = kind; } }
-const fail = (status, message, kind) => { throw new ApiError(status, message, kind); };
+// retry: seconds after which the same request can succeed (a limit that is full); the answer then carries Retry-After
+class ApiError extends Error { constructor(status, message, kind = 'error', retry = 0) { super(message); this.status = status; this.kind = kind; this.retry = retry; } }
+const fail = (status, message, kind, retry) => { throw new ApiError(status, message, kind, retry); };
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 /**
@@ -217,6 +223,7 @@ function ipKey(req) {
  * The attempt is written first and counted afterwards, so parallel requests cannot slip past the limit.
  */
 const LIMIT_WINDOW = 'INTERVAL 15 MINUTE';
+const LIMIT_S = 15 * 60; // the same window in seconds: the longest wait an answer ever names
 // The key has to fit the column `attempts.ip` (45 bytes). A longer one (`loginfail:`, `resetreq:`, `confirm:` with 38 characters of the
 // hash) is refused by a strict database, so the request fails, or silently cut by a lenient one, so the count never finds it again.
 const KEY_BYTES = 45;
@@ -225,23 +232,38 @@ const keyOf = (action, value) => `${action}:${sha256(String(value).toLowerCase()
  * Keys that are known to be over their limit, remembered in memory for half a minute (one process). Whoever keeps knocking is turned away
  * from here: every such request used to write one more row and count again, so a single sender could fill the table without end.
  */
-const over = new Map(); const OVER_MS = 30_000;
-const isOver = (key) => { const until = over.get(key); if (until === undefined) return false; if (until > Date.now()) return true; over.delete(key); return false; };
-const tooMany = () => fail(429, 'Zu viele Versuche. Bitte in einigen Minuten noch einmal.', 'rate');
+const over = new Map(); const OVER_MS = 30_000; // key -> { until: remembered that long, free: when the limit has room again }
+const overOf = (key) => { const o = over.get(key); if (!o) return null; if (o.until > Date.now()) return o; over.delete(key); return null; };
+const waitOf = (o) => Math.max(1, Math.ceil((o.free - Date.now()) / 1000));
+// wait: seconds until the limit has room again. Sent as Retry-After, so a page can say "wait 7 minutes" instead of "some minutes".
+const tooMany = (wait = 0) => fail(429, 'Zu viele Versuche. Bitte in einigen Minuten noch einmal.', 'rate', wait);
+/**
+ * Seconds until at most `room` attempts of the key are left in the window, that is until the next one is let through. Asked only
+ * when a limit is full. The wait is a courtesy: if it cannot be read, the answer names the whole window instead of failing.
+ */
+async function freeIn(key, room) {
+  try {
+    // newest first: once the row after the `room` newest ones has left the window, `room` are left at most
+    const r = await one(`SELECT TIMESTAMPDIFF(SECOND, NOW(), DATE_ADD(at, ${LIMIT_WINDOW})) AS s FROM attempts WHERE ip = ? AND at > (NOW() - ${LIMIT_WINDOW}) ORDER BY at DESC LIMIT 1 OFFSET ${Math.max(0, Math.floor(room))}`, [key]);
+    return Math.min(LIMIT_S, Math.max(1, Number(r?.s ?? 0) + 1)); // one more: both times are whole seconds
+  } catch { return LIMIT_S; }
+}
 async function hit(key, max) {
-  if (isOver(key)) tooMany();
+  const known = overOf(key); if (known) tooMany(waitOf(known));
   await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key]);
   const r = await one(`SELECT COUNT(*) AS n FROM attempts WHERE ip = ? AND at > (NOW() - ${LIMIT_WINDOW})`, [key]);
   if (Number(r.n) > max) {
-    over.set(key, Date.now() + OVER_MS);
-    if (over.size > 10_000) { const now = Date.now(); for (const [k, until] of over) if (until <= now) over.delete(k); if (over.size > 20_000) over.clear(); }
-    tooMany();
+    const wait = await freeIn(key, max - 1); const now = Date.now(); // the next attempt writes its row first: max - 1 may be left
+    // remembered no longer than the wait itself, or the memory would still refuse at the time the answer named
+    over.set(key, { until: now + Math.min(OVER_MS, wait * 1000), free: now + wait * 1000 });
+    if (over.size > 10_000) { for (const [k, o] of over) if (o.until <= now) over.delete(k); if (over.size > 20_000) over.clear(); }
+    tooMany(wait);
   }
 }
 const count = async (key, window = LIMIT_WINDOW) => Number((await one(`SELECT COUNT(*) AS n FROM attempts WHERE ip = ? AND at > (NOW() - ${window})`, [key])).n);
 async function throttle(req, action, max = 20) {
   const key = keyOf(action, ipKey(req));
-  if (isOver(key)) tooMany(); // before the clean-up below, which reads the whole table
+  const known = overOf(key); if (known) tooMany(waitOf(known)); // before the clean-up below, which reads the whole table
   if (Math.random() < 0.05) await q('DELETE FROM attempts WHERE at < (NOW() - INTERVAL 1 DAY)');
   await hit(key, max);
 }
@@ -254,7 +276,8 @@ const needsRehash = (hash) => { const m = /^\$2[aby]\$(\d\d)\$/.exec(hash ?? '')
 const writes = new Map();
 function writeLimit(userId, max = 30, action = 'write') {
   const k = `${action}:${userId}`; const now = Date.now(); const list = (writes.get(k) ?? []).filter((t) => now - t < 60_000);
-  if (list.length >= max) fail(429, 'Zu viele Speichervorgänge. Bitte kurz warten.', 'rate');
+  // the list is full: room again when its oldest entry is a minute old
+  if (list.length >= max) fail(429, 'Zu viele Speichervorgänge. Bitte kurz warten.', 'rate', Math.max(1, Math.ceil((list[0] + 60_000 - now) / 1000)));
   list.push(now); writes.set(k, list);
   if (writes.size > 5000) for (const [k, v] of writes) if (!v.some((t) => now - t < 60_000)) writes.delete(k);
 }
@@ -289,6 +312,84 @@ const CSP = ["default-src 'self'", "script-src 'self' https://accounts.google.co
 app.use((req, res, next) => { const h = req.hostname || ''; if (h.startsWith('www.') && (req.method === 'GET' || req.method === 'HEAD')) return res.redirect(301, `https://${h.slice(4)}${req.originalUrl}`); next(); });
 app.use((req, res, next) => { req.wbAt = Date.now(); res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Strict-Transport-Security': 'max-age=15552000', 'Content-Security-Policy': CSP,
   'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=(), usb=()', 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups' }); next(); });
+
+// ---- text goes out packed ----
+// Pages, scripts, styles, JSON, SVG, the manifest and plain text: Brotli where the browser takes it, otherwise gzip (a first visit
+// carried about 1.2 MB of text unpacked). Never pictures, films and fonts (they are packed already), never the live channel (its
+// lines must leave at once), and nothing under PACK_MIN (the gain would be smaller than the extra header).
+const PACK_TYPE = /^(?:text\/(?!event-stream)|application\/(?:json|javascript|manifest\+json|xml)(?![\w+.-])|image\/svg\+xml)/i;
+const PACK_EXT = /\.(?:html|js|mjs|css|json|svg|webmanifest|txt|xml)$/i;
+const PACK_MIN = 1024; const PACK_MAX = 8 * 1024 * 1024;
+/** The coding a request takes, from its Accept-Encoding: 'br', 'gzip' or null. A coding named with q=0 is refused, `*` stands for the ones not named. */
+function codingOf(req) {
+  const want = new Map();
+  for (const part of String(req.headers['accept-encoding'] ?? '').toLowerCase().split(',')) {
+    const [name, ...params] = part.split(';').map((x) => x.trim()); if (!name) continue;
+    const q = params.map((p) => /^q=(\d(?:\.\d*)?)$/.exec(p)).find(Boolean);
+    want.set(name, q ? Number(q[1]) : 1);
+  }
+  const takes = (c) => (want.has(c) ? want.get(c) : want.get('*') ?? 0) > 0;
+  return takes('br') ? 'br' : takes('gzip') ? 'gzip' : null;
+}
+/** best: as small as it gets, for a file that is packed once and kept (about 1 s for the largest script); otherwise quick, for an answer made on the spot. Runs off the main thread. */
+const pack = (raw, coding, best) => new Promise((resolve, reject) => {
+  const done = (e, out) => (e ? reject(e) : resolve(out));
+  if (coding === 'br') zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: best ? 11 : 4, [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }, done);
+  else zlib.gzip(raw, { level: best ? 9 : 6 }, done);
+});
+/** "Not changed": no body, so nothing that describes one. */
+const notModified = (res) => { for (const h of ['Content-Encoding', 'Content-Type', 'Content-Length']) res.removeHeader(h); res.status(304).end(); };
+// Answers made on the spot (the JSON of the API, the sign-in page) all leave through res.send: there they are packed. The live channel
+// and stored files write to the connection themselves and never pass here; express.static has its own step further down.
+app.use((req, res, next) => {
+  const send = res.send;
+  res.send = function packedSend(body) {
+    if (typeof body === 'string' && !res.get('Content-Type')) res.type('html'); // what Express does with a string, done before the type is looked at
+    if ((typeof body !== 'string' && !Buffer.isBuffer(body)) || res.get('Content-Encoding') || res.statusCode === 204 || res.statusCode === 304
+      || !PACK_TYPE.test(String(res.get('Content-Type') ?? '')) || /no-transform/i.test(String(res.get('Cache-Control') ?? ''))) return send.call(res, body);
+    const raw = Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8');
+    if (raw.length < PACK_MIN) return send.call(res, body);
+    res.vary('Accept-Encoding'); // the plain answer says it too: a store in between must not hand it to a browser that asked for the packed one, or the other way round
+    const coding = codingOf(req); if (!coding || req.headers.range) return send.call(res, body);
+    // The answer leaves a moment later. If the request was answered another way meanwhile (an error after res.json), this one is dropped;
+    // nothing may throw from here: an unhandled rejection ends the process.
+    pack(raw, coding, false).then((out) => {
+      if (res.headersSent || res.writableEnded || res.destroyed) return;
+      if (out.length >= raw.length) return void send.call(res, body);
+      const etag = req.app.get('etag fn'); if (etag && !res.get('ETag')) res.set('ETag', etag(out)); // of the packed bytes: the two codings are two answers
+      res.set('Content-Encoding', coding);
+      if (req.fresh) notModified(res); else send.call(res, out);
+    }, () => { if (!res.headersSent && !res.destroyed) send.call(res, body); }).catch((e) => { logError('pack', e, req, 500); res.destroy(); });
+    return res;
+  };
+  next();
+});
+/** The packed bytes of static files: made once per file and coding, kept while the file is the same (path, time, size). */
+const packs = new Map();
+async function packedFile(file, coding) {
+  const st = await fs.promises.stat(file).catch(() => null);
+  if (!st || !st.isFile() || st.size < PACK_MIN || st.size > PACK_MAX) return null;
+  let e = packs.get(file);
+  if (!e || e.mtimeMs !== st.mtimeMs || e.size !== st.size) { e = { mtimeMs: st.mtimeMs, size: st.size }; packs.set(file, e); }
+  // the promise is kept, so requests that come while the file is being packed wait for the same work
+  e[coding] ??= fs.promises.readFile(file).then((raw) => pack(raw, coding, true)).then((out) => (out.length < st.size ? out : null), (err) => { delete e[coding]; throw err; });
+  const body = await e[coding];
+  return body ? { body, st } : null;
+}
+/**
+ * Sends a static text file packed, with the headers express.static gives the plain file (type, Last-Modified, a weak ETag that also
+ * names the coding). Resolves to false when the plain file has to go out instead: no coding asked for, a range (ranges count in the
+ * plain bytes), a small or missing file.
+ */
+async function sendPacked(req, res, file, cache) {
+  const coding = codingOf(req);
+  if (!coding || req.headers.range || (req.method !== 'GET' && req.method !== 'HEAD')) return false;
+  const p = await packedFile(file, coding); if (!p) return false;
+  res.set({ 'Cache-Control': cache, 'Last-Modified': p.st.mtime.toUTCString(), ETag: `W/"${p.st.size.toString(16)}-${p.st.mtime.getTime().toString(16)}-${coding}"`, 'Content-Encoding': coding });
+  res.vary('Accept-Encoding'); res.type(path.extname(file));
+  if (req.fresh) notModified(res); else res.send(p.body); // (res.send leaves an answer that names its coding alone, and knows HEAD)
+  return true;
+}
 
 const api = express.Router();
 api.use((req, res, next) => { res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' }); next(); });
@@ -329,12 +430,18 @@ let started = false; // the start chain (tables, private accounts, clean-up, pri
 api.get('/health', wrap(async (req, res) => {
   if (!configured) return res.status(503).json({ ok: false, error: 'Konto-Dienst nicht eingerichtet (Konfiguration fehlt).', kind: 'not_configured' });
   // for a watcher from outside as well: no session needed, nothing personal in the answer
-  const state = { configured: true, stand: STAND, started, sweep: files.lastSweep(), bambuLinks: bambu.links(), google: !!env.GOOGLE_CLIENT_ID, googleClientId: env.GOOGLE_CLIENT_ID || null, mail: mailReady, files: files.ready, bambu: bambu.ready, private: PRIVATE.on };
-  const away = () => res.status(503).set('Retry-After', RETRY_S).json({ ok: false, error: DB_AWAY, kind: 'db', db: false, ...state });
+  // contact: the operator's line for the privacy page ('' when none is entered); not in `shut`, the sign-in page does not show it
+  const state = { configured: true, stand: STAND, started, sweep: files.lastSweep(), bambuLinks: bambu.links(), google: !!env.GOOGLE_CLIENT_ID, googleClientId: env.GOOGLE_CLIENT_ID || null, mail: mailReady, files: files.ready, bambu: bambu.ready, private: PRIVATE.on, contact: CONTACT };
+  // A private site tells a caller without a session of a listed address only what the sign-in page and the check after a deploy need:
+  // that it answers, whether the database does, which build runs, that it is private, whether mail goes out. The inner state (start
+  // chain, clean-up, printer links, file store, the Google client) is for members. While the database is away nobody can be told
+  // apart: the short form.
+  const shut = { configured: true, stand: STAND, private: true, mail: mailReady }; // mail: the sign-in page promises a link for a new password only when one can be sent
+  const away = () => res.status(503).set('Retry-After', RETRY_S).json({ ok: false, error: DB_AWAY, kind: 'db', db: false, ...(PRIVATE.on ? shut : state) });
   if (!(await dbOk())) return away();
   // a session that cannot be looked up is "database away", never "signed out" (see currentUser)
   let u = null; try { u = await currentUser(req); if (u) await refreshSession(req, res); } catch (e) { logError('health', e.cause ?? e, req, 503); dbDoubt(); return away(); }
-  res.json({ ok: true, db: true, ...state, user: u ? userOut(u) : null });
+  res.json(PRIVATE.on && !u ? { ok: true, db: true, ...shut, user: null } : { ok: true, db: true, ...state, user: u ? userOut(u) : null });
 }));
 api.get('/auth/me', wrap(async (req, res) => { const u = await currentUser(req); res.json({ ok: true, user: u ? userOut(u) : null }); }));
 api.post('/auth/logout', wrap(async (req, res) => { await clearSession(req, res); res.json({ ok: true, private: PRIVATE.on }); }));
@@ -391,7 +498,7 @@ api.post('/auth/login', wrap(async (req, res) => {
   await throttle(req, 'login', 20);
   // per address only failed attempts count (30 in 15 minutes), separate from password mails, so a few wrong guesses by someone else do not lock the owner out
   const mailKey = keyOf('loginfail', email);
-  if (await count(mailKey) >= 30) fail(429, 'Zu viele Versuche. Bitte in einigen Minuten noch einmal.', 'rate');
+  if (await count(mailKey) >= 30) tooMany(await freeIn(mailKey, 29)); // refused before a row is written: 29 may be left
   const u = sameEmail(await one('SELECT id, email, password_hash FROM users WHERE email = ?', [email]), email);
   // always compare a hash, so the response time does not reveal whether the address exists
   const valid = pwBytes(pw) <= 1000 && await bcrypt.compare(pw, u?.password_hash ?? DUMMY_HASH);
@@ -501,6 +608,7 @@ api.use((err, req, res, _next) => {
   if (err instanceof ApiError) {
     if (err.status >= 500 && err.cause) logError('api', err.cause, req, err.status);
     if (err.kind === 'db') { dbDoubt(); res.set('Retry-After', RETRY_S); }
+    if (err.retry > 0) res.set('Retry-After', String(Math.ceil(err.retry))); // a full limit says when it has room again (see tooMany)
     // `entry`: the entry of a change that was refused (see ops in workshops.js), so the app can name it and send the rest
     return res.status(err.status).json({ ok: false, error: err.message, kind: err.kind, ...(err.entry ? { coll: err.entry.coll, id: err.entry.id } : {}) });
   }
@@ -517,25 +625,13 @@ app.use('/api', api);
 // ---- the built React app ----
 const pub = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 // ---- private mode: without a session of a listed address there is only the sign-in page ----
-const GATE_HTML = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="dark"><title>3Druckwerkbank – Anmelden</title><link rel="icon" type="image/png" href="/icons/favicon-32.png"><link rel="stylesheet" href="/privat.css"></head><body><main><img src="/icons/icon-192.png" alt="" width="72" height="72"><h1>3Druckwerkbank</h1><p id="t">Diese Seite ist zurzeit privat. Bitte melde dich an.</p><form id="f" autocomplete="on"><label id="le">E-Mail<input id="e" type="email" name="email" autocomplete="username" required></label><label id="lp"><span id="lpt">Passwort</span><input id="p" type="password" name="password" autocomplete="current-password" required></label><button type="submit" id="b">Anmelden</button><p id="m" role="alert"></p><button type="button" id="v">Passwort vergessen?</button></form></main><script src="/privat.js"></script></body></html>`;
-const GATE_CSS = `*{box-sizing:border-box}html,body{height:100%;margin:0}body{background:#0b1220;color:#e8edf5;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:grid;place-items:center;padding:20px}main{width:100%;max-width:360px;text-align:center}img{border-radius:18px}h1{font-size:24px;margin:14px 0 4px}p{color:#aab4c5;margin:0 0 18px}form{display:grid;gap:12px;text-align:left}label{display:grid;gap:5px;font-size:13px;color:#aab4c5}input{font:inherit;color:#e8edf5;background:#131c30;border:1px solid #2a3654;border-radius:10px;padding:11px 12px}input:focus{outline:2px solid #6fa8ff;outline-offset:1px}button{font:inherit;font-weight:600;color:#1b1203;background:#f0b35a;border:0;border-radius:10px;padding:12px;cursor:pointer}button:disabled{opacity:.6;cursor:default}#m{min-height:1.4em;margin:0;color:#ff9c8f;font-size:14px;text-align:center}#m.ok{color:#9be0a8}#v{background:none;color:#aab4c5;font-weight:400;font-size:14px;padding:6px;text-decoration:underline}[hidden]{display:none!important}`;
-const GATE_JS = `(function(){function $(i){return document.getElementById(i)}var f=$('f'),m=$('m'),b=$('b'),e=$('e'),p=$('p'),v=$('v'),t=$('t'),le=$('le'),lp=$('lp'),lpt=$('lpt');var pre='#/konto/reset/',tok=location.hash.indexOf(pre)===0?location.hash.slice(pre.length):'';if(!/^[a-f0-9]{64}$/.test(tok))tok='';var mode=tok?'neu':'an';function show(){m.textContent='';m.className='';b.disabled=false;le.hidden=mode==='neu';lp.hidden=mode==='weg';e.required=mode!=='neu';p.required=mode!=='weg';p.value='';lpt.textContent=mode==='neu'?'Neues Passwort':'Passwort';p.setAttribute('autocomplete',mode==='neu'?'new-password':'current-password');b.textContent=mode==='an'?'Anmelden':mode==='weg'?'Link senden':'Passwort speichern';v.textContent=mode==='an'?'Passwort vergessen?':'Zurück zum Anmelden';t.textContent=mode==='an'?'Diese Seite ist zurzeit privat. Bitte melde dich an.':mode==='weg'?'Gib deine E-Mail-Adresse ein. Du bekommst einen Link, mit dem du ein neues Passwort festlegst.':'Lege ein neues Passwort fest.'}function clean(){try{history.replaceState(null,'',location.pathname)}catch(_){}}v.addEventListener('click',function(){if(mode==='neu'){tok='';clean()}mode=mode==='an'?'weg':'an';show()});function send(url,body){return fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {ok:r.ok&&j.ok,error:j.error}})})}f.addEventListener('submit',function(ev){ev.preventDefault();m.textContent='';m.className='';b.disabled=true;var was=mode;(was==='an'?send('/api/auth/login',{email:e.value,password:p.value}):was==='weg'?send('/api/auth/reset-request',{email:e.value}):send('/api/auth/reset',{token:tok,password:p.value})).then(function(j){if(!j.ok){m.textContent=j.error||(was==='an'?'Anmelden hat nicht geklappt.':'Das hat nicht geklappt.');b.disabled=false;return}if(was==='weg'){m.className='ok';m.textContent='Wenn die Adresse freigegeben ist, ist eine E-Mail unterwegs. Der Link gilt eine Stunde.';b.disabled=false;return}try{localStorage.setItem('3druckwerkbank:bereich','echt')}catch(_){}if(was==='neu')clean();location.reload()}).catch(function(){m.textContent='Keine Verbindung. Bitte noch einmal versuchen.';b.disabled=false})});show()})();`;
-// an installed app still has its old worker and its stored pages: this one takes its place, empties the stores and reloads the open windows, so they reach the sign-in page
-const GATE_SW = `self.addEventListener('install',function(){self.skipWaiting()});self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.map(function(n){return caches.delete(n)}))}).then(function(){return self.registration.unregister()}).then(function(){return self.clients.matchAll({type:'window'})}).then(function(cs){cs.forEach(function(c){try{c.navigate(c.url)}catch(_){}})}))});`;
-// shown instead of the app while the session cannot be looked up; asks again by itself
-const AWAY_HTML = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="dark"><meta http-equiv="refresh" content="${RETRY_S}"><title>3Druckwerkbank – kurze Störung</title><link rel="stylesheet" href="/privat.css"></head><body><main><h1>3Druckwerkbank</h1><p>Kurze Störung. Die Seite versucht es gleich von selbst noch einmal.</p></main></body></html>`;
+// The page, its stylesheet and script, the guard worker and the few public files it may load live in tor.js.
+// linkAlive: the page asks whether a reset link still lives before anybody types a new password into it (same limit as the reset itself).
+const GATE = !PRIVATE.on ? null : makeGate({ pub, retry: RETRY_S, linkAlive: async (req, token) => { await throttle(req, 'reset', 20); const r = await one('SELECT u.email FROM resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > NOW()', [sha256(token)]); return !!r && allowed(r.email); } });
 if (PRIVATE.on) app.use((req, res, next) => {
   if (req.path === '/api' || req.path.startsWith('/api/')) return next();
-  const gate = () => {
-    res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
-    if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(401).type('text/plain').send('Bitte anmelden.');
-    if (req.path === '/privat.css') return res.type('text/css').send(GATE_CSS);
-    if (req.path === '/privat.js') return res.type('application/javascript').send(GATE_JS);
-    if (req.path === '/sw.js') return res.type('application/javascript').send(GATE_SW);
-    if (['/icons/icon-192.png', '/icons/favicon-32.png', '/icons/favicon-16.png', '/icons/apple-touch-icon.png'].includes(req.path)) return next(); // the mark on the sign-in page (served by the static files below)
-    if (/\.[a-z0-9]{1,12}$/i.test(req.path)) return res.status(401).type('text/plain').send('Bitte anmelden.');
-    return res.type('text/html').send(GATE_HTML);
-  };
+  if (GATE.open(req, res)) return; // stylesheet, script, sky, island, fonts of the sign-in page: the same for everybody, no session is looked up
+  const gate = () => GATE.answer(req, res, next);
   if (!configured) return gate();
   // The session cannot be looked up (database away for a moment): 503 for every path, /sw.js included. The sign-in page and the
   // guard worker here told the installed app "signed out": it emptied its stores and reloaded into the sign-in page. With 5xx the
@@ -544,7 +640,7 @@ if (PRIVATE.on) app.use((req, res, next) => {
     logError('gate', e?.cause ?? e, req, 503); dbDoubt();
     res.status(503).set({ 'Cache-Control': 'no-store', 'Retry-After': RETRY_S, 'X-Robots-Tag': 'noindex, nofollow' });
     if (req.method !== 'GET' || /\.[a-z0-9]{1,12}$/i.test(req.path)) return res.type('text/plain').send('Kurze Störung. Bitte gleich noch einmal versuchen.');
-    return res.type('text/html').send(AWAY_HTML);
+    return res.type('text/html').send(GATE.away);
   };
   currentUser(req).then((u) => (u ? next() : gate())).catch(away);
 });
@@ -553,10 +649,24 @@ const LONG = PRIVATE.on ? 'private, max-age=31536000, immutable' : 'public, max-
 const SHORT = PRIVATE.on ? 'private, no-cache' : 'no-cache'; // icons, .png/.jpg, films, manifest, sw.js
 // sw.js is the one script without a hash in its name: never cache it for long, or the CDN keeps handing out an old service worker (the manifest and icons fall under 'no-cache' anyway).
 // .avif: express 4 does not know the type and would send application/octet-stream (the service worker only stores pictures with an image type)
-app.use(express.static(pub, { index: false, setHeaders: (res, file) => { res.set('Cache-Control', /\.(js|css|avif|webp|woff2?)$/.test(file) && path.basename(file) !== 'sw.js' ? LONG : SHORT); if (file.endsWith('.avif')) res.type('image/avif'); } }));
+const cacheFor = (file) => (/\.(js|css|avif|webp|woff2?)$/.test(file) && path.basename(file) !== 'sw.js' ? LONG : SHORT);
+// Text files of the build go out packed where the browser takes it (see "text goes out packed"); everything else, and every case
+// sendPacked leaves alone, falls through to express.static. Behind the gate above, like the files themselves.
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  let rel = ''; try { rel = decodeURIComponent(req.path); } catch { /* an address that cannot be decoded: express.static answers it */ }
+  if (!PACK_EXT.test(rel) || rel.includes('\0') || /(?:^|[\\/])\./.test(rel)) return next(); // no step up and no dotfile, as in express.static
+  const file = path.join(pub, rel); if (!file.startsWith(pub + path.sep)) return next();
+  sendPacked(req, res, file, cacheFor(file)).then((sent) => { if (!sent) next(); }, () => { if (res.headersSent) return res.destroy(); res.removeHeader('Content-Encoding'); next(); });
+});
+app.use(express.static(pub, { index: false, setHeaders: (res, file) => { res.set('Cache-Control', cacheFor(file)); if (PACK_EXT.test(file)) res.vary('Accept-Encoding'); /* the plain answer of a file that also goes out packed */ if (file.endsWith('.avif')) res.type('image/avif'); } }));
 // a missing file is a 404, not the start page: a script or picture that is gone must never be answered with HTML (second guard for the service worker and for pages loaded during a deploy)
 app.get(/^\/(assets|img|icons)\//, (_req, res) => res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('Nicht gefunden'));
-app.get('*', (_req, res) => { const index = path.join(pub, 'index.html'); if (!fs.existsSync(index)) return res.status(404).type('text/plain').send('3Druckwerkbank-Server läuft; die Oberfläche ist noch nicht ausgeliefert.'); res.set('Cache-Control', PRIVATE.on ? 'private, no-store' : 'no-cache').sendFile(index); });
+app.get('*', (req, res, next) => {
+  const index = path.join(pub, 'index.html'); if (!fs.existsSync(index)) return res.status(404).type('text/plain').send('3Druckwerkbank-Server läuft; die Oberfläche ist noch nicht ausgeliefert.');
+  const cache = PRIVATE.on ? 'private, no-store' : 'no-cache'; res.vary('Accept-Encoding');
+  sendPacked(req, res, index, cache).then((sent) => { if (!sent) res.set('Cache-Control', cache).sendFile(index); }, (e) => { res.removeHeader('Content-Encoding'); next(e); });
+});
 // errors outside /api (an address that cannot be decoded such as /%ff, a file that cannot be read): a short text. Without this Express
 // answers with its own page, and unless NODE_ENV is "production" that page carries the stack trace with the paths on the server.
 app.use((err, req, res, next) => {
@@ -592,6 +702,16 @@ async function startUp() {
   started = i === steps.length;
 }
 if (configured) void startUp();
+/**
+ * Packs the text files of the build once after the start, one after the other and off the main thread (about 2 s of one core for
+ * the whole build), so the first visitor after a deploy does not wait for the largest script. A file that is asked for before its
+ * turn is packed then; a failure here only means that it is packed at its first request.
+ */
+async function warmPacks() {
+  let list = []; try { list = await fs.promises.readdir(pub, { recursive: true }); } catch { return; } // no build here yet
+  for (const rel of list) { if (closing) return; if (PACK_EXT.test(rel) && !/(?:^|[\\/])\./.test(rel)) await packedFile(path.join(pub, rel), 'br').catch(() => null); }
+}
+void warmPacks();
 
 /** SIGTERM (a deploy, a restart) and SIGINT: take no new requests, end the live channels and the printer connections, let running requests finish, close the pool; after 5 s at the latest the process ends anyway. */
 function shutDown(signal) {

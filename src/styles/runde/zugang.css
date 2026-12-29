@@ -1,0 +1,82 @@
+/* ---- Runde 29.12., Teil 2: the account sheet: forms for sign-in, the state mark of the connection ---- */
+/* Sizes and layout of the app (never the look: no look selector here). Desktop only: root .stage; phone: root .m-shell. */
+
+/* ---- the sign at the account button (src/ui/KontoZeichen.tsx) ---- */
+/* One small disc on the lower right corner of the button: a tick (saved), three dots (saving), two bars (no connection, changes
+   wait), an exclamation mark (something needs the user). The shape tells the state; the colour supports it. Nothing moves.
+   The disc lies partly on the light initial, partly on the glass and partly over the landscape behind the bar, so it must read
+   on ANY ground. It carries a ring in its paper colour, and disc and ring are far enough apart that one of the two has at least
+   3 to 1 against whatever lies behind: dark tone = light disc (luminance from 0.49) with a nearly black ring, light tone = dark
+   disc (luminance to 0.067) with a white ring. Whoever changes a colour here keeps to these two bounds
+   (measured in the browser in both tones, by day and by night, desktop and phone: 3.1 to 1 at the least, the glyph on its
+   disc 9 to 1). */
+.topbar__konto { position: relative; }
+.konto-zeichen {
+  --kz-papier: #0f1b26; --kz-farbe: #c9d1dc;
+  position: absolute; right: 0; bottom: 0; z-index: 1; width: 16px; height: 16px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; pointer-events: none;
+  background: var(--kz-farbe); color: var(--kz-papier); box-shadow: 0 0 0 1.5px var(--kz-papier);
+}
+.konto-zeichen svg { display: block; width: 11px; height: 11px; }
+.konto-zeichen--gespeichert { --kz-farbe: #5fd98a; }
+.konto-zeichen--speichert { --kz-farbe: #9fd4ff; }
+.konto-zeichen--getrennt { --kz-farbe: #c9d1dc; }
+.konto-zeichen--braucht { --kz-farbe: #ffc061; }
+:root[data-wa-ton="klar"] .konto-zeichen { --kz-papier: #fff; }
+:root[data-wa-ton="klar"] .konto-zeichen--gespeichert { --kz-farbe: #0d5129; }
+:root[data-wa-ton="klar"] .konto-zeichen--speichert { --kz-farbe: #114a7a; }
+:root[data-wa-ton="klar"] .konto-zeichen--getrennt { --kz-farbe: #3a4350; }
+:root[data-wa-ton="klar"] .konto-zeichen--braucht { --kz-farbe: #733700; }
+.m-shell .topbar__konto .konto-zeichen { right: 2px; bottom: 2px; }
+/* inside the account sheet the same sign stands at the start of the line that says the state */
+.konto-zeichen--zeile { position: static; flex: none; margin: 2px 1px 0; }
+/* for screen readers only: the announcement when the connection is lost or something needs the user */
+.konto-ansage { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- the account sheet: the forms ---- */
+.konto-form { gap: 10px; }
+/* the one action of the sheet stands in its foot: at the right on the desktop, over the whole width under the thumb on the phone */
+.sheet__foot > .konto-haupt { margin-left: auto; }
+.m-shell .sheet__foot > .konto-haupt { flex: 1 1 auto; margin-left: 0; justify-content: center; }
+/* the two ways (Anmelden, Neues Konto): a finger needs 40 px (the look gives tabs in a sheet 36; the doubled class outweighs it) */
+.m-shell .konto-wahl .seg.seg > button { min-height: 40px; }
+/* the password and the button that shows it */
+.konto-pw { display: flex; align-items: stretch; gap: 6px; }
+.konto-pw > .input { flex: 1 1 auto; min-width: 0; }
+.konto-pw__zeigen { flex: none; min-width: 88px; justify-content: center; }
+.m-shell .konto-pw__zeigen { min-height: 44px; }
+/* the quieter ways under the fields (Passwort vergessen?, Zurück zur Anmeldung) */
+.konto-wege { display: flex; flex-wrap: wrap; gap: 8px; }
+.konto-wege:empty { display: none; }
+.m-shell .konto-wege > .btn { min-height: 40px; }
+.konto-fuss { display: block; margin-top: 2px; line-height: 1.45; }
+/* the session ended elsewhere: said above the form */
+.konto-ende { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.konto-ende > p { display: flex; align-items: flex-start; gap: 8px; margin: 0; }
+
+/* ---- the account sheet: signed in ---- */
+/* the state in one line: sign and sentence */
+.konto-stand { display: flex; align-items: flex-start; gap: 8px; margin: 0; }
+.konto-stand > span:last-child { min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
+.konto-taten { display: flex; flex-wrap: wrap; gap: 8px; }
+.m-shell .konto-taten > .btn { min-height: 40px; }
+/* one row that leads to the sheet of the workshops */
+.konto-zeile { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; text-align: left; font-size: 13px; }
+.konto-zeile > .grow { min-width: 0; overflow-wrap: anywhere; }
+.m-shell .konto-zeile { min-height: 48px; }
+/* two stands: the cards stand side by side only where each gets at least 240 px, else one under the other */
+.konto-konflikt { gap: 8px; }
+.konto-konflikt > p { margin: 0; line-height: 1.45; }
+.konto-seiten { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px; }
+.konto-seiten > .konto-side { min-width: 0; align-items: stretch; line-height: 1.4; }
+.konto-seiten > .konto-side > .btn { margin-top: auto; height: auto; min-height: 32px; padding-block: 6px; white-space: normal; text-align: center; line-height: 1.25; justify-content: center; }
+.m-shell .konto-seiten > .konto-side > .btn { min-height: 40px; }
+.konto-sicherung { display: flex; flex-direction: column; gap: 2px; line-height: 1.45; }
+.konto-sicherung > .konto-leise { margin-top: 0; }
+/* the quiet row of links at the end: a finger needs 40 px */
+.m-shell .konto-leise .link { display: inline-flex; align-items: center; min-height: 40px; }
+.konto-leise .link:disabled { opacity: .55; cursor: default; }
+/* a question inside the sheet (replace a stand, sign out everywhere): the sentence over the two buttons */
+.konto-frage > p { flex: 1 1 100%; margin: 0; line-height: 1.45; }
+.konto-frage > .btn:first-of-type { margin-left: auto; }
+.m-shell .konto-frage > .btn { min-height: 40px; }

@@ -20,28 +20,71 @@ export function* batches(ops: Op[]) {
   if (part.length) yield part;
 }
 
-type Refusal = { text?: string; message: string };
+/** One entry the server did not take, as the live state names it (`live.rejected` in src/lib/live.ts). */
+export type Rejected = { coll: string; id: string; reason?: string };
+/** The same entry with the words to name it once to the user ("Projekt „Gartenhaus“"). */
+export type Named = Rejected & { item: string };
+type Refusal = { text?: string; item: string; reason: string };
 const labels: Record<string, string> = {
   projects: 'Projekt', tasks: 'Aufgabe', spools: 'Rolle', prints: 'Druck', devices: 'Gerät',
   reports: 'Bericht', appointments: 'Termin', energy: 'Energie', shopping: 'Einkauf', settings: 'Einstellungen',
 };
+const split = (key: string) => { const i = key.indexOf('/'); return { coll: key.slice(0, i), id: key.slice(i + 1) }; };
 
-/** Pending entries stay in the local store and diff. Only skip the exact version the server already refused. */
+/**
+ * The server's reason as a sentence the user can act on. The server speaks about "an entry" and names the check in brackets
+ * ("Ungültiger Eintrag (Bild).", server/workshops.js `checkItem`); here the entry is known and named in front of the sentence.
+ */
+export function refusalReason(status: number | undefined, message?: string): string {
+  const why = /^Ungültiger Eintrag \((\p{L}+)\)\.?$/u.exec(message ?? '')?.[1];
+  if (why === 'Bild' || why === 'Dateien') return 'Ein Bild lässt sich so nicht speichern. Bitte entferne es oder wähle es neu.';
+  if (why === 'Link') return 'Der Einkaufslink muss mit http:// oder https:// beginnen.';
+  if (why) return 'Der Server nimmt den Eintrag in dieser Form nicht an.';
+  if (status === 413) return 'Der Eintrag ist zu groß. Bitte entferne Fotos daraus.';
+  return sentence(message) || 'Bitte prüfe die Eingabe.';
+}
+const sentence = (t?: string) => { const s = (t ?? '').trim(); return !s ? '' : /[.!?…]$/.test(s) ? s : s + '.'; };
+
+/**
+ * Pending entries stay in the local store and diff. Only skip the exact version the server already refused: the same content is
+ * not sent again round after round, a changed entry is.
+ */
 export class Refusals {
   private entries = new Map<string, Refusal>();
-  clear() { this.entries.clear(); }
+  // entry -> the content that was already named to the user: a hint is said once per content, not once per round
+  private told = new Map<string, string | undefined>();
+  /** Another workshop, or its state loaded anew: nothing of this list holds any more. */
+  clear() { this.entries.clear(); this.told.clear(); }
+  /** The user asks to try again: everything is sent once more. What was already said is not said twice for the same content. */
+  retry() { this.entries.clear(); }
   eligible(ops: Op[]) {
     const current = new Map(ops.map(op => [op.key, op]));
     for (const [key, rejection] of this.entries) {
-      if (!current.has(key) || current.get(key)?.text !== rejection.text) this.entries.delete(key);
+      // the server took it (no longer pending), it was deleted here, or it was changed: it leaves the list
+      if (!current.has(key) || current.get(key)?.text !== rejection.text) { this.entries.delete(key); if (!current.has(key)) this.told.delete(key); }
     }
     return ops.filter(op => !this.entries.has(op.key));
   }
+  get size() { return this.entries.size; }
+  /** For the live state: which entries are not in the account, and why. */
+  get list(): Rejected[] { return [...this.entries].map(([key, r]) => ({ ...split(key), reason: r.reason })); }
+  /** One line for the state of the sync (the account sheet, the warning before a reload). */
   get message() {
     const first = this.entries.values().next().value;
     if (!first) return undefined;
     const more = this.entries.size - 1;
-    return 'Noch nicht im Konto gespeichert · ' + first.message + (more ? ` Weitere offene Einträge: ${more}.` : '');
+    return `Noch nicht im Konto gespeichert: ${first.item}. ${first.reason}` + (more ? ` Weitere offene Einträge: ${more}.` : '');
+  }
+  /** All refused entries with their names, for saying them again when the user runs into them (a change of the workshop that cannot go on). */
+  get named(): Named[] { return [...this.entries].map(([key, r]) => ({ ...split(key), reason: r.reason, item: r.item })); }
+  /** Refused entries the user has not been told about in this content. Each is handed out once. */
+  fresh(): Named[] {
+    const out: Named[] = [];
+    for (const [key, r] of this.entries) {
+      if (this.told.has(key) && this.told.get(key) === r.text) continue;
+      this.told.set(key, r.text); out.push({ ...split(key), reason: r.reason, item: r.item });
+    }
+    return out;
   }
 
   /** Only a validation error naming this precise operation can be isolated. The server validates before writing. */
@@ -55,7 +98,89 @@ export class Refusals {
     const name = [value?.name, value?.title, value?.label].find(t => typeof t === 'string' && t.trim());
     const label = labels[e.coll] ?? 'Eintrag';
     const item = typeof name === 'string' ? `${label} „${name.slice(0, 70)}“` : label;
-    this.entries.set(op.key, { text: op.text, message: `${item}. ${e.message || 'Bitte die Eingabe prüfen.'}` });
+    this.entries.set(op.key, { text: op.text, item, reason: refusalReason(e.status, e.message) });
     return true;
+  }
+}
+
+/** The one hint about newly refused entries. One entry: its name and the reason. Several: the first by name, the rest counted. */
+export function refusalNotice(fresh: Named[]): string | undefined {
+  if (!fresh.length) return undefined;
+  const [first] = fresh; const more = fresh.length - 1;
+  if (!more) return `Nicht im Konto gespeichert: ${first.item}. ${first.reason ?? ''}`.trim();
+  return `${fresh.length} Einträge sind nicht im Konto gespeichert: ${first.item} und ${more === 1 ? 'ein weiterer' : `${more} weitere`}.`;
+}
+
+/**
+ * What went wrong between this browser and the server, as a sentence. `fetch` rejects with a TypeError whose text is the
+ * browser's own ("Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."): never shown.
+ */
+export function connectionSentence(error: unknown): string {
+  const e = (error ?? {}) as { name?: string; message?: string; status?: number; kind?: string };
+  if (e.status === undefined || e.name === 'TypeError' || e.name === 'AbortError') return 'Keine Verbindung zum Server.';
+  if (e.status === 429) return 'Zu viele Anfragen. Bitte warte einen Moment.';
+  if (e.status === 503) return 'Der Server ist gerade nicht bereit.';
+  // an answer that is no JSON: the CDN's error page, or the app's own page where the API should be
+  if (e.kind === 'no_api' || e.status >= 500) return 'Der Server antwortet gerade nicht richtig.';
+  return sentence(e.message) || 'Der Abgleich ist gerade nicht möglich.';
+}
+/** The sentence for the state of the sync while the next try is already set: what happened, what stays, what follows. */
+export function retrySentence(error: unknown, waiting: boolean): string {
+  return `${connectionSentence(error)} ${waiting ? 'Deine Änderungen bleiben in diesem Browser. ' : ''}Der nächste Versuch folgt von selbst.`;
+}
+/** Pause before the next try by itself: quick at first (a short gap in the network), then calm. */
+export const retryDelay = (tries: number) => [3_000, 8_000, 15_000][Math.max(0, tries)] ?? 30_000;
+
+/**
+ * Entries of this device that the account does not have: changed or new since the last agreed state (`hashes`: entry -> checksum
+ * of what was agreed), and entries removed here. Works without a session, from the record the sync leaves in the browser.
+ */
+export function unsentKeys(hashes: Record<string, string>, items: Iterable<[string, unknown]>, hash: (text: string) => string): string[] {
+  const out: string[] = []; const seen = new Set<string>();
+  for (const [key, value] of items) { seen.add(key); if (hashes[key] !== hash(JSON.stringify(value))) out.push(key); }
+  for (const key of Object.keys(hashes)) if (!seen.has(key)) out.push(key);
+  return out;
+}
+
+/**
+ * The role of one workshop laid into the list of workshops. The list is what the surface goes by (the reader guard, the chip,
+ * the workshop sheet), and it only came anew with the live event "members": after a missed event the role an answer of the
+ * server names was right and the list was not. Answers the same list when nothing changes, and the same entries for the others.
+ */
+export function withRole<W extends { id: number; role: string }>(list: W[], id: number, role: W['role']): W[] {
+  return list.some((w) => w.id === id && w.role !== role) ? list.map((w) => (w.id === id && w.role !== role ? { ...w, role } : w)) : list;
+}
+
+/** Where the hints of the sync are shown: the store's one hint at a time (src/store.ts `showToast`). */
+export interface HintHost {
+  /** The hint that is up right now. */
+  current(): { undo?: boolean } | undefined;
+  show(text: string): void;
+  /** Hears every change of the host, in the same step as the change (as the store's subscribers do). Answers how to stop. */
+  subscribe(heard: () => void): () => void;
+}
+/**
+ * A hint of the sync must never take a "Rückgängig" away: every new hint replaces the one before, and the offer to take a
+ * deletion back goes with it. So what the sync has to say waits until that hint has had its time, and what followed it, then
+ * comes, one after the other.
+ * Whether the place is free is decided one step later, not inside the change that emptied it: "Rückgängig" empties the hint
+ * and says "Wiederhergestellt" in the same step, and a hint shown in between was replaced before it was ever drawn (and was
+ * gone for good).
+ */
+export class HintQueue {
+  private waiting: string[] = [];
+  private off: (() => void) | null = null;
+  private host: HintHost;
+  constructor(host: HintHost) { this.host = host; }
+  say(text: string) {
+    if (!this.host.current()?.undo && !this.waiting.length) { this.host.show(text); return; }
+    if (!this.waiting.includes(text)) this.waiting.push(text);
+    this.off ??= this.host.subscribe(() => { if (!this.host.current()) queueMicrotask(() => this.next()); });
+  }
+  private next() {
+    if (this.host.current() || !this.waiting.length) return;
+    const text = this.waiting.shift()!;
+    if (!this.waiting.length) { this.off?.(); this.off = null; }
+    this.host.show(text);
   }
 }

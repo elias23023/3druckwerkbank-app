@@ -1,6 +1,7 @@
 #!/bin/bash
 # builds the upload-only test variant (direct registration, invite token in the answer, no mail to example.com) into <scratch>/tv
-set -e; S="${1:?Zielordner angeben}"; rm -rf $S/tv; mkdir -p $S/tv; cd "$(dirname "$0")/../server"; cp package.json package-lock.json index.js workshops.js files.js bambu.js bambu-reports.js staging.js "$S/tv/"; cp -r public $S/tv/public
+# (every script of server/ goes along, as in scripts/paket.sh: a new module must not have to be named here as well)
+set -e; S="${1:?Zielordner angeben}"; rm -rf $S/tv; mkdir -p $S/tv; cd "$(dirname "$0")/../server"; cp package.json package-lock.json ./*.js "$S/tv/"; cp -r public $S/tv/public
 python3 - "$S/tv" <<'PY'
 import sys
 d=sys.argv[1]

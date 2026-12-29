@@ -1,14 +1,20 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore, activeProjects } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { isDemo } from '../lib/workspace';
 import { hasPlace } from '../lib/weather';
+import { liveMode, useAuth } from '../lib/cloud';
+import { kontoZeile, schritteStand } from '../lib/erstertag';
 import { navigate } from '../router';
 import { openPlace } from './Ort';
 import { ICheck, IChevR, IFlag } from './Icons';
-import { Reisekarte, ReiseStart, useReise } from './Entdeckungsreise';
+import { Reisekarte, ReiseStart, reiseStarten, useReise } from './Entdeckungsreise';
 
 type Step = { key: string; label: string; done: boolean; go: () => void };
+
+// „Ausblenden“ was pressed and the setting is not written yet (it waits while an undo is on offer). Kept here, not in the
+// card: the card of the other shell, or the card when Start is opened again, must not come back in between.
+let weg = false;
 
 /**
  * „Erste Schritte“: the way into an empty workshop of one's own, on Start (desktop: a panel beside the card of the day, in the
@@ -16,9 +22,12 @@ type Step = { key: string; label: string; done: boolean; go: () => void };
  * Four lines that tick themselves from what is there: a place for the weather, a printer, a spool, a project (an archived one
  * counts). After all four the card goes on with the first print, three lines again: plan it, enter its start, book its
  * result; each leads to the place where it is done (the planning sheet in the project, the print's sheet in the 3D-Druck
- * world). Only when the first result is booked the card goes for good. „Ausblenden“ puts it away at once
- * (settings.firstStepsHidden, kept with the workshop of this member). Never in the example workshop.
- * Rules: block „Erste Schritte“ in src/styles/global.css.
+ * world). Only when the first result is booked the card goes for good (where it stands: schritteStand, src/lib/erstertag.ts).
+ * The account is no step: where the Node server answers, one quiet line at the foot offers it (or says that the workshop is
+ * kept in the account). It counts for nothing, the workshop works without.
+ * „Ausblenden“ puts the card away (settings.firstStepsHidden, kept with the workshop of this member); the settings bring it
+ * back („Erste Schritte wieder zeigen“, src/ui/About.tsx). Never in the example workshop.
+ * Rules: block „Erste Schritte“ in src/styles/global.css, sizes of the foot in src/styles/runde/erstertag.css.
  */
 export function ErsteSchritte({ variant }: { variant: 'desktop' | 'mobil' }) {
   const index = useReise();
@@ -26,47 +35,74 @@ export function ErsteSchritte({ variant }: { variant: 'desktop' | 'mobil' }) {
 }
 
 function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
-  const { hidden, place, printer, spool, projects, printed, started, booked, startId, dueId } = useStore(useShallow((s) => ({ hidden: !!s.settings.firstStepsHidden, place: hasPlace(s.settings.location), printer: s.devices.some((d) => d.kind === 'drucker'), spool: s.spools.length > 0, projects: s.projects, printed: s.prints.some((p) => p.booked || (!p.imported && (p.status === 'geplant' || p.status === 'wartend' || p.status === 'läuft'))),
-    // the first print on its way: started (it runs or ran; a print taken over from the Bambu cloud was not started here), booked,
-    // and the print the two lines lead to: the first that waits in front of a free printer, the one whose result is due
-    started: s.prints.some((p) => p.status === 'läuft' || p.booked || (!!p.startedAt && !p.imported)), booked: s.prints.some((p) => p.booked),
-    startId: ([...s.prints].filter((p) => p.status === 'wartend').sort((a, b) => a.queueOrder - b.queueOrder).find((p) => !s.prints.some((o) => o.printerId === p.printerId && o.status === 'läuft')) ?? s.prints.find((p) => p.status === 'wartend'))?.id,
-    dueId: (s.prints.find((p) => p.status === 'läuft' && p.resultDue) ?? s.prints.find((p) => p.status === 'läuft'))?.id })));
+  const hidden = useStore((s) => !!s.settings.firstStepsHidden);
+  const st = useStore(useShallow((s) => schritteStand(s, hasPlace(s.settings.location))));
   const openSheet = useStore((s) => s.openSheet); const setSettings = useStore((s) => s.setSettings); const toast = useStore((s) => s.toast);
+  const konto = kontoZeile(useAuth(), liveMode);
+  const [fort, setFort] = useState(weg);
   const steps: Step[] = [
-    { key: 'ort', label: 'Ort für das Wetter wählen', done: place, go: openPlace },
-    { key: 'drucker', label: 'Drucker anlegen', done: printer, go: () => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' }) },
-    { key: 'rolle', label: 'Erste Rolle anlegen', done: spool, go: () => openSheet({ kind: 'spule' }) },
-    { key: 'projekt', label: 'Erstes Projekt anlegen', done: projects.some((p) => !p.deletedAt), go: () => openSheet({ kind: 'projektForm' }) },
+    { key: 'ort', label: 'Ort für das Wetter wählen', done: st.place, go: openPlace },
+    { key: 'drucker', label: 'Drucker anlegen', done: st.printer, go: () => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' }) },
+    { key: 'rolle', label: 'Erste Rolle anlegen', done: st.spool, go: () => openSheet({ kind: 'spule' }) },
+    { key: 'projekt', label: 'Erstes Projekt anlegen', done: st.project, go: () => openSheet({ kind: 'projektForm' }) },
   ];
-  const all = steps.every((s) => s.done);
   const show = !isDemo && !hidden;
   // past the first booked result the card has done its work: it is put away for good (also when the workshop is emptied later)
-  const over = show && all && printed && started && booked;
-  // not while an undo is on offer: writing the settings would make the booked result impossible to take back (the card is hidden by `over` anyway)
+  const over = show && st.fertig;
+  // The card writes its setting only while no undo is on offer: writing the settings would make the booked result (or
+  // whatever was just deleted) impossible to take back, and a new notice would take the offer away. Until then the card is
+  // only hidden (`over`, `fort`) and the setting follows quietly.
   const undoOffen = useStore((s) => !!s.ui.toast?.undo);
-  useEffect(() => { if (over && !undoOffen) setSettings({ firstStepsHidden: true }); }, [over, undoOffen, setSettings]);
-  if (!show || over) return null;
+  useEffect(() => {
+    if (!show || undoOffen || !(over || fort)) return;
+    setSettings({ firstStepsHidden: true }); weg = false; setFort(false);
+  }, [show, over, fort, undoOffen, setSettings]);
+  if (!show || over || fort) return null;
   // the first print is planned in a project: the newest running one, opened with the planning sheet
-  const planPrint = () => { const p = activeProjects(projects)[0]; if (!p) { navigate({ world: 'projekte' }); return; } navigate({ world: 'projekte', projectId: p.id }); openSheet({ kind: 'neuerDruck', projectId: p.id }); };
+  const planPrint = () => { const p = activeProjects(useStore.getState().projects)[0]; if (!p) { navigate({ world: 'projekte' }); return; } navigate({ world: 'projekte', projectId: p.id }); openSheet({ kind: 'neuerDruck', projectId: p.id }); };
   // start and result are entered at the print itself: its sheet over the 3D-Druck world (without such a print: the world alone)
   const zumDruck = (printId?: string) => { navigate({ world: 'druck' }); if (printId) openSheet({ kind: 'druck', printId }); };
-  const liste: Step[] = all ? [
-    { key: 'planen', label: 'Ersten Druck planen', done: printed, go: planPrint },
-    { key: 'start', label: 'Start eintragen', done: started, go: () => zumDruck(startId) },
-    { key: 'ergebnis', label: 'Ergebnis buchen', done: booked, go: () => zumDruck(dueId) },
+  const liste: Step[] = st.all ? [
+    { key: 'planen', label: 'Ersten Druck planen', done: st.printed, go: planPrint },
+    { key: 'start', label: 'Start eintragen', done: st.started, go: () => zumDruck(st.startId) },
+    { key: 'ergebnis', label: 'Ergebnis buchen', done: st.booked, go: () => zumDruck(st.dueId) },
   ] : steps;
   const done = liste.filter((s) => s.done).length;
-  const hide = () => { setSettings({ firstStepsHidden: true }); toast('Erste Schritte ausgeblendet.'); };
+  // „Ausblenden“: at once, with the way back in the notice. While an undo is on offer the card only goes out of sight
+  // (the effect above writes later, without a notice that would come out of nowhere; the button's title names the way back).
+  const hide = () => { if (undoOffen) { weg = true; setFort(true); return; } setSettings({ firstStepsHidden: true }); toast('Erste Schritte ausgeblendet. Zurück holst du sie in den Einstellungen.'); };
+  const zumKonto = () => openSheet({ kind: 'konto' });
+  const WOZU = 'Freiwillig. Mit Konto hast du dieselbe Werkstatt auf jedem Gerät und kannst sie mit anderen teilen.';
   // the rows are the shell's own rows (desktop .item, phone .m-row), so the look draws them like every other row
   const row = variant === 'desktop' ? 'item es-zeile' : 'm-row es-zeile', tap = variant === 'desktop' ? ' item--click' : ' m-row--click';
   const zeilen = liste.map((s) => (s.done
       ? <div key={s.key} className={`${row} es-zeile--fertig`} aria-label={`${s.label}: erledigt`}><span className="es-haken" aria-hidden><ICheck width={11} height={11} /></span><span className="grow">{s.label}</span></div>
       : <button key={s.key} className={`${row}${tap}`} onClick={s.go} aria-label={`${s.label}: offen`}><span className="es-haken" aria-hidden /><span className="grow">{s.label}</span><IChevR width={14} height={14} aria-hidden /></button>));
-  const body = <>{zeilen}<ReiseStart kurz /></>;
-  const sub = <span className="es-stand">{all ? 'Der erste Druck: ' : ''}{done} von {liste.length} erledigt</span>;
-  const away = <button className="es-weg" onClick={hide} title="Die Karte nicht mehr zeigen">Ausblenden</button>;
-  return variant === 'desktop'
-    ? <section className="glass panel es" aria-label="Erste Schritte"><div className="panel__head"><IFlag /><h3>Erste Schritte</h3>{away}</div>{sub}<div className="panel__body es-liste">{body}</div></section>
-    : <section className="glass m-card es" aria-label="Erste Schritte"><h3><IFlag />Erste Schritte{sub}{away}</h3><div className="es-liste">{body}</div></section>;
+  const sub = <span className="es-stand">{st.all ? 'Der erste Druck: ' : ''}{done} von {liste.length} erledigt</span>;
+  const away = <button className="es-weg" onClick={hide} title="Die Karte ausblenden. In den Einstellungen holst du sie zurück.">Ausblenden</button>;
+  const gespeichert = <span className="es-dabei"><ICheck width={11} height={11} aria-hidden />Wird im Konto gespeichert</span>;
+  // Desktop: the column beside the card of the day ends above the Material island, four rows fill it. The tour and the account
+  // are two quiet links at the foot (as a row and a button they made the list roll inside the card, the tour out of sight).
+  if (variant === 'desktop') return (
+    <section className="glass panel es" aria-label="Erste Schritte">
+      <div className="panel__head"><IFlag /><h3>Erste Schritte</h3>{away}</div>
+      {sub}
+      <div className="panel__body es-liste">{zeilen}</div>
+      <div className="panel__foot es-fuss">
+        <button className="es-weg" onClick={reiseStarten}>Tour starten</button>
+        {konto === 'offen' ? <button className="es-weg" onClick={zumKonto} title={WOZU}>Konto anlegen<span className="es-frei"> (freiwillig)</span></button> : konto === 'dabei' ? gespeichert : null}
+      </div>
+    </section>
+  );
+  return (
+    <section className="glass m-card es" aria-label="Erste Schritte">
+      <h3><IFlag />Erste Schritte{sub}{away}</h3>
+      <div className="es-liste">
+        {zeilen}
+        {konto === 'offen' ? <button className={`${row}${tap} es-zeile--frei`} onClick={zumKonto}><span className="es-haken" aria-hidden /><span className="grow">Anmelden oder Konto anlegen<small>Freiwillig, für mehrere Geräte.</small></span><IChevR width={14} height={14} aria-hidden /></button> : null}
+        <ReiseStart kurz />
+        {konto === 'dabei' ? gespeichert : null}
+      </div>
+    </section>
+  );
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { batches, Refusals } from '../src/lib/syncBatch.ts';
+import { batches, connectionSentence, HintQueue, Refusals, refusalNotice, refusalReason, retryDelay, retrySentence, unsentKeys, withRole } from '../src/lib/syncBatch.ts';
+import { entryTarget, lookAt } from '../src/lib/eintragZiel.ts';
 const refused = new Refusals();
 const project = {key:'projects/p', value:{ name:'Gartenhaus' }, text:'first'};
 const spool = {key:'spools/s', value:{ label:'Rot' }, text:'red'};
@@ -46,3 +47,244 @@ assert.deepEqual([...batches(Array(601).fill(deletion))].map(part => part.length
 assert.deepEqual([...batches([])], []);
 assert.deepEqual([...batches(pending)], [pending]);
 console.log('OK Mehrere große Einträge in Reihenfolge unter der Grenze für den gesamten Auftrag');
+
+// ---- The refused entries as the live state names them, and what is said about them ----
+{
+  const r = new Refusals();
+  const projekt = { key:'projects/p1', value:{ id:'p1', name:'Gartenhaus' }, text:'{"v":1}' };
+  const einkauf = { key:'shopping/s1', value:{ id:'s1', title:'Düse 0,4' }, text:'{"u":"ftp"}' };
+  const rolle = { key:'spools/r1', value:{ id:'r1', label:'Rot' }, text:'{"r":1}' };
+  let waiting = [projekt, einkauf, rolle];
+  // one round: the server names the first refused entry, the smaller batch goes again, the next one is named
+  let part = [...waiting];
+  assert(r.refuse(part, { status:400, coll:'projects', id:'p1', message:'Ungültiger Eintrag (Bild).' }));
+  assert(r.refuse(part, { status:400, coll:'shopping', id:'s1', message:'Ungültiger Eintrag (Link).' }));
+  assert.deepEqual(part, [rolle]);
+  assert.deepEqual(r.list, [
+    { coll:'projects', id:'p1', reason:'Ein Bild lässt sich so nicht speichern. Bitte entferne es oder wähle es neu.' },
+    { coll:'shopping', id:'s1', reason:'Der Einkaufslink muss mit http:// oder https:// beginnen.' },
+  ]);
+  assert.equal(r.size, 2);
+  assert.deepEqual(r.named.map(f => f.item), ['Projekt „Gartenhaus“', 'Einkauf „Düse 0,4“']); // for saying it again on request; does not count as said
+  // said once: the first by name, the rest counted; a second look has nothing new
+  const first = r.fresh();
+  assert.deepEqual(first.map(f => f.item), ['Projekt „Gartenhaus“', 'Einkauf „Düse 0,4“']);
+  assert.equal(refusalNotice(first), '2 Einträge sind nicht im Konto gespeichert: Projekt „Gartenhaus“ und ein weiterer.');
+  assert.deepEqual(r.fresh(), []);
+  assert.equal(refusalNotice([]), undefined);
+  // the next rounds: the same content is not asked again, nothing is said again, however often the sync runs
+  for (let round = 0; round < 5; round++) {
+    assert.deepEqual(r.eligible(waiting), [rolle]);
+    assert.deepEqual(r.fresh(), []);
+    assert.equal(r.size, 2);
+  }
+  assert.match(r.message, /^Noch nicht im Konto gespeichert: Projekt „Gartenhaus“\. Ein Bild .* Weitere offene Einträge: 1\.$/);
+  // the server took the roll: it is no longer waiting; the refused two stay
+  waiting = [projekt, einkauf];
+  assert.deepEqual(r.eligible(waiting), []);
+  // the entry is changed: it leaves the list and is sent again
+  const besser = { ...einkauf, text:'{"u":"https"}' };
+  waiting = [projekt, besser];
+  assert.deepEqual(r.eligible(waiting), [besser]);
+  assert.deepEqual(r.list.map(x => x.coll + '/' + x.id), ['projects/p1']);
+  // ... and is refused again in its new content: that is news, said once more (one entry: name and reason)
+  part = [besser];
+  assert(r.refuse(part, { status:400, coll:'shopping', id:'s1', message:'Ungültiger Eintrag (Link).' }));
+  const again = r.fresh();
+  assert.equal(again.length, 1);
+  assert.equal(refusalNotice(again), 'Nicht im Konto gespeichert: Einkauf „Düse 0,4“. Der Einkaufslink muss mit http:// oder https:// beginnen.');
+  // "Noch einmal versuchen": everything goes again; refused once more in the same content, nothing is said twice
+  r.retry();
+  assert.equal(r.size, 0);
+  assert.deepEqual(r.eligible(waiting), waiting);
+  part = [...waiting];
+  assert(r.refuse(part, { status:400, coll:'projects', id:'p1', message:'Ungültiger Eintrag (Bild).' }));
+  assert(r.refuse(part, { status:400, coll:'shopping', id:'s1', message:'Ungültiger Eintrag (Link).' }));
+  assert.deepEqual(r.fresh(), []);
+  assert.equal(r.list.length, 2);
+  // the server takes the project after all (it is no longer waiting): the list shrinks; the entry is deleted here: gone as well
+  assert.deepEqual(r.eligible([besser]), []);
+  assert.deepEqual(r.list.map(x => x.id), ['s1']);
+  assert.deepEqual(r.eligible([]), []);
+  assert.deepEqual(r.list, []);
+  assert.equal(r.message, undefined);
+  // a deletion the server refuses has no name to show; another workshop forgets everything, also what was said
+  part = [{ key:'tasks/t9', value:null }];
+  assert(r.refuse(part, { status:400, coll:'tasks', id:'t9', message:'Ungültiger Eintrag (Kennung).' }));
+  assert.equal(refusalNotice(r.fresh()), 'Nicht im Konto gespeichert: Aufgabe. Der Server nimmt den Eintrag in dieser Form nicht an.');
+  r.clear();
+  assert.deepEqual(r.list, []);
+  part = [{ key:'tasks/t9', value:null }];
+  assert(r.refuse(part, { status:400, coll:'tasks', id:'t9', message:'Ungültiger Eintrag (Kennung).' }));
+  assert.equal(r.fresh().length, 1);
+  // three or more at once
+  assert.equal(refusalNotice([{ coll:'projects', id:'a', item:'Projekt „A“' }, { coll:'spools', id:'b', item:'Rolle „B“' }, { coll:'spools', id:'c', item:'Rolle „C“' }]),
+    '3 Einträge sind nicht im Konto gespeichert: Projekt „A“ und 2 weitere.');
+  console.log('OK Abgelehnte Einträge: Liste, einmal gesagt, nicht erneut gefragt, verlassen die Liste bei Änderung oder Annahme');
+}
+
+// ---- The server's reasons as sentences one can act on ----
+assert.equal(refusalReason(400, 'Ungültiger Eintrag (Dateien).'), 'Ein Bild lässt sich so nicht speichern. Bitte entferne es oder wähle es neu.');
+assert.equal(refusalReason(400, 'Ungültiger Eintrag (Aufbau).'), 'Der Server nimmt den Eintrag in dieser Form nicht an.');
+assert.equal(refusalReason(413, 'Ein Eintrag ist zu groß (über 3 MB). Bitte Fotos verkleinern.'), 'Der Eintrag ist zu groß. Bitte entferne Fotos daraus.');
+assert.equal(refusalReason(400, 'Etwas anderes'), 'Etwas anderes.');
+assert.equal(refusalReason(400, undefined), 'Bitte prüfe die Eingabe.');
+console.log('OK Gründe der Ablehnung als Sätze');
+
+// ---- Connection errors: German sentences, never the browser's own words ----
+{
+  const browser = [new TypeError('Failed to fetch'), new TypeError('Load failed'), new TypeError('NetworkError when attempting to fetch resource.'), Object.assign(new Error('The operation was aborted.'), { name:'AbortError' })];
+  for (const e of browser) assert.equal(connectionSentence(e), 'Keine Verbindung zum Server.');
+  assert.equal(connectionSentence(Object.assign(new Error('Die Datenbank ist gerade nicht erreichbar.'), { status:503, kind:'db' })), 'Der Server ist gerade nicht bereit.');
+  assert.equal(connectionSentence(Object.assign(new Error('Zu viele Anfragen'), { status:429, kind:'rate' })), 'Zu viele Anfragen. Bitte warte einen Moment.');
+  assert.equal(connectionSentence(Object.assign(new Error('Konto-Dienst nicht erreichbar.'), { status:502, kind:'no_api' })), 'Der Server antwortet gerade nicht richtig.');
+  assert.equal(connectionSentence(Object.assign(new Error('Konto-Dienst nicht erreichbar.'), { status:200, kind:'no_api' })), 'Der Server antwortet gerade nicht richtig.');
+  assert.equal(connectionSentence(Object.assign(new Error('Fehler 500'), { status:500, kind:'' })), 'Der Server antwortet gerade nicht richtig.');
+  assert.equal(connectionSentence(Object.assign(new Error('Ungültige Änderung'), { status:400, kind:'' })), 'Ungültige Änderung.');
+  assert.equal(connectionSentence(Object.assign(new Error(''), { status:400 })), 'Der Abgleich ist gerade nicht möglich.');
+  assert.equal(connectionSentence(null), 'Keine Verbindung zum Server.');
+  assert.equal(retrySentence(browser[0], true), 'Keine Verbindung zum Server. Deine Änderungen bleiben in diesem Browser. Der nächste Versuch folgt von selbst.');
+  assert.equal(retrySentence(browser[0], false), 'Keine Verbindung zum Server. Der nächste Versuch folgt von selbst.');
+  for (const e of [...browser, { status:503 }, { status:429 }, { status:500 }, { status:502, kind:'no_api' }]) for (const w of [true, false]) {
+    const t = retrySentence(e, w);
+    assert(!/fetch|failed|Fehler|error|undefined|automatisch/i.test(t), t);
+    assert(/\.$/.test(t) && !/\.\./.test(t) && !/  /.test(t), t);
+  }
+  // Two wordings other code reads (src/lib/verbindung.ts tells a refusal from a lost connection by them): how the line about refused
+  // entries begins, and how a sentence ends whose next try comes by itself.
+  const one = new Refusals(); assert(one.refuse([{ key:'spools/x', value:{ label:'Blau' }, text:'t' }], { status:400, coll:'spools', id:'x', message:'Ungültiger Eintrag (Aufbau).' }));
+  assert(one.message.startsWith('Noch nicht im Konto gespeichert: '));
+  assert(retrySentence({ status:503 }, true).endsWith(' Der nächste Versuch folgt von selbst.'));
+  assert(!connectionSentence({ status:400, message:'Ungültige Änderung.' }).includes('von selbst'));
+  assert.deepEqual([0, 1, 2, 3, 4, 50].map(retryDelay), [3000, 8000, 15000, 30000, 30000, 30000]);
+  console.log('OK Verbindungsfehler als Sätze, Pausen 3, 8, 15, dann 30 s');
+}
+
+// ---- What waits on this device, from the record of the last sync alone (also after the session ended) ----
+{
+  const hash = (t) => 'h' + t.length + ':' + t;
+  const state = [['projects/p1', { id:'p1', name:'A' }], ['spools/r1', { id:'r1', label:'Rot' }], ['settings/u7', { theme:'hell' }]];
+  const hashes = Object.fromEntries(state.map(([k, v]) => [k, hash(JSON.stringify(v))]));
+  assert.deepEqual(unsentKeys(hashes, state, hash), []);
+  const changed = [['projects/p1', { id:'p1', name:'B' }], state[1], state[2], ['tasks/t1', { id:'t1', title:'neu' }]];
+  assert.deepEqual(unsentKeys(hashes, changed, hash), ['projects/p1', 'tasks/t1']);
+  assert.deepEqual(unsentKeys(hashes, [state[0], state[2]], hash), ['spools/r1']); // removed here: a deletion waits
+  assert.deepEqual(unsentKeys({}, state, hash), state.map(([k]) => k));
+  assert.deepEqual(unsentKeys(hashes, new Map(state), hash), []);
+  console.log('OK Wartende Einträge: geändert, neu und hier gelöscht');
+}
+
+// ---- "Ansehen": where a refused entry can be looked at ----
+{
+  const s = {
+    projects: [{ id:'p 1', name:'A' }, { id:'p2', name:'B', archivedAt:'2026-01-01' }, { id:'p3', name:'C', deletedAt:'2026-01-01' }],
+    devices: [{ id:'d1', kind:'drucker' }, { id:'w1', kind:'werkzeug' }], spools: [{ id:'r1' }],
+    tasks: [{ id:'t1', projectId:'p 1' }, { id:'t2', projectId:'p2' }, { id:'t3' }], prints: [{ id:'pr1' }], reports: [{ id:'b1' }],
+  };
+  assert.deepEqual(entryTarget('projects', 'p 1', s), { hash:'#/projekte/p%201' });
+  assert.deepEqual(entryTarget('projects', 'p2', s), { hash:'#/projekte/p2' });
+  assert.equal(entryTarget('projects', 'p3', s), null);      // in the bin: nothing to look at
+  assert.equal(entryTarget('projects', 'fehlt', s), null);
+  assert.deepEqual(entryTarget('spools', 'r1', s), { hash:'#/material', sheet:{ kind:'spule', spoolId:'r1' } });
+  assert.equal(entryTarget('spools', 'fehlt', s), null);
+  assert.deepEqual(entryTarget('devices', 'd1', s), { hash:'#/druck', sheet:{ kind:'geraet', deviceId:'d1' } });
+  assert.deepEqual(entryTarget('devices', 'w1', s), { sheet:{ kind:'geraetForm', deviceId:'w1', returnTo:'werkzeuge' } });
+  assert.deepEqual(entryTarget('prints', 'pr1', s), { hash:'#/druck', sheet:{ kind:'druck', printId:'pr1' } });
+  assert.deepEqual(entryTarget('tasks', 't1', s), { hash:'#/projekte/p%201' });
+  assert.deepEqual(entryTarget('tasks', 't2', s), { hash:'#/heute' });   // its project is archived: the task shows under "Heute" only
+  assert.deepEqual(entryTarget('tasks', 't3', s), { hash:'#/heute' });
+  assert.equal(entryTarget('tasks', 'fehlt', s), null);
+  assert.deepEqual(entryTarget('reports', 'b1', s), { sheet:{ kind:'bericht', reportId:'b1' } });
+  assert.deepEqual(entryTarget('shopping', 'x', s), { hash:'#/material' });
+  assert.deepEqual(entryTarget('appointments', 'x', s), { hash:'#/heute' });
+  assert.deepEqual(entryTarget('energy', 'x', s), { hash:'#/wetter' });
+  assert.deepEqual(entryTarget('settings', 'u7', s), { sheet:{ kind:'einstellungen' } });
+  assert.equal(entryTarget('unbekannt', 'x', s), null);
+  console.log('OK „Ansehen“ führt zum Eintrag, oder nirgendhin, wenn es ihn nicht mehr gibt');
+}
+
+// ---- "Ansehen": the hint goes only when the step was taken ----
+{
+  const run = (to, leave) => { const log = []; const done = lookAt(to, { gone: () => log.push('gone'), leave: () => { log.push('leave'); return leave; }, go: (t) => log.push(t) }); return { done, log }; };
+  const to = { hash:'#/material', sheet:{ kind:'spule', spoolId:'r1' } };
+  assert.deepEqual(run(to, true), { done:true, log:['leave', to] });
+  // an open sheet with typed input asks first: nothing was opened, so the hint must stay for a second try
+  assert.deepEqual(run(to, false), { done:false, log:['leave'] });
+  // the entry is gone: that is said, the sheet is not asked, and the hint has nothing more to offer
+  assert.deepEqual(run(null, false), { done:true, log:['gone'] });
+  console.log('OK „Ansehen“: Der Hinweis bleibt, solange ein Bogen erst fragt');
+}
+
+// ---- Hints of the sync wait behind a "Rückgängig", and behind the "Wiederhergestellt" that follows it ----
+{
+  // the store's one hint, with subscribers that hear inside the change (as zustand's do)
+  const host = () => {
+    let toast; let n = 0; const subs = new Set(); const shown = [];
+    const set = (t) => { toast = t; for (const f of [...subs]) f(); };
+    const show = (text, undo) => { shown.push(text); set({ id: ++n, text, ...(undo ? { undo:true } : {}) }); };
+    return {
+      current: () => toast, show: (text) => show(text), subscribe: (f) => { subs.add(f); return () => subs.delete(f); },
+      shown, subs, text: () => toast?.text, deleted: () => show('Aufgabe gelöscht', true), expire: () => set(undefined),
+      undo: () => { set(undefined); show('Wiederhergestellt'); }, // src/store.ts `undo`: empties the hint and says this in the same step
+    };
+  };
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  // nothing with "Rückgängig" is up: said at once, also over a plain hint
+  let h = host(); let q = new HintQueue(h);
+  q.say('A'); assert.equal(h.text(), 'A'); q.say('B'); assert.equal(h.text(), 'B'); assert.equal(h.subs.size, 0);
+  // behind a "Rückgängig" that runs out: one after the other, the same sentence once
+  h = host(); q = new HintQueue(h); h.deleted();
+  q.say('A'); q.say('B'); q.say('A');
+  assert.equal(h.text(), 'Aufgabe gelöscht');
+  h.expire(); await tick(); assert.equal(h.text(), 'A');
+  q.say('C'); assert.equal(h.text(), 'A');           // others wait already: this one joins them, it does not jump the line
+  h.expire(); await tick(); assert.equal(h.text(), 'B');
+  h.expire(); await tick(); assert.equal(h.text(), 'C');
+  assert.equal(h.subs.size, 0);
+  h.expire(); await tick(); assert.equal(h.text(), undefined);
+  assert.deepEqual(h.shown, ['Aufgabe gelöscht', 'A', 'B', 'C']);
+  // "Rückgängig" is pressed: the hint was shown inside the step that emptied the place and replaced before it was ever drawn
+  h = host(); q = new HintQueue(h); h.deleted();
+  q.say('Du bist nicht mehr angemeldet.');
+  h.undo(); await tick();
+  assert.equal(h.text(), 'Wiederhergestellt');
+  assert.deepEqual(h.shown, ['Aufgabe gelöscht', 'Wiederhergestellt']);
+  h.expire(); await tick();
+  assert.equal(h.text(), 'Du bist nicht mehr angemeldet.');
+  assert.deepEqual(h.shown, ['Aufgabe gelöscht', 'Wiederhergestellt', 'Du bist nicht mehr angemeldet.']);
+  assert.equal(h.subs.size, 0);
+  // a second "Rückgängig" comes up while a hint waits: it waits on
+  h = host(); q = new HintQueue(h); h.deleted(); q.say('A'); h.deleted(); await tick();
+  assert.equal(h.text(), 'Aufgabe gelöscht'); h.expire(); await tick(); assert.equal(h.text(), 'A');
+  console.log('OK Hinweise des Abgleichs warten hinter „Rückgängig“ und hinter „Wiederhergestellt“');
+}
+
+// ---- The role an answer of the server names goes into the list of workshops ----
+{
+  const list = [{ id:1, name:'Meine Werkstatt', personal:true, role:'owner', members:1 }, { id:7, name:'Verein', personal:false, role:'reader', members:3 }];
+  const next = withRole(list, 7, 'editor');
+  assert.deepEqual(next[1], { id:7, name:'Verein', personal:false, role:'editor', members:3 });
+  assert.equal(next[0], list[0]);                       // the others are the same entries
+  assert.equal(list[1].role, 'reader');                 // the old list is not touched
+  assert.equal(withRole(next, 7, 'editor'), next);      // nothing changes: the same list (nothing is drawn anew, nothing is said)
+  assert.equal(withRole(list, 99, 'owner'), list);      // a workshop the list does not know yet
+  assert.deepEqual(withRole([], 7, 'reader'), []);
+  console.log('OK Die Rolle der offenen Werkstatt steht auch in der Liste');
+}
+
+// ---- The record written when a known workshop is opened, before the first push ----
+{
+  const hash = (t) => 'h' + t.length + ':' + t;
+  const h = (v) => hash(JSON.stringify(v));
+  const e1 = { id:'e', name:'v1' }, e2 = { id:'e', name:'v2' }, f = { id:'f', name:'here' }, neu = { id:'n', name:'new here' };
+  // the record of the last sync on this device: E as v1, F, and G (deleted here since, without the account)
+  const before = { 'projects/e': h(e1), 'projects/f': h({ id:'f', name:'old' }), 'projects/g': h({ id:'g' }) };
+  // the store after `open` merged the account's state: E as others changed it (v2), F and the new entry as changed here
+  const store = [['projects/e', e2], ['projects/f', f], ['projects/n', neu]];
+  // kept until the first answer, the old record names E as an own change: the next start sent this device's v2 over a newer v3
+  assert.deepEqual(unsentKeys(before, store, hash), ['projects/e', 'projects/f', 'projects/n', 'projects/g']);
+  // written at once: what others changed is agreed, what is `mine` carries '\u0000' (the account has another copy) or nothing (new here)
+  const atOnce = { 'projects/e': h(e2), 'projects/f': hash('\u0000'), 'projects/g': hash('\u0000') };
+  assert.deepEqual(unsentKeys(atOnce, store, hash), ['projects/f', 'projects/n', 'projects/g']);
+  console.log('OK Stand des Abgleichs gleich nach dem Öffnen: Nur Eigenes wartet, Fremdes gilt als abgeglichen');
+}

@@ -1,0 +1,61 @@
+/* ---- Runde 29.12., Teil 2: the sheet of the shared workshops ---- */
+/* Sizes and layout of the app (never the look: no look selector here). Desktop only: root .stage; phone: root .m-shell. */
+
+/* -- the chip of the head names the open workshop. A long name is cut with dots; the whole name is in the title and for screen readers. */
+.ws-chip__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-chip--werkstatt .ws-chip__name { max-width: clamp(96px, 13vw, 250px); }
+.m-shell .ws-chip--werkstatt .ws-chip__name { max-width: clamp(64px, 30vw, 150px); }
+/* „Nur lesen“ and the number of members: small marks in the colour of the chip's own writing */
+.ws-chip__nur, .ws-chip__zahl { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 16px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; font-size: 10px; font-weight: 700; line-height: 1; letter-spacing: .02em; white-space: nowrap; }
+.ws-chip__zahl { min-width: 16px; padding: 0 4px; font-variant-numeric: tabular-nums; }
+.m-shell .ws-chip__nur, .m-shell .ws-chip__zahl { height: 13px; font-size: 9px; padding: 0 4px; }
+.m-shell .ws-chip__zahl { min-width: 13px; padding: 0 3px; }
+
+/* -- the workshops as rows (the sheet behind the chip, the workshop sheet, the row in the account sheet) */
+.ws-wahl { display: flex; flex-direction: column; gap: 6px; }
+.ws-wahl__zeile { width: 100%; min-height: 48px; text-align: left; cursor: pointer; }
+.ws-wahl__zeile[aria-pressed="true"] { cursor: default; }
+.ws-wahl__zeile > svg { flex: none; }
+.ws-wahl__text { gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.ws-weiter { align-self: flex-start; }
+.m-shell .ws-weiter { min-height: 40px; }
+
+/* -- one line with a field and its buttons (new workshop, rename, invite, Bambu): wraps instead of cutting the field short */
+.ws-reihe { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ws-reihe > .input { flex: 1 1 150px; min-width: 0; }
+.ws-reihe > .btn { flex: none; }
+.ws-rolle { width: auto; flex: none; }
+.ws-kopf { gap: 8px; flex-wrap: wrap; align-items: center; }
+.ws-name { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.ws-adresse { min-width: 0; overflow-wrap: anywhere; }
+
+/* -- members and invitations: who, their address in full, what can be done */
+.ws-block { display: flex; flex-direction: column; gap: 6px; }
+.ws-mitglied { gap: 8px; }
+.ws-avatar { width: 28px; height: 28px; font-size: 11px; flex: none; letter-spacing: 0; }
+.ws-wer { gap: 0; min-width: 0; overflow-wrap: anywhere; }
+.stage .ws-mitglied .btn--icon { width: 30px; height: 30px; flex: none; }
+
+/* -- what the server answered, beside the control that asked: a whole sentence, so it wraps */
+.ws-meldung { align-self: flex-start; white-space: normal; height: auto; min-height: 0; padding-top: 6px; padding-bottom: 6px; border-radius: 10px; line-height: 1.4; text-align: left; }
+.ws-fehlt, .ws-warn { font-weight: 600; }
+.ws-leser { margin: 0; font-weight: 600; }
+
+/* -- a question inside the sheet (remove, leave, delete, disconnect) and the sentence that stays until it is read */
+.ws-frage, .ws-hinweis { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 14px; }
+.ws-frage__tippe { gap: 4px; }
+.ws-frage__taten { gap: 8px; flex-wrap: wrap; }
+.ws-hinweis { align-items: flex-start; margin-bottom: 4px; }
+
+/* -- storage: the bar shows from the first byte */
+.ws-speicher > i { min-width: 0; }
+
+/* -- phone: every target 40 px, an address is never cut, the invitation takes two lines */
+.m-shell .ws-reihe > .btn, .m-shell .ws-frage__taten > .btn, .m-shell .ws-hinweis > .btn { min-height: 40px; }
+.m-shell .ws-rolle { min-height: 40px; }
+.m-shell .ws-einladen > .ws-einladen__mail { flex: 1 0 100%; }
+.m-shell .ws-einladen > .ws-rolle { flex: 1 1 0; }
+.m-shell .ws-bambu > .input { flex: 1 0 100%; }
+.m-shell .ws-mitglied .zeile2__taten { gap: 8px; }
+.m-shell .ws-mitglied--ruhig { flex-wrap: nowrap; }
+.m-shell .ws-mitglied--ruhig .zeile2__taten { flex: none; }

@@ -11,47 +11,175 @@ import { isDemo, storageName } from './workspace';
 import { istGrafikwahl } from './geraetegrafik';
 import { clearFileCache, keepFileCacheFor } from './pwa';
 import { makeEmptySeed } from '../seed';
+import { NETZ, eintraege, fremdeKopie, istAblehnung, serverWeg, type Eintraege, type Reach } from './verbindung';
 
 export interface CloudUser { id: number; email: string; name?: string | null; avatar?: string | null; provider: 'google' | 'email'; /** Node server: false for an account made with Google alone (deleting it asks for a fresh sign-in instead of the password) */ hasPassword?: boolean }
-export interface CloudHealth { configured: boolean; google: boolean; googleClientId?: string | null; user: CloudUser | null; private?: boolean }
+export interface CloudHealth { configured: boolean; google: boolean; googleClientId?: string | null; user: CloudUser | null; private?: boolean; /** Node server: it can send mail (confirmation, new password, invitations) */ mail?: boolean; /** one line of the operator: whom to ask (not sent by today's server) */ contact?: unknown }
 
 const API = '/api';
 // Umstieg von PHP auf den Node.js-Server: gleiche Aufrufe, andere Adressen (/auth.php?a=login wird /auth/login). Gesteuert beim Build über VITE_API=node.
 const NODE_API = import.meta.env.VITE_API === 'node';
 const route = (p: string) => (NODE_API ? p.replace(/\.php\?a=/, '/').replace(/\.php$/, '') : p);
+/**
+ * Every call notes whether the server could be reached (`AuthState.reach`): no answer at all, an answer that is not the server's
+ * (the CDN's 502 page) and 502/503/504 count as "away", any answer the server wrote as "there". A failed call never says
+ * "Failed to fetch": the error carries a German sentence and `kind` 'netz' (no `status`).
+ */
 async function call<T = Record<string, unknown>>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
-  const r = await fetch(`${API}${route(path)}`, { method: init?.method ?? (init?.json !== undefined ? 'POST' : 'GET'), credentials: 'same-origin', headers: init?.json !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: init?.json !== undefined ? JSON.stringify(init.json) : undefined });
+  let r: Response;
+  try { r = await fetch(`${API}${route(path)}`, { method: init?.method ?? (init?.json !== undefined ? 'POST' : 'GET'), credentials: 'same-origin', headers: init?.json !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: init?.json !== undefined ? JSON.stringify(init.json) : undefined }); }
+  catch { lost(); throw Object.assign(new Error(NETZ), { kind: 'netz' }); }
   let j: Record<string, unknown> | null = null;
   try { j = await r.json(); } catch { j = null; }
-  if (!j || typeof j !== 'object') { const e = new Error('Konto-Dienst nicht erreichbar.') as Error & { kind?: string; status?: number }; e.kind = 'no_api'; e.status = r.status; throw e; } // z. B. SPA-Fallback statt PHP
+  if (!j || typeof j !== 'object') { // z. B. SPA-Fallback statt PHP (200), or the page of a proxy in front of a server that is down (5xx)
+    if (r.status >= 500) lost();
+    throw Object.assign(new Error(r.status >= 500 ? 'Der Server antwortet gerade nicht.' : 'Konto-Dienst nicht erreichbar.'), { kind: 'no_api', status: r.status });
+  }
   if (!r.ok || j.ok === false) {
+    if ([502, 503, 504].includes(r.status) && j.kind !== 'not_configured') lost();
     throw Object.assign(new Error(String(j.error ?? `Fehler ${r.status}`)), {
       kind: String(j.kind ?? ''), status: r.status, coll: j.coll, id: j.id,
     });
   }
+  if (path !== '/health.php') found();
   return j as T;
 }
 
 // ---- Status (Health + Nutzer), app-weit geteilt ----
-export interface AuthState { ready: boolean; configured: boolean; google: boolean; googleClientId?: string | null; user: CloudUser | null }
-let auth: AuthState = { ready: false, configured: false, google: false, user: null };
+/** The account that is signed in in this browser, remembered so the app knows it while the server cannot be asked. Removed by „Abmelden“. */
+export interface KnownAccount { id: number; email: string; name?: string | null }
+export interface AuthState {
+  ready: boolean; configured: boolean; google: boolean; googleClientId?: string | null; user: CloudUser | null;
+  /** `ok` the server answers; `weg` it cannot be reached right now (asked again, nobody is signed out by that); `ohne` this page has no account service */
+  reach: Reach;
+  /** the account that signed in here and never signed out by hand: shown while the server is away, and the way back after the session ended */
+  last: KnownAccount | null;
+  /** the server answers and knows no session, but nobody pressed „Abmelden“ here: the session ran out or was ended on another device */
+  ended: boolean;
+  /** Node server: whether it can send mail; undefined when it does not say */
+  mail?: boolean;
+  /** whom to ask, one line set by the operator of the server; empty when there is none */
+  contact?: string;
+}
+const KONTO_KEY = '3druckwerkbank:konto';
+type Known = KnownAccount & { /** the end of the session has been said once */ said?: boolean };
+const readKnown = (): Known | null => { try { const k = JSON.parse(localStorage.getItem(KONTO_KEY) ?? 'null') as Known | null; return k && typeof k.id === 'number' && typeof k.email === 'string' ? k : null; } catch { return null; } };
+const writeKnown = (k: Known | null) => { try { if (k) localStorage.setItem(KONTO_KEY, JSON.stringify(k)); else localStorage.removeItem(KONTO_KEY); } catch { /* no storage */ } };
+const knownOut = (k: Known | null): KnownAccount | null => (k ? { id: k.id, email: k.email, name: k.name ?? null } : null);
+let auth: AuthState = { ready: false, configured: false, google: false, user: null, reach: 'ok', last: knownOut(readKnown()), ended: false };
 const authListeners = new Set<() => void>();
 // Private pictures stored by the service worker (public/sw.js, `/api/files/…`) belong to the signed-in account: whenever the server names
 // an account, the store is checked against it (`setAuth`), and it is emptied whenever the account leaves (`forgetFiles`). Node build only.
 const forgetFiles = (): Promise<void> => (NODE_API ? clearFileCache() : Promise.resolve());
-const setAuth = (patch: Partial<AuthState>) => { auth = { ...auth, ...patch }; if (NODE_API && patch.user) keepFileCacheFor(patch.user.id); authListeners.forEach((l) => l()); };
+let era = 0; // counts every change of who is signed in here: an answer of /health that was asked before the change says nothing about now
+const setAuth = (patch: Partial<AuthState>) => {
+  // Private site: the workshop stays in this browser when a session ends (`sessionEnded`), so the account that signs in next may
+  // be another one. Then the copy goes before that account counts as signed in: no sync starts on it, nothing of it is sent
+  // into the wrong account or kept as a backup the newcomer could open. The page loads anew, empty, with the session that now
+  // lives. (Storage that cannot be emptied: the sign-in goes on, and `open` in src/lib/live.ts puts the copy aside as it does
+  // on a site that is not private.)
+  if (patch.user && privateSite && fremdeKopie(patch.user.id, readKnown(), copyMark()) && wipePrivate()) {
+    void forgetFiles().finally(() => location.reload());
+    patch = { ...patch, user: null, last: null };
+  }
+  if ('user' in patch && (patch.user?.id ?? null) !== (auth.user?.id ?? null)) era += 1;
+  if (patch.user) {
+    const k: Known = { id: patch.user.id, email: patch.user.email, name: patch.user.name ?? null };
+    // Remembered when the account arrives here (a new sign-in: the end of an earlier session is no topic any more), not with
+    // every answer of /health that names it again: such an answer, asked a moment before „Abmelden“ in another tab, wrote
+    // the account back into the browser after that tab had removed it.
+    if (auth.user?.id !== k.id) writeKnown(k);
+    patch = { ...patch, last: knownOut(k) };
+  }
+  auth = { ...auth, ...patch }; auth.ended = auth.ready && auth.reach === 'ok' && !auth.user && !!auth.last;
+  if (NODE_API && patch.user) keepFileCacheFor(patch.user.id);
+  authListeners.forEach((l) => l());
+};
 export function useAuth(): AuthState { return useSyncExternalStore((l) => { authListeners.add(l); return () => authListeners.delete(l); }, () => auth); }
 let privateSite = false; // private mode of the server: without a session there is only the sign-in page
-let healthPromise: Promise<void> | null = null;
-export function loadHealth(): Promise<void> {
-  if (healthPromise) return healthPromise;
-  healthPromise = call<CloudHealth>('/health.php').then((h) => { privateSite = !!h.private; if (!h.user) void forgetFiles(); /* the server answers and knows no session */ setAuth({ ready: true, configured: !!h.configured, google: !!h.google, googleClientId: h.googleClientId ?? null, user: h.user ?? null }); }).catch((e: Error & { kind?: string; status?: number }) => {
-    setAuth({ ready: true, configured: false, google: false, user: null });
-    // Netzfehler (offline, Zeitüberschreitung) sind nicht endgültig: später noch einmal fragen. Ohne Server oder ohne Konfiguration bleibt es aus.
-    // (a 5xx is not final either: the CDN's 502/503 or the server restarting while a new build goes in. A 200 without JSON, the static site, stays final.)
-    if (e.kind === undefined || (e.status ?? 0) >= 500) { healthPromise = null; const again = () => { window.removeEventListener('online', again); clearTimeout(t); void loadHealth(); }; const t = setTimeout(again, 30_000); window.addEventListener('online', again); }
+
+// ---- can the server be reached ----
+// A server that does not answer is asked again after 3, 10, then every 30 s, at once when the browser comes back online and when
+// the tab is looked at again. Until it answers nobody counts as signed out: `user` stays what it was (null at the start), `last`
+// names the account that was signed in here.
+const LADDER = [3_000, 10_000, 30_000];
+let healthTry = 0; let healthTimer: ReturnType<typeof setTimeout> | null = null;
+let asking: Promise<void> | null = null; let asked = false;
+function askAgainLater() {
+  if (healthTimer || auth.reach === 'ohne') return;
+  healthTimer = setTimeout(() => { healthTimer = null; void askHealth(); }, LADDER[Math.min(healthTry, LADDER.length - 1)]); healthTry += 1;
+}
+/** A call got no answer of the server. */
+function lost() { if (auth.reach === 'ohne') return; if (auth.reach !== 'weg') setAuth({ reach: 'weg' }); askAgainLater(); }
+/** A call of the running sync was answered: the server is there again (who is signed in is known already). Without a user only /health can say so. */
+function found() { if (auth.reach !== 'weg' || !auth.user) return; healthTry = 0; if (healthTimer) { clearTimeout(healthTimer); healthTimer = null; } setAuth({ reach: 'ok' }); }
+/** A hint of the sync never takes the place of a running „Rückgängig“: it waits until that one is gone. */
+function sayQuietly(text: string) {
+  const st = useStore.getState(); if (!st.ui.toast?.undo) { st.toast(text); return; }
+  // (decided one microtask later and only when no hint stands: the store's undo empties the hint and says "Wiederhergestellt" right after)
+  let done = false;
+  const off = useStore.subscribe((x) => { if (done || x.ui.toast?.undo) return; queueMicrotask(() => { const now = useStore.getState(); if (done || now.ui.toast) return; done = true; off(); now.toast(text); }); });
+}
+/**
+ * The session is gone without „Abmelden“ here: it ran out, or it was ended on another device. Private site: the workshop must not
+ * stay on the screen (`backToGate`). Otherwise it is said once, and the account stays remembered (`last`), so the sheet can lead
+ * back to the sign-in. Either way the workshop and what was not sent yet stay in this browser: a session that ended is not a sign-out.
+ */
+function sessionEnded() {
+  const was = !!auth.user;
+  setAuth({ user: null }); stopSync();
+  // (the account is not remembered any more: „Abmelden“ or „Konto löschen“ in another tab of this browser emptied it, and this
+  // tab must not leave the workshop behind after all)
+  if (privateSite && was) { const known = !!readKnown(); if (KEEP_AFTER_ENDED && known) backToGate(); else leavePrivate(known ? 'sitzung' : 'abgemeldet'); return; }
+  void forgetFiles();
+  const k = readKnown();
+  if (!k && auth.last) setAuth({ last: null }); // forgotten by hand in another tab: this tab forgets too, and says nothing
+  if (k && !k.said) { writeKnown({ ...k, said: true }); sayQuietly('Du bist nicht mehr angemeldet. Deine Einträge bleiben in diesem Browser.'); }
+}
+/** „Ohne Konto weiterarbeiten“ after the session ended: the account is forgotten here, the sign at the account button goes. */
+export function forgetAccount() { if (auth.user) return; writeKnown(null); setAuth({ last: null }); }
+/** Ask the server now: is it there, who is signed in. One question at a time. Also the button „Jetzt verbinden“. */
+export function askHealth(): Promise<void> {
+  if (asking) return asking;
+  asked = true; if (healthTimer) { clearTimeout(healthTimer); healthTimer = null; }
+  const at = era; let stale = false;
+  asking = call<CloudHealth>('/health.php').then((h) => {
+    privateSite = !!h.private; healthTry = 0;
+    // Somebody signed in or out here while the question was on its way: the answer names who was signed in before that. It
+    // must not sign the account in again after „Abmelden“, nor end the session of one who has just signed in. Asked once more.
+    stale = at !== era;
+    const before = auth.user;
+    if (!h.user && !stale) void forgetFiles(); /* the server answers and knows no session */
+    // (The account that was signed in until now is not passed through `user`: `setAuth` remembers every account it is given, so
+    // a tab left open would write the account back after „Abmelden“ in another tab. It stays in `auth` until `sessionEnded` clears it.)
+    setAuth({ ready: true, reach: h.configured ? 'ok' : 'ohne', configured: !!h.configured, google: !!h.google, googleClientId: h.googleClientId ?? null, mail: typeof h.mail === 'boolean' ? h.mail : undefined, contact: typeof h.contact === 'string' ? h.contact.trim().slice(0, 200) : '', ...(h.user && !stale ? { user: h.user } : {}) });
+    if (!stale && !h.user && (before || auth.last)) sessionEnded();
+  }).catch((e: Error & { kind?: string; status?: number }) => {
+    // No answer, a 5xx (the CDN's 502/503, the server restarting while a new build goes in, 503 "db"): not final, and nobody is
+    // signed out by it. Only a server that says "not configured" and, before the server has answered once, an answer that is not
+    // its own (a 200 without JSON: the static site) mean: no account service here. (`serverWeg` in src/lib/verbindung.ts)
+    if (serverWeg(e, auth.configured)) { setAuth({ ready: true, reach: 'weg' }); askAgainLater(); }
+    else setAuth({ ready: true, reach: 'ohne', configured: false, google: false, user: null });
+  }).finally(() => { asking = null; if (stale) void askHealth(); });
+  return asking;
+}
+export function loadHealth(): Promise<void> { return asked ? asking ?? Promise.resolve() : askHealth(); }
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => { if (asked && auth.reach === 'weg') void askHealth(); });
+  window.addEventListener('offline', () => { if (asked) void askHealth(); }); // the browser says so before any call of the sync fails: ask, so the sign shows it at once (a server on this very machine still answers)
+  // (a test that loads this file without a browser has a window of its own making, but no document)
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (asked && auth.reach === 'weg' && document.visibilityState === 'visible') void askHealth(); });
+  // Another tab of this browser forgot the account („Abmelden“, „Konto löschen“, the private site emptied the browser). This tab
+  // must not go on as if nothing had happened: an answer of /health that is on its way names the account again (`era`), and on
+  // the private site this tab still holds the workshop and would store it again with the next change. Private site (or not
+  // known yet): the page loads anew from what the browser holds now, and writes nothing before. Otherwise the server is asked.
+  // (Nothing is removed here: the event can arrive late, in a tab that slept, when somebody has long signed in again.)
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KONTO_KEY || e.newValue !== null) return;
+    era += 1;
+    if (privateSite || !auth.ready) { Storage.prototype.setItem = () => { /* leaving */ }; location.reload(); return; }
+    if (auth.user || auth.last) void askHealth();
   });
-  return healthPromise;
 }
 /** Beim ersten Einbinden einmal laden. */
 export function useCloudBoot() { useEffect(() => { void loadHealth(); }, []); }
@@ -68,18 +196,45 @@ export async function signInWithGoogleCredential(credential: string) { const r =
 export async function sendPasswordReset(email: string) { await call('/auth.php?a=reset-request', { json: { email } }); }
 export async function resetPassword(token: string, password: string) { const r = await call<{ user: CloudUser }>('/auth.php?a=reset', { json: { token, password } }); setAuth({ user: r.user }); return r.user; }
 /** Abmelden gilt erst, wenn der Server die Sitzung beendet hat (sonst wäre man nach dem Neuladen wieder angemeldet). */
-/** Private site: signing out leaves nothing of the workshop in this browser (the account keeps it), then back to the sign-in page.
- *  Writing is switched off first, so nothing that still runs until the page is gone can store the workshop again. */
-function leavePrivate() {
+/**
+ * Private site: takes the workshop out of this browser's storage. True when it is gone; writing is then switched off, so nothing
+ * that still runs until the page is gone can store the workshop again. The caller reloads the page.
+ */
+function wipePrivate(): boolean {
   try {
     // Keep only the demo, device switches and validated non-personal graphics choices.
     for (const k of Object.keys(localStorage)) {
       if (!k.startsWith('3druckwerkbank:') || istGrafikwahl(k)) continue;
       if (!['3druckwerkbank:v1', '3druckwerkbank:bereich', '3druckwerkbank:inseln'].includes(k)) localStorage.removeItem(k);
     }
+    if ([KONTO_KEY, LIVE_META, ECHT_KEY].some((k) => localStorage.getItem(k) !== null)) return false; // (whoever reloads on "true" must find it gone afterwards, or the page would load again and again)
     Storage.prototype.setItem = () => { /* leaving */ };
-  } catch { /* no storage */ }
-  void forgetFiles().finally(() => location.reload()); // the stored private pictures first (at most 1.5 s), so the reload cannot overtake their removal
+    return true;
+  } catch { return false; /* no storage */ }
+}
+/** Private site: signing out (and deleting the account) leaves nothing of the workshop in this browser (the account keeps it), then back to the sign-in page. */
+function leavePrivate(mark: 'abgemeldet' | 'sitzung' = 'abgemeldet') {
+  wipePrivate();
+  // the stored private pictures first (at most 1.5 s), so the reload cannot overtake their removal. The address gets the mark
+  // "#abgemeldet", or "#sitzung" when nobody signed out here (without a hashchange, the app must not route once more): the
+  // sign-in page of the gate reads it and says so.
+  void forgetFiles().finally(() => { try { history.replaceState(null, '', '/#' + mark); } catch { /* no history: a plain reload */ } location.reload(); });
+}
+/**
+ * The owner's call, not decided yet (29.12.): what happens to the workshop in this browser when a session of the PRIVATE site ends
+ * without „Abmelden“ here. false (as it always was): it is removed, also what was not sent yet; „Überall abmelden“ from another
+ * device empties a lost device. true: it stays until somebody signs in (another account removes it first), so an unsent change
+ * survives; a lost device then keeps the copy in its storage behind the sign-in page.
+ */
+const KEEP_AFTER_ENDED = false;
+/**
+ * Private site, and the session ended without „Abmelden“ here (it ran out, it was ended on another device, the password was set
+ * anew): back to the sign-in page, because the workshop must not stay on the screen. It stays in this browser, with what was not
+ * sent yet. After the next sign-in of the same account the sync sends that (`open` in src/lib/live.ts); if another account signs
+ * in, the copy goes first (`setAuth`). The mark "#sitzung" tells the gate that nobody signed out here.
+ */
+function backToGate() {
+  void forgetFiles().finally(() => { try { history.replaceState(null, '', '/#sitzung'); } catch { /* no history: a plain reload */ } location.reload(); });
 }
 /** Check again just before reloading. A controller change may arrive seconds after the button was pressed. */
 export function saveWarning(): string | null {
@@ -96,6 +251,8 @@ export function saveWarning(): string | null {
 // ---- The copy on this device when the account leaves (sign-out with a foreign workshop open, deleting the account) ----
 const LIVE_META = '3druckwerkbank:live'; // the same key as META_KEY in src/lib/live.ts: which workshop the copy in this browser belongs to
 const ECHT_KEY = '3druckwerkbank:echt:v1';
+/** The record the live sync left here: it names the account (and the workshop) the copy in this browser belongs to. */
+const copyMark = (): { userId?: unknown; wid?: unknown } | null => { try { return JSON.parse(localStorage.getItem(LIVE_META) ?? 'null') as { userId?: unknown; wid?: unknown } | null; } catch { return null; } };
 let copyRemoved = false;
 let leaving = false; // the account is being deleted: the server reports its workshops as gone while it works, the live sync must not start anew
 /**
@@ -121,7 +278,8 @@ async function foreignCopy(): Promise<boolean> {
 export async function clearDeviceCopy(all = true): Promise<boolean> {
   if (auth.user) return false;
   if (NODE_API && liveLoaded) { try { (await liveMod()).stop(); } catch { /* nothing runs */ } }
-  try { for (const k of all ? [LIVE_META, META_KEY, BACKUP_KEY] : [LIVE_META]) localStorage.removeItem(k); } catch { /* no storage */ }
+  try { for (const k of all ? [LIVE_META, META_KEY, BACKUP_KEY, KONTO_KEY] : [LIVE_META]) localStorage.removeItem(k); } catch { /* no storage */ }
+  if (all && auth.last) setAuth({ last: null });
   if (isDemo) { try { localStorage.removeItem(ECHT_KEY); } catch { /* no storage */ } return true; } // the example is open: the other workspace is only a stored text
   const s = useStore.getState(); const empty = makeEmptySeed();
   s.applyCloudState({ ...empty, settings: all ? { ...empty.settings, theme: s.settings.theme, motion: s.settings.motion } : s.settings });
@@ -148,12 +306,12 @@ export async function deleteAccount(password: string): Promise<{ private: boolea
   if (!NODE_API || !account) throw Object.assign(new Error('Nicht angemeldet.'), { status: 401, kind: 'auth' });
   await flushSync(); // what was typed into a workshop of others still goes there
   const foreign = await foreignCopy();
-  if (account !== auth.user) throw Object.assign(new Error('Nicht angemeldet.'), { status: 401, kind: 'auth' });
+  if (account.id !== auth.user?.id) throw Object.assign(new Error('Nicht angemeldet.'), { status: 401, kind: 'auth' }); // (the account, not the object: every answer of /health brings a new object for the same account)
   let r: { private?: boolean };
   leaving = true;
   try { r = await call<{ private?: boolean }>('/auth/delete', { json: { password } }); }
   catch (e) { leaving = false; if ((e as { status?: number }).status === 401) internals.signedOut(); throw e; }
-  setAuth({ user: null });
+  writeKnown(null); setAuth({ user: null, last: null });
   stopSync();
   if (liveLoaded) { try { (await liveMod()).stop(); } catch { /* nothing runs */ } }
   leaving = false;
@@ -164,22 +322,42 @@ export async function deleteAccount(password: string): Promise<{ private: boolea
   return { private: false, foreign };
 }
 
-async function endSession(everywhere: boolean) {
+/** Asks before a sign-out that would lose something. The account sheet passes its own question inside the sheet; without one the browser asks. */
+export type SignOutAsk = (reason: string, everywhere: boolean) => boolean | Promise<boolean>;
+const browserAsk: SignOutAsk = (reason, everywhere) => window.confirm(`${reason}\n\nTrotzdem ${everywhere ? 'auf allen Geräten ' : ''}abmelden?`);
+async function endSession(everywhere: boolean, ask: SignOutAsk = browserAsk) {
   const account = auth.user;
   await flushSync();
-  if (account !== auth.user) throw new Error('Das Konto hat sich geändert. Bitte prüfe die Anmeldung.');
+  // (compared by the account, not by the object: a question to /health that is answered meanwhile brings a new object for the same account)
+  if (account?.id !== auth.user?.id) throw new Error('Das Konto hat sich geändert. Bitte prüfe die Anmeldung.');
   const foreign = await foreignCopy(); // asked while the session still lives
   const warning = saveWarning();
   const draft = (privateSite || foreign) && !isDemo && Object.keys(useStore.getState().ui.drafts).length > 0;
+  let reason = '';
   if (warning || draft) {
     const risk = privateSite ? 'Beim Abmelden werden lokale Werkstattdaten und Entwürfe auf diesem Gerät gelöscht.' :
       foreign ? 'Beim Abmelden wird die Kopie dieser fremden Werkstatt von diesem Gerät entfernt, samt Entwürfen und nicht gespeicherten Änderungen.' :
-      'Änderungen sind möglicherweise nur auf diesem Gerät vorhanden.';
-    const reason = [warning, draft && 'Auf diesem Gerät gibt es noch lokale Entwürfe.', risk].filter(Boolean).join(' ');
-    if (!window.confirm(reason + '\n\nTrotzdem ' + (everywhere ? 'auf allen Geräten ' : '') + 'abmelden?')) return false;
-  } else if (foreign && isDemo && !privateSite && !window.confirm('In „Meine Werkstatt“ liegt auf diesem Gerät die Kopie einer fremden Werkstatt. Beim Abmelden wird sie entfernt, samt Entwürfen und Änderungen, die noch nicht gesendet sind.\n\nTrotzdem ' + (everywhere ? 'auf allen Geräten ' : '') + 'abmelden?')) return false;
-  const r = await call<{ private?: boolean }>(everywhere ? '/auth.php?a=logout-all' : '/auth.php?a=logout', { json: {} });
-  setAuth({ user: null });
+      'Was im Konto fehlt, bleibt nur auf diesem Gerät.';
+    // (the state of a broken connection speaks of the next try: before a sign-out the point is only that something is missing.
+    // A refused entry keeps its own sentence: it names the entry.)
+    const open = warning && syncState.status === 'fehler' && !storeWriteFailed && !istAblehnung(syncState.error) ? 'Noch ist nicht alles im Konto gespeichert.' : warning;
+    reason = [open, draft && 'Auf diesem Gerät gibt es noch lokale Entwürfe.', risk].filter(Boolean).join(' ');
+  } else if (foreign && isDemo && !privateSite) reason = 'In „Meine Werkstatt“ liegt auf diesem Gerät die Kopie einer fremden Werkstatt. Beim Abmelden wird sie entfernt, samt Entwürfen und Änderungen, die noch nicht gesendet sind.';
+  if (reason) {
+    if (!(await ask(reason, everywhere))) return false;
+    if (account?.id !== auth.user?.id) throw new Error('Das Konto hat sich geändert. Bitte prüfe die Anmeldung.'); // the question stood open for a while
+  }
+  let r: { private?: boolean };
+  try { r = await call<{ private?: boolean }>(everywhere ? '/auth.php?a=logout-all' : '/auth.php?a=logout', { json: {} }); }
+  // „Überall abmelden“ needs a session, and this one was gone already. That is the end of a session, not a sign-out: the sheet
+  // shows the sign-in again, and nothing says "auf allen Geräten abgemeldet" (the sessions on the other devices may live on).
+  // Private site: the person pressed a button that promises to leave nothing in this browser, so this browser is emptied as
+  // after any sign-out by hand (what was not sent has been asked about above).
+  catch (e) {
+    if ((e as { status?: number }).status === 401) { if (privateSite && auth.user) { setAuth({ user: null }); stopSync(); leavePrivate(); } else sessionEnded(); }
+    throw e;
+  }
+  writeKnown(null); setAuth({ user: null, last: null }); // signed out by hand: nothing of the account stays remembered here
   stopSync();
   copyRemoved = false;
   if (r?.private) leavePrivate(); else {
@@ -193,9 +371,9 @@ async function endSession(everywhere: boolean) {
 }
 /** What the sign-out that just ended has to say (once, as a hint). */
 export const signOutNote = (everywhere = false) => (everywhere ? 'Auf allen Geräten abgemeldet.' : 'Abgemeldet.') + (copyRemoved ? ' Die Kopie der fremden Werkstatt ist von diesem Gerät entfernt.' : '');
-export const signOut = () => endSession(false);
+export const signOut = (ask?: SignOutAsk) => endSession(false, ask);
 export const canSignOutEverywhere = NODE_API;
-export const signOutEverywhere = () => endSession(true);
+export const signOutEverywhere = (ask?: SignOutAsk) => endSession(true, ask);
 
 /** Google Identity Services laden und den offiziellen Knopf in ein Element rendern. */
 export function renderGoogleButton(el: HTMLElement, clientId: string, onCredential: (c: string) => void): () => void {
@@ -242,12 +420,51 @@ let place: Place | null = null; // Node build: account and workshop that src/lib
 export function aktuelleWerkstatt(userId: number) {
   return place?.userId === userId ? place.wid : null;
 }
-/** `where`: the workshop this state belongs to (Node build). Without it the copy belongs to no workshop of the account and can only be looked at. */
-function backupLocal(reason: string, where?: Place) {
-  const state = snapshot(); if (!hasData(state)) return;
-  try { localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: new Date().toISOString(), reason, state, place: where })); } catch { /* Speicher voll: ohne Kopie weiter */ }
+/** `where`: the workshop this state belongs to (Node build). Without it the copy belongs to no workshop of the account and can only be looked at.
+ *  Answers whether the copy is there now (true also when there was nothing to copy): whoever replaces a stand the user did not ask to lose checks it. */
+function backupLocal(reason: string, where?: Place): boolean {
+  const state = snapshot(); if (!hasData(state)) return true;
+  const text = JSON.stringify({ at: new Date().toISOString(), reason, state, place: where });
+  try { localStorage.setItem(BACKUP_KEY, text); return localStorage.getItem(BACKUP_KEY) === text; } catch { return false; /* Speicher voll */ }
 }
 export function readBackup(): { at: string; reason: string; state: PersistedState; place?: Place } | null { try { const b = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? 'null'); return b && b.state ? b : null; } catch { return null; } }
+/** Can the backup copy come back into what is open now? Node build: only a copy taken from exactly this workshop (see `restoreBackup`). */
+export function backupFits(): boolean { const b = readBackup(); return !!b && (!NODE_API || (!!b.place && !!place && b.place.userId === place.userId && b.place.wid === place.wid)); }
+
+// ---- the stand in the account, while the user has not chosen between it and the stand of this device ----
+type RemoteItem = { coll: string; id: string; value: Record<string, unknown> | null };
+/** The entries the account holds right now: asked afresh, so a copy made from the answer is the stand the choice would replace. */
+async function remoteEntries(): Promise<{ entries: Eintraege; settings?: unknown } | null> {
+  if (NODE_API) {
+    if (!place) return null;
+    const r = await call<{ items: RemoteItem[] }>(`/workshops/${place.wid}/items?since=0`);
+    const entries: Eintraege = {}; let settings: unknown;
+    for (const it of r.items) { if (it.value === null) continue; if (it.coll === 'settings') { if (it.id === `u${place.userId}`) settings = it.value; } else entries[`${it.coll}/${it.id}`] = it.value; }
+    return { entries, settings };
+  }
+  const r = await call<Remote>('/state.php');
+  return r.state ? { entries: eintraege(r.state as unknown as Record<string, unknown>), settings: r.state.settings } : { entries: {} };
+}
+/** Both stands as flat entries, for the account sheet to say how they differ (src/lib/verbindung.ts `vergleich`). */
+export async function conflictSides(): Promise<{ local: Eintraege; remote: Eintraege } | null> {
+  const r = await remoteEntries(); if (!r) return null;
+  return { local: eintraege(snapshot() as unknown as Record<string, unknown>), remote: r.entries };
+}
+/**
+ * Before the stand of this device replaces the one in the account: the account's stand becomes the backup copy on this device
+ * (the same single copy as before every other replacement; `restoreBackup` brings it back). Throws when the copy could not be
+ * made: then nothing may be replaced.
+ */
+async function backupRemote(): Promise<void> {
+  const r = await remoteEntries();
+  if (!r) throw Object.assign(new Error('Der Stand im Konto ließ sich nicht lesen. Es wurde nichts ersetzt.'), { kind: 'speicher' });
+  if (!Object.keys(r.entries).length) return; // the account holds nothing that could get lost
+  const state: Record<string, unknown> = { version: 1, settings: r.settings ?? snapshot().settings };
+  for (const [key, value] of Object.entries(r.entries)) { const coll = key.slice(0, key.indexOf('/')); ((state[coll] ??= []) as unknown[]).push(value); }
+  const text = JSON.stringify({ at: new Date().toISOString(), reason: 'Stand aus dem Konto, bevor er ersetzt wurde', state, place: place ?? undefined });
+  let kept = false; try { localStorage.setItem(BACKUP_KEY, text); kept = localStorage.getItem(BACKUP_KEY) === text; } catch { kept = false; }
+  if (!kept) throw Object.assign(new Error('Der Stand aus dem Konto passt nicht in den Speicher dieses Browsers und lässt sich hier nicht sichern. Es wurde nichts ersetzt.'), { kind: 'speicher' });
+}
 
 type Remote = { state: PersistedState | null; updatedAt: string | null };
 let unsubscribe: (() => void) | null = null;
@@ -263,7 +480,7 @@ let armed = false;                        // erst nach erfolgreichem Laden werde
 let pushing: Promise<void> | null = null;
 let again = false, againForce = false;
 
-const fail401 = (err: { status?: number }) => { if (err.status === 401) { setAuth({ user: null }); stopSync(); return true; } return false; };
+const fail401 = (err: { status?: number }) => { if (err.status === 401) { sessionEnded(); return true; } return false; };
 const markSynced = (userId: number, serialized: string, updatedAt?: string | null) => { lastSerialized = serialized; lastRefs = refs(); knownRemote = updatedAt ?? undefined; writeMeta({ userId, remoteUpdatedAt: knownRemote, dirty: false, syncedHash: hash(serialized) }); };
 
 async function pushOnce(userId: number, force: boolean) {
@@ -390,8 +607,9 @@ export async function pullIfNewer(userId: number) {
   } catch (e) { fail401(e as { status?: number }); }
 }
 
-/** Jetzt speichern. Im Konfliktfall entscheidet der Nutzer: `force` schreibt diesen Stand ins Konto. */
+/** Jetzt speichern. Im Konfliktfall entscheidet der Nutzer: `force` schreibt diesen Stand ins Konto (the account's stand is kept as the backup copy on this device first; without that copy nothing is replaced). */
 export async function syncNow(force = false) {
+  if (force && syncState.status === 'konflikt') await backupRemote();
   if (NODE_API) { const m = await liveMod(); if (force) await m.keepLocal(); else await m.syncNow(); return; }
   if (!currentUser) return;
   const uid = currentUser;
@@ -403,14 +621,17 @@ export async function syncNow(force = false) {
 }
 /** Konflikt: den Stand aus dem Konto übernehmen. Der lokale Stand wird vorher gesichert. */
 export async function takeRemote() {
-  if (NODE_API) { (await liveMod()).takeRemote(); return; }
+  // The user chose the account's stand: the stand of this device must be kept as the backup copy first. If the copy cannot be
+  // written (the browser's storage is full), nothing is replaced. (live.ts takes the same copy again right before it replaces.)
+  const keep = () => { if (!backupLocal('Stand aus dem Konto übernommen', place ?? undefined)) throw Object.assign(new Error('Der Stand dieses Geräts lässt sich nicht sichern: Der Speicher dieses Browsers ist voll. Es wurde nichts ersetzt. Speichere ihn zuerst als Datei.'), { kind: 'speicher' }); };
+  if (NODE_API) { if (syncState.status === 'konflikt') keep(); (await liveMod()).takeRemote(); return; }
   if (!currentUser) return;
   const uid = currentUser; const g = gen;
   try {
     const r = await call<Remote>('/state.php');
     if (g !== gen) return;
     if (!r.state) { await syncNow(true); return; }
-    backupLocal('Stand aus dem Konto übernommen');
+    keep();
     applyRemote(uid, r);
     useStore.getState().toast('Stand aus dem Konto übernommen. Der vorige Stand dieses Browsers ist gesichert.');
   } catch (e) { const err = e as Error & { status?: number }; if (!fail401(err)) setSync({ status: 'konflikt', error: `Laden nicht möglich: ${err.message}` }); }
@@ -421,9 +642,12 @@ export function restoreBackup(): boolean {
   // Node build: the live sync would send the copy into the opened workshop and delete there what the copy lacks. Only a copy taken from
   // exactly this workshop may come back ("Kontowechsel" and "Werkstatt gewechselt" were taken because the state did NOT belong here).
   if (NODE_API && (!b.place || !place || b.place.userId !== place.userId || b.place.wid !== place.wid)) { useStore.getState().toast('Nicht wiederhergestellt: Diese Sicherung gehört nicht zur geöffneten Werkstatt.'); return false; }
-  const cur = snapshot();
+  // The stand of now becomes the backup copy first, and only a copy that is really there lets the old one in: the question
+  // promises it, and in the Node build the sync deletes in the account what the old copy lacks. (`b` is in memory already.)
+  const text = JSON.stringify({ at: new Date().toISOString(), reason: 'vor dem Wiederherstellen', state: snapshot(), place: b.place });
+  let kept = false; try { localStorage.setItem(BACKUP_KEY, text); kept = localStorage.getItem(BACKUP_KEY) === text; } catch { kept = false; /* storage full */ }
+  if (!kept) { useStore.getState().toast('Nicht zurückgeholt: Der jetzige Stand lässt sich nicht sichern. Der Speicher dieses Browsers ist voll.'); return false; }
   useStore.getState().applyCloudState(b.state);
-  try { localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: new Date().toISOString(), reason: 'vor dem Wiederherstellen', state: cur, place: b.place })); } catch { /* ignore */ }
   return true;
 }
 /** Vor dem Abmelden: Ungespeichertes noch hochschieben (ohne Erfolgsgarantie). */
@@ -452,4 +676,4 @@ export const liveMode = NODE_API;
 let liveLoaded = false;
 let livePending: (() => boolean) | undefined;
 const liveMod = () => import('./live');
-export const internals = { call, hash, hasData, snapshot, backupLocal, setPlace: (p: Place | null) => { place = p; }, setSync, getSync: () => syncState, leaving: () => leaving, signedOut: () => { const was = !!auth.user; setAuth({ user: null }); stopSync(); if (privateSite && was) leavePrivate(); else void forgetFiles(); } }; // private site: a session that ended elsewhere ("Überall abmelden", expired) must not leave the workshop on the screen
+export const internals = { call, hash, hasData, snapshot, backupLocal, setPlace: (p: Place | null) => { place = p; }, setSync, getSync: () => syncState, leaving: () => leaving, signedOut: sessionEnded }; // a session that ended elsewhere ("Überall abmelden", expired): said once; on a private site the workshop must not stay on the screen

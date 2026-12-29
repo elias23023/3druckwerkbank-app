@@ -10,6 +10,7 @@ import { KontoSheet } from './Konto';
 import { BereichSheet, MenueSheet } from './Bereich';
 import { OrtSheet } from './OrtBogen';
 import { DatenschutzSheet } from './Datenschutz';
+import { WerkstattSheet } from './WerkstattBogen';
 
 export function SheetHost({ sheet }: { sheet: SheetKind }) {
   switch (sheet.kind) {
@@ -32,5 +33,6 @@ export function SheetHost({ sheet }: { sheet: SheetKind }) {
     case 'menue': return <MenueSheet />;
     case 'ort': return <OrtSheet />;
     case 'datenschutz': return <DatenschutzSheet />;
+    case 'werkstatt': return <WerkstattSheet />;
   }
 }

@@ -9,3 +9,16 @@
 @font-face { font-family: 'Inter'; font-style: normal; font-display: swap; font-weight: 600; src: url(../../node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2) format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
 @font-face { font-family: 'Inter'; font-style: normal; font-display: swap; font-weight: 700; src: url(../../node_modules/@fontsource/inter/files/inter-latin-ext-700-normal.woff2) format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family: 'Inter'; font-style: normal; font-display: swap; font-weight: 700; src: url(../../node_modules/@fontsource/inter/files/inter-latin-700-normal.woff2) format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+
+/* Fraunces (the display face: clock, names, titles) and Caveat (the hand: greeting, quote of the day), from our own server
+   as well. Until 29.12. the stylesheets of @fontsource were taken as they are: each names a .woff twin beside its .woff2,
+   so the package carried four files no browser of this app ever asks for (every browser that knows the app's CSS reads
+   woff2), 166 kB in dist/assets.
+   Caveat has ONE face. Everything written by hand is 600, but the 500 file (50 kB, as large as the largest font of the
+   app) was fetched on every first visit of the phone: the box of the quote asks for the hand in weight 400, the text in it
+   is 600 (Start looks the same to the pixel without the file). With one face every weight asked for is drawn with it. No `<link rel="preload">` for any font, on purpose: the first picture waits for the stylesheet and the
+   entry script, and a font fetched before them makes it later (measured at 3 Mbit/s with five faces preloaded: 0.26 s on
+   the desktop, 0.33 s on the phone). The faces are asked for when the first picture is laid out, which is when they are needed. */
+@font-face { font-family: 'Fraunces'; font-style: normal; font-display: swap; font-weight: 500; src: url(../../node_modules/@fontsource/fraunces/files/fraunces-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Fraunces'; font-style: normal; font-display: swap; font-weight: 600; src: url(../../node_modules/@fontsource/fraunces/files/fraunces-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Caveat'; font-style: normal; font-display: swap; font-weight: 600; src: url(../../node_modules/@fontsource/caveat/files/caveat-latin-600-normal.woff2) format('woff2'); }

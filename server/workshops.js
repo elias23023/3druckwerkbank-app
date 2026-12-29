@@ -11,6 +11,7 @@ const ROLES = ['owner', 'editor', 'reader'];
 export const IMAGE_DATA = /^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/;
 const MAX_ITEM_BYTES = 3 * 1024 * 1024;
 const MAX_OPS = 2000;
+const READER_BYTES = 64 * 1024; // the whole request of a reader: one settings entry is a few hundred bytes
 
 export async function migrateWorkshops(q) {
   await q(`CREATE TABLE IF NOT EXISTS workshops (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, owner_id INT UNSIGNED NOT NULL, name VARCHAR(80) NOT NULL, rev BIGINT UNSIGNED NOT NULL DEFAULT 0, personal TINYINT(1) NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (owner_id), FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
@@ -154,9 +155,28 @@ export function mountWorkshops(api, d) {
   }));
 
   // session, role and write limit before the (possibly large) body is read
-  const gate = async (req, res, next) => { try { const a = await access(req, 'editor'); req.ws = a; if (Number(req.headers['content-length'] ?? 0) > 13 * 1024 * 1024) fail(413, 'Die Änderung ist zu groß.'); writeLimit(a.u.id, 60, 'ops'); } catch (e) { return next(e); } bigBody(req, res, next); };
+  // A reader may send one thing, the own settings entry (look, name, place: they belong to the person, not to the workshop). That
+  // change is small, so a reader's body is only read when it says its length and stays under READER_BYTES: the large body stays
+  // reserved for members who may write. The length on the wire only counts for a body sent as it is: `bigBody` unpacks gzip and
+  // deflate by itself and applies its 13 MB to the unpacked text (3 kB on the wire were 2.9 MB of JSON), so a packed body of a
+  // reader is refused unread. No browser packs what it sends. What a reader sends is looked at in the route below.
+  const readOnly = () => fail(403, 'Du hast in dieser Werkstatt nur Lesezugriff.', 'forbidden');
+  const gate = async (req, res, next) => {
+    try {
+      const a = await access(req); req.ws = a; const len = Number(req.headers['content-length'] ?? NaN);
+      const packed = String(req.headers['content-encoding'] ?? 'identity').trim().toLowerCase() !== 'identity';
+      if (a.role === 'reader' && (packed || !(len >= 0 && len <= READER_BYTES))) readOnly();
+      if (len > 13 * 1024 * 1024) fail(413, 'Die Änderung ist zu groß.');
+      writeLimit(a.u.id, 60, 'ops');
+    } catch (e) { return next(e); }
+    bigBody(req, res, next);
+  };
   api.post('/workshops/:id/ops', gate, wrap(async (req, res) => {
-    const { u, id } = req.ws; const ops = req.body?.ops;
+    const { u, id, role } = req.ws; const ops = req.body?.ops;
+    // before anything else is said about the change: a reader who sends more than the own settings gets the plain "read only", as ever.
+    // Exactly one change: the settings are a single entry and the app sends it alone. 2000 copies of it fit into a reader's 64 kB
+    // and were 2000 statements in one transaction that holds the row of the workshop while the saves of the others wait.
+    if (role === 'reader' && !(Array.isArray(ops) && ops.length === 1 && ops.every((op) => op && typeof op === 'object' && op.coll === 'settings' && op.id === `u${u.id}`))) readOnly();
     if (!Array.isArray(ops) || ops.length < 1 || ops.length > MAX_OPS) fail(400, 'Ungültige Änderung.');
     const clean = ops.map((op) => {
       if (!op || typeof op !== 'object') fail(400, 'Ungültige Änderung.');
@@ -231,6 +251,17 @@ export function mountWorkshops(api, d) {
 
   api.post('/workshops/:id/invites/revoke', wrap(async (req, res) => {
     const { id } = await access(req, 'owner'); await q('DELETE FROM invites WHERE workshop_id = ? AND email = ?', [id, str(req.body?.email).trim().toLowerCase()]); res.json({ ok: true });
+  }));
+
+  // What the link from the invitation leads to, for the page that asks "accept?": the name of the workshop, who invites, and as what.
+  // No session: the invited person may have no account yet, the token from the mail is the proof. Nothing is used up and nothing else
+  // is told (no id, no members, not the invited address); a wrong, used or expired token is a plain 404.
+  api.get('/invite/:token', wrap(async (req, res) => {
+    await throttle(req, 'invsee', 30); // (the page asks when it opens and again after the sign-in)
+    const token = str(req.params.token, 200);
+    const inv = /^[a-f0-9]{64}$/.test(token) ? await one('SELECT w.name AS workshop, COALESCE(NULLIF(u.name, \'\'), u.email) AS inviter, i.role FROM invites i JOIN workshops w ON w.id = i.workshop_id LEFT JOIN users u ON u.id = i.invited_by WHERE i.token_hash = ? AND i.expires_at > NOW()', [sha256(token)]) : null;
+    if (!inv) fail(404, 'Die Einladung ist ungültig oder abgelaufen.');
+    res.json({ ok: true, workshop: String(inv.workshop), by: inv.inviter == null ? null : String(inv.inviter), role: inv.role === 'reader' ? 'reader' : 'editor' });
   }));
 
   // the link from the invitation: only the account with the invited address can accept

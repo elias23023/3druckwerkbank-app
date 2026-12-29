@@ -37,6 +37,7 @@ export async function openDesktop({ look = 'auto', format = '2000', ton = '', ze
   const t0 = zeitOf(zeit); ton = ton || 'dunkel';
   const own = !browser; const b = browser || await pw[engine].launch();
   const c = await b.newContext({ serviceWorkers: 'block', viewport: { width: w, height: h }, deviceScaleFactor: scale, timezoneId: 'Europe/Vienna', locale: 'de-AT', reducedMotion: reduced ? 'reduce' : 'no-preference', ...(video ? { recordVideo: { dir: video, size: { width: w, height: h } } } : {}) });
+  await c.addInitScript(() => { try { if (localStorage.getItem('3druckwerkbank:willkommen') === null) localStorage.setItem('3druckwerkbank:willkommen', '1'); } catch { /* private mode */ } });   // (not a first visit: the welcome window would lie over the scene)
   if (uhr !== 'steht') await c.addInitScript((t) => { const R = Date, off = t - R.now(); class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } } window.Date = D; }, t0);
   const page = await c.newPage(); const errors = [];
   if (uhr === 'steht') await page.clock.setFixedTime(new Date(t0));

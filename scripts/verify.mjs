@@ -5,6 +5,8 @@ const base = process.argv.slice(2).find(arg => arg !== '--testwetter') ?? 'http:
 const browser = await chromium.launch();
 async function openContext(options) {
   const context = await browser.newContext(options);
+  // (the welcome of a first visit is a window over the wide desktop scene since 29.12.: these checks are not about the first visit)
+  await context.addInitScript(() => { try { if (localStorage.getItem('3druckwerkbank:willkommen') === null) localStorage.setItem('3druckwerkbank:willkommen', '1'); } catch { /* private mode */ } });
   if (testwetter) await wetterRoute(context, 'klar', Date.now());
   return context;
 }

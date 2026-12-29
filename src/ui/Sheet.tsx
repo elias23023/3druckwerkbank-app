@@ -67,6 +67,21 @@ export function Sheet({ title, onClose, children, foot, icon, sofort }: { title:
   const rolled = useRef<[HTMLElement, number, number][]>([]);
   const auto = useRef<HTMLElement | null>(null);
   const setBack = useCallback((el: HTMLDivElement | null) => { if (el) { rolled.current = []; for (let p = el.parentElement; p; p = p.parentElement) rolled.current.push([p, p.scrollLeft, p.scrollTop]); const a = document.activeElement; if (!there(opener.current?.[0]) && a instanceof HTMLElement && a !== document.body && !a.closest('.sheet')) opener.current = trailOf(a); /* opened from the search: its own opener has the focus again by now, before a field with autoFocus takes it */ } return gehtBogen(el); }, []);
+  // What stands around the sheet and clips its overflow (.stage: `overflow: hidden`) cannot be rolled by a person, but the
+  // browser rolls it: a focus on a control that is only partly in view centres it (a button of the foot that is still coming
+  // in, the sheet while it slides), and so does a click made by a tool. The stage is wider inside than it shows (the landscape
+  // stands 40 px out), so it then stood 40 px to the left for good and the logo was cut. As long as the sheet is open, and
+  // when the focus goes back as it closes, such a box stays where it was when the sheet opened. Only the axis that clips:
+  // a stage that rolls up and down (narrow window) keeps rolling. Not the page itself: on a phone the browser moves it for
+  // the on-screen keyboard.
+  const hold = useCallback(() => {
+    for (const [p, x, y] of rolled.current) {
+      if (p === document.body || p === document.documentElement || (p.scrollLeft === x && p.scrollTop === y)) continue;
+      const c = getComputedStyle(p);
+      if (p.scrollLeft !== x && c.overflowX === 'hidden') p.scrollLeft = x;
+      if (p.scrollTop !== y && c.overflowY === 'hidden') p.scrollTop = y;
+    }
+  }, []);
   // the phone shell: a sheet without a foot gets one with "Fertig" (the X at the top is out of the thumb's reach)
   const [handy, setHandy] = useState(() => !!document.querySelector('.m-shell'));
   useLayoutEffect(() => {
@@ -107,8 +122,15 @@ export function Sheet({ title, onClose, children, foot, icon, sofort }: { title:
     };
     window.addEventListener('beforeunload', warn);
     window.addEventListener('keydown', on);
+    // The browser rolls AFTER it has told of the focus or the key, and tells of the rolling late (Chromium: about 0.1 s, the
+    // stage would be seen jumping there and back). So: looked at before the next picture after every focus and key, and
+    // when the browser tells of a rolling (a tool's click; scroll events do not bubble, they are caught on their way down).
+    let frame = 0; const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(hold); };
+    for (const name of ['focusin', 'keydown', 'input']) document.addEventListener(name, soon, true);
+    document.addEventListener('scroll', hold, true);
     setSheetLeave(leave);   // the browser's back button leaves the sheet the same way (src/lib/verlauf.ts)
-    return () => { window.removeEventListener('beforeunload', warn); window.removeEventListener('keydown', on); clearSheetLeave(leave); if (openTrail === before) openTrail = null; giveBack(before); };
+    // (the focus goes back first: an opener that stands half out of the stage would roll it, and that is put back as well)
+    return () => { window.removeEventListener('beforeunload', warn); window.removeEventListener('keydown', on); clearSheetLeave(leave); if (openTrail === before) openTrail = null; giveBack(before); hold(); cancelAnimationFrame(frame); for (const name of ['focusin', 'keydown', 'input']) document.removeEventListener(name, soon, true); document.removeEventListener('scroll', hold, true); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // a control that held the focus was locked or taken away („Weiter“ in the wizard, a deleted row): the focus fell to the page
   // behind the sheet. It comes back to the sheet (the search over the sheet keeps its own focus).

@@ -7,6 +7,9 @@
 //   Writes <ordner>/index.html: one page for all rounds found in the folder, each pair behind a slider (left: before, right:
 //   after). The page loads only its own files; publish the folder as it is.
 //   A scene that cannot be reached on one of the two builds is left out and named. Nothing here judges: it only shows.
+//   Scenes behind a sign-in (set runde2) need two SERVERS as addresses and an account on each: --vorher-konto <file> and
+//   --nachher-konto <file> (JSON: [{ "email": …, "password": … }], read here, never printed); the sign-in page of a private
+//   site comes from --vorher-tor and --nachher-tor.
 // node scripts/vergleich.mjs --standbild <adresse> --aus <ordner> [--satz figma] [--nur a,b]
 //   Freezes each scene of the set into ONE self-contained HTML file (<ordner>/<id>.html): no scripts, the stylesheet with
 //   the media queries of this window already decided and viewport units turned into px, every picture and font inside the
@@ -14,7 +17,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 import { pw, wetterRoute, zeitOf, sharp, args, abs } from './wasser/lib.mjs';
 
-const o = args({ vorher: '', nachher: '', aus: '', runde: 'r1', titel: '', 'vorher-name': 'vorher', 'nachher-name': 'nachher', nur: '', satz: '', seite: '', name: 'Vorher und nachher', standbild: '', tor: '' });
+const o = args({ vorher: '', nachher: '', aus: '', runde: 'r1', titel: '', 'vorher-name': 'vorher', 'nachher-name': 'nachher', nur: '', satz: '', seite: '', name: 'Vorher und nachher', standbild: '', tor: '', 'vorher-tor': '', 'nachher-tor': '', 'vorher-konto': '', 'nachher-konto': '' });
 const DEMO = '3druckwerkbank:v1';
 const FORMAT = { d2000: { w: 2000, h: 993, handy: false }, d1920: { w: 1920, h: 1080, handy: false }, h390: { w: 390, h: 844, handy: true } };
 const INHALT = '.stage .ui .panel, .m-main > *';
@@ -25,7 +28,7 @@ async function ruhe(page, sel, ms = 12000) {   // wait until the place of the fi
   let last = ''; const end = Date.now() + ms;
   while (Date.now() < end) { const now = await page.evaluate((s) => { const e = document.querySelector(s); if (!e) return ''; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v)).join(','); }, sel); if (now && now === last) return; last = now; await page.waitForTimeout(250); }
 }
-async function auf(browser, base, { format, ton = 'klar', zeit = 'tag', leer = false, aufgaben = [], roh = '' }) {
+async function auf(browser, base, { format, ton = 'klar', zeit = 'tag', leer = false, aufgaben = [], roh = '', erst = false, konto = null }) {
   const f = FORMAT[format]; const t0 = zeitOf(zeit); const origin = new URL(base).origin;
   if (roh) {   // a page that is not the app (the sign-in page of a private site): open it, in the tone asked for, nothing else
     const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: f.w, height: f.h }, deviceScaleFactor: 2, isMobile: f.handy, hasTouch: f.handy, locale: 'de-AT', colorScheme: ton === 'klar' ? 'light' : 'dark', reducedMotion: 'reduce' });
@@ -36,10 +39,12 @@ async function auf(browser, base, { format, ton = 'klar', zeit = 'tag', leer = f
   const page = await ctx.newPage(); page.setDefaultTimeout(15000); page.setDefaultNavigationTimeout(45000);
   await page.route('**/*', (r) => { const u = r.request().url(); return !/^https?:/.test(u) || new URL(u).origin === origin ? r.continue() : r.abort(); });
   await page.clock.setFixedTime(new Date(t0)); await wetterRoute(page, 'klar', t0);
-  await page.addInitScript((leer) => { try { localStorage.setItem('3druckwerkbank:willkommen', '1'); if (leer) localStorage.setItem('3druckwerkbank:bereich', 'echt'); } catch { /* private mode */ } }, leer);
+  // (erst: a first visit, the welcome is not answered yet; konto: signed in before the app starts, the own workshop open)
+  await page.addInitScript(([leer, erst]) => { try { if (!erst) localStorage.setItem('3druckwerkbank:willkommen', '1'); if (leer) localStorage.setItem('3druckwerkbank:bereich', 'echt'); } catch { /* private mode */ } }, [leer || !!konto, erst]);
+  if (konto) { const r = await page.request.post(`${base}/api/auth/login`, { data: { email: konto.email, password: konto.password }, headers: { Origin: origin } }); if (!r.ok()) throw new Error(`sign-in at ${base} answered ${r.status()}`); }
   await page.goto(`${base}/#/start`, { waitUntil: 'networkidle' }); await page.waitForSelector('.m-shell, .stage', { timeout: 20000 });
   let pid = '';
-  if (!leer) {
+  if (!leer && !konto) {
     await page.waitForFunction((k) => !!localStorage.getItem(k), DEMO);
     // (aufgaben: more open tasks for the first project, the same on both builds, to show a full panel)
     pid = await page.evaluate(([k, theme, aufgaben, t0]) => {
@@ -64,6 +69,9 @@ async function auf(browser, base, { format, ton = 'klar', zeit = 'tag', leer = f
   return s;
 }
 
+/** Opens the account sheet on the desktop (the button's name differs between builds: it is the one with the person or the initial). */
+async function kontoAuf(s) { await s.geh('#/start', 600); await klick(s.page.locator('.stage .ui .topbar button').filter({ has: s.page.locator('.topbar__initial, svg') }).last(), 'the account button of the top bar'); await s.kommt('the account sheet'); }
+
 // ---- the scenes ----
 // id: only a-z, 0-9 and "-" (it is the file name and the name in the address of the page). was: what to look at, one sentence.
 const SAETZE = {
@@ -83,6 +91,23 @@ const SAETZE = {
     { id: 'handy-hinweise', titel: 'Hinweise am Handy', format: 'h390', was: 'Bögen ohne Fuß haben unten „Fertig“.', tun: async (s) => { await s.geh('#/heute'); await s.klick('.m-head [aria-label^="Hinweise"]'); await s.kommt('Hinweise'); } },
     { id: 'handy-rolle', titel: 'Rolle am Handy', format: 'h390', was: 'Auswahlfelder mit 16 statt 12 px Schrift, Trocknungsprofil passt zum Material.', tun: async (s) => { await s.geh('#/material'); await s.klick('.m-main .m-row--click'); await s.kommt('a spool'); } },
     { id: 'ort', titel: 'Ort wählen, leere Werkstatt', format: 'd2000', leer: true, was: '„Ort wählen“ öffnet einen kleinen eigenen Bogen statt der ganzen Einstellungen.', tun: async (s) => { await s.geh('#/wetter'); await s.klick(s.page.locator('.stage .ui button').filter({ hasText: /Ort (wählen|festlegen)/ })); await s.kommt('Ort'); } },
+  ],
+  // round 2 ("the way in"): the sign-in page of a private site, the welcome, the account sheet, the workshops, the connection.
+  // Needs two servers and an account on each (see the head).
+  runde2: [
+    { id: 'tor', titel: 'Tor (Anmeldeseite)', format: 'd1920', roh: 'tor', was: 'Die Anmeldeseite war eine fremde dunkle Seite. Jetzt ist sie die Tür der Werkstatt: Wolkenmeer, Insel, Glas.', tun: async () => {} },
+    { id: 'tor-nacht', titel: 'Tor, dunkle Einstellung', format: 'd1920', roh: 'tor', ton: 'dunkel', was: 'Mit dunkler Systemeinstellung zeigt das Tor die Nacht. Vorher sah es immer gleich aus.', tun: async () => {} },
+    { id: 'handy-tor', titel: 'Tor am Handy', format: 'h390', roh: 'tor', was: 'Felder mit 16 px Schrift, Insel über der Karte, großer Knopf.', tun: async () => {} },
+    { id: 'handy-tor-fehler', titel: 'Tor: falsches Passwort', format: 'h390', roh: 'tor', was: 'Die Meldung steht als ganzer Satz an festem Platz, die Seite springt nicht.', tun: async (s) => { await s.page.locator('#e').fill('niemand@example.com'); await s.page.locator('#p').fill('falsch-falsch'); await s.page.locator('#p').press('Enter'); await s.page.waitForTimeout(2500); } },
+    { id: 'willkommen', titel: 'Erster Besuch', format: 'd2000', erst: true, was: 'Das Willkommen war ein schmaler Zettel am Rand. Jetzt sagt es, was die App ist, und nennt das Konto.', tun: async (s) => { await s.page.waitForTimeout(1500); } },
+    { id: 'handy-willkommen', titel: 'Erster Besuch am Handy', format: 'h390', erst: true, was: 'Dasselbe am Handy.', tun: async (s) => { await s.page.waitForTimeout(1500); } },
+    { id: 'konto-anmelden', titel: 'Konto: Anmelden', format: 'd2000', leer: true, was: 'Eigener Titel, Fokus im ersten Feld, Passwort auf Wunsch sichtbar, klare Wege zu „Neues Konto“ und „Passwort vergessen“.', tun: async (s) => { await kontoAuf(s); } },
+    { id: 'handy-konto-anmelden', titel: 'Konto: Anmelden am Handy', format: 'h390', leer: true, was: 'Der Hauptknopf steht im Fuß, die zwei Wege sind echte Knöpfe mit 40 px.', tun: async (s) => { await s.menue('Konto'); } },
+    { id: 'start-angemeldet', titel: 'Angemeldet: eigene Werkstatt', format: 'd2000', konto: 0, was: 'Der Chip nennt die offene Werkstatt, am Konto-Knopf sitzt das Zeichen der Verbindung.', tun: async (s) => { await s.geh('#/start', 1500); } },
+    { id: 'konto-angemeldet', titel: 'Konto: angemeldet', format: 'd2000', konto: 0, was: 'Ruhiger Bogen: wer, welche Werkstatt, der Zustand in einer Zeile. Die Werkstatt-Verwaltung ist ausgezogen.', tun: async (s) => { await kontoAuf(s); } },
+    { id: 'werkstatt', titel: 'Werkstatt verwalten', format: 'd2000', konto: 0, was: 'Vorher ein Block im Konto-Bogen, jetzt ein eigener Bogen mit Mitgliedern, Einladungen und Speicher.', tun: async (s, seite) => { await kontoAuf(s); if (seite === 'nachher') { await s.klick('.sheet .konto-zeile', { hasText: 'Werkstatt' }); await s.page.waitForTimeout(900); await s.kommt('Werkstatt'); } else await s.page.locator('.sheet__body').last().evaluate((e) => { e.scrollTop = 99999; }); await s.page.waitForTimeout(500); } },
+    { id: 'handy-werkstatt', titel: 'Werkstatt am Handy', format: 'h390', konto: 0, was: 'Zeilen, die in 390 px passen, Tippziele mit 40 px.', tun: async (s, seite) => { await s.menue('Konto'); if (seite === 'nachher') { await s.klick('.sheet .konto-zeile', { hasText: 'Werkstatt' }); await s.page.waitForTimeout(900); await s.kommt('Werkstatt'); } else await s.page.locator('.sheet__body').last().evaluate((e) => { e.scrollTop = 99999; }); await s.page.waitForTimeout(500); } },
+    { id: 'ohne-netz', titel: 'Server nicht erreichbar', format: 'd2000', konto: 0, was: 'Vorher wirkte man abgemeldet und der Bogen sagte Falsches. Jetzt steht da, dass nur die Verbindung fehlt.', tun: async (s) => { await s.geh('#/start', 800); await s.page.route('**/api/**', (r) => r.abort()); await s.page.evaluate(() => window.dispatchEvent(new Event('offline'))); await s.page.waitForTimeout(6000); await kontoAuf(s); } },
   ],
   // the app as it stands, for a design tool: the worlds, two sheets, the phone, and the sign-in page of a private site (--tor).
   // Desktop at 1920x1080: there the app does not zoom its panels (a design tool does not know CSS zoom).
@@ -329,10 +354,13 @@ const fertig = [];
 for (const sz of satz) {
   if (nur.length && !nur.includes(sz.id)) continue;
   let gut = true, mass = null;
-  for (const [seiteName, base] of [['vorher', o.vorher.replace(/\/$/, '')], ['nachher', o.nachher.replace(/\/$/, '')]]) {
+  for (const seiteName of ['vorher', 'nachher']) {
     let s = null;
     try {
-      s = await auf(browser, base, sz); await sz.tun(s);
+      // (a plain page has its own address per side; a scene behind the sign-in takes its account of that side)
+      const base = (sz.roh ? o[`${seiteName}-${sz.roh}`] : o[seiteName]).replace(/\/$/, ''); if (!base) throw new Error(`no address given with --${seiteName}-${sz.roh}`);
+      let konto = null; if (sz.konto !== undefined) { const f = o[`${seiteName}-konto`]; if (!f) throw new Error(`no account file given with --${seiteName}-konto`); konto = JSON.parse(fs.readFileSync(abs(f), 'utf8'))[sz.konto]; if (!konto) throw new Error(`account ${sz.konto} is not in the file of --${seiteName}-konto`); }
+      s = await auf(browser, base, { ...sz, konto }); await sz.tun(s, seiteName);
       const buf = await s.page.screenshot({ type: 'png', timeout: 30000 }); const m = await sharp(buf).metadata(); mass = { w: m.width, h: m.height };
       await sharp(buf).webp({ quality: 80 }).toFile(path.join(ziel, seiteName, sz.id + '.webp'));
     } catch (e) { gut = false; console.log(`LEFT OUT ${sz.id} (${seiteName}): ${String(e).split('\n')[0].slice(0, 200)}`); }

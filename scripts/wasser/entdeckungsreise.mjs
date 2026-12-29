@@ -60,7 +60,7 @@ async function check(width, height, ton) {
     assert.equal(await page.locator('[data-insel]').count(), 6);
     assert.equal(await page.locator('.tk, .feld-spruch, .tk__quote').count(), 2);
     await page.waitForTimeout(500);
-    await platz('.erststart');
+    if (mobil) await platz('.erststart');   // (on the wide desktop the welcome is a window over the scene, not a card in a column)
     await klick(page.locator('.erststart'), 'Tour starten');
     await reise.waitFor();
     await page.waitForTimeout(500);

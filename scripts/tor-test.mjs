@@ -1,0 +1,131 @@
+// node scripts/tor-test.mjs
+//   The gate of the private site (server/tor.js) without a server and without a browser: what a visitor without a session
+//   gets, which files are let through (an exact list), and that the page asks nothing of another site.
+//   Request and answer are small stand-ins for the two Express objects.
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import vm from 'node:vm';
+import { makeGate, seasonOf } from '../server/tor.js';
+let bad = 0; let n = 0;
+const t = (name, ok, info = '') => { n++; if (!ok) bad++; console.log(ok ? 'OK  ' : 'FAIL', name, ok ? '' : info); };
+
+// a build folder with the files the gate looks for, and others it must not hand out
+const pub = fs.mkdtempSync(path.join(os.tmpdir(), 'tor-test-')); for (const d of ['img', 'assets', 'icons']) fs.mkdirSync(path.join(pub, d));
+const put = (rel, text = rel) => fs.writeFileSync(path.join(pub, rel), text);
+for (const s of ['winter', 'fruehling', 'sommer', 'herbst']) for (const p of ['mittag', 'nacht', 'morgen']) for (const e of ['avif', 'webp']) put(`img/landschaft-wolken-${s}-${p}-1672.${e}`);
+for (const f of ['insel-heute-1254.webp', 'insel-heute-640.webp', 'insel-heute-nacht-1254.webp', 'insel-heute-nacht-640.webp', 'insel-heute-2048.webp', 'insel-projekte-1254.webp']) put('img/' + f);
+for (const f of ['fraunces-latin-600-normal-AAAA1111.woff2', 'inter-latin-400-normal-BBBB2222.woff2', 'inter-latin-600-normal-CCCC3333.woff2', 'caveat-latin-600-normal-DDDD4444.woff2', 'inter-latin-500-normal-EEEE5555.woff2', 'index-FFFF6666.js']) put('assets/' + f);
+const gate = makeGate({ pub, retry: '10', linkAlive: async (_req, token) => token === 'a'.repeat(64) });
+
+const ask = (method, url, o = {}) => new Promise((done) => {
+  const u = new URL(url, 'http://x'); const out = { status: 200, head: {}, body: null, file: null, next: false, redirect: null };
+  const req = { method, path: u.pathname, query: Object.fromEntries(u.searchParams), get: (h) => (o.headers || {})[h], is: (type) => (o.type === type ? type : false) };
+  const res = { headersSent: false,
+    set(a, b) { if (typeof a === 'string') out.head[a] = b; else Object.assign(out.head, a); return res; }, status(s) { out.status = s; return res; },
+    type(x) { out.head['Content-Type'] = x; return res; }, send(b) { out.body = String(b); done(out); return res; }, json(j) { out.body = JSON.stringify(j); out.json = j; done(out); return res; },
+    redirect(s, to) { out.status = s; out.redirect = to; done(out); return res; }, sendFile(f) { out.file = f; done(out); return res; } };
+  if (o.open) { if (!gate.open(req, res)) { out.open = false; done(out); } return; }
+  gate.answer(req, res, () => { out.next = true; done(out); });
+});
+
+t('Jahreszeit folgt dem Monat', ['winter', 'winter', 'fruehling', 'fruehling', 'fruehling', 'sommer', 'sommer', 'sommer', 'herbst', 'herbst', 'herbst', 'winter'].every((s, m) => seasonOf(new Date(2026, m, 15)) === s));
+t('genau 24 Dateien unter /tor/', gate.files.length === 24 && gate.files.every((f) => /^(himmel-(winter|fruehling|sommer|herbst)-(tag|nacht)\.(avif|webp)|insel-(tag|nacht)-(1254|640)\.webp|(fraunces-600|inter-400|inter-600|caveat-600)\.woff2)$/.test(f)), gate.files.join(' '));
+
+const page = await ask('GET', '/');
+t('Seite: 200, nicht speichern, nicht indexieren', page.status === 200 && page.head['Cache-Control'] === 'no-store' && page.head['X-Robots-Tag'] === 'noindex, nofollow' && page.head['Content-Type'] === 'text/html');
+t('Formular: method=post, action="/", Knopf gesperrt bis das Skript läuft', /<form id="f" method="post" action="\/"/.test(page.body) && /<button type="submit" class="knopf" id="b" disabled>/.test(page.body));
+t('Felder für Passwort-Manager', /name="email" autocomplete="username"/.test(page.body) && /name="password" autocomplete="current-password"/.test(page.body) && /<label for="e">/.test(page.body) && /<label for="p"/.test(page.body) && /enterkeyhint="next"/.test(page.body) && /enterkeyhint="go"/.test(page.body));
+const refs = [...page.body.matchAll(/(?:src|href|srcset)="([^"]+)"/g)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(' ')[0]));
+t('Seite lädt nur eigene Adressen des Tors', refs.length > 5 && refs.every((r) => /^\/(privat\.(css|js)\?v=[a-f0-9]+|tor\/[\w.-]+\?v=[a-f0-9]+|icons\/(icon-192|favicon-32|apple-touch-icon)\.png)$/.test(r)), refs.join(' '));
+t('jede Adresse der Seite wird ohne Sitzung beantwortet', (await Promise.all(refs.map(async (r) => { const a = await ask('GET', r, { open: true }); return a.open !== false || (await ask('GET', r)).next; }))).every(Boolean));
+const css = await ask('GET', refs.find((r) => r.startsWith('/privat.css')), { open: true }); const js = await ask('GET', refs.find((r) => r.startsWith('/privat.js')), { open: true });
+t('Stil und Skript: öffentlich und mit ?v= für immer', css.head['Cache-Control'] === 'public, max-age=31536000, immutable' && js.head['Cache-Control'] === 'public, max-age=31536000, immutable');
+t('ohne ?v=: jedes Mal fragen', (await ask('GET', '/privat.css', { open: true })).head['Cache-Control'] === 'public, no-cache' && (await ask('GET', '/tor/inter-400.woff2', { open: true })).head['Cache-Control'] === 'public, no-cache');
+t('nichts verlässt die Seite', ![page.body, css.body, js.body].some((x) => /(?:https?:)?\/\/(?!www\.w3\.org\/2000\/svg)[a-z0-9-]+\.[a-z]/i.test(x.replace(/%3A%2F%2Fwww\.w3\.org/g, ''))));
+t('Skript ist gültiges JavaScript', (() => { try { new vm.Script(js.body); return true; } catch { return false; } })());
+t('Schrift liegt unter fester Adresse, Datei aus assets/', (await ask('GET', '/tor/caveat-600.woff2', { open: true })).file === path.join(pub, 'assets', 'caveat-latin-600-normal-DDDD4444.woff2'));
+t('Insel liegt unter fester Adresse, Datei aus img/', (await ask('GET', '/tor/insel-nacht-640.webp', { open: true })).file === path.join(pub, 'img', 'insel-heute-nacht-640.webp'));
+
+for (const u of ['/assets/index-FFFF6666.js', '/assets/inter-latin-500-normal-EEEE5555.woff2', '/assets/caveat-latin-600-normal-DDDD4444.woff2', '/img/insel-heute-640.webp', '/img/insel-projekte-1254.webp', '/img/landschaft-wolken-winter-mittag-1672.webp', '/manifest.webmanifest', '/robots.txt', '/icons/icon-512.png', '/index.html', '/tor/insel-tag-2048.webp', '/tor/himmel-winter-morgen.webp', '/tor/inter-500.woff2', '/tor/../img/insel-projekte-1254.webp', '/TOR/inter-400.woff2', '/privat.css.map']) {
+  const o = await ask('GET', u, { open: true }); const a = o.open === false ? await ask('GET', u) : o;
+  t('401 ohne Sitzung: ' + u, o.open === false && a.status === 401 && !a.next && a.file === null && a.head['Cache-Control'] === 'no-store');
+}
+for (const u of ['/icons/icon-192.png', '/icons/favicon-32.png', '/icons/favicon-16.png', '/icons/apple-touch-icon.png']) t('Symbol geht an die App-Dateien weiter: ' + u, (await ask('GET', u)).next);
+const sw = await ask('GET', '/sw.js');
+t('Wächter: fragt die Fenster, lädt nur die anderen neu', sw.status === 200 && sw.head['Cache-Control'] === 'no-store' && /wb-tor\?/.test(sw.body) && /navigate/.test(sw.body) && /caches\.delete/.test(sw.body) && /unregister/.test(sw.body) && (() => { try { new vm.Script(sw.body); return true; } catch { return false; } })());
+t('Skript der Seite antwortet dem Wächter', /wb-tor\?/.test(js.body) && /postMessage\('wb-tor'\)/.test(js.body));
+
+t('Formular vom Browser selbst gesendet: 303 nach /', (await ask('POST', '/', { type: 'application/x-www-form-urlencoded' })).redirect === '/');
+t('anderer POST: 401', (await ask('POST', '/', { type: 'application/json' })).status === 401 && (await ask('POST', '/anderswo', { type: 'application/x-www-form-urlencoded' })).status === 401);
+t('Adresse mit Passwort: 303 nach /', (await ask('GET', '/?email=a%40b.c&password=x')).redirect === '/' && (await ask('GET', '/?password=')).redirect === '/');
+t('Link lebt', (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'a'.repeat(64) } })).json.alive === true);
+t('Link tot oder gekürzt', (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'b'.repeat(64) } })).json.alive === false && (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'abc' } })).json.alive === false && (await ask('POST', '/tor/link')).json.alive === false);
+t('Störungsseite: fragt von selbst wieder, ohne Skript und ohne Symbol der App', /http-equiv="refresh" content="10"/.test(gate.away) && !/<script/.test(gate.away) && !/\/icons\/icon-192/.test(gate.away) && /Kurze Störung/.test(gate.away));
+
+// ---- the script of the page, run against a small stand-in for the document: what it says and when the button is locked
+// health: the answers of /api/health in order (true/false = mail, 'aus' = no answer, or a promise of one); post: answer of a sent form
+const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
+const later = () => { let go; const p = new Promise((r) => { go = r; }); return { p, go }; };
+const stage = async ({ hash = '', health = [], post = async () => ({ status: 200, body: { ok: true } }) } = {}) => {
+  const els = new Map(); const posts = [];
+  const el = (id) => {
+    if (id === 'i' || id === 's') return null; // no island, no late notice
+    if (!els.has(id)) { const attrs = {}; const on = {}; els.set(id, { value: '', textContent: '', className: '', type: id === 'p' ? 'password' : '', on, classList: { add() {}, remove() {} }, setAttribute(k, v) { attrs[k] = String(v); }, getAttribute: (k) => attrs[k] ?? null, addEventListener(ev, fn) { on[ev] = fn; }, focus() {}, select() {}, remove() {} }); }
+    return els.get(id);
+  };
+  const location = { hash, pathname: '/', search: '', reload() {} };
+  const answer = (status, body) => ({ status, ok: status >= 200 && status < 300, headers: { get: () => null }, json: async () => body });
+  const fetch = async (url) => {
+    if (url !== '/api/health') { posts.push(url); const r = await post(url); return answer(r.status, r.body); }
+    const next = await health.shift(); if (typeof next !== 'boolean') throw new Error('kein Netz');
+    return answer(200, { configured: true, private: true, mail: next });
+  };
+  const store = { getItem: () => null, setItem() {}, removeItem() {} };
+  vm.runInNewContext(js.body, { document: { getElementById: el, querySelector: () => null, body: {}, title: '' }, window: { addEventListener() {} }, navigator: {}, location, history: { replaceState(_a, _b, to) { location.hash = to.includes('#') ? to.slice(to.indexOf('#')) : ''; } }, sessionStorage: store, localStorage: store, matchMedia: () => ({ matches: false }), setTimeout: () => 0, fetch, Blob });
+  await flush();
+  const m = el('m'); const b = el('b');
+  return { m, e: el('e'), location, posts, locked: () => b.getAttribute('aria-disabled') === 'true', other: async () => { el('v').on.click(); await flush(); }, submit: async () => { el('f').on.submit({ preventDefault() {} }); await flush(); } };
+};
+const NO_MAIL = /^Dieser Server kann gerade keine E-Mails senden\./;
+let s = await stage();
+t('Seite ohne Marke: kein Satz, Knopf frei', s.m.textContent === '' && !s.locked());
+s = await stage({ hash: '#abgemeldet' });
+t('"#abgemeldet": Satz zum Abmelden, Marke aus der Adresse', /^Du bist abgemeldet\./.test(s.m.textContent) && s.m.className === 'meldung meldung--gut' && s.location.hash === '');
+s = await stage({ hash: '#sitzung' });
+t('"#sitzung": Anmeldung wurde beendet, als Warnung, Marke aus der Adresse', /^Deine Anmeldung wurde beendet\./.test(s.m.textContent) && /nicht gesendet/.test(s.m.textContent) && s.m.className === 'meldung meldung--fehler' && s.location.hash === '', s.m.textContent);
+s = await stage({ hash: '#anderswo' });
+t('andere Marke: kein Satz', s.m.textContent === '');
+
+s = await stage({ health: [false, true] }); await s.other();
+t('Mail nicht bereit: Knopf gesperrt, Grund steht da', s.locked() && NO_MAIL.test(s.m.textContent), s.m.textContent);
+await s.other();
+t('zurück zum Anmelden: Satz weg, Knopf frei', !s.locked() && s.m.textContent === '');
+await s.other();
+t('Mail wieder bereit: Knopf frei, kein Satz', !s.locked() && s.m.textContent === '', s.m.textContent);
+s.e.value = 'a@b.at'; await s.submit();
+t('dann geht der Link hinaus', s.posts.join() === '/api/auth/reset-request' && /E-Mail unterwegs/.test(s.m.textContent));
+
+s = await stage({ health: [false, 'aus'] }); await s.other(); await s.other(); await s.other();
+t('keine neue Antwort: gesperrt bleibt gesperrt, mit Grund', s.locked() && NO_MAIL.test(s.m.textContent), s.m.textContent);
+s.e.value = 'a@b.at'; await s.submit();
+t('gesperrter Knopf sendet nichts und sagt warum', s.posts.length === 0 && s.locked() && NO_MAIL.test(s.m.textContent));
+
+const slow = later(); const old = later();
+s = await stage({ health: [old.p, true] }); await s.other(); await s.other(); await s.other(); old.go(false); await flush();
+t('alte Antwort kommt nach der neuen: zählt nicht', !s.locked() && s.m.textContent === '', s.m.textContent);
+const sent = later();
+s = await stage({ health: [slow.p], post: () => sent.p }); await s.other(); s.e.value = 'a@b.at'; await s.submit(); slow.go(false); await flush(); sent.go({ status: 200, body: { ok: true } }); await flush();
+t('Antwort zur Mail kommt während des Sendens: kein „unterwegs“', s.posts.length === 1 && s.locked() && NO_MAIL.test(s.m.textContent), s.m.textContent);
+
+s = await stage({ hash: '#/konto/reset/abc', health: [true] });
+t('gekürzter Link: neuer Link wird angeboten', s.m.textContent === 'Der Link ist unvollständig. Fordere hier einen neuen an.' && !s.locked(), s.m.textContent);
+s = await stage({ hash: '#/konto/reset/abc', health: [false] });
+t('gekürzter Link, Mail nicht bereit: beides gesagt, kein Angebot', /^Der Link ist unvollständig\. Dieser Server kann gerade keine E-Mails senden\./.test(s.m.textContent) && !/Fordere/.test(s.m.textContent) && s.locked(), s.m.textContent);
+s = await stage({ hash: '#/konto/reset/' + 'b'.repeat(64), health: [true], post: async () => ({ status: 200, body: { ok: true, alive: false } }) });
+t('toter Link: Satz bleibt stehen, wenn die Mail-Antwort kommt', s.m.textContent === 'Der Link ist abgelaufen oder wurde schon benutzt. Fordere hier einen neuen an.' && !s.locked(), s.m.textContent);
+
+// a server without the built app: the page does without pictures and fonts
+const leer = fs.mkdtempSync(path.join(os.tmpdir(), 'tor-leer-')); const kahl = makeGate({ pub: leer });
+const kahlPage = await new Promise((done) => kahl.answer({ method: 'GET', path: '/', query: {}, get: () => undefined, is: () => false }, { set() { return this; }, type() { return this; }, send(b) { done(String(b)); } }, () => done('next')));
+const kahlCss = await new Promise((done) => kahl.open({ method: 'GET', path: '/privat.css', query: {}, get: () => undefined }, { set() { return this; }, type() { return this; }, send(b) { done(String(b)); } }));
+t('ohne Build: keine Datei unter /tor/, Seite ohne Bild, Stil ohne Schriftdatei', kahl.files.length === 0 && !/\/tor\//.test(kahlPage) && !/@font-face/.test(kahlCss) && /<form id="f"/.test(kahlPage));
+fs.rmSync(pub, { recursive: true, force: true }); fs.rmSync(leer, { recursive: true, force: true });
+console.log(bad ? `\n${bad} von ${n} fehlgeschlagen` : `\nAlle ${n} Prüfungen bestanden`); process.exit(bad ? 1 : 0);

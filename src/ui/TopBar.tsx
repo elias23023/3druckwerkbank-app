@@ -1,14 +1,16 @@
 import { useStore } from '../store';
 import { useNow } from '../lib/time';
 import { fmtLongDate, fmtTime, fmtNum } from '../lib/format';
-import { IChevR, IGear, ISearch, IUser } from './Icons';
+import { IGear, ISearch, IUser } from './Icons';
 import { useAuth } from '../lib/cloud';
-import { workspace, WORKSPACE_META } from '../lib/workspace';
+import { WerkstattChip } from './Bereich';
 import { WeatherIcon } from './WeatherIcon';
 import { wmo } from '../lib/weather';
 import logoUrl from '../assets/logo-96.webp';
 import { navigate, useRoute } from '../router';
 import { HinweisKnopf } from './Hinweise';
+import { useId } from 'react';
+import { KontoAnsage, KontoZeichenBild, useKontoZeichen } from './KontoZeichen';
 
 /** The mark of the app: the user's app symbol (island with workbench and printer) as a small rounded tile. The file comes from
  *  scripts/optimize-appicon.mjs and is small enough that Vite inlines it, so it also shows without network. */
@@ -18,8 +20,6 @@ export function Logo({ size = 36 }: { size?: number }) {
 
 /** The two native controls are separate hit areas, including on small phones. */
 export function WorkshopMark({ mobile = false }: { mobile?: boolean }) {
-  const openSheet = useStore(s => s.openSheet);
-  const area = WORKSPACE_META[workspace];
   const name = <b className="workshop-name">3Druckwerkbank</b>;
   return (
     <div className="workshop-mark">
@@ -28,24 +28,24 @@ export function WorkshopMark({ mobile = false }: { mobile?: boolean }) {
         <span className="workshop-seal"><Logo size={44} /></span>
         {!mobile && <span>{name}<span className="brand__motto">Ideen. Machen. Erleben.</span></span>}
       </button>
-      <button type="button" className={`ws-chip ws-chip--${workspace}`}
-        onClick={() => openSheet({ kind: 'bereich' })} title={area.hint}
-        aria-label={`Bereich: ${area.label}. Wechseln`} aria-haspopup="dialog">
-        {mobile && name}
-        <span className="workshop-area">
-          <i className="dot" />{area.short}<IChevR width={14} height={14} aria-hidden />
-        </span>
-      </button>
+      {/* the chip names the area, or the workshop that is open once someone is signed in (src/ui/Bereich.tsx) */}
+      <WerkstattChip>{mobile && name}</WerkstattChip>
     </div>
   );
 }
 
 export function HeaderTools({ now, mobile = false }: { now: Date; mobile?: boolean }) {
-  const { user, configured } = useAuth();
+  const { user, configured, reach, last } = useAuth();
   const openSheet = useStore(s => s.openSheet);
   const setCommand = useStore(s => s.setCommand);
-  const account = user ? `Konto: ${user.email}` : 'Konto';
-  const initial = (user?.name?.trim() || user?.email || 'K').slice(0, 1).toUpperCase();
+  // The server cannot be asked right now (started without network, a 502): whoever was signed in here still is, as far as this
+  // browser knows, and must not look signed out. The sign beside the initial says that there is no connection.
+  const wer = user ?? (reach === 'weg' ? last : null);
+  const account = wer ? `Konto: ${wer.email}` : 'Konto';
+  const initial = (wer?.name?.trim() || wer?.email || 'K').slice(0, 1).toUpperCase();
+  // one small sign for account and connection, with its sentence for screen readers and the tooltip (src/ui/KontoZeichen.tsx)
+  const { z, horcher } = useKontoZeichen(); const zid = useId();
+  const tip = (name: string) => (z.satz ? `${name} · ${z.satz}` : name);
   return (
     <div className="head-tools" role="group" aria-label="Werkstattmenü">
       {mobile && <button className="glass m-ico" onClick={() => setCommand(true)} aria-label="Suche"><ISearch /></button>}
@@ -56,10 +56,11 @@ export function HeaderTools({ now, mobile = false }: { now: Date; mobile?: boole
       )}
       <button className={`glass topbar__konto ${mobile ? 'm-ico' : 'chip btn--icon'}`}
         onClick={() => openSheet({ kind: mobile ? 'menue' : 'konto' })}
-        aria-label={mobile ? 'Konto und Einstellungen' : account}
-        title={mobile ? 'Konto und Einstellungen' : user?.email ?? (configured ? 'Anmelden' : 'Konto')}>
+        aria-label={mobile ? 'Konto und Einstellungen' : account} aria-describedby={z.satz ? zid : undefined}
+        title={tip(mobile ? 'Konto und Einstellungen' : wer?.email ?? (configured ? 'Anmelden' : 'Konto'))}>
         {user?.avatar && !mobile ? <img src={user.avatar} alt="" referrerPolicy="no-referrer" />
-          : user ? <span className="topbar__initial" aria-hidden>{initial}</span> : <IUser />}
+          : wer ? <span className="topbar__initial" aria-hidden>{initial}</span> : <IUser />}
+        <KontoZeichenBild art={z.art} /><KontoAnsage z={z} id={zid} />{horcher}
       </button>
     </div>
   );

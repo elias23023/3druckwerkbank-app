@@ -32,7 +32,7 @@ export type SheetKind =
   /** the place alone: search, own position, closes after the choice (src/ui/OrtBogen.tsx) */
   | { kind: 'ort' }
   /** what is stored where, and the way to delete the account (src/ui/Datenschutz.tsx) */
-  | { kind: 'datenschutz' };
+  | { kind: 'datenschutz' } | { kind: 'werkstatt' };
 
 interface UiState { sheet?: SheetKind; commandOpen: boolean; drafts: Record<string, unknown>; toast?: { id: number; text: string; undo?: boolean }; recent: string[]; spotlight?: { projectId: string; until: number } }
 
@@ -530,4 +530,42 @@ export function printProgress(p: PrintJob, now = Date.now()): number {
 }
 export function printRemainingMin(p: PrintJob, now = Date.now()): number {
   return Math.max(0, p.estimatedMinutes * (1 - printProgress(p, now)));
+}
+
+// ---- reader guard ----
+// A member who only reads a shared workshop (role "Leser") still gets every editing control. Until now the change showed, went to the
+// server, was refused there, and vanished after a second or two. Here a writing action stops before anything shows, and says why once.
+// The role is known to src/lib/live.ts, which this file must not import (it imports the store): whoever watches the role hands the
+// sentence in (the chip of the head, src/ui/Bereich.tsx). `null`: this browser may write.
+let readerNote: string | null = null; let readerStopped = false;
+export const setReaderNote = (note: string | null) => { readerNote = note; };
+{
+  /** What never touches a shared entry: the surface, drafts, the weather, what the sync itself lays into the store, and the member's
+   *  OWN settings (they are an entry of their own per member; the server lets a reader save that one). Anything not named here is
+   *  stopped, so an action added later is safe without being listed. */
+  const FREE = new Set(['openSheet', 'closeSheet', 'setCommand', 'applyCloudState', 'applyLive', 'setDraft', 'clearDraft', 'toast', 'pauseUndo', 'setSettings', 'setLocation', 'setWeather', 'exportJson', 'touchRecent', 'spotlight']);
+  /** What the app does by itself, without a tap: stopped without a word (the server would refuse it every time). */
+  const QUIET = new Set(['tickPrints', 'moveFilePicture']);
+  /** What a stopped action answers where the caller reads the answer: "nothing was made". */
+  const STOPPED: Record<string, () => unknown> = {
+    importJson: () => ({ ok: false, error: readerNote ?? '' }), deleteDevice: () => ({ ok: false, error: readerNote ?? '' }),
+    duplicateProject: () => '', projectFromTemplate: () => '', projectFromPrint: () => '',
+  };
+  // Laid onto the state as it stands, not with setState: that would write the workshop to the browser at every start, also the
+  // empty one that has not been touched yet. Every later state is a copy of this one and carries the guarded actions along.
+  const state = useStore.getState() as unknown as Record<string, unknown>;
+  const say = state.toast as (text: string) => void;
+  // Many callers say "gespeichert" themselves right after the action. While an attempt was stopped that would be untrue, and it
+  // would cover the sentence: until the caller is through, other hints are dropped; then the sentence comes, once per attempt
+  // (one tap often calls several actions: save, a note in the history).
+  state.toast = (text: string) => { if (!readerStopped) say(text); };
+  for (const [key, fn] of Object.entries(state)) {
+    if (typeof fn !== 'function' || FREE.has(key)) continue;
+    const run = fn as (...a: unknown[]) => unknown;
+    state[key] = (...a: unknown[]) => {
+      if (readerNote === null) return run(...a);
+      if (!QUIET.has(key) && !readerStopped) { readerStopped = true; const note = readerNote; setTimeout(() => { readerStopped = false; say(note); }, 0); }
+      return STOPPED[key]?.();
+    };
+  }
 }

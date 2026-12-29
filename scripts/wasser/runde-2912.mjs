@@ -12,6 +12,10 @@
 //   dock         opened project on the desktop, 2000x993 and 1920x1080, with 1, 3 and 8 open tasks: no panel ends below the top of the dock
 //   fokus        "Neues Projekt", "Neue Rolle", "Gerät hinzufügen" opened and closed by keyboard: the focus is back on the opener,
 //                .stage is never rolled sideways (scrollLeft 0 throughout, and still 0 on Start afterwards)
+//   buehne       desktop, "Idee festhalten" on Start, the example and the empty real workshop: the browser is asked to centre a
+//                button of the sheet's foot (what a focus on a half-shown control does, or a tool's click); soon after,
+//                .stage stands at 0 again, and after every way out of the sheet (saved as an idea, Escape, the X) it
+//                stands at 0 and the logo on Start where it stood
 //   ziele        phone 390x844, eight sheets: every button, select, input and .check takes a finger on 40x40 px (asked with
 //                elementFromPoint at the corners of that box, so an enlarged ::after counts and a neighbour lying over it does
 //                not; a round control counts with the disc of 40 px, eight points on its edge; a failing line says why: too
@@ -491,9 +495,49 @@ async function hauptknopf(t) {
     } catch (e) { t(fall, false, String(e.message ?? e).split('\n')[0]); } finally { await s.close(); }
   }
 }
+// ---- buehne: no way out of a sheet leaves the stage rolled ----
+// The stage clips (overflow: hidden) and is wider inside than it shows (the landscape stands out). Whatever centres a control
+// that is only partly in view rolls it: a keyboard focus, a tool's click. So "Idee festhalten", a name, "Als Idee speichern"
+// ended with the stage 40 px to the left and the logo cut, but not on every run. The check asks for that centring on purpose.
+const WEGE = [
+  ['Als Idee speichern', (page) => klick(page.locator('.sheet:not(.wa-geht) button', { hasText: 'Als Idee speichern' }), 'the button "Als Idee speichern"')],
+  ['Escape', (page) => page.keyboard.press('Escape')],
+  ['Schließen (X)', (page) => klick(page.locator('.sheet:not(.wa-geht) .sheet__head button[aria-label="Schließen"]'), 'the X of the sheet')],
+];
+async function buehne(t) {
+  for (const [w, h] of [D2000, D1920]) for (const leer of [false, true]) {
+    const s = await auf({ w, h, leer }); const page = s.page;
+    try {
+      const stand = () => page.evaluate(() => { const st = document.querySelector('.stage'), e = document.querySelector('.topbar .brand__logo'); return { x: st ? st.scrollLeft : -1, y: st ? st.scrollTop : -1, logo: e ? Math.round(e.getBoundingClientRect().left) : null }; });
+      for (const [weg, geh] of WEGE) {
+        const fall = `${w}x${h} ${leer ? 'empty workshop' : 'example'}, out by "${weg}"`;
+        try {
+          await s.geh('#/start', 900); await page.evaluate(() => { const st = document.querySelector('.stage'); if (st) { st.scrollLeft = 0; st.scrollTop = 0; } });   // (each way starts from an unrolled stage)
+          const vorher = await stand(); if (vorher.logo === null) throw new Error('not found: the logo in the top bar (.topbar .brand__logo)');
+          await klick(page.locator('.stage .ui .idee-merken'), 'the button "Idee festhalten" on Start');
+          const titel = await s.kommt('"Idee festhalten"');
+          await page.locator('.sheet:not(.wa-geht) input').first().fill('Bühnenprobe');
+          await page.evaluate(() => { const st = document.querySelector('.stage'); st.scrollLeft = 0; st.scrollTop = 0; });   // (whatever the tool's own steps did so far)
+          const raum = await page.evaluate(() => { const st = document.querySelector('.stage'); return st.scrollWidth - st.clientWidth; });
+          const gefragt = await page.evaluate(() => { const b = [...document.querySelectorAll('.sheet:not(.wa-geht) .sheet__foot button')].pop(); if (!b) return false; b.scrollIntoView({ inline: 'center', block: 'center' }); return true; });
+          if (!gefragt) throw new Error(`the sheet "${titel}" has no button in its foot`);
+          await page.waitForTimeout(500);
+          const offen = await stand();
+          await geh(page); await page.waitForTimeout(300);
+          const frage = page.locator('.sheet__frage button', { hasText: 'Verwerfen' }); if (await frage.count()) await frage.click();   // (a form that keeps no draft asks first)
+          await page.waitForSelector('.sheet:not(.wa-geht)', { state: 'detached', timeout: 10000 }).catch(() => { throw new Error(`"${weg}" does not close "${titel}"`); });
+          await page.waitForTimeout(1200);
+          const zu = await stand(); await s.geh('#/start', 900); const danach = await stand();
+          t(fall, offen.x === 0 && offen.y === 0 && zu.x === 0 && zu.y === 0 && danach.x === 0 && danach.logo === vorher.logo, `sheet "${titel}", the stage could roll ${raum} px sideways; asked to centre a button of the foot: .stage scrollLeft ${offen.x}; after the way out ${zu.x}; on Start afterwards ${danach.x}, the logo at ${danach.logo} px (before: ${vorher.logo} px)`);
+          await s.bild(`buehne-${w}-${leer ? 'leer' : 'beispiel'}-${weg}`);
+        } catch (e) { t(fall, false, String(e.message ?? e).split('\n')[0]); await s.zu().catch(() => {}); }
+      }
+    } finally { await s.close(); }
+  }
+}
 
 /* ------------------------------------------------------------------ the run */
-const CHECKS = { dock, fokus, ziele, laenge, platzhalter, symbole, drehen, fertig, ort, naechstes, hauptknopf };
+const CHECKS = { dock, fokus, buehne, ziele, laenge, platzhalter, symbole, drehen, fertig, ort, naechstes, hauptknopf };
 const nur = String(o.nur || '').split(',').map((x) => x.trim()).filter(Boolean);
 for (const n of nur) if (!(n in CHECKS)) { console.error(`!! --nur ${n}: not one of ${Object.keys(CHECKS).join(' | ')}`); await browser.close(); process.exit(2); }
 console.log(`runde-2912 against ${APP}${VORHER ? '  (--erwarte-vorher: the state before the round, a FAIL is a finding)' : ''}`);
