@@ -41,12 +41,13 @@ c = [[12.5, '€ 12,50'], [0, '€ 0,00'], [1234.567, '€ 1.234,57'], [-3, '-�
 ok('euro: sign in front, two digits, a point between thousands (Austrian money format)', each(fmtEur, c), wrong(fmtEur, c));
 c = [[0, '0 g'], [38, '38 g'], [999, '999 g'], [1000, '1,00 kg'], [1234, '1,23 kg'], [12345.678, '12,35 kg']];
 ok('weight: grams below a kilogram, kilograms with two digits from 1000 g', each(fmtGrams, c), wrong(fmtGrams, c));
-bekannt('weight: 999,6 g reads "1 000 g" (the step to kilograms looks at the unrounded value)', sp(fmtGrams(999.6)) === '1 000 g', `fmtGrams(999.6) = "${sp(fmtGrams(999.6))}", one step on fmtGrams(1000) = "${fmtGrams(1000)}"`);
+c = [[999.4, '999 g'], [999.5, '1,00 kg'], [999.6, '1,00 kg'], [999.99, '1,00 kg'], [1004.9, '1,00 kg']];
+ok('weight: the step to kilograms follows the rounded value (999,6 g is "1,00 kg", never "1 000 g")', each(fmtGrams, c), wrong(fmtGrams, c));
 
 // ---- durations ----
 c = [[0, '0 min'], [0.4, '0 min'], [1, '1 min'], [59, '59 min'], [59.5, '1 h'], [60, '1 h'], [61, '1 h 01 min'], [125, '2 h 05 min'], [600, '10 h'], [1505, '25 h 05 min'], [-10, '0 min']];
 ok('duration: minutes alone, full hours alone, else "h mm min"; rounded to the minute first; never negative; hours are not folded into days', each(fmtDuration, c), wrong(fmtDuration, c));
-bekannt('duration: a value that is no number gives "NaN h NaN min"', /NaN/.test(fmtDuration(NaN)), `fmtDuration(NaN) = "${fmtDuration(NaN)}" (Math.max(0, NaN) is NaN; normalizeState keeps estimatedMinutes a number, other callers are not guarded)`);
+ok('duration: a value that is no number gives a dash, never "NaN h NaN min"', fmtDuration(NaN) === '–' && fmtDuration(undefined) === '–' && fmtDuration(Infinity) === '–' && fmtDuration(-Infinity) === '–', J([fmtDuration(NaN), fmtDuration(undefined), fmtDuration(Infinity)]));
 
 // ---- relative time, against a fixed moment: Friday 13.11.2026, 12:40 in Vienna ----
 const NOW = new Date('2026-11-13T11:40:00.000Z').getTime(); const S = 1000, M = 60 * S, H = 60 * M, D = 24 * H;
@@ -63,25 +64,34 @@ ok('relative: "gestern" and "morgen" for one day, then "vor/in N Tagen" (dative)
 ok('relative: from fourteen days on the date itself', rel(-14 * D) === '30.10.2026' && rel(14 * D) === '27.11.2026' && rel(-400 * D) === fmtDate(new Date(NOW - 400 * D).toISOString()), J([rel(-14 * D), rel(14 * D)]));
 ok('relative: a broken date gives a dash', relTime('nix', NOW) === '–' && relTime('', NOW) === '–', J([relTime('nix', NOW), relTime('', NOW)]));
 ok('relative: without a second argument it reckons from now', ['gerade eben', 'gleich'].includes(relTime(new Date().toISOString())) && relTime(new Date(Date.now() - 3 * H).toISOString()) === 'vor 3 h', relTime(new Date().toISOString()));
-bekannt('relative: 59 min 30 s to 59 min 59 s reads "vor 60 min" (the unit is chosen before rounding)', rel(-(59 * M + 40 * S)) === 'vor 60 min', `relTime 59 min 40 s back = "${rel(-(59 * M + 40 * S))}", expected "vor 1 h"`);
-bekannt('relative: 23 h 30 min to 23 h 59 min reads "vor 24 h" / "in 24 h"', rel(-(23 * H + 40 * M)) === 'vor 24 h', `relTime 23 h 40 min back = "${rel(-(23 * H + 40 * M))}", expected "gestern"`);
-// Friday 08:00; something of Wednesday 22:00 is 34 hours back and reads "gestern", although it was the day before yesterday
-const fr8 = new Date(2026, 10, 13, 8, 0).getTime(), mi22 = new Date(2026, 10, 11, 22, 0).toISOString(), so0 = new Date(2026, 10, 15, 0, 30).toISOString();
-bekannt('relative: "gestern"/"morgen" count 24 to 36 elapsed hours, not calendar days', relTime(mi22, fr8) === 'gestern' || relTime(so0, new Date(2026, 10, 13, 15, 0).getTime()) === 'morgen', `on Friday 08:00, Wednesday 22:00 reads "${relTime(mi22, fr8)}" (it was the day before yesterday); on Friday 15:00, Sunday 00:30 reads "${relTime(so0, new Date(2026, 10, 13, 15, 0).getTime())}" (it is the day after tomorrow)`);
+c = [[-(59 * M + 29 * S), 'vor 59 min'], [-(59 * M + 30 * S), 'vor 1 h'], [-(59 * M + 40 * S), 'vor 1 h'], [59 * M + 40 * S, 'in 1 h'], [-(89 * M + 59 * S), 'vor 1 h']];
+ok('relative: the unit follows the rounded number: from 59 min 30 s on it is "1 h", never "60 min"', relAll(c), relWrong(c));
+c = [[-(23 * H + 29 * M), 'vor 23 h'], [-(23 * H + 30 * M), 'gestern'], [-(23 * H + 40 * M), 'gestern'], [23 * H + 40 * M, 'morgen'], [23 * H + 29 * M, 'in 23 h']];
+ok('relative: from 23 h 30 min on it is a day, never "24 h"', relAll(c), relWrong(c));
+// days are calendar days of the workshop, not elapsed hours
+const at = (d, h, mi = 0, mo = 10) => new Date(2026, mo, d, h, mi).getTime(), relAt = (ts, now) => relTime(new Date(ts).toISOString(), now);
+c = [[at(11, 22), at(13, 8), 'vor 2 Tagen'], [at(15, 0, 30), at(13, 15), 'in 2 Tagen'], [at(12, 0, 10), at(13, 23), 'gestern'], [at(14, 23, 50), at(13, 0, 10), 'morgen'], [at(12, 22), at(13, 8), 'vor 10 h'], [at(14, 6), at(13, 20), 'in 10 h']];
+ok('relative: "gestern"/"morgen" are the calendar days next to today (Wednesday 22:00 is "vor 2 Tagen" on Friday 08:00); under a day it stays hours', c.every(([ts, now, want]) => relAt(ts, now) === want), J(c.filter(([ts, now, want]) => relAt(ts, now) !== want).map(([ts, now, want]) => [new Date(ts).toISOString(), want, relAt(ts, now)])));
+c = [[-(13 * D + 11 * H), 'vor 13 Tagen'], [-(13 * D + 13 * H), '30.10.2026'], [13 * D + 11 * H, 'in 13 Tagen'], [13 * D + 12 * H, '27.11.2026']];
+ok('relative: the date takes over at the fourteenth calendar day, "vor 14 Tagen" never appears', relAll(c), relWrong(c));
+// the day the clocks go back (25.10.2026 has 25 hours) and the day they go forward (29.03.2026 has 23)
+c = [[at(25, 0, 10, 9), at(25, 23, 50, 9), 'vor 25 h'], [at(25, 12, 0, 9), at(26, 12, 0, 9), 'gestern'], [at(28, 12, 0, 2), at(29, 12, 0, 2), 'vor 23 h'], [at(28, 11, 0, 2), at(29, 12, 0, 2), 'gestern']];
+ok('relative: the clocks change: both ends of the 25-hour day are hours apart, not "gestern"; noon to noon is "gestern" in autumn (25 h) and "vor 23 h" in spring', c.every(([ts, now, want]) => relAt(ts, now) === want), J(c.filter(([ts, now, want]) => relAt(ts, now) !== want).map(([ts, now, want]) => [new Date(ts).toISOString(), want, relAt(ts, now)])));
 
 // ---- a count with its noun ----
 ok('mehr: one in the singular, everything else in the plural, also none', mehr(1, 'Projekt', 'Projekte') === '1 Projekt' && mehr(0, 'Projekt', 'Projekte') === '0 Projekte' && mehr(2, 'Projekt', 'Projekte') === '2 Projekte', J([mehr(1, 'Projekt', 'Projekte'), mehr(0, 'Projekt', 'Projekte'), mehr(2, 'Projekt', 'Projekte')]));
 ok('mehr: large counts are written like every number', sp(mehr(1234, 'Rolle', 'Rollen')) === '1 234 Rollen', sp(mehr(1234, 'Rolle', 'Rollen')));
-bekannt('mehr: a count that rounds to 1 without being 1 takes the plural ("1 Rollen")', mehr(1.2, 'Rolle', 'Rollen') === '1 Rollen', `mehr(1.2, …) = "${mehr(1.2, 'Rolle', 'Rollen')}" (the number is rounded for display, the noun is chosen from the unrounded value; all callers pass whole counts today)`);
+ok('mehr: the noun follows the number as it is shown: 1,2 and 0,5 read "1 Rolle", 1,5 reads "2 Rollen", 0,4 "0 Rollen"', mehr(1.2, 'Rolle', 'Rollen') === '1 Rolle' && mehr(0.5, 'Rolle', 'Rollen') === '1 Rolle' && mehr(1.5, 'Rolle', 'Rollen') === '2 Rollen' && mehr(0.4, 'Rolle', 'Rollen') === '0 Rollen', J([1.2, 0.5, 1.5, 0.4].map((n) => mehr(n, 'Rolle', 'Rollen'))));
 
 // ---- words for stored keys ----
 ok('result of a print: the three stored keys have their words', resultLabel('erfolg') === 'Erfolg' && resultLabel('nacharbeit') === 'Nacharbeit nötig' && resultLabel('fehldruck') === 'Fehldruck', J(['erfolg', 'nacharbeit', 'fehldruck'].map(resultLabel)));
 ok('result of a print: none gives nothing, a key nobody knows is shown as it is', resultLabel() === '' && resultLabel('') === '' && resultLabel('abgebrochen') === 'abgebrochen', J([resultLabel(), resultLabel(''), resultLabel('abgebrochen')]));
 ok('result of a print: no stored key is its own word', ['erfolg', 'nacharbeit', 'fehldruck'].every((k) => resultLabel(k) !== k));
-bekannt('result of a print: a key that is a property of every object ("constructor", "toString") gives a function, not a text', typeof resultLabel('constructor') !== 'string', `resultLabel('constructor') is a ${typeof resultLabel('constructor')} (the table is a plain object; normalizeState lets "result" of foreign data through unchecked, the search would show "function Object() …")`);
+const PROTO = ['constructor', 'toString', 'hasOwnProperty', '__proto__', 'valueOf'];
+ok('result of a print: a key that is a property of every object ("constructor", "toString", "__proto__") is a key nobody knows, shown as it is', PROTO.every((k) => resultLabel(k) === k), J(PROTO.map((k) => typeof resultLabel(k))));
 if (f.sourceLabel) {
   ok('source of a consumption value: "Messung" and "Schätzung", none gives nothing, an unknown key stays', f.sourceLabel('messung') === 'Messung' && f.sourceLabel('schaetzung') === 'Schätzung' && f.sourceLabel() === '' && f.sourceLabel('zaehler') === 'zaehler', J(['messung', 'schaetzung', undefined, 'zaehler'].map(f.sourceLabel)));
-  bekannt('source of a consumption value: the same weakness with "constructor"', typeof f.sourceLabel('constructor') !== 'string', `sourceLabel('constructor') is a ${typeof f.sourceLabel('constructor')}`);
+  ok('source of a consumption value: "constructor" and its kin are keys nobody knows', PROTO.every((k) => f.sourceLabel(k) === k), J(PROTO.map((k) => typeof f.sourceLabel(k))));
 }
 
 // ---- clamp ----

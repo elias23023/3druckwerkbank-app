@@ -26,15 +26,18 @@ export function buildIndex(s: Store, nav: (h: string) => void): Hit[] {
   return out;
 }
 
+/** The words of a text: what stands between spaces, and what follows a hyphen, a bracket or a slash ("ESP32-Wettergehäuse", "(ASA)"). */
+const wordsOf = (text: string) => [...text.split(/\s+/), ...text.split(/[^\p{L}\p{N}]+/u)].filter(Boolean);
+
 export function score(h: Hit, q: string): number {
   const f = fold(q).trim(); if (!f) return 1;
   const t = fold(h.title), k = fold(h.keywords);
-  const words = f.split(/\s+/);
+  const words = f.split(/\s+/), tw = wordsOf(t), kw = wordsOf(k);
   let total = 0;
   for (const w of words) {
     if (t.startsWith(w)) total += 3;
-    else if (t.split(/\s+/).some((x) => x.startsWith(w))) total += 2;
-    else if (k.split(/\s+/).some((x) => x.startsWith(w))) total += 1.5;
+    else if (tw.some((x) => x.startsWith(w))) total += 2;
+    else if (kw.some((x) => x.startsWith(w))) total += 1.5;
     else if (k.includes(w)) total += 1;
     else return 0;
   }

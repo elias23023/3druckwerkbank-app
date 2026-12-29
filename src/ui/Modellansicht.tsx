@@ -35,6 +35,7 @@ export function Modellansicht() {
         <label className="btn">
           <IFile width={16} height={16} aria-hidden /> {selected ? 'STL wechseln' : 'STL wählen'}
           <input ref={chooser} className="datei-leise" type="file" accept=".stl" aria-label="STL-Datei auswählen"
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }}
             onChange={e => {
               const file = e.currentTarget.files?.[0];
               e.currentTarget.value = '';

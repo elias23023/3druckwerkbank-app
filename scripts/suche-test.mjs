@@ -1,5 +1,6 @@
 // node scripts/suche-test.mjs   the search behind Strg+K (src/lib/search.ts): what goes into the index, how a hit is weighed,
 // how umlauts are folded and what a hit does, without a browser. The store is the smallest thing buildIndex reads.
+// At the end: the result of a print in foreign data (normalizeState, src/store.ts), which the search shows in words.
 process.env.TZ = 'Europe/Vienna';
 import { createServer } from 'vite';
 let bad = 0, known = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
@@ -28,7 +29,11 @@ try {
   ok('folding in the keywords too: "gehaeuse" finds the keyword "Gehäuse"', score(hit('Projekt', 'Gehäuse Wetter'), 'gehaeuse') === 1.5 && score(hit('Projekt', 'Gehäuse Wetter'), 'GEHÄUSE') === 1.5);
   ok('the order of the words in the question does not matter', score(hit('Neues Projekt anlegen'), 'projekt neu') === score(hit('Neues Projekt anlegen'), 'neu projekt') && score(hit('Neues Projekt anlegen'), 'neu projekt') === 5);
   ok('the same word twice counts twice (and still needs no second hit)', score(hit('Neue Rolle anlegen'), 'neu neu') === 6);
-  bekannt('a word after a hyphen or a bracket in the title is not a word of the title: "wettergehäuse" weighs "ESP32-Wettergehäuse" like any keyword that merely contains it', score(hit('ESP32-Wettergehäuse', 'esp32-wettergehäuse gehäuse'), 'wettergehäuse') === 1 && score(hit('Sensorhalter v3 (ASA)', 'sensorhalter v3 (asa) druck'), 'asa') === 1, `score("ESP32-Wettergehäuse", "wettergehäuse") = ${score(hit('ESP32-Wettergehäuse', 'esp32-wettergehäuse gehäuse'), 'wettergehäuse')}, score("Sensorhalter v3 (ASA)", "asa") = ${score(hit('Sensorhalter v3 (ASA)', 'sensorhalter v3 (asa) druck'), 'asa')} (expected 2 each: words are split at spaces only)`);
+  const esp = hit('ESP32-Wettergehäuse', 'esp32-wettergehäuse gehäuse'), asa = hit('Sensorhalter v3 (ASA)', 'sensorhalter v3 (asa) druck');
+  ok('a word after a hyphen or a bracket in the title is a word of the title: 2', score(esp, 'wettergehäuse') === 2 && score(esp, 'wetter') === 2 && score(asa, 'asa') === 2 && score(hit('Deckel/Boden [PETG]'), 'boden') === 2 && score(hit('Deckel/Boden [PETG]'), 'petg') === 2, J([score(esp, 'wettergehäuse'), score(esp, 'wetter'), score(asa, 'asa'), score(hit('Deckel/Boden [PETG]'), 'boden'), score(hit('Deckel/Boden [PETG]'), 'petg')]));
+  ok('typed with its sign it is found as before: "esp32-wetter" begins the title, "(asa)" and "0,4" are words of it', score(esp, 'esp32-wetter') === 3 && score(asa, '(asa)') === 2 && score(hit('Düse 0,4'), '0,4') === 2, J([score(esp, 'esp32-wetter'), score(asa, '(asa)'), score(hit('Düse 0,4'), '0,4')]));
+  ok('the second half of a compound stays no title hit, hyphen or not', score(hit('ESP32-Wettergehäuse'), 'gehäuse') === 0 && score(esp, 'gehäuse') === 1.5 && score(hit('Sensorhalter v3 (ASA)'), 'halter') === 0);
+  ok('keywords are split the same way: a word after a hyphen begins a keyword (1,5), a word inside one only stands in it (1)', score(hit('Projekt', 'esp32-wettergehäuse'), 'wetter') === 1.5 && score(hit('Projekt', 'esp32-wettergehäuse'), 'gehäuse') === 1, J([score(hit('Projekt', 'esp32-wettergehäuse'), 'wetter'), score(hit('Projekt', 'esp32-wettergehäuse'), 'gehäuse')]));
 
   // ---- the index of a small workshop ----
   const calls = []; const nav = (h) => calls.push(['nav', h]);
@@ -64,8 +69,8 @@ try {
   ok('a project says its kind, station and progress', by('p-sensor')?.subtitle === 'Halterung / Befestigung · Druck · 68 %', by('p-sensor')?.subtitle);
   ok('versions with the project\'s name; none of a deleted project', J(of('Versionen').map((h) => h.title)) === J(['Sensorhalter Garten · v1', 'Sensorhalter Garten · v2']) && by('v1')?.subtitle === 'verworfen · Klemmung', J(of('Versionen').map((h) => [h.title, h.subtitle])));
   ok('tasks: open ones only, with the project (or the kind) as their line; none of a deleted project', by('t1')?.subtitle === 'Sensorhalter Garten' && by('t2')?.subtitle === 'einkauf' && !by('t3') && !by('t4'), J(of('Aufgaben').map((h) => [h.id, h.subtitle])));
-  bekannt('tasks of an archived project are in the search (everywhere else they go through currentTasks and are gone)', !!by('t5'), 'the open task "Aufgabe im Archivierten" of the closed project "Schlüsselhalter" is offered under "Aufgaben" (search.ts filters deleted projects only)');
-  bekannt('a task that was left out (skipped) is in the search as an open task', !!by('t6'), 'the skipped task "Ausgelassene Aufgabe" is offered under "Aufgaben" (search.ts asks !done only; the lists ask !done && !skipped)');
+  ok('tasks of an archived project are not in the search (as everywhere else, where they go through currentTasks)', !by('t5'), J(of('Aufgaben').map((h) => h.id)));
+  ok('a task that was left out (skipped) is not offered as an open task', !by('t6'), J(of('Aufgaben').map((h) => h.id)));
   ok('prints with their state and the result in words, not the stored key', by('pr1')?.subtitle === 'fertig · Nacharbeit nötig' && by('pr2')?.subtitle === 'wartend', J([by('pr1')?.subtitle, by('pr2')?.subtitle]));
   ok('spools with material, brand and place', by('s1')?.title === 'ASA Weiß' && by('s1')?.subtitle === 'ASA · Bambu · Regal A1', by('s1')?.subtitle);
   ok('devices and tools apart; an empty model leaves no stray dot', J(of('Geräte').map((h) => h.id)) === J(['d1', 'd3']) && J(of('Werkzeuge').map((h) => h.id)) === J(['d2']) && by('d1')?.subtitle === 'P1S · bereit' && by('d2')?.subtitle === 'verfügbar', J([of('Geräte').map((h) => h.subtitle), of('Werkzeuge').map((h) => h.subtitle)]));
@@ -96,6 +101,15 @@ try {
   ok('a question nothing answers: no hit', such('quarzsand').length === 0);
   ok('no question: everything, in the order of the index', J(such('')) === J(index.map((h) => h.id)));
   ok('an empty workshop still has the worlds and the actions', buildIndex({ projects: [], tasks: [], prints: [], spools: [], devices: [], openSheet() {} }, nav).length === 14);
+
+  // ---- foreign data: the result of a print (normalizeState, src/store.ts) ----
+  const { normalizeState } = await vite.ssrLoadModule('/src/store.ts');
+  const pr = (id, result) => ({ id, name: `Druck ${id}`, kind: 'test', status: 'fertig', estimatedMinutes: 30, gramsPlanned: 10, queueOrder: 0, ...(result === undefined ? {} : { result }) });
+  const fremd = normalizeState({ prints: [pr('a', 'erfolg'), pr('b', 'fehldruck'), pr('c', 'nacharbeit'), pr('d', 'constructor'), pr('e', 'Erfolg'), pr('f', 7), pr('g', { toString: 1 }), pr('h', ''), pr('i')] }).prints;
+  ok('the three results stay, anything else is no result (a key of every object, another spelling, a number, an object, empty)', J(fremd.map((x) => x.result ?? null)) === J(['erfolg', 'fehldruck', 'nacharbeit', null, null, null, null, null, null]), J(fremd.map((x) => x.result ?? null)));
+  ok('a print without a result gets no key "result", a second pass changes nothing', !('result' in JSON.parse(JSON.stringify(fremd[8]))) && J(normalizeState({ prints: JSON.parse(J(fremd)) }).prints) === J(fremd));
+  const idx = buildIndex({ projects: [], tasks: [], prints: fremd, spools: [], devices: [], openSheet() {} }, nav);
+  ok('the search says the state of such a print, never "function …"', idx.find((h) => h.id === 'd')?.subtitle === 'fertig' && idx.find((h) => h.id === 'a')?.subtitle === 'fertig · Erfolg' && !idx.some((h) => /function|constructor|object/i.test(`${h.subtitle} ${h.keywords}`)), J(idx.filter((h) => h.group === 'Drucke').map((h) => h.subtitle)));
 } finally { await vite.close(); }
 
 console.log(bad ? `${bad} failed` : `all passed${known ? ` (${known} known finding${known === 1 ? '' : 's'} noted)` : ''}`); process.exit(bad ? 1 : 0);

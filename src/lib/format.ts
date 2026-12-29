@@ -16,8 +16,10 @@ export const fmtTime = (iso: string | Date) => timeFmt.format(typeof iso === 'st
 export const fmtDayShort = (iso: string) => dayShort.format(new Date(iso));
 export const fmtNum = (n: number, digits = 0) => new Intl.NumberFormat('de-AT', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n);
 export const fmtEur = (n: number) => new Intl.NumberFormat('de-AT', { style: 'currency', currency: 'EUR' }).format(n);
-export const fmtGrams = (g: number) => (g >= 1000 ? `${fmtNum(g / 1000, 2)} kg` : `${fmtNum(g)} g`);
+// (the step to kilograms looks at the rounded value: 999,6 g is "1,00 kg", never "1 000 g")
+export const fmtGrams = (g: number) => (Math.round(g) >= 1000 ? `${fmtNum(g / 1000, 2)} kg` : `${fmtNum(g)} g`);
 export function fmtDuration(min: number): string {
+  if (!Number.isFinite(min)) return '–';
   const m = Math.max(0, Math.round(min));
   const h = Math.floor(m / 60);
   const r = m % 60;
@@ -25,6 +27,8 @@ export function fmtDuration(min: number): string {
   if (r === 0) return `${h} h`;
   return `${h} h ${r.toString().padStart(2, '0')} min`;
 }
+/** The local calendar day of a moment as a running number: two moments of one day have the same, midnight is the step. */
+const dayNo = (ts: number) => { const d = new Date(ts); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000; };
 export function relTime(iso: string, now = Date.now()): string {
   const ts = new Date(iso).getTime(); if (!Number.isFinite(ts)) return '–';
   const diff = (ts - now) / 1000;
@@ -32,18 +36,23 @@ export function relTime(iso: string, now = Date.now()): string {
   const past = diff < 0;
   const f = (n: number, u: string) => (past ? `vor ${n} ${u}` : `in ${n} ${u}`);
   if (abs < 60) return past ? 'gerade eben' : 'gleich';
-  if (abs < 3600) return f(Math.round(abs / 60), 'min');
-  if (abs < 86400) return f(Math.round(abs / 3600), 'h');
-  if (abs < 86400 * 14) { const n = Math.round(abs / 86400); return n === 1 ? (past ? 'gestern' : 'morgen') : f(n, 'Tagen'); }
-  return fmtDate(iso);
+  // the unit follows the rounded number: 59 min 40 s is "1 h", 23 h 40 min is a day, never "60 min" or "24 h"
+  const min = Math.round(abs / 60); if (min < 60) return f(min, 'min');
+  const h = Math.round(abs / 3600); if (h < 24) return f(h, 'h');
+  // from a day on the calendar counts, not the elapsed hours: Wednesday 22:00 is not "gestern" on Friday morning.
+  // (0 days: both ends of the 25-hour day when the clocks go back)
+  const n = Math.abs(dayNo(ts) - dayNo(now));
+  if (n === 0) return f(h, 'h');
+  if (n === 1) return past ? 'gestern' : 'morgen';
+  return n < 14 ? f(n, 'Tagen') : fmtDate(iso);
 }
-/** A count with its noun in the right number: mehr(1, 'Projekt', 'Projekte') gives „1 Projekt“. */
-export const mehr = (n: number, one: string, many: string) => `${fmtNum(n)} ${n === 1 ? one : many}`;
+/** A count with its noun in the right number: mehr(1, 'Projekt', 'Projekte') gives „1 Projekt“. The noun follows the number as it is shown (1,2 reads „1“). */
+export const mehr = (n: number, one: string, many: string) => { const shown = fmtNum(n); return `${shown} ${shown === '1' ? one : many}`; };
 /** The result of a print as the surface says it (the stored values are lower-case keys). */
 const RESULT_LABEL: Record<string, string> = { erfolg: 'Erfolg', nacharbeit: 'Nacharbeit nötig', fehldruck: 'Fehldruck' };
-export const resultLabel = (r?: string) => (r ? RESULT_LABEL[r] ?? r : '');
+export const resultLabel = (r?: string) => (r ? (Object.hasOwn(RESULT_LABEL, r) ? RESULT_LABEL[r] : r) : ''); // own keys only: "constructor" is no result
 export const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 export const fold = (s: string) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
 /** Where a consumption value comes from, as the surface says it (stored: „messung“ / „schaetzung“). */
 const SOURCE_LABEL: Record<string, string> = { messung: 'Messung', schaetzung: 'Schätzung' };
-export const sourceLabel = (s?: string) => (s ? SOURCE_LABEL[s] ?? s : '');
+export const sourceLabel = (s?: string) => (s ? (Object.hasOwn(SOURCE_LABEL, s) ? SOURCE_LABEL[s] : s) : '');

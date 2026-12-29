@@ -11,7 +11,8 @@ import { navigate } from '../router';
 import { IFlag, ITrash, IArrowR, IArrowL } from '../ui/Icons';
 import { useProjectPhotos } from './useProjectPhotos';
 
-type Draft = Pick<Project, 'name' | 'description' | 'type' | 'areas' | 'tags' | 'priority' | 'difficulty' | 'island' | 'requiredSpools' | 'plannedHours' | 'plannedStart' | 'plannedEnd' | 'difficultyReason'> & { customType?: string; customArea?: string; printerId?: string; photoDataUrl?: string; /** the stored draft had a picture that could not be kept (a draft holds no pictures) */ pictureDropped?: boolean };
+type Draft = Pick<Project, 'name' | 'description' | 'type' | 'areas' | 'tags' | 'priority' | 'difficulty' | 'island' | 'requiredSpools' | 'plannedHours' | 'plannedStart' | 'plannedEnd' | 'difficultyReason'> & { customType?: string; customArea?: string; printerId?: string; photoDataUrl?: string; /** the stored draft had a picture that could not be kept (a draft holds no pictures) */ pictureDropped?: boolean;
+  /** the island world was chosen by hand / the world the form chose by itself: both steer the assistant only, travel with the draft and are never saved with the project */ weltSelbst?: boolean; weltAuto?: string };
 const blank = (): Draft => ({ name: '', description: '', type: '', areas: [], tags: [], priority: 2, difficulty: 2, island: { kind: 'bibliothek', libraryId: 'ideen', frame: { ratio: 'quer', offsetX: 0, offsetY: 0, zoom: 1, style: 'holz' } }, requiredSpools: [], plannedHours: undefined });
 const TYPE_HINT: Record<string, string> = { 'Reparatur / Ersatzteil': 'Etwas Kaputtes wieder nutzbar machen', 'Halterung / Befestigung': 'Perfekt angepasst, überall einsetzbar', 'Organizer / Aufbewahrung': 'Ordnung für Schublade und Werkbank', 'Werkzeug / Hilfsmittel': 'Helfer für die Werkstatt', 'Gehäuse / Elektronik': 'Schützen, ordnen, möglich machen', 'Mechanisches Bauteil': 'Zahnräder, Lager, Gelenke', 'Prototyp / Testteil': 'Schnell ausprobieren', 'Deko / Geschenk': 'Schönes für dich und andere', 'Modell / Miniatur': 'Maßstab und Details', 'Experiment / Neue Idee': 'Etwas noch nie Gedrucktes', 'Sonstiges / Universal': 'Passt in keine Schublade' };
 /** `own`: the island was painted for exactly this project type (art-*) or this area (bereich-*); it then comes first. */
@@ -83,8 +84,10 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
   const bedarfRef = useRef<HTMLDivElement>(null); const bedarfNeu = useRef<string | null>(null);
   const stepsRef = useRef<HTMLDivElement>(null); const stepWas = useRef(step);
   // the world the project had when the form opened stands first; a new project's world chosen by the form (not by hand) may change with kind and area
+  // (d.weltSelbst, d.weltAuto: in the draft, so "Entwurf wiederhergestellt" still knows who chose the world)
   const weltZuerst = useRef(existing && existing.island.kind === 'bibliothek' ? existing.island.libraryId : undefined);
-  const weltAuto = useRef<string | undefined>(undefined); const weltSelbst = useRef(false);
+  // "Weiter" of step 4 and "Projekt erstellen" stand in the same place: the second tap of a double tap must not create the project
+  const stepAt = useRef(0);
   const photos = useProjectPhotos();
   const latest = useRef(d);
   const custom = d.customType ?? '';
@@ -117,7 +120,8 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
     if (draftTimer.current) clearTimeout(draftTimer.current);
     // an own picture is not kept: the draft falls back to the default island, not to the empty frame, and remembers that a picture is missing
     const hadPicture = !!nd.photoDataUrl || (nd.island.kind === 'eigenes' && !!nd.island.photoDataUrl) || !!nd.pictureDropped;
-    pending.current = { ...nd, photoDataUrl: undefined, pictureDropped: hadPicture || undefined, island: nd.island.kind === 'eigenes' ? { ...nd.island, photoDataUrl: undefined, kind: 'bibliothek', libraryId: 'ideen' } : { ...nd.island, photoDataUrl: undefined } };
+    // (the default island it falls back to was chosen by nobody: the form may suggest a world again)
+    pending.current = { ...nd, photoDataUrl: undefined, pictureDropped: hadPicture || undefined, ...(nd.island.kind === 'eigenes' ? { weltSelbst: undefined, weltAuto: undefined, island: { ...nd.island, photoDataUrl: undefined, kind: 'bibliothek', libraryId: 'ideen' } } : { island: { ...nd.island, photoDataUrl: undefined } }) };
     draftTimer.current = setTimeout(() => { draftTimer.current = null; if (pending.current) useStore.getState().setDraft(key, pending.current); }, 500);
   };
   const startOver = () => {
@@ -131,7 +135,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
     setTagText('');
     setStep(1);
     setRestored(false);
-    setBedarfZeilen([]); setShowWelten(false); weltAuto.current = undefined; weltSelbst.current = false;
+    setBedarfZeilen([]); setShowWelten(false);
   };
   const pictureMissing = restored && !!d.pictureDropped && !d.photoDataUrl && !(d.island.kind === 'eigenes' && d.island.photoDataUrl);
   const close = () => s.closeSheet();
@@ -146,15 +150,16 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
   // before the worlds are shown: a new project whose world nobody chose by hand gets the best suggestion, so step 4 shows what it will get
   const vorwahl = () => {
     const n = latest.current;
-    if (weltSelbst.current || n.island.kind !== 'bibliothek' || (n.island.libraryId !== 'ideen' && n.island.libraryId !== weltAuto.current)) return;
+    if (n.weltSelbst || n.island.kind !== 'bibliothek' || (n.island.libraryId !== 'ideen' && n.island.libraryId !== n.weltAuto)) return;
     const l = weltVorwahl(LIB, { type: n.type, areas: n.areas, tags: n.tags, name: n.name }, { ohne: KEINE_WELT, benutzt, notfalls: 'ideen' });
-    weltAuto.current = l?.id;
-    if ((l?.id ?? 'ideen') !== n.island.libraryId) upd({ island: { ...n.island, libraryId: l?.id ?? 'ideen' } });
+    const libraryId = l?.id ?? 'ideen';
+    if (libraryId !== n.island.libraryId || l?.id !== n.weltAuto) upd({ weltAuto: l?.id, island: libraryId !== n.island.libraryId ? { ...n.island, libraryId } : n.island });
   };
   const next = () => {
     if (step === 2) commitType();
     if (step === 3) commitArea();
     if (step === 3) vorwahl();
+    stepAt.current = performance.now();
     setStep(step + 1);
   };
   // another step: its content starts at the top and the focus goes to its first control (it stood on a button that is gone or locked).
@@ -177,8 +182,8 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
   const save = () => {
     if (!d.name.trim() || photos.reading) return;
     const tags = [...new Set(tagText.split(',').map((t) => t.trim()).filter(Boolean))];
-    const { printerId, photoDataUrl, pictureDropped, customType, customArea, ...rest } = d;
-    void printerId; void pictureDropped;
+    const { printerId, photoDataUrl, pictureDropped, customType, customArea, weltSelbst, weltAuto, ...rest } = d;
+    void printerId; void pictureDropped; void weltSelbst; void weltAuto;
     rest.type = customType?.trim() || d.type;
     rest.areas = withArea(customArea?.trim() ?? '');
     const tmpl = MILESTONE_TEMPLATES[rest.type] ?? MILESTONE_TEMPLATES.default;
@@ -188,15 +193,15 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
     s.upsertProject(p); s.clearDraft(key); close(); s.toast(existing ? 'Projekt gespeichert' : `Projekt „${p.name}“ angelegt`);
     if (!existing) { navigate({ world: 'projekte' }); s.spotlight(p.id); }
   };
+  // a tap on the button within 0,4 s of the step, or of an ignored tap before it, does nothing: a double or triple tap on "Weiter" creates no project
+  const create = () => { const t = performance.now(); if (t - stepAt.current < 400) { stepAt.current = t; return; } save(); };
   const selectIsland = (libraryId: LibraryIsland) => {
-    weltSelbst.current = true;
     photos.cancel('island');
-    upd({ island: { ...d.island, kind: 'bibliothek', libraryId } });
+    upd({ weltSelbst: true, island: { ...d.island, kind: 'bibliothek', libraryId } });
   };
   const loadIsland = (file: File) => photos.load('island', file, photoDataUrl => {
     const { island } = latest.current;
-    weltSelbst.current = true;
-    upd({ island: { ...island, kind: 'eigenes', libraryId: island.libraryId === 'staffelei' ? 'staffelei' : 'rahmen', photoDataUrl } });
+    upd({ weltSelbst: true, island: { ...island, kind: 'eigenes', libraryId: island.libraryId === 'staffelei' ? 'staffelei' : 'rahmen', photoDataUrl } });
   });
   const fr = d.island.frame; const easel = d.island.libraryId === 'staffelei'; const meta = ISLAND_META[easel ? 'staffelei' : 'rahmen'];
   const canNext = step === 1 ? !!d.name.trim() : step === 2 ? !!(d.type || custom.trim()) : true;
@@ -217,7 +222,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
         <button className="btn btn--ghost" onClick={close}>Abbrechen</button>
         <span className="pf-rechts">
           {photos.reading ? <span className="xs muted" role="status">Bild lädt …</span> : step < 5 && !canNext ? <span className="xs muted grund" role="status">{step === 1 ? 'Name fehlt' : 'Projektart fehlt'}</span> : null}
-          {step < 5 ? <button className="btn btn--primary" disabled={!canNext} onClick={next}>Weiter <IArrowR width={14} height={14} /></button> : <button className="btn btn--primary" onClick={save} disabled={!d.name.trim() || photos.reading}>Projekt erstellen</button>}
+          {step < 5 ? <button className="btn btn--primary" disabled={!canNext} onClick={next}>Weiter <IArrowR width={14} height={14} /></button> : <button className="btn btn--primary" onClick={create} disabled={!d.name.trim() || photos.reading}>Projekt erstellen</button>}
         </span>
       </>}>
       {!existing ? <div className="steps feld-wechsel" ref={stepsRef}>{titles.map((t, i) => <span key={t} className={i < step ? 'on' : ''} title={t} />)}</div> : null}
@@ -227,7 +232,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
         <>
           <Field label="Projektname *"><input className="input" value={d.name} onChange={(e) => upd({ name: e.target.value })} placeholder="z. B. Sensorhalter Garten" autoFocus={!existing} /></Field>
           <Field label="Kurze Beschreibung"><textarea className="textarea pf-text" rows={textRows(d.description)} value={d.description} onChange={(e) => upd({ description: e.target.value })} placeholder="Was soll entstehen, wofür, welche Anforderungen?" /></Field>
-          {!existing ? <Field label="Foto, Screenshot oder Skizze (optional)"><div className="row"><label className="btn btn--sm">Bild wählen …<input type="file" accept="image/*" className="datei-leise" aria-label="Bild wählen" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void photos.load('idea', f, photoDataUrl => upd({ photoDataUrl })); }} /></label>{d.photoDataUrl ? <img src={d.photoDataUrl} alt="" style={{ height: 48, borderRadius: 8 }} /> : null}</div></Field> : null}
+          {!existing ? <Field label="Foto, Screenshot oder Skizze (optional)"><div className="row"><label className="btn btn--sm">Bild wählen …<input type="file" accept="image/*" className="datei-leise" aria-label="Bild wählen" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void photos.load('idea', f, photoDataUrl => upd({ photoDataUrl })); }} /></label>{d.photoDataUrl ? <img src={d.photoDataUrl} alt="" style={{ height: 48, borderRadius: 8 }} /> : null}</div></Field> : null}
           {!existing ? <div className="pf-idee"><button type="button" className="btn" disabled={!d.name.trim() || photos.reading} onClick={save}>Als Idee speichern</button><span className="xs muted">Ein Name reicht. Art, Bereich und Welt kannst du später nachtragen.</span></div> : null}
         </>
       ) : null}
@@ -264,7 +269,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
           <Field label={existing ? 'Projektwelt' : 'Vorgeschlagene Projektwelten'}>
             <div className="island-lib">
               {welten.vorn.map(weltKachel)}
-              <label className={`${d.island.kind === 'eigenes' ? 'on' : ''}`} style={{ cursor: 'pointer' }}><img src={islandSrc('rahmen', 256)} alt="" />Eigenes Bild<input type="file" accept="image/*" className="datei-leise" aria-label="Eigenes Bild wählen" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void loadIsland(f); }} /></label>
+              <label className={`${d.island.kind === 'eigenes' ? 'on' : ''}`} style={{ cursor: 'pointer' }}><img src={islandSrc('rahmen', 256)} alt="" />Eigenes Bild<input type="file" accept="image/*" className="datei-leise" aria-label="Eigenes Bild wählen" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void loadIsland(f); }} /></label>
               {!showWelten && welten.dazu ? weltKachel(welten.dazu) : null}
             </div>
             <div className="pf-welten">
