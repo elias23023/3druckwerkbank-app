@@ -10,7 +10,8 @@ import { weich, leer } from '../ui/gehen';
 import { Sheet } from '../ui/Sheet';
 import { Check, Progress, Stack } from '../ui/Glass';
 import { IPlus, IUp, IDown, IFlag, ICheck, IGit, IPrinter, IFile, ILayers, IHistory, ISkip, ISparkle, IImage, IWrench, ITrash } from '../ui/Icons';
-import { fmtDate, fmtDuration, fmtGrams, relTime, id, nowIso } from '../lib/format';
+import { fmtDate, fmtDuration, fmtGrams, relTime, id, nowIso, resultLabel } from '../lib/format';
+import { tipp } from '../ui/tipp';
 import { useNow } from '../lib/time';
 
 export type DetailTab = 'meilensteine' | 'aufgaben' | 'versionen' | 'drucke' | 'dateien' | 'material' | 'werkzeuge' | 'notizen' | 'historie';
@@ -25,16 +26,18 @@ export function MilestonesFull({ p }: { p: Project }) {
   const sug = suggestedProgress(p); const ms = [...p.milestones].sort((a, b) => a.order - b.order);
   return (
     <>
-      <div className="row small"><span className="grow">Fortschritt {p.progress} %{p.progressManual ? ' (manuell)' : ''} · Vorschlag {sug} %</span>{p.progressManual ? <button className="btn btn--sm btn--ghost" onClick={() => s.setProgress(p.id, sug, false)}>Auto</button> : null}</div>
+      <div className="row small"><span className="grow">Fortschritt {p.progress} %{p.progressManual ? ' (manuell)' : ''} · Vorschlag {sug} %</span>{p.progressManual ? <button className="btn btn--sm btn--ghost tippziel" onClick={() => s.setProgress(p.id, sug, false)}>Auto</button> : null}</div>
       <input data-sofort className="range" type="range" style={fuell(p.progress, 0, 100)} min={0} max={100} value={p.progress} onChange={(e) => s.setProgress(p.id, Number(e.target.value))} aria-label="Fortschritt korrigieren" />
       <div className="list">
         {ms.map((m, i) => (
-          <div key={m.id} className="item" style={{ padding: '6px 8px' }}>
+          <div key={m.id} className="item zeile2" style={{ padding: '6px 8px' }}>
             <Check on={m.done} skip={m.skipped} onClick={() => s.setMilestone(p.id, m.id, { done: !m.done, skipped: false })} />
-            <span className="grow small" style={{ textDecoration: m.skipped ? 'line-through' : undefined }}>{m.title}</span>
+            <span className="grow small zeile2__titel" style={{ textDecoration: m.skipped ? 'line-through' : undefined }}>{m.title}</span>
+            <span className="zeile2__taten">
             <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} title="Überspringen" aria-label="Überspringen" onClick={() => s.setMilestone(p.id, m.id, { skipped: !m.skipped, done: false })}><ISkip width={12} height={12} /></button>
             <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === 0} aria-label="Nach oben" onClick={() => s.moveMilestone(p.id, m.id, -1)}><IUp width={12} height={12} /></button>
             <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === ms.length - 1} aria-label="Nach unten" onClick={() => s.moveMilestone(p.id, m.id, 1)}><IDown width={12} height={12} /></button>
+            </span>
           </div>
         ))}
       </div>
@@ -51,20 +54,22 @@ export function TasksFull({ p }: { p: Project }) {
       <Projektaufgabe key={p.id} projectId={p.id} />
       <div className="list">
         {tasks.length === 0 ? <p {...leer()} className="muted small">Keine Aufgaben.</p> : tasks.map((t, i) => (
-          <div key={t.id} {...weich(t.id)} className="item" style={{ padding: '6px 8px' }}>
+          <div key={t.id} {...weich(t.id)} className="item zeile2" style={{ padding: '6px 8px' }}>
             <Check on={t.done} skip={t.skipped} onClick={() => s.toggleTask(t.id)} />
-            <span className={`grow small ellipsis${t.done || t.skipped ? ' muted' : ''}`}
+            <span className={`grow small ellipsis zeile2__titel${t.done || t.skipped ? ' muted' : ''}`}
               style={{ textDecoration: t.skipped ? 'line-through' : undefined }}>
               {t.title}{t.kind !== 'allgemein' ? <span className="xs muted"> · {t.kind}</span> : null}
             </span>
+            <span className="zeile2__taten">
             <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} title="Überspringen" aria-label="Überspringen" onClick={() => s.skipTask(t.id)}><ISkip width={12} height={12} /></button>
             <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === 0} aria-label="Nach oben" onClick={() => s.moveTask(t.id, -1)}><IUp width={12} height={12} /></button>
             <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === tasks.length - 1} aria-label="Nach unten" onClick={() => s.moveTask(t.id, 1)}><IDown width={12} height={12} /></button>
             <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} title="Löschen" aria-label={`Aufgabe „${t.title}“ löschen`} onClick={() => s.deleteTask(t.id)}><ITrash width={12} height={12} /></button>
+            </span>
           </div>
         ))}
       </div>
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="xs muted">Checkliste einfügen:</span>{Object.entries(CHECKLISTS).map(([k, items]) => <button key={k} className="pill xs" onClick={() => { s.addTasks(p.id, items.filter((t) => !tasks.some((x) => x.title === t)), k === 'Nachbearbeitung' ? 'nacharbeit' : 'druck'); s.toast(`Checkliste „${k}“ eingefügt`); }}>+ {k} ({items.length})</button>)}</div>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="xs muted">Checkliste einfügen:</span>{Object.entries(CHECKLISTS).map(([k, items]) => <button key={k} className="pill xs tippziel" onClick={() => { s.addTasks(p.id, items.filter((t) => !tasks.some((x) => x.title === t)), k === 'Nachbearbeitung' ? 'nacharbeit' : 'druck'); s.toast(`Checkliste „${k}“ eingefügt`); }}>+ {k} ({items.length})</button>)}</div>
       <span className="xs faint">Nicht zutreffende Punkte überspringen statt abhaken; eine leere Liste hat keinen Fortschritt.</span>
     </>
   );
@@ -78,17 +83,17 @@ export function VersionsFull({ p }: { p: Project }) {
     <>
       <div className="list">
         {p.versions.length === 0 ? <p className="muted small">Noch keine Version.</p> : p.versions.map((v) => (
-          <div key={v.id} className={`item item--click${cmp.includes(v.id) ? ' item--on' : ''}`} style={{ padding: '6px 8px' }} onClick={() => toggleCmp(v.id)}>
+          <div key={v.id} className={`item item--click zeile2${cmp.includes(v.id) ? ' item--on' : ''}`} style={{ padding: '6px 8px' }} {...tipp(() => toggleCmp(v.id))} aria-pressed={cmp.includes(v.id)} aria-label={`${v.label} vergleichen`}>
             <div className="grow col" style={{ gap: 2 }}>
-              <div className="row"><b className="small">{v.label}</b><span className={`pill xs ${VSTAT[v.status]}`}>{v.status}</span><span className="xs faint" style={{ marginLeft: 'auto' }}>{fmtDate(v.createdAt)}</span></div>
+              <div className="row"><b className="small">{v.label}</b><span className="xs faint" style={{ marginLeft: 'auto' }}>{fmtDate(v.createdAt)}</span></div>
               <span className="xs muted">{v.changes.join(' · ')}{v.dims ? ` · ${v.dims}` : ''}{v.material ? ` · ${v.material}` : ''}</span>
             </div>
-            <select data-sofort className="select" style={{ width: 'auto', padding: '2px 6px', fontSize: 11 }} value={v.status} onClick={(e) => e.stopPropagation()} onChange={(e) => s.setVersionStatus(p.id, v.id, e.target.value as typeof v.status)} aria-label="Status"><option value="aktuell">aktuell</option><option value="beste">beste</option><option value="final">final</option><option value="verworfen">verworfen</option></select>
-            <button className="btn btn--sm btn--ghost" onClick={(e) => { e.stopPropagation(); s.openSheet({ kind: 'version', projectId: p.id, versionId: v.id }); }}>Bearbeiten</button>
+            <span className="zeile2__taten"><select data-sofort className="select wahl-klein" style={{ width: 'auto' }} value={v.status} onClick={(e) => e.stopPropagation()} onChange={(e) => s.setVersionStatus(p.id, v.id, e.target.value as typeof v.status)} aria-label={`Status von ${v.label}`}><option value="aktuell">aktuell</option><option value="beste">beste</option><option value="final">final</option><option value="verworfen">verworfen</option></select>
+            <button className="btn btn--sm btn--ghost" onClick={(e) => { e.stopPropagation(); s.openSheet({ kind: 'version', projectId: p.id, versionId: v.id }); }}>Bearbeiten</button></span>
           </div>
         ))}
       </div>
-      <div className="row"><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'version', projectId: p.id })}><IPlus width={12} height={12} /> Version anlegen</button><span className="xs faint">{cmp.length === 2 ? 'Vergleich:' : 'Zwei Versionen anklicken zum Vergleichen'}</span></div>
+      <div className="row"><button className="btn btn--sm tippziel" onClick={() => s.openSheet({ kind: 'version', projectId: p.id })}><IPlus width={12} height={12} /> Version anlegen</button><span className="xs faint">{cmp.length === 2 ? 'Vergleich:' : 'Zwei Versionen wählen, um sie zu vergleichen'}</span></div>
       {cmpV.length === 2 ? (
         <div className="grid2 small versionsvergleich">
           {cmpV.map(v => (
@@ -119,15 +124,15 @@ export function PrintsFull({ p }: { p: Project }) {
     <>
       <div className="list">
         {prints.length === 0 ? <p className="muted small">Noch kein Druck.</p> : prints.map((pr) => (
-          <div key={pr.id} className="item item--click" style={{ padding: '6px 8px' }} onClick={() => s.openSheet({ kind: 'druck', printId: pr.id })}>
+          <div key={pr.id} className="item item--click" style={{ padding: '6px 8px' }} {...tipp(() => s.openSheet({ kind: 'druck', printId: pr.id }))}>
             <div className="grow col" style={{ gap: 2 }}>
-              <div className="row"><span className="small ellipsis grow">{pr.name}</span><span className={`pill xs ${pr.status === 'läuft' ? 'pill--acc' : pr.result === 'erfolg' ? 'pill--ok' : pr.result === 'fehldruck' ? 'pill--bad' : pr.result === 'nacharbeit' ? 'pill--warn' : ''}`}>{pr.status === 'fertig' ? pr.result : pr.status}</span></div>
+              <div className="row"><span className="small ellipsis grow">{pr.name}</span><span className={`pill xs ${pr.status === 'läuft' ? 'pill--acc' : pr.result === 'erfolg' ? 'pill--ok' : pr.result === 'fehldruck' ? 'pill--bad' : pr.result === 'nacharbeit' ? 'pill--warn' : ''}`}>{pr.status === 'fertig' ? resultLabel(pr.result) || 'fertig' : pr.status}</span></div>
               {pr.status === 'läuft' ? <Progress value={printProgress(pr, now.getTime()) * 100} /> : <span className="xs muted">{pr.kind === 'test' ? 'Testdruck' : 'Finaldruck'} · {s.devices.find((d) => d.id === pr.printerId)?.name ?? 'Drucker'} · {fmtDuration(pr.estimatedMinutes)} · {pr.gramsUsed ?? pr.gramsPlanned} g{pr.finishedAt ? ` · ${relTime(pr.finishedAt, now.getTime())}` : ''}{pr.notes ? ` · ${pr.notes}` : ''}</span>}
             </div>
           </div>
         ))}
       </div>
-      {p.archivedAt ? <span className="xs muted">Archiviert: Für einen neuen Druck das Projekt wieder öffnen.</span> : <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPlus width={12} height={12} /> Neuen Druck planen</button>}
+      {p.archivedAt ? <span className="xs muted">Archiviert: Für einen neuen Druck das Projekt wieder öffnen.</span> : <button className="btn btn--sm tippziel" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPlus width={12} height={12} /> Neuen Druck planen</button>}
     </>
   );
 }
@@ -175,7 +180,7 @@ export function FilesFull({ p }: { p: Project }) {
       <Modellansicht key={p.id} />
       {p.files.length === 0 ? <p className="muted small">Noch keine Dateien.</p> : (
         <div className="grid3">
-          {p.files.map((f) => <div key={f.id} {...weich(f.id)} className="col" style={{ alignItems: 'center', gap: 3 }} title={f.name}><div className="thumb" style={{ width: '100%', height: 64, borderRadius: 8 }}>{f.dataUrl ? <img src={f.dataUrl} alt="" /> : <span className="xs muted" style={{ textTransform: 'uppercase' }}>{f.kind}</span>}</div>{f.url ? <a className="xs ellipsis" style={{ maxWidth: '100%' }} href={f.url} download={f.name} title="Herunterladen">{f.name}</a> : <span className="xs ellipsis" style={{ maxWidth: '100%' }}>{f.name}</span>}<span className="row xs faint" style={{ gap: 4 }}>{f.size ? `${(f.size / 1e6).toFixed(1)} MB` : fmtDate(f.createdAt)}<button className="btn btn--icon btn--ghost" style={{ width: 20, height: 20 }} title="Datei entfernen" aria-label={`${f.name} entfernen`} onClick={() => { if (confirm(`„${f.name}“ aus dem Projekt entfernen?`)) removeFile(p.id, f.id); }}><ITrash width={11} height={11} /></button></span></div>)}
+          {p.files.map((f) => <div key={f.id} {...weich(f.id)} className="col" style={{ alignItems: 'center', gap: 3 }} title={f.name}><div className="thumb" style={{ width: '100%', height: 64, borderRadius: 8 }}>{f.dataUrl ? <img src={f.dataUrl} alt="" /> : <span className="col xs muted datei-art"><IFile width={18} height={18} />{f.kind}</span>}</div>{f.url ? <a className="xs ellipsis" style={{ maxWidth: '100%' }} href={f.url} download={f.name} title="Herunterladen">{f.name}</a> : <span className="xs ellipsis" style={{ maxWidth: '100%' }}>{f.name}</span>}<span className="row xs faint" style={{ gap: 4 }}>{f.size ? `${(f.size / 1e6).toFixed(1)} MB` : fmtDate(f.createdAt)}<button className="btn btn--icon btn--ghost datei-weg" style={{ width: 20, height: 20 }} title="Datei entfernen" aria-label={`${f.name} entfernen`} onClick={() => { if (confirm(`„${f.name}“ aus dem Projekt entfernen?`)) removeFile(p.id, f.id); }}><ITrash width={11} height={11} /></button></span></div>)}
         </div>
       )}
       <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -198,11 +203,11 @@ export function MaterialFull({ p }: { p: Project }) {
           <div key={r.spoolId} className="col" style={{ gap: 3 }}>
             <div className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 16, height: 16 }} /><span className="grow ellipsis">{sp.label}</span><b>{r.grams} g</b></div>
             <Stack parts={[{ value: avail, color: '#4ccf7a', title: 'verfügbar' }, { value: sp.reservedGrams, color: '#ffb547', title: 'reserviert' }, { value: sp.initialGrams - sp.remainingGrams, color: 'rgba(255,255,255,.15)', title: 'verbraucht' }]} />
-            <span className={`xs ${short ? 'pill pill--bad' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{short ? `Fehlen ${fmtGrams(r.grams - avail)} – Alternative: ${s.spools.find((x) => x.material === sp.material && x.id !== sp.id && availableGrams(x) >= r.grams)?.label ?? 'keine'}` : `${fmtGrams(avail)} verfügbar · ${sp.location}`}</span>
+            <span className={`xs ${short ? 'pill pill--bad hinweis-lang' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{short ? `Fehlen ${fmtGrams(r.grams - avail)} – Alternative: ${s.spools.find((x) => x.material === sp.material && x.id !== sp.id && availableGrams(x) >= r.grams)?.label ?? 'keine'}` : `${fmtGrams(avail)} verfügbar · ${sp.location}`}</span>
           </div>
         );
       })}
-      <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'projektForm', projectId: p.id })}>Bedarf bearbeiten</button>
+      <button className="btn btn--sm tippziel" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'projektForm', projectId: p.id })}>Bedarf bearbeiten</button>
     </>
   );
 }
@@ -217,18 +222,18 @@ export function ToolsFull({ p }: { p: Project }) {
       {tools.length === 0 ? <p className="muted small">Noch kein Werkzeug angelegt. Leg dein erstes Werkzeug an, es wird diesem Projekt gleich zugeordnet.</p> : (
         <div className="list">
           {tools.map((t) => (
-            <div key={t.id} className="item" style={{ padding: '6px 8px' }}>
+            <div key={t.id} className="item zeile2" style={{ padding: '6px 8px' }}>
               <label className="row grow" style={{ cursor: 'pointer', minWidth: 0 }}>
                 <input data-sofort type="checkbox" checked={ids.includes(t.id)} onChange={(e) => s.setProjectTools(p.id, e.target.checked ? [...ids, t.id] : ids.filter((x) => x !== t.id))} />
                 <div className="grow col" style={{ gap: 0, minWidth: 0 }}><b className="small">{t.name}</b><span className="xs muted ellipsis">{[t.model, t.location, t.notes].filter(Boolean).join(' · ') || 'ohne Angaben'}</span></div>
               </label>
-              <select data-sofort className={`select pill xs ${col[t.status] ?? ''}`} style={{ width: 'auto', padding: '2px 6px' }} value={t.status} aria-label={`Status ${t.name}`} onChange={(e) => s.setToolStatus(t.id, e.target.value as typeof t.status)}><option value="verfügbar">verfügbar</option><option value="im Einsatz">im Einsatz</option><option value="fehlt">fehlt</option></select>
-              <button className="btn btn--sm btn--ghost" onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: t.id, projectId: p.id })}>Bearbeiten</button>
+              <span className="zeile2__taten"><select data-sofort className={`select wahl-klein pill ${col[t.status] ?? ''}`} style={{ width: 'auto' }} value={t.status} aria-label={`Status ${t.name}`} onChange={(e) => s.setToolStatus(t.id, e.target.value as typeof t.status)}><option value="verfügbar">verfügbar</option><option value="im Einsatz">im Einsatz</option><option value="fehlt">fehlt</option></select>
+              <button className="btn btn--sm btn--ghost" onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: t.id, projectId: p.id })}>Bearbeiten</button></span>
             </div>
           ))}
         </div>
       )}
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}><button className="btn btn--sm btn--primary" onClick={() => s.openSheet({ kind: 'geraetForm', deviceKind: 'werkzeug', projectId: p.id })}><IPlus width={12} height={12} /> Neues Werkzeug</button><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'geraete', tab: 'werkzeuge' })}>Alle Werkzeuge verwalten</button></div>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}><button className="btn btn--sm btn--primary tippziel" onClick={() => s.openSheet({ kind: 'geraetForm', deviceKind: 'werkzeug', projectId: p.id })}><IPlus width={12} height={12} /> Neues Werkzeug</button><button className="btn btn--sm tippziel" onClick={() => s.openSheet({ kind: 'geraete', tab: 'werkzeuge' })}>Alle Werkzeuge verwalten</button></div>
       <p className="xs faint">Haken setzen, um ein Werkzeug diesem Projekt zuzuordnen. Werkzeuge sind wiederverwendbar und werden nicht wie Material verbraucht.</p>
     </>
   );

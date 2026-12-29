@@ -1,10 +1,10 @@
-# Runs on every push to main and to a branch welt/<name>. It builds and checks only, it deploys nothing.
+# Runs on every push to main, to baustelle and to a branch welt/<name> or werkstatt/<name>. It builds and checks only, it deploys nothing.
 # The browser checks (scripts/verify.mjs, scripts/wasser/*.mjs) are not part of it: they need Playwright from a fixed path and
 # measure times. They stay with the main chat (CLAUDE.md, section „Prüfen“).
 name: Prüfen
 on:
   push:
-    branches: [main, 'welt/**']
+    branches: [main, baustelle, 'welt/**', 'werkstatt/**']
   pull_request:
 permissions:
   contents: read

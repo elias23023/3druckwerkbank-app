@@ -1,7 +1,7 @@
 import { useStore } from '../store';
 
-/** Opens the settings at the field of the place (search by name or postcode, or the own position). */
-export const openPlace = () => useStore.getState().openSheet({ kind: 'einstellungen', focus: 'ort' });
+/** Opens the small sheet of the place (src/ui/OrtBogen.tsx: search by name or postcode, or the own position; it closes after the choice). */
+export const openPlace = () => useStore.getState().openSheet({ kind: 'ort' });
 
 /** A view of the weather while no place is chosen (a new workshop starts without one): one sentence and the way to the search.
  *  Rules: block „Ort“ in src/styles/global.css. */

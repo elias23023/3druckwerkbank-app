@@ -1,0 +1,80 @@
+/* Kopie – nicht von Hand ändern. Quelle: docs/wasser-look/vorlage. Neu holen: node scripts/wasser/uebernehmen.mjs */
+/* Bögen und Formulare (Runde 29.12.): nur Farbe, Schatten, Eckenradius. Keine Größe ändert sich hier.
+   Steht als letzte Datei des Looks (src/wasser/wasser.ts), damit sie ohne Eingriff in die anderen Look-Dateien gilt. */
+
+/* == 1 · Placeholders are examples, not values =========================================================================
+   Before: the placeholder had the soft ink (--day-soft) at full strength, 1.27 to 1 against a typed value in the light
+   tone and 1.10 in the dark one: "PETG Schwarz #3" read as filled in. Now it is the ink of the field thinned out, so it
+   follows whatever ground the field has. Measured on the field (kontrast.mjs --art platzhalter): about 4.5 to 5 to 1.
+   The search field of the command palette (.cmd) keeps its strong placeholder: there it is the label of the field.
+   Weight: the rules before this one are kern.css ("Tageslicht", 0,5,2) and werkglas.css (0,5,1), both !important;
+   this one comes later and weighs 0,6,1. */
+:root [data-wasser] { --bg-platzhalter: color-mix(in srgb, var(--day-ink) 49%, transparent); }
+:root[data-wa-ton="klar"] [data-wasser] { --bg-platzhalter: color-mix(in srgb, var(--day-ink) 66%, transparent); }
+:root [data-wasser][data-wasser] :is(.sheet, .glass.panel, .glass.m-card, .m-card, .feld-kopf) :is(.input, .textarea)::placeholder {
+  color: var(--bg-platzhalter) !important; opacity: 1;
+}
+
+/* == 2 · The keyboard focus on light glass ==========================================================================
+   --wa-focus is a white line (made for the dark tone and for drops over the scene). On light glass it had 1.2 to 1.
+   Inside glass the light tone gets the petrol line the buttons and fields there already have (--wg-fokus), and the
+   rows to choose from, the file button, the tick and the slider take it over (they had a pale amber or the white
+   one). The dark tone keeps its lines as they are. */
+:root[data-wa-ton="klar"] [data-wasser] :is(.sheet, .cmd, .glass.panel, .glass.m-card, .m-card) {
+  --wa-focus: 2px solid var(--wg-fokus, #15435b);
+}
+:root[data-wa-ton="klar"] [data-wasser] :is(.sheet, .cmd, .glass.panel, .glass.m-card, .m-card)
+  :is(.seg > button, .tabs > button, .pills > button.pill, input[type="checkbox"], input.range):focus-visible,
+:root[data-wa-ton="klar"] [data-wasser] :is(.sheet, .cmd, .glass.panel, .glass.m-card, .m-card)
+  :is(.island-lib label, label.btn):focus-within:has(.datei-leise:focus-visible) {
+  outline: var(--wa-focus);
+}
+
+/* == 3 · The tick in the light tone ===================================================================================
+   It was built for the dark tone: empty = a dark filled square, set = a light one. On light glass that read the wrong
+   way round. Light tone: empty is light sunken glass with a clear edge, set is petrol with a white tick. The box keeps
+   the size the core gave it (13 x 13 px, the tick 11 px). */
+@media not (forced-colors: active) {
+  :root[data-wa-ton="klar"] [data-wasser] input[type="checkbox"]:not(:checked) {
+    background-color: rgba(var(--wg-grund, 240,248,251), .92);
+    box-shadow: inset 0 0 0 1.5px #3d6076, inset 0 2px 3px -1px #0d233740;
+  }
+  :root[data-wa-ton="klar"] [data-wasser] input[type="checkbox"]:not(:checked):hover {
+    box-shadow: inset 0 0 0 1.5px #15435b, inset 0 2px 3px -1px #0d233740, 0 0 0 3px #15435b24;
+  }
+  :root[data-wa-ton="klar"] [data-wasser] input[type="checkbox"]:checked {
+    background-color: #1c5362;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.4l2.3 2.3 4.5-5.1' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+      linear-gradient(180deg, #2a6a79, #164552);
+    box-shadow: inset 0 0 0 1px #0f3642, 0 1px 0 #ffffffb0;
+  }
+}
+
+/* == 4 · A locked main button is quieter ===========================================================================
+   "Speichern" without its required field stood as strong as "Abbrechen" beside it. Its letters and its broken line
+   (drawn in the letters' colour) step back. Weight as the rule it follows (kern.css, :not(#wa-nie)). */
+[data-wasser] .btn.btn--primary:disabled:not(#wa-nie) { color: color-mix(in srgb, var(--day-soft) 60%, transparent) !important; }
+
+/* == 5 · Symbol colours per tone ====================================================================================
+   The weather and state symbols had fixed pale colours (made for dark glass): on light glass the sun had 1.0 to 1.6 to
+   1, the moon 1.1. The app now asks for these names (src/ui/WeatherIcon.tsx, Heute.tsx, Projekte.tsx) and keeps the
+   old colour where a name is missing. Dark tone = the colours as they were; light tone on glass = at least 3 to 1. */
+:root [data-wasser] {
+  --wx-sonne: #ffd77a; --wx-mond: #dfe9ff; --wx-teils: #ffe6b0; --wx-regen: #9fd4ff; --wx-blitz: #ffd77a;
+  --sym-druck: #9fd4ff; --sym-ok: #4ccf7a; --sym-material: #c59bff; --sym-fehlt: #ff6b6b;
+}
+:root[data-wa-ton="klar"] [data-wasser] :is(.glass, .m-card, .sheet, .cmd, .feld-kopf) {
+  --wx-sonne: #8a4b00; --wx-mond: #36498a; --wx-teils: #6f5410; --wx-regen: #175a92; --wx-blitz: #8f4600;
+  --sym-druck: #175a92; --sym-ok: #176837; --sym-material: #6339b8; --sym-fehlt: #a82c22;
+  --wa-zeichen: #184858; --wa-zeichen-grund: #1848581f;
+}
+[data-wasser] .feld-sonne .ico { color: var(--wx-sonne); }
+
+/* == 6 · Light tone by night: the panes stand closer ================================================================
+   The panes of the stage let 36 % of the scene through. By night the scene is dark, the light glass turned grey and
+   the dark ink on it lost its footing: median of all text on Heute 6.2, in the opened project 5.4, Material 5.7,
+   Wetter 7.0 (by day 7.7 to 8.8), 26 texts under 4.5 to 1 (2000 x 993, measured against the pixels behind the text).
+   With 26 % the medians are 7.8, 6.4, 7.3 and 7.9, and one sign (the star, 24 px) stays under 4.5. Only the stage,
+   only the night, only the light tone; the setting "Karten-Kontrast" keeps its own value. The phone is not touched
+   (its night is a veil over its own picture and was not measured). */
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"][data-night="true"] { --wg-glas: .74; }

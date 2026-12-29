@@ -1,0 +1,13 @@
+/* ---- Runde 29.12. · konto ---- */
+/* Sizes and layout of the app (never the look: no look selector here). Desktop only: root .stage; phone: root .m-shell. */
+
+/* lists in the delete flow and on the privacy page: short lines under a field label */
+.konto-liste { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; line-height: 1.45; }
+.konto-liste code { font-size: inherit; overflow-wrap: anywhere; }
+/* the quiet entries at the end of the account sheet (Datenschutz, Konto löschen) */
+.konto-leise { gap: 16px; flex-wrap: wrap; margin-top: 4px; }
+.m-shell .konto-leise .link { padding: 9px 0; }
+/* the answer of the server under the password: a whole sentence, so it wraps */
+.konto-meldung { display: flex; }
+.konto-meldung:empty { display: none; }
+.konto-meldung > .pill { white-space: normal; line-height: 1.4; text-align: left; height: auto; min-height: 0; padding-top: 6px; padding-bottom: 6px; border-radius: 10px; }

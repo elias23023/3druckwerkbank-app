@@ -1,0 +1,9 @@
+/* The round of 29 December: one file per part, so every part can be taken over on its own.
+   Imported in src/wasser/wasser.ts after the app's stylesheets and BEFORE the look (the look must come last). */
+@import './boegen.css';
+@import './projektform.css';
+@import './einstellungen.css';
+@import './kleine.css';
+@import './projekt.css';
+@import './handy-projekt.css';
+@import './konto.css';

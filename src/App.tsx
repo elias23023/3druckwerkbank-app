@@ -34,6 +34,9 @@ function useMedia(q: string) {
   useEffect(() => { const mq = window.matchMedia(q); const on = () => setM(mq.matches); mq.addEventListener('change', on); return () => mq.removeEventListener('change', on); }, [q]);
   return m;
 }
+/** Keeps the last value while `hold` is set. The shell (phone or desktop) must not change under an open sheet: turning a
+ *  tablet would build the form anew in the other shell and lose what was typed. */
+function useHeld<T>(value: T, hold: boolean) { const [kept, setKept] = useState(value); if (!hold && kept !== value) setKept(value); return hold ? kept : value; }
 
 export function App() {
   const route = useRoute();
@@ -81,7 +84,7 @@ export function App() {
     document.documentElement.toggleAttribute('data-karten-kontrast', stark);
   }, [glas, reducedTransparency]);
   const coarse = useMedia('(pointer: coarse)');
-  const mobile = useMedia(MOBILE_QUERY);
+  const mobile = useHeld(useMedia(MOBILE_QUERY), !!sheet);
   const motionReduced = settings.motion === 'reduziert' || (settings.motion === 'auto' && reducedPref);
   useEffect(() => { document.documentElement.dataset.motion = motionReduced ? 'reduziert' : 'voll'; }, [motionReduced]);
   // Panels sind für 1920×1080 gesetzt: auf flacheren oder kleineren Bildschirmen werden sie als Ganzes kleiner, statt Inhalte abzuschneiden

@@ -1,12 +1,14 @@
 import { fuell } from './lichtspur';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { Field, Seg } from './Glass';
 import { kartenglas, inselbilder } from '../lib/geraetegrafik';
-import { IGear, IInfo, IDownload, IUpload, IRefresh, ITrash, IUser, IPrinter, IWrench } from './Icons';
-import { fmtDate, fmtNum } from '../lib/format';
-import { searchPlaces, hasPlace, type Place } from '../lib/weather';
+import { IGear, IInfo, IDownload, IUpload, IRefresh, ITrash, IUser, IPrinter, IWrench, IChevR } from './Icons';
+import { weich } from './gehen';
+import { fmtDate, fmtNum, sourceLabel } from '../lib/format';
+import { OrtSuche } from './OrtBogen';
+import { Sprungleiste } from './Sprungleiste';
 import { Dateipaket } from './Dateipaket';
 import { aktuellerTagebuchSchluessel } from './useProjektEntwurf';
 import { Designstudio } from './Designstudio';
@@ -21,42 +23,8 @@ function storageBytes(): { total: number; photos: number } {
   try { const raw = localStorage.getItem(storageName) ?? ''; const photos = (raw.match(/data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+/g) ?? []).reduce((a, m) => a + m.length, 0); return { total: raw.length, photos }; } catch { return { total: 0, photos: 0 }; }
 }
 
-/** Ort für Wetter, Tageslicht und Solarfenster: suchen und auswählen oder den eigenen Standort übernehmen. */
-function OrtFeld({ focus }: { focus?: boolean }) {
-  const loc = useStore((s) => s.settings.location); const chosen = hasPlace(loc);
-  // opened for the place (a weather view's „Ort wählen“, the first steps): the field is brought into view and the search takes the cursor
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (!focus) return; const el = box.current; if (!el) return; el.scrollIntoView({ block: 'center' }); el.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true }); }, [focus]); const setLocation = useStore((s) => s.setLocation); const toast = useStore((s) => s.toast);
-  const [q, setQ] = useState(''); const [hits, setHits] = useState<Place[] | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const pick = (name: string, lat: number, lon: number, tz: string) => { setLocation({ name, lat, lon, tz }); setHits(null); setQ(''); setErr(''); toast(`Ort für das Wetter: ${name.split(',')[0]}`); };
-  const search = async () => {
-    if (q.trim().length < 2) return;
-    setBusy(true); setErr('');
-    try { const r = await searchPlaces(q, AbortSignal.timeout(10_000)); setHits(r); if (r.length === 0) setErr('Kein Ort gefunden. Probiere einen anderen Namen oder die Postleitzahl.'); }
-    catch { setHits(null); setErr('Die Ortssuche ist gerade nicht erreichbar.'); }
-    finally { setBusy(false); }
-  };
-  const here = () => {
-    if (!navigator.geolocation) { setErr('Dieser Browser gibt keinen Standort frei.'); return; }
-    setBusy(true); setErr('');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => { setBusy(false); pick('Mein Standort', Math.round(pos.coords.latitude * 10000) / 10000, Math.round(pos.coords.longitude * 10000) / 10000, Intl.DateTimeFormat().resolvedOptions().timeZone); },
-      () => { setBusy(false); setErr('Der Standort wurde nicht freigegeben.'); }, { timeout: 10_000, maximumAge: 600_000 });
-  };
-  return (
-    <Field label="Ort für Wetter, Tageslicht und Solarfenster">
-      {chosen ? <div className="row small" style={{ gap: 8 }}><b className="grow ellipsis">{loc.name}</b><span className="xs muted" style={{ flex: 'none' }}>{fmtNum(loc.lat, 2)}° / {fmtNum(loc.lon, 2)}°</span></div> : <span className="small muted">Noch kein Ort gewählt. Such deinen Ort oder nimm deinen Standort.</span>}
-      <div className="row ort-suche" ref={box} style={{ gap: 6 }}>
-        <input className="input grow" value={q} maxLength={80} placeholder="Ort oder Postleitzahl suchen" aria-label="Ort suchen" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void search(); }} />
-        <button className="btn btn--sm" disabled={busy || q.trim().length < 2} onClick={() => void search()}>{busy ? 'Suche …' : 'Suchen'}</button>
-        <button className="btn btn--sm btn--ghost" disabled={busy} onClick={here} title="Meinen Standort verwenden">Mein Standort</button>
-      </div>
-      {hits && hits.length ? <div className="list">{hits.map((h, i) => <button key={`${h.lat}-${h.lon}-${i}`} className="item place-hit" onClick={() => pick([h.name, h.detail.split(', ')[0]].filter(Boolean).join(', '), h.lat, h.lon, h.tz)}><b className="small">{h.name}</b><span className="xs muted grow ellipsis">{h.detail}</span></button>)}</div> : null}
-      {err ? <span className="pill pill--warn xs" style={{ alignSelf: 'flex-start', whiteSpace: 'normal' }}>{err}</span> : null}
-      <span className="xs muted">Quelle: Open-Meteo. Der Ort gilt für diesen Bereich und wird mit dem Konto synchronisiert.</span>
-    </Field>
-  );
-}
+/** The four sections of the settings, in the order of the sheet: the jump bar at its top rolls to their headings. */
+const ABSCHNITTE = [{ id: 'ein-ansicht', name: 'Ansicht' }, { id: 'ein-werkstatt', name: 'Werkstatt' }, { id: 'ein-ort', name: 'Ort & Energie' }, { id: 'ein-daten', name: 'Daten & Konto' }];
 
 export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
   const s = useStore();
@@ -65,6 +33,7 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
   const bilder = inselbilder.useWahl();
   const [err, setErr] = useState('');
   const [en, setEn] = useState({ wh: '', projectId: '', source: 'messung' as 'messung' | 'schaetzung', note: '' });
+  const [logOpen, setLogOpen] = useState(false);   // the consumption log stays folded until it is asked for
   const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-export-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Download angefordert für ${a.download}`); };
   // what a chosen file is, before anything is asked or replaced
   const fileError = (t: string) => { try { const j = JSON.parse(t); return j && j.version === 1 && Array.isArray(j.projects) ? '' : 'Das ist keine Sicherung der 3Druckwerkbank.'; } catch { return 'Die Datei ist kein gültiges JSON.'; } };
@@ -75,6 +44,8 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
   const mats = [...new Set(s.spools.map((x) => x.material))];
   return (
     <Sheet title="Einstellungen" icon={<IGear />} onClose={s.closeSheet} sofort foot={<><button className="btn" onClick={() => s.openSheet({ kind: 'ueber' })}><IInfo width={14} height={14} /> Über diesen Entwurf</button></>}>
+      <Sprungleiste ziele={ABSCHNITTE} />
+      <h3 className="ein-titel" id="ein-ansicht">Ansicht</h3>
       <Field label="Dein Name (max. 40 Zeichen, für die Begrüßung)"><input className="input" maxLength={40} value={st.userName ?? ''} onChange={(e) => s.setSettings({ userName: e.target.value })} placeholder="z. B. Elias" /></Field>
       <Field label="Erscheinungsbild"><Seg value={st.theme} options={[{ v: 'auto', l: 'Automatisch (Tageszeit)' }, { v: 'hell', l: 'Hell' }, { v: 'dunkel', l: 'Dunkel' }]} onChange={(v) => s.setSettings({ theme: v })} /></Field>
       <Field label="Glas für Tageskarte und Ideenfeld">
@@ -102,6 +73,8 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
         <Field label={`Parallaxe ${Math.round((st.parallax ?? 1) * 100)} %`}><input className="range" type="range" style={fuell(st.parallax ?? 1, 0, 1.5)} min={0} max={1.5} step={0.1} value={st.parallax ?? 1} onChange={(e) => s.setSettings({ parallax: Number(e.target.value) })} /></Field>
       </div>
       <label className="row small" style={{ cursor: 'pointer' }}><input type="checkbox" checked={st.showQuote} onChange={(e) => s.setSettings({ showQuote: e.target.checked })} /> Spruch des Tages anzeigen (wechselt täglich und nach Tageszeit)</label>
+      <div className="hr" />
+      <h3 className="ein-titel" id="ein-werkstatt">Werkstatt</h3>
       <Field label="Hinweise">
         <Seg value={st.notifications ?? 'alle'} options={[{ v: 'alle', l: 'Alle' }, { v: 'wichtig', l: 'Nur wichtige' }, { v: 'aus', l: 'Aus' }]} onChange={(v) => s.setSettings({ notifications: v })} />
         <span className="xs muted">„Nur wichtige“ zählt Warnungen und Konflikte. „Aus“ blendet die Zahl aus.</span>
@@ -115,7 +88,8 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'geraete' })}><IPrinter width={13} height={13} /> Drucker &amp; Geräte ({s.devices.filter((d) => d.kind !== 'werkzeug').length})</button><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'geraete', tab: 'werkzeuge' })}><IWrench width={13} height={13} /> Werkzeuge ({s.devices.filter((d) => d.kind === 'werkzeug').length})</button><span className="xs muted">Eigene Drucker, AMS, Trockner und Werkzeuge anlegen, bearbeiten und löschen.</span></div>
       </Field>
       <div className="hr" />
-      <OrtFeld focus={focus === 'ort'} />
+      <h3 className="ein-titel" id="ein-ort">Ort &amp; Energie</h3>
+      <OrtSuche focus={focus === 'ort'} />
       <div className="grid2">
         <Field label="PV-Anlage (kWp, 0 = keine)"><input className="input" type="number" step="0.5" min={0} value={st.pvKwp} onChange={(e) => s.setSettings({ pvKwp: Number(e.target.value) })} /></Field>
         <Field label="Strompreis (€/kWh)"><input className="input" type="number" step="0.01" min={0} value={st.pricePerKwh} onChange={(e) => s.setSettings({ pricePerKwh: Number(e.target.value) })} /></Field>
@@ -130,15 +104,17 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
           <input className="input grow" placeholder="Notiz" value={en.note} onChange={(e) => setEn({ ...en, note: e.target.value })} />
           <button className="btn btn--sm" disabled={!Number(en.wh)} onClick={() => { s.addEnergy({ at: new Date().toISOString(), wh: Number(en.wh), projectId: en.projectId || undefined, pricePerKwh: st.pricePerKwh, source: en.source, note: en.note || undefined }); setEn({ ...en, wh: '', note: '' }); }}>Erfassen</button>
         </div>
-        {energy.slice(0, 12).map((e) => <div key={e.id} className="row small"><span className="muted" style={{ width: 70 }}>{fmtDate(e.at)}</span><b>{fmtNum(e.wh)} Wh</b><span className={`pill xs ${e.source === 'messung' ? 'pill--ok' : 'pill--warn'}`}>{e.source}</span><span className="muted grow ellipsis">{s.projects.find((p) => p.id === e.projectId)?.name ?? '–'}{e.note ? ` · ${e.note}` : ''}</span><span>{fmtNum((e.wh / 1000) * e.pricePerKwh, 2)} €</span><button className="btn btn--icon btn--ghost" style={{ width: 22, height: 22 }} aria-label="Eintrag löschen" title="Löschen" onClick={() => s.deleteEnergy(e.id)}><ITrash width={11} height={11} /></button></div>)}
+        {energy.length ? <button type="button" className="btn btn--sm ein-falt__kopf" aria-expanded={logOpen} aria-controls={logOpen ? 'ein-protokoll' : undefined} onClick={() => setLogOpen(!logOpen)}><IChevR className="ein-falt__pfeil" width={13} height={13} aria-hidden="true" /> Verbrauchsprotokoll ({energy.length})</button> : null}
+        {logOpen && energy.length ? <div className="ein-protokoll" id="ein-protokoll">{energy.slice(0, 12).map((e) => <div key={e.id} {...weich(e.id, () => !(useStore.getState().energy ?? []).some((x) => x.id === e.id))} className="row small ein-wert"><span className="muted ein-wert__tag">{fmtDate(e.at)}</span><b>{fmtNum(e.wh)} Wh</b><span className={`pill xs ${e.source === 'messung' ? 'pill--ok' : 'pill--warn'}`}>{sourceLabel(e.source)}</span><span className="muted grow ellipsis ein-wert__was">{s.projects.find((p) => p.id === e.projectId)?.name ?? '–'}{e.note ? ` · ${e.note}` : ''}</span><span>{fmtNum((e.wh / 1000) * e.pricePerKwh, 2)} €</span><button className="btn btn--icon btn--ghost ein-wert__weg" aria-label="Eintrag löschen" title="Löschen" onClick={() => s.deleteEnergy(e.id)}><ITrash width={11} height={11} /></button></div>)}{energy.length > 12 ? <span className="xs muted">Die 12 neuesten von {energy.length} Einträgen.</span> : null}</div> : null}
         <span className="xs muted">Gesamt: {fmtNum(energy.reduce((a, e) => a + e.wh, 0) / 1000, 2)} kWh · {fmtNum(energy.reduce((a, e) => a + (e.wh / 1000) * e.pricePerKwh, 0), 2)} € (Verbrauch × Preis). Messung und Schätzung bleiben getrennt; fehlende Werte sind keine Nullkosten.</span>
       </Field>
       <div className="hr" />
+      <h3 className="ein-titel" id="ein-daten">Daten &amp; Konto</h3>
       <Field label="Bereich">
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><span className={`ws-chip ws-chip--${workspace}`}><i className="dot" />{WORKSPACE_META[workspace].label}</span><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'bereich' })}>Bereich wechseln</button><span className="xs muted">{WORKSPACE_META[workspace].hint}</span></div>
       </Field>
       <Field label="Konto">
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'konto' })}><IUser width={13} height={13} /> Konto &amp; Synchronisation</button><span className="xs muted">Anmelden mit Google oder E-Mail, Daten auf allen Geräten.</span></div>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'konto' })}><IUser width={13} height={13} /> Konto &amp; Synchronisation</button><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'datenschutz' })}>Datenschutz und Konto löschen</button><span className="xs muted">Anmelden mit Google oder E-Mail, Daten auf allen Geräten.</span></div>
       </Field>
       <Field label="Daten">
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>

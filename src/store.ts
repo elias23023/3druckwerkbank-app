@@ -28,7 +28,11 @@ export type SheetKind =
   | { kind: 'hinweise' }
   | { kind: 'konto'; resetToken?: string }
   | { kind: 'bereich' }
-  | { kind: 'menue' };
+  | { kind: 'menue' }
+  /** the place alone: search, own position, closes after the choice (src/ui/OrtBogen.tsx) */
+  | { kind: 'ort' }
+  /** what is stored where, and the way to delete the account (src/ui/Datenschutz.tsx) */
+  | { kind: 'datenschutz' };
 
 interface UiState { sheet?: SheetKind; commandOpen: boolean; drafts: Record<string, unknown>; toast?: { id: number; text: string; undo?: boolean }; recent: string[]; spotlight?: { projectId: string; until: number } }
 
@@ -475,6 +479,8 @@ export const useStore = create<Store>()(
       wrap('cancelPrint', (prid: string) => (get().prints.find((p) => p.id === prid)?.status === 'läuft' ? 'Druck abgebrochen' : 'Aus der Warteschlange entfernt'));
       wrap('finishPrint', (prid: string, result: string, grams?: number) => { const p = get().prints.find((x) => x.id === prid); const used = Number.isFinite(grams) && (grams as number) >= 0 ? (grams as number) : p?.gramsPlanned ?? 0; return `Gebucht: ${resultLabel(result)}, ${fmtGrams(used)}`; });
       wrap('deleteMaintenance', () => 'Wartung gelöscht');
+      // (29.12.) a start is only a note in the app, entered with one tap on three places: it can be taken back like a booked result
+      wrap('startNextPrint', (printerId: string) => { const next = get().prints.filter((p) => p.printerId === printerId && p.status === 'wartend').sort((x, y) => x.queueOrder - y.queueOrder)[0]; return next ? `Start eingetragen: ${next.name}` : 'Start eingetragen'; });
       wrap('removeFile', () => 'Datei entfernt');
       wrap('deleteShopping', () => 'Von der Einkaufsliste entfernt');
       wrap('deleteEnergy', () => 'Eintrag gelöscht');

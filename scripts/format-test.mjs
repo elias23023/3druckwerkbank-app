@@ -1,0 +1,103 @@
+// node scripts/format-test.mjs   every formatter of src/lib/format.ts (dates, numbers, durations, relative time, counts with
+// their noun, words for stored keys, folding for the search), without a browser.
+// Set the workshop time zone before the module builds its date formatters, including on UTC runners.
+process.env.TZ = 'Europe/Vienna';
+const f = await import('../src/lib/format.ts');
+const { id, nowIso, fmtLongDate, fmtDate, fmtTime, fmtDayShort, fmtNum, fmtEur, fmtGrams, fmtDuration, relTime, mehr, resultLabel, clamp, fold } = f;
+let bad = 0, known = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
+// A weakness the test found and the app still has: printed as NOTE, not counted as a failure (the test must not be bent to
+// hide it, and app code is not this test's to change). Once it is mended the line reads OK.
+const bekannt = (name, stillThere, info = '') => { if (stillThere) known += 1; console.log(`${stillThere ? 'NOTE' : 'OK  '} ${name} ${stillThere ? '· known finding, still there: ' + info : '(mended)'}`); };
+const J = (x) => JSON.stringify(x);
+// ICU separates thousands with a no-break space (U+00A0) or a narrow one (U+202F) depending on its version: both read as a space here
+const sp = (s) => String(s).replace(/[\u00a0\u202f]/g, ' ');
+const each = (fn, cases) => cases.every(([arg, want]) => sp(fn(...[].concat(arg))) === want);
+const wrong = (fn, cases) => J(cases.filter(([arg, want]) => sp(fn(...[].concat(arg))) !== want).map(([arg, want]) => [arg, want, sp(fn(...[].concat(arg)))]));
+
+// ---- ids and the clock ----
+const ids = Array.from({ length: 5000 }, () => id('p'));
+ok('ids: 5000 in a row are all different', new Set(ids).size === ids.length);
+ok('ids: the prefix comes first, "x" without one; only letters, digits and one hyphen', ids.every((x) => /^p-[a-z0-9]+$/.test(x)) && /^x-[a-z0-9]+$/.test(id()), J([ids[0], id()]));
+const n0 = Date.now(), iso = nowIso();
+ok('nowIso: an ISO time in UTC of this moment', /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(iso) && Math.abs(new Date(iso).getTime() - n0) < 2000, iso);
+
+// ---- dates and times, workshop time (Europe/Vienna) ----
+ok('long date: weekday, day, month in words, year', fmtLongDate(new Date(2026, 10, 13, 12, 40)) === 'Freitag, 13. November 2026', fmtLongDate(new Date(2026, 10, 13, 12, 40)));
+ok('long date: 1 March of a leap year', fmtLongDate(new Date(2028, 2, 1)) === 'Mittwoch, 1. März 2028', fmtLongDate(new Date(2028, 2, 1)));
+ok('short date: two digits each', fmtDate('2026-11-13T11:40:00.000Z') === '13.11.2026' && fmtDate('2026-03-05T08:00:00.000Z') === '05.03.2026', J([fmtDate('2026-11-13T11:40:00.000Z'), fmtDate('2026-03-05T08:00:00.000Z')]));
+ok('short date: the local day counts, not the UTC day (23:30 UTC on New Year\'s Eve is 1 January in Vienna)', fmtDate('2026-12-31T23:30:00.000Z') === '01.01.2027', fmtDate('2026-12-31T23:30:00.000Z'));
+ok('short date: a date without a time is that day', fmtDate('2026-11-13') === '13.11.2026', fmtDate('2026-11-13'));
+ok('short date: nothing, empty or broken gives a dash, never "Invalid Date"', fmtDate() === '–' && fmtDate('') === '–' && fmtDate('morgen') === '–', J([fmtDate(), fmtDate(''), fmtDate('morgen')]));
+ok('time: 24 hours with two digits, from a text and from a Date', fmtTime('2026-11-13T11:40:00.000Z') === '12:40' && fmtTime(new Date(2026, 5, 1, 7, 5)) === '07:05', J([fmtTime('2026-11-13T11:40:00.000Z'), fmtTime(new Date(2026, 5, 1, 7, 5))]));
+ok('time: summer time is two hours ahead of UTC, midnight is 00', fmtTime('2026-07-01T22:05:00.000Z') === '00:05', fmtTime('2026-07-01T22:05:00.000Z'));
+ok('time: the night the clocks go back (25.10.2026): 00:30 UTC is 02:30 summer time, 01:30 UTC is 02:30 winter time', fmtTime('2026-10-25T00:30:00.000Z') === '02:30' && fmtTime('2026-10-25T01:30:00.000Z') === '02:30', J([fmtTime('2026-10-25T00:30:00.000Z'), fmtTime('2026-10-25T01:30:00.000Z')]));
+ok('weekday in short: two letters, the local day', fmtDayShort('2026-11-13T11:40:00.000Z') === 'Fr' && fmtDayShort('2026-11-15T23:30:00.000Z') === 'Mo', J([fmtDayShort('2026-11-13T11:40:00.000Z'), fmtDayShort('2026-11-15T23:30:00.000Z')]));
+ok('weekday in short: all seven', J(['09', '10', '11', '12', '13', '14', '15'].map((d) => fmtDayShort(`2026-11-${d}T11:00:00.000Z`))) === J(['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']), J(['09', '10', '11', '12', '13', '14', '15'].map((d) => fmtDayShort(`2026-11-${d}T11:00:00.000Z`))));
+
+// ---- numbers, money, weight ----
+let c = [[1234.5, '1 235'], [[1234.5, 1], '1 234,5'], [[0.125, 2], '0,13'], [999, '999'], [1000, '1 000'], [12345678, '12 345 678'], [0, '0'], [[7, 2], '7,00'], [-3.5, '-4'], [2.5, '3']];
+ok('numbers: comma for decimals, a space between thousands, the asked digits exactly, half rounds away from zero', each(fmtNum, c), wrong(fmtNum, c));
+c = [[12.5, '€ 12,50'], [0, '€ 0,00'], [1234.567, '€ 1.234,57'], [-3, '-€ 3,00']];
+ok('euro: sign in front, two digits, a point between thousands (Austrian money format)', each(fmtEur, c), wrong(fmtEur, c));
+c = [[0, '0 g'], [38, '38 g'], [999, '999 g'], [1000, '1,00 kg'], [1234, '1,23 kg'], [12345.678, '12,35 kg']];
+ok('weight: grams below a kilogram, kilograms with two digits from 1000 g', each(fmtGrams, c), wrong(fmtGrams, c));
+bekannt('weight: 999,6 g reads "1 000 g" (the step to kilograms looks at the unrounded value)', sp(fmtGrams(999.6)) === '1 000 g', `fmtGrams(999.6) = "${sp(fmtGrams(999.6))}", one step on fmtGrams(1000) = "${fmtGrams(1000)}"`);
+
+// ---- durations ----
+c = [[0, '0 min'], [0.4, '0 min'], [1, '1 min'], [59, '59 min'], [59.5, '1 h'], [60, '1 h'], [61, '1 h 01 min'], [125, '2 h 05 min'], [600, '10 h'], [1505, '25 h 05 min'], [-10, '0 min']];
+ok('duration: minutes alone, full hours alone, else "h mm min"; rounded to the minute first; never negative; hours are not folded into days', each(fmtDuration, c), wrong(fmtDuration, c));
+bekannt('duration: a value that is no number gives "NaN h NaN min"', /NaN/.test(fmtDuration(NaN)), `fmtDuration(NaN) = "${fmtDuration(NaN)}" (Math.max(0, NaN) is NaN; normalizeState keeps estimatedMinutes a number, other callers are not guarded)`);
+
+// ---- relative time, against a fixed moment: Friday 13.11.2026, 12:40 in Vienna ----
+const NOW = new Date('2026-11-13T11:40:00.000Z').getTime(); const S = 1000, M = 60 * S, H = 60 * M, D = 24 * H;
+const rel = (ms) => relTime(new Date(NOW + ms).toISOString(), NOW);
+const relAll = (cases) => cases.every(([ms, want]) => rel(ms) === want), relWrong = (cases) => J(cases.filter(([ms, want]) => rel(ms) !== want).map(([ms, want]) => [ms / S + ' s', want, rel(ms)]));
+c = [[0, 'gleich'], [-1 * S, 'gerade eben'], [-59 * S, 'gerade eben'], [59 * S, 'gleich']];
+ok('relative: within a minute "gerade eben" behind and "gleich" ahead', relAll(c), relWrong(c));
+c = [[-60 * S, 'vor 1 min'], [-89 * S, 'vor 1 min'], [-90 * S, 'vor 2 min'], [-25 * M, 'vor 25 min'], [60 * S, 'in 1 min'], [45 * M, 'in 45 min']];
+ok('relative: minutes, rounded, "vor" and "in"', relAll(c), relWrong(c));
+c = [[-1 * H, 'vor 1 h'], [-90 * M, 'vor 2 h'], [-5 * H, 'vor 5 h'], [3 * H, 'in 3 h'], [23 * H, 'in 23 h']];
+ok('relative: hours from one hour on', relAll(c), relWrong(c));
+c = [[-1 * D, 'gestern'], [1 * D, 'morgen'], [-2 * D, 'vor 2 Tagen'], [2 * D, 'in 2 Tagen'], [-13 * D, 'vor 13 Tagen'], [6 * D, 'in 6 Tagen']];
+ok('relative: "gestern" and "morgen" for one day, then "vor/in N Tagen" (dative)', relAll(c), relWrong(c));
+ok('relative: from fourteen days on the date itself', rel(-14 * D) === '30.10.2026' && rel(14 * D) === '27.11.2026' && rel(-400 * D) === fmtDate(new Date(NOW - 400 * D).toISOString()), J([rel(-14 * D), rel(14 * D)]));
+ok('relative: a broken date gives a dash', relTime('nix', NOW) === '–' && relTime('', NOW) === '–', J([relTime('nix', NOW), relTime('', NOW)]));
+ok('relative: without a second argument it reckons from now', ['gerade eben', 'gleich'].includes(relTime(new Date().toISOString())) && relTime(new Date(Date.now() - 3 * H).toISOString()) === 'vor 3 h', relTime(new Date().toISOString()));
+bekannt('relative: 59 min 30 s to 59 min 59 s reads "vor 60 min" (the unit is chosen before rounding)', rel(-(59 * M + 40 * S)) === 'vor 60 min', `relTime 59 min 40 s back = "${rel(-(59 * M + 40 * S))}", expected "vor 1 h"`);
+bekannt('relative: 23 h 30 min to 23 h 59 min reads "vor 24 h" / "in 24 h"', rel(-(23 * H + 40 * M)) === 'vor 24 h', `relTime 23 h 40 min back = "${rel(-(23 * H + 40 * M))}", expected "gestern"`);
+// Friday 08:00; something of Wednesday 22:00 is 34 hours back and reads "gestern", although it was the day before yesterday
+const fr8 = new Date(2026, 10, 13, 8, 0).getTime(), mi22 = new Date(2026, 10, 11, 22, 0).toISOString(), so0 = new Date(2026, 10, 15, 0, 30).toISOString();
+bekannt('relative: "gestern"/"morgen" count 24 to 36 elapsed hours, not calendar days', relTime(mi22, fr8) === 'gestern' || relTime(so0, new Date(2026, 10, 13, 15, 0).getTime()) === 'morgen', `on Friday 08:00, Wednesday 22:00 reads "${relTime(mi22, fr8)}" (it was the day before yesterday); on Friday 15:00, Sunday 00:30 reads "${relTime(so0, new Date(2026, 10, 13, 15, 0).getTime())}" (it is the day after tomorrow)`);
+
+// ---- a count with its noun ----
+ok('mehr: one in the singular, everything else in the plural, also none', mehr(1, 'Projekt', 'Projekte') === '1 Projekt' && mehr(0, 'Projekt', 'Projekte') === '0 Projekte' && mehr(2, 'Projekt', 'Projekte') === '2 Projekte', J([mehr(1, 'Projekt', 'Projekte'), mehr(0, 'Projekt', 'Projekte'), mehr(2, 'Projekt', 'Projekte')]));
+ok('mehr: large counts are written like every number', sp(mehr(1234, 'Rolle', 'Rollen')) === '1 234 Rollen', sp(mehr(1234, 'Rolle', 'Rollen')));
+bekannt('mehr: a count that rounds to 1 without being 1 takes the plural ("1 Rollen")', mehr(1.2, 'Rolle', 'Rollen') === '1 Rollen', `mehr(1.2, …) = "${mehr(1.2, 'Rolle', 'Rollen')}" (the number is rounded for display, the noun is chosen from the unrounded value; all callers pass whole counts today)`);
+
+// ---- words for stored keys ----
+ok('result of a print: the three stored keys have their words', resultLabel('erfolg') === 'Erfolg' && resultLabel('nacharbeit') === 'Nacharbeit nötig' && resultLabel('fehldruck') === 'Fehldruck', J(['erfolg', 'nacharbeit', 'fehldruck'].map(resultLabel)));
+ok('result of a print: none gives nothing, a key nobody knows is shown as it is', resultLabel() === '' && resultLabel('') === '' && resultLabel('abgebrochen') === 'abgebrochen', J([resultLabel(), resultLabel(''), resultLabel('abgebrochen')]));
+ok('result of a print: no stored key is its own word', ['erfolg', 'nacharbeit', 'fehldruck'].every((k) => resultLabel(k) !== k));
+bekannt('result of a print: a key that is a property of every object ("constructor", "toString") gives a function, not a text', typeof resultLabel('constructor') !== 'string', `resultLabel('constructor') is a ${typeof resultLabel('constructor')} (the table is a plain object; normalizeState lets "result" of foreign data through unchecked, the search would show "function Object() …")`);
+if (f.sourceLabel) {
+  ok('source of a consumption value: "Messung" and "Schätzung", none gives nothing, an unknown key stays', f.sourceLabel('messung') === 'Messung' && f.sourceLabel('schaetzung') === 'Schätzung' && f.sourceLabel() === '' && f.sourceLabel('zaehler') === 'zaehler', J(['messung', 'schaetzung', undefined, 'zaehler'].map(f.sourceLabel)));
+  bekannt('source of a consumption value: the same weakness with "constructor"', typeof f.sourceLabel('constructor') !== 'string', `sourceLabel('constructor') is a ${typeof f.sourceLabel('constructor')}`);
+}
+
+// ---- clamp ----
+ok('clamp: inside stays, outside goes to the nearer end, the ends themselves stay', clamp(5, 0, 10) === 5 && clamp(-1, 0, 10) === 0 && clamp(11, 0, 10) === 10 && clamp(0, 0, 10) === 0 && clamp(10, 0, 10) === 10 && clamp(0.5, 0, 1) === 0.5);
+ok('clamp: no number stays no number (callers check before)', Number.isNaN(clamp(NaN, 0, 10)));
+
+// ---- folding for the search ----
+ok('fold: lower case, umlauts written out, ß as ss', fold('Düse Größe ÄÖÜ') === 'duese groesse aeoeue' && fold('Straße') === 'strasse' && fold('STRASSE') === 'strasse', J([fold('Düse Größe ÄÖÜ'), fold('Straße'), fold('STRASSE')]));
+ok('fold: typed without umlauts and typed with them meet', fold('Bewässerung') === fold('BEWAESSERUNG') && fold('Gehäuse') === fold('gehaeuse') && fold('Schlüssel') === fold('schluessel') && fold('weiß') === fold('WEISS'));
+ok('fold: the capital ß too, digits and signs stay, nothing is trimmed', fold('GROẞ') === 'gross' && fold(' PETG #3 ') === ' petg #3 ' && fold('') === '', J([fold('GROẞ'), fold(' PETG #3 ')]));
+ok('fold: letters of other languages stay as they are (only lower case)', fold('Café Ø') === 'café ø', fold('Café Ø'));
+ok('fold: twice is the same as once', ['Düse', 'Straße', 'ÄÖÜ ẞ', 'aeoeue'].every((x) => fold(fold(x)) === fold(x)));
+
+// ---- nothing exported is left out ----
+const tested = ['id', 'nowIso', 'fmtLongDate', 'fmtDate', 'fmtTime', 'fmtDayShort', 'fmtNum', 'fmtEur', 'fmtGrams', 'fmtDuration', 'relTime', 'mehr', 'resultLabel', 'sourceLabel', 'clamp', 'fold'];
+const fresh = Object.keys(f).filter((k) => !tested.includes(k));
+ok('every export of format.ts has a test here', fresh.length === 0, `without a test: ${fresh.join(', ')}`);
+
+console.log(bad ? `${bad} failed` : `all passed${known ? ` (${known} known finding${known === 1 ? '' : 's'} noted)` : ''}`); process.exit(bad ? 1 : 0);

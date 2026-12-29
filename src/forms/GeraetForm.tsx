@@ -7,6 +7,7 @@ import { Field, Seg } from '../ui/Glass';
 import type { Device, DeviceKind } from '../types';
 import { id } from '../lib/format';
 import { IPrinter, ILayers, IWrench, ITrash, IPlus, IThermo } from '../ui/Icons';
+import { Zahlfeld } from '../ui/Zahlfeld';
 
 export const KIND_LABEL: Record<DeviceKind, string> = { drucker: 'Drucker', ams: 'AMS / Materialwechsler', trockner: 'Trockner', werkzeug: 'Werkzeug' };
 export const STATUS_BY_KIND: Record<DeviceKind, Device['status'][]> = {
@@ -73,9 +74,9 @@ export function GeraetForm({ deviceId, deviceKind, projectId, returnTo }: { devi
         {d.kind !== 'werkzeug' ? <Field label="Wartungsseite des Herstellers (Link, leer = bekannte Seite zum Modell)"><input className="input" type="url" inputMode="url" value={d.maintenanceUrl ?? ''} maxLength={500} placeholder={wartungsseite({ name: d.name, model: d.model })?.url ?? 'https://…'} onChange={(e) => upd({ maintenanceUrl: e.target.value || undefined })} /></Field> : null}
         {d.kind === 'drucker' && (bambu.devices.length > 0 || d.bambuId) ? <Field label="Bambu-Drucker (Live-Stand)"><select className="select" value={d.bambuId ?? ''} onChange={(e) => upd({ bambuId: e.target.value || undefined })}><option value="">nicht verknüpft</option>{d.bambuId && !bambu.devices.some((x) => x.id === d.bambuId) ? <option value={d.bambuId}>verknüpft (gerade nicht erreichbar)</option> : null}{bambu.devices.map((x) => <option key={x.id} value={x.id}>{x.name}{x.model ? ` · ${x.model}` : ''}</option>)}</select></Field> : null}
         {d.kind === 'drucker' ? <Field label="Düse"><input className="input" value={d.nozzle ?? ''} maxLength={40} onChange={(e) => upd({ nozzle: e.target.value || undefined })} placeholder="0,4 mm" /></Field> : null}
-        {d.kind === 'drucker' ? <Field label="Leistung im Druck (W)"><input className="input" type="number" min={0} step={10} value={d.wattage ?? ''} onChange={(e) => upd({ wattage: e.target.value ? Math.max(0, Number(e.target.value)) : undefined })} /></Field> : null}
-        {d.kind !== 'werkzeug' ? <Field label="Betriebsstunden"><input className="input" type="number" min={0} step={1} value={Number.isFinite(d.hoursTotal) ? Math.round(d.hoursTotal * 10) / 10 : 0} onChange={(e) => upd({ hoursTotal: Math.max(0, Number(e.target.value) || 0) })} /></Field> : null}
-        {d.kind === 'ams' ? <Field label="Anzahl Slots"><input className="input" type="number" min={1} max={16} value={d.slots?.length ?? 4} onChange={(e) => setSlotCount(Number(e.target.value))} /></Field> : null}
+        {d.kind === 'drucker' ? <Field label="Leistung im Druck (W)"><Zahlfeld min={0} step={10} value={d.wattage} onChange={(n) => upd({ wattage: n === undefined ? undefined : Math.max(0, n) })} /></Field> : null}
+        {d.kind !== 'werkzeug' ? <Field label="Betriebsstunden"><Zahlfeld min={0} step={1} leer={0} stellen={1} value={Number.isFinite(d.hoursTotal) ? d.hoursTotal : 0} onChange={(n) => upd({ hoursTotal: Math.max(0, n ?? 0) })} /></Field> : null}
+        {d.kind === 'ams' ? <Field label="Anzahl Slots"><Zahlfeld min={1} max={16} value={d.slots?.length ?? 4} onChange={(n) => { if (n !== undefined) setSlotCount(n); }} /></Field> : null}
         {d.kind === 'ams' ? <Field label="Gehört zu Drucker"><select className="select" value={d.parentId ?? ''} onChange={(e) => upd({ parentId: e.target.value || undefined })}><option value="">kein Drucker</option>{printers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field> : null}
       </div>
       {d.kind === 'drucker' ? <label className="row small" style={{ cursor: 'pointer' }}><input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} /> Standarddrucker für neue Drucke</label> : null}
@@ -106,20 +107,20 @@ export function GeraeteSheet({ tab: initial }: { tab?: 'geraete' | 'werkzeuge' }
                 <span className="row" style={{ gap: 6 }}><b className="small">{d.name}</b><span className="pill xs">{KIND_LABEL[d.kind].split(' ')[0]}</span>{s.settings.defaultPrinterId === d.id ? <span className="pill xs pill--acc">Standard</span> : null}</span>
                 <span className="xs muted ellipsis">{[d.model, d.location, d.status].filter(Boolean).join(' · ')}</span>
               </button>
-              <button className="btn btn--sm btn--ghost" onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: d.id, returnTo: 'geraete' })}>Bearbeiten</button>
+              <button className="btn btn--sm btn--ghost tippziel" onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: d.id, returnTo: 'geraete' })}>Bearbeiten</button>
             </div>
           ))}
         </div>
       ) : (
         <div className="list">
           {tools.length === 0 ? <p className="muted small">Noch kein Werkzeug angelegt. Werkzeuge kannst du danach in jedem Projekt zuordnen.</p> : tools.map((t) => (
-            <div key={t.id} className="item" style={{ padding: '6px 8px' }}>
+            <div key={t.id} className="item zeile2" style={{ padding: '6px 8px' }}>
               <span className="dot" style={{ background: STATUS_COLOR[t.status] ?? '#8a8f96' }} />
               <button className="grow col dev-row" style={{ gap: 0 }} onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: t.id, returnTo: 'werkzeuge' })}>
                 <b className="small">{t.name}</b><span className="xs muted ellipsis">{[t.model, t.location, t.notes].filter(Boolean).join(' · ') || 'ohne Angaben'}</span>
               </button>
-              <select className="select" style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }} value={t.status} aria-label={`Status ${t.name}`} onChange={(e) => s.setToolStatus(t.id, e.target.value as Device['status'])}>{STATUS_BY_KIND.werkzeug.map((x) => <option key={x} value={x}>{x}</option>)}</select>
-              <button className="btn btn--sm btn--ghost" onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: t.id, returnTo: 'werkzeuge' })}>Bearbeiten</button>
+              <span className="zeile2__taten"><select className="select wahl-klein" style={{ width: 'auto' }} value={t.status} aria-label={`Status ${t.name}`} onChange={(e) => s.setToolStatus(t.id, e.target.value as Device['status'])}>{STATUS_BY_KIND.werkzeug.map((x) => <option key={x} value={x}>{x}</option>)}</select>
+              <button className="btn btn--sm btn--ghost" onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: t.id, returnTo: 'werkzeuge' })}>Bearbeiten</button></span>
             </div>
           ))}
         </div>

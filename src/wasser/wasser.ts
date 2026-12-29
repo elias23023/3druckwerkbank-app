@@ -9,6 +9,7 @@
 import '../styles/tokens.css';
 import '../styles/global.css';
 import '../mobile/mobile.css';
+import '../styles/runde/index.css';   // the round of 29.12., one file per part (still the app's rules, before the look)
 import './kern.css';
 import './mobil.css';
 import './desktop.css';
@@ -28,6 +29,7 @@ import './werkglas.css';
 import './weltglas.css';
 import './formglas.css';
 import './fachglas.css';
+import './bogenglas.css';   // sheets and forms: placeholders, focus ring, checks, symbol colours per tone (colour only)
 import './wasser-skript.js'; // Nebenwirkung: window.Wasser
 import { useEffect } from 'react';
 

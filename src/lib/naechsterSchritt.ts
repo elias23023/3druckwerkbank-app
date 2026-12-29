@@ -1,0 +1,85 @@
+/**
+ * The one next step of an opened project (pure reckoning: no store, no React, no clock, so it can be checked without a
+ * browser: scripts/naechsterschritt-test.mjs). The head of the opened project names it on its main button, the phone does the
+ * same. It only NAMES the step and says where it is done; nothing is started, booked or closed from here.
+ *
+ * `prints` is the list of the whole workshop (the queue of a printer is shared by all projects), `tasks` may be the whole
+ * list as well: both are narrowed to the project in here. Cancelled and ignored prints count as not there.
+ *
+ * Order, the first that fits wins:
+ *   1. buchen       a print of the project runs and its time is up (`resultDue`). Several: the one started first.
+ *   2. starten      a print of the project waits in front: it is the first waiting print of its printer (lowest `queueOrder`
+ *                   of all projects) and nothing runs on that printer. Several: the lowest `queueOrder`.
+ *   3. planen       the project has no print at all ("Druck planen"), unless it already counts as done (see 5.).
+ *   4. aufgabe      an open task of the project, the first by `order` (same order: the first in the list).
+ *   5. abschliessen nothing of the project runs or waits, no task is open, and the project counts as done: every milestone is
+ *                   reached or skipped, or its station is "Abgeschlossen", or it has no milestones and its progress is 100 %
+ *                   or its last booked print did not fail.
+ *   6. planen       nothing runs or waits, no task is open, and the last booked print failed ("Druck neu planen").
+ *   otherwise       no step (undefined), and `ohneSchritt` says why: a print runs, a print waits behind others, or a
+ *                   milestone is still open. An archived project never has a step.
+ *
+ * Tie-breaks that were decided here:
+ *   - A due result comes before everything, also before a waiting print of the same project (the printer is not free anyway).
+ *   - A print with status "geplant" waits, but is never "in front": only a "wartend" print can be started (store: startNextPrint).
+ *   - A fresh project with open tasks still gets "Druck planen" first: without a print nothing of the workshop moves.
+ *   - A failed print brings its own task ("Ursache prüfen", store: finishPrint), so the task comes before "Druck neu planen".
+ *   - All milestones reached wins over "Druck planen" (somebody who ticked everything is done, with or without a print in
+ *     the app) and over "Druck neu planen".
+ *   - While a print runs or waits behind others, an open task is the step; without one there is nothing to do.
+ */
+import type { PrintJob, Project, Task } from '../types';
+
+export type Schritt = { art: 'planen' | 'starten' | 'buchen' | 'aufgabe' | 'abschliessen'; titel: string; hinweis: string; printId?: string; taskId?: string };
+type Kern = Pick<Project, 'id' | 'stage' | 'progress' | 'milestones' | 'archivedAt'>;
+
+const zeit = (iso?: string) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? t : undefined; };
+const misslungen = (p: PrintJob) => p.status === 'fehlgeschlagen' || p.result === 'fehldruck';
+
+/** what the reckoning needs to know about the project, worked out once */
+function lage(p: Kern, tasks: readonly Task[], prints: readonly PrintJob[]) {
+  const mine = prints.filter((x) => x.projectId === p.id && x.status !== 'abgebrochen' && !x.ignored);
+  const faellig = mine.filter((x) => x.status === 'läuft' && x.resultDue)
+    .map((x, i) => ({ x, i, t: zeit(x.startedAt) ?? Infinity })).sort((a, b) => a.t - b.t || a.i - b.i).map((e) => e.x);
+  const vorn = mine.filter((x) => x.status === 'wartend'
+    && !prints.some((o) => o.printerId === x.printerId && o.status === 'läuft')
+    && !prints.some((o) => o.printerId === x.printerId && o.status === 'wartend' && o.id !== x.id && (o.queueOrder < x.queueOrder || (o.queueOrder === x.queueOrder && prints.indexOf(o) < prints.indexOf(x)))))
+    .sort((a, b) => a.queueOrder - b.queueOrder);
+  const laeuft = mine.filter((x) => x.status === 'läuft' && !x.resultDue);
+  const wartet = mine.filter((x) => x.status === 'wartend' || x.status === 'geplant');
+  const offen = tasks.filter((t) => t.projectId === p.id && !t.done && !t.skipped)
+    .map((t, i) => ({ t, i })).sort((a, b) => a.t.order - b.t.order || a.i - b.i).map((e) => e.t);
+  // the last booked print: the latest end, without a date the later one in the list
+  const gebucht = mine.filter((x) => x.status === 'fertig' || x.status === 'fehlgeschlagen')
+    .map((x, i) => ({ x, i, t: zeit(x.finishedAt) ?? -Infinity })).sort((a, b) => b.t - a.t || b.i - a.i).map((e) => e.x);
+  const letzter = gebucht[0] as PrintJob | undefined;
+  const meilenstein = [...p.milestones].sort((a, b) => a.order - b.order).find((m) => !m.done && !m.skipped);
+  const fertig = p.stage === 'Abgeschlossen' || (p.milestones.length > 0 ? !meilenstein : p.progress >= 100 || (!!letzter && !misslungen(letzter)));
+  return { mine, faellig, vorn, laeuft, wartet, offen, letzter, meilenstein, fertig, aktiv: faellig.length + laeuft.length + wartet.length > 0 };
+}
+
+export function naechsterSchritt(p: Kern, tasks: readonly Task[], prints: readonly PrintJob[]): Schritt | undefined {
+  if (p.archivedAt) return undefined;
+  const l = lage(p, tasks, prints);
+  if (l.faellig.length) return { art: 'buchen', titel: 'Ergebnis buchen', hinweis: `Die Druckzeit von „${l.faellig[0].name}“ ist um.`, printId: l.faellig[0].id };
+  if (l.vorn.length) return { art: 'starten', titel: 'Start eintragen', hinweis: `„${l.vorn[0].name}“ wartet auf den Start.`, printId: l.vorn[0].id };
+  if (l.mine.length === 0 && !l.fertig) return { art: 'planen', titel: 'Druck planen', hinweis: 'Noch ist kein Druck geplant.' };
+  if (l.offen.length) return { art: 'aufgabe', titel: l.offen[0].title, hinweis: l.offen.length === 1 ? 'Eine Aufgabe ist offen.' : `Die erste von ${l.offen.length} offenen Aufgaben.`, taskId: l.offen[0].id };
+  if (l.aktiv) return undefined;
+  if (l.fertig) return { art: 'abschliessen', titel: 'Projekt abschließen', hinweis: p.milestones.length > 0 && !l.meilenstein ? 'Alle Meilensteine sind erreicht.' : 'Nichts ist mehr offen.' };
+  if (l.letzter && misslungen(l.letzter)) return { art: 'planen', titel: 'Druck neu planen', hinweis: `„${l.letzter.name}“ ist misslungen.` };
+  return undefined;
+}
+
+/**
+ * Why a running project has no step right now, as one short sentence for the place where the step would stand
+ * (undefined when there is a step, and for an archived project).
+ */
+export function ohneSchritt(p: Kern, tasks: readonly Task[], prints: readonly PrintJob[]): string | undefined {
+  if (p.archivedAt || naechsterSchritt(p, tasks, prints)) return undefined;
+  const l = lage(p, tasks, prints);
+  if (l.laeuft.length) return l.laeuft.length === 1 ? `Der Druck „${l.laeuft[0].name}“ läuft.` : `${l.laeuft.length} Drucke laufen.`;
+  if (l.wartet.length) return l.wartet.length === 1 ? `„${l.wartet[0].name}“ wartet in der Warteschlange.` : `${l.wartet.length} Drucke warten in der Warteschlange.`;
+  if (l.meilenstein) return `Meilenstein „${l.meilenstein.title}“ ist offen.`;
+  return undefined;
+}

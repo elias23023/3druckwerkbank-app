@@ -12,7 +12,7 @@ import { istGrafikwahl } from './geraetegrafik';
 import { clearFileCache, keepFileCacheFor } from './pwa';
 import { makeEmptySeed } from '../seed';
 
-export interface CloudUser { id: number; email: string; name?: string | null; avatar?: string | null; provider: 'google' | 'email' }
+export interface CloudUser { id: number; email: string; name?: string | null; avatar?: string | null; provider: 'google' | 'email'; /** Node server: false for an account made with Google alone (deleting it asks for a fresh sign-in instead of the password) */ hasPassword?: boolean }
 export interface CloudHealth { configured: boolean; google: boolean; googleClientId?: string | null; user: CloudUser | null; private?: boolean }
 
 const API = '/api';
@@ -93,14 +93,82 @@ export function saveWarning(): string | null {
   return null;
 }
 
+// ---- The copy on this device when the account leaves (sign-out with a foreign workshop open, deleting the account) ----
+const LIVE_META = '3druckwerkbank:live'; // the same key as META_KEY in src/lib/live.ts: which workshop the copy in this browser belongs to
+const ECHT_KEY = '3druckwerkbank:echt:v1';
+let copyRemoved = false;
+/**
+ * Node build: the copy in this browser is the workshop of somebody else (the account is a member there, not the owner, or not even
+ * that any more). The server is asked, so this works only while the session lives; without an answer the copy counts as the account's
+ * own and stays, as it always did.
+ */
+async function foreignCopy(): Promise<boolean> {
+  const u = auth.user; if (!NODE_API || !u) return false;
+  let wid = place?.userId === u.id ? place.wid : 0;
+  if (!wid) { try { const m = JSON.parse(localStorage.getItem(LIVE_META) ?? 'null') as { userId?: number; wid?: number } | null; if (m && m.userId === u.id) wid = Number(m.wid) || 0; } catch { /* no storage */ } }
+  if (!wid) return false;
+  try { const r = await call<{ workshops: { id: number; role: string }[] }>('/workshops'); const w = r.workshops.find((x) => x.id === wid); return !w || w.role !== 'owner'; } catch { return false; }
+}
+/**
+ * Takes the workshop off this device: the entries of "Meine Werkstatt" in this browser, drafts, and the mark that says which
+ * workshop of which account the copy belonged to (with the mark left, the next sign-in would send the missing entries to that
+ * workshop as deletions, see `open` in src/lib/live.ts). Only without a session: a running sync would carry the empty state on.
+ * `all`: the place, the other settings, the weather and the backup copy go too; the look (light or dark, motion) stays.
+ * Without `all` the own settings stay (they are the member's, not the workshop's).
+ */
+export async function clearDeviceCopy(all = true): Promise<boolean> {
+  if (auth.user) return false;
+  if (NODE_API && liveLoaded) { try { (await liveMod()).stop(); } catch { /* nothing runs */ } }
+  try { for (const k of all ? [LIVE_META, META_KEY, BACKUP_KEY] : [LIVE_META]) localStorage.removeItem(k); } catch { /* no storage */ }
+  if (isDemo) { try { localStorage.removeItem(ECHT_KEY); } catch { /* no storage */ } return true; } // the example is open: the other workspace is only a stored text
+  const s = useStore.getState(); const empty = makeEmptySeed();
+  s.applyCloudState({ ...empty, settings: all ? { ...empty.settings, theme: s.settings.theme, motion: s.settings.motion } : s.settings });
+  useStore.setState((x) => ({ ...(all ? { weather: undefined } : {}), ui: { ...x.ui, drafts: {}, recent: [] } }));
+  return true;
+}
+/** What of "Meine Werkstatt" lies in this browser: counts, or null when there is nothing. */
+export function deviceCopy(): SyncCounts | null {
+  let s: PersistedState | null = null;
+  if (!isDemo) s = snapshot(); else { try { s = (JSON.parse(localStorage.getItem(ECHT_KEY) ?? 'null') as { state?: PersistedState } | null)?.state ?? null; } catch { s = null; } }
+  return s && hasData(s) ? counts(s) : null;
+}
+/** The private mode of the server (known once the server has answered): leaving the account empties this browser. */
+export const isPrivateSite = () => privateSite;
+/**
+ * Deletes the account for good (Node server, `POST /auth/delete`; an account without a password sends an empty one and needs a
+ * sign-in younger than ten minutes). Called by the red button only. Afterwards this browser is signed out the way `signOut` does
+ * it, the stored private pictures included. `private`: the page reloads to the sign-in page, nothing of the workshop stays here.
+ * Otherwise the copy in this browser stays as plain local data (its marks of the sync go, so a later account takes it as a new
+ * workshop instead of pushing it aside); `foreign`: it was somebody else's workshop and has been removed.
+ */
+export async function deleteAccount(password: string): Promise<{ private: boolean; foreign: boolean }> {
+  const account = auth.user;
+  if (!NODE_API || !account) throw Object.assign(new Error('Nicht angemeldet.'), { status: 401, kind: 'auth' });
+  await flushSync(); // what was typed into a workshop of others still goes there
+  const foreign = await foreignCopy();
+  if (account !== auth.user) throw Object.assign(new Error('Nicht angemeldet.'), { status: 401, kind: 'auth' });
+  let r: { private?: boolean };
+  try { r = await call<{ private?: boolean }>('/auth/delete', { json: { password } }); }
+  catch (e) { if ((e as { status?: number }).status === 401) internals.signedOut(); throw e; }
+  setAuth({ user: null });
+  stopSync();
+  if (r.private) { leavePrivate(); return { private: true, foreign }; }
+  await forgetFiles();
+  try { for (const k of [LIVE_META, META_KEY, `3druckwerkbank:werkstatt:${account.id}`]) localStorage.removeItem(k); } catch { /* no storage */ }
+  if (foreign) await clearDeviceCopy(false);
+  return { private: false, foreign };
+}
+
 async function endSession(everywhere: boolean) {
   const account = auth.user;
   await flushSync();
   if (account !== auth.user) throw new Error('Das Konto hat sich geändert. Bitte prüfe die Anmeldung.');
+  const foreign = await foreignCopy(); // asked while the session still lives
   const warning = saveWarning();
-  const draft = privateSite && !isDemo && Object.keys(useStore.getState().ui.drafts).length > 0;
+  const draft = (privateSite || foreign) && !isDemo && Object.keys(useStore.getState().ui.drafts).length > 0;
   if (warning || draft) {
     const risk = privateSite ? 'Beim Abmelden werden lokale Werkstattdaten und Entwürfe auf diesem Gerät gelöscht.' :
+      foreign ? 'Beim Abmelden wird die Kopie dieser fremden Werkstatt von diesem Gerät entfernt, samt Entwürfen und nicht gespeicherten Änderungen.' :
       'Änderungen sind möglicherweise nur auf diesem Gerät vorhanden.';
     const reason = [warning, draft && 'Auf diesem Gerät gibt es noch lokale Entwürfe.', risk].filter(Boolean).join(' ');
     if (!window.confirm(reason + '\n\nTrotzdem ' + (everywhere ? 'auf allen Geräten ' : '') + 'abmelden?')) return false;
@@ -108,9 +176,12 @@ async function endSession(everywhere: boolean) {
   const r = await call<{ private?: boolean }>(everywhere ? '/auth.php?a=logout-all' : '/auth.php?a=logout', { json: {} });
   setAuth({ user: null });
   stopSync();
-  if (r?.private) leavePrivate(); else await forgetFiles();
+  copyRemoved = false;
+  if (r?.private) leavePrivate(); else { await forgetFiles(); if (foreign) copyRemoved = await clearDeviceCopy(false); }
   return true;
 }
+/** What the sign-out that just ended has to say (once, as a hint). */
+export const signOutNote = (everywhere = false) => (everywhere ? 'Auf allen Geräten abgemeldet.' : 'Abgemeldet.') + (copyRemoved ? ' Die Kopie der fremden Werkstatt ist von diesem Gerät entfernt.' : '');
 export const signOut = () => endSession(false);
 export const canSignOutEverywhere = NODE_API;
 export const signOutEverywhere = () => endSession(true);

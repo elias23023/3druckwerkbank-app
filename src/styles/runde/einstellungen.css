@@ -1,0 +1,47 @@
+/* ---- Runde 29.12. · einstellungen ---- */
+/* Sizes and layout of the app (never the look: no look selector here). Desktop only: root .stage; phone: root .m-shell. */
+
+/* ---- Sprungleiste ---- (src/ui/Sprungleiste.tsx) the first child of a sheet's scrolling body: it sticks to the top and
+   reaches from edge to edge (the body's own padding is taken back). What rolls underneath must not be read through the
+   bar: it is blurred, under a veil of the colour the look gives the foot of a sheet (--wg-grund; the app's dark sheet without a look).
+   (min-width, not width: the look gives a row of choices the width of its content. top -4px: the sticking is measured
+   from the body's content box, 4 px below its upper edge.) */
+.sprung { position: sticky; top: -4px; z-index: 3; flex: none; margin: -4px -18px 0; padding: 4px 18px 8px; background: rgba(var(--wg-grund, var(--day-base, 12, 19, 33)), .5); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.sprung > .tabs { display: flex; flex-wrap: nowrap; min-width: 100%; }
+.sprung > .tabs > button { flex: 1 1 auto; min-width: 0; padding-inline: 6px; text-align: center; justify-content: center; white-space: nowrap; }
+
+/* ---- Abschnitte der Einstellungen ---- (src/ui/About.tsx) four headings in the display face */
+.ein-titel { font-family: var(--display); font-size: 17px; line-height: 1.2; font-weight: 600; letter-spacing: 0; margin: 2px 0 -2px; }
+.hr + .ein-titel { margin-top: 6px; }
+
+/* ---- Verbrauchsprotokoll ---- folded behind its button; the rows of the open log */
+.ein-falt__kopf { align-self: flex-start; }
+.ein-falt__pfeil { flex: none; transition: transform var(--t-fast); }
+.ein-falt__kopf[aria-expanded="true"] .ein-falt__pfeil { transform: rotate(90deg); }
+[data-motion="reduziert"] .ein-falt__pfeil { transition: none; }
+@media (prefers-reduced-motion: reduce) { .ein-falt__pfeil { transition: none; } }
+.ein-protokoll { display: flex; flex-direction: column; gap: 4px; }
+.ein-wert__tag { flex: none; width: 70px; }
+.ein-wert__weg.btn--icon { flex: none; width: 22px; height: 22px; padding: 0; }
+
+/* ---- Ort ---- (src/ui/OrtBogen.tsx) the field in the settings and the small sheet of its own */
+.ort-suche > .input { min-width: 0; }
+.ort-feld--bogen { gap: 10px; }
+.ort-feld--bogen .ort-suche { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }   /* the search over the whole width, the own position on its own line */
+.ort-feld--bogen .ort-suche > .btn--ghost { grid-column: 1 / -1; justify-self: start; }
+.ort-feld--bogen .place-hit { min-height: 40px; }
+
+/* ---- Handy: Einstellungen und Ort ---- nothing to tap is lower than 40 px; the place search keeps a readable field */
+.m-shell .sprung > .tabs.tabs > button { min-height: 40px; padding-inline: 4px; }   /* (.tabs.tabs: the look gives the tabs of a sheet 34 px with this weight) */
+.m-shell .sheet:has(.ein-titel, .ort-feld--bogen) :is(.seg > button, .pills > .pill, .btn, .select, .input) { min-height: 40px; }
+.m-shell .sheet:has(.ein-titel) .sheet__body > label.row { min-height: 40px; }
+.m-shell .sheet:has(.ein-titel) .range { min-height: 40px; }
+.m-shell .ort-suche { flex-wrap: wrap; }
+.m-shell .ort-feld--bogen .ort-suche > .btn--ghost { justify-self: stretch; justify-content: center; }
+.m-shell .ort-suche > .input { flex: 1 1 180px; }
+.m-shell .place-hit { min-height: 44px; }
+.m-shell .ein-wert { flex-wrap: wrap; row-gap: 0; column-gap: 8px; position: relative; padding-right: 44px; min-height: 44px; align-content: center; }
+.m-shell .ein-wert__tag { width: auto; }
+.m-shell .ein-wert__was { flex: 1 1 100%; order: 5; }
+.m-shell .ein-wert > span:not([class]) { margin-left: auto; }
+.m-shell .ein-wert__weg.btn--icon { position: absolute; right: 0; top: 50%; width: 40px; height: 40px; margin-top: -20px; }

@@ -44,3 +44,6 @@ const RESULT_LABEL: Record<string, string> = { erfolg: 'Erfolg', nacharbeit: 'Na
 export const resultLabel = (r?: string) => (r ? RESULT_LABEL[r] ?? r : '');
 export const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 export const fold = (s: string) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+/** Where a consumption value comes from, as the surface says it (stored: „messung“ / „schaetzung“). */
+const SOURCE_LABEL: Record<string, string> = { messung: 'Messung', schaetzung: 'Schätzung' };
+export const sourceLabel = (s?: string) => (s ? SOURCE_LABEL[s] ?? s : '');

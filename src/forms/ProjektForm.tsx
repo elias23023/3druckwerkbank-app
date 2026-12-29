@@ -1,10 +1,11 @@
 import { fuell } from '../ui/lichtspur';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useStore } from '../store';
+import { useStore, availableGrams } from '../store';
 import { Sheet } from '../ui/Sheet';
 import { Field, Seg } from '../ui/Glass';
 import { AREAS, PROJECT_TYPES, MILESTONE_TEMPLATES, type LibraryIsland, type Project } from '../types';
-import { id, nowIso } from '../lib/format';
+import { id, nowIso, fmtGrams } from '../lib/format';
+import { weltAuswahl, weltVorwahl } from '../lib/projektwelt';
 import { islandSrc, ISLAND_META, FRAME_BOX } from '../scene/Island';
 import { navigate } from '../router';
 import { IFlag, ITrash, IArrowR, IArrowL } from '../ui/Icons';
@@ -60,6 +61,10 @@ const LIB: { id: LibraryIsland; name: string; hint: string; types: string[]; are
   { id: 'rahmen', name: 'Eigenes Bild', hint: 'Insel mit Holztafel', types: [], areas: [] },
   { id: 'staffelei', name: 'Eigenes Bild', hint: 'Rahmen auf der Staffelei', types: [], areas: [] },
 ];
+/** the two frames for an own picture are no worlds to choose from */
+const KEINE_WELT = ['rahmen', 'staffelei'];
+/** the height of a text field follows what it holds (where the browser cannot do it by itself: field-sizing in projektform.css) */
+const textRows = (t: string) => Math.min(10, Math.max(3, t.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 40)), 0)));
 
 export function ProjektForm({ projectId }: { projectId?: string }) {
   const s = useStore();
@@ -72,6 +77,14 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
   const [tagText, setTagText] = useState(d.tags.join(', '));
   const [showAll, setShowAll] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const [showWelten, setShowWelten] = useState(false);
+  // rows of the material need: the spools that have one, and those added here (a row stays while its number is being retyped)
+  const [bedarfZeilen, setBedarfZeilen] = useState<string[]>(() => d.requiredSpools.map((x) => x.spoolId));
+  const bedarfRef = useRef<HTMLDivElement>(null); const bedarfNeu = useRef<string | null>(null);
+  const stepsRef = useRef<HTMLDivElement>(null); const stepWas = useRef(step);
+  // the world the project had when the form opened stands first; a new project's world chosen by the form (not by hand) may change with kind and area
+  const weltZuerst = useRef(existing && existing.island.kind === 'bibliothek' ? existing.island.libraryId : undefined);
+  const weltAuto = useRef<string | undefined>(undefined); const weltSelbst = useRef(false);
   const photos = useProjectPhotos();
   const latest = useRef(d);
   const custom = d.customType ?? '';
@@ -118,24 +131,49 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
     setTagText('');
     setStep(1);
     setRestored(false);
+    setBedarfZeilen([]); setShowWelten(false); weltAuto.current = undefined; weltSelbst.current = false;
   };
   const pictureMissing = restored && !!d.pictureDropped && !d.photoDataUrl && !(d.island.kind === 'eigenes' && d.island.photoDataUrl);
   const close = () => s.closeSheet();
-  const suggested = useMemo(() => {
-    // type match 2, each area match 1; an island painted for exactly this type or area gets 3 more, so it leads
-    const score = (l: typeof LIB[number]) => { const t = l.types.includes(d.type), a = l.areas.filter((x) => d.areas.includes(x)).length; const n = (t ? 2 : 0) + a + ((l.own === 'type' && t) || (l.own === 'area' && a) ? 3 : 0); return n === 0 && l.own ? -1 : n; }; // an island painted for one type or area never fills up the list for another
-    const used = new Map<string, number>(); s.projects.forEach((p) => used.set(p.island.libraryId, (used.get(p.island.libraryId) ?? 0) + 1));
-    return [...LIB].filter((l) => l.id !== 'rahmen' && l.id !== 'staffelei').sort((a, b) => score(b) - score(a) || (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0)).slice(0, 3);
-  }, [d.type, d.areas, s.projects]);
+  const benutzt = useMemo(() => { const n: Record<string, number> = {}; s.projects.forEach((p) => { n[p.island.libraryId] = (n[p.island.libraryId] ?? 0) + 1; }); return n; }, [s.projects]);
+  // what fits the project (kind, areas, name, tags; src/lib/projektwelt.ts): shown first, every other world behind "Alle Welten zeigen"
+  const welten = useMemo(() => weltAuswahl(LIB, { type: d.type, areas: d.areas, tags: d.tags, name: d.name }, { ohne: KEINE_WELT, benutzt, notfalls: 'ideen', zuerst: weltZuerst.current, gewaehlt: d.island.kind === 'bibliothek' ? d.island.libraryId : undefined }),
+    [d.type, d.areas, d.tags, d.name, d.island.kind, d.island.libraryId, benutzt]);
   const suggestedTags = useMemo(() => { const t = new Set<string>(); if (d.areas.includes('Garten & Outdoor')) { t.add('wetterfest'); t.add('ASA'); } if (d.type === 'Gehäuse / Elektronik') { t.add('Gehäuse'); t.add('PETG'); } if (d.type === 'Halterung / Befestigung') t.add('Wandmontage'); if (d.type === 'Reparatur / Ersatzteil') t.add('Ersatzteil'); return [...t].filter((x) => !d.tags.includes(x)); }, [d.areas, d.type, d.tags]);
   const withArea = (area: string) => area && !d.areas.includes(area) ? [...d.areas, area] : d.areas;
   const commitType = () => { if (custom.trim()) upd({ type: custom.trim(), customType: undefined }); };
   const commitArea = () => { if (customArea.trim()) upd({ areas: withArea(customArea.trim()), customArea: undefined }); };
+  // before the worlds are shown: a new project whose world nobody chose by hand gets the best suggestion, so step 4 shows what it will get
+  const vorwahl = () => {
+    const n = latest.current;
+    if (weltSelbst.current || n.island.kind !== 'bibliothek' || (n.island.libraryId !== 'ideen' && n.island.libraryId !== weltAuto.current)) return;
+    const l = weltVorwahl(LIB, { type: n.type, areas: n.areas, tags: n.tags, name: n.name }, { ohne: KEINE_WELT, benutzt, notfalls: 'ideen' });
+    weltAuto.current = l?.id;
+    if ((l?.id ?? 'ideen') !== n.island.libraryId) upd({ island: { ...n.island, libraryId: l?.id ?? 'ideen' } });
+  };
   const next = () => {
     if (step === 2) commitType();
     if (step === 3) commitArea();
+    if (step === 3) vorwahl();
     setStep(step + 1);
   };
+  // another step: its content starts at the top and the focus goes to its first control (it stood on a button that is gone or locked).
+  // On a touch screen a text field would call the keyboard over the new step: there the sheet itself takes the focus.
+  useEffect(() => {
+    if (stepWas.current === step) return;
+    stepWas.current = step;
+    const body = stepsRef.current?.parentElement; if (!body) return;
+    body.scrollTop = 0;
+    const el = Array.from(body.querySelectorAll<HTMLElement>('input:not([type="file"]):not([disabled]), textarea, select, button:not([disabled])')).find((x) => !x.closest('.steps, .entwurf-hinweis'));
+    const text = el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type !== 'range');
+    (text && window.matchMedia('(pointer: coarse)').matches ? body.closest<HTMLElement>('.sheet') : el)?.focus({ preventScroll: true });
+  }, [step]);
+  // a spool added to the material need: the cursor stands in its number
+  useEffect(() => {
+    const sid = bedarfNeu.current; if (!sid) return;
+    bedarfNeu.current = null;
+    Array.from(bedarfRef.current?.querySelectorAll<HTMLInputElement>('input') ?? []).find((x) => x.dataset.rolle === sid)?.focus();
+  }, [bedarfZeilen]);
   const save = () => {
     if (!d.name.trim() || photos.reading) return;
     const tags = [...new Set(tagText.split(',').map((t) => t.trim()).filter(Boolean))];
@@ -151,35 +189,46 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
     if (!existing) { navigate({ world: 'projekte' }); s.spotlight(p.id); }
   };
   const selectIsland = (libraryId: LibraryIsland) => {
+    weltSelbst.current = true;
     photos.cancel('island');
     upd({ island: { ...d.island, kind: 'bibliothek', libraryId } });
   };
   const loadIsland = (file: File) => photos.load('island', file, photoDataUrl => {
     const { island } = latest.current;
+    weltSelbst.current = true;
     upd({ island: { ...island, kind: 'eigenes', libraryId: island.libraryId === 'staffelei' ? 'staffelei' : 'rahmen', photoDataUrl } });
   });
   const fr = d.island.frame; const easel = d.island.libraryId === 'staffelei'; const meta = ISLAND_META[easel ? 'staffelei' : 'rahmen'];
   const canNext = step === 1 ? !!d.name.trim() : step === 2 ? !!(d.type || custom.trim()) : true;
-  const titles = ['Idee', 'Projektart', 'Einsatzbereiche', 'Projektwelt', 'Details'];
+  const titles = ['Idee', 'Projektart', 'Bereiche', 'Projektwelt', 'Details'];
+  const weltKachel = (l: typeof LIB[number]) => { const on = d.island.kind === 'bibliothek' && d.island.libraryId === l.id; const m = ISLAND_META[l.id]; return <button key={l.id} type="button" aria-pressed={on} className={on ? 'on' : ''} onClick={() => selectIsland(l.id)}><img src={islandSrc(l.id, 256)} alt="" width={m?.w} height={m?.h} loading="lazy" />{l.name}<small className="xs muted">{l.hint}</small></button>; };
+  const bedarfRest = s.spools.filter((sp) => !bedarfZeilen.includes(sp.id) && !d.requiredSpools.some((x) => x.spoolId === sp.id));
 
   return (
     <Sheet title={existing ? 'Projekt bearbeiten' : `Neues Projekt · ${titles[step - 1]}`} icon={<IFlag />} onClose={close} sofort={!existing}
-      foot={<>
-        {!existing && step > 1 ? <button className="btn" onClick={() => setStep(step - 1)}><IArrowL width={14} height={14} /> Zurück</button> : null}
-        {step < 5 ? <button className="btn btn--primary" disabled={!canNext} onClick={next}>Weiter <IArrowR width={14} height={14} /></button> : <button className="btn btn--primary" onClick={save} disabled={!d.name.trim() || photos.reading}>{existing ? 'Speichern' : 'Projekt erstellen'}</button>}
+      foot={existing ? <>
+        <button className="btn btn--primary" onClick={save} disabled={!d.name.trim() || photos.reading}>Speichern</button>
         {photos.reading ? <span className="xs muted" role="status">Bild wird geladen …</span> : null}
         <button className="btn btn--ghost" onClick={close}>Abbrechen</button>
-        {step < 5 && !canNext ? <span className="xs muted grund" role="status">{step === 1 ? 'Name fehlt' : 'Projektart fehlt'}</span> : null}
-        {existing ? <button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} onClick={() => { if (confirm(`„${existing.name}“ in den Papierkorb verschieben?`)) { s.deleteProject(existing.id); close(); navigate({ world: 'projekte' }); } }}><ITrash width={13} height={13} /> Löschen</button> : null}
+        <button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} onClick={() => { if (confirm(`„${existing.name}“ in den Papierkorb verschieben?`)) { s.deleteProject(existing.id); close(); navigate({ world: 'projekte' }); } }}><ITrash width={13} height={13} /> Löschen</button>
+      </> : <>
+        {/* the assistant: "Zurück" always on the left (kept as an empty place in step 1), "Weiter" always at the right edge, the reason beside it */}
+        <button className="btn pf-zurueck" aria-label="Zurück" disabled={step === 1} onClick={() => setStep(step - 1)}><IArrowL width={14} height={14} /><span>Zurück</span></button>
+        <button className="btn btn--ghost" onClick={close}>Abbrechen</button>
+        <span className="pf-rechts">
+          {photos.reading ? <span className="xs muted" role="status">Bild lädt …</span> : step < 5 && !canNext ? <span className="xs muted grund" role="status">{step === 1 ? 'Name fehlt' : 'Projektart fehlt'}</span> : null}
+          {step < 5 ? <button className="btn btn--primary" disabled={!canNext} onClick={next}>Weiter <IArrowR width={14} height={14} /></button> : <button className="btn btn--primary" onClick={save} disabled={!d.name.trim() || photos.reading}>Projekt erstellen</button>}
+        </span>
       </>}>
-      {!existing ? <div className="steps">{titles.map((t, i) => <span key={t} className={i < step ? 'on' : ''} title={t} />)}</div> : null}
+      {!existing ? <div className="steps feld-wechsel" ref={stepsRef}>{titles.map((t, i) => <span key={t} className={i < step ? 'on' : ''} title={t} />)}</div> : null}
       {restored ? <p className="small entwurf-hinweis" role="status"><span>Entwurf wiederhergestellt.{pictureMissing ? ' Das Bild bitte neu wählen.' : ''}</span> <button type="button" className="link" onClick={startOver}>Neu beginnen</button></p> : null}
 
       {(step === 1 || existing) ? (
         <>
           <Field label="Projektname *"><input className="input" value={d.name} onChange={(e) => upd({ name: e.target.value })} placeholder="z. B. Sensorhalter Garten" autoFocus={!existing} /></Field>
-          <Field label="Kurze Beschreibung"><textarea className="textarea" value={d.description} onChange={(e) => upd({ description: e.target.value })} placeholder="Was soll entstehen, wofür, welche Anforderungen?" /></Field>
+          <Field label="Kurze Beschreibung"><textarea className="textarea pf-text" rows={textRows(d.description)} value={d.description} onChange={(e) => upd({ description: e.target.value })} placeholder="Was soll entstehen, wofür, welche Anforderungen?" /></Field>
           {!existing ? <Field label="Foto, Screenshot oder Skizze (optional)"><div className="row"><label className="btn btn--sm">Bild wählen …<input type="file" accept="image/*" className="datei-leise" aria-label="Bild wählen" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void photos.load('idea', f, photoDataUrl => upd({ photoDataUrl })); }} /></label>{d.photoDataUrl ? <img src={d.photoDataUrl} alt="" style={{ height: 48, borderRadius: 8 }} /> : null}</div></Field> : null}
+          {!existing ? <div className="pf-idee"><button type="button" className="btn" disabled={!d.name.trim() || photos.reading} onClick={save}>Als Idee speichern</button><span className="xs muted">Ein Name reicht. Art, Bereich und Welt kannst du später nachtragen.</span></div> : null}
         </>
       ) : null}
 
@@ -214,10 +263,15 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
         <>
           <Field label={existing ? 'Projektwelt' : 'Vorgeschlagene Projektwelten'}>
             <div className="island-lib">
-              {(existing ? LIB.filter((l) => l.id !== 'rahmen' && l.id !== 'staffelei') : suggested).map((l) => <button key={l.id} type="button" aria-pressed={d.island.kind === 'bibliothek' && d.island.libraryId === l.id} className={d.island.kind === 'bibliothek' && d.island.libraryId === l.id ? 'on' : ''} onClick={() => selectIsland(l.id)}><img src={islandSrc(l.id, 256)} alt="" />{l.name}<small className="xs muted">{l.hint}</small></button>)}
+              {welten.vorn.map(weltKachel)}
               <label className={`${d.island.kind === 'eigenes' ? 'on' : ''}`} style={{ cursor: 'pointer' }}><img src={islandSrc('rahmen', 256)} alt="" />Eigenes Bild<input type="file" accept="image/*" className="datei-leise" aria-label="Eigenes Bild wählen" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void loadIsland(f); }} /></label>
+              {!showWelten && welten.dazu ? weltKachel(welten.dazu) : null}
             </div>
-            <span className="xs faint">Vorschläge nach Projektart und Bereich. Individuell generierte Welten folgen später.</span>
+            <div className="pf-welten">
+              <button type="button" className="btn btn--sm btn--ghost" aria-expanded={showWelten} onClick={() => setShowWelten(!showWelten)}>{showWelten ? 'Weniger zeigen' : 'Alle Welten zeigen'}</button>
+              <span className="xs faint">Vorschläge nach Projektart, Bereich und Name.</span>
+            </div>
+            {showWelten ? <div className="island-lib">{welten.rest.map(weltKachel)}</div> : null}
           </Field>
           {d.island.kind === 'eigenes' && d.island.photoDataUrl ? (
             <>
@@ -242,14 +296,17 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
       {(step === 5 || existing) ? (
         <>
           <div className="grid2">
-            <Field label="Tags (Komma-getrennt)"><input className="input" value={tagText} onChange={(e) => { setTagText(e.target.value); upd({ tags: e.target.value.split(',').map((t) => t.trim()).filter(Boolean) }); }} placeholder="PETG, wetterfest, Wandmontage" /></Field>
+            <Field label="Tags (mit Komma getrennt)" className="feld-breit"><input className="input" value={tagText} onChange={(e) => { setTagText(e.target.value); upd({ tags: e.target.value.split(',').map((t) => t.trim()).filter(Boolean) }); }} placeholder="PETG, wetterfest, Wandmontage" /></Field>
           </div>
           {suggestedTags.length ? <div className="row small" style={{ gap: 6, flexWrap: 'wrap' }}><span className="muted xs">Vorschläge:</span>{suggestedTags.map((t) => <button key={t} className="pill xs" onClick={() => { const nt = [...tagText.split(',').map((x) => x.trim()).filter(Boolean), t]; setTagText(nt.join(', ')); upd({ tags: nt }); }}>+ {t}</button>)}</div> : null}
           <Field label="Materialbedarf (g je Rolle)">
             {s.spools.length === 0 ? <span className="xs muted">Noch keine Rollen angelegt. Den Bedarf kannst du später nachtragen.</span> : null}
-            {s.spools.map((sp) => { const r = d.requiredSpools.find((x) => x.spoolId === sp.id); return (
-              <div key={sp.id} className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 14, height: 14 }} /><span className="grow ellipsis">{sp.label}</span><input className="input" type="number" min={0} style={{ width: 80, padding: '3px 6px' }} value={r?.grams ?? ''} placeholder="0" onChange={(e) => { const g = Number(e.target.value); upd({ requiredSpools: g > 0 ? (r ? d.requiredSpools.map((x) => (x.spoolId === sp.id ? { ...x, grams: g } : x)) : [...d.requiredSpools, { spoolId: sp.id, grams: g }]) : d.requiredSpools.filter((x) => x.spoolId !== sp.id) }); }} /></div>
-            ); })}
+            <div className="pf-bedarf" ref={bedarfRef}>
+              {[...bedarfZeilen, ...d.requiredSpools.map((x) => x.spoolId).filter((x) => !bedarfZeilen.includes(x))].map((sid) => { const sp = s.spools.find((x) => x.id === sid); if (!sp) return null; const r = d.requiredSpools.find((x) => x.spoolId === sp.id); return (
+                <div key={sp.id} className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 14, height: 14 }} /><span className="grow ellipsis">{sp.label}</span><input className="input pf-bedarf__zahl" type="number" inputMode="numeric" min={0} data-rolle={sp.id} aria-label={`Bedarf ${sp.label} in Gramm`} value={r?.grams ?? ''} placeholder="0" onChange={(e) => { const g = Number(e.target.value); upd({ requiredSpools: g > 0 ? (r ? d.requiredSpools.map((x) => (x.spoolId === sp.id ? { ...x, grams: g } : x)) : [...d.requiredSpools, { spoolId: sp.id, grams: g }]) : d.requiredSpools.filter((x) => x.spoolId !== sp.id) }); }} /><span className="xs muted">g</span></div>
+              ); })}
+            </div>
+            {bedarfRest.length ? <select className="select" aria-label="Rolle hinzufügen" value="" onChange={(e) => { const sid = e.target.value; if (!sid) return; bedarfNeu.current = sid; setBedarfZeilen((z) => (z.includes(sid) ? z : [...z, sid])); }}><option value="">Rolle hinzufügen …</option>{bedarfRest.map((sp) => <option key={sp.id} value={sp.id}>{sp.label} · {fmtGrams(availableGrams(sp))} frei</option>)}</select> : null}
           </Field>
           <details>
             <summary className="small muted" style={{ cursor: 'pointer' }}>Weitere Details (Priorität, Schwierigkeit, Termine)</summary>

@@ -1,0 +1,49 @@
+/* ---- Runde 29.12. · boegen ---- */
+/* Sizes and layout of the app (never the look: no look selector here). Desktop only: root .stage; phone: root .m-shell. */
+
+/* -- 1 · Tap areas in sheets: at least 40 x 40 px in the phone shell and under a finger -----------------------------
+   Icon buttons and checks in sheets are 20 to 34 px. Their VISIBLE size stays; only the area that takes the tap grows,
+   to a square of 40 px around the middle (--bg-tf, an inset: half the box minus 20 px, and never less than the 5 px
+   the look gives a drop). The look already has such an area for drops (::before, --wa-drop-hit) and for checks
+   (::after, --wa-haken-hit): they get the value. Ghost icon buttons have none, they get an ::after of their own.
+   Side by side, each control keeps to its half of the gap (2 px), so no area lies on a neighbour; upwards and
+   downwards it keeps the full reach. The media query is the one that decides for the phone shell (src/ui/Lazy.tsx,
+   MOBILE_QUERY), plus every coarse pointer (a tablet in landscape shows the desktop stage). */
+@media (pointer: coarse), (max-width: 900px), (orientation: portrait) and (max-width: 1100px) {
+  .sheet :is(.btn--icon, .check) {
+    --bg-tf: min(-5px, calc(50% - 20px)); --bg-tf-l: var(--bg-tf); --bg-tf-r: var(--bg-tf);
+    --wa-drop-hit: var(--bg-tf) var(--bg-tf-r) var(--bg-tf) var(--bg-tf-l);
+    --wa-haken-hit: var(--bg-tf) var(--bg-tf-r) var(--bg-tf) var(--bg-tf-l);
+  }
+  .sheet .check { --bg-tf: min(-9px, calc(50% - 20px)); }   /* (the look's own reach of a check on the phone is 9 px: never less) */
+  .sheet .btn--icon.btn--ghost { position: relative; }
+  .sheet .btn--icon.btn--ghost::after { content: ""; position: absolute; inset: var(--bg-tf) var(--bg-tf-r) var(--bg-tf) var(--bg-tf-l); }
+  .sheet :is(.btn--icon, .check):has(+ :is(button, a, select, input, label)) { --bg-tf-r: -2px; }
+  .sheet :is(button, a, select, input, label) + :is(.btn--icon, .check) { --bg-tf-l: -2px; }
+  /* a tick with its words (a label of 19 px): the whole line takes the tap, 40 px high */
+  .sheet label:has(> input[type="checkbox"]):not(.btn) { position: relative; }
+  .sheet label:has(> input[type="checkbox"]):not(.btn)::after { content: ""; position: absolute; inset: min(0px, calc(50% - 20px)) 0; }
+}
+
+/* -- 2 · Fields in sheets on the phone: 16 px letters, 40 px high --------------------------------------------------
+   Some selects carry 11 or 12 px as an inline style and were 22 px high: under 16 px the iPhone zooms the page when
+   the field takes the focus. (!important only because of those inline styles.) */
+.m-shell .sheet :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) { font-size: 16px !important; }
+.m-shell .sheet :is(select, input:not([type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="hidden"])) { min-height: 40px; }   /* (also a slider: it was a box of 6 px for the finger to take hold of) */
+/* (a minimum height of its own lets the scrolling column of a sheet squeeze a field down to it; a field keeps the height it has) */
+.m-shell .sheet__body > :is(select, input) { flex-shrink: 0; }
+
+/* -- 3 · A sheet on a tablet held upright (700 to 900 px wide, phone shell) ------------------------------------------
+   It was 820 px wide, edge to edge, with fields of 784 px. Now it stands in the middle, at most 640 px wide; a sheet
+   that keeps its height for its tabs (global.css) is at most 760 px high instead of 1038. */
+@media (min-width: 700px) and (max-width: 900px) {
+  .sheet { left: 0; right: 0; margin-inline: auto; width: min(640px, calc(100% - 48px)); }
+  .sheet:has(.sheet__body > .tabs), .sheet:has(.sheet__body > .feld-wechsel) { height: min(88vh, 760px); }
+}
+
+/* -- 4 · Hint lines in sheets wrap instead of being cut ------------------------------------------------------------
+   The small grey line under a name ("Bambu Lab X1 Carbon · Werkbank links · druckt") ended in three dots on the phone,
+   and the reason beside "Speichern" could push the foot wider than the sheet. Both break into lines now; a line that
+   had room stays as it was. */
+.sheet :is(.xs, .small).muted.ellipsis { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.sheet__foot .grund { min-width: 0; overflow-wrap: anywhere; }

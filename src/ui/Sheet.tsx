@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { IX } from './Icons';
 import { gehtBogen } from './gehen';
 import { setSheetLeave, clearSheetLeave } from '../lib/verlauf';
@@ -9,6 +9,26 @@ type FieldEl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const valueOf = (el: FieldEl) => (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio') ? String(el.checked) : el.value);
 /** A field whose input waits for "Speichern". Fields that save at once say so with `data-sofort` (on themselves or around them). */
 const isField = (t: unknown): t is FieldEl => (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) && !t.closest('[data-sofort]');
+
+// ---- where the focus goes back to ----
+// The opener is remembered as a trail: itself and everything around it, innermost first. If the opener is gone when the sheet
+// closes (a deleted row, a page that changed), the focus goes to the first control of the nearest part that is still there.
+type Trail = HTMLElement[];
+/** The trail of the sheet that is open now: a sheet opened from inside a sheet (Menü → Einstellungen) inherits its opener. */
+let openTrail: Trail | null = null;
+const there = (x: HTMLElement | undefined) => !!x && x.isConnected && !x.closest('[inert]');   // (a leaving picture is in the document, but inert: src/ui/gehen.ts)
+const trailOf = (a: Element | null): Trail => { const t: Trail = []; for (let p = a instanceof HTMLElement ? a : null; p && p !== document.body && p !== document.documentElement; p = p.parentElement) t.push(p); return t; };
+/** Read while the sheet renders for the first time: a field with autoFocus takes the focus in the commit, before any effect. */
+const openerNow = (): Trail => { const a = document.activeElement; return a?.closest('.sheet') ? openTrail ?? [] : trailOf(a); };
+function giveBack(trail: Trail) {
+  const take = (x: HTMLElement | undefined, quiet: boolean) => { if (!x) return false; x.focus?.(quiet ? { preventScroll: true } : undefined); return document.activeElement === x; };
+  const from = trail.findIndex(there); if (from < 0) return;
+  if (from === 0 && take(trail[0], false)) return;
+  // (quietly: the first control of a long list may be far up, and the page must not jump there)
+  for (const part of trail.slice(from)) if (take(part.matches(FOCUSABLE) ? part : Array.from(part.querySelectorAll<HTMLElement>(FOCUSABLE)).find((x) => x.getClientRects().length > 0 && !x.closest('[inert]')), true)) return;
+}
+/** Does the on-screen keyboard write into this element? */
+const writes = (a: Element | null) => a instanceof HTMLTextAreaElement || (a instanceof HTMLInputElement && !/^(checkbox|radio|range|file|button|submit|reset|color|hidden)$/.test(a.type)) || (a instanceof HTMLElement && a.isContentEditable);
 
 /**
  * `sofort`: every field of this sheet saves at once (settings, lists, a form that keeps a draft), so leaving it never asks.
@@ -39,11 +59,33 @@ export function Sheet({ title, onClose, children, foot, icon, sofort }: { title:
   const stay = () => { setAsk(false); const f = lastField.current; if (f && f.isConnected) f.focus(); else ref.current?.focus(); };
   // soft leaving (Wasser-Look): the sheet and its scrim stay as a picture for the look's leaving time (src/ui/gehen.ts)
   const setRef = useCallback((el: HTMLElement | null) => { ref.current = el; return gehtBogen(el); }, []);
+  // what opened the sheet, read before the first commit (in an effect a field with autoFocus already holds the focus)
+  const opener = useRef<Trail | null>(null); if (opener.current === null) opener.current = openerNow();
+  // A field with autoFocus takes the focus while the sheet still stands beside the page (it slides in), and the browser rolls
+  // the stage to show it: 12 px to the left, for good. The scrim is set before the fields of the sheet are (it comes first),
+  // so it notes how far everything around the sheet is rolled; right after the commit that is put back.
+  const rolled = useRef<[HTMLElement, number, number][]>([]);
+  const auto = useRef<HTMLElement | null>(null);
+  const setBack = useCallback((el: HTMLDivElement | null) => { if (el) { rolled.current = []; for (let p = el.parentElement; p; p = p.parentElement) rolled.current.push([p, p.scrollLeft, p.scrollTop]); } return gehtBogen(el); }, []);
+  // the phone shell: a sheet without a foot gets one with "Fertig" (the X at the top is out of the thumb's reach)
+  const [handy, setHandy] = useState(() => !!document.querySelector('.m-shell'));
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    for (const [p, x, y] of rolled.current) { if (p.scrollLeft !== x) p.scrollLeft = x; if (p.scrollTop !== y) p.scrollTop = y; }
+    if (el.contains(document.activeElement) && document.activeElement !== el) auto.current = document.activeElement as HTMLElement;   // the field with autoFocus
+    setHandy(!!el.closest('.m-shell'));
+  }, []);
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
     const el = ref.current;
-    // focus moves into the dialog (unless a field asked for it via autoFocus) and returns to the opener afterwards
-    if (el && !el.contains(document.activeElement)) el.focus();
+    // the opener went with this commit (the search, a row that was replaced): whoever holds the focus now stands for it
+    // (the search has given the focus back to its own opener by now)
+    const held = document.activeElement;
+    if (!there(opener.current?.[0]) && held instanceof HTMLElement && held !== document.body && !held.closest('.sheet')) opener.current = trailOf(held);
+    const before = opener.current ?? []; openTrail = before;
+    // focus moves into the dialog and returns to the opener afterwards. A field that asked for the focus via autoFocus has it;
+    // if something took it away since (the sheet before this one, the search, React's StrictMode in development), it gets it
+    // back - without rolling anything
+    if (el && !el.contains(document.activeElement)) (auto.current?.isConnected ? auto.current : el).focus({ preventScroll: true });
     // what the fields hold at the start (a field that comes later is noted when it gets the focus)
     if (el && !direct.current) el.querySelectorAll<HTMLElement>('input, textarea, select').forEach((f) => { if (isField(f) && !seen.current.has(f)) seen.current.set(f, { was: valueOf(f), typed: false, changed: false }); });
     const on = (e: KeyboardEvent) => {
@@ -66,15 +108,38 @@ export function Sheet({ title, onClose, children, foot, icon, sofort }: { title:
     window.addEventListener('beforeunload', warn);
     window.addEventListener('keydown', on);
     setSheetLeave(leave);   // the browser's back button leaves the sheet the same way (src/lib/verlauf.ts)
-    return () => { window.removeEventListener('beforeunload', warn); window.removeEventListener('keydown', on); clearSheetLeave(leave); if (before && document.contains(before)) before.focus?.(); };
+    return () => { window.removeEventListener('beforeunload', warn); window.removeEventListener('keydown', on); clearSheetLeave(leave); if (openTrail === before) openTrail = null; giveBack(before); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // a control that held the focus was locked or taken away („Weiter“ in the wizard, a deleted row): the focus fell to the page
+  // behind the sheet. It comes back to the sheet (the search over the sheet keeps its own focus).
+  useEffect(() => { const el = ref.current; if (el && document.activeElement === document.body && !asking.current && !document.querySelector('.cmd')) el.focus({ preventScroll: true }); });
+  // The on-screen keyboard covers the lower part of the page without making it shorter (iOS, Chrome on Android): the foot with
+  // „Speichern“ would lie behind it. While a field of the sheet is written in, the sheet stands on the keyboard: its lower edge
+  // follows the visible part of the page (visualViewport) and it is no taller than that part. Not while the page is zoomed.
+  useEffect(() => {
+    const vv = window.visualViewport, el = ref.current; if (!vv || !el) return;
+    let lifted = false, base = 0;
+    const fit = () => {
+      const a = document.activeElement;
+      const inset = Math.abs(vv.scale - 1) < 0.01 && el.contains(a) && writes(a) ? Math.round(document.documentElement.clientHeight - vv.height - vv.offsetTop) : 0;
+      if (inset < 60) { if (lifted) { lifted = false; el.style.bottom = ''; el.style.maxHeight = ''; } return; }
+      if (!lifted) base = parseFloat(getComputedStyle(el).bottom) || 0;   // (0 as a bottom sheet, the drawer's margin otherwise)
+      lifted = true;
+      el.style.bottom = `${base + inset}px`; el.style.maxHeight = `${Math.max(180, Math.round(vv.height) - 2 * (base || 4))}px`;
+      // the field being written in stays in view: only the body of the sheet rolls, never the page
+      const body = el.querySelector<HTMLElement>('.sheet__body');
+      if (body && a && body.contains(a)) { const f = a.getBoundingClientRect(), b = body.getBoundingClientRect(); if (f.bottom > b.bottom) body.scrollTop += f.bottom - b.bottom + 12; else if (f.top < b.top) body.scrollTop -= b.top - f.top + 12; }
+    };
+    vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); el.addEventListener('focusin', fit);
+    return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); el.removeEventListener('focusin', fit); };
+  }, []);
   return (
     <>
-      <div className="sheet-back" ref={gehtBogen} onClick={leave} />
+      <div className="sheet-back" ref={setBack} onClick={leave} />
       <aside ref={setRef} className="glass glass--strong sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onFocus={(e) => note(e, false)} onInput={(e) => note(e, true)} onChange={(e) => note(e, true)}>
         <div className="sheet__head">{icon}<h2>{title}</h2><button className="btn btn--icon btn--ghost" onClick={leave} aria-label="Schließen"><IX /></button></div>
         <div className="sheet__body">{children}</div>
-        {foot ? <div className="sheet__foot">{foot}</div> : null}
+        {foot ? <div className="sheet__foot">{foot}</div> : handy ? <div className="sheet__foot"><button className="btn btn--ghost grow" onClick={leave}>Fertig</button></div> : null}
         {ask ? (
           <div className="sheet__frage" role="alertdialog" aria-label="Eingaben verwerfen?">
             <b className="small">Eingaben verwerfen?</b>

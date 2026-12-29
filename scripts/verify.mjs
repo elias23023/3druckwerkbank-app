@@ -49,7 +49,7 @@ await page.keyboard.press('0'); await page.waitForTimeout(300); check('Key 0 →
 await page.goto(`${base}/#/projekte/p-sensorhalter`); await page.waitForTimeout(600);
 check('Inner world: 8 panels around island', (await page.locator('.ui .panel').count()) >= 8);
 check('Inner world: tools panel', (await page.getByText('Werkzeuge').count()) > 0);
-await page.getByPlaceholder('Aufgabe hinzufügen … (Enter)').fill('Playwright-Testaufgabe'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+await page.getByPlaceholder('Aufgabe hinzufügen …').fill('Playwright-Testaufgabe'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
 await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(600);
 check('Task persists after reload', (await page.getByText('Playwright-Testaufgabe').count()) > 0);
 await page.locator('.ms').nth(4).locator('button').first().click(); await page.waitForTimeout(300);

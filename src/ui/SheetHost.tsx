@@ -8,6 +8,8 @@ import { ProjektDetailSheet } from '../forms/ProjektDetail';
 import { HinweiseSheet } from './Hinweise';
 import { KontoSheet } from './Konto';
 import { BereichSheet, MenueSheet } from './Bereich';
+import { OrtSheet } from './OrtBogen';
+import { DatenschutzSheet } from './Datenschutz';
 
 export function SheetHost({ sheet }: { sheet: SheetKind }) {
   switch (sheet.kind) {
@@ -28,5 +30,7 @@ export function SheetHost({ sheet }: { sheet: SheetKind }) {
     case 'konto': return <KontoSheet resetToken={sheet.resetToken} />;
     case 'bereich': return <BereichSheet />;
     case 'menue': return <MenueSheet />;
+    case 'ort': return <OrtSheet />;
+    case 'datenschutz': return <DatenschutzSheet />;
   }
 }

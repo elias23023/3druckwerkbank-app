@@ -70,7 +70,7 @@ export function Heute({ phase }: { phase: DayPhase }) {
         foot={<>{printers.length === 0 ? <button className="btn btn--sm btn--primary" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}>Drucker anlegen</button> : null}{printers.filter((d) => d.status === 'bereit' && queued.some((p) => p.printerId === d.id) && !prints.some((p) => p.printerId === d.id && p.status === 'läuft')).slice(0, 2).map((d) => <button key={d.id} className="btn btn--sm" title={`Nächsten Druck auf ${d.name} starten`} onClick={() => startNextPrint(d.id)}><IPlay width={12} height={12} /> {d.name}</button>)}<button className="btn btn--sm btn--ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate({ world: 'druck' })}>Alle</button></>}>
         {running.length === 0 ? <p className="muted small">{printers.length === 0 ? 'Noch kein Drucker angelegt.' : `Kein Druck läuft gerade.${queued[0] ? ` Nächster: ${queued[0].name}.` : ''}`}</p> : running.map((p) => (
           <div key={p.id} className="item item--click" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }} onClick={() => openSheet({ kind: 'druck', printId: p.id })}>
-            <div className="thumb--part"><ICube width={28} height={28} style={{ color: '#9fd4ff' }} /></div>
+            <div className="thumb--part"><ICube width={28} height={28} style={{ color: 'var(--sym-druck, #9fd4ff)' }} /></div>
             <div className="grow col" style={{ gap: 4 }}>
               <div className="row row--between"><b className="small ellipsis">{p.name}</b><b className="zahl-gross">{fmtNum(printProgress(p, now.getTime()) * 100)} %</b></div>
               <Progress value={printProgress(p, now.getTime()) * 100} />
@@ -134,9 +134,9 @@ export function Heute({ phase }: { phase: DayPhase }) {
         </Panel>
         <Panel title="Druckfenster" icon={<IEnergy />} delay={320}>
           {!place ? <KeinOrt text="Noch kein Ort gewählt. Das Fenster kommt aus dem Wetter." /> : solar ? <>
-            <div className="row"><ISun width={30} height={30} style={{ color: '#ffd77a' }} /><div className="col" style={{ gap: 1 }}><b className="small">{windowText}</b><span className="xs muted">{pv ? `ab ${fmtTime(pv.start)} Uhr · ≈ ${fmtNum(pv.kwh, 1)} kWh Solar` : dry ? `Trocken ab ${fmtTime(dry.start)}` : 'PV-Schätzung aus Globalstrahlung'}</span></div></div>
+            <div className="row"><ISun width={30} height={30} style={{ color: 'var(--wx-sonne, #ffd77a)' }} /><div className="col" style={{ gap: 1 }}><b className="small">{windowText}</b><span className="xs muted">{pv ? `ab ${fmtTime(pv.start)} Uhr · ≈ ${fmtNum(pv.kwh, 1)} kWh Solar` : dry ? `Trocken ab ${fmtTime(dry.start)}` : 'PV-Schätzung aus Globalstrahlung'}</span></div></div>
             <span className="pill pill--warn xs" style={{ alignSelf: 'flex-start' }}>Schätzung · {settings.pvKwp} kWp</span>
-          </> : <div className="row"><ISun width={30} height={30} style={{ color: '#ffd77a' }} /><div className="col" style={{ gap: 1 }}><b className="small">{cur ? dryText : weather?.error ? 'Wetter nicht verfügbar' : 'Wetter wird geladen …'}</b><span className="xs muted">{cur && dry ? `ab ${fmtTime(dry.start)} Uhr, für Arbeiten draußen und zum Lüften` : cur ? 'Regen oder Wind in den nächsten Stunden' : ''}</span></div></div>}
+          </> : <div className="row"><ISun width={30} height={30} style={{ color: 'var(--wx-sonne, #ffd77a)' }} /><div className="col" style={{ gap: 1 }}><b className="small">{cur ? dryText : weather?.error ? 'Wetter nicht verfügbar' : 'Wetter wird geladen …'}</b><span className="xs muted">{cur && dry ? `ab ${fmtTime(dry.start)} Uhr, für Arbeiten draußen und zum Lüften` : cur ? 'Regen oder Wind in den nächsten Stunden' : ''}</span></div></div>}
         </Panel>
       </div>
       <Spruchfeld />

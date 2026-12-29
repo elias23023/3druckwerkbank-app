@@ -1,0 +1,37 @@
+/* ---- Runde 29.12. · projektform ---- */
+/* Sizes and layout of the app (never the look: no look selector here). Desktop only: root .stage; phone: root .m-shell. */
+
+/* The assistant "Neues Projekt": one line in the foot at every step. "Zurück" keeps its place on the left (in step 1 the place
+   is empty), "Weiter" / "Projekt erstellen" end at the right edge, the reason for a locked "Weiter" stands beside it and
+   breaks inside its own width instead of pushing a button into a second line. */
+.sheet__foot:has(.pf-rechts) { flex-wrap: nowrap; }
+.sheet__foot .pf-zurueck:disabled { visibility: hidden; }
+.sheet__foot :is(.pf-zurueck, .pf-zurueck + .btn) { flex: none; }
+.pf-rechts { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.pf-rechts > .btn { flex: none; white-space: nowrap; }
+.pf-rechts > span { min-width: 0; text-align: right; line-height: 1.25; }
+/* a narrow phone: the arrow alone ("Zurück", "Abbrechen", the reason and "Projekt erstellen" need 359 of 354 px) */
+@media (max-width: 480px) {
+  .m-shell .sheet__foot .pf-zurueck > span { display: none; }
+}
+/* the title changes with the step ("Neues Projekt · Einsatzbereiche"): it stays one line, so the progress line below it does not move */
+.sheet:has(.sheet__body > .steps) .sheet__head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* step 1: "Als Idee speichern" with its sentence */
+.pf-idee { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pf-idee > .btn { flex: none; }
+.pf-idee > span { flex: 1 1 160px; min-width: 0; }
+
+/* the worlds: the button that opens the rest stays where it is, the rest opens below it */
+.pf-welten { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
+.pf-welten > .btn { flex: none; }
+
+/* material need: only the spools that have one; the number is as high as every other field */
+.pf-bedarf { display: flex; flex-direction: column; gap: 6px; }
+.pf-bedarf:empty { display: none; }
+.input.pf-bedarf__zahl { width: 92px; flex: none; }
+
+/* the description grows with what it holds (browsers without field-sizing take the rows the form counts);
+   empty it is as high as it always was (70 px, whatever a rule for all fields of a sheet says) */
+.textarea.pf-text { field-sizing: content; max-height: min(40vh, 320px); }
+.sheet .sheet__body .textarea.pf-text { min-height: 70px; }

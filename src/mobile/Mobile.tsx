@@ -14,6 +14,7 @@ import { fmtTime, fmtNum, fmtGrams, fmtDuration, relTime, fmtDate, fmtDayShort, 
 import { STATUS_COLOR } from '../forms/GeraetForm';
 import { bestPvWindow, hasPlace, todayDaily } from '../lib/weather';
 import { IslandNav } from './IslandNav';
+import { MProjektBilder, MProjektSchritt, ProjektInselBild, useProjektSchritt } from './MProjektBilder';
 import { sceneLook, type Look } from '../scene/looks';
 import type { Route } from '../router';
 import { islandSrc, islandNightSrc, ASSET_VERSION } from '../scene/Island';
@@ -53,7 +54,7 @@ function Werkstattlicht() {
   return <span className="m-licht" aria-hidden><img src={islandSrc('druck', 256)} alt="" width={256} height={167} /><img className="m-licht__an" src={islandNightSrc('druck', 256)} alt="" width={256} height={167} /></span>;
 }
 function InselMini({ p }: { p: Project }) {
-  return p.island.kind === 'eigenes' && p.island.photoDataUrl ? <div className="thumb m-insel-mini m-insel-mini--foto"><img src={p.island.photoDataUrl} alt="" /></div> : <div className="m-insel-mini"><img src={islandSrc(p.island.libraryId, 256)} alt="" /></div>;
+  return p.island.kind === 'eigenes' && p.island.photoDataUrl ? <div className="thumb m-insel-mini m-insel-mini--foto"><img src={p.island.photoDataUrl} alt="" /></div> : <div className="m-insel-mini"><ProjektInselBild id={p.island.libraryId} w={256} /></div>;
 }
 
 /** The picture behind the phone shell: one per page, by day and by night (seite-<key>-nacht), whatever the weather (the user's own portrait
@@ -285,10 +286,11 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
   const tasks = st.tasks.filter((t) => t.projectId === p.id).sort((a, b) => a.order - b.order);
   const prints = st.prints.filter((pr) => pr.projectId === p.id).sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
   const ms = [...p.milestones].sort((a, b) => a.order - b.order);
+  const schritt = useProjektSchritt(p);   // the main button follows the next step (src/lib/naechsterSchritt.ts); „Abschließen“ stays as a quiet button
   return (
     <>
       <button className="m-back" onClick={() => navigate({ world: 'projekte' })}><IArrowL width={16} height={16} /> Projekte</button>
-      <div className={`m-insel${p.island.kind === 'eigenes' && p.island.photoDataUrl ? ' m-insel--foto' : ''}`} aria-hidden><img src={p.island.kind === 'eigenes' && p.island.photoDataUrl ? p.island.photoDataUrl : islandSrc(p.island.libraryId, 640)} alt="" /></div>
+      <div className={`m-insel${p.island.kind === 'eigenes' && p.island.photoDataUrl ? ' m-insel--foto' : ''}`} aria-hidden>{p.island.kind === 'eigenes' && p.island.photoDataUrl ? <img src={p.island.photoDataUrl} alt="" /> : <ProjektInselBild id={p.island.libraryId} w={640} />}</div>
       <Card>
         <div className="m-hero project-summary">
           <div className="col grow">
@@ -299,6 +301,7 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
         </div>
         {/* an archived project rests: its station stays „Abgeschlossen“ and no print is planned until it is opened again */}
         {p.archivedAt ? <span className="pill pill--acc xs" style={{ alignSelf: 'flex-start' }}>Archiviert {fmtDate(p.archivedAt)}</span> : null}
+        <MProjektSchritt p={p} />
         <div className="row project-stage">
           <select className="select" style={{ flex: 1 }} value={p.stage} disabled={!!p.archivedAt}
             aria-label="Entwicklungsstation" title={p.archivedAt ? 'Archiviert: zum Ändern das Projekt wieder öffnen' : undefined}
@@ -310,12 +313,12 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
           <button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'projektForm', projectId: p.id })}>
             <IEdit width={15} height={15} /> Bearbeiten
           </button>
-          {!p.archivedAt ? <button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'neuerDruck', projectId: p.id })}>
+          {!p.archivedAt && schritt?.art !== 'planen' ? <button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'neuerDruck', projectId: p.id })}>
             <IPrinter width={13} height={13} /> Druck planen
           </button> : null}
-          {!p.archivedAt ? <button className="btn btn--sm btn--primary" onClick={() => st.openSheet({ kind: 'abschliessen', projectId: p.id })}>
+          {!p.archivedAt ? (schritt?.art === 'abschliessen' ? null : <button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'abschliessen', projectId: p.id })}>
             <IArchive width={13} height={13} /> Abschließen
-          </button> : <button className="btn btn--sm btn--primary" onClick={() => st.reopenProject(p.id)}>
+          </button>) : <button className="btn btn--sm btn--primary" onClick={() => st.reopenProject(p.id)}>
             Wieder öffnen
           </button>}
         </div>
@@ -323,6 +326,7 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
       <button className="btn" type="button" onClick={() => st.openSheet({ kind: 'projektDetail', projectId:p.id, tab:'dateien' })}>
         <ILayers width={16} height={16} /> Dateien &amp; 3D-Ansicht
       </button>
+      <MProjektBilder p={p} />
       <Card title="Meilensteine" icon={<IFlag />} onMore={() => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'meilensteine' })}>
         <div className="m-ms">{ms.map((m) => <div key={m.id} className="m-row"><Check on={m.done} skip={m.skipped} onClick={() => st.setMilestone(p.id, m.id, { done: !m.done, skipped: false })} /><span className={m.done || m.skipped ? 'grow muted' : 'grow'} style={{ textDecoration: m.skipped ? 'line-through' : undefined }}>{m.title}</span></div>)}</div>
       </Card>
