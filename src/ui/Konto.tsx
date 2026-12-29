@@ -125,13 +125,13 @@ function Formular({ id, s, auth, gref, mailRef, pwRef, set, wechsel, submit }: {
   );
 }
 
-export function KontoSheet({ resetToken }: { resetToken?: string }) {
+export function KontoSheet({ resetToken, neu }: { resetToken?: string; neu?: boolean }) {
   const close = useStore((s) => s.closeSheet);
   const toast = useStore((s) => s.toast);
   const open = useStore((s) => s.openSheet);
   const auth = useAuth();
   const sync = useSyncState();
-  const [form, setForm] = useState<FormStand>(() => ({ mode: resetToken ? 'neuesPasswort' : 'anmelden', email: auth.user ? '' : auth.last?.email ?? '', password: '', zeigen: false, busy: false, err: '' }));
+  const [form, setForm] = useState<FormStand>(() => ({ mode: resetToken ? 'neuesPasswort' : neu && !auth.last ? 'registrieren' : 'anmelden', email: auth.user ? '' : auth.last?.email ?? '', password: '', zeigen: false, busy: false, err: '' }));
   const set = (p: Partial<FormStand>) => setForm((f) => ({ ...f, ...p }));
   const [post, setPost] = useState<{ art: 'bestaetigen' | 'reset'; email: string } | null>(null);
   const [geschafft, setGeschafft] = useState<Geschafft | null>(null);

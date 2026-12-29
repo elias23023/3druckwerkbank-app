@@ -90,7 +90,7 @@ function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
       <div className="panel__body es-liste">{zeilen}</div>
       <div className="panel__foot es-fuss">
         <button className="es-weg" onClick={reiseStarten}>Tour starten</button>
-        {konto === 'offen' ? <button className="es-weg" onClick={zumKonto} title={WOZU}>Konto anlegen<span className="es-frei"> (freiwillig)</span></button> : konto === 'dabei' ? gespeichert : null}
+        {konto === 'offen' ? <button className="es-weg" onClick={() => openSheet({ kind: 'konto', neu: true })} title={WOZU}>Konto anlegen<span className="es-frei"> (freiwillig)</span></button> : konto === 'dabei' ? gespeichert : null}
       </div>
     </section>
   );

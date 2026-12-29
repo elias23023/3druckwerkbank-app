@@ -26,7 +26,7 @@ export type SheetKind =
   | { kind: 'abschliessen'; projectId: string }
   | { kind: 'projektDetail'; projectId: string; tab: 'meilensteine' | 'aufgaben' | 'versionen' | 'drucke' | 'dateien' | 'material' | 'werkzeuge' | 'notizen' | 'historie' }
   | { kind: 'hinweise' }
-  | { kind: 'konto'; resetToken?: string }
+  | { kind: 'konto'; resetToken?: string; neu?: boolean }   // neu: open on „Neues Konto“ (unless an account is remembered here)
   | { kind: 'bereich' }
   | { kind: 'menue' }
   /** the place alone: search, own position, closes after the choice (src/ui/OrtBogen.tsx) */
