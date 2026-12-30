@@ -2,6 +2,8 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react';
 import { NachtContext } from './nacht';
 import { useBildqualitaet } from '../lib/geraetegrafik';
+import { inselbreite, inselbreiten } from '../lib/inselbild';
+import { useRahmen } from './rahmen';
 import { Haengeschild, WarmeLuft, LUFT_BOX, LATERNE_TAKT } from './Lebenszeichen';
 import type { LibraryIsland } from '../types';
 import { IArrowR } from '../ui/Icons';
@@ -60,6 +62,10 @@ export const islandSrc = (id: LibraryIsland, w: 1254 | 640 | 256) => `/img/insel
 const OHNE_NACHT = new Set<string>([]);
 const NACHT_INSELN = { has: (id: string) => !OHNE_NACHT.has(id) };
 export const islandNightSrc = (id: LibraryIsland, w: 1254 | 640 | 256) => `/img/insel-${knownIsland(id)}-nacht-${w}.webp?v=${ASSET_VERSION}`;
+/** An island's file in any width it exists in (src/lib/inselbild.ts names them). */
+const inselDatei = (id: LibraryIsland, w: number, nacht: boolean) => `/img/insel-${id}${nacht ? '-nacht' : ''}-${w}.webp?v=${ASSET_VERSION}`;
+/** The picture on this <img> is the wanted file (not the one before it, which stays `complete` until the next one starts). */
+const istDa = (el: HTMLImageElement, datei: string) => el.complete && el.naturalWidth > 0 && el.currentSrc.endsWith(datei);
 
 export interface IslandProps {
   image: LibraryIsland; x: number; y: number; size: number; depth: number; active?: boolean; opacity?: number;
@@ -75,6 +81,13 @@ export interface IslandProps {
   laterne?: number;
 }
 
+// (Runde 3) „Die Inseln kommen an“: the islands of the first picture of a visit rise and fade in as soon as each has something
+// to show (its preview or its file), the near ones a little before the far ones, instead of popping in as the files land.
+// Only then: an island that appears later (a step in the row, a new project) stands at once, and so does everything with
+// reduced motion. ANKUNFT_FRIST: an island whose picture does not come at all is not hidden for ever.
+let ersterBlick = true;
+const ANKUNFT_FRIST = 4000, ANKUNFT_STAFFEL = 260;   // ms; the farthest island (depth 1) starts this much later than the nearest
+
 export function Island({ image: imageIn, x, y, size, depth, active, opacity, label, status, labelSize = 'big', onClick, cta, tafel, children, filter, eager, title, halo, spotlight, licht, luft, laterne }: IslandProps) {
   const s = 1 - 0.35 * depth;
   const par = (1 - depth) * 26 + 6;
@@ -87,24 +100,23 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
     ['--s' as string]: s, ['--par' as string]: `${par}px`, ['--halo' as string]: halo ?? 'transparent',
     ['--u' as string]: `${(size / 100).toFixed(4)}cqw`,   // one percent of the island's width (sign, warm air, glow)
   };
-  const w = size > 22 ? 1254 : size > 9 ? 640 : 256;
-  const src = islandSrc(image, w);
-  // The six main islands share a 16:9 frame. Match its actual width and depth at each pixel density.
   const mainIsland = !!SCHILD_BOX[image];
   const qualitaet = useBildqualitaet();
-  const sizes = mainIsland ? `min(${size * s}vw, ${size * s * 16 / 9}vh)` : undefined;
-  const variants = (night: boolean) => {
-    if (!mainIsland) return undefined;
-    const min = qualitaet === 'fein' ? (size > 22 ? 1254 : 640) : 256;
-    const max = qualitaet === 'sparsam' ? 640 : 2048;
-    const files = ([256, 640, 1254] as const).filter(width => width >= min && width <= max)
-      .map(width => `${(night ? islandNightSrc : islandSrc)(image, width)} ${width}w`);
-    if (max === 2048) files.push(`/img/insel-${image}${night ? '-nacht' : ''}-2048.webp?v=${ASSET_VERSION} 2048w`);
-    return files.join(', ');
-  };
-  const gross = !mainIsland && w === 1254 && meta.w >= 2048;
-  const srcSet = gross ? `${src} 1254w, /img/insel-${image}-2048.webp?v=${ASSET_VERSION} 2048w` : variants(false);
-  const nightSet = variants(true);
+  // (Runde 3, T6/T7) Each island picks its own file: its width on the screen in device pixels (size in cqw of the frame, times
+  // its scale) and the smallest file that fills it (src/lib/inselbild.ts). One address, no srcset: the island knows which
+  // file is on the way and which one is on the screen (`da`, `nachtDa` below).
+  const breit = size * s * useRahmen();
+  const grenzen = { min: mainIsland && qualitaet === 'fein' ? (size > 22 ? 1254 : 640) : 0, max: qualitaet === 'sparsam' ? 640 : 2048, scharf: window.devicePixelRatio >= 1.5 };
+  // the file width whose day / night picture is on the screen (0: none yet); it belongs to ONE picture: a project that gets
+  // another island starts anew (the new one may not even exist in the width the old one had)
+  const [zeigt, setZeigt] = useState({ image, tag: 0, nacht: 0 }); const hier = zeigt.image === image;
+  const da = hier ? zeigt.tag : 0, nachtDa = hier ? zeigt.nacht : 0;
+  const merke = (art: 'tag' | 'nacht', breite: number) => setZeigt((z) => (z.image !== image ? { image, tag: 0, nacht: 0, [art]: breite } : z[art] === breite ? z : { ...z, [art]: breite }));
+  // an island that gets smaller keeps the larger file it already shows: nothing is fetched to look the same
+  const halte = (hat: number, will: number) => (hat > will && hat <= grenzen.max ? hat : will);
+  const w = halte(da, inselbreite(breit, inselbreiten(image, false), grenzen));
+  const wNacht = halte(nachtDa, inselbreite(breit, inselbreiten(image, true), grenzen));
+  const src = inselDatei(image, w, false), nachtSrc = inselDatei(image, wNacht, true);
   // by night the island's night picture fades in over the day picture, which goes once the night picture has loaded
   // the name stands on the painted board when the island has one and is large enough to read it
   const aufTafel = !!tafel && !!SCHILD_BOX[image] && size >= TAFEL_AB;
@@ -120,7 +132,6 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   const bornNight = useRef(night).current;
   const [dayWanted, setDayWanted] = useState(!night);
   const [dayReady, setDayReady] = useState(false);
-  const [da, setDa] = useState(0); const [nachtDa, setNachtDa] = useState(0);   // (Runde 3) the file width (256 / 640 / 1254) whose day / night picture is on the screen
   useEffect(() => { if (!night) setDayWanted(true); }, [night]);
   const showNight = night || (bornNight && !dayReady);
   // The lanterns: when night falls while the app is open, the islands with a turn (`laterne`) light up one after the other.
@@ -136,24 +147,46 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   }, [night, laterne]);
   const lit = nightReady && !wartet;
   // light where work is done: only an island that has a night picture, and only over a day picture that is there
-  const lichtAn = !!licht && NACHT_INSELN.has(image) && opacity !== 0;
+  // (Runde 3) „Fokus als Laterne“: the island the keyboard stands on lights up the same way (its own night picture, an amber
+  // rim and glow: global.css, block „Fokus als Laterne“) instead of a white rectangle around its box. Only for the keyboard
+  // (:focus-visible), never for a click.
+  const [amFokus, setFokus] = useState(false); const fokus = amFokus && !!onClick;   // (opened with Enter it is no longer a button: the lantern goes out while the focus still rests on it)
+  const lichtAn = (!!licht || fokus) && NACHT_INSELN.has(image) && opacity !== 0;
   const [lichtReady, setLichtReady] = useState(false);
   useEffect(() => { if (!lichtAn) setLichtReady(false); }, [lichtAn]);
   const zeichen = status?.zeichen ? status : undefined;
   // (Runde 3) a large island is never a hole in the sky while its large file is on the way: its 256 px file (21 kB, the one
-  // lists and the row already use) shows through in the same frame until the picture has arrived
-  // The same when the row is stepped and an island grows into a larger file (`da` = the width whose day file has arrived):
-  // the browser drops the old picture at once when the address changes.
-  const vorschau = w > 256 && opacity !== 0 && (night ? nachtDa !== w : da !== w) ? { backgroundImage: `url(${(night ? islandNightSrc : islandSrc)(image, 256)})`, backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat' } : null;
+  // lists and the row already use) shows through in the same frame until the picture has arrived.
+  // When an island grows into a larger file (a step in the row, a world change), the file it showed until then lies
+  // under it instead (already loaded, sharper than 256 px): the browser drops the old picture when the address changes.
+  // Up to 420 px there is no preview on a first load: the file itself is hardly heavier than the preview.
+  const fehlt = night ? nachtDa !== wNacht : da !== w; const drunter = night ? nachtDa : da;
+  const vorschau = opacity !== 0 && fehlt && (drunter > 0 || (night ? wNacht : w) > 420) ? { backgroundImage: `url(${inselDatei(image, drunter || 256, !!night)})`, backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat' } : null;
+  // the picture on this <img> has arrived. decoding="sync" on all three: with "async" the browser drew the frame without a large
+  // picture (from about 512 kB decoded, so from the 640 px file on) while it still decoded: the preview was gone, and for a
+  // few frames there was a hole with a name and a clock in the sky. Now that frame waits; what moves meanwhile goes on moving.
+  const steht = (el: HTMLImageElement, art: 'tag' | 'nacht', datei: string, breite: number) => { if (istDa(el, datei)) { (art === 'tag' ? setDayReady : setNightReady)(true); merke(art, breite); } };
+  const [ankunft, setAnkunft] = useState(() => (ersterBlick && document.documentElement.dataset.motion !== 'reduziert' && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'wartet' : ''));
+  const etwasDa = night ? nachtDa > 0 : da > 0;
+  const probe = inselDatei(image, 256, !!night);
+  useEffect(() => { const t = window.setTimeout(() => { ersterBlick = false; }, 0); return () => window.clearTimeout(t); }, []);
+  useEffect(() => {
+    if (ankunft !== 'wartet') return;
+    const los = () => setAnkunft('kommt');
+    if (etwasDa) { los(); return; }
+    if (vorschau) { const p = new Image(); p.onload = los; p.src = probe; }   // the preview is a background: only a second reader of the same file tells when it is there
+    const t = window.setTimeout(los, ANKUNFT_FRIST); return () => window.clearTimeout(t);
+  }, [ankunft, etwasDa, !vorschau, probe]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className={`island${active ? ' island--active' : ''}${onClick ? ' island--click' : ''}${halo ? ' island--halo' : ''}${spotlight ? ' island--spot' : ''}${lichtAn && night ? ' island--hof' : ''}`} style={style} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick && opacity !== 0 ? 0 : -1} aria-hidden={opacity === 0 ? true : undefined} aria-label={title ?? label}
+    <div className={`island${active ? ' island--active' : ''}${onClick ? ' island--click' : ''}${halo ? ' island--halo' : ''}${spotlight ? ' island--spot' : ''}${lichtAn && night ? ' island--hof' : ''}${fokus ? ' island--fokus' : ''}`} style={style} onClick={onClick}
+      onFocus={onClick ? (e) => { if (e.target === e.currentTarget && e.currentTarget.matches(':focus-visible')) setFokus(true); } : undefined} onBlur={(e) => { if (e.target === e.currentTarget) setFokus(false); }} role={onClick ? 'button' : undefined} tabIndex={onClick && opacity !== 0 ? 0 : -1} aria-hidden={opacity === 0 ? true : undefined} aria-label={title ?? label}
       data-insel={image}
       onKeyDown={(e) => { if (onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }}>
-      <div className={`island__body${nachtZeit && !night ? ' island__body--dunkel' : ''}${night && wartet ? ' island__body--wartet' : ''}`} style={{ position: 'relative', width: '100%', aspectRatio: `${meta.w} / ${meta.h}`, ...vorschau }}>
-        {dayWanted ? <img className={`island__img${neu ? ' island__img--neu' : ''}${night && lit ? ' island__img--weg' : ''}`} src={src} srcSet={srcSet} sizes={gross ? `${Math.round(size * 1.1)}vw` : sizes} alt="" width={meta.w} height={meta.h} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) { setDayReady(true); setDa(w); } }} onLoad={() => { setDayReady(true); setDa(w); }} /> : null}
+      <div className={`island__body${nachtZeit && !night ? ' island__body--dunkel' : ''}${night && wartet ? ' island__body--wartet' : ''}${ankunft ? ` island__body--${ankunft === 'wartet' ? 'vor-ankunft' : 'ankunft'}` : ''}`} style={{ ...(ankunft ? { ['--an-warte' as string]: `${Math.round(depth * ANKUNFT_STAFFEL)}ms` } : null), position: 'relative', width: '100%', aspectRatio: `${meta.w} / ${meta.h}`, ...vorschau }}>
+        {dayWanted ? <img className={`island__img${neu ? ' island__img--neu' : ''}${night && lit ? ' island__img--weg' : ''}`} src={src} alt="" width={meta.w} height={meta.h} loading={eager ? 'eager' : 'lazy'} decoding="sync" draggable={false} ref={(el) => { if (el && (!dayReady || da !== w)) steht(el, 'tag', src, w); }} onLoad={(e) => steht(e.currentTarget, 'tag', src, w)} /> : null}
         {/* light where work is done: the island's own night picture over the day picture, only what is brighter shows (global.css, block „Lebenszeichen“) */}
-        {lichtAn && dayWanted && (!night || lichtReady) ? <img className={`island__img island__licht${neu ? ' island__img--neu' : ''}${lichtReady ? ' is-da' : ''}${night && lit ? ' island__img--weg' : ''}`} src={islandNightSrc(image, w)} srcSet={nightSet} sizes={sizes} alt="" aria-hidden width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setLichtReady(true); }} onLoad={() => setLichtReady(true)} /> : null}
-        {showNight ? <img className={`island__img island__img--nacht${neu ? ' island__img--neu' : ''}${lit ? ' is-da' : ''}${bornNight ? ' island__img--sofort' : ''}`} src={islandNightSrc(image, w)} srcSet={nightSet} sizes={sizes} alt="" width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) { setNightReady(true); setNachtDa(w); } }} onLoad={() => { setNightReady(true); setNachtDa(w); }} onError={() => setDayWanted(true)} /> : null}
+        {lichtAn && dayWanted && (!night || lichtReady) ? <img className={`island__img island__licht${neu ? ' island__img--neu' : ''}${lichtReady ? ' is-da' : ''}${night && lit ? ' island__img--weg' : ''}`} src={nachtSrc} alt="" aria-hidden width={meta.w} height={meta.h} decoding="sync" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setLichtReady(true); }} onLoad={() => setLichtReady(true)} /> : null}
+        {showNight ? <img className={`island__img island__img--nacht${neu ? ' island__img--neu' : ''}${lit ? ' is-da' : ''}${bornNight ? ' island__img--sofort' : ''}`} src={nachtSrc} alt="" width={meta.w} height={meta.h} decoding="sync" draggable={false} ref={(el) => { if (el && (!nightReady || nachtDa !== wNacht)) steht(el, 'nacht', nachtSrc, wNacht); }} onLoad={(e) => steht(e.currentTarget, 'nacht', nachtSrc, wNacht)} onError={() => setDayWanted(true)} /> : null}
         {children ? <div className="island__props" style={FRAME_BOX[image]}>{children}</div> : null}
         {luft && LUFT_BOX[image] && opacity !== 0 ? <WarmeLuft style={LUFT_BOX[image]!} /> : null}
         {aufTafel ? <div className="island__tafel" style={SCHILD_BOX[image]}><b>{tafel}</b></div> : null}

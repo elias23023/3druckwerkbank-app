@@ -113,7 +113,9 @@ async function check(width, height, ton) {
     }
     await reise.waitFor({ state: 'detached' });
     assert.equal(await page.locator('[data-reise-licht],.erststart').count(), 0);
-    assert.deepEqual(await settings(), vorher);
+    // (only what stood there before: the store writes a setting that had no value yet with its default, e.g. season "auto", on its next save)
+    const nachher = await settings();
+    assert.deepEqual(Object.fromEntries(Object.keys(vorher).map(k => [k, nachher[k]])), vorher);
     assert.deepEqual(errors, []);
     console.log('OK Entdeckungsreise', width, height, ton, 'freie Sicht, Überspringen, Neustart und Kontrast', kontrast);
   } finally { await page.close(); }

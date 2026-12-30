@@ -80,7 +80,7 @@ export const BambuNeu = part(() => import('./BambuLive').then((m) => m.BambuNeu)
 export const BambuBibliothek = part(() => import('./BambuLive').then((m) => m.BambuBibliothek), 'handy');
 
 /** The same question App() asks: phone shell or desktop stage. */
-export const MOBILE_QUERY = '(max-width: 900px), (orientation: portrait) and (max-width: 1100px)';
+export const MOBILE_QUERY = '(max-width: 900px), (orientation: portrait) and (max-width: 1100px), (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) and (pointer: coarse)';
 const isMobile = () => window.matchMedia(MOBILE_QUERY).matches;
 
 /**

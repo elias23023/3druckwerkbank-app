@@ -1,4 +1,5 @@
-/* Kopie – nicht von Hand ändern. Quelle: docs/wasser-look/vorlage. Neu holen: node scripts/wasser/uebernehmen.mjs */
+/* Bauteil „filament“: Aufbau und Größen (App). Stand bis 30.12. in der Vorlage des Looks (docs/wasser-look/vorlage/filament.css), ohne die
+   Wurzel des Looks; seitdem hier, vor dem Look geladen (teile/index.css). Farben, die dem Look gehören, stehen weiter dort. */
 /* The glass around the spool comes from the existing desktop item and mobile row. */
 .panel .spool-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));

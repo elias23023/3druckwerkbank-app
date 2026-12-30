@@ -82,17 +82,35 @@ const note = (rs: MutationRecord[]) => { for (const r of rs) for (const n of Arr
 const watch = typeof MutationObserver === 'function' ? new MutationObserver(note) : null;
 const LATE = 'data-gehen-spaet';         // marks a leaving picture that had to be placed from memory (never with React 19)
 
+/* (Runde 3, T12) Closing a sheet must not make the browser reckon the whole page again and again. Every read of a style, a
+   place or a scroll offset right after a change does that, and one close read four times (the leaving time, the scroll
+   offsets, the animations of the sheet and then of its scrim). So: the leaving time is read once per shell, a sheet knows
+   which of its parts were ever scrolled, and everything that leaves in one commit is first put back, then read. */
+const leaveTime = new Map<string, number>();              // per shell (data-wasser): --wa-t-leave in ms, once it is known
+function timeOf(at: Element) {
+  const shell = at.closest('[data-wasser]')?.getAttribute('data-wasser') ?? ''; const known = leaveTime.get(shell); if (known) return known;
+  const t = ms(getComputedStyle(at).getPropertyValue('--wa-t-leave')); if (t) leaveTime.set(shell, t); return t;
+}
+const rolled = new WeakMap<Element, Set<Element>>();       // a sheet and its parts that were scrolled at least once
+type After = (() => void) | void;
+let waiting: (() => After)[] = [];
+/** Runs after React's commit, before the next picture: first every `put` (writes), then what each returned (reads). */
+function afterCommit(put: () => After) {
+  waiting.push(put); if (waiting.length > 1) return;
+  queueMicrotask(() => { const all = waiting; waiting = []; for (const read of all.map((f) => f())) read?.(); });
+}
+
 function leave(el: HTMLElement, kind: Kind) {
   let parent: Node | null = el.parentNode, next: Node | null = el.nextSibling, prev: Node | null = el.previousSibling;
   const late = !parent;                                     // already taken out (not React 19's order): its place from memory
   if (late) { if (watch) note(watch.takeRecords()); const p = places.get(el); if (!p) return; ({ parent, next, prev } = p); }
   const at = late ? parent : el;                            // what still stands in the document
   if (!parent || !(at instanceof Element) || !at.isConnected || !at.closest('[data-wasser]') || still()) return;
-  const t = ms(getComputedStyle(at).getPropertyValue('--wa-t-leave'));
+  const t = timeOf(at);
   if (!t) return;                                           // the look's tokens are not there: nothing to wait for
   // what taking it out of the document loses: scroll offsets (a sheet's body)
   const scrolled: [Element, number, number][] = [];
-  if (kind === 'bogen') for (const x of [el, ...Array.from(el.querySelectorAll('*'))]) if (x.scrollTop || x.scrollLeft) scrolled.push([x, x.scrollTop, x.scrollLeft]);
+  if (kind === 'bogen') for (const x of rolled.get(el) ?? []) if (x.scrollTop || x.scrollLeft) scrolled.push([x, x.scrollTop, x.scrollLeft]);
   let h = 0, gap = 0, close = true, ticked: Element | null = null;
   if (kind === 'zeile') {
     const id = el.getAttribute('data-gehen'), gone = id && el.hasAttribute(PART) ? tests.get(id) : undefined;
@@ -107,7 +125,7 @@ function leave(el: HTMLElement, kind: Kind) {
   const g: Ghost = { el, kind, id: el.getAttribute('data-gehen'), parent, timer: 0, done: false, shown: false, end: () => {} };
   const into = parent;
   ghosts.add(g);                                            // already now: a sheet that opens in this same commit cuts it before it is shown
-  queueMicrotask(() => {
+  afterCommit(() => {
     if (g.done) return;
     // still in the document (React's StrictMode tries a clean-up in development), or its whole page went with it (a change
     // of tab, of world, the shell): nothing to show
@@ -125,23 +143,26 @@ function leave(el: HTMLElement, kind: Kind) {
       if (!kids.some((x) => x !== el && x.hasAttribute('data-gehen') && !x.classList.contains(LEAVE))) for (const x of kids) if (x.hasAttribute(EMPTY)) x.classList.add(COMES);
     }
     if (!late) place();
-    for (const [x, top, left] of scrolled) { x.scrollTop = top; x.scrollLeft = left; }
-    // its leaving animations: on the element or inside it (the desktop's search: the panel dives, its scrim stays), never the
-    // endless loops of the lights. None (a selector of the look that does not reach it): gone at once instead of standing still
-    // (only the element and its direct children: putting the node back restarts every CSS animation inside it, and one deeper
-    // down - a card's entrance in a sheet's body - must not hold the picture)
-    const leavingNow = () => el.getAnimations({ subtree: true }).filter((a) => { const x = (a.effect as KeyframeEffect | null)?.target; return (x === el || x?.parentNode === el) && a.playState !== 'finished' && a.playState !== 'idle' && a.effect?.getTiming().iterations !== Infinity; });
-    if (!leavingNow().length) { drop(g); return; }
-    g.end = () => { if (!leavingNow().some((a) => a.playState === 'running')) drop(g); };
-    el.addEventListener('animationend', g.end);
-    // a safety net in case no animationend comes: when it is due, a leaving animation that began late (a busy page starts it a
-    // frame or two after the insertion) is given the rest of its time; never more than a few rounds
-    let rounds = 0;
-    const due = () => {
-      const left = Math.max(0, ...leavingNow().filter((a) => a.playState === 'running').map((a) => Number(a.effect?.getComputedTiming().endTime ?? 0) - Number(a.currentTime ?? 0)));
-      if (left > 1 && left < 1000 && rounds++ < 4) g.timer = window.setTimeout(due, left + 20); else drop(g);
+    return () => {                                          // the reads: when everything of this commit stands again
+      if (g.done) return;
+      for (const [x, top, left] of scrolled) { x.scrollTop = top; x.scrollLeft = left; }
+      // its leaving animations: on the element or inside it (the desktop's search: the panel dives, its scrim stays), never the
+      // endless loops of the lights. None (a selector of the look that does not reach it): gone at once instead of standing still
+      // (only the element and its direct children: putting the node back restarts every CSS animation inside it, and one deeper
+      // down - a card's entrance in a sheet's body - must not hold the picture)
+      const leavingNow = () => el.getAnimations({ subtree: true }).filter((a) => { const x = (a.effect as KeyframeEffect | null)?.target; return (x === el || x?.parentNode === el) && a.playState !== 'finished' && a.playState !== 'idle' && a.effect?.getTiming().iterations !== Infinity; });
+      if (!leavingNow().length) { drop(g); return; }
+      g.end = () => { if (!leavingNow().some((a) => a.playState === 'running')) drop(g); };
+      el.addEventListener('animationend', g.end);
+      // a safety net in case no animationend comes: when it is due, a leaving animation that began late (a busy page starts it a
+      // frame or two after the insertion) is given the rest of its time; never more than a few rounds
+      let rounds = 0;
+      const due = () => {
+        const left = Math.max(0, ...leavingNow().filter((a) => a.playState === 'running').map((a) => Number(a.effect?.getComputedTiming().endTime ?? 0) - Number(a.currentTime ?? 0)));
+        if (left > 1 && left < 1000 && rounds++ < 4) g.timer = window.setTimeout(due, left + 20); else drop(g);
+      };
+      g.timer = window.setTimeout(due, t + 20);
     };
-    g.timer = window.setTimeout(due, t + 20);
   });
 }
 
@@ -152,8 +173,11 @@ function attach(kind: Kind) {
     if (kind === 'bogen') cut('bogen');                     // a sheet or the search opens: what is still leaving goes at once
     const id = kind === 'zeile' ? el.getAttribute('data-gehen') : null;
     if (id) { cut('zeile', id, el.parentNode); live.set(id, (live.get(id) ?? 0) + 1); }   // the row is back (Rückgängig)
+    // (scroll does not bubble: heard on its way down)
+    const parts = new Set<Element>(); const heard = (e: Event) => { if (e.target instanceof Element) parts.add(e.target); };
+    if (kind === 'bogen') { rolled.set(el, parts); el.addEventListener('scroll', heard, { capture: true, passive: true }); }
     return () => {
-      leave(el, kind);
+      leave(el, kind); el.removeEventListener('scroll', heard, true);
       if (!id) return;
       // the last row of this id is gone: its test goes too (it holds the render's closure). After this commit, so a row that
       // stands again at once (Rückgängig; StrictMode's second setting of the ref in development) keeps it

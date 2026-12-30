@@ -1,6 +1,6 @@
 // node scripts/erstertag-test.mjs   the first day as pure reckoning (src/lib/erstertag.ts), without a browser: what the welcome
 // says about the account, the account's line in the card „Erste Schritte“, and where that card stands.
-const { kontoSatz, kontoZeile, schritteStand } = await import('../src/lib/erstertag.ts');
+const { ersterDruckFrisch, ersterDruckProjekt, kontoSatz, kontoZeile, schritteStand } = await import('../src/lib/erstertag.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 
@@ -43,5 +43,21 @@ st = schritteStand({ ...voll, prints: [druck('f', { status: 'fertig', booked: tr
 ok('the first result is booked: the card has nothing left to show', st.printed && st.started && st.booked && st.fertig, J(st));
 st = schritteStand({ ...leer, prints: [druck('f', { status: 'fertig', booked: true })] }, false);
 ok('a booked result in a workshop that was emptied again: not finished, the four lines are open', st.booked && !st.all && !st.fertig, J(st));
+
+// ---- „Ersten Druck planen“ with several running projects: the one worked on last, not simply the newest ----
+const pr = (id, updatedAt, createdAt = '2026-12-01T08:00:00.000Z') => ({ id, updatedAt, createdAt });
+ok('no running project: nothing to open', ersterDruckProjekt([]) === undefined);
+ok('one project: that one', ersterDruckProjekt([pr('a', '2026-12-02T08:00:00.000Z')])?.id === 'a');
+const zwei = [pr('neu', '2026-12-10T08:00:00.000Z', '2026-12-10T08:00:00.000Z'), pr('alt', '2026-12-05T08:00:00.000Z')];
+ok('two: the one changed last', ersterDruckProjekt(zwei)?.id === 'neu' && ersterDruckProjekt([...zwei].reverse())?.id === 'neu');
+ok('a task added later counts as work on its project', ersterDruckProjekt(zwei, [{ projectId: 'alt', createdAt: '2026-12-11T08:00:00.000Z' }])?.id === 'alt');
+ok('a task without a project or a date changes nothing', ersterDruckProjekt(zwei, [{ createdAt: '2026-12-12T08:00:00.000Z' }, { projectId: 'alt' }])?.id === 'neu');
+ok('without a change its beginning counts; equal ones keep the order of the store', ersterDruckProjekt([pr('x', undefined), pr('y', undefined)])?.id === 'x');
+
+// ---- the end of the card: one word about the first booked result, for a day ----
+const JETZT = Date.parse('2026-12-30T12:00:00Z'), g = (finishedAt, more = {}) => ({ status: 'fertig', booked: true, finishedAt, ...more });
+ok('the first result, an hour ago: said', ersterDruckFrisch([g('2026-12-30T11:00:00Z'), { status: 'wartend' }], JETZT));
+ok('two days ago, without a date, or not booked: not said', !ersterDruckFrisch([g('2026-12-28T11:00:00Z')], JETZT) && !ersterDruckFrisch([g(undefined)], JETZT) && !ersterDruckFrisch([g('2026-12-30T11:00:00Z', { booked: false })], JETZT));
+ok('a workshop with several results never meets it; one taken over from Bambu does not count', !ersterDruckFrisch([g('2026-12-30T11:00:00Z'), g('2026-11-30T11:00:00Z')], JETZT) && ersterDruckFrisch([g('2026-12-30T11:00:00Z'), g('2026-12-29T11:00:00Z', { imported: true })], JETZT));
 
 console.log(bad ? `\n${bad} FAIL` : '\nall cases OK'); process.exit(bad ? 1 : 0);

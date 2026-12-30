@@ -27,12 +27,15 @@ const HELP = () => {
   window.__tick = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); for (let i = 0; i < 4; i++) await Promise.resolve(); };
   window.__flows = (g) => document.getAnimations().filter((x) => x.effect && x.effect.pseudoElement === '::before' && g.contains(x.effect.target) && x.effect.getComputedTiming().iterations !== Infinity);
   window.__row = (sel, nth) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length)[nth || 0];
+  // a row outside the window is brought into it first: the look moves nothing nobody sees (wasser.js, seen()), so a row further
+  // down a long sheet (the settings have four sections since 29.12.) answered with neither a flow nor a helper
+  window.__show = async (g) => { const r = g.getBoundingClientRect(); if (r.top >= 0 && r.bottom <= innerHeight) return; g.scrollIntoView({ block: 'center', behavior: 'instant' }); await __frame(); };
   window.__kids = (g) => [...g.children].filter((e) => e.getClientRects().length);
   window.__lines = (g) => new Set(__kids(g).map((k) => Math.round(k.getBoundingClientRect().top))).size;
 };
 // quick taps: tap label i, stop its flow at `at` ms, tap label j - the new flow has to start where the bubble was
 const quick = (page, sel, nth, i, j, at) => page.evaluate(async ({ sel, nth, i, j, at }) => {
-  const g = __row(sel, nth); if (!g) return { err: 'no row ' + sel };
+  const g = __row(sel, nth); if (!g) return { err: 'no row ' + sel }; await __show(g);
   const kids = __kids(g); if (!kids[i] || !kids[j]) return { err: 'only ' + kids.length + ' labels' };
   const rest = (k) => { const r = k.getBoundingClientRect(); return { cx: (r.left + r.right) / 2, w: r.width }; };
   // the row has to be at rest first: a flow still on its way from an earlier tap (slow machine) would pass label i and make the
@@ -57,7 +60,7 @@ const judgeQuick = (name, r) => {
 };
 // one change inside a row: what answered (a flow, or a helper that shrinks and a bubble that wells up)
 const change = (page, sel, nth, pick) => page.evaluate(async ({ sel, nth, pick }) => {
-  const g = __row(sel, nth); if (!g) return { err: 'no row ' + sel };
+  const g = __row(sel, nth); if (!g) return { err: 'no row ' + sel }; await __show(g);
   const kids = __kids(g), on = kids.findIndex(__on), mid = (k) => { const r = k.getBoundingClientRect(); return [(r.left + r.right) / 2, Math.round(r.top), r.width]; };
   let to = pick;
   if (pick === 'andere-zeile') to = kids.findIndex((k) => on >= 0 && mid(k)[1] !== mid(kids[on])[1] && Math.abs(mid(k)[0] - mid(kids[on])[0]) > 0.6 * Math.min(mid(k)[2], mid(kids[on])[2]));
@@ -90,7 +93,8 @@ if (a.nur !== 'desktop') {
   await d.sheet('einstellungen'); await p.waitForTimeout(800); await p.evaluate(HELP);
   const rows = await p.evaluate(() => [...document.querySelectorAll('.sheet .seg')].map((g) => ({ lines: __lines(g), w: Math.round(g.getBoundingClientRect().width), labels: __kids(g).map((k) => k.textContent.trim()).join(' | ') })));
   for (const g of rows) say(g.lines === 1, `settings: one line for ${g.labels}`, `${g.lines} line(s), ${g.w} px`);
-  judgeQuick('quick taps, Jahreszeit', await quick(p, '.sheet .seg', 1, 1, 4, 100));
+  // (the row is found by its labels, not by its place: since the settings have four sections (29.12.) the second .seg of the sheet is another one, with three labels)
+  const jz = rows.findIndex((g) => /Herbst/.test(g.labels)); if (jz < 0) say(false, 'quick taps, Jahreszeit', 'the settings show no row with "Herbst"'); else judgeQuick('quick taps, Jahreszeit', await quick(p, '.sheet .seg', jz, 1, 4, 100));
   const frei = await p.evaluate(() => { const g = document.querySelector('.sheet .pills--frei'); return g ? __kids(g).map(__on) : null; });
   if (!frei) console.log('     (no loose labels in the settings: no rolls in this workspace)'); else {
     const i = Math.max(0, frei.findIndex((x) => !x));

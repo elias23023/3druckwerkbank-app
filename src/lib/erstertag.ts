@@ -55,3 +55,25 @@ export function schritteStand(s: SchritteDaten, place: boolean): SchritteStand {
   const all = place && printer && spool && project;
   return { place, printer, spool, project, printed, started, booked, startId, dueId, all, fertig: all && printed && started && booked };
 }
+
+/**
+ * (Runde 3) „Ersten Druck planen“ with several running projects: the project worked on last, not simply the newest one.
+ * "Worked on" is the later of the project's own last change and the newest task that was added to it (a task does not
+ * touch its project). `running`: the running projects as the store lists them (activeProjects); none: undefined.
+ */
+export function ersterDruckProjekt<T extends { id: string; updatedAt?: string; createdAt?: string }>(running: readonly T[], tasks: readonly { projectId?: string; createdAt?: string }[] = []): T | undefined {
+  const zuletzt = (p: T) => tasks.reduce((m, t) => (t.projectId === p.id && (t.createdAt ?? '') > m ? t.createdAt ?? '' : m), p.updatedAt || p.createdAt || '');
+  let best: T | undefined, at = '';
+  for (const p of running) { const z = zuletzt(p); if (!best || z > at) { best = p; at = z; } }
+  return best;
+}
+
+/**
+ * (Runde 3) The first result was just booked: the card „Erste Schritte“ says so once more before it goes. Only while it is the
+ * one result of the workshop and at most a day old, so a workshop that has long been printing never meets it.
+ */
+export function ersterDruckFrisch(prints: readonly { booked?: boolean; imported?: boolean; status: string; finishedAt?: string }[], now: number): boolean {
+  const g = prints.filter((p) => p.status === 'fertig' && p.booked && !p.imported);
+  const alter = g.length === 1 ? now - Date.parse(g[0].finishedAt ?? '') : NaN;
+  return alter >= -60_000 && alter <= 24 * 3600_000;
+}

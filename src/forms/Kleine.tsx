@@ -28,13 +28,13 @@ const GERAET_TABS: { v: GeraetTab; l: string }[] = [{ v: 'stand', l: 'Stand' }, 
 /** (round 3) The sheet of a device in three parts instead of two screens of everything: what it does now, its maintenance, what it did.
  *  It opens on „Wartung“ when a point is overdue or due today. The running print stands once: in the live card where the printer reports, else as one block. */
 export function GeraetSheet({ deviceId }: { deviceId: string }) {
-  const s = useStore(); const now = useNow(1000); const bambu = useBambu();
+  const s = useStore(); const now = useNow(10_000); const bambu = useBambu();
   const [pick, setPick] = useState<GeraetTab | undefined>();
   // (fix) the opening tab is decided ONCE: ticking the last due point (or midnight) must not flip the open sheet to another tab
   const [auto] = useState<GeraetTab>(() => geraetReiter(useStore.getState().devices.find((x) => x.id === deviceId), Date.now()));
   const [kal, setKal] = useState(false);
   const d = s.devices.find((x) => x.id === deviceId); if (!d) return null;
-  const t = now.getTime();
+  const t = Math.max(now.getTime(), Date.now());   // (the clock ticks every ten seconds: what was booked or ticked since then counts too)
   const job = s.prints.find((p) => p.printerId === d.id && p.status === 'läuft');
   const verlauf = druckhistorie(s.prints, t, { printerId: d.id });
   const parent = d.parentId ? s.devices.find((x) => x.id === d.parentId) : undefined;
@@ -51,14 +51,14 @@ export function GeraetSheet({ deviceId }: { deviceId: string }) {
   const minuten = (n: number) => fmtNum(n, Number.isInteger(n) ? 0 : 1);
   return (
     <Sheet title={d.model ? `${d.name} · ${d.model}` : d.name} icon={<DeviceIcon kind={d.kind} />} onClose={s.closeSheet} sofort
-      foot={<>{job?.resultDue ? <button className="btn btn--primary" onClick={() => s.openSheet({ kind: 'druck', printId: job.id })}>Ergebnis buchen</button> : null}<button className={`btn${job?.resultDue ? '' : ' btn--primary'}`} onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: d.id })}>Bearbeiten</button><button className="btn" onClick={() => s.openSheet({ kind: 'geraete', tab: d.kind === 'werkzeug' ? 'werkzeuge' : 'geraete' })}>Alle Geräte</button></>}>
+      foot={<>{job?.resultDue ? <button className="btn btn--primary" onClick={() => s.openSheet({ kind: 'druck', printId: job.id })}>Ergebnis buchen</button> : null}<button className={`btn${job?.resultDue ? '' : ' btn--primary'}`} onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: d.id })}>Bearbeiten</button><button className="btn" data-lesen="frei" onClick={() => s.openSheet({ kind: 'geraete', tab: d.kind === 'werkzeug' ? 'werkzeuge' : 'geraete' })}>Alle Geräte</button></>}>
       {tabs.length ? <div className="tabs geraet-tabs">{tabs.map((x) => <button key={x.v} type="button" aria-pressed={tab === x.v} className={tab === x.v ? 'on' : ''} onClick={() => setPick(x.v)}>{x.l}{x.v === 'wartung' && offen.length ? ` · ${fmtNum(offen.length)}` : ''}</button>)}</div> : null}
       {tab === 'stand' ? <>
         <div className="grid3"><Stat value={d.status} label="Status" />{d.kind === 'werkzeug' ? <Stat value={d.location || '–'} label="Ort" /> : <Stat value={`${fmtNum(d.hoursTotal)} h`} label="Betriebsstunden" />}{d.kind === 'drucker' ? <Stat value={d.nozzle ?? '–'} label="Düse" /> : d.kind === 'ams' ? <Stat value={parent?.name ?? '–'} label="Drucker" /> : null}</div>
         <p className="small muted">{[d.location ? `Standort: ${d.location}` : '', d.wattage ? `≈ ${d.wattage} W im Druck` : '', d.notes ?? ''].filter(Boolean).join(' · ') || 'Noch keine weiteren Angaben. Über „Bearbeiten“ ergänzen.'}</p>
         {bd ? <Field label="Live vom Drucker (Bambu-Cloud)"><BambuKarte b={bambu} d={bd} kompakt /><BambuWerte l={bd.live} /></Field> : null}
-        {job && bd ? <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'druck', printId: job.id })}>{job.resultDue ? 'Ergebnis buchen' : 'Druck ansehen'}</button> : null}
-        {job && !bd ? <div className="col" style={{ gap: 4 }}><b className="small">{job.resultDue ? 'Wartet auf Ergebnis' : 'Läuft'}: {job.name}</b><Progress value={printProgress(job, t) * 100} /><span className="xs muted">{job.resultDue ? 'Druckzeit abgelaufen, Ergebnis noch nicht gebucht' : `noch ${fmtDuration(printRemainingMin(job, t))} (Schätzung aus der Druckzeit)`}</span><button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'druck', printId: job.id })}>{job.resultDue ? 'Ergebnis buchen' : 'Druck ansehen'}</button></div> : null}
+        {job && bd ? <button className="btn btn--sm" data-lesen="frei" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'druck', printId: job.id })}>{job.resultDue ? 'Ergebnis buchen' : 'Druck ansehen'}</button> : null}
+        {job && !bd ? <div className="col" style={{ gap: 4 }}><b className="small">{job.resultDue ? 'Wartet auf Ergebnis' : 'Läuft'}: {job.name}</b><Progress value={printProgress(job, t) * 100} /><span className="xs muted">{job.resultDue ? 'Druckzeit abgelaufen, Ergebnis noch nicht gebucht' : `noch ${fmtDuration(printRemainingMin(job, t))} (Schätzung aus der Druckzeit)`}</span><button className="btn btn--sm" data-lesen="frei" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'druck', printId: job.id })}>{job.resultDue ? 'Ergebnis buchen' : 'Druck ansehen'}</button></div> : null}
         {bd?.live?.ams?.length || bd?.live?.ext ? <Field label="Rollen im AMS (vom Drucker gemeldet)"><BambuAmsFeld d={bd} /></Field> : null}
         {d.slots ? (
           <Field label="Slots · Rolle zuweisen">
@@ -97,7 +97,7 @@ const ERGEBNIS_KURZ: Record<Ergebnis, string> = { erfolg: 'Erfolg', nacharbeit: 
 const ERGEBNIS_FARBE: Record<Ergebnis, string> = { erfolg: '#4ccf7a', nacharbeit: '#ffb547', fehldruck: '#ff6b6b', abgebrochen: '#8a8f96' };   // (the status colours of the devices: STATUS_COLOR)
 
 export function DruckSheet({ printId, wahl: zuerst }: { printId: string; wahl?: 'abgebrochen' }) {
-  const s = useStore(); const now = useNow(1000);
+  const s = useStore(); const now = useNow(10_000);
   const p = s.prints.find((x) => x.id === printId);
   const [gramsIn, setGrams] = useState<string | null>(null);
   // nothing is chosen for the user: a result is booked with two taps (the cancel buttons open the sheet with „Abgebrochen“ chosen)
@@ -149,7 +149,7 @@ export function DruckSheet({ printId, wahl: zuerst }: { printId: string; wahl?: 
       ) : null}
       <div className="col small" style={{ gap: 4 }}>
         <span>{p.kind === 'test' ? 'Testdruck' : 'Finaldruck'} auf <b>{dev?.name ?? 'gelöschtem Drucker'}</b></span>
-        {pr ? <span>Projekt: <button className="btn btn--sm" onClick={() => { s.closeSheet(); navigate({ world: 'projekte', projectId: pr.id }); }}>{pr.name}</button> {p.versionId ? `· ${pr.versions.find((v) => v.id === p.versionId)?.label ?? ''}` : ''}</span> : null}
+        {pr ? <span>Projekt: <button className="btn btn--sm" data-lesen="frei" onClick={() => { s.closeSheet(); navigate({ world: 'projekte', projectId: pr.id }); }}>{pr.name}</button> {p.versionId ? `· ${pr.versions.find((v) => v.id === p.versionId)?.label ?? ''}` : ''}</span> : null}
         {sp ? <span className="row" style={{ gap: 6 }}><span className="swatch" style={{ background: sp.colorHex, width: 14, height: 14 }} />{sp.label}</span> : null}
         {p.notes ? <span className="muted">{p.notes}</span> : null}
         <span className="muted">≈ {fmtNum(kwh, 2)} kWh · {fmtEur(kwh * s.settings.pricePerKwh)} Strom{sp || p.eurPerKg !== undefined ? ` · ≈ ${fmtEur(matEur)} Material` : ''} (Schätzung)</span>
@@ -261,7 +261,7 @@ export function BerichtSheet({ reportId }: { reportId: string }) {
   const p = s.projects.find((x) => x.id === r.projectId);
   return (
     <Sheet title={p?.name ?? 'Bericht'} icon={<IArchive />} onClose={s.closeSheet}
-      foot={<><button className="btn btn--primary" onClick={() => { const nid = s.projectFromTemplate(r.projectId); s.closeSheet(); navigate({ world: 'projekte', projectId: nid }); }} title="Legt ein neues Projekt mit den Meilensteinen, Tags und Notizen dieses Projekts an">Als Vorlage nutzen</button>{p ? <button className="btn" onClick={() => { s.closeSheet(); navigate({ world: 'projekte', projectId: p.id }); }}>Projekt ansehen</button> : null}{p?.archivedAt ? <button className="btn" title="Das Projekt läuft wieder: Station und Fortschritt wie vor dem Abschluss" onClick={() => { s.reopenProject(p.id); s.closeSheet(); navigate({ world: 'projekte', projectId: p.id }); }}>Wieder öffnen</button> : null}</>}>
+      foot={<><button className="btn btn--primary" onClick={() => { const nid = s.projectFromTemplate(r.projectId); s.closeSheet(); navigate({ world: 'projekte', projectId: nid }); }} title="Legt ein neues Projekt mit den Meilensteinen, Tags und Notizen dieses Projekts an">Als Vorlage nutzen</button>{p ? <button className="btn" data-lesen="frei" onClick={() => { s.closeSheet(); navigate({ world: 'projekte', projectId: p.id }); }}>Projekt ansehen</button> : null}{p?.archivedAt ? <button className="btn" title="Das Projekt läuft wieder: Station und Fortschritt wie vor dem Abschluss" onClick={() => { s.reopenProject(p.id); s.closeSheet(); navigate({ world: 'projekte', projectId: p.id }); }}>Wieder öffnen</button> : null}</>}>
       <p className="small">{r.result}</p>
       <div className="grid3"><Stat value={r.printsTotal} label={`${r.printsTotal === 1 ? 'Druck' : 'Drucke'} (${r.printsFailed === 0 ? 'kein Fehldruck' : mehr(r.printsFailed, 'Fehldruck', 'Fehldrucke')})`} /><Stat value={fmtGrams(r.gramsUsed)} label="Material" /><Stat value={`${fmtNum(r.hours, 1)} h`} label="Druckzeit" /><Stat value={fmtEur(r.costEur)} label="Kosten (Schätzung)" /><Stat value={r.versionsUsed.join(', ') || '–'} label="Versionen" /><Stat value={fmtDate(r.completedAt)} label="Abgeschlossen" /></div>
       {r.lessons.length ? <Field label="Erfahrungen">{r.lessons.map((l, i) => <span key={i} className="small">• {l}</span>)}</Field> : null}

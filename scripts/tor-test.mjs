@@ -13,7 +13,7 @@ const put = (rel, text = rel) => fs.writeFileSync(path.join(pub, rel), text);
 for (const s of ['winter', 'fruehling', 'sommer', 'herbst']) for (const p of ['mittag', 'nacht', 'morgen']) for (const e of ['avif', 'webp']) put(`img/landschaft-wolken-${s}-${p}-1672.${e}`);
 for (const f of ['insel-heute-1254.webp', 'insel-heute-640.webp', 'insel-heute-nacht-1254.webp', 'insel-heute-nacht-640.webp', 'insel-heute-2048.webp', 'insel-projekte-1254.webp']) put('img/' + f);
 for (const f of ['fraunces-latin-600-normal-AAAA1111.woff2', 'inter-latin-400-normal-BBBB2222.woff2', 'inter-latin-600-normal-CCCC3333.woff2', 'caveat-latin-600-normal-DDDD4444.woff2', 'inter-latin-500-normal-EEEE5555.woff2', 'index-FFFF6666.js']) put('assets/' + f);
-const gate = makeGate({ pub, retry: '10', linkAlive: async (_req, token) => token === 'a'.repeat(64) });
+const gate = makeGate({ pub, retry: '10', linkAlive: async (_req, token) => (token === 'a'.repeat(64) ? 'mara@example.com' : '') });
 
 const ask = (method, url, o = {}) => new Promise((done) => {
   const u = new URL(url, 'http://x'); const out = { status: 200, head: {}, body: null, file: null, next: false, redirect: null };
@@ -57,6 +57,7 @@ t('Formular vom Browser selbst gesendet: 303 nach /', (await ask('POST', '/', { 
 t('anderer POST: 401', (await ask('POST', '/', { type: 'application/json' })).status === 401 && (await ask('POST', '/anderswo', { type: 'application/x-www-form-urlencoded' })).status === 401);
 t('Adresse mit Passwort: 303 nach /', (await ask('GET', '/?email=a%40b.c&password=x')).redirect === '/' && (await ask('GET', '/?password=')).redirect === '/');
 t('Link lebt', (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'a'.repeat(64) } })).json.alive === true);
+t('ein lebender Link nennt sein Konto, ein toter nichts', (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'a'.repeat(64) } })).json.email === 'mara@example.com' && !('email' in (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'b'.repeat(64) } })).json));
 t('Link tot oder gekürzt', (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'b'.repeat(64) } })).json.alive === false && (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'abc' } })).json.alive === false && (await ask('POST', '/tor/link')).json.alive === false);
 t('Störungsseite: fragt von selbst wieder, ohne Skript und ohne Symbol der App', /http-equiv="refresh" content="10"/.test(gate.away) && !/<script/.test(gate.away) && !/\/icons\/icon-192/.test(gate.away) && /Kurze Störung/.test(gate.away));
 

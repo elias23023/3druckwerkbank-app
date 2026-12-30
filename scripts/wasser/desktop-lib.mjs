@@ -72,11 +72,11 @@ export async function openDesktop({ look = 'auto', format = '2000', ton = '', ze
   const park = async () => { await page.mouse.move(3, h - 3); await page.waitForTimeout(80); await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointermove', { clientX: innerWidth / 2, clientY: innerHeight / 2 }))); await still(); };   // (the wait: WebKit delivers the real move late, after the made-up one)
   const go = async (world, wait = 1500) => { await page.evaluate((x) => { location.hash = x; }, world.startsWith('#') ? world : `#/${world}`); await page.waitForTimeout(wait); await still(); };
   const shot = async (file, clip) => { await park(); await page.waitForTimeout(750); await page.screenshot({ path: file, ...(clip ? { clip } : {}) }); };   // (islands, panels and the landscape ease for up to 2.5 s; a still waits for them)
-  const click = async (loc, wait = 800) => { await loc.first().click({ timeout: 5000 }); await page.waitForTimeout(wait); await still(); };
+  const click = async (loc, wait = 800) => { await loc.first().click({ timeout: 20000 }); await page.waitForTimeout(wait); await still(); };
   const project = async () => { await go('projekte'); await click(page.locator('.project-hero .btn--primary'), 1600); };   // "Projekt öffnen" of the project in the middle
   const closeSheet = async () => { const x = page.locator('.sheet .sheet__head button[aria-label="Schließen"]'); if (await x.count()) { await x.click(); await page.waitForTimeout(450); await still(); } };
   const sheet = async (name) => {
-    const at = async (world, loc) => { if (world) await go(world); await click(loc); await page.waitForSelector('.sheet', { timeout: 4000 }); };
+    const at = async (world, loc) => { if (world) await go(world); await click(loc); await page.waitForSelector('.sheet', { timeout: 20000 }); };
     if (name === 'einstellungen') return at(null, page.locator('.topbar [aria-label="Einstellungen"]'));
     if (name === 'konto') return at(null, page.locator('.topbar .topbar__konto'));
     if (name === 'hinweise') return at(null, page.locator('.topbar [aria-label^="Hinweise"]'));
@@ -90,7 +90,7 @@ export async function openDesktop({ look = 'auto', format = '2000', ton = '', ze
     if (name === 'druck') return at('heute', page.locator('.panel-col--left .item--click'));                                  // a running print
     throw new Error('unknown sheet ' + name + ' (desktop: einstellungen konto hinweise bereich projekt projektBearbeiten geraet geraetForm geraete rolle druck)');
   };
-  const search = async (text = '') => { await page.keyboard.press('Control+k'); await page.waitForSelector('.cmd', { timeout: 4000 }); if (text) await page.keyboard.type(text, { delay: 40 }); await page.waitForTimeout(500); };
+  const search = async (text = '') => { await page.keyboard.press('Control+k'); await page.waitForSelector('.cmd', { timeout: 20000 }); if (text) await page.keyboard.type(text, { delay: 40 }); await page.waitForTimeout(500); };
   const closeSearch = async () => { if (await page.locator('.cmd').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(350); } };
   // a real toast with "Rückgängig": a queued print is taken out of the queue in the world "druck" (the app asks with confirm())
   const toast = async () => {
@@ -99,7 +99,7 @@ export async function openDesktop({ look = 'auto', format = '2000', ton = '', ze
     if (await tools.getAttribute('aria-expanded') !== 'true') await click(tools);
     page.once('dialog', (d) => d.accept());
     await click(page.locator('.panel .dp-tools [aria-label="Aus Warteschlange entfernen"]'), 500);
-    await page.waitForSelector('.toast .toast__undo', { timeout: 4000 });
+    await page.waitForSelector('.toast .toast__undo', { timeout: 20000 });
   };
   // the other workspace ('echt' = Meine Werkstatt, starts completely empty); the page reloads, look and tone are set again
   const bereich = async (ws) => { await page.evaluate((x) => { localStorage.setItem('3druckwerkbank:bereich', x); location.hash = '#/start'; }, ws); await load(() => page.reload({ waitUntil: 'networkidle' })); await inject(); await page.waitForTimeout(900); };

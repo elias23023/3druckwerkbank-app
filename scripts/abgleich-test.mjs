@@ -190,7 +190,7 @@ console.log('OK Gründe der Ablehnung als Sätze');
   assert.deepEqual(entryTarget('devices', 'd1', s), { hash:'#/druck', sheet:{ kind:'geraet', deviceId:'d1' } });
   assert.deepEqual(entryTarget('devices', 'w1', s), { sheet:{ kind:'geraetForm', deviceId:'w1', returnTo:'werkzeuge' } });
   assert.deepEqual(entryTarget('prints', 'pr1', s), { hash:'#/druck', sheet:{ kind:'druck', printId:'pr1' } });
-  assert.deepEqual(entryTarget('tasks', 't1', s), { hash:'#/projekte/p%201' });
+  assert.deepEqual(entryTarget('tasks', 't1', s), { hash:'#/projekte/p%201', sheet:{ kind:'projektDetail', projectId:'p 1', tab:'aufgaben' } });   // the list that shows it, like the search
   assert.deepEqual(entryTarget('tasks', 't2', s), { hash:'#/heute' });   // its project is archived: the task shows under "Heute" only
   assert.deepEqual(entryTarget('tasks', 't3', s), { hash:'#/heute' });
   assert.equal(entryTarget('tasks', 'fehlt', s), null);

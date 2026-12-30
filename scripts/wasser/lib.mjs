@@ -35,6 +35,8 @@
 // WebKit and Firefox need Playwright's builds of them (on the work machine: source <scratchpad>/judge-phone/env.sh first).
 import { createRequire } from 'module'; import fs from 'fs'; import os from 'os'; import path from 'path'; import http from 'http'; import { fileURLToPath } from 'url'; import { execFileSync } from 'child_process';
 import sharp from 'sharp';
+import { STYLES, SCRIPT, strangers } from './dateien.mjs';
+export { STYLES, strangers };   // the look's stylesheets in the order of the build, and the rules in a stylesheet that are not look (dateien.mjs)
 const require = createRequire(import.meta.url);
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const VORLAGE = 'docs/wasser-look/vorlage';                 // the template, from the repository root
@@ -59,9 +61,12 @@ const fromGit = {}; process.on('exit', () => { for (const d of Object.values(fro
 export function lookDir(look) {
   if (look === 'vorlage') return abs(VORLAGE);
   if (!/^git:/.test(look)) return abs(look);
-  if (!fromGit[look]) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wasser-git-')); for (const f of ['kern.css', 'mobil.css', 'desktop.css', 'wasser.js']) fs.writeFileSync(path.join(dir, f), execFileSync('git', ['show', `${look.slice(4)}:${VORLAGE}/${f}`], { cwd: REPO, maxBuffer: 1 << 26 })); fromGit[look] = dir; }
+  if (!fromGit[look]) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wasser-git-')); const show = (f) => execFileSync('git', ['show', `${look.slice(4)}:${VORLAGE}/${f}`], { cwd: REPO, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] }); for (const f of ['kern.css', 'mobil.css', 'desktop.css', 'wasser.js']) fs.writeFileSync(path.join(dir, f), show(f)); for (const f of STYLES.slice(3)) { try { fs.writeFileSync(path.join(dir, f), show(f)); } catch { /* that commit has no such file */ } } fromGit[look] = dir; }
   return fromGit[look];
 }
+// all stylesheets of the look that a copy of the template holds, in the order of the build, as one text. (A copy from
+// before the look had more than three files - an old commit, a folder with only kern, mobil, desktop - gives those three.)
+export const lookCss = (dir) => STYLES.filter((f) => fs.existsSync(path.join(dir, f))).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 export const isTemplate = (look) => !!look && fs.existsSync(path.join(lookDir(look), 'kern.css'));   // a copy of the template (not an earlier look.css / look.js)
 const urlOf = (dir) => { const rel = path.relative(REPO, dir); return rel.startsWith('..') ? '/@abs' + dir : rel; };   // as the file server below serves it
 
@@ -116,12 +121,6 @@ const NO_LOOK = 'window.Wasser = { start: function () { return this; }, stop: fu
 // does not belong to the look (names neither [data-wasser nor data-wa-ton; @keyframes and @property aside, @media and
 // @supports looked into): then rules of the app follow the look - the order of the build is wrong (docs/Wasser-Look.md,
 // pitfall 44) - and cutting the tail would take app rules away. No tool may go on.
-export function strangers(css) {
-  const out = []; const bare = css.replace(/\/\*[^]*?\*\//g, '');
-  const walk = (s) => { let i = 0; while (i < s.length) { const open = s.indexOf('{', i); if (open < 0) break; const head = s.slice(i, open).trim(); let d = 1, k = open + 1; for (; k < s.length && d; k++) { if (s[k] === '{') d++; else if (s[k] === '}') d--; }
-    if (/^@(media|supports|layer|container)\b/.test(head)) walk(s.slice(open + 1, k - 1)); else if (!/^@(-webkit-)?keyframes\b|^@property\b/.test(head) && !/\[data-wasser(?![\w-])|\[data-wa-ton(?![\w-])/.test(head)) out.push(head.replace(/\s+/g, ' ').slice(0, 80)); i = k; } };
-  walk(bare); return out;
-}
 export function lookStart(css) {
   const at = css.indexOf('[data-wasser'); if (at < 0) return -1;
   let depth = 0, i = 0; for (let k = 0; k < at; k++) { const c = css.charCodeAt(k); if (c === 123) depth++; else if (c === 125) { depth--; if (depth === 0) i = k + 1; } }   // the top-level rule that holds the first mention
@@ -131,7 +130,7 @@ export function lookStart(css) {
 }
 // are the copies in src/wasser the template? (They carry one head line more.) null = there is no src/wasser
 export function inSync() {
-  const pairs = [['kern.css', 'kern.css'], ['mobil.css', 'mobil.css'], ['desktop.css', 'desktop.css'], ['wasser.js', 'wasser-skript.js']]; const off = [];
+  const pairs = [...STYLES.map((f) => [f, f]), SCRIPT]; const off = [];
   if (!fs.existsSync(abs('src/wasser'))) return null;
   for (const [from, to] of pairs) { const f = abs(`src/wasser/${to}`); if (!fs.existsSync(f) || rd(f).replace(/^\/\* Kopie[^\n]*\n/, '') !== rd(`${VORLAGE}/${from}`)) off.push(to); }
   return off;
@@ -158,7 +157,7 @@ export async function lookBefore(page, look) {
   if (look === 'auto' || look === 'eingebaut') return st;
   const tpl = isTemplate(look), dir = look ? lookDir(look) : '';
   if (look && !tpl && !fs.existsSync(`${dir}/look.css`)) throw new Error(`look: ${look} is neither a copy of the template (kern.css) nor an earlier look (look.css)`);
-  const css = tpl ? ['kern.css', 'mobil.css', 'desktop.css'].map((f) => rd(`${dir}/${f}`)).join('\n') : '';
+  const css = tpl ? lookCss(dir) : '';
   st.unroute = APP_CSS; st.dir = dir; st.tpl = tpl;
   await page.route(APP_CSS, async (route) => {
     try {
@@ -273,7 +272,7 @@ export async function openApp(browser, engine, { look = 'auto', ton = '', reduce
   const closeSheet = async () => { const x = page.locator('.sheet .sheet__head button').last(); if (await x.count()) { await x.click(); await page.waitForTimeout(400); } };
   // sheets and overlays of the mobile shell, opened the way a user opens them
   const sheet = async (name) => {
-    const tap = async (hash, loc) => { if (hash) await go(hash); await loc.first().click({ timeout: 4000 }); await page.waitForTimeout(700); };
+    const tap = async (hash, loc) => { if (hash) await go(hash); await loc.first().click({ timeout: 20000 }); await page.waitForTimeout(700); };
     // account and settings lie behind the one drop of the header (sheet "Konto und Einstellungen"): open it, then tap the row
     const menu = async (title) => { await tap(null, page.locator('.m-head [aria-label="Konto und Einstellungen"]')); return tap(null, page.locator('.sheet .menue-row', { hasText: title })); };
     if (name === 'menue') return tap(null, page.locator('.m-head [aria-label="Konto und Einstellungen"]'));
@@ -400,7 +399,7 @@ export async function geheZu(d, { welt = '', bogen = '', klick = '' } = {}) {
   const p = d.page;
   if (welt === 'innen') await d.project(); else if (welt) await d.go(welt.startsWith('#') ? welt : '#/' + welt);
   if (bogen) await d.sheet(bogen);
-  for (const k of String(klick || '').split('>>').map((x) => x.trim()).filter(Boolean)) { await (/^[.#[]/.test(k) ? p.locator(k).first() : p.getByRole('button', { name: k }).or(p.getByRole('link', { name: k })).last()).click({ timeout: 5000 }); await p.waitForTimeout(900); }
+  for (const k of String(klick || '').split('>>').map((x) => x.trim()).filter(Boolean)) { await (/^[.#[]/.test(k) ? p.locator(k).first() : p.getByRole('button', { name: k }).or(p.getByRole('link', { name: k })).last()).click({ timeout: 20000 }); await p.waitForTimeout(900); }
 }
 // The command line: "--name value", "--name=value" and "--flag"; everything else stays in ._
 //   defaults  every option the tool knows that takes a value, with its default
@@ -438,19 +437,36 @@ export function args(defaults = {}, { flags = [], choices = {} } = {}) {
 // check with its mark inside).
 // good(r) = the common verdict: it was there, inert and hidden, not placed from memory, it left by an animation that takes
 // --wa-t-leave, it was taken out after that time (not before 40 % of it, not later than 1.5 s after it: on a busy machine the
-// animation starts and ends late) and nothing is left.
+// animation starts and ends late; on a very busy one the longest pause between two pictures is added, twice) and nothing is left.
 export async function abschied(page, sel, act) {
-  await page.evaluate((sel) => { const w = window.__abschied = { seen: 0, first: 0, last: 0, info: null, mo: null };
+  await page.evaluate((sel) => { const w = window.__abschied = { seen: 0, first: 0, last: 0, info: null, mo: null, gap: 0, prev: performance.now() };
+    const beat = () => { const t = performance.now(); w.gap = Math.max(w.gap, t - w.prev); w.prev = t; if (!w.stop) requestAnimationFrame(beat); }; requestAnimationFrame(beat);
     const look = () => { const g = document.querySelector(sel), t = performance.now();
       if (g && !w.seen) { w.seen = 1; w.first = t; const tick = g.querySelector('.check'), an = g.getAnimations({ subtree: true }).filter((a) => { const x = a.effect && a.effect.target; return (x === g || (x && x.parentNode === g)) && a.effect.getTiming().iterations !== Infinity; });
         w.info = { inert: g.inert === true, hidden: g.getAttribute('aria-hidden') === 'true', spaet: g.hasAttribute('data-gehen-spaet'), anim: an.map((a) => a.animationName || 'waapi').sort().join('+'), dur: Math.round(Math.max(0, ...an.map((a) => Number(a.effect.getComputedTiming().endTime) || 0))), haken: !!tick && tick.classList.contains('check--on') && !!tick.querySelector(':scope > svg > path') }; }
       if (!g && w.seen && !w.last) w.last = t; };
     w.mo = new MutationObserver(look); w.mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); }, sel);
   await act();
-  await page.waitForFunction(() => window.__abschied.last > 0, null, { timeout: 4000 }).catch(() => {});
-  await page.waitForFunction(() => !document.querySelector('.wa-geht'), null, { timeout: 1500 }).catch(() => {});   // (what left with it - a sheet's scrim - goes a moment later)
-  return page.evaluate(() => { const w = window.__abschied; w.mo.disconnect(); const root = document.querySelector('[data-wasser]'), v = root ? getComputedStyle(root).getPropertyValue('--wa-t-leave') : '', n = parseFloat(v);
-    return { seen: w.seen, ms: w.last ? Math.round(w.last - w.first) : -1, t: !(n > 0) ? 0 : /ms\s*$/.test(v) ? n : n * 1000, left: document.querySelectorAll('.wa-geht').length, ...(w.info || {}) }; });
+  await page.waitForFunction(() => window.__abschied.last > 0, null, { timeout: 20000 }).catch(() => {});
+  const leer = await page.waitForFunction(() => !document.querySelector('.wa-geht'), null, { timeout: 8000, polling: 50 }).then(() => true, () => false);   // (what left with it - a sheet's scrim - goes a moment later)
+  return page.evaluate((leer) => { const w = window.__abschied; w.mo.disconnect(); w.stop = true; const root = document.querySelector('[data-wasser]'), v = root ? getComputedStyle(root).getPropertyValue('--wa-t-leave') : '', n = parseFloat(v);
+    return { seen: w.seen, gap: Math.round(w.gap), ms: w.last ? Math.round(w.last - w.first) : -1, t: !(n > 0) ? 0 : /ms\s*$/.test(v) ? n : n * 1000, left: leer ? 0 : document.querySelectorAll('.wa-geht').length, ...(w.info || {}) }; }, leer);   // (one moment without a leaving picture is enough: the next toast may already be on its way out)
 }
-abschied.good = (r) => r.seen > 0 && r.inert && r.hidden && !r.spaet && !!r.anim && r.t > 0 && Math.abs(r.dur - r.t) <= 1 && r.ms >= r.t * 0.4 && r.ms <= r.t + 1500 && r.left === 0;
-abschied.text = (r) => (!r.seen ? 'NO LEAVING PICTURE: the thing was gone at once' : `${r.ms < 0 ? 'NEVER REMOVED' : `in the document for ${r.ms} ms`}, ${r.anim ? `${r.anim} over ${r.dur} ms` : 'NO ANIMATION'} (--wa-t-leave ${r.t} ms)${r.inert && r.hidden ? '' : ', NOT inert/hidden'}${r.spaet ? ', PLACED FROM MEMORY: the clean-up came after the removal (React\'s order has changed, head of src/ui/gehen.ts)' : ''}${r.left ? `, ${r.left} STILL THERE` : ''}`);
+abschied.good = (r) => r.seen > 0 && r.inert && r.hidden && !r.spaet && !!r.anim && r.t > 0 && Math.abs(r.dur - r.t) <= 1 && r.ms >= r.t * 0.4 && r.ms <= r.t + 1500 + 2 * (r.gap || 0) && r.left === 0;
+abschied.text = (r) => (!r.seen ? 'NO LEAVING PICTURE: the thing was gone at once' : `${r.ms < 0 ? 'NEVER REMOVED' : `in the document for ${r.ms} ms`}, ${r.anim ? `${r.anim} over ${r.dur} ms` : 'NO ANIMATION'} (--wa-t-leave ${r.t} ms)${r.gap > 300 ? `, longest pause between two pictures ${r.gap} ms` : ''}${r.inert && r.hidden ? '' : ', NOT inert/hidden'}${r.spaet ? ', PLACED FROM MEMORY: the clean-up came after the removal (React\'s order has changed, head of src/ui/gehen.ts)' : ''}${r.left ? `, ${r.left} STILL THERE` : ''}`);
+
+/* ------------------------------------------------------------------ a drop that opened a sheet: does it come to rest? */
+// A drop's canvas sampled at every frame (sampler), and what it did after the sheet appeared (settled): how often it changed - a
+// drop frozen in the middle of its answer (the finding of 14.11.) does not change at all -, ms to its last change, and the longest
+// pause between two pictures. ok = it changed and was at rest within 0.6 s; where the machine draws only a picture now and
+// then, within two of its pauses more. The sampling goes on until 2.5 s after the sheet is there (at most 40 s).
+export const sampler = (p, sel, open) => p.evaluate(([sel, open]) => { const log = window.__probe = []; const t0 = performance.now(); let seen = 0;
+  const hash = () => { const c = document.querySelector(sel + ' > .w3-drop'); if (!c || c.width < 3) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return h; };
+  const f = () => { const t = performance.now() - t0, there = !!document.querySelector(open); log.push([t, hash(), there]); if (there && !seen) seen = t; if (seen ? t - seen < 2500 : t < 40000) requestAnimationFrame(f); else window.__probeFertig = log; }; requestAnimationFrame(f); }, [sel, open]);
+export async function settled(p) {
+  await p.waitForFunction(() => window.__probeFertig && window.__probeFertig === window.__probe, null, { timeout: 45000 }).catch(() => {});
+  return p.evaluate(() => { const log = window.__probe || [], i0 = log.findIndex((x) => x[2]); let n = 0, last = i0 >= 0 ? log[i0][0] : 0, gap = 0; for (let i = i0 + 1; i0 >= 0 && i < log.length; i++) { gap = Math.max(gap, log[i][0] - log[i - 1][0]); if (log[i][1] !== log[i - 1][1]) { n++; last = log[i][0]; } }
+    const after = i0 >= 0 ? Math.round(last - log[i0][0]) : -1; return { changes: n, after, gap: Math.round(gap), ok: n > 0 && after <= 600 + (gap > 100 ? 2 * gap : 0) }; });
+}
+// what a drop's canvas shows, in short: its size and a hash of its pixels (null: no canvas, or not drawn)
+export const sig = (p, sel) => p.evaluate((sel) => { const c = document.querySelector(sel + ' > .w3-drop'); if (!c || c.width < 3) return null; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return c.width + 'x' + c.height + ':' + h; }, sel);

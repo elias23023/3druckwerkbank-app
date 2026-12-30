@@ -60,9 +60,9 @@ async function check(width, height, ton) {
       assert.equal(await page.locator('.idee-merken').count(), 1);
       assert.equal(await page.locator('.blatt__wende').getAttribute('aria-label'), 'Spruch des Tages zeigen');
       assert.equal(await page.locator(mobil ? '.m-islands button' : '.island__body').count(), 6);
-      if (mobil) assert.equal((await page.locator('.m-islands button').first().textContent()).trim(), 'Archiv');
+      if (mobil) assert.equal((await page.locator('.m-islands button .island__name').first().textContent()).trim(), 'Archiv');
       else assert.match(await page.locator('.scroll-hint').textContent(), /Archiv/);
-      assert.deepEqual(await einstellungen(), vorher);
+      assert.deepEqual(await einstellungen(), { season: 'auto', ...vorher });   // (a stored workshop is normalised on load: 'auto' is written out)
     };
     await oeffnen();
     await auswahl.selectOption('archiv');

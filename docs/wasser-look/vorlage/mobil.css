@@ -75,6 +75,9 @@
 @keyframes wa-szene-kommt { from { opacity: 0; } to { opacity: 1; } }
 /* faint text that stands directly on the page (the foot note of "Mehr"): the tone says how faint it may be */
 [data-wasser="mobil"] .m-main { --text-3: var(--wa-page-ink-3); }
+/* ... and a soft veil lies under it (no size changes: its edge is a shadow). The page is a photo: by day, over bright sand
+   and water, even the full ink stayed under 4.5 : 1 in the light tone. */
+[data-wasser="mobil"] .m-main > p.faint { border-radius: 12px; background: rgba(var(--wa-page-veil), .28); box-shadow: 0 0 10px 6px rgba(var(--wa-page-veil), .28); }
 
 /* == 3. Karten (Becken) ========================================================================================== */
 [data-wasser="mobil"] .glass.m-card {

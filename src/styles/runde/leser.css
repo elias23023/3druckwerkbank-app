@@ -1,1 +1,21 @@
 /* ---- Runde 3 (30.12.): leser. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
+
+/* A sheet that would edit, opened by a member who only reads (src/ui/Sheet.tsx, src/ui/Lesen.tsx). */
+/* the calm line under the head: it stays while the body rolls; its frame takes the colour of the text (right in both tones) */
+.sheet__lesen { flex: 0 0 auto; margin: 0 18px 10px; padding: 8px 12px; border-radius: 12px; line-height: 1.4; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 20%, transparent); }
+.m-shell .sheet__lesen { margin: 0 14px 8px; }
+/* the foot names the reason only where one of its buttons is locked; the form's own reasons ("Name fehlt") rest meanwhile */
+.sheet__lesegrund { align-self: center; white-space: nowrap; }
+.sheet:not([data-lesen-fuss="1"]) .sheet__lesegrund { display: none; }
+.sheet[data-lesen] .sheet__foot .grund:not(.sheet__lesegrund) { display: none; }
+/* a button drawn as a label around a file field cannot be disabled: it rests like one */
+.sheet label[aria-disabled="true"] { pointer-events: none; cursor: default; opacity: .5; }
+/* read-only fields keep the arrow of a field that can be read, not the hand of one that waits for a tap */
+.sheet :is(input, textarea)[data-lesen-zu="lesen"] { cursor: default; }
+/* the short word beside a control that is locked for a reader (src/ui/Lesen.tsx, NurLesen) */
+.nur-lesen { white-space: nowrap; align-self: center; }
+/* a choice of the form that is locked: what is chosen stays plain (that is what a reader wants to know), the rest steps back. (A locked .btn is matt glass
+   in the look already.) */
+.sheet .sheet__body button[data-lesen-zu="zu"]:disabled:not(.on, [aria-pressed="true"], .btn, .check) { opacity: .5; }
+.sheet .sheet__body [data-lesen-zu="zu"]:disabled { cursor: default; }
+.sheet textarea[data-lesen-zu="lesen"] { resize: none; }

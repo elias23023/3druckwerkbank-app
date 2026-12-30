@@ -5,6 +5,7 @@ import type { Project } from '../types';
 import { STAGES } from '../types';
 import { useStore, availableGrams, printProgress } from '../store';
 import { weich, leer } from '../ui/gehen';
+import { haltLeser } from '../ui/Lesen';
 import { navigate } from '../router';
 import { Panel, Progress, Stack } from '../ui/Glass';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
@@ -27,7 +28,7 @@ const FALT_KEY = '3druckwerkbank:innen-auf';
 const readFalt = (): Falt[] => { try { const v: unknown = JSON.parse(sessionStorage.getItem(FALT_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is Falt => typeof x === 'string') : []; } catch { return []; } };
 
 export function ProjektInnen({ project: p }: { project: Project }) {
-  const now = useNow(1000);
+  const now = useNow(10_000);   // (Runde 3, T9) percent and rest time of a print move every ten seconds (the full minute is one of the steps); it was every second
   const s = useStore();
   const tasks = s.tasks.filter((t) => t.projectId === p.id).sort((a, b) => a.order - b.order);
   const prints = s.prints.filter((pr) => pr.projectId === p.id).sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? '') || a.queueOrder - b.queueOrder);
@@ -151,7 +152,7 @@ export function ProjektInnen({ project: p }: { project: Project }) {
           <div className="col tab-ruhe">{tab === 'bilder' ? (
             <div className="row" style={{ gap: 6, overflow: 'auto' }}>
               {photos.slice(0, 4).map((f) => <div key={f.id} className="thumb" style={{ width: 50, height: 50 }} title={f.name}>{f.dataUrl ? <img src={f.dataUrl} alt="" /> : <IImage width={18} height={18} className="muted" />}</div>)}
-              <label className="thumb thumb--neu" style={{ width: 50, height: 50, cursor: 'pointer' }} title="Foto hinzufügen"><IPlus width={18} height={18} /><input type="file" accept="image/*" className="datei-leise" aria-label="Foto hinzufügen" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (f) addPhoto(f); e.currentTarget.value = ''; }} /></label>
+              <label className="thumb thumb--neu" style={{ width: 50, height: 50, cursor: 'pointer' }} title="Foto hinzufügen"><IPlus width={18} height={18} /><input type="file" accept="image/*" className="datei-leise" aria-label="Foto hinzufügen" onClick={haltLeser} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (f) addPhoto(f); e.currentTarget.value = ''; }} /></label>
             </div>
           ) : tab === '3d' ? <button type="button" className="btn btn--sm" onClick={() => open('dateien')}>Dateien &amp; 3D-Ansicht</button> : (
             <><p className="small ellipsis" style={{ whiteSpace: 'normal', maxHeight: 36, overflow: 'hidden' }}>{p.notes || 'Keine Notizen.'}</p><div className="row" style={{ gap: 8 }}>{p.experiences[0] ? <span className="xs muted grow ellipsis"><ISparkle width={11} height={11} style={{ color: '#ffe29a' }} /> {p.experiences[p.experiences.length - 1]}</span> : <span className="grow" />}<button className="btn btn--sm btn--ghost" style={{ flex: 'none' }} onClick={() => open('notizen')}>Bearbeiten</button></div></>

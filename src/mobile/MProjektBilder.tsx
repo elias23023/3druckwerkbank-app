@@ -6,10 +6,11 @@ import { useNow } from '../lib/time';
 import { todayDaily } from '../lib/weather';
 import { jetztCode } from '../lib/wetterlage';
 import { NIGHT_LOOKS, sceneLook } from '../scene/looks';
-import { islandSrc, islandNightSrc } from '../scene/Island';
+import { islandSrc, islandNightSrc, knownIsland, ISLAND_META } from '../scene/Island';
 import { naechsterSchritt, ohneSchritt, type Schritt } from '../lib/naechsterSchritt';
 import { useStartSperre } from '../lib/startsperre';
 import { leer } from '../ui/gehen';
+import { haltLeser } from '../ui/Lesen';
 import { endMarke } from '../lib/projektreihe';
 import { fmtDate } from '../lib/format';
 import { IArchive, ICheck, IChevR, IClock, IImage, IPlay, IPrinter } from '../ui/Icons';
@@ -31,7 +32,10 @@ export function ProjektInselBild({ id, w }: { id: LibraryIsland; w: 640 | 256 })
   const nacht = useNacht();
   const [ohne, setOhne] = useState(false);
   const zeigtNacht = nacht && !ohne;
-  return <img src={zeigtNacht ? islandNightSrc(id, w) : islandSrc(id, w)} alt="" data-nachtbild={zeigtNacht ? '' : undefined} onError={zeigtNacht ? () => setOhne(true) : undefined} />;
+  // (Runde 3) width and height of the picture (the night picture has the same frame): the browser keeps its place free
+  // before it arrives; the opened project jumped 183 px when it came
+  const m = ISLAND_META[knownIsland(id)];
+  return <img src={zeigtNacht ? islandNightSrc(id, w) : islandSrc(id, w)} width={m.w} height={m.h} alt="" data-nachtbild={zeigtNacht ? '' : undefined} onError={zeigtNacht ? () => setOhne(true) : undefined} />;
 }
 
 const SCHRITT_ZEICHEN: Record<Schritt['art'], ReactNode> = {
@@ -80,7 +84,7 @@ const holen = () => import('../forms/ProjektDetail').then((m) => (teil = m));
 
 function Aufnahme({ p, mit }: { p: Project; mit: Teil }) {
   const addPhoto = mit.useAddPhoto(p);
-  return <input type="file" accept="image/*" capture="environment" className="datei-leise" aria-label="Foto aufnehmen"
+  return <input type="file" accept="image/*" capture="environment" className="datei-leise" aria-label="Foto aufnehmen" onClick={haltLeser}
     onChange={(e) => { const f = e.target.files?.[0]; if (f) addPhoto(f); e.currentTarget.value = ''; }} />;
 }
 
@@ -103,7 +107,8 @@ export function MProjektBilder({ p }: { p: Project }) {
   const rest = bilder.length > MEHR_AB ? bilder.length - (MEHR_AB - 1) : 0;
   return (
     <section className="glass m-card m-bilder-karte">
-      <h3><IImage />Bilder{bilder.length ? <span className="cnt pill xs">{bilder.length}</span> : null}<button className="btn btn--icon btn--ghost" style={{ marginLeft: bilder.length ? 0 : 'auto' }} onClick={zeigen} aria-label="Bilder: alles anzeigen"><IChevR /></button></h3>
+      {/* (Runde 3) the whole head is the button, as in every card of the phone (Card in Mobile.tsx; sizes: runde/handy.css) */}
+      <h3 className="m-kopfzeile"><IImage /><span className="m-kopf__titel">Bilder</span>{bilder.length ? <span className="cnt pill xs">{bilder.length}</span> : null}<button className="m-kopf" onClick={zeigen} aria-label="Bilder: alles anzeigen"><IChevR aria-hidden /></button></h3>
       {bilder.length === 0 ? <span {...leer()} className="muted small">Noch kein Bild. Halte fest, wie das Teil aussieht.</span> : (
         <div className="m-bilder">
           {bilder.slice(0, rest ? MEHR_AB - 1 : MEHR_AB).map((f) => (

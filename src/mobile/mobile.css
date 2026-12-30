@@ -146,8 +146,20 @@
 
 /* Native horizontal touch scrolling. No auto-advance or continuous drawing. */
 .m-islands { flex: none; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 5px 0 10px; }
-.m-islands button { flex: 0 0 132px; display: grid; justify-items: center; align-items: end; scroll-snap-align: start; border-radius: 18px; padding: 0; }
-.m-islands button:first-child { flex-basis: 152px; }
+.m-islands button { flex: 0 0 148px; display: grid; justify-items: center; align-content: start; isolation: isolate; scroll-snap-align: start; border-radius: 18px; padding: 0; }
+.m-islands button:first-child { flex-basis: 156px; }
 .m-islands img { display: block; width: 100%; height: 104px; object-fit: contain; object-position: center bottom; pointer-events: none; }
 .m-islands .island__label--schild { margin-top: -37px; }
+/* (Runde 3) the small wooden sign under the name: what is going on there (IslandNav.tsx); the wood of .lz-schild on the desktop */
+.m-inselschild { display: inline-flex; align-items: center; gap: 5px; max-width: 148px; margin-top: 5px; padding: 3px 8px 4px; border-radius: 5px 6px 6px 4px / 6px 4px 6px 5px; font-size: 11.5px; font-weight: 600; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; color: #fff3dc; text-shadow: 0 -1px 0 rgba(40, 20, 5, .8);
+  background: linear-gradient(180deg, #7d5126 0%, #673e18 46%, #502e0e 100%); box-shadow: inset 0 1px 0 rgba(255, 228, 184, .5), inset 0 -2px 0 rgba(40, 20, 5, .45), inset 0 0 0 1px rgba(50, 26, 8, .5), 0 2px 3px rgba(20, 10, 0, .4); }
+.m-inselschild { position: relative; }
+.m-inselschild::before, .m-inselschild::after { content: ""; position: absolute; bottom: 100%; width: 1.4px; height: 20px; background: linear-gradient(180deg, rgba(60, 36, 14, .9), rgba(150, 108, 60, .95)); }
+.m-inselschild::before { left: 31%; } .m-inselschild::after { right: 31%; }
+.m-inselschild > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.m-inselschild .dot { flex: none; width: 6px; height: 6px; box-shadow: 0 0 0 1px rgba(30, 14, 2, .55); }
+/* ... and its lamps by day: the night picture over the day picture, only what is lighter shows */
+.m-islands button > img, .m-insel-licht { grid-area: 1 / 1; }
+.m-insel-licht { width: 100%; height: 104px; background: center bottom / contain no-repeat; mix-blend-mode: lighten; filter: contrast(1.9) brightness(.8) saturate(1.02); pointer-events: none; }
+.m-islands button > .island__label--schild { grid-row: 2; position: relative; z-index: 1; }
 .m-islands button:focus-visible { outline: 3px solid var(--accent-2); outline-offset: -3px; }

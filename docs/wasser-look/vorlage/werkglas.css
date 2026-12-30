@@ -33,7 +33,7 @@
   min-width: 0;
   text-align: left;
 }
-@media (min-width:1431px) and (min-height:821px) {
+@media (min-width: 1600px) and (min-height: 906px) {
   :root [data-wasser="desktop"] .project-hero {
     width: 46%;
     left: 27%;

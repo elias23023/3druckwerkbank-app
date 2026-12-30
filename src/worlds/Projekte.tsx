@@ -27,7 +27,7 @@ function Reihenmarken({ ids, at, onPick }: { ids: string[]; at: number; onPick: 
 }
 
 export function Projekte({ index, setIndex, projects }: { index: number; setIndex: (i: number) => void; projects: Project[] }) {
-  const now = useNow(1000);
+  const now = useNow(10_000);   // (Runde 3, T9) percent and rest time of a print move every ten seconds (the full minute is one of the steps); it was every second
   const { tasks, prints, spools, devices, settings, weather } = useStore(useShallow((s) => ({ tasks: s.tasks, prints: s.prints, spools: s.spools, devices: s.devices, settings: s.settings, weather: s.weather })));
   const toggleFavorite = useStore((s) => s.toggleFavorite); const openSheet = useStore((s) => s.openSheet); const duplicateProject = useStore((s) => s.duplicateProject);
   const archived = useStore((s) => archivedProjects(s.projects).length);   // (the list handed in holds the running projects only)

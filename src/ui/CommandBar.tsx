@@ -1,12 +1,14 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
-import { buildIndex, score } from '../lib/search';
-import { IArchive, ICheck, IFlag, IGit, IHistory, IHome, IPrinter, ISearch, ISparkle, ISpool, IWrench, IX } from './Icons';
+import { aufgabeAus, buildIndex, liste, type Hit } from '../lib/search';
+import { IArchive, IBolt, ICheck, IFlag, IGit, IHistory, IHome, IPlus, IPrinter, ISearch, ISparkle, ISpool, IWrench, IX } from './Icons';
 import { leaveSheetForCommand } from '../lib/verlauf';
 import { navigate, parseHash } from '../router';
 import { gehtBogen } from './gehen';
+import { fokusNach } from './fokusNach';
 
 const groupIcons: Record<string, typeof ISearch> = {
+  Jetzt: IBolt, Zuletzt: IHistory, Neu: IPlus,
   Welten: IHome, Projekte: IFlag, Archiv: IArchive, Versionen: IGit, Aufgaben: ICheck,
   Drucke: IPrinter, Rollen: ISpool, Geräte: IPrinter, Werkzeuge: IWrench, Historie: IHistory, Aktionen: ISparkle,
 };
@@ -16,7 +18,8 @@ function ResultGroup({ name }: { name: string }) {
   return <div className="cmd__group" aria-hidden><Icon width={15} height={15} />{name}</div>;
 }
 
-const searchHint = 'Projekte, Versionen, Aufgaben, Rollen, Geräte … oder „Gehe zu Wetter“';
+const searchHint = 'Suchen oder Befehl …';
+const searchTitle = 'Projekte, Versionen, Aufgaben, Rollen, Geräte … oder ein Befehl wie „Gehe zu Wetter“';
 
 export function CommandBar({ mobile = false }: { mobile?: boolean }) {
   const s = useStore();
@@ -24,14 +27,25 @@ export function CommandBar({ mobile = false }: { mobile?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const close = () => s.setCommand(false);
-  const index = useMemo(() => buildIndex(s, h => navigate(parseHash(h))), [s.projects, s.tasks, s.spools, s.devices, s.prints]); // eslint-disable-line react-hooks/exhaustive-deps
+  const undoOffered = !!s.ui.toast?.undo;
+  const index = useMemo(() => buildIndex(s, h => navigate(parseHash(h))).filter((h) => !(mobile && h.fokus)), [s.projects, s.tasks, s.spools, s.devices, s.prints, s.settings.theme, undoOffered, mobile]); // eslint-disable-line react-hooks/exhaustive-deps
   const recent = s.ui.recent; const favs = useMemo(() => new Set(s.projects.filter((p) => p.favorite).map((p) => p.id)), [s.projects]);
-  const ranked = useMemo(() => index.map((h) => ({ h, sc: score(h, q) * (1 + (recent.includes(h.id) ? 0.5 : 0) + (favs.has(h.id) ? 0.3 : 0)) })).filter((x) => x.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, q ? 14 : 10).map((x) => x.h), [index, q, recent, favs]);
-  // Keep the keyboard in visual order, including results of the same group with different scores.
-  const groups = [...new Set(ranked.map(hit => hit.group))];
-  const hits = groups.flatMap(group => ranked.filter(hit => hit.group === group));
+  // The list in the order of the screen (src/lib/search.ts `liste`): the arrow keys walk it as it stands.
+  const { hits, groups, mehr } = useMemo(() => {
+    const l = liste(index, q, recent, favs); const frage = aufgabeAus(q);
+    // what was typed can become a task at once: the last row, never in the way of a hit. Only where it reads like one: nothing
+    // was found, or more than one word was typed (under every single word it was only noise).
+    if (frage.length < 3 || (l.hits.length > 0 && !/\s/.test(q.trim()))) return l;
+    const neu: Hit = { group: 'Neu', id: 'a-task-neu', title: `Aufgabe anlegen: „${frage}“`, subtitle: 'Auf Heute', keywords: '', action: () => { const n = useStore.getState().tasks.length; s.addTask({ title: frage.slice(0, 160), kind: 'allgemein' }); if (useStore.getState().tasks.length > n) s.toast('Aufgabe angelegt: auf Heute'); } };   // (a reader's guard holds the change and says so itself)
+    return { hits: [...l.hits, neu], groups: [...l.groups, 'Neu'], mehr: l.mehr };
+  }, [index, q, recent, favs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const found = hits.some((h) => h.group !== 'Neu');
   const listId = useId();
-  const active = Math.min(sel, hits.length - 1);
+  // Nothing found: the row that makes a task of the words is not chosen by itself. Enter after a slip of the finger must not
+  // write anything; the arrow down reaches it.
+  const vor = found ? 0 : 1;
+  const active = Math.min(sel - vor, hits.length - 1);
+  const waehle = (i: number) => setSel(Math.max(-vor, Math.min(hits.length - 1, i)) + vor);
   const optionId = active >= 0 ? `${listId}-${active}` : undefined;
   useLayoutEffect(() => {
     const opener = document.activeElement;
@@ -46,8 +60,9 @@ export function CommandBar({ mobile = false }: { mobile?: boolean }) {
     if (!hit) return;
     close();
     if (!leaveSheetForCommand()) return;
-    s.touchRecent(hit.id);
+    if (hit.group !== 'Jetzt' && hit.group !== 'Neu') s.touchRecent(hit.id);
     hit.action();
+    if (hit.fokus) fokusNach(hit.fokus);
   };
   return (
     <div className="cmd-back" ref={gehtBogen} onClick={close}>
@@ -65,11 +80,13 @@ export function CommandBar({ mobile = false }: { mobile?: boolean }) {
           <input ref={input} value={q} role="combobox" aria-label="Werkstatt durchsuchen" aria-expanded="true"
             aria-autocomplete="list" aria-controls={listId} aria-activedescendant={optionId}
             onChange={e => { setQ(e.target.value); setSel(0); }}
-            title={searchHint} placeholder={mobile ? 'Werkstatt durchsuchen …' : searchHint}
+            title={searchTitle} placeholder={mobile ? 'Werkstatt durchsuchen …' : searchHint}
             onKeyDown={e => {
               if (e.nativeEvent.isComposing) return;
-              if (e.key === 'ArrowDown') { e.preventDefault(); if (hits.length) setSel(Math.min(hits.length - 1, active + 1)); }
-              if (e.key === 'ArrowUp') { e.preventDefault(); setSel(Math.max(0, active - 1)); }
+              if (e.key === 'ArrowDown') { e.preventDefault(); waehle(active + 1); }
+              if (e.key === 'ArrowUp') { e.preventDefault(); waehle(found ? Math.max(0, active - 1) : active - 1); }
+              if (e.key === 'PageDown') { e.preventDefault(); waehle(active + 5); }
+              if (e.key === 'PageUp') { e.preventDefault(); waehle(found ? Math.max(0, active - 5) : active - 5); }
               if (e.key === 'Enter') { e.preventDefault(); run(active); }
             }} />
           {mobile ? (
@@ -79,7 +96,8 @@ export function CommandBar({ mobile = false }: { mobile?: boolean }) {
           ) : <kbd className="pill xs">Esc</kbd>}
         </div>
         <div className="cmd__list" id={listId} role="listbox" aria-label="Suchergebnisse">
-          {hits.length === 0 ? <p className="muted small" style={{ padding: 10 }}>Nichts gefunden. Probiere ein anderes Stichwort.</p> : groups.map((g) => (
+          {!found ? <p className="muted small cmd__leer">{q.trim() ? 'Nichts gefunden. Probiere ein anderes Stichwort.' : 'Tippe, um die Werkstatt zu durchsuchen.'}</p> : null}
+          {groups.map((g) => (
             <div key={g} role="group" aria-label={g}>
               <ResultGroup name={g} />
               {hits.map((h, i) => h.group === g ? (
@@ -87,16 +105,23 @@ export function CommandBar({ mobile = false }: { mobile?: boolean }) {
                   className={`cmd__item${i === active ? ' on' : ''}`}
                   onPointerMove={event => {
                     // Opening or scrolling the list under a resting pointer must not override arrow keys.
-                    if (event.pointerType !== 'touch' && (event.movementX || event.movementY) && i !== active) setSel(i);
+                    if (event.pointerType !== 'touch' && (event.movementX || event.movementY) && i !== active) waehle(i);
                   }}
                   onClick={() => run(i)}>
                   <span className="grow ellipsis">{h.title}</span>
-                  {h.subtitle ? <small className="ellipsis" style={{ maxWidth: '45%' }}>{h.subtitle}</small> : null}
+                  {h.subtitle ? <small className="ellipsis cmd__neben">{h.subtitle}</small> : null}
+                  {h.taste && !mobile ? <kbd className="cmd__taste" aria-label={`Taste ${h.taste}`}>{h.taste}</kbd> : null}
                 </div>
               ) : null)}
             </div>
           ))}
         </div>
+        {mobile ? null : (
+          <div className="cmd__fuss" aria-hidden>
+            <span><kbd>↑</kbd><kbd>↓</kbd> wählen</span><span><kbd>Enter</kbd> öffnen</span><span><kbd>Esc</kbd> schließen</span>
+            {mehr > 0 ? <span className="cmd__mehr">und {mehr} weitere: tippe genauer</span> : null}
+          </div>
+        )}
       </div>
     </div>
   );

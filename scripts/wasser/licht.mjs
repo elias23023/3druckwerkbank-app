@@ -134,7 +134,9 @@ async function checkGlass(page, mobile) {
   assert.match(await hero.evaluate(img => img.currentSrc), mobile ? /-256\.webp/ : /-640\.webp/);
   await choose('Automatisch', quality);
   assert.equal(await page.evaluate(() => localStorage.getItem('3druckwerkbank:inselbilder')), null);
-  assert.deepEqual(await settings(), before);
+  // (only what stood there before: the store writes a setting that had no value yet with its default, e.g. season "auto", on its next save)
+  const after = await settings();
+  assert.deepEqual(Object.fromEntries(Object.keys(before).map(k => [k, after[k]])), before);
   console.log('OK Startkarten, Gerätewahl und getrennte Werkstatteinstellungen');
 }
 

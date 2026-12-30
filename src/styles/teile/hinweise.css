@@ -1,0 +1,25 @@
+/* Bauteil „hinweise“: Aufbau und Größen (App). Stand bis 30.12. in der Vorlage des Looks (docs/wasser-look/vorlage/hinweise.css), ohne die
+   Wurzel des Looks; seitdem hier, vor dem Look geladen (teile/index.css). Farben, die dem Look gehören, stehen weiter dort. */
+.sheet .item.hinweis, .sheet .item.hinweis-tagwerk { flex: none; flex-wrap: wrap; }
+.sheet .item.hinweis { padding: 0; gap: 0 6px; cursor: default; }
+.hinweis__ziel {
+  flex: 1 1 225px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: inherit;
+  overflow-wrap: anywhere;
+}
+.hinweis__ziel .pill { flex: none; }
+.hinweis__ziel:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.hinweis .btn, .hinweis-tagwerk .btn { flex: none; margin-inline: auto 8px; }
+.hinweis-tagwerk > .col { flex-basis: 185px; }
+.hinweis-tagwerk b { color: var(--day-warm); }
+.hinweiszeiten .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: 4px; }
+.hinweiszeiten .input { min-width: 0; width: 100%; }
+/* (the name twice: the look takes the outline off a focused field at the same weight and comes later) */
+.hinweiszeiten .input.input[aria-invalid="true"] { outline: 1px solid var(--day-warm); }

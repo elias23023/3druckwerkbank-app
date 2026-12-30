@@ -50,6 +50,7 @@ export function DatenschutzSheet() {
             <li>Fotos und Dateien, die du hochlädst. Nur Mitglieder der Werkstatt können sie abrufen.</li>
             <li>bei Konten aus der Zeit vor den gemeinsamen Werkstätten: auch der Stand der Werkstatt von damals</li>
             <li>Zähler gegen zu viele Versuche, etwa beim Anmelden: eine gekürzte Prüfsumme von Internetadresse (IP), E-Mail-Adresse oder Konto mit Uhrzeit. Was älter als ein Tag ist, wird beim nächsten Aufräumen gelöscht.</li>
+            <li>hat der Betreiber dein Konto angelegt und du löschst es: danach eine Prüfsumme davon, damit es nicht von selbst wieder entsteht</li>
             <li>mit verbundener Bambu-Cloud: die E-Mail-Adresse des Bambu-Kontos und seine Nummer; der Zugangsschlüssel liegt verschlüsselt. Dein Bambu-Passwort wird nicht gespeichert.</li>
             <li>Im Fehlerprotokoll stehen Zeit, Art der Anfrage und Fehlercode, keine Inhalte, Namen oder E-Mail-Adressen.</li>
         </ul>
@@ -66,7 +67,7 @@ export function DatenschutzSheet() {
       </Field>
 
       <Field label="Cookies">
-        <p className="small">Zwei, und nur mit Konto. Skripte können beide nicht lesen. <code>__Host-wb_session</code> hält dich angemeldet. Es gilt 30 Tage und verlängert sich, solange du die App nutzt; beim Abmelden wird es gelöscht. <code>__Host-wb_geraet</code> merkt sich ein Jahr lang nur, dass du dich in diesem Browser schon einmal angemeldet hast. So kann dich niemand aussperren, der zu deiner Adresse falsche Passwörter eingibt. Es bleibt beim Abmelden und geht, wenn du dein Konto löschst.</p>
+        <p className="small">Zwei, und nur mit Konto. Skripte können beide nicht lesen. <code>__Host-wb_session</code> hält dich angemeldet. Es gilt 30 Tage und verlängert sich, solange du die App nutzt; beim Abmelden wird es gelöscht. <code>__Host-wb_geraet</code> merkt sich ein Jahr lang nur, dass du dich in diesem Browser schon einmal angemeldet hast. So kann dich niemand aussperren, der zu deiner Adresse falsche Passwörter eingibt. Es bleibt beim Abmelden. Löschst du dein Konto, geht es in diesem Browser sofort, auf anderen Geräten nach dem Jahr.</p>
       </Field>
 
       <Field label="Daten mitnehmen">

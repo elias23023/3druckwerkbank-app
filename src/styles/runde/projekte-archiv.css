@@ -34,7 +34,7 @@
 .baustelle .island__label { margin-top: -6%; }
 @media (prefers-reduced-motion: reduce) { .baustelle > img { transition: none; } }
 :root[data-motion="reduziert"] .baustelle > img { transition: none; }
-@media (min-width: 901px) and ((max-width: 1430px) or (max-height: 820px)) { .stage .baustelle { display: none; } }
+@media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) { .stage .baustelle { display: none; } }
 
 /* ---- Inselschilder: long names ---- */
 /* a neighbour's wooden sign is never wider than about its island (at least 150 px): the name takes two centred lines and

@@ -1,1 +1,46 @@
 /* ---- Runde 3 (30.12.): suche. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
+
+/* the search: one foot line of keys, a key cap on rows that have one, the side text never wider than the title */
+.cmd__fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 16px; border-top: 1px solid var(--glass-border, rgba(255,255,255,.14)); font-size: 11.5px; color: var(--text-2, #c4ccd8); }
+.cmd__fuss span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.cmd__fuss kbd, .cmd__taste, .toast__taste, .tasten kbd { font: inherit; font-size: 10.5px; line-height: 1.45; min-width: 18px; padding: 1px 5px; border-radius: 5px; border: 1px solid color-mix(in srgb, currentColor 38%, transparent); text-align: center; white-space: nowrap; }
+.cmd__mehr { margin-left: auto; }
+.cmd__neben { max-width: 45%; }
+.cmd__taste { flex: none; }
+.cmd__leer { margin: 0; padding: 10px; }
+.cmd__list { min-height: 0; }
+
+/* the hint with „Rückgängig“: how many steps it holds behind its words, the key behind the button (only where there are keys) */
+.toast__taste { flex: none; margin: 0 8px 0 -4px; }
+.toast__schritte { font-size: 11.5px; white-space: nowrap; opacity: .85; }
+@media (hover: none), (pointer: coarse) { .toast__taste { display: none; } }
+
+/* forced colours: the chosen row of the search had no mark at all */
+@media (forced-colors: active) { .cmd__item.on { outline: 2px solid Highlight; outline-offset: -2px; } }
+
+/* the dock stands behind the head in the document now (order of the Tab key): over the scene and the loose panels, under the
+   columns, as before when it was the last one there */
+.dock { z-index: 1; }
+/* its key caps: while the keyboard stands in it, and while Alt is held (src/lib/tastenschilder.ts). They hang on the corner of the
+   sign, so nothing moves. */
+.stage .dock button { position: relative; }
+.stage .dock button kbd { top: 4px; right: 9px; font: inherit; font-size: 10px; line-height: 14px; min-width: 14px; padding: 0 3px; border-radius: 4px; border: 1px solid color-mix(in srgb, currentColor 38%, transparent); text-align: center; pointer-events: none; transition: opacity var(--t-fast); }
+.stage .dock:has(:focus-visible) button kbd, :root[data-tasten] .stage .dock button kbd { opacity: 1; }
+:root[data-motion="reduziert"] .stage .dock button kbd { transition: none; }
+
+/* (narrow window: the page flows in the order of the document; groessen.css puts the islands above the panels with `order`) */
+
+/* hints: where a row leads, what can be done right here, and the quiet dot on the bolt when nothing is new */
+.hinweis__wohin { flex: none; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.hinweis__taten { flex: none; display: inline-flex; align-items: center; gap: 6px; margin: 7px 8px 7px auto; }
+.hinweis .hinweis__taten .btn { margin-inline: 0; }
+.hinweis__neu { font-weight: 500; }
+.hinweis__zurueck { align-self: flex-start; padding: 6px 0; text-align: left; }
+.m-shell .hinweis__wort { display: none; }   /* (narrow: the arrow alone, the width belongs to the words of the hint) */
+.head-tools > button:has(> .hinweispunkt) { position: relative; }
+.head-tools .hinweispunkt { position: absolute; top: 9px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .75; pointer-events: none; }
+
+/* the list of keys in „Über diesen Entwurf“ */
+.tasten { display: grid; gap: 6px; margin: 0; }
+.tasten > div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.tasten dd { margin: 0; }

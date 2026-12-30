@@ -99,7 +99,7 @@ body{margin:0;min-height:100vh;min-height:100svh;color:var(--tinte);font:400 16p
 @keyframes fort{to{visibility:hidden}}
 form{display:flex;flex-direction:column;gap:var(--luft);margin:0}
 .feld{display:flex;flex-direction:column;gap:6px;order:1}
-.feld label{align-self:flex-start;font-size:14px;font-weight:600;line-height:20px}
+.feld label{align-self:flex-start;overflow-wrap:anywhere;font-size:14px;font-weight:600;line-height:20px}
 .feld__kasten{position:relative;display:flex}
 .feld input{flex:1;min-width:0;width:100%;height:52px;margin:0;padding:0 16px;border-radius:15px;border:1px solid var(--feld-rand);background:var(--feld);box-shadow:inset 0 2px 5px rgba(20,40,50,.08);color:var(--tinte);font:inherit;font-size:16px;line-height:1.2;-webkit-appearance:none;appearance:none}
 .feld input::placeholder{color:var(--platz);opacity:1}
@@ -185,7 +185,7 @@ function page() {
   const LINK_CUT = 'Der Link ist unvollständig.';
   // "gerade", not "nicht eingerichtet": the server also says so for a moment after each start and for half an hour after one failed check
   const NO_MAIL = 'Dieser Server kann gerade keine E-Mails senden. Bitte wende dich an den Betreiber.';
-  let mode = 'an', tok = '', busy = false, done = false, pause = 0, noMail = false, link = '', mailAsk = 0;
+  let mode = 'an', tok = '', busy = false, done = false, wem = '', pause = 0, noMail = false, link = '', mailAsk = 0;
   const fine = () => { try { return matchMedia('(pointer:fine)').matches; } catch (_) { return false; } };
   const say = (kind, text) => { m.className = 'meldung meldung--' + kind; m.textContent = text; w.classList.add('wort--hat'); };
   const hush = () => { link = ''; m.textContent = ''; m.className = 'meldung'; w.classList.remove('wort--hat'); };
@@ -201,7 +201,8 @@ function page() {
     g.textContent = x.g; b.textContent = x.b; v.textContent = x.v;
     t.textContent = mode === 'an' && location.hash.indexOf('#/einladung/') === 0 ? 'Du wurdest in eine Werkstatt eingeladen. Melde dich an, dann geht es weiter.' : x.t;
     document.title = '3Druckwerkbank – ' + x.title;
-    lpt.textContent = mode === 'neu' ? 'Neues Passwort' : 'Passwort';
+    lpt.textContent = mode === 'neu' ? (wem || 'Neues Passwort') : 'Passwort';
+    p.setAttribute('aria-label', mode === 'neu' ? 'Neues Passwort' : 'Passwort');
     p.setAttribute('autocomplete', mode === 'neu' ? 'new-password' : 'current-password');
     p.placeholder = mode === 'neu' ? 'mindestens 8 Zeichen' : 'Passwort';
     h.hidden = mode !== 'neu';
@@ -309,7 +310,11 @@ function page() {
   else if (mode === 'neu') {
     // ask before the person types a password for a link that is dead; no answer (old server, no network) leaves the field open
     const asked = tok;
-    send('/tor/link', {}, { 'X-Tor-Link': asked }).then((r) => { if (r.ok && r.j.alive === false && mode === 'neu' && tok === asked && !busy && !done) { go('weg', fine()); linkSay(LINK_DEAD); } });
+    send('/tor/link', {}, { 'X-Tor-Link': asked }).then((r) => {
+      if (!r.ok || mode !== 'neu' || tok !== asked || busy || done) return;
+      if (r.j.alive === false) { go('weg', fine()); linkSay(LINK_DEAD); return; }
+      if (typeof r.j.email === 'string') { wem = lpt.textContent = 'Für ' + r.j.email; p.setAttribute('aria-label', 'Neues Passwort für ' + r.j.email); } // whose account it is: the link may have been passed on
+    });
   } else if (mark === 'abgemeldet') say('gut', 'Du bist abgemeldet. Von deiner Werkstatt ist auf diesem Gerät nichts geblieben.');
   // not the green check: a change that was not sent yet is gone with the copy, and the person should read that
   else if (mark === 'sitzung') say('fehler', ENDED);
@@ -322,7 +327,8 @@ function page() {
   if (copy) fetch('/api/health', { cache: 'no-store', credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((h) => {
     if (!h || h.db !== true || h.configured !== true || h.user !== null) return;
     try { Object.keys(localStorage).forEach((k) => { if (k.indexOf(APP) === 0 && !STAYS.test(k.slice(APP.length))) localStorage.removeItem(k); }); } catch (_) { return; }
-    if (mode === 'an' && !mark && !busy && !done && !p.value) say('fehler', ENDED);
+    // said in every case, also over a filled password field and beside a reset link: a change that was not sent is gone
+    if (!mark && !done && !m.textContent) say('fehler', mode === 'an' ? ENDED : ENDED.replace(' Bitte melde dich wieder an.', ''));
   }).catch(() => { /* no answer: everything stays */ });
   window.addEventListener('hashchange', () => { if (location.hash.indexOf(PRE) === 0) location.reload(); }); // a reset link pasted into the open page
   // a picture that does not arrive: the sky falls back to the gradient, the island goes with its sign but keeps its room (the card must not jump when a picture fails late)
@@ -372,7 +378,7 @@ const text = (fn) => tight(`(${fn.toString()})();`);
 /**
  * @param pub        folder of the built app (server/public)
  * @param retry      seconds after which the short-outage page asks again
- * @param linkAlive  async (req, token) => boolean: does this reset link still live? (throws like the API when over the limit)
+ * @param linkAlive  async (req, token) => the address this reset link belongs to, '' when it is dead (throws like the API when over the limit)
  * @returns away: HTML of the short-outage page; open(req, res): answers the gate's public files, with or without a session
  *          (true when answered); answer(req, res, next): everything a visitor without a session gets
  */
@@ -407,7 +413,7 @@ export function makeGate({ pub, retry = '10', linkAlive = null }) {
     if (req.method === 'POST' && req.path === '/tor/link' && linkAlive) {
       const token = String(req.get('X-Tor-Link') ?? '');
       if (!/^[a-f0-9]{64}$/.test(token)) return res.json({ ok: true, alive: false });
-      return void linkAlive(req, token).then((alive) => res.json({ ok: true, alive: !!alive }), (err) => { const s = Number(err?.status); res.status(s === 429 ? 429 : 503).json({ ok: false }); });
+      return void linkAlive(req, token).then((email) => res.json({ ok: true, alive: !!email, ...(email ? { email } : {}) }), (err) => { const s = Number(err?.status); res.status(s === 429 ? 429 : 503).json({ ok: false }); });
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       // the sign-in form posted by the browser itself (the script was not there to hold it back): back to the page, nothing is read

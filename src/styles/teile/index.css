@@ -1,0 +1,15 @@
+/* Bauteile (Druckplan, Jahrbuch, Modellansicht, Solarplan, Rollenkarten, Pflegeplan, Hinweise, Tagebuch, Startfenster):
+   Aufbau und Größen. Diese Regeln standen bis 30.12. ohne die Wurzel des Looks in den Look-Dateien und damit HINTER dem
+   Look; die Werkzeuge (scripts/wasser/lib.mjs, lookStart) brachen deshalb ab. Geladen in src/wasser/wasser.ts als LETZTES
+   Stylesheet der App, direkt vor dem Look: Gegenüber allen anderen Regeln der App bleibt die Reihenfolge, wie sie war.
+   Reihenfolge der Dateien = Reihenfolge von früher. Nie "[data-wasser" hier. */
+@import './kristall.css';
+@import './druckplan.css';
+@import './jahrbuch.css';
+@import './modellansicht.css';
+@import './solarplan.css';
+@import './filament.css';
+@import './wartungsbegleiter.css';
+@import './hinweise.css';
+@import './projekttagebuch.css';
+@import './entdeckungsreise.css';

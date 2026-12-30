@@ -8,9 +8,11 @@ import { id, nowIso, clamp, fmtGrams, resultLabel } from './lib/format';
 import { projektBedarf } from './lib/bedarf';
 import { aufMorgen, hake, hakenHinweis, wartungHinweis } from './lib/heuteplan';
 import { druckEnde, bleibendeEntwuerfe, entwuerfeZurueck, projektbilanz, stationBeimStart } from './lib/buchung';
+import { genannt, merke, nachSatz, unterschied, zurueck, type Schritt } from './lib/rueckgaengig';
 import { offer, dropNotice, currentNotice } from './lib/notice';
 import { rolleLeer, druckFilament } from './lib/rollenform';
 import { aufStand } from './lib/weather';
+import { bogenNurZumSchreiben, leserJetzt, leserSatz } from './lib/lesen';
 
 export const taskDraftKey = (projectId: string) => 'aufgabe:' + projectId;
 // Quote the id to prevent a prefix match between imported ids such as "a" and "a:b".
@@ -40,13 +42,13 @@ export type SheetKind =
   /** what is stored where, and the way to delete the account (src/ui/Datenschutz.tsx) */
   | { kind: 'datenschutz' } | { kind: 'werkstatt' };
 
-interface UiState { sheet?: SheetKind; commandOpen: boolean; drafts: Record<string, unknown>; toast?: { id: number; text: string; undo?: boolean }; recent: string[]; spotlight?: { projectId: string; until: number } }
+interface UiState { sheet?: SheetKind; commandOpen: boolean; drafts: Record<string, unknown>; toast?: { id: number; text: string; undo?: boolean; /** how many steps „Rückgängig“ still holds (only when more than one) */ steps?: number }; recent: string[]; spotlight?: { projectId: string; until: number } }
 
 export interface Store extends PersistedState {
   ui: UiState;
   // ui
   openSheet: (s: SheetKind) => void; closeSheet: () => void; setCommand: (open: boolean) => void;
-  applyCloudState: (state: PersistedState) => void; applyLive: (state: PersistedState) => void;
+  applyCloudState: (state: PersistedState) => void; applyLive: (state: PersistedState, /** another workshop is laid into the store: the steps of „Rückgängig“ belong to the one that was open */ andere?: boolean) => void;
   setDraft: (key: string, value: unknown) => void; clearDraft: (key: string) => void; toast: (text: string) => void; undo: () => void;
   pauseUndo: (id: number, paused: boolean) => void;
   // settings / data mgmt
@@ -173,7 +175,9 @@ export const useStore = create<Store>()(
       let toastN = 0;
       // Löschen und Abbrechen lassen sich einige Sekunden lang zurücknehmen: der Stand davor wird als Ganzes gemerkt (unveränderliche Listen, also nur Verweise)
       const UNDO_KEYS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'settings', 'energy', 'seededAt'] as const;
-      let undoSnap: { id: number; data: Partial<PersistedState>; after: Record<string, unknown>; drafts: [Record<string, unknown>, Record<string, unknown>] } | null = null; let undoDepth = 0;
+      // (Runde 3) a small stack instead of one snapshot: each step keeps what it changed itself (src/lib/rueckgaengig.ts) and goes back alone.
+      // The steps live as long as a hint with „Rückgängig“ is up; each new step and each step taken back gives the hint its time again.
+      let undoStack: Schritt[] = []; let undoDepth = 0;
       let timeout: ReturnType<typeof setTimeout> | undefined;
       let started = 0, remaining = 0;
       const startTimer = (id: number) => {
@@ -181,26 +185,28 @@ export const useStore = create<Store>()(
         timeout = setTimeout(() => {
           if (id !== toastN) return;
           timeout = undefined;
-          undoSnap = null;
+          undoStack = [];
           if (get().ui.toast?.id === id) set(s => ({ ui: { ...s.ui, toast: undefined } }));
         }, remaining);
       };
       const showToast = (text: string, ms = 3200, undo = false) => {
         clearTimeout(timeout);
-        undoSnap = null;
+        if (!undo) undoStack = [];
         const id = ++toastN;
         remaining = ms;
         startTimer(id);
-        set(s => ({ ui: { ...s.ui, toast: { id, text, undo: undo || undefined } } }));
+        set(s => ({ ui: { ...s.ui, toast: { id, text, undo: undo || undefined, ...(undo && undoStack.length > 1 ? { steps: undoStack.length } : {}) } } }));
         return id;
       };
+      // another workshop (or none) comes into the store: a row deleted in the one before must not come back into this one
+      const forgetSteps = () => { undoStack = []; if (!get().ui.toast?.undo) return; clearTimeout(timeout); timeout = undefined; toastN += 1; set((s) => ({ ui: { ...s.ui, toast: undefined } })); };
       const undoable = <T,>(label: string, fn: () => T): T => {
         if (undoDepth > 0) return fn();
         const before = get(); const data: Record<string, unknown> = {}; for (const k of UNDO_KEYS) data[k] = before[k];
         undoDepth += 1; let r: T; try { r = fn(); } finally { undoDepth -= 1; }
-        const after = get(); if (UNDO_KEYS.every((k) => after[k] === data[k])) return r; // nichts geändert (z. B. abgelehnt)
-        const aft: Record<string, unknown> = {}; for (const k of UNDO_KEYS) aft[k] = after[k];
-        undoSnap = { id: showToast(label, 8000, true), data: data as Partial<PersistedState>, after: aft, drafts: [before.ui.drafts, after.ui.drafts] };
+        const after = get(); const teile = unterschied(UNDO_KEYS, data, after as unknown as Record<string, unknown>); if (!teile.length) return r; // nichts geändert (z. B. abgelehnt)
+        undoStack = merke(undoStack, { label, teile, drafts: [before.ui.drafts, after.ui.drafts] });
+        showToast(label, 8000, true);
         return r;
       };
       const api: Store = {
@@ -222,12 +228,15 @@ export const useStore = create<Store>()(
           } else if (!paused && timeout === undefined) startTimer(id);
         },
         // Rückgängig: gilt nur, solange der Hinweis mit dem Knopf sichtbar ist
-        // All or nothing: the state from before comes back only while nothing else changed since (own edits, another member's change over the
-        // live channel). Otherwise it would throw those away, and the live sync would send the old state to everybody as an own change.
-        undo: () => { const t = get().ui.toast; if (!undoSnap || !t || t.id !== undoSnap.id) return; const { data, after, drafts: [draftsBefore, draftsAfter] } = undoSnap; undoSnap = null;
-          const cur = get(); if (!UNDO_KEYS.every((k) => cur[k] === after[k])) { showToast('Inzwischen geändert: Rückgängig ist nicht mehr möglich'); return; }
+        // The newest step goes back first; „Rückgängig“ again takes the one before. Each step restores only its own entries, and only
+        // while they are as it left them (own edits, another member's change over the live channel): otherwise it would throw those
+        // away, and the live sync would send the old state to everybody as an own change. Then the step is dropped and that is said.
+        undo: () => { const t = get().ui.toast; if (!t?.undo || !undoStack.length) return;
+          const step = undoStack[undoStack.length - 1]; undoStack = undoStack.slice(0, -1);
+          const patch = zurueck(step, get() as unknown as Record<string, unknown>);
           // (drafts the action took away come back with it: an import or an emptied workshop drops the form drafts, a purged project its own)
-          set((s) => ({ ...data, ui: { ...s.ui, toast: undefined, drafts: entwuerfeZurueck(draftsBefore, draftsAfter, s.ui.drafts) ?? s.ui.drafts } })); showToast('Wiederhergestellt'); },
+          if (patch) set((s) => ({ ...(patch as Partial<PersistedState>), ui: { ...s.ui, toast: undefined, drafts: (step.drafts && entwuerfeZurueck(step.drafts[0], step.drafts[1], s.ui.drafts)) ?? s.ui.drafts } }));
+          showToast(nachSatz(!!patch, undoStack), undoStack.length ? 8000 : 3200, undoStack.length > 0); },
         setLocation: (location) => set((s) => ({ settings: { ...s.settings, location }, weather: undefined })),
 
         setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
@@ -247,8 +256,8 @@ export const useStore = create<Store>()(
           return JSON.stringify({ ...data, bereich: isDemo ? 'beispiel' : 'meine-werkstatt' }, null, 2);
         },
         // Live-Abgleich: Daten ersetzen, die Oberfläche (offene Panels, Entwürfe) bleibt unberührt
-        applyLive: (j) => set(() => ({ ...normalizeState(j) })),
-        applyCloudState: (j) => set((s) => ({ ...normalizeState(j), ui: { ...s.ui, sheet: s.ui.sheet && ['konto', 'einstellungen', 'bereich', 'ueber'].includes(s.ui.sheet.kind) ? s.ui.sheet : undefined } })),
+        applyLive: (j, andere) => { if (andere) forgetSteps(); set(() => ({ ...normalizeState(j) })); },
+        applyCloudState: (j) => { forgetSteps(); set((s) => ({ ...normalizeState(j), ui: { ...s.ui, sheet: s.ui.sheet && ['konto', 'einstellungen', 'bereich', 'ueber'].includes(s.ui.sheet.kind) ? s.ui.sheet : undefined } })); },
         importJson: (text, mode = 'ersetzen') => {
           try {
             const j = JSON.parse(text);
@@ -524,7 +533,7 @@ export const useStore = create<Store>()(
       wrap('startDrying', (_sid: string, profile: { temp: number; hours: number }) => `Trocknung eingetragen: ${profile.temp} °C, ${profile.hours} h`);
       wrap('retireSpool', (sid: string, on?: boolean) => { const name = get().spools.find((x) => x.id === sid)?.label ?? 'Rolle'; return on === false ? `„${name}“ steht wieder im Bestand` : `„${name}“ als aufgebraucht abgelegt`; });
       wrap('deleteDevice', (did: string) => `„${get().devices.find((d) => d.id === did)?.name ?? 'Gerät'}“ gelöscht`);
-      wrap('deleteTask', () => 'Aufgabe gelöscht');
+      wrap('deleteTask', (tid: string) => `${genannt(get().tasks.find((t) => t.id === tid)?.title, 'Aufgabe')} gelöscht`);
       wrap('cancelPrint', (prid: string, grams?: number) => (get().prints.find((p) => p.id === prid)?.status === 'läuft' ? (Number.isFinite(grams) && (grams as number) > 0 ? `Druck abgebrochen, ${fmtGrams(grams as number)} gebucht` : 'Druck abgebrochen') : 'Aus der Warteschlange entfernt'));
       wrap('finishPrint', (prid: string, result: string, grams?: number) => { const p = get().prints.find((x) => x.id === prid); const used = Number.isFinite(grams) && (grams as number) >= 0 ? (grams as number) : p?.gramsPlanned ?? 0; return `Gebucht: ${resultLabel(result)}, ${fmtGrams(used)}`; });
       wrap('deleteMaintenance', () => 'Wartung gelöscht');
@@ -567,7 +576,7 @@ export const useStore = create<Store>()(
         api.cancelPrint = (prid, grams) => { const sid = rolle(prid), war = !!sid && !!leer(sid); cancel(prid, grams); nachBuchung(sid, war); }; }
       // ---- Ende Runde 3: material (aufgebraucht) ----
       wrap('removeFile', () => 'Datei entfernt');
-      wrap('deleteShopping', () => 'Von der Einkaufsliste entfernt');
+      wrap('deleteShopping', (sid: string) => `${genannt(get().shopping.find((x) => x.id === sid)?.title, 'Eintrag')} von der Einkaufsliste entfernt`);
       wrap('deleteEnergy', () => 'Eintrag gelöscht');
       wrap('resetDemo', () => (isDemo ? 'Demodaten zurückgesetzt' : 'Werkstatt geleert'));
       wrap('importJson', (_t: string, mode?: string) => (mode === 'hinzufuegen' ? 'Einträge aus der Datei hinzugefügt' : 'Daten importiert'));
@@ -626,9 +635,11 @@ export function printRemainingMin(p: PrintJob, now = Date.now()): number {
 // server, was refused there, and vanished after a second or two. Here a writing action stops before anything shows, and says why once.
 // The role is known to src/lib/live.ts, which this file must not import (it imports the store): whoever watches the role hands the
 // sentence in (the chip of the head, src/ui/Bereich.tsx). `null`: this browser may write.
-let readerNote: string | null = null; let readerStopped = false;
-export const setReaderNote = (note: string | null) => { readerNote = note; };
+// (Since Runde 3 the one answer to "who only reads" is src/lib/lesen.ts, a file without imports: the chip hands the reader in there
+// with `setLeser`, the sheets lock their editing parts by it, and the guard below asks it at every call.)
+let readerStopped = false;
 {
+  const readerNoteNow = (): string | null => { const l = leserJetzt(); return l ? leserSatz(l) : null; };
   /** What never touches a shared entry: the surface, drafts, the weather, what the sync itself lays into the store, and the member's
    *  OWN settings (they are an entry of their own per member; the server lets a reader save that one). Anything not named here is
    *  stopped, so an action added later is safe without being listed. */
@@ -637,7 +648,7 @@ export const setReaderNote = (note: string | null) => { readerNote = note; };
   const QUIET = new Set(['tickPrints', 'moveFilePicture']);
   /** What a stopped action answers where the caller reads the answer: "nothing was made". */
   const STOPPED: Record<string, () => unknown> = {
-    importJson: () => ({ ok: false, error: readerNote ?? '' }), deleteDevice: () => ({ ok: false, error: readerNote ?? '' }),
+    importJson: () => ({ ok: false, error: readerNoteNow() ?? '' }), deleteDevice: () => ({ ok: false, error: readerNoteNow() ?? '' }),
     duplicateProject: () => '', projectFromTemplate: () => '', projectFromPrint: () => '',
   };
   // Laid onto the state as it stands, not with setState: that would write the workshop to the browser at every start, also the
@@ -648,12 +659,18 @@ export const setReaderNote = (note: string | null) => { readerNote = note; };
   // would cover the sentence: until the caller is through, other hints are dropped; then the sentence comes, once per attempt
   // (one tap often calls several actions: save, a note in the history).
   state.toast = (text: string) => { if (!readerStopped) say(text); };
+  // One calm hint, not one per tap: while the sentence stands on the screen it is not said again (every new hint is drawn and read out anew).
+  const stop = (note: string) => { if (readerStopped) return; readerStopped = true; setTimeout(() => { readerStopped = false; if (useStore.getState().ui.toast?.text !== note) say(note); }, 0); };
+  // A sheet that is only a way to write („Neues Projekt“, „Neuer Druck“) does not open empty and locked: the tap gets the same sentence.
+  const open = state.openSheet as (s: SheetKind) => void;
+  state.openSheet = (sheet: SheetKind) => { const note = readerNoteNow(); if (note !== null && bogenNurZumSchreiben(sheet)) stop(note); else open(sheet); };
   for (const [key, fn] of Object.entries(state)) {
     if (typeof fn !== 'function' || FREE.has(key)) continue;
     const run = fn as (...a: unknown[]) => unknown;
     state[key] = (...a: unknown[]) => {
+      const readerNote = readerNoteNow();
       if (readerNote === null) return run(...a);
-      if (!QUIET.has(key) && !readerStopped) { readerStopped = true; const note = readerNote; setTimeout(() => { readerStopped = false; say(note); }, 0); }
+      if (!QUIET.has(key)) stop(readerNote);
       return STOPPED[key]?.();
     };
   }

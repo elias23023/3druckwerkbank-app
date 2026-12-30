@@ -1,25 +1,3 @@
-/* The guide uses the free sky below the greeting. No mask, no blocking overlay. */
-@media (min-width: 1431px) and (min-height: 821px) {
-  .stage .ui .start-neben:has(> :is(.reise, .erststart)) {
-    top: 41%;
-    bottom: 39%;
-    left: 3.2%;
-    width: min(320px, calc(12.6cqw / var(--ui-scale, 1)));
-  }
-}
-.stage .ui .start-neben > :is(.reise, .erststart) {
-  grid-column: 1 / -1;
-  overflow: auto;
-  scrollbar-width: thin;
-  overscroll-behavior: contain;
-}
-.stage .ui .start-neben .erststart .btn {
-  white-space: normal;
-  padding-inline: 8px;
-  flex: 1 1 auto;
-}
-.stage .ui .start-neben .erststart__wahl { gap: 5px; }
-.stage .ui .start-neben .erststart__wahl .btn--primary { flex-basis: 100%; }
 [data-wasser] .reise-einstieg {
   display: flex;
   padding-inline: var(--wa-drop-pad, 14px);

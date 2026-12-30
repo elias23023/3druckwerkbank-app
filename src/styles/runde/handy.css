@@ -1,1 +1,104 @@
 /* ---- Runde 3 (30.12.): handy. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
+/* The phone shell (src/mobile/Mobile.tsx). Root .m-shell; never a look selector here. */
+
+/* text for tools and screen readers only (the "+" in a card head carries the words of the long button it replaces) */
+.m-nur-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- Card head ---- (Card in Mobile.tsx) with „alles anzeigen“ the whole head is the tap area: the button is the arrow at
+   the end, its ::before reaches over the line (48 px for a finger; the line itself stays as high as it was). A round "+"
+   beside it adds and lies above that area. */
+.m-shell .m-card h3 { position: relative; }
+.m-shell .m-kopf__titel { min-width: 0; margin-right: auto; }
+.m-shell .m-card h3 .m-kopf__titel ~ .cnt { margin-left: 0; }
+.m-shell .m-card h3 .m-kopf { flex: none; display: grid; place-items: center; width: 24px; height: 34px; padding: 0; margin: 0; color: var(--text-2); background: none; border: 0; cursor: pointer; }
+.m-shell .m-card h3 .m-kopf::before { content: ""; position: absolute; inset: -8px -10px -6px; border-radius: 14px; }
+.m-shell .m-card h3 .m-kopf .ico { width: 18px; height: 18px; color: inherit; }
+.m-shell .m-card h3 .m-kopf:focus-visible { outline: none; }
+.m-shell .m-card h3 .m-kopf:focus-visible::before { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.m-shell .m-card h3 .m-plus { position: relative; z-index: 1; flex: none; width: 40px; height: 40px; min-width: 40px; margin: -10px -4px -10px 2px; padding: 0; }
+.m-shell .m-card h3.m-kopfzeile .m-plus { margin-right: 0; }
+.m-shell .m-card h3 .m-plus svg { width: 18px; height: 18px; }
+
+/* ---- Rows ---- a row that opens something ends with the arrow; words that would be cut take a second line */
+.m-shell .m-row__pfeil { flex: none; }
+.m-shell .m-zwei { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+/* the words of a task on „Heute“ are the button that opens its project */
+.m-shell .m-row__ziel { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; margin: -8px 0; padding: 0; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-radius: 10px; cursor: pointer; }
+.m-shell .m-row__ziel:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+
+/* ---- Sizes for a finger (H11) ---- the reiters and filters of a PAGE are 40 px high (tabs inside sheets keep 34 px: they
+   are not inside .m-main), small buttons in rows 40 px */
+.m-shell .m-main .tabs.tabs > button, .m-shell .m-main .pills.pills > button.pill, .m-shell .m-main .seg.seg > button { min-height: 40px; }
+.m-shell .m-main .m-row .btn--icon, .m-shell .m-main .m-wx-fuss .btn--icon { width: 40px; height: 40px; }
+.m-shell .m-main .btn--sm { min-height: 40px; }
+.m-shell .m-main .m-back { min-height: 40px; padding: 0 10px 0 0; align-self: flex-start; }
+
+/* ---- Small type (H12) ---- nothing under 12 px on a page, the words under a figure 11 px */
+.m-shell .m-main .xs { font-size: 12px; }
+.m-shell .m-main .m-stat span { font-size: 11px; }
+.m-shell .m-main .m-wx-werte .m-stat small { font-size: 12px; }
+.m-shell .m-main .m-kachel > span { font-size: 12px; }
+.m-shell .m-main .tk__quote-fuss { font-size: 11px; }
+
+/* ---- Cut text (H13) ---- the foot of the weather page and the names of the print plan wrap instead of ending in dots */
+.m-shell .m-main .m-wx-fuss { flex-wrap: wrap; row-gap: 0; }
+.m-shell .m-main .m-wx-fuss > :first-child { min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; }
+
+.m-shell .m-main .druckplan .dp-line > .ellipsis { white-space: normal; overflow: visible; overflow-wrap: anywhere; min-width: 0; }
+.m-shell .m-main .m-row > .col > .xs.muted.ellipsis { white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* ---- Hour strip (H14) ---- it rolls sideways: its right edge fades, a little room after the last hour */
+.m-shell .m-hours { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 30px), transparent); }
+.m-shell .m-hours::after { content: ""; flex: 0 0 22px; }
+
+/* ---- Jetzt-Streifen ---- (JetztStreifen.tsx) the running print above the bar of tabs. --m-leiste: how far the top of the
+   bar is above the bottom of the shell (measured in JetztStreifen.tsx, the look lets the bar float). The page ends above the strip,
+   and a notice stands above it. */
+.m-shell .m-jetzt { position: absolute; left: 12px; right: 12px; bottom: calc(var(--m-leiste, 70px) + 5px); z-index: 3; display: flex; align-items: center; gap: 10px;
+  min-height: 50px; padding: 7px 10px 10px 13px; text-align: left; color: var(--text); border-radius: 16px; overflow: hidden; cursor: pointer; }
+.m-shell .m-jetzt__zeichen { flex: none; width: 20px; height: 20px; }
+.m-shell .m-jetzt__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.m-shell .m-jetzt__text b { font-size: 13.5px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-shell .m-jetzt__text span { font-size: 12px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-shell .m-jetzt__stand { flex: none; font-family: var(--display); font-weight: 600; font-size: 16px; font-variant-numeric: lining-nums tabular-nums; }
+.m-shell .m-jetzt--due .m-jetzt__stand { font-family: var(--font); font-size: 13px; }
+.m-shell .m-jetzt__pfeil { flex: none; width: 16px; height: 16px; }
+.m-shell .m-jetzt__bahn { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
+.m-shell .m-jetzt__bahn i { display: block; height: 100%; transition: width .6s linear; }
+.m-shell .m-jetzt:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.m-shell[data-jetzt] .m-main { padding-bottom: calc(84px + 62px + env(safe-area-inset-bottom)); }
+.m-shell[data-jetzt] .toast.toast { bottom: calc(var(--m-leiste, 70px) + 65px); }
+@media (prefers-reduced-motion: reduce) { .m-shell .m-jetzt__bahn i { transition: none; } }
+:root[data-motion="reduziert"] .m-shell .m-jetzt__bahn i { transition: none; }
+
+/* ---- Erste Schritte on the phone (LW-12) ---- the count has its own line under the title, as on the desktop; the title
+   never wraps and its sign keeps its shape; „Ausblenden“ takes a finger */
+.m-shell .m-card.es h3 { flex-wrap: nowrap; white-space: nowrap; }
+.m-shell .m-card.es h3 > svg { flex: none; }
+.m-shell .m-card.es h3 .es-weg { margin: -13px 0 -13px auto; padding: 13px 0 13px 12px; font-size: 12px; }
+.m-shell .m-card.es > .es-stand { margin: 0; font-size: 12px; }
+/* the strip's inks come from the look by name (bogenglas.css, block "Runde 3: handy"); the values here are the fallback */
+.m-shell .m-jetzt__text span, .m-shell .m-jetzt__pfeil { color: var(--text-2); }
+.m-shell .m-jetzt__zeichen { color: var(--jz-lauf, #7cc6ff); }
+.m-shell .m-jetzt__bahn { background: var(--jz-bahn, rgba(255, 255, 255, .14)); }
+.m-shell .m-jetzt__bahn i { background: var(--jz-lauf, #7cc6ff); }
+.m-shell .m-jetzt--due :is(.m-jetzt__stand, .m-jetzt__zeichen) { color: var(--jz-faellig, #ffb547); }
+.m-shell .m-jetzt--due .m-jetzt__bahn i { background: var(--jz-faellig, #ffb547); }
+/* the place under the weather of the card of the day takes a finger (the same reach as in the foot of the weather page) */
+.m-shell .m-today .ort-knopf { position: relative; }
+.m-shell .m-today .ort-knopf::before { content: ""; position: absolute; inset: -13px -8px; }
+
+/* ---- Card of the day, first visit (T10) ---- the room of the daylight block while the forecast is on its way
+   (Tagesplatz in src/ui/Tageskarte.tsx): as high as the block will be, so nothing below it jumps */
+.m-shell .m-today .tk-day--wartet { box-sizing: border-box; min-height: 98px; padding: 0; }
+/* ... and the room of the solar tile beside the season (it comes with the forecast and made the season's tile wrap) */
+.m-shell .m-today .tk-fact--wartet { visibility: hidden; }
+.m-shell .m-today .tk-facts:has(.tk-fact--wartet) { min-height: 60px; }   /* (the row with both tiles is 60 px at 390, 59 at 360) */
+/* ---- Material: search ---- 44 px for a finger, 16 px type (iOS zooms into a field with smaller type) */
+.m-shell .m-main .m-rollensuche { width: 100%; min-height: 44px; font-size: 16px; }
+
+/* ---- Narrow phones (360 px) ---- nothing is cut or breaks in the middle of a word group */
+@media (max-width: 374px) {
+  .m-shell .m-today .tk__wx .xs { letter-spacing: 0; white-space: nowrap; }
+  .m-shell .m-main .m-wx-werte .m-stat small { white-space: normal; overflow: visible; text-wrap: balance; }
+}

@@ -54,7 +54,7 @@ try {
             Storage.prototype.setItem = () => {};
           },tone);
           await page.reload({waitUntil:'domcontentloaded'});
-          await page.waitForSelector(`[data-look="${phase}"] .tk-day`, {timeout:8000});
+          await page.waitForSelector(`[data-look="${phase}"] .tk-day`, {timeout:30000});
           if (width > 900) await page.waitForSelector(`[data-scene-ready="true"][data-season="${season}"]`);
           await page.evaluate(()=>document.fonts.ready);
           await page.waitForTimeout(300);

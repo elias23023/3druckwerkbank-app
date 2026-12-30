@@ -103,3 +103,49 @@
    and rim of a colour dot in the row of colours, and the shadow under the card of the spool under the pointer. The dot
    shows the colour of a filament and the card stands on its own opaque ground, so they are the same in both tones. */
 :root [data-wasser] { --rm-punkt-licht: #ffffff94; --rm-punkt-schatten: #0003; --rm-punkt-rand: #8ba7aa99; --rm-karte-schatten: #0000005c; }
+
+/* ---- Runde 3: handy ---- */
+/* The inks of the phone's "Jetzt-Streifen" (the running print above the bar of tabs; src/styles/runde/handy.css asks for
+   them by name, with the dark value as fallback): the sign and the bar of a running print, amber when the time is up
+   and the result waits, the track under the bar. Dark tone = the app's blue and amber; light tone = their dark inks. */
+:root [data-wasser="mobil"] { --jz-lauf: var(--sym-druck, #7cc6ff); --jz-faellig: #ffb547; --jz-bahn: rgba(255, 255, 255, .14); }
+:root[data-wa-ton="klar"] [data-wasser="mobil"] { --jz-lauf: #175a92; --jz-faellig: #8f4600; --jz-bahn: rgba(10, 30, 50, .14); }
+/* The strip itself is the glass of the cards (kristall.css: base, seam and filter of the tone), but denser: the page rolls
+   under it, as under the bar of tabs. Its ink is the ink of a card. */
+:root [data-wasser="mobil"] .glass.m-jetzt {
+  --text: var(--day-ink); --text-2: var(--day-soft);
+  background: radial-gradient(ellipse at 12% -50%, #fff4, transparent 56%), rgba(var(--k-basis), max(var(--k-deckung, .9), .92)) !important;
+  color: var(--day-ink); text-shadow: var(--day-shade);
+  box-shadow: var(--k-saum) !important;
+  -webkit-backdrop-filter: var(--k-filter) !important; backdrop-filter: var(--k-filter) !important;
+}
+/* (H14) An open tick in the light tone was a pale dimple without an edge: it gets the clear edge of the light checkbox (part 3). */
+@media not (forced-colors: active) {
+  :root[data-wa-ton="klar"] [data-wasser] :is(.m-card, .panel, .sheet) .check:not(.check--on, .check--skip) { box-shadow: inset 0 0 0 1.5px #3d6076, inset 0 2px 3px -1px #0d233740 !important; }
+}
+
+/* ---- Runde 3: technik ---- */
+/* „Fokus als Laterne“: an island under the keyboard focus lights up (src/scene/Island.tsx sets .island--fokus; the rim and
+   the glow are laid out in src/styles/global.css, block „Fokus als Laterne“, and ask for these inks by name). The line of
+   light around its box and the seat under it (kern.css, "Wasserlinie") go for exactly this state; with forced colours
+   they stay, there the system draws the focus. By day: a dark amber rim, to be seen over bright clouds, and a light glow.
+   By night the rim is light and the glow a little deeper. They stand over the scene, outside the glass, so they are the
+   same in both tones. */
+:root [data-wasser] { --fl-rand: #8f4a0a; --fl-hof: rgba(255, 190, 110, .6); --fl-rand-nacht: #ffd596; --fl-hof-nacht: rgba(255, 176, 92, .45); }
+@media not (forced-colors: active) { :root [data-wasser] .island.island--fokus:focus-visible { outline-color: transparent; --wa-focus-sitz: transparent; --wa-fokus-rand: 0 0 0 0 transparent; } }
+
+/* ---- Runde 3: leser ---- */
+/* A sheet a member may only read (src/ui/Sheet.tsx, src/ui/Lesen.tsx). A field that shows its text and takes none stands flat
+   on the glass, with a hair line instead of the sunken bay of a field that waits for typing; its text keeps its full ink. So does a list that
+   is locked: what it says is what a reader came for. */
+:root [data-wasser] .sheet :is(:is(input, textarea)[data-lesen-zu="lesen"], select[data-lesen-zu="zu"]):not(#wa-nie) {
+  background: transparent !important; opacity: 1 !important; color: var(--day-ink) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent) !important; border-color: transparent !important;
+}
+:root [data-wasser] .sheet :is(input, textarea)[data-lesen-zu="lesen"]:focus:not(#wa-nie) { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent) !important; }
+
+/* ---- Runde 3: suche-tasten ---- */
+/* The keyboard focus in the light tone, outside the glass sheets as well: dock, search, chips of the head, "Scrollen zum
+   Erkunden", arrows beside an island. weltglas.css lays a light seat under the line there, but the line itself had stayed
+   white (kern.css): white on white, 1.3 to 1 in the dock. The petrol line of part 2, now for the whole tone; its light
+   seat holds it over a dark scene (night). Islands light up instead (block "technik"). */
+:root[data-wa-ton="klar"] [data-wasser] { --wa-focus: 2px solid var(--wg-fokus, #15435b); }

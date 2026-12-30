@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { IX } from './Icons';
 import { gehtBogen } from './gehen';
 import { setSheetLeave, clearSheetLeave } from '../lib/verlauf';
+import { useStore } from '../store';
+import { bogenBearbeitet, LESE_ZEILE, LESE_GRUND } from '../lib/lesen';
+import { useLeser, sperreAn } from './Lesen';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -42,7 +45,12 @@ const writes = (a: Element | null) => a instanceof HTMLTextAreaElement || (a ins
 export function Sheet({ title, onClose, children, foot, icon, sofort }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; icon?: ReactNode; sofort?: boolean }) {
   const ref = useRef<HTMLElement>(null);
   const close = useRef(onClose); close.current = onClose;
-  const direct = useRef(!!sofort); direct.current = !!sofort;
+  // A member who only reads the open workshop, in a sheet that would edit it (src/lib/lesen.ts): a line at the top says so, the
+  // parts that write are locked (src/ui/Lesen.tsx), and since nothing can be typed, leaving never asks.
+  const leser = useLeser(); const art = useStore((s) => s.ui.sheet?.kind);
+  const nurLesen = leser !== null && bogenBearbeitet(art);
+  const leseZeile = useId();
+  const direct = useRef(!!sofort || nurLesen); direct.current = !!sofort || nurLesen;
   const [ask, setAsk] = useState(false); const asking = useRef(false); asking.current = ask;
   const seen = useRef(new Map<FieldEl, { was: string; typed: boolean; changed: boolean }>());
   const lastField = useRef<FieldEl | null>(null);
@@ -110,7 +118,11 @@ export function Sheet({ title, onClose, children, foot, icon, sofort }: { title:
       if (e.key !== 'Tab' || !el) return;
       const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((x) => x.offsetParent !== null);
       if (items.length === 0) return;
+      // (Runde 3, suche-tasten) a hint with a step („Rückgängig“, „Ansehen“) stands over the sheet: its button is the last stop of the circle
+      const tat = document.querySelector<HTMLElement>('.toast:not(.wa-geht) .toast__undo'); if (tat && !asking.current) items.push(tat);
       const first = items[0], last = items[items.length - 1];
+      if (tat && last === tat && document.activeElement !== tat && !e.shiftKey && document.activeElement === items[items.length - 2]) { e.preventDefault(); tat.focus(); return; }
+      if (tat && document.activeElement === tat) { e.preventDefault(); (e.shiftKey ? items[items.length - 2] ?? first : first).focus(); return; }
       if (!el.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
       else if (e.shiftKey && (document.activeElement === first || document.activeElement === el)) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
@@ -132,6 +144,13 @@ export function Sheet({ title, onClose, children, foot, icon, sofort }: { title:
     // (the focus goes back first: an opener that stands half out of the stage would roll it, and that is put back as well)
     return () => { window.removeEventListener('beforeunload', warn); window.removeEventListener('keydown', on); clearSheetLeave(leave); if (openTrail === before) openTrail = null; giveBack(before); hold(); cancelAnimationFrame(frame); for (const name of ['focusin', 'keydown', 'input']) document.removeEventListener(name, soon, true); document.removeEventListener('scroll', hold, true); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // (before the first picture, and again whenever the form adds a part or unlocks one of its buttons)
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el || !leser) return;   // (a sheet that is a reader's own may still hold a part that writes: `data-lesen="zu"`)
+    const lock = () => sperreAn(el, nurLesen ? leseZeile : '', nurLesen); lock();
+    const seher = new MutationObserver(lock); seher.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'readonly'] });
+    return () => seher.disconnect();
+  }, [!!leser, nurLesen, leseZeile]); // eslint-disable-line react-hooks/exhaustive-deps
   // a control that held the focus was locked or taken away („Weiter“ in the wizard, a deleted row): the focus fell to the page
   // behind the sheet. It comes back to the sheet (the search over the sheet keeps its own focus).
   useEffect(() => { const el = ref.current; if (el && document.activeElement === document.body && !asking.current && !document.querySelector('.cmd')) el.focus({ preventScroll: true }); });
@@ -158,10 +177,12 @@ export function Sheet({ title, onClose, children, foot, icon, sofort }: { title:
   return (
     <>
       <div className="sheet-back" ref={setBack} onClick={leave} />
-      <aside ref={setRef} className="glass glass--strong sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onFocus={(e) => note(e, false)} onInput={(e) => note(e, true)} onChange={(e) => note(e, true)}>
+      <aside ref={setRef} className="glass glass--strong sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} data-lesen={nurLesen ? 'nur' : undefined} onFocus={(e) => note(e, false)} onInput={(e) => note(e, true)} onChange={(e) => note(e, true)}>
         <div className="sheet__head">{icon}<h2>{title}</h2><button className="btn btn--icon btn--ghost" onClick={leave} aria-label="Schließen"><IX /></button></div>
-        <div className="sheet__body">{children}</div>
-        {foot ? <div className="sheet__foot">{foot}</div> : handy ? <div className="sheet__foot"><button className="btn btn--ghost grow" onClick={leave}>Fertig</button></div> : null}
+        {nurLesen ? <p className="sheet__lesen small" role="note" id={leseZeile}>{LESE_ZEILE}</p> : null}
+        {/* (the key: should the role change while the sheet is open, body and foot are drawn anew, without the locks) */}
+        <div className="sheet__body" key={leser ? 'lesen' : 'body'}>{children}</div>
+        {foot ? <div className="sheet__foot" key={leser ? 'lesen-fuss' : 'fuss'}>{foot}{nurLesen ? <span className="xs muted grund sheet__lesegrund" role="note">{LESE_GRUND}</span> : null}</div> : handy ? <div className="sheet__foot"><button className="btn btn--ghost grow" onClick={leave}>Fertig</button></div> : null}
         {ask ? (
           <div className="sheet__frage" role="alertdialog" aria-label="Eingaben verwerfen?">
             <b className="small">Eingaben verwerfen?</b>

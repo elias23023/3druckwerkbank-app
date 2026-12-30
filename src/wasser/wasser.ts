@@ -10,15 +10,13 @@ import '../styles/tokens.css';
 import '../styles/global.css';
 import '../mobile/mobile.css';
 import '../styles/runde/index.css';   // the round of 29.12., one file per part (still the app's rules, before the look)
+import '../styles/teile/index.css';   // the parts (plan, yearbook, model view ...): layout and sizes, the app's LAST stylesheet, right before the look
 import './kern.css';
 import './mobil.css';
 import './desktop.css';
 import './kristall.css';
-import './druckplan.css';
 import './jahrbuch.css';
 import './modellansicht.css';
-import './solarplan.css';
-import './filament.css';
 import './designprofile.css';
 import './wartungsbegleiter.css';
 import './hinweise.css';

@@ -7,7 +7,7 @@ assert(['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname));
 const browser = await pw.chromium.launch();
 const screens = [
   [320, 680], [360, 800], [375, 812], [376, 812], [390, 844], [900, 920],
-  [901, 720], [971, 740], [1041, 745], [1191, 780], [1431, 821], [2000, 993], [2554, 1262],
+  [901, 720], [971, 740], [1041, 745], [1191, 780], [1599, 905], [1600, 906], [2000, 993], [2554, 1262],
 ];
 try {
   const page = await browser.newPage({ timezoneId: 'Europe/Vienna', serviceWorkers: 'block',
@@ -32,7 +32,8 @@ try {
   await page.goto(APP + '/#/start');
   const header = page.locator('.m-head, .topbar');
   const mark = header.locator('.workshop-mark');
-  const badge = header.locator('.hinweiszahl');
+  // (since 30.12. the number stands only where something needs the person, else a small dot: both are the place of the number 100)
+  const badge = header.locator('.hinweiszahl, .hinweispunkt');
   const area = header.locator('.ws-chip');
   const close = async () => {
     await page.keyboard.press('Escape');
@@ -50,7 +51,7 @@ try {
         await page.evaluate(() => document.fonts.ready);
         if (workspace === 'Beispiel') {
           await badge.waitFor();
-          await badge.evaluate(el => { el.textContent = '100'; });
+          await badge.evaluate(el => { el.className = 'badge hinweiszahl'; el.textContent = '100'; });
         }
         const issues = await header.evaluate(el => {
           const problems = [];

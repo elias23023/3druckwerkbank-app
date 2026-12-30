@@ -144,8 +144,12 @@ ok('closed by one, changed by the other without connection: merged, and the clos
 for (const X of [A, B]) await closeSheet(X.p);
 // reader
 const idB = reg.j.user.id; await api(A.p, `/workshops/${W}/members/${idB}`, { role: 'reader' });
-await B.p.waitForTimeout(1500); await addDevice(B.p, 'Darf nicht');
-ok('reader\'s change is refused and reverted', await waitFor(async () => !(await names(B.p)).includes('Darf nicht'), 10000) && !(await names(A.p)).includes('Darf nicht'), JSON.stringify(await names(B.p)));
+// since 30.12. the surface says it before anything is typed (src/lib/lesen.ts): the list of devices opens to be read, what writes is locked
+await waitFor(async () => (await B.p.locator('.ws-chip__nur').count()) > 0, 15000); await B.p.evaluate(() => { location.hash = '#/druck'; }); await B.p.waitForTimeout(500); await B.p.locator('.panel-col button', { hasText: 'verwalten' }).first().click(); await B.p.waitForTimeout(600);
+const liest = await B.p.evaluate(() => { const s = document.querySelector('.sheet'); return { zeile: s?.querySelector('.sheet__lesen')?.textContent ?? '', zu: s?.querySelectorAll('button[data-lesen-zu]:disabled').length ?? 0, offen: [...(s?.querySelectorAll('button[data-lesen-zu]:not(:disabled)') ?? [])].length }; });
+ok('a reader sees at once that they only read: the line is there, the buttons that write are locked', /^Du liest in dieser Werkstatt mit/.test(liest.zeile) && liest.zu > 0 && liest.offen === 0, JSON.stringify(liest)); await closeSheet(B.p);
+const darf = await api(B.p, `/workshops/${W}/ops`, { ops: [{ coll: 'devices', id: 'd-darf-nicht', value: { id: 'd-darf-nicht', kind: 'werkzeug', name: 'Darf nicht' } }] });
+ok('and the server refuses a reader\'s change all the same', JSON.stringify(darf).includes('403') && !(await names(A.p)).includes('Darf nicht'), JSON.stringify(darf));
 // B back to the personal workshop: own (empty) data, shared data gone from the screen
 // (a quiet hint about the shared workshop is up at that moment: it must not come back after the switch)
 await addDevice(A.p, 'Kurz vorher'); const upAtB = await heard(B.p, /hat „Kurz vorher“ angelegt\.$/, 40000);

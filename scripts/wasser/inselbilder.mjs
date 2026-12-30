@@ -42,7 +42,7 @@ async function check(density, night, mode = 'auto', missing = false, saveData = 
     assert.equal(width, i < large ? 640 : 256);
     assert.equal(requests.filter(path => path === src).length, 1);
   }
-  assert(requests.length <= (missing ? 13 : 8), 'Unexpected additional downloads');
+  assert(requests.length <= (missing ? 14 : 9), 'Unexpected additional downloads');   // (Runde 3) + the night picture of an island whose lamps are on by day (IslandNav.tsx: the dryer of the example runs)
   console.log('OK', night ? 'Nacht' : 'Tag', density, mode, 'große Inseln', large, missing ? 'Ersatzbild' : saveData ? 'Datensparen' : '');
   await page.close();
 }

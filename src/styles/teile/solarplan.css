@@ -1,4 +1,5 @@
-/* Kopie – nicht von Hand ändern. Quelle: docs/wasser-look/vorlage. Neu holen: node scripts/wasser/uebernehmen.mjs */
+/* Bauteil „solarplan“: Aufbau und Größen (App). Stand bis 30.12. in der Vorlage des Looks (docs/wasser-look/vorlage/solarplan.css), ohne die
+   Wurzel des Looks; seitdem hier, vor dem Look geladen (teile/index.css). Farben, die dem Look gehören, stehen weiter dort. */
 /* The same controls in the weather panel and the phone's glass card. */
 .solarplan {
   display: flex;

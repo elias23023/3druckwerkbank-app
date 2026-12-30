@@ -74,7 +74,7 @@ const CASES = {
   handy: {
     tropfen: { hash: '#/start', sel: '.m-head [aria-label="Konto und Einstellungen"]', open: '.sheet', cover: '.sheet', close: 'sheet' },
     glas: null,   // (the phone has no plain-glass button that opens a sheet: its ghost buttons navigate, its row buttons act in place)
-    zeile: { hash: '#/start', sel: '.m-main .m-row--click', open: '.sheet', cover: '.sheet', close: 'sheet' },
+    zeile: { hash: '#/start', sel: '.m-main .m-row--click:not(.tk-fact)', open: '.sheet', cover: '.sheet', close: 'sheet' },
     suche: { hash: '#/start', sel: '.m-head [aria-label="Suche"]', open: '.cmd-back', cover: '.cmd', close: 'escape' },
   },
   desktop: {
@@ -101,6 +101,8 @@ async function open(kind, url, ton, reduced, vor) {
   const [w, h] = kind === 'handy' ? [390, 844] : [2000, 993];
   const t0 = zeitOf(ton === 'klar' ? 'tag' : 'nacht');
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: w, height: h }, deviceScaleFactor: 2, timezoneId: 'Europe/Vienna', locale: 'de-AT', reducedMotion: reduced ? 'reduce' : 'no-preference', ...(kind === 'handy' ? { isMobile: true, hasTouch: true } : {}) });
+  // not a first visit: the welcome of the wide scene is a modal dialog, a search opened from the page behind it gets no focus and no Escape
+  await ctx.addInitScript(() => { try { localStorage.setItem('3druckwerkbank:willkommen', '1'); } catch { /* private mode */ } });
   const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
   await page.clock.setFixedTime(new Date(t0)); await wetterRoute(page, 'klar', t0);
   const root = kind === 'handy' ? '.m-shell' : '.stage';
@@ -122,6 +124,7 @@ async function run(kind, name, url, ton, reduced, key, c) {
   const loc = c.text ? p.locator(c.sel, { hasText: c.text }).first() : p.locator(c.sel).first();
   if (c.vor && (!(await loc.count()) || !(await loc.boundingBox()))) { const zaehlt = /^(jetzt|nachher)$/.test(name); if (zaehlt) fails++; console.log(`${zaehlt ? 'FAIL' : 'anders'} ${label}: nothing visible matches ${c.sel} (the case needs the state "${c.vor}" and the app did not reach it)`); await o.ctx.close(); return; }
   if (!(await loc.count()) || !(await loc.boundingBox())) { console.log(`--   ${label}: nothing visible matches ${c.sel} here`); await o.ctx.close(); return; }
+  if (kind === 'handy') { await loc.evaluate((e) => { const r = e.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 170) e.scrollIntoView({ block: 'center', behavior: 'instant' }); }); await p.waitForTimeout(700); }   // (the row may lie below the first screen: bars and the strip of the running print at the foot)
   const box = await loc.boundingBox(); const pad = 26;
   const clip = { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + 2 * pad, height: box.height + 2 * pad };
   await p.evaluate(([sel, text]) => { const all = [...document.querySelectorAll(sel)]; const el = text ? all.find((e) => e.textContent.includes(text)) : all[0]; el.setAttribute('data-bogen-ziel', ''); }, [c.sel, c.text || '']);
@@ -130,12 +133,14 @@ async function run(kind, name, url, ton, reduced, key, c) {
   // what covers the clip once the sheet is open (the sheet, the search panel): left out of the picture comparisons, in px of a clip shot
   const cover = () => p.evaluate(([sel, clip]) => { const e = document.querySelector(sel); if (!e) return []; const r = e.getBoundingClientRect(); return [[Math.floor((r.left - clip.x) * 2), Math.floor((r.top - clip.y) * 2), Math.ceil((r.right - clip.x) * 2), Math.ceil((r.bottom - clip.y) * 2)]]; }, [c.cover, clip]);
   const dir = mkdir(path.join(out, label.replace(/ /g, '-'))); const shot = (n) => p.screenshot({ path: `${dir}/${n}.png`, clip });
-  const closeIt = async () => { if (c.close === 'escape') await p.keyboard.press('Escape'); else await p.evaluate(() => { const b = [...document.querySelectorAll('.sheet .sheet__head button')].pop(); if (b) b.click(); }); await p.waitForTimeout(900); };
+  const closeIt = async () => { if (c.close === 'escape') await p.keyboard.press('Escape'); else await p.evaluate(() => { const b = [...document.querySelectorAll('.sheet .sheet__head button')].pop(); if (b) b.click(); });
+    // gone, not "900 ms later": a sheet that never closed is said here, not as a tap that opened nothing
+    await p.waitForFunction((s) => !document.querySelector(s), c.open, { timeout: 20000 }); await p.waitForTimeout(900); };
   // a step at rest: two pictures of the drop's canvas
   const r1 = await canvas(); await p.waitForTimeout(250); const r2 = await canvas(); const step = diffMean(r1, r2); const rest = await state();
   await shot('0-ruhe');
   // REF: opened without touching anything
-  await p.evaluate(() => document.querySelector('[data-bogen-ziel]').click()); await p.waitForSelector(c.open, { timeout: 4000 }); await p.waitForTimeout(900);
+  await p.evaluate(() => document.querySelector('[data-bogen-ziel]').click()); await p.waitForSelector(c.open, { timeout: 20000 }); await p.waitForTimeout(900);
   await shot('1-ref'); const ref = await canvas(); const covered = await cover(); await closeIt();
   // the drop's canvas, sampled in the page at every frame from just before the tap: when did the sheet appear, when did the drop last change?
   await p.evaluate((open) => { const log = window.__bogen = []; const t0 = performance.now(); window.__bogenT0 = t0;
@@ -163,7 +168,7 @@ async function run(kind, name, url, ton, reduced, key, c) {
   // 23 of 255 some time after a sheet opened, in long runs only (15.11.) - if the tapped pictures equal THIS one, the tap left
   // nothing behind and the first REF was only taken before that re-rastering
   let ref2 = false; if (reduced && Math.max(await (async () => { const d = await diff(`${dir}/2-1000.png`, `${dir}/1-ref.png`, covered); return d.outside ? d.maxOutside : 0; })()) > NOISE) {
-    await p.evaluate(() => document.querySelector('[data-bogen-ziel]').click()); await p.waitForSelector(c.open, { timeout: 4000 }).catch(() => {}); await p.waitForTimeout(2500); await shot('1-ref2'); ref2 = true; await closeIt(); }
+    await p.evaluate(() => document.querySelector('[data-bogen-ziel]').click()); await p.waitForSelector(c.open, { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(2500); await shot('1-ref2'); ref2 = true; await closeIt(); }
   const drop = !!r1;
   const eq = (x, y) => x && y && diffMean(x, y) === 0;
   const picDiff = async (f1, f2) => { const d = await diff(`${dir}/${f1}.png`, `${dir}/${f2}.png`, covered); return d.outside ? d.maxOutside : 0; };   // largest difference outside what the sheet covers, 0..255

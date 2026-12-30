@@ -104,6 +104,15 @@ function Tagesbogen({ rise, set, at, marks, flach }: { rise: number; set: number
   );
 }
 
+/** (Runde 3, phone) The room of the daylight block while a place is chosen and the forecast is still on its way: the card of
+ *  the day keeps its height, and what stands below does not jump when the forecast arrives (Start moved 118 px on a first
+ *  visit). Given up after 8 s without a forecast (no connection): then the card is as short as it was. Size: runde/handy.css. */
+function Tagesplatz() {
+  const [da, setDa] = useState(true);
+  useEffect(() => { const t = window.setTimeout(() => setDa(false), 8000); return () => window.clearTimeout(t); }, []);
+  return da ? <div className="tk-day tk-day--wartet" aria-hidden /> : null;
+}
+
 /**
  * The card of the day, shared by the phone's start tab and the desktop start world: greeting, clock, date, weather, daylight track
  * over 24 hours, season and solar window, quote – one sheet instead of loose lines over the scene.
@@ -114,7 +123,7 @@ function Tagesbogen({ rise, set, at, marks, flach }: { rise: number; set: number
  * the next change of light.
  * Rules: block „Tageskarte“ in `src/styles/global.css` (`.tk*`); the phone's own spacing stays in `mobile.css` (`.m-today`).
  */
-export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: string; variant: 'mobil' | 'desktop' }) {
+export function Tageskarte({ now, pvStart, variant, danach }: { now: Date; pvStart?: string; variant: 'mobil' | 'desktop'; /** (Runde 3, phone) what stands between the card and the quote: a running print goes first (MStart, Mobile.tsx) */ danach?: React.ReactNode }) {
   const { settings, weather } = useStore(useShallow((st) => ({ settings: st.settings, weather: st.weather })));
   const desktop = variant === 'desktop';
   // the weather right now: measured while fresh, else the running hour of the stored forecast, never an old value as the present (lib/wetterlage.ts)
@@ -187,11 +196,11 @@ export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: str
             {sunny && sonneKommt ? <span className="tk-day__sun"><ISun />≈ {fmtNum(sunny.hours, sunny.hours % 1 ? 1 : 0)} h Sonne</span> : null}
           </span> : null}
         </div>
-      ) : null}
+      ) : !desktop && hasPlace(settings.location) ? <Tagesplatz /> : null}
       <div className="tk-facts">
         {/* the season only says something: flat on the desktop, not a tile that looks like a button; the solar window leads to the weather */}
         <div className={desktop ? 'tk-fact tk-fact--still' : tile}><SeasonIcon /><div><b>{SEASON_META[season].label}</b><span>{SEASON_META[season].next} in {days} {days === 1 ? 'Tag' : 'Tagen'}</span></div></div>
-        {cur && settings.pvKwp > 0 ? <div className={`${tile} ${desktop ? 'item--click' : 'm-row--click'}`} title="Zur Wetterwelt" {...tipp(zumWetter)}><IEnergy /><div><b>Solarfenster</b><span>{pvStart ? `${sameDay(new Date(pvStart), now) ? 'heute' : 'morgen'} ab ${fmtTime(pvStart)}` : 'keines in 48 h'}</span></div></div> : null}
+        {cur && settings.pvKwp > 0 ? <div className={`${tile} ${desktop ? 'item--click' : 'm-row--click'}`} title="Zur Wetterwelt" {...tipp(zumWetter)}><IEnergy /><div><b>Solarfenster</b><span>{pvStart ? `${sameDay(new Date(pvStart), now) ? 'heute' : 'morgen'} ab ${fmtTime(pvStart)}` : 'keines in 48 h'}</span></div></div> : !desktop && !cur && settings.pvKwp > 0 && hasPlace(settings.location) ? <div className={`${tile} tk-fact--wartet`} aria-hidden /> : null}
       </div>
     </>
   );
@@ -208,5 +217,5 @@ export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: str
         <Glaskante />
         {inner}
       </section>
-      {settings.showQuote && <SpruchMobil now={now} />}</>;
+      {danach}{settings.showQuote && <SpruchMobil now={now} />}</>;
 }

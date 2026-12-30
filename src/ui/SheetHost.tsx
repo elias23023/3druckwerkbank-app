@@ -27,7 +27,7 @@ export function SheetHost({ sheet }: { sheet: SheetKind }) {
     case 'abschliessen': return <AbschliessenSheet projectId={sheet.projectId} />;
     case 'einstellungen': return <EinstellungenSheet key={sheet.focus ?? ''} focus={sheet.focus} />;
     case 'ueber': return <UeberSheet />;
-    case 'projektDetail': return <ProjektDetailSheet key={sheet.projectId + sheet.tab} projectId={sheet.projectId} tab={sheet.tab} />;
+    case 'projektDetail': return <ProjektDetailSheet key={sheet.projectId + sheet.tab} projectId={sheet.projectId} tab={sheet.tab} anlass={sheet} />;
     case 'hinweise': return <HinweiseSheet />;
     case 'konto': return <KontoSheet resetToken={sheet.resetToken} neu={sheet.neu} email={sheet.email} />;
     case 'bereich': return <BereichSheet />;

@@ -13,11 +13,11 @@ import { fmtDuration, fmtNum, id, relTime } from '../lib/format';
 import { farbeVon } from '../lib/bambuRollen';
 import { STATE, SPEED, amsName, bibliothekLaden, useBambu, bambuEta, bambuFor, bambuLine, bambuPhase, coverUrl, isBusy, rollenUebernehmen, trayActive, trayName, trayOrt, trayRest, wifiText, type BambuAms, type BambuDevice, type BambuJob, type BambuLive, type BambuState, type BambuTray } from '../lib/bambu';
 import { Progress } from './Glass';
+import { AmsKlima, Druckuhr, SKALA, Zeigerblatt } from './Messing';
 import { Rollenfront } from './Filamentrolle';
 import { IPlus } from './Icons';
 import type { Device, Spool } from '../types';
 
-const R = 54, C = 2 * Math.PI * R;
 const pillOf = (l: BambuLive | null) => (!l?.state ? '' : l.state === 'FAILED' ? 'pill--bad' : l.state === 'PAUSE' ? 'pill--warn' : l.state === 'RUNNING' || l.state === 'FINISH' ? 'pill--ok' : '');
 const norm = (v: string) => v.trim().toLowerCase();
 
@@ -35,12 +35,7 @@ export function BambuKarte({ b, d, kompakt }: { b: BambuState; d: BambuDevice; k
     <div className={`bl${kompakt ? ' bl--kompakt' : ''}`}>
       <div className="bl__ring" aria-hidden="true">
         {cover.url ? <img src={cover.url} alt="" onError={cover.onError} /> : null}
-        <svg viewBox="0 0 128 128">
-          <defs><linearGradient id="blg" x1="0" x2="1"><stop offset="0" stopColor="#ffd08a" /><stop offset="1" stopColor="#4ccf7a" /></linearGradient></defs>
-          <circle cx="64" cy="64" r={R} fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="9" />
-          <circle cx="64" cy="64" r={R} fill="none" stroke="url(#blg)" strokeWidth="9" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - frac)} transform="rotate(-90 64 64)" style={{ transition: 'stroke-dashoffset 1s linear' }} />
-          {cover.url ? null : <><text x="64" y={busy ? 62 : 68} textAnchor="middle" fontSize={busy ? 24 : 15} fontWeight="600" fill="currentColor">{busy ? `${Math.round(pct)} %` : l?.state ? STATE[l.state] ?? '–' : d.online ? 'online' : 'offline'}</text>{busy && l?.remainingMin ? <text x="64" y="80" textAnchor="middle" fontSize="10" fill="currentColor" opacity=".7">noch {fmtDuration(l.remainingMin)}</text> : null}</>}
-        </svg>
+        <Druckuhr pct={frac * 100} ton={busy ? 'lauf' : done ? 'fertig' : 'ruhe'} bild={!!cover.url} wort={busy ? undefined : l?.state ? STATE[l.state] ?? '–' : d.online ? 'online' : 'offline'} zeile={busy && l?.remainingMin && !kompakt ? `noch ${fmtDuration(l.remainingMin).replace(/(h \d\d) min$/, '$1')}` : undefined} />
       </div>
       <div className="bl__text">
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><span className={`pill xs ${pillOf(l)}`}>{l?.state ? STATE[l.state] ?? l.state.toLowerCase() : d.online ? 'online' : 'offline'}</span><span className="xs muted ellipsis">{[d.name, d.model].filter(Boolean).join(' · ')}</span>{stale ? <span className="xs muted">{stale}</span> : null}</div>
@@ -61,13 +56,14 @@ export function BambuKarte({ b, d, kompakt }: { b: BambuState; d: BambuDevice; k
 /** Die Werte des Druckers als kleine Felder: Düse und Bett mit Ziel, Kammer, Tempo, Lüfter, WLAN. */
 export function BambuWerte({ l }: { l: BambuLive | null }) {
   if (!l) return null;
-  const temp = (label: string, v?: number, ziel?: number, aktiv?: boolean) => (v === undefined ? null : <div className={`bl-wert${aktiv ? ' bl-wert--aktiv' : ''}`} key={label}><span>{label}</span><b>{v} °C</b>{ziel ? <><small>{aktiv ? 'aktiv · ' : ''}Ziel {ziel} °C</small><i><u style={{ width: `${Math.max(0, Math.min(100, (v / ziel) * 100))}%` }} /></i></> : <small>{ziel === 0 ? 'aus' : ' '}</small>}</div>);
-  const duesen = l.nozzles && l.nozzles.length > 1 ? [...l.nozzles].sort((a, b) => b.id - a.id).map((n) => temp(`Düse ${n.id === 0 ? 'rechts' : n.id === 1 ? 'links' : n.id + 1}`, n.temp, n.target, n.active)) : [temp('Düse', l.nozzle, l.nozzleTarget)];
-  const tiles = [...duesen, temp('Bett', l.bed, l.bedTarget), l.chamber !== undefined ? <div className="bl-wert" key="k"><span>Kammer</span><b>{l.chamber} °C</b><small>{' '}</small></div> : null,
+  // nozzle, bed and chamber are read from a dial (src/ui/Messing.tsx), the number and the target stay as text beside it
+  const temp = (label: string, skala: keyof typeof SKALA, v?: number, ziel?: number, aktiv?: boolean) => (v === undefined ? null : <div className={`bl-wert bl-wert--uhr${aktiv ? ' bl-wert--aktiv' : ''}`} key={label}><div className="mi-dial"><Zeigerblatt wert={v} ziel={ziel || undefined} zahl={`${Math.round(v)}°`} {...SKALA[skala]} /></div><span>{label}</span><b>{v} °C</b><small>{aktiv && ziel ? <span className="mi-sr">aktiv, </span> : null}{ziel ? `Ziel ${ziel} °C` : aktiv ? 'aktiv' : '\u00a0'}</small></div>);
+  const duesen = l.nozzles && l.nozzles.length > 1 ? [...l.nozzles].sort((a, b) => b.id - a.id).map((n) => temp(`Düse ${n.id === 0 ? 'rechts' : n.id === 1 ? 'links' : n.id + 1}`, 'duese', n.temp, n.target, n.active)) : [temp('Düse', 'duese', l.nozzle, l.nozzleTarget)];
+  const tiles = [...duesen, temp('Bett', 'bett', l.bed, l.bedTarget), temp('Kammer', 'kammer', l.chamber),
     l.speed ? <div className="bl-wert" key="t"><span>Tempo</span><b>{SPEED[l.speed] ?? l.speed}</b><small>{l.nozzleSize ? `Düse ${l.nozzleSize.replace('.', ',')} mm` : ' '}</small></div> : null,
     l.fan !== undefined ? <div className="bl-wert" key="f"><span>Lüfter</span><b>{l.fan} %</b><small>Bauteil</small></div> : null,
     l.wifi !== undefined ? <div className="bl-wert" key="w"><span>WLAN</span><b>{wifiText(l.wifi)}</b><small>{String(l.wifi).replace('-', '−')} dBm</small></div> : null].filter(Boolean);
-  return tiles.length ? <div className="bl-werte">{tiles}</div> : null;
+  return tiles.length ? <div className="bl-werte bl-werte--uhr bl-werte--rund">{tiles}</div> : null;
 }
 
 /** The face of a tray as the material world draws a spool (Rollenfront): the ring fills its share of the area. An empty tray is
@@ -103,7 +99,7 @@ export function BambuAmsFeld({ d }: { d: BambuDevice }) {
     <div className="bl-ams">
       {units.map((u) => (
         <div key={u.id} className="col" style={{ gap: 6 }}>
-          {units.length > 1 || u.humidityPct !== undefined || u.humidity !== undefined || u.temp !== undefined ? <span className="xs muted">{[units.length > 1 || u.id >= 128 ? amsName(u.id) : null, u.humidityPct !== undefined ? `Feuchte ${u.humidityPct} %` : u.humidity !== undefined ? `Feuchte-Stufe ${u.humidity} von 5` : null, u.temp !== undefined ? `${u.temp} °C` : null, u.dryMin ? `trocknet noch ${fmtDuration(u.dryMin)}` : null].filter(Boolean).join(' · ')}</span> : null}
+          {u.humidityPct !== undefined ? <AmsKlima name={units.length > 1 || u.id >= 128 ? amsName(u.id) : null} feuchte={u.humidityPct} temp={u.temp} trocknet={u.dryMin ? fmtDuration(u.dryMin) : undefined} /> : units.length > 1 || u.humidity !== undefined || u.temp !== undefined ? <span className="xs muted">{[units.length > 1 || u.id >= 128 ? amsName(u.id) : null, u.humidity !== undefined ? `Feuchte-Stufe ${u.humidity} von 5` : null, u.temp !== undefined ? `${u.temp} °C` : null, u.dryMin ? `trocknet noch ${fmtDuration(u.dryMin)}` : null].filter(Boolean).join(' · ')}</span> : null}
           <div className="ams">{u.trays.map((t) => tray(t, u.id, trayActive(l, u.id, t.slot)))}</div>
         </div>
       ))}

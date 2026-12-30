@@ -2,16 +2,17 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { kartenglas } from './lib/geraetegrafik';
 import { Stage } from './scene/Stage';
 import { sceneLook, DARK_LOOKS } from './scene/looks';
+import { uiScale } from './lib/groesse';
+import { tastenschilder } from './lib/tastenschilder';
 import { Island } from './scene/Island';
 import { projectCarousel, projectInner, worldIslands, startIslands, LABELS, type Placement } from './scene/worldLayouts';
 import { Start } from './worlds/Start';
 import { navigate, useRoute } from './router';
 import { useStore, activeProjects, currentTasks, isProjectBlocked, printProgress, STAGE_COLOR } from './store';
 import { dayPhase, onClock, useNow } from './lib/time';
-import { fetchWeather, hasPlace, todayDaily, WEATHER_FIELDS, wmo } from './lib/weather';
+import { fetchWeather, hasPlace, todayDaily, WEATHER_FIELDS } from './lib/weather';
 import { wetterLauf } from './lib/wetterlauf';
-import { jetztCode, jetztWerte } from './lib/wetterlage';
-import { mehr } from './lib/format';
+import { jetztCode } from './lib/wetterlage';
 import { TopBar } from './ui/TopBar';
 import { useOffenerName } from './ui/Bereich';
 import { Dock } from './ui/Dock';
@@ -24,10 +25,9 @@ import { useWasser } from './wasser/wasser'; // brings every stylesheet in the o
 import { Inseluhr } from './ui/Inseluhr';
 import { LATERNEN } from './scene/Lebenszeichen';
 import { lebenszeichen, type Zeicheninsel } from './lib/tagwerk';
-import { rollenschild } from './lib/rollensuche';
-import { heuteErledigt } from './lib/heuteplan';
+import { inselschild, inselstand } from './lib/inselstand';
 import { hauptdruck } from './lib/druckplan';
-import { filterAn, passt, projektZustand, projekteStand } from './lib/projektreihe';
+import { filterAn, passt, projektZustand } from './lib/projektreihe';
 import { useProjektFilter } from './lib/projektfilter';
 import { useBambu } from './lib/bambu';
 import { useAuth, useCloudBoot, startSync, stopSync, confirmEmail } from './lib/cloud';
@@ -101,7 +101,7 @@ export function App() {
   const motionReduced = settings.motion === 'reduziert' || (settings.motion === 'auto' && reducedPref);
   useEffect(() => { document.documentElement.dataset.motion = motionReduced ? 'reduziert' : 'voll'; }, [motionReduced]);
   // Panels sind für 1920×1080 gesetzt: auf flacheren oder kleineren Bildschirmen werden sie als Ganzes kleiner, statt Inhalte abzuschneiden
-  useEffect(() => { const on = () => document.documentElement.style.setProperty('--ui-scale', Math.max(0.78, Math.min(1.2, window.innerWidth / 1920, window.innerHeight / 1080)).toFixed(3)); on(); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
+  useEffect(() => { const on = () => document.documentElement.style.setProperty('--ui-scale', uiScale(window.innerWidth, window.innerHeight).toFixed(3)); on(); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
   // Wasser-Look am Desktop: Die Bühne (Stage) trägt data-wasser="desktop", das Skript läuft hier genau einmal mit den Desktop-Optionen.
   // In der mobilen Ansicht ruht dieser Aufruf; dort startet Mobile() den Look. Es gibt immer nur eine Instanz.
   useWasser(window.Wasser.DESKTOP, !mobile);
@@ -177,14 +177,17 @@ export function App() {
       const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
         const state = useStore.getState();
-        if (!typing && !sheet && !commandOpen && !e.defaultPrevented && !e.repeat && !e.isComposing &&
-            !t?.closest?.('[role="dialog"], [role="alertdialog"], [role="textbox"]') && state.ui.toast?.undo) {
+        // (Runde 3) also with a sheet open: a row deleted inside a sheet could not be taken back by keyboard. Never while typing
+        // (there the key belongs to the field), never over the search or a question, and only while the hint offers it.
+        const schreibt = typing && !(t instanceof HTMLInputElement && /^(checkbox|radio|range|button|submit|file|color)$/.test(t.type)) && t.tagName !== 'SELECT';   // (a tick or a slider has no undo of its own)
+        if (!schreibt && !commandOpen && !e.defaultPrevented && !e.repeat && !e.isComposing &&
+            !t?.closest?.('[role="alertdialog"], [role="textbox"], .cmd') && state.ui.toast?.undo) {
           e.preventDefault();
           state.undo();
         }
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCommand(true); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!e.repeat) setCommand(!useStore.getState().ui.commandOpen); return; }   // (Runde 3) the key opens and closes the search; held down it counts once
       if (typing || e.ctrlKey || e.metaKey || e.altKey || sheet || commandOpen) return;
       if (e.key === 'Escape' && leaving()) return; // (a sheet that was just closed is still sinking: a second Escape does nothing more; the world keys stay free)
       const worlds: WorldId[] = ['heute', 'projekte', 'druck', 'material', 'wetter', 'archiv'];
@@ -196,6 +199,9 @@ export function App() {
     window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on);
   }, [route, sheet, commandOpen, setCommand]);
 
+  // (Runde 3) the key caps of the dock show while Alt is held (and while the keyboard stands in the dock: styles/runde/suche.css)
+  useEffect(() => tastenschilder(), []);
+
   const active = useMemo(() => activeProjects(projects), [projects]);
   // Signs of life of the main islands, reckoned once for all of them (src/lib/tagwerk.ts): which island carries a sentence,
   // which has its lights on, whether warm air rises. Percent and rest of a print move slowly: every ten seconds is enough.
@@ -205,23 +211,8 @@ export function App() {
   // Every main island carries a small sign (13.12., owner: on all islands, not only where something is going on). Druck and
   // Material say what is going on when something is; otherwise, and on the other four, a quiet sentence about their stand.
   // An island with nothing to say (the empty workshop) carries no sign.
-  const stand = useMemo(() => {
-    const st = { tasks, projects }; const gone = new Set(st.projects.filter((p) => p.archivedAt || p.deletedAt).map((p) => p.id));
-    const offen = st.tasks.filter((t) => !t.done && !t.skipped && !(t.projectId && gone.has(t.projectId))).length;
-    const getan = heuteErledigt(st.tasks.filter((t) => !(t.projectId && gone.has(t.projectId))), new Date(zehntel * 10_000)).length;
-    const drucker = devices.filter((d) => d.kind === 'drucker').length; const wartend = prints.filter((p) => p.status === 'wartend').length;
-    const fertig = st.projects.filter((p) => p.archivedAt && !p.deletedAt).length; const c = hasPlace(settings.location) ? jetztWerte(weather?.data, new Date(zehntel * 10_000)) : undefined;   // (never a stored value as the present: lib/wetterlage.ts)
-    const out: Partial<Record<string, string>> = {
-      // (30.12.) once something is ticked today the sign counts the progress of the day; the panel beside it names what is open
-      heute: offen ? (getan ? `${getan} von ${getan + offen} erledigt` : `${mehr(offen, 'Aufgabe', 'Aufgaben')} offen`) : st.tasks.length ? 'Alles erledigt' : undefined,
-      projekte: projekteStand(active),   // ("2 Ideen", "3 Projekte, 1 in Arbeit": an idea does not "run")
-      druck: drucker ? (wartend ? `${mehr(wartend, 'Druck wartet', 'Drucke warten')}` : drucker === 1 ? 'Drucker bereit' : `${drucker} Drucker bereit`) : undefined,
-      material: rollenschild(spools),   // (Runde 3) the spools in the shelf: one put away as used up is not counted
-      wetter: c ? `${Math.round(c.temp)} °C, ${wmo(c.code).label}` : undefined,
-      archiv: fertig ? `${fertig} abgeschlossen` : undefined,
-    };
-    return out;
-  }, [devices, prints, spools, active, weather, settings.location, zehntel, tasks, projects]);
+  // (Runde 3) the reckoning is shared with the row of islands on the phone: src/lib/inselstand.ts
+  const stand = useMemo(() => inselstand({ tasks, projects, devices, prints, spools, location: settings.location, wetter: weather?.data }, new Date(zehntel * 10_000)), [devices, prints, spools, weather, settings.location, zehntel, tasks, projects]);
   const current = route.projectId ? projects.find((p) => p.id === route.projectId && !p.deletedAt) : undefined;
   useEffect(() => { if (route.world === 'projekte' && route.projectId && !current) navigate({ world: 'projekte' }); }, [route, current]);
   useEffect(() => { if (carousel >= active.length) setCarousel(0); }, [active.length, carousel]);
@@ -256,14 +247,14 @@ export function App() {
     if (pl.world) {
       const w = pl.world; const isStart = route.world === 'start'; const isActive = !isStart && pl.depth === 0;
       const hideMobile = mobile && !isActive && !isStart;
-      const zi = w === 'druck' || w === 'material' ? (w as Zeicheninsel) : undefined; const ruhig = stand[w]; const sch = (zi ? lz.schild[zi] : undefined) ?? (ruhig ? { text: ruhig, color: 'rgba(255,255,255,.55)' } : undefined);
+      const zi = w === 'druck' || w === 'material' ? (w as Zeicheninsel) : undefined; const sch = inselschild(w, lz, stand);
       // (round 3, druck) in the print world the island with the amber sign „Ergebnis buchen“ opens the booking sheet of the print that is due
       const buchen = isActive && w === 'druck' && lz.schild.druck?.anlass === 'ergebnis';
       const name = buchen ? 'Druck öffnen' : isStart && pl.sub ? `${pl.label}: ${pl.sub}` : `Zur Welt ${pl.label ?? w}`;
       return (
         <Island key={pl.key} image={WORLD_IMAGE[w]} x={pl.x} y={pl.y} size={hideMobile ? 0 : mobile ? Math.min(pl.size, 44) : pl.size} depth={pl.depth} active={isActive} opacity={hideMobile ? 0 : pl.opacity}
           label={isActive ? undefined : pl.label} sub={isStart ? pl.sub : undefined} labelSize={pl.labelSize ?? 'big'} tafel={LABELS[w][0]} eager={isActive || isStart} title={sch ? `${name}${/[.!?]$/.test(name) ? '' : '.'} ${sch.text}` : name} filter={w === 'projekte' ? 'hue-rotate(-8deg)' : undefined}
-          status={sch ? { text: sch.text, color: sch.color, zeichen: true } : undefined} licht={!!zi && lz.licht[zi]} luft={w === 'druck' && lz.luft && !motionReduced} laterne={LATERNEN.indexOf(w)}
+          status={sch ? { text: sch.text, color: sch.color ?? 'rgba(255,255,255,.55)', zeichen: true } : undefined} licht={!!zi && lz.licht[zi]} luft={w === 'druck' && lz.luft && !motionReduced} laterne={LATERNEN.indexOf(w)}
           onClick={isActive ? (buchen ? () => { const p = hauptdruck(prints.filter((x) => x.status === 'läuft' && x.resultDue), settings.defaultPrinterId); if (p) useStore.getState().openSheet({ kind: 'druck', printId: p.id }); } : undefined) : () => navigate({ world: w })}>{w === 'heute' && (isActive || isStart || pl.size >= 12) ? <Inseluhr /> : null}</Island>
       );
     }
@@ -284,6 +275,8 @@ export function App() {
     <Stage phase={phase} look={look} world={route.world} still={motionReduced} parallax={!motionReduced && !coarse && !sheet && !mobile && (settings.parallax ?? 1) > 0} parallaxStrength={settings.parallax ?? 1} season={season} weatherCode={jetztCode(weather?.data, now)} islands={islands}>
       <div className="ui">
         <TopBar />
+        {/* (Runde 3) right behind the head: the ways to the worlds come before their content, not as the last stops of the Tab key */}
+        <Dock active={current?.archivedAt ? 'archiv' : route.world} />
         {route.world === 'start' ? <Start /> : null}
         {route.world === 'heute' ? <Heute phase={phase} /> : null}
         {route.world === 'projekte' && !current ? <Projekte index={carousel} setIndex={setCarousel} projects={active} /> : null}
@@ -292,7 +285,6 @@ export function App() {
         {route.world === 'material' ? <Material /> : null}
         {route.world === 'wetter' ? <Wetter /> : null}
         {route.world === 'archiv' ? <Archiv /> : null}
-        <Dock active={current?.archivedAt ? 'archiv' : route.world} />
         {sheet ? <SheetHost sheet={sheet} /> : null}
         {commandOpen ? <CommandBar /> : null}
         <Toast />

@@ -102,7 +102,8 @@ export function Projekttagebuch({ p }: { p: Project }) {
       <h3>Projektverlauf</h3>
       <span role="status">{mehr(filtered.length, 'Eintrag', 'Einträge')}</span>
     </div>
-    <Seg options={FILTER} value={filter} onChange={select} />
+    {/* (data-lesen: this row only filters what is shown; in a sheet a reader keeps it, src/lib/lesen.ts) */}
+    <div data-lesen="frei" style={{ display: 'contents' }}><Seg options={FILTER} value={filter} onChange={select} /></div>
     <input className="input" type="search" aria-label="Projektverlauf durchsuchen"
       placeholder="Verlauf durchsuchen …" value={query} onChange={e => { setQuery(e.target.value); setLimit(SEITE); }} />
     {!filtered.length && <p>{items.length ? 'Keine passenden Einträge.' : 'Noch kein Eintrag.'}</p>}

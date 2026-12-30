@@ -1,0 +1,39 @@
+/* ---- Runde 3 (30.12.): groessen. The phone shell on a wide screen (H6) and on a phone held sideways (H7). ----
+   Sizes and layout only. Root .m-shell. Under 700 px in portrait nothing here applies. */
+
+/* H6: from 700 px on the cards stand in two columns (they were stretched to one column of 790 px with bars of 700 px). What
+   leads the page keeps the whole width: the card of the day, the islands, the head of a project, reiters, back and lone buttons. */
+@media (min-width: 700px) {
+  .m-shell .m-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; grid-auto-flow: row dense; align-content: start; align-items: start; gap: 12px; }   /* (max-content: a card that clips its content would shrink to nothing in a row of its own) */
+  .m-shell .m-main > * { grid-column: 1 / -1; min-width: 0; }
+  .m-shell .m-main > .m-card:not(.tk) { grid-column: auto; }
+  /* a card that is alone on its page or heads it: the project, the weather of now, the list of projects */
+  .m-shell .m-main > .m-card:not(.tk):is(:only-child, .m-insel + .m-card, :has(+ .wx-tabs)) { grid-column: 1 / -1; }
+  /* Heute: the tasks are the long card, the two others stand one under the other beside it */
+  .m-shell .m-main > .m-card:first-child:has(+ .m-card + .m-card:last-child) { grid-row: span 2; }
+  .m-shell .m-main > .m-back { justify-self: start; }
+  .m-shell .m-main > .btn { justify-self: center; min-width: 320px; }
+}
+
+/* H7: a phone held sideways has 390 px of height; head and bar took 129 of them. The bar becomes a rail on the left edge,
+   the head one slim line. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .m-shell { --m-schiene: calc(76px + env(safe-area-inset-left)); }
+  .m-shell .m-head { padding: calc(4px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 4px calc(var(--m-schiene) + 8px); }
+  .m-shell .m-main { padding: 4px calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(var(--m-schiene) + 8px); }
+  .m-shell .m-tabs.m-tabs.m-tabs { left: calc(8px + env(safe-area-inset-left)); right: auto; top: calc(8px + env(safe-area-inset-top)); bottom: calc(8px + env(safe-area-inset-bottom)); width: 64px; flex-direction: column; gap: 0; padding: 5px; border-radius: 26px; box-sizing: border-box; }
+  .m-shell .m-tabs.m-tabs button { flex: 1 1 0; min-height: 44px; padding: 3px 0; justify-content: center; }
+  .m-shell .m-tabs.m-tabs button::after { inset: 0 -8px; }
+  /* the bead of the look marks the tab: it stands across the rail and moves up and down (!important: the look's script
+     stretches it sideways while it moves) */
+  .m-shell .m-tabs.m-tabs::before { left: 5px; right: 5px; width: auto; top: 5px; bottom: auto; height: calc((100% - 10px) / 5); transform: translateY(calc(var(--wa-tab, 0) * 100%)) !important; }
+  .m-shell::after { display: none; }   /* the dark the page sinks into belongs to the bar at the bottom */
+  .m-shell .m-tabs button span { letter-spacing: 0; }
+  .m-shell .m-insel { max-height: 150px; }
+  /* Start: the card of the day beside the running print and what comes next, instead of filling the first screen alone */
+  .m-shell .m-main > .tk:has(~ .m-card) { grid-column: auto; grid-row: span 2; }
+  .m-shell .m-jetzt.m-jetzt { left: calc(var(--m-schiene) + 8px); right: calc(14px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); min-height: 44px; }
+  .m-shell[data-jetzt] .m-main { padding-bottom: 66px; }
+  .m-shell .toast.toast { left: calc(var(--m-schiene) + 8px); bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .m-shell[data-jetzt] .toast.toast { bottom: calc(60px + env(safe-area-inset-bottom)); }
+}

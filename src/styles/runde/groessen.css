@@ -1,1 +1,108 @@
 /* ---- Runde 3 (30.12.): groessen. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
+
+/* ---- SH4: readable small text in the desktop panels ----
+   The panels are zoomed with --ui-scale (0.95 on the owner's 2000x993 screen since this round, 0.919 before): 11 px were
+   10.1 px there, 12 px were 11 px. The two small steps of the type scale are one pixel larger inside desktop panels.
+   :where() keeps the weight of ".xs" alone: every rule that names its own size for a small text (labels in capitals, the
+   look's own sizes) still wins. Sheets are not panels and keep their sizes. */
+/* On a screen whose scale is just under 1 (the owner's: 0.95) the two steps are reckoned back, so they stand at 13 and 12 px
+   on the glass there as well; the cap keeps the order of the type scale on small screens (never above the 13.5 px of a row's title). */
+:where(.stage .ui .panel) .small { font-size: clamp(13px, calc(13px / var(--ui-scale, 1)), 13.7px); }
+:where(.stage .ui .panel) .xs { font-size: clamp(12px, calc(12px / var(--ui-scale, 1)), 12.65px); }
+/* The small labels (capitals under numbers, axes, rain risk, months) stand at 11 px on the glass and no longer at 9 to 10. */
+.stage { --g-11: clamp(11px, calc(11px / var(--ui-scale, 1)), 11.6px); --g-12: clamp(12px, calc(12px / var(--ui-scale, 1)), 12.65px); }
+.stage .ui .panel :is(.hours-mini > div > .muted:last-child, .wx-kacheln .muted, .falt__zahl, .tk-day__lbl, .bl-wert small) { font-size: var(--g-11); }
+.stage .ui .panel.panel .wx-kacheln .wx-risiko { font-size: var(--g-11); }
+.stage .ui .panel .stat span, .stage .ui .panel .bl-wert span { font-size: var(--g-11); letter-spacing: .06em; }
+.stage .ui .panel :is(.bars > div, .bars--wahl > button) { font-size: var(--g-11); letter-spacing: -.02em; }
+.stage .ui .panel :is(.wx-achse, .wx-feldtitel, .wx-zeit, .donut text:last-of-type) { font-size: var(--g-11); }
+.stage .ui .panel .druck-ring text:last-of-type { font-size: 11.5px; }
+.stage .ui .feld-spruch .feld-spruch__fuss { font-size: var(--g-11); letter-spacing: .1em; }
+.stage .topbar .workshop-mark .brand__motto { font-size: 10.5px; letter-spacing: .06em; }
+/* second lines that were set half a pixel under the step */
+.stage .ui .panel :is(.heute-zeile__wo, .rollenmeta, .rollenwerte) { font-size: var(--g-12); }
+/* the same reckoning for the fixed 12 px of tables, hour tiles, AMS slots and the tabs inside panels */
+.stage .ui .panel :is(.tbl, .hours-mini > div, .ams > div) { font-size: var(--g-12); }
+.stage .ui .panel :is(.tabs, .seg) button { font-size: var(--g-12); }
+
+/* ---- SH11: one top bar for every world ----
+   Until now only Start had the outer edge of the panel columns (3.2 %) and the search on the centre axis; in every other
+   world the bar stood 42 px further out and the search 45 px left of the axis that island, sign and dock share, so the
+   bar jumped when a world opened. The clock chip stands with the right group. Wide scene only: the flowing layout has
+   its own bar. */
+@media (min-width: 1600px) and (min-height: 906px) {
+  .stage .ui > .topbar { padding-inline: 3.2%; }
+  .stage .ui > .topbar .topbar__search { position: absolute; left: 0; right: 0; margin: 0 auto; }
+  .stage .ui > .topbar .topbar__search + * { margin-left: auto; }
+}
+/* the card of the day fits its content itself (a zoom from Tageskarte.tsx): its body never rolls. At a scale just under 1 the
+   rounding of that fit left 2 to 3 px to roll. The place line: 10.5 px without the wide tracking (the same width as before). */
+.stage .ui .panel-col > .tk.tk--desk > .panel__body { overflow: hidden; }
+.stage .ui .tk--desk .tk__wx > .xs { font-size: 11.5px; letter-spacing: 0; text-transform: none; }
+.stage .ui .tk--desk .tk-fact span { font-size: 11.5px; letter-spacing: 0; }
+/* LW-6: the canvas of the look's drop hangs 10 px out of a primary button (it is not shown on the desktop). As the last thing in
+   a field it made the whole field roll by that much under the wheel. The button keeps its canvas inside. */
+.stage .ui .panel__body .btn.btn--primary { overflow: clip; }
+/* Projekte: the two side panels may reach as far down as the columns of the other worlds (they ended at 90.5 %, the last
+   row of „Aktuelles im Projekt“ was cut by 4 px at 1920x1080 once the small type grew) */
+.stage .ui > .reihe-ruhe { max-height: 27%; }
+
+/* ---- BQ3, H8: the flowing layout shows content on the first screen ----
+   (a laptop, a small window, a tablet in landscape, a zoomed browser.) Until now every world opened with the whole scene
+   (940 x 529 px), its title and the quote; the first field with content began under the lower bar. Outside Start the scene
+   is a strip now: a good third of the room between the bars, cut to the part in which the islands float (--fo: what is cut
+   off at the top, both as a share of the frame). The title stands in the strip, the fields begin right under it, the main
+   field of the world first, the quote last. The frame keeps its 16:9, so every island stays where worldLayouts.ts put it. */
+@media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
+  .stage { scrollbar-width: thin; }
+  .stage .ui { width: min(94%, max(1180px, 76vw)); }
+  /* --ub, --ul: width and left edge of the row of fields; --fl: left edge of the frame; --cut: what is cut off its top */
+  .stage:not([data-world="start"]) {
+    --streif: clamp(176px, calc((100vh - 152px) * .38), 330px); --ub: min(94vw, max(1180px, 76vw)); --ul: calc((100vw - var(--ub)) / 2);
+    --fh: min(calc(var(--streif) / .62), calc((100vw - var(--ul) - 222px) * 9 / 16)); --cut: calc(var(--fh) * .015); --fw: calc(var(--fh) * 16 / 9);
+    --fl: max(calc((100vw - var(--fw)) / 2), calc(var(--ul) + 250px - var(--fw) * .06));   /* (in a narrow window the scene moves aside for the title) */
+  }
+  .stage:not([data-world="start"]) .frame { order: -1; width: var(--fw); margin: calc(var(--cut) * -1) 0 calc(var(--streif) + var(--cut) - var(--fh)) var(--fl); }
+  /* the strip is the first row of the grid of fields: an empty place as high as the strip, with the title in its left part */
+  .stage:not([data-world="start"]) .ui { margin-top: calc(var(--streif) * -1); }
+  .stage:not([data-world="start"]) .ui::before { content: ""; grid-area: 1 / 1 / 2 / -1; height: calc(var(--streif) - 10px); pointer-events: none; }
+  .stage:not([data-world="start"]) .ui .panel-col > .panel.feld-kopf { grid-area: 1 / 1 / 2 / 2; place-self: start; width: auto !important; max-width: 250px; }
+  .stage:not([data-world="start"]) .ui .feld-kopf h1 { font-size: 22px; }
+  .stage:not([data-world="start"]) .ui .panel-col > .panel.feld-spruch { order: 99; grid-column: 1 / -1; }
+  .stage:not([data-world="start"]) .ui .panel--haupt { order: -1; }
+  /* a tall field takes two rows, so the next short one stands under its short neighbour and not under a hole */
+  .stage .ui :is(.heute-aufgaben, .jahrbuch-panel, .dp-panel) { grid-row: span 2; }
+  /* Wetter: its five values in one row (ten narrow columns; a field takes five of them, a value two) */
+  .stage[data-world="wetter"] .ui { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .stage[data-world="wetter"] .ui .panel { grid-column: span 5; }
+  .stage[data-world="wetter"] .ui > .panel--haupt.panel--haupt { grid-column: 1 / -1; }
+  .stage[data-world="wetter"] .ui > .wchip.wchip { grid-column: span 2; min-width: 0; padding-inline: 8px; white-space: nowrap; }
+  .stage[data-world="wetter"] .ui .panel-col > .panel.feld-kopf { grid-area: 1 / 1 / 2 / 6; }
+  /* (druck.css keeps its right column a flex box: here every column is taken apart) */
+  .stage .ui > .panel-col.panel-col:has(> .dp-panel) { display: contents; }
+  /* the neighbours in the strip carry their name only (their second line would lie over the next sign) */
+  .stage:not([data-world="start"], [data-world="projekte"]) .island__label--small .island__status { display: none; }
+  /* Projekte: title and filters stand left of the row of islands, which moves aside for them; the arrows follow the frame */
+  .stage[data-world="projekte"] { --fh: min(calc(var(--streif) / .47), calc((var(--ub) - 224px) * 9 / 16)); --cut: calc(var(--fh) * .205); --fl: max(calc((100vw - var(--fw)) / 2), calc(var(--ul) + 224px)); }
+  .stage[data-world="projekte"] .ui .panel-col > .panel.feld-kopf { max-width: 226px; padding: 9px 10px; gap: 5px; }
+  .stage[data-world="projekte"] .ui .feld-kopf .pills > button { padding: 4px 7px !important; font-size: 12px !important; }
+  .stage[data-world="projekte"] .ui .feld-kopf .reihe-ort__platz > .xs { display: none; }
+  .stage[data-world="projekte"] .ui .feld-kopf:has(.pills) .feld-kopf__sub { display: none; }
+  .stage .ui .carousel-nav { top: calc(var(--fh) * .5 - var(--cut)); }
+  .stage .ui .carousel-nav:not(.carousel-nav ~ .carousel-nav) { left: calc(var(--fl) - var(--ul) + var(--fw) * .29) !important; }
+  .stage .ui .carousel-nav ~ .carousel-nav { right: calc(var(--ul) + var(--ub) - var(--fl) - var(--fw) * .71) !important; }
+  /* an opened project: its head (name, stage, next step) fills the left half of the strip, the island floats in the right half */
+  .stage:has(.feld-kopf--projekt) { --fh: min(calc(var(--streif) / .42), calc((100vw - var(--ub) / 2) * 9 / 16)); --cut: calc(var(--fh) * .55 - var(--streif) / 2); --fl: calc(var(--ul) + var(--ub) * .75 - var(--fw) / 2); }
+  .stage:has(.feld-kopf--projekt) .ui .panel-col > .panel.feld-kopf { place-self: stretch; width: 100% !important; max-width: none; }
+}
+/* H8: a finger on the desktop stage (a tablet in landscape): the small targets of the fields grow to 40 px. */
+@media (min-width: 901px) and (pointer: coarse) {
+  .stage .ui .panel :is(.btn, .pill:is(button), .select, .input) { min-height: 40px; }
+  .stage .ui .panel :is(.btn--icon, .panel__head .btn--icon) { min-width: 40px; }
+  .stage .ui .panel :is(.tabs, .seg) button { min-height: 38px; }
+  .stage .ui .panel :is(.heute-zeile__text, .druck-stats__kopf) { min-height: 38px; }
+  .stage .ui .panel .check { --wa-haken-hit: -7px; }   /* (the reach of the tick, see boegen.css; its picture keeps its size) */
+}
+/* two fields that were 3 and 5 px too short at a scale just under 1: a little less room inside */
+.stage .ui .bottom-row--innen > .panel { padding-block: 13px; }
+.stage .ui .start-neben > .panel.es { padding-block: 10px; }

@@ -3,6 +3,7 @@ import { useBambu } from '../lib/bambu';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, availableGrams } from '../store';
 import { weich } from '../ui/gehen';
+import { useNurLesen, leseGrund } from '../ui/Lesen';
 import { useShallow } from 'zustand/react/shallow';
 import { fmtEur, fmtGrams, mehr } from '../lib/format';
 import { trocknende, useMaterialbestand } from '../lib/material';
@@ -35,6 +36,7 @@ const PROPS: Record<string, { nozzle: string; bed: string; strength: number; fle
 
 export function Material() {
   const { spools: alle, projects, shopping, prints, settings, tasks } = useStore(useShallow((s) => ({ spools: s.spools, projects: s.projects, shopping: s.shopping, prints: s.prints, settings: s.settings, tasks: s.tasks })));
+  const nurLesen = useNurLesen();   // (a member who only reads: the line of the shopping list says so before anything is typed)
   const openSheet = useStore((s) => s.openSheet); const toggleShopping = useStore((s) => s.toggleShopping); const addShopping = useStore((s) => s.addShopping); const deleteShopping = useStore((s) => s.deleteShopping); const [buy, setBuy] = useState('');
   const [sort, setSort] = useState<'label' | 'avail' | 'material'>('material');
   const [q, setQ] = useState('');
@@ -95,7 +97,7 @@ export function Material() {
     <>
       <Weltkopf title="Material" sub="Filamente. Werkstoffe. Möglichkeiten." />
 
-      <PanelColumn side="left" top="38%" bottom="2.5%" width="22%">
+      <PanelColumn side="left" top="36.5%" bottom="2.5%" width="22%">
       <Panel title="Materialbestand" icon={<ILayers />} delay={60}>
         <div className="donut">
           <svg width="88" height="88" viewBox="0 0 100 100">
@@ -113,7 +115,7 @@ export function Material() {
       <BambuBibliothekPanel />
       </PanelColumn>
 
-      <Panel title="Rollen" icon={<ISpool />} className="panel--haupt rollenpanel" style={{ left: '27%', top: '60%', bottom: '10.5%', width: '43.5%' }} delay={100}
+      <Panel title="Rollen" icon={<ISpool />} className="panel--haupt rollenpanel" style={{ left: '27%', top: '58%', bottom: '10.5%', width: '43.5%' }} delay={100}
         right={alle.length ? <div className="row rollenkopf">
           <input className="input" type="search" placeholder="Suchen …" aria-label="Rollen durchsuchen" value={q} onChange={(e) => { setAbgelegt(false); setQ(e.target.value); }} />
           <select className="select" aria-label="Reihenfolge" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}><option value="material">nach Material</option><option value="avail">wenig zuerst</option><option value="label">nach Name</option></select>
@@ -161,7 +163,7 @@ export function Material() {
         {shortages.length + wenigN + knapp.leer === 0 ? <p className="muted small">{spools.length ? (geplant ? 'Bestand reicht für alle geplanten Drucke.' : 'Keine Rolle ist knapp.') : 'Noch kein Bestand erfasst.'}</p> : null}
         <div className="hr" />
         {shopping.map((it) => <label key={it.id} {...weich(it.id)} className="row small" style={{ cursor: 'pointer' }}><input type="checkbox" checked={it.done} onChange={() => gekauft(it.id)} /><span className="grow" style={{ textDecoration: it.done ? 'line-through' : undefined }}>{it.title} <span className="muted">× {it.qty}</span></span>{it.price ? <span className="muted">{fmtEur(it.price)}</span> : null}{it.url && /^https?:\/\//i.test(it.url) ? <a href={it.url} target="_blank" rel="noreferrer noopener" className="xs">Link</a> : null}<button className="btn btn--icon btn--ghost" style={{ width: 20, height: 20 }} aria-label={`${it.title} von der Liste entfernen`} title="Entfernen" onClick={(e) => { e.preventDefault(); deleteShopping(it.id); }}><IX width={10} height={10} /></button></label>)}
-        <input className="input" style={{ padding: '4px 8px', fontSize: 12 }} placeholder="Auf die Einkaufsliste … (Enter)" aria-label="Auf die Einkaufsliste" value={buy} maxLength={80} onChange={(e) => setBuy(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && buy.trim()) { addShopping({ title: buy.trim(), qty: '1' }); setBuy(''); } }} />
+        <input className="input" style={{ padding: '4px 8px', fontSize: 12 }} placeholder={nurLesen ? 'Nur lesen' : 'Auf die Einkaufsliste … (Enter)'} readOnly={nurLesen} {...leseGrund(nurLesen)} aria-label="Auf die Einkaufsliste" value={buy} maxLength={80} onChange={(e) => setBuy(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && buy.trim()) { addShopping({ title: buy.trim(), qty: '1' }); setBuy(''); } }} />
         <p className="xs faint">Produktlinks lösen keine Bestellung aus.</p>
       </Panel>
       </PanelColumn>

@@ -1,5 +1,6 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { useStore, setReaderNote } from '../store';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useStore } from '../store';
+import { gemerkterLeser, setLeser, type Leser } from '../lib/lesen';
 import { useShallow } from 'zustand/react/shallow';
 import { Sheet } from './Sheet';
 import { ISparkle, IFlag, IUser, IGear, IChevR, IInfo, IHome } from './Icons';
@@ -66,6 +67,7 @@ const ortSatz = (w: Workshop) => (w.personal && w.role === 'owner' ? 'deine eige
 // „Du siehst jetzt …“ is only said while that one is open).
 const HINWEIS = '3druckwerkbank:werkstatt-hinweis';
 const ZULETZT = '3druckwerkbank:werkstatt-zuletzt';
+const KOPIE = '3druckwerkbank:live';   // the record of the sync (META_KEY in src/lib/live.ts): whose copy this browser holds, and of which workshop
 const lies = <T,>(key: string): T | null => { try { return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null; } catch { return null; } };
 const merke = (key: string, value: unknown) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* no storage: the sentence then lives as long as the page */ } };
 for (const [id, name] of Object.entries(lies<Record<string, string>>(EIGNER) ?? {})) if (typeof name === 'string') eigner.set(Number(id), name);
@@ -100,16 +102,14 @@ function vergiss() { hinweis = null; zuletzt = null; eigner.clear(); selbst.clea
 function LiveTeil({ mod, userId }: { mod: LiveMod; userId: number }) {
   const live = mod.useLive();
   const toast = useStore((s) => s.toast); const openSheet = useStore((s) => s.openSheet); const sheetOpen = useStore((s) => !!s.ui.sheet);
-  const offen = offeneWerkstatt(live); const rolle = rolleOffen(live);
+  const offen = offeneWerkstatt(live);
   const von = eignerVon(live);
   // (noted while drawing, so the name below is already the right one; a cache, the same answer every time)
   if (offen && von && eigner.get(offen.id) !== von) eigner.set(offen.id, von);
   useEffect(() => { if (offen && von) merke(EIGNER, Object.fromEntries(eigner)); }, [offen?.id, von]); // eslint-disable-line react-hooks/exhaustive-deps
   const name = offen ? werkstattName(offen) : '';
   useEffect(() => { stand = live.on ? { live, mod } : null; melde(); }, [live, mod]);
-  useEffect(() => () => { stand = null; melde(); setReaderNote(null); }, []);
-  // The store stops a reader's change before it shows and says this sentence (src/store.ts, reader guard).
-  useEffect(() => { setReaderNote(rolle === 'reader' ? `Du liest in „${name}“ nur mit.${von ? ` Ändern kann ${von}.` : ''}` : null); }, [rolle, name, von]);
+  useEffect(() => () => { stand = null; melde(); }, []);
   // (The title of the tab is not written here: the app writes it, src/App.tsx, and two writers that each set the whole title
   // took turns wiping the other's half. `useOffenerName` below hands the name over.)
   // A sentence written for another account that never read it (it signed out with the sheet replaced, its session ran out): not this one's.
@@ -170,17 +170,25 @@ export function WerkstattChip({ children }: { children?: ReactNode }) {
   const ws = useWerkstaetten();
   const offen = mit && ws ? offeneWerkstatt(ws.live) : undefined;
   const name = offen ? werkstattName(offen) : '';
-  const leser = !!ws && !!offen && rolleOffen(ws.live) === 'reader';
+  // Who only reads is said in ONE place (src/lib/lesen.ts): the store stops a reader's change before it shows and says why
+  // (src/store.ts, reader guard), a sheet that would edit locks its writing parts (src/ui/Sheet.tsx), controls ask `useNurLesen`.
+  // While the list of workshops is not there (the first moment, no connection), what this browser remembers of its copy counts.
+  const rolle = ws && offen ? rolleOffen(ws.live) : null; const von = ws && offen ? eignerVon(ws.live) || eigner.get(offen.id) || '' : '';
+  const konto = isDemo ? undefined : (user ?? last)?.id;
+  const gemerkt = !offen && konto && zuletzt?.role === 'reader' ? gemerkterLeser(konto, lies(KOPIE), zuletzt, eigner.get(zuletzt.id)) : null;
+  const liest: Leser | null = rolle === 'reader' ? { name, von } : gemerkt; const leser = liest !== null; const liestName = liest?.name; const liestVon = liest?.von;
+  useLayoutEffect(() => { setLeser(liestName === undefined ? null : { name: liestName, von: liestVon ?? '' }); }, [liestName, liestVon]);
+  useLayoutEffect(() => () => setLeser(null), []);   // (layout, not passive: when the shell changes, the chip that goes must be done before the new one says who reads)
   // (whether the connection stands is said by the sign at the account, src/ui/KontoZeichen.tsx: one sign for it in the head, not two)
-  const sagt = offen ? `Werkstatt: ${name}${leser ? ', nur lesen' : offen.members > 1 ? `, ${offen.members} Mitglieder` : ''}. Wechseln` : `Bereich: ${area.label}. Wechseln`;
+  const sagt = offen ? `Werkstatt: ${name}${leser ? ', nur lesen' : offen.members > 1 ? `, ${offen.members} Mitglieder` : ''}. Wechseln` : gemerkt ? `Werkstatt: ${gemerkt.name}, nur lesen. Wechseln` : `Bereich: ${area.label}. Wechseln`;
   return (
     <>
       <button type="button" className={`ws-chip ws-chip--${workspace}${offen ? ' ws-chip--werkstatt' : ''}`}
-        onClick={() => openSheet({ kind: 'bereich' })} title={offen ? `${name}${leser ? ' · nur lesen' : ''}` : area.hint}
+        onClick={() => openSheet({ kind: 'bereich' })} title={offen ? `${name}${leser ? ' · nur lesen' : ''}` : gemerkt ? `${gemerkt.name} · nur lesen` : area.hint}
         aria-label={sagt} aria-haspopup="dialog">
         {children}
         <span className="workshop-area">
-          <i className="dot" /><span className="ws-chip__name">{offen ? name : area.short}</span>
+          <i className="dot" /><span className="ws-chip__name">{offen ? name : gemerkt ? gemerkt.name : area.short}</span>
           {leser ? <span className="ws-chip__nur">Nur lesen</span> : offen && offen.members > 1 ? <span className="ws-chip__zahl" aria-hidden>{offen.members}</span> : null}
           <IChevR width={14} height={14} aria-hidden />
         </span>

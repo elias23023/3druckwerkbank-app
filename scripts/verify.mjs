@@ -17,7 +17,7 @@ const ctxOpts = { viewport: { width: 1920, height: 1080 }, timezoneId: 'Europe/V
 const ctx = await openContext(ctxOpts);
 const page = await ctx.newPage();
 const errors = [];
-page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`); });
 page.on('pageerror', (e) => errors.push(String(e)));
 const wx = page.waitForResponse((r) => r.url().includes('api.open-meteo.com'), { timeout: 20000 }).catch(() => null);
 await page.goto(`${base}/#/start`, { waitUntil: 'networkidle' });
@@ -30,7 +30,8 @@ check('Scene ready', (await page.getAttribute('.stage', 'data-scene-ready')) ===
 check('Start world shows 6 islands with their names on the panels', (await page.locator('.island__tafel b').count()) === 6);
 check('Start world has no status cards', (await page.locator('.minicard').count()) === 0);
 check('Hints bell has a badge', (await page.locator('.topbar .badge').count()) === 1);
-await page.mouse.move(960, 540); await page.mouse.wheel(0, 400); await page.waitForTimeout(600);
+// (waits for what the wheel does, not for a fixed time: under load the dive took longer than 600 ms)
+await page.mouse.move(960, 540); await page.mouse.wheel(0, 400); await page.waitForFunction(() => location.hash === '#/heute', null, { timeout: 8000 }).catch(() => {}); await page.locator('.island--active .inseluhr').first().waitFor({ state: 'attached', timeout: 8000 }).catch(() => {});
 check('Wheel on start dives into Heute', (await page.evaluate(() => location.hash)) === '#/heute');
 check('Heute clock sits inside the island', (await page.locator('.island--active .inseluhr').count()) === 1);
 check('Clock shows the time with twelve numbers', await page.evaluate(() => document.querySelectorAll('.island--active .inseluhr__zahl').length === 12 && /Uhr: \d{2}:\d{2}/.test(document.querySelector('.island--active .inseluhr')?.getAttribute('aria-label') || '')));
@@ -83,14 +84,16 @@ await page.keyboard.type('sensor'); await page.waitForTimeout(200);
 check('Command bar finds project', (await page.locator('.cmd__item').first().textContent())?.includes('Sensorhalter') ?? false);
 await page.keyboard.press('Enter'); await page.waitForTimeout(500);
 check('Enter navigates to inner world', (await page.evaluate(() => location.hash)).includes('p-sensorhalter'));
-const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), (async () => { await page.locator('.topbar button[aria-label="Einstellungen"]').click(); await page.waitForTimeout(300); await page.getByText('JSON exportieren').click(); })()]);
+// (the wait for the file starts when the button is there and tapped, and ends when the download arrives: under load the sheet alone took seconds)
+await page.locator('.topbar button[aria-label="Einstellungen"]').click(); const exportKnopf = page.getByText('JSON exportieren'); await exportKnopf.first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }).catch(() => null), exportKnopf.first().click({ timeout: 15000 }).catch(() => {})]);
 check('Export download', !!dl, dl ? await dl.suggestedFilename() : '');
 await page.keyboard.press('Escape');
 check('No console errors', errors.length === 0, errors.join(' | ').slice(0, 300));
 await ctx.close();
 const ctx2 = await openContext(ctxOpts);
 const p2 = await ctx2.newPage(); const err2 = [];
-p2.on('console', (m) => { if (m.type() === 'error') err2.push(m.text()); }); p2.on('pageerror', (e) => err2.push(String(e)));
+p2.on('console', (m) => { if (m.type() === 'error') err2.push(`${m.text()} ${m.location().url}`); }); p2.on('pageerror', (e) => err2.push(String(e)));
 await p2.route('**/api.open-meteo.com/**', (r) => r.abort());
 await p2.goto(`${base}/#/heute`, { waitUntil: 'load' }); await p2.waitForTimeout(2500);
 check('Weather failure shows message', /nicht verfügbar/.test(await p2.locator('.topbar').textContent() ?? ''));
@@ -272,7 +275,8 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
 // ---- mobile companion (iPhone viewport) ----
 const ctxM = await openContext({ ...devices['iPhone 13'], timezoneId: 'Europe/Vienna', locale: 'de-AT' });
 const pm = await ctxM.newPage(); const errM = [];
-pm.on('console', (m) => { if (m.type() === 'error') errM.push(m.text()); }); pm.on('pageerror', (e) => errM.push(String(e)));
+// (with the address: "429 (Too Many Requests)" alone does not say that it was the weather service, and the filters below look for its name)
+pm.on('console', (m) => { if (m.type() === 'error') errM.push(`${m.text()} ${m.location().url}`); }); pm.on('pageerror', (e) => errM.push(String(e)));
 await pm.goto(`${base}/#/start`, { waitUntil: 'networkidle' }); await pm.waitForTimeout(800);
 check('Mobile: companion shell instead of desktop stage', (await pm.locator('.m-shell').count()) === 1 && (await pm.locator('.stage').count()) === 0);
 check('Mobile: five tabs', (await pm.locator('.m-tabs button').count()) === 5);

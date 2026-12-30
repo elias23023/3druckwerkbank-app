@@ -7,7 +7,8 @@
 //   without --app   the harness page (it shows the TEMPLATE): titles, counts, rows, number tiles, pills, the ghost button, the
 //                   tabs and the labels on drops (on a card: short, small, long, red, amber; and free over the scene), per
 //                   scene (all eight: --szenen start,heute,projekte,material,druck,wetter,archiv,innen)
-//   --app           the real app as well: sheets, fields, placeholders, options, tabs, search, toast (needs npm run preview)
+//   --app           the real app as well: sheets, fields, placeholders, options, tabs, search, toast (needs npm run preview).
+//                   By day (the bright photo behind the phone's page); other hours: --zeiten nacht,tag
 //
 // ONE ELEMENT OF YOUR OWN, without editing this file - in the real app, both tones:
 //
@@ -48,8 +49,8 @@ async function cut(p, file, clip) {
 }
 async function probe(p, col, name, loc, kind = 'text', floor = 0, must = false) {
   try {
-    const el = loc.first(); if (must && !(await el.count())) { missing++; console.log('!!', col, name, 'the selector matches nothing here'); return; }
-    await el.scrollIntoViewIfNeeded({ timeout: 3000 }); await p.waitForTimeout(200);
+    const el = loc.first(); if (!(await el.count())) { if (must) { missing++; console.log('!!', col, name, 'the selector matches nothing here'); } else console.log('--', col, name, 'nothing of this kind on this page today: not measured'); return; }
+    await el.scrollIntoViewIfNeeded({ timeout: 15000 }); await p.waitForTimeout(200);
     const info = await el.evaluate((e, kind) => { const cs = getComputedStyle(e, kind === 'placeholder' ? '::placeholder' : null); const b = e.getBoundingClientRect(); return { color: cs.color, x: b.x, y: b.y, w: b.width, h: b.height }; }, kind);
     const clip = { x: Math.max(0, info.x - 2), y: Math.max(0, info.y - 2), width: Math.min(vw - Math.max(0, info.x - 2), info.w + 4), height: info.h + 4 };
     const [t, m] = kind === 'placeholder' ? ['__pt', '__pm'] : ['__vt', '__vm']; const f = `${out}/${col}_${name}`.replace(/[^\w/.-]+/g, '-');
@@ -91,8 +92,10 @@ if (a.css) {                                                       // one elemen
     await probe(p, col, 'Tropfen rot', card(1).locator('.btn--danger')); await probe(p, col, 'Tropfen bernstein', card(0).locator('.btn--primary')); await probe(p, col, 'Tropfen frei', p.locator('.m-main > .frei .btn:not(.btn--primary):not(.btn--icon)'));
     await h.close();
   }
-  if (a.app) {
-    const col = `${ton} App`; cols.push(col); const h = await s.app({ look: appLook, ton, reduced: true }); const p = h.page; sayLook(h); await p.addStyleTag({ content: CSS });
+  // (the hour is fixed: the phone's page is a photo, a bright one by day and a dark one by night. With the real hour the foot note
+  // of "Mehr" read 3.0 in one run and 4.3 in the next. Day is the harder ground; --zeiten nacht,tag measures more)
+  if (a.app) for (const zeit of (a.zeiten || 'tag').split(',')) {
+    const col = `${ton} App${a.zeiten ? ' ' + zeit : ''}`; cols.push(col); const h = await s.app({ look: appLook, ton, reduced: true, zeit }); const p = h.page; sayLook(h); await p.addStyleTag({ content: CSS });
     const S = (sel, text) => (text ? p.locator(sel, { hasText: text }) : p.locator(sel));
     await h.sheet('projekt'); await p.waitForTimeout(1000);
     await probe(p, col, 'Bogen: Titel', S('.sheet__head h2')); await probe(p, col, 'Feld: Beschriftung', S('.sheet .field > label')); await probe(p, col, 'Feld: Platzhalter', S('.sheet .input'), 'placeholder'); await probe(p, col, 'Bogen: Abbrechen', S('.sheet__foot .btn--ghost'));
@@ -107,7 +110,7 @@ if (a.css) {                                                       // one elemen
     await h.go('#/heute'); await p.waitForTimeout(800); await probe(p, col, 'Hakenzeile', S('.m-main .m-row .col > span')); await probe(p, col, 'Hakenzeile: klein', S('.m-main .m-row .xs.muted'));
     await h.go('#/material'); await p.waitForTimeout(800); await probe(p, col, 'Filter gewählt', S('.m-main .pills .pill--on')); await probe(p, col, 'Filter andere', S('.m-main .pills .pill:not(.pill--on)'));
     await h.go('#/druck'); await p.waitForTimeout(800); await p.locator('.m-main').evaluate((e) => { e.scrollTop = 99999; }); await p.waitForTimeout(400); await probe(p, col, 'Fußnote auf der Seite', S('.m-main > .xs, .m-main > p, .m-main > span').last());
-    await h.sheet('toast'); await probe(p, col, 'Hinweis: Text', S('.toast > span')); await probe(p, col, 'Hinweis: Rückgängig', S('.toast__undo'));
+    for (const [name, sel] of [['Hinweis: Text', '.toast > span'], ['Hinweis: Rückgängig', '.toast__undo']]) { await h.sheet('toast'); await probe(p, col, name, S(sel)); }   // (a toast of its own for each: it goes by itself after some seconds, and a measurement can take longer)
     await h.close();
   }
 }

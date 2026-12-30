@@ -2,7 +2,10 @@
 export type Look = 'daemmerung' | 'sonnenaufgang' | 'morgen' | 'mittag' | 'nachmittag' | 'golden' | 'sonnenuntergang' | 'blau' | 'nacht' | 'bedeckt' | 'nebel' | 'regen';
 export const LOOKS: Look[] = ['daemmerung', 'sonnenaufgang', 'morgen', 'mittag', 'nachmittag', 'golden', 'sonnenuntergang', 'blau', 'nacht', 'bedeckt', 'nebel', 'regen'];
 export const NIGHT_LOOKS = new Set<Look>(['blau', 'nacht']);
-export const DARK_LOOKS = new Set<Look>(['blau', 'nacht', 'sonnenuntergang', 'regen', 'daemmerung', 'sonnenaufgang']);
+/** The looks in which the tone "Automatisch" takes the dark glass: only those whose picture is dark (blue hour and night).
+ *  Until 30 Dec dawn, sunrise, sunset and rain were dark too, on pictures as bright as noon (sky 165 to 185 of 255 behind
+ *  panels of 56 to 62): the glass follows the picture now. Measured on the clear glass: scripts in the round's notes. */
+export const DARK_LOOKS = new Set<Look>(['blau', 'nacht']);
 
 /** sx/sy: where the sun (or moon) glow and the rays start, in % of the stage. The Alpensee pictures have little sky (the peaks
  *  reach the top edge, the shore lies at about 38 % of the height), so the light sits at the top edge, on the side the

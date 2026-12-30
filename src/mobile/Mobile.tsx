@@ -1,17 +1,19 @@
 import { Projektaufgabe } from '../ui/Projektaufgabe';
-import { ueberfaellig, wartungsTermine } from '../lib/tagwerk';
+import { FAST_LEER_G, ueberfaellig, wartungsTermine } from '../lib/tagwerk';
 import { alsNaechstes, kindWort, projektTermine, tagesAufgaben } from '../lib/heuteplan';
 import { tipp } from '../ui/tipp';
 import { useBambu, isBusy } from '../lib/bambu';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './mobile.css';
 import { useWasser } from '../wasser/wasser'; // nach mobile.css: die Stylesheets des Looks kommen zuletzt
 import { projektBedarf } from '../lib/bedarf';
 import { useStore, availableGrams, activeProjects, archivedProjects, currentTasks, printProgress, printRemainingMin, STAGE_COLOR, isProjectBlocked } from '../store';
 import { useMaterialbestand, useTrocknung } from '../lib/material';
-import { rollenschild } from '../lib/rollensuche';
+import { knappe, rollenschild, type Marke } from '../lib/rollensuche';
 import { useShallow } from 'zustand/react/shallow';
-import { navigate, useRoute } from '../router';
+import { navigate, routeHash, useRoute } from '../router';
+import { kamZurueck, merkeRollstand, rollstand, startZurueck, zurueckZu } from '../lib/zurueck';
+import { JetztStreifen } from './JetztStreifen';
 import { useNow, sameDay } from '../lib/time';
 import { fmtTime, fmtNum, fmtGrams, fmtDuration, relTime, fmtDate, fmtDayShort, resultLabel } from '../lib/format';
 import { STATUS_COLOR } from '../forms/GeraetForm';
@@ -35,10 +37,14 @@ import { Erststart } from '../ui/Erststart';
 // parts that come as their own files: sheets, weather page, notes, Bambu cards (src/ui/Lazy.tsx)
 import { SheetHost, MWetter, NotesField, BambuKarte, BambuWerte, BambuAmsFeld, BambuNeu, BambuBibliothek } from '../ui/Lazy';
 import { CommandBar } from '../ui/CommandBar';
+import { leseGrund, useNurLesen } from '../ui/Lesen';
 import { Toast } from '../ui/Toast';
 import { weich, leer } from '../ui/gehen';
-import { STAGES, type Project } from '../types';
+import { STAGES, type Device, type Project, type Task } from '../types';
+import type { SheetKind } from '../store';
 import { IEdit, IHome, IClock, IFlag, ILayers, IList, IBolt, IGear, IPrinter, ISun, IArchive, IArrowL, IChevR, IPlus, ISkip, IPlay, ISpool, IWrench, ICal, ICart, ITrash } from '../ui/Icons';
+
+startZurueck();   // the way back of the chips and the scroll position of a page reached with back (src/lib/zurueck.ts)
 
 type Tab = 'start' | 'heute' | 'projekte' | 'wetter' | 'mehr';   // the weather has its own tab (owner, 1.12.: more important than the material, which is behind "Mehr" now)
 /** Uhrzeit für heute, „Morgen“ für den Folgetag, sonst Wochentag und Datum. */
@@ -47,8 +53,28 @@ function dayLabel(iso: string, now: Date): string {
   return sameDay(d, new Date(now.getTime() + 86400_000)) ? 'Morgen' : `${fmtDayShort(iso)} ${d.getDate()}.${d.getMonth() + 1}.`;
 }
 
-function Card({ title, icon, count, children, onMore }: { title?: string; icon?: React.ReactNode; count?: number | string; children: React.ReactNode; onMore?: () => void }) {
-  return <section className="glass m-card">{title ? <h3>{icon}{title}{count !== undefined ? <span className="cnt pill xs">{count}</span> : null}{onMore ? <button className="btn btn--icon btn--ghost" style={{ marginLeft: count === undefined ? 'auto' : 0 }} onClick={onMore} aria-label={`${title}: alles anzeigen`}><IChevR /></button> : null}</h3> : null}{children}</section>;
+/** A card of the phone. `onMore`: the whole head opens everything (the button at its end reaches over the head: runde/handy.css,
+ *  .m-kopf; sign, title and count stay direct children of the h3, the look draws them there).
+ *  `onAdd`: a round "+" in the head, beside the count, so that adding is not at the end of a long list (its name is `addLabel`,
+ *  also as text for tools that look for the button by its words). */
+function Card({ title, icon, count, children, onMore, onAdd, addLabel }: { title?: string; icon?: React.ReactNode; count?: number | string; children: React.ReactNode; onMore?: () => void; onAdd?: () => void; addLabel?: string }) {
+  return <section className="glass m-card">{title ? <h3 className={onMore ? 'm-kopfzeile' : undefined}>
+    {icon}<span className="m-kopf__titel">{title}</span>{count !== undefined ? <span className="cnt pill xs">{count}</span> : null}
+    {onAdd ? <button className="btn btn--icon btn--ghost m-plus" onClick={onAdd} title={addLabel}><IPlus aria-hidden /><span className="m-nur-sr">{addLabel}</span></button> : null}
+    {onMore ? <button className="m-kopf" onClick={onMore} aria-label={`${title}: alles anzeigen`}><IChevR aria-hidden /></button> : null}
+  </h3> : null}{children}</section>;
+}
+
+/** Where a row of „Als Nächstes“ leads (its key says what it is: src/lib/heuteplan.ts, alsNaechstes): a print to its sheet,
+ *  maintenance to its device, a task to its project (or its device), a project date to the project, an appointment to Heute. */
+function naechstesZiel(key: string, w: { tasks: Task[]; devices: Device[]; projects: Project[] }, openSheet: (sh: SheetKind) => void): () => void {
+  const id = key.slice(2), heute = () => navigate({ world: 'heute' });
+  const projekt = (pid?: string) => (pid && w.projects.some((p) => p.id === pid && !p.deletedAt) ? () => navigate({ world: 'projekte', projectId: pid }) : undefined);
+  if (key.startsWith('d:')) return () => openSheet({ kind: 'druck', printId: id });
+  if (key.startsWith('w:')) { const d = w.devices.find((x) => x.maintenance.some((m) => m.id === id)); return d ? () => openSheet({ kind: 'geraet', deviceId: d.id }) : heute; }
+  if (key.startsWith('t:')) { const t = w.tasks.find((x) => x.id === id); const d = t?.deviceId && w.devices.some((x) => x.id === t.deviceId) ? t.deviceId : undefined; return projekt(t?.projectId) ?? (d ? () => openSheet({ kind: 'geraet', deviceId: d }) : heute); }
+  if (key.startsWith('p:')) return projekt(id.replace(/:(start|ende)$/, '')) ?? heute;
+  return heute;
 }
 
 /** The small island of a row (project list, archive): the project's own photo, or its library island. */
@@ -171,14 +197,31 @@ function SceneBg({ src, srcSet }: Bg) {
 
 export function Mobile() {
   const route = useRoute();
-  const now = useNow(1000);
+  const now = useNow(10_000);   // (Runde 3, T9) nothing on the phone shows seconds: percent and rest time move every ten seconds, the clock at the full minute (one of the steps)
   const s = useStore(useShallow((st) => ({ settings: st.settings, weather: st.weather, sheet: st.ui.sheet, commandOpen: st.ui.commandOpen, projects: st.projects })));
   useWasser();
   const today = todayDaily(s.weather?.data, now);
   const look: Look = sceneLook(now, today?.sunrise, today?.sunset, jetztCode(s.weather?.data, now));
   const tab: Tab = route.world === 'heute' ? 'heute' : route.world === 'projekte' ? 'projekte' : route.world === 'wetter' ? 'wetter' : route.world === 'start' ? 'start' : 'mehr';
   const project = route.world === 'projekte' && route.projectId ? s.projects.find((p) => p.id === route.projectId && !p.deletedAt) : undefined;
-  const go = (t: Tab) => navigate({ world: t === 'mehr' ? 'druck' : t });
+  const main = useRef<HTMLElement>(null);
+  // a tap on the tab that is open already rolls its page to the top (softly; at once with reduced motion)
+  const go = (t: Tab) => {
+    const ziel: Route = { world: t === 'mehr' ? 'druck' : t };
+    if (route.world === ziel.world && !route.projectId) { main.current?.scrollTo({ top: 0, behavior: document.documentElement.dataset.motion === 'reduziert' || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
+    navigate(ziel);
+  };
+  // a page reached with the browser's back or forward opens where it was left; a page opened anew starts at the top
+  const hash = routeHash(route);
+  useLayoutEffect(() => {
+    const el = main.current; if (!el) return;
+    if (!kamZurueck()) { merkeRollstand(hash, 0); return; }
+    const want = rollstand(hash); if (!want) return;
+    let n = 0, raf = 0;   // (parts that arrive a moment later make the page long enough: tried again for half a second)
+    const set = () => { el.scrollTop = want; if (Math.abs(el.scrollTop - want) > 2 && n++ < 30) raf = requestAnimationFrame(set); };
+    set();
+    return () => cancelAnimationFrame(raf);
+  }, [hash]);
   // background: one picture per page (tab, the open project, the worlds behind "Mehr"); a new one fades in (SceneBg)
   const scene: Scene = project ? 'innen' : tab === 'mehr' ? (route.world === 'material' ? 'material' : route.world === 'archiv' ? 'archiv' : 'druck') : tab;
   const night = look === 'nacht';
@@ -192,9 +235,11 @@ export function Mobile() {
         <WorkshopMark mobile />
         <HeaderTools now={now} mobile />
       </header>
-      <main className="m-main" data-seite={scene} key={scene + (project?.id ?? '')}>
-        {tab === 'start' ? <MStart now={now} look={look} /> : tab === 'heute' ? <MHeute now={now} /> : tab === 'projekte' ? (project ? <MProjekt p={project} now={now} /> : <MProjekte />) : tab === 'wetter' ? <MWetter now={now} /> : route.world === 'material' ? <><button className="m-back" onClick={() => navigate({ world: 'druck' })}><IArrowL width={16} height={16} /> Mehr</button><MMaterial /></> : <MMehr now={now} world={route.world} />}
+      <main className="m-main" ref={main} data-seite={scene} key={scene + (project?.id ?? '')} onScroll={(e) => merkeRollstand(hash, e.currentTarget.scrollTop)}>
+        {tab === 'start' ? <MStart now={now} look={look} /> : tab === 'heute' ? <MHeute now={now} /> : tab === 'projekte' ? (project ? <MProjekt p={project} now={now} /> : <MProjekte />) : tab === 'wetter' ? <MWetter now={now} /> : route.world === 'material' ? <><button className="m-back" onClick={() => zurueckZu(routeHash({ world: 'druck' }))}><IArrowL width={16} height={16} /> Mehr</button><MMaterial /></> : <MMehr now={now} world={route.world} />}
       </main>
+      {/* the running print above the bar of tabs (JetztStreifen.tsx); on Start the card „Läuft gerade“ says it */}
+      <JetztStreifen start={tab === 'start'} />
       <nav className="glass glass--strong m-tabs" aria-label="Bereiche">
         {TABS.map((t) => <button key={t.id} className={t.id === tab ? 'on' : ''} onClick={() => go(t.id)} aria-current={t.id === tab ? 'page' : undefined}>{t.icon}<span>{t.label}</span></button>)}
       </nav>
@@ -213,27 +258,42 @@ function MStart({ now, look }: { now: Date; look: Look }) {
   // (30.12.) what has a date within a week, of every kind: dated tasks, project dates and maintenance were missing here (src/lib/heuteplan.ts)
   const FARBE = { druck: '#7cc6ff', termin: '#c59bff', wartung: '#ffb547', aufgabe: '#4ccf7a', projekt: '#7cc6ff' } as const;
   const events = alsNaechstes({ prints, appointments, wartung: wartungsTermine(devices, now, 7 * 24), tasks: currentTasks(tasks, projects), projects }, now).slice(0, 3).map((e) => ({ ...e, color: FARBE[e.art] }));
+  const ziel = (key: string) => naechstesZiel(key, { tasks, devices, projects }, openSheet);
+  // (Runde 3) while a print runs or a result waits, it stands right under the card of the day; the quote follows the islands
+  const laeuft = (
+    <Card title="Läuft gerade" icon={<IPrinter />} count={running.length} onMore={() => navigate({ world: 'druck' })}>
+      {running.length === 0 ? <span className="muted small">Kein Druck läuft.</span> : running.map((p) => (
+        <div key={p.id} className="m-row m-row--click" {...tipp(() => openSheet({ kind: 'druck', printId: p.id }))}>
+          <Werkstattlicht />
+          <div className="col grow" style={{ gap: 5 }}><div className="row row--between"><b className="small">{p.name}</b><b className="small" style={{ flex: 'none' }}>{fmtNum(printProgress(p, now.getTime()) * 100)} %</b></div><Progress value={printProgress(p, now.getTime()) * 100} /><span className="xs muted">{[p.resultDue ? 'Zeit abgelaufen, Ergebnis buchen' : `noch ${fmtDuration(printRemainingMin(p, now.getTime()))}`, devices.find((d) => d.id === p.printerId)?.name, projects.find((x) => x.id === p.projectId)?.name].filter(Boolean).join(' · ')}</span></div>
+          <IChevR className="muted m-row__pfeil" aria-hidden />
+        </div>
+      ))}
+    </Card>
+  );
+  const vorn = running.length > 0;
   return (
     <>
       {/* the very first start: one sentence about the example workshop */}
       <Erststart variant="mobil" />
-      <Tageskarte now={now} pvStart={pv?.start} variant="mobil" />
+      <Tageskarte now={now} pvStart={pv?.start} variant="mobil" danach={vorn ? <>{laeuft}<ErsteSchritte variant="mobil" /><IslandNav look={look} /></> : undefined} />
       {/* the way into an empty workshop of one's own (never in the example) */}
-      <ErsteSchritte variant="mobil" />
-      <IslandNav look={look} />
-      <Card title="Läuft gerade" icon={<IPrinter />} count={running.length} onMore={() => navigate({ world: 'druck' })}>
-        {running.length === 0 ? <span className="muted small">Kein Druck läuft.</span> : running.map((p) => (
-          <div key={p.id} className="m-row m-row--click" {...tipp(() => openSheet({ kind: 'druck', printId: p.id }))}>
-            <Werkstattlicht />
-            <div className="col grow" style={{ gap: 5 }}><div className="row row--between"><b className="small">{p.name}</b><b className="small">{fmtNum(printProgress(p, now.getTime()) * 100)} %</b></div><Progress value={printProgress(p, now.getTime()) * 100} /><span className="xs muted">{[p.resultDue ? 'Zeit abgelaufen, Ergebnis buchen' : `noch ${fmtDuration(printRemainingMin(p, now.getTime()))}`, devices.find((d) => d.id === p.printerId)?.name, projects.find((x) => x.id === p.projectId)?.name].filter(Boolean).join(' · ')}</span></div>
-          </div>
-        ))}
-      </Card>
+      {vorn ? null : <><ErsteSchritte variant="mobil" /><IslandNav look={look} />{laeuft}</>}
       <Card title="Als Nächstes" icon={<ICal />} onMore={() => navigate({ world: 'heute' })}>
-        {events.length === 0 ? <span className="muted small">Nichts anstehend.</span> : events.map((e) => <div key={e.key} className="m-row"><i className="dot" style={{ background: e.color }} /><span className="muted" style={{ width: 52 }}>{e.t}</span><span className="grow ellipsis">{e.text}</span></div>)}
+        {events.length === 0 ? <span className="muted small">Nichts anstehend.</span> : events.map((e) => <div key={e.key} className="m-row m-row--click" {...tipp(ziel(e.key))}><i className="dot" style={{ background: e.color }} /><span className="muted" style={{ width: 52, flex: 'none' }}>{e.t}</span><span className="grow m-zwei">{e.text}</span><IChevR className="muted m-row__pfeil" aria-hidden /></div>)}
       </Card>
     </>
   );
+}
+
+/** The words of a task on „Heute“. A task of a project (or of a device) opens it with a tap on its words; the tick and
+ *  „überspringen“ beside it stay their own buttons. */
+function Aufgabenziel({ t, projects, devices, now }: { t: Task; projects: Project[]; devices: Device[]; now: Date }) {
+  const openSheet = useStore((st) => st.openSheet);
+  const p = projects.find((x) => x.id === t.projectId && !x.deletedAt), d = p ? undefined : devices.find((x) => x.id === t.deviceId);
+  const text = <span className="col grow" style={{ gap: 1 }}><span>{t.title}</span><span className="xs muted">{p?.name ?? d?.name ?? kindWort(t.kind)}{t.due ? ` · ${relTime(t.due, now.getTime())}` : ''}</span></span>;
+  if (!p && !d) return text;
+  return <button className="m-row__ziel grow" onClick={() => (p ? navigate({ world: 'projekte', projectId: p.id }) : d ? openSheet({ kind: 'geraet', deviceId: d.id }) : undefined)} aria-label={`${t.title}: ${p ? `Projekt ${p.name}` : d?.name} öffnen`}>{text}<IChevR className="muted m-row__pfeil" aria-hidden /></button>;
 }
 
 function MHeute({ now }: { now: Date }) {
@@ -252,17 +312,17 @@ function MHeute({ now }: { now: Date }) {
     <>
       <Card title="Aufgaben" icon={<IClock />} count={`${open.length} offen`}>
         {open.length === 0 ? <span {...leer()} className="muted small">{done ? `Alles erledigt (${done}).` : 'Noch keine Aufgaben. Aufgaben legst du im Projekt an.'}</span> : open.map((t) => (
-          <div key={t.id} {...weich(t.id)} className="m-row"><Check on={t.done} label={`${t.title}: als erledigt markieren`} onClick={() => a.toggleTask(t.id)} /><div className="col grow" style={{ gap: 1 }}><span>{t.title}</span><span className="xs muted">{projects.find((p) => p.id === t.projectId)?.name ?? devices.find((d) => d.id === t.deviceId)?.name ?? kindWort(t.kind)}{t.due ? ` · ${relTime(t.due, now.getTime())}` : ''}</span></div><button className="btn btn--icon btn--ghost" onClick={() => a.skipTask(t.id)} aria-label={`${t.title}: überspringen`}><ISkip width={16} height={16} /></button></div>
+          <div key={t.id} {...weich(t.id)} className="m-row"><Check on={t.done} label={`${t.title}: als erledigt markieren`} onClick={() => a.toggleTask(t.id)} /><Aufgabenziel t={t} projects={projects} devices={devices} now={now} /><button className="btn btn--icon btn--ghost" onClick={() => a.skipTask(t.id)} aria-label={`${t.title}: überspringen`}><ISkip width={16} height={16} /></button></div>
         ))}
       </Card>
       <Card title="Drucker" icon={<IPrinter />}>
         {printers.length === 0 ? <div className="col" style={{ gap: 8 }}><span className="muted small">Noch kein Drucker angelegt.</span><button className="btn btn--primary" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /> Drucker anlegen</button></div> : null}
-        {printers.map((d) => { const job = prints.find((p) => p.printerId === d.id && p.status === 'läuft'); return <div key={d.id} className="m-row m-row--click" {...tipp(() => a.openSheet(job ? { kind: 'druck', printId: job.id } : { kind: 'geraet', deviceId: d.id }))}><i className="dot" style={{ background: job ? '#7cc6ff' : STATUS_COLOR[d.status] ?? '#4ccf7a' }} /><div className="col grow" style={{ gap: 1 }}><b className="small">{d.name}</b><span className="xs muted">{job ? (job.resultDue ? `${job.name} · Ergebnis buchen` : `${job.name} · ${fmtNum(printProgress(job, now.getTime()) * 100)} %`) : d.status}</span></div>{!job && d.status === 'bereit' && queued.some((q) => q.printerId === d.id) ? <button className="btn btn--sm btn--primary" onClick={(e) => { e.stopPropagation(); a.startNextPrint(d.id); }}><IPlay width={12} height={12} /> Start</button> : null}</div>; })}
+        {printers.map((d) => { const job = prints.find((p) => p.printerId === d.id && p.status === 'läuft'); return <div key={d.id} className="m-row m-row--click" {...tipp(() => a.openSheet(job ? { kind: 'druck', printId: job.id } : { kind: 'geraet', deviceId: d.id }))}><i className="dot" style={{ background: job ? '#7cc6ff' : STATUS_COLOR[d.status] ?? '#4ccf7a' }} /><div className="col grow" style={{ gap: 1 }}><b className="small">{d.name}</b><span className="xs muted">{job ? (job.resultDue ? `${job.name} · Ergebnis buchen` : `${job.name} · ${fmtNum(printProgress(job, now.getTime()) * 100)} %`) : d.status}</span></div>{!job && d.status === 'bereit' && queued.some((q) => q.printerId === d.id) ? <button className="btn btn--sm btn--primary" onClick={(e) => { e.stopPropagation(); a.startNextPrint(d.id); }}><IPlay width={12} height={12} /> Start</button> : null}<IChevR className="muted m-row__pfeil" aria-hidden /></div>; })}
         {settings.pvKwp > 0 && hasPlace(settings.location) ? <span className="xs muted">{pv ? `Solarfenster ${fmtTime(pv.start)} Uhr, ≈ ${fmtNum(pv.kwh, 1)} kWh (Schätzung)` : 'Kein Solarfenster in 48 h.'}</span> : null}
       </Card>
       <Card title="Termine & Wartung" icon={<ICal />}>
-        {upcoming.map((x) => <div key={x.id} className="m-row"><i className="dot" style={{ background: '#c59bff' }} /><span className="muted" style={{ width: 62 }}>{dayLabel(x.at, now)}</span><span className="grow ellipsis">{x.title}</span></div>)}
-        {dates.map((x) => <div key={x.key} className="m-row m-row--click" {...tipp(() => navigate({ world: 'projekte', projectId: x.projectId }))}><i className="dot" style={{ background: x.late ? '#ffb547' : '#7cc6ff' }} /><span className="muted" style={{ width: 62 }}>{x.late ? 'Überfällig' : x.wann.charAt(0).toUpperCase() + x.wann.slice(1)}</span><span className="grow ellipsis">{x.text}</span></div>)}
+        {upcoming.map((x) => <div key={x.id} className="m-row"><i className="dot" style={{ background: '#c59bff' }} /><span className="muted" style={{ width: 62 }}>{dayLabel(x.at, now)}</span><span className="grow m-zwei">{x.title}</span></div>)}
+        {dates.map((x) => <div key={x.key} className="m-row m-row--click" {...tipp(() => navigate({ world: 'projekte', projectId: x.projectId }))}><i className="dot" style={{ background: x.late ? '#ffb547' : '#7cc6ff' }} /><span className="muted" style={{ width: 62 }}>{x.late ? 'Überfällig' : x.wann.charAt(0).toUpperCase() + x.wann.slice(1)}</span><span className="grow m-zwei">{x.text}</span><IChevR className="muted m-row__pfeil" aria-hidden /></div>)}
         {due.map(({ d, m, wann }) => (
           <div key={m.id} {...weich(m.id)} className="m-row">
             <Check on={m.done} label={`${d.name}: ${m.title}: als erledigt markieren`} onClick={() => a.toggleMaintenance(d.id, m.id)} />
@@ -283,7 +343,7 @@ function MProjekte() {
   const list = activeProjects(projects); const arch = archivedProjects(projects).length;
   const blocked = (p: Project) => isProjectBlocked(p, { spools, prints, devices }, Date.now());   // the one rule of the store, as on the desktop
   return (
-    <Card title="Projekte" icon={<IFlag />} count={list.length}>
+    <Card title="Projekte" icon={<IFlag />} count={list.length} onAdd={list.length ? () => openSheet({ kind: 'projektForm' }) : undefined} addLabel="Neues Projekt">
       {list.length === 0 ? <span className="muted small">{arch ? `Kein laufendes Projekt. ${arch === 1 ? '1 Projekt liegt' : `${arch} Projekte liegen`} im Archiv.` : 'Noch kein Projekt. Leg dein erstes Projekt an: eine Idee und ein Name reichen für den Anfang.'}</span> : null}
       {list.map(p => {
         const stopped = blocked(p);
@@ -305,7 +365,7 @@ function MProjekte() {
           </div>
         );
       })}
-      <button className="btn btn--primary" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neues Projekt</button>
+      {list.length === 0 ? <button className="btn btn--primary" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neues Projekt</button> : null}
       {list.length === 0 && arch ? <button className="btn" onClick={() => navigate({ world: 'archiv' })}><IArchive width={14} height={14} /> Zum Archiv</button> : null}
     </Card>
   );
@@ -319,7 +379,7 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
   const schritt = useProjektSchritt(p);   // the main button follows the next step (src/lib/naechsterSchritt.ts); „Abschließen“ stays as a quiet button
   return (
     <>
-      <button className="m-back" onClick={() => navigate({ world: 'projekte' })}><IArrowL width={16} height={16} /> Projekte</button>
+      <button className="m-back" onClick={() => zurueckZu(routeHash({ world: 'projekte' }))}><IArrowL width={16} height={16} /> Projekte</button>
       <div className={`m-insel${p.island.kind === 'eigenes' && p.island.photoDataUrl ? ' m-insel--foto' : ''}`} aria-hidden>{p.island.kind === 'eigenes' && p.island.photoDataUrl ? <img src={p.island.photoDataUrl} alt="" /> : <ProjektInselBild id={p.island.libraryId} w={640} />}</div>
       <Card>
         <div className="m-hero project-summary">
@@ -366,7 +426,7 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
         {tasks.filter((t) => !t.done && !t.skipped).map((t) => <div key={t.id} {...weich(t.id)} className="m-row"><Check on={t.done} onClick={() => st.toggleTask(t.id)} /><span className="grow">{t.title}</span></div>)}
       </Card>
       <Card title="Drucke" icon={<IPrinter />} count={prints.length} onMore={() => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'drucke' })}>
-        {prints.length === 0 ? <span className="muted small">Noch kein Druck.</span> : prints.slice(0, 4).map((pr) => <div key={pr.id} className="m-row m-row--click" {...tipp(() => st.openSheet({ kind: 'druck', printId: pr.id }))}><i className="dot" style={{ background: pr.status === 'läuft' ? '#7cc6ff' : pr.result === 'erfolg' ? '#4ccf7a' : pr.result === 'fehldruck' ? '#ff6b6b' : pr.result === 'nacharbeit' ? '#ffb547' : '#8a8f96' }} /><div className="col grow" style={{ gap: 1 }}><span className="small">{pr.name}</span><span className="xs muted">{pr.status === 'läuft' ? `${Math.round(printProgress(pr, now.getTime()) * 100)} % · noch ${fmtDuration(printRemainingMin(pr, now.getTime()))}` : pr.status === 'fertig' ? `${resultLabel(pr.result) || 'fertig'} · ${fmtDate(pr.finishedAt)}` : pr.status}</span></div></div>)}
+        {prints.length === 0 ? <span className="muted small">Noch kein Druck.</span> : prints.slice(0, 4).map((pr) => <div key={pr.id} className="m-row m-row--click" {...tipp(() => st.openSheet({ kind: 'druck', printId: pr.id }))}><i className="dot" style={{ background: pr.status === 'läuft' ? '#7cc6ff' : pr.result === 'erfolg' ? '#4ccf7a' : pr.result === 'fehldruck' ? '#ff6b6b' : pr.result === 'nacharbeit' ? '#ffb547' : '#8a8f96' }} /><div className="col grow" style={{ gap: 1 }}><span className="small">{pr.name}</span><span className="xs muted">{pr.status === 'läuft' ? `${Math.round(printProgress(pr, now.getTime()) * 100)} % · noch ${fmtDuration(printRemainingMin(pr, now.getTime()))}` : pr.status === 'fertig' ? `${resultLabel(pr.result) || 'fertig'} · ${fmtDate(pr.finishedAt)}` : pr.status}</span></div><IChevR className="muted m-row__pfeil" aria-hidden /></div>)}
       </Card>
       <Card title="Material" icon={<ILayers />} onMore={() => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'material' })}>
         {p.requiredSpools.length === 0 ? <span className="muted small">Kein Bedarf hinterlegt.</span> : projektBedarf(p.id, st.projects, st.spools, st.prints).map((b) => { const sp = b.sp; const avail = availableGrams(sp); return <div key={sp.id} className="m-row"><span className="swatch" style={{ background: sp.colorHex }} /><div className="col grow" style={{ gap: 3 }}><div className="row row--between small"><span>{sp.label}</span><b>{b.printed > 0 ? `${fmtGrams(b.printed)} von ${fmtGrams(b.need)}` : fmtGrams(b.need)}</b></div><Stack parts={[{ value: avail, color: '#4ccf7a' }, { value: sp.reservedGrams, color: '#ffb547' }, { value: sp.initialGrams - sp.remainingGrams, color: 'rgba(255,255,255,.15)' }]} /><span className={`xs ${b.missing > 0 ? 'pill pill--bad' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{b.missing > 0 ? `fehlen ${fmtGrams(b.missing)}` : b.open <= 0 ? 'gedruckt' : `${fmtGrams(b.free)} auf der Rolle frei`}</span></div></div>; })}
@@ -378,6 +438,9 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
   );
 }
 
+/** From this many spools on the phone offers the search over them (fewer are seen at a glance). */
+const SUCHE_AB = 6;
+
 function MMaterial() {
   const { spools, projects, shopping } = useStore(useShallow((st) => ({ spools: st.spools, projects: st.projects, shopping: st.shopping })));
   const openSheet = useStore((st) => st.openSheet);
@@ -385,24 +448,34 @@ function MMaterial() {
   const [buy, setBuy] = useState('');
   const addBuy = () => { if (!buy.trim()) return; sh.add({ title: buy.trim(), qty: '1' }); setBuy(''); };
   const openItems = shopping.filter((x) => !x.done).length;
-  const { mats, mat: wahl, setMat, list, shortages, spools: imRegal } = useMaterialbestand(spools, projects);   // (Runde 3) imRegal: without the spools put away as used up
   const trocknet = useTrocknung();   // (Runde 3) a drying spool says so on its card
+  // (Runde 3) search and the marks "Wenig"/"Leer", by the rules of the desktop (src/lib/rollensuche.ts)
+  const [q, setQ] = useState(''); const [marken, setMarken] = useState<Marke[]>([]);
+  const trockenIds = useMemo(() => new Set(trocknet.keys()), [trocknet]);
+  const { mats, mat: wahl, setMat, list, shortages, spools: imRegal } = useMaterialbestand(spools, projects, 'material', q, { marken, trocknet: trockenIds });   // (Runde 3) imRegal: without the spools put away as used up
+  const knapp = useMemo(() => knappe(imRegal, FAST_LEER_G, 0), [imRegal]);
+  const marke = (m: Marke, text: string, n: number) => (n || marken.includes(m) ? <button aria-pressed={marken.includes(m)} className={`pill${marken.includes(m) ? ' pill--on' : ''}`} onClick={() => setMarken((x) => (x.includes(m) ? x.filter((y) => y !== m) : [...x, m]))}>{text} · {n}</button> : null);
+  const nurLesen = useNurLesen();   // (a member who only reads: the shopping list says so before anything is typed)
   return (
     <>
       <div className="m-grid2"><div className="glass m-stat"><b>{imRegal.length}</b><span>{imRegal.length === 1 ? 'Rolle' : 'Rollen'}</span></div><div className="glass m-stat"><b>{fmtGrams(imRegal.reduce((a, x) => a + availableGrams(x), 0))}</b><span>verfügbar</span></div></div>
-      {shortages.length ? <Card title="Fehlmengen" icon={<IBolt />}>{shortages.map((x, i) => { const title = `${x.sp.label} nachkaufen`; const listed = shopping.some((it) => !it.done && it.title === title); return <div key={i} className="m-row"><div className="col grow" style={{ gap: 1 }}><span className="small material-fehlmenge">{x.sp.label}: fehlen {fmtGrams(x.missing)}</span><span className="xs muted">{x.p.name}</span></div><button className="btn btn--sm" disabled={listed} onClick={() => sh.add({ title, qty: '1', price: x.sp.price, projectId: x.p.id, url: x.sp.reorderUrl })}>{listed ? 'Auf der Liste' : '+ Liste'}</button></div>; })}</Card> : null}
-      <Card title="Rollen" icon={<ISpool />}>
+      {shortages.length ? <Card title="Fehlmengen" icon={<IBolt />}>{shortages.map((x, i) => { const title = `${x.sp.label} nachkaufen`; const listed = shopping.some((it) => !it.done && it.title === title); return <div key={i} className="m-row"><div className="col grow" style={{ gap: 1 }}><span className="small material-fehlmenge">{x.sp.label}: fehlen {fmtGrams(x.missing)}</span><span className="xs muted">{x.p.name}</span></div><button className="btn btn--sm" disabled={listed} onClick={() => sh.add({ title, qty: '1', price: x.sp.price, projectId: x.p.id, url: x.sp.reorderUrl, spoolId: x.sp.id })}>{listed ? 'Auf der Liste' : '+ Liste'}</button></div>; })}</Card> : null}
+      <Card title="Rollen" icon={<ISpool />} onAdd={imRegal.length ? () => openSheet({ kind: 'spule' }) : undefined} addLabel="Neue Rolle">
+        {imRegal.length >= SUCHE_AB || q ? <input className="input m-rollensuche" type="search" enterKeyHint="search" placeholder="Suchen: Material, Farbe, Ort …" aria-label="Rollen durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} /> : null}
         {mats.length > 1 ? <div className="pills"><button aria-pressed={wahl === 'alle'} className={`pill${wahl === 'alle' ? ' pill--on' : ''}`} onClick={() => setMat('alle')}>Alle</button>{mats.map((m) => <button key={m} aria-pressed={wahl === m} className={`pill${wahl === m ? ' pill--on' : ''}`} onClick={() => setMat(m)}>{m}</button>)}</div> : null}
         {imRegal.length === 0 ? <span className="muted small">{spools.length === 0 ? 'Noch keine Rolle angelegt. Mit deinen Rollen behältst du Bestand und Verbrauch im Blick.' : 'Alle Rollen sind aufgebraucht. Lege eine neue an oder sieh unter „Aufgebraucht“ nach.'}</span> : null}
+        {knapp.weitere + knapp.leer > 0 || marken.length ? <div className="pills pills--frei" role="group" aria-label="Nur zeigen">{marke('wenig', 'Wenig', knapp.weitere)}{marke('leer', 'Leer', knapp.leer)}</div> : null}
+        {imRegal.length > 0 && list.length === 0 ? <div {...leer()} className="row small" style={{ gap: 8, flexWrap: 'wrap' }}><span className="muted grow">Keine Rolle passt zu Suche und Filter.</span><button className="btn btn--sm btn--ghost" onClick={() => { setQ(''); setMarken([]); setMat('alle'); }}>Alle zeigen</button></div> : null}
         {list.map(x => <Rollenkarte key={x.id} spool={x} mobil trocknet={trocknet.get(x.id)} onOpen={() => openSheet({kind:'spule', spoolId:x.id})} />)}
         <Aufgebrauchte spools={spools} onOpen={(id) => openSheet({ kind: 'spule', spoolId: id })} />
-        <button className="btn" onClick={() => openSheet({ kind: 'spule' })}><IPlus width={14} height={14} /> Neue Rolle</button>
+        {imRegal.length === 0 ? <button className="btn" onClick={() => openSheet({ kind: 'spule' })}><IPlus width={14} height={14} /> Neue Rolle</button> : null}
         <BambuBibliothek />
       </Card>
       <Card title="Einkaufsliste" icon={<ICart />} count={openItems}>
+        {/* (Runde 3) the field stands first: at the end of the page the notice above the bar covered it, and a long list pushed it away */}
+        <div className="row" style={{ gap: 8 }}><input className="input grow" placeholder={nurLesen ? 'Nur lesen' : 'z. B. PETG Schwarz'} readOnly={nurLesen} {...leseGrund(nurLesen)} aria-label="Auf die Einkaufsliste" value={buy} maxLength={80} onChange={(e) => setBuy(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addBuy(); }} /><button className="btn" disabled={!buy.trim()} onClick={addBuy}><IPlus width={14} height={14} /> Dazu</button></div>
         {shopping.length === 0 ? <span {...leer()} className="muted small">Noch nichts auf der Liste.</span> : null}
         {[...shopping].sort((a, b) => Number(a.done) - Number(b.done)).map((it) => <div key={it.id} {...weich(it.id)} className="m-row m-shop"><Check on={it.done} onClick={() => sh.toggle(it.id)} label={it.done ? `${it.title}: erledigt` : `${it.title}: offen`} /><div className="col grow" style={{ gap: 1, minWidth: 0 }}><span className={it.done ? 'ellipsis muted' : 'ellipsis'} style={{ textDecoration: it.done ? 'line-through' : undefined }}>{it.title}</span><span className="xs muted">{[it.qty && it.qty !== '1' ? `× ${it.qty}` : '', it.price ? `${fmtNum(it.price, 2)} €` : '', projects.find((p) => p.id === it.projectId)?.name ?? ''].filter(Boolean).join(' · ') || 'ohne Angaben'}</span></div>{it.url && /^https?:\/\//i.test(it.url) ? <a className="btn btn--sm btn--ghost" href={it.url} target="_blank" rel="noreferrer noopener">Link</a> : null}<button className="btn btn--icon btn--ghost" aria-label={`${it.title} von der Liste entfernen`} onClick={() => sh.remove(it.id)}><ITrash width={18} height={18} /></button></div>)}
-        <div className="row" style={{ gap: 8 }}><input className="input grow" placeholder="Was fehlt? z. B. PETG Schwarz" aria-label="Auf die Einkaufsliste" value={buy} maxLength={80} onChange={(e) => setBuy(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addBuy(); }} /><button className="btn" disabled={!buy.trim()} onClick={addBuy}><IPlus width={14} height={14} /> Dazu</button></div>
         <span className="xs faint">Produktlinks lösen keine Bestellung aus.</span>
       </Card>
     </>
@@ -416,7 +489,7 @@ function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
   const byProject = archiveReports({ projects: arch, reports });
   if (world === 'archiv') return (
     <>
-      <button className="m-back" onClick={() => navigate({ world: 'druck' })}><IArrowL width={16} height={16} /> Mehr</button>
+      <button className="m-back" onClick={() => zurueckZu(routeHash({ world: 'druck' }))}><IArrowL width={16} height={16} /> Mehr</button>
       <Card title="Werkstattjahrbuch" icon={<ICal />}><Jahrbuch /></Card>
       <Card title="Archiv" icon={<IArchive />} count={arch.length}>
         {arch.length === 0 ? <span className="muted small">Noch nichts abgeschlossen. Fertige Projekte landen mit Bericht hier.</span> : null}
@@ -429,22 +502,22 @@ function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
       {/* (11.12., design check: "Mehr is a catch-all") the pages behind "Mehr" first, as four tiles; what belongs to printing follows below */}
       <nav className="m-kacheln" aria-label="Weitere Seiten">
         <button className="glass m-kachel m-row--click" onClick={() => navigate({ world: 'material' })}><ILayers /><b>Material</b><span>{rollen ?? 'Noch keine Rolle'}</span></button>
-        <button className="glass m-kachel m-row--click" onClick={() => navigate({ world: 'archiv' })}><IArchive /><b>Archiv</b><span>{arch.length === 0 ? 'Noch nichts abgeschlossen' : `${arch.length} abgeschlossen`}</span></button>
-        <button className="glass m-kachel" onClick={() => openSheet({ kind: 'geraete' })}><IPrinter /><b>Geräte</b><span>{devices.length === 0 ? 'Noch keines angelegt' : `${devices.length} angelegt`}</span></button>
+        <button className="glass m-kachel m-row--click" onClick={() => navigate({ world: 'archiv' })}><IArchive /><b>Archiv</b><span>{arch.length === 0 ? 'Noch leer' : `${arch.length} abgeschlossen`}</span></button>
+        <button className="glass m-kachel" onClick={() => openSheet({ kind: 'geraete' })}><IPrinter /><b>Geräte</b><span>{devices.length === 0 ? 'Noch keines' : `${devices.length} angelegt`}</span></button>
         <button className="glass m-kachel" onClick={() => openSheet({ kind: 'einstellungen' })}><IGear /><b>Einstellungen</b><span>Ort, Ansicht, Daten</span></button>
       </nav>
       <BambuCard />
       <Card title="Druckplan" icon={<IPrinter />}><Druckplan now={now} /></Card>
       <Card><Druckprobe /></Card>
-      <Card title="Drucker & Warteschlange" icon={<IPrinter />} onMore={() => openSheet({ kind: 'geraete' })}>
+      <Card title="Drucker & Warteschlange" icon={<IPrinter />} onMore={() => openSheet({ kind: 'geraete' })} onAdd={devices.some((d) => d.kind !== 'werkzeug') ? () => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' }) : undefined} addLabel="Gerät hinzufügen">
         {devices.every((d) => d.kind === 'werkzeug') ? <span className="muted small">Noch kein Gerät angelegt.</span> : null}
         {devices.filter((d) => d.kind !== 'werkzeug').map((d) => <div key={d.id} className="m-row m-row--click" {...tipp(() => openSheet({ kind: 'geraet', deviceId: d.id }))}><i className="dot" style={{ background: STATUS_COLOR[d.status] ?? '#ffb547' }} /><div className="col grow" style={{ gap: 1 }}><b className="small">{d.name}</b><span className="xs muted">{[d.model, d.status].filter(Boolean).join(' · ')}{d.maintenance.some((m) => ueberfaellig(m, now.getTime())) ? ' · Wartung fällig' : ''}</span></div><IChevR className="muted" /></div>)}
-        <button className="btn" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /> Gerät hinzufügen</button>
+        {devices.every((d) => d.kind === 'werkzeug') ? <button className="btn" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /> Gerät hinzufügen</button> : null}
       </Card>
-      <Card title="Werkzeuge" icon={<IWrench />} onMore={() => openSheet({ kind: 'geraete', tab: 'werkzeuge' })}>
+      <Card title="Werkzeuge" icon={<IWrench />} onMore={() => openSheet({ kind: 'geraete', tab: 'werkzeuge' })} onAdd={devices.some((d) => d.kind === 'werkzeug') ? () => openSheet({ kind: 'geraetForm', deviceKind: 'werkzeug' }) : undefined} addLabel="Werkzeug anlegen">
         {devices.every((d) => d.kind !== 'werkzeug') ? <span className="muted small">Noch kein Werkzeug angelegt.</span> : null}
         {devices.filter((d) => d.kind === 'werkzeug').map((t) => <div key={t.id} className="m-row m-row--click" {...tipp(() => openSheet({ kind: 'geraetForm', deviceId: t.id }))}><i className="dot" style={{ background: STATUS_COLOR[t.status] ?? '#ffb547' }} /><span className="grow small">{t.name}</span><span className="xs muted">{t.status}</span><IChevR className="muted" /></div>)}
-        <button className="btn" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'werkzeug' })}><IPlus width={14} height={14} /> Werkzeug anlegen</button>
+        {devices.every((d) => d.kind !== 'werkzeug') ? <button className="btn" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'werkzeug' })}><IPlus width={14} height={14} /> Werkzeug anlegen</button> : null}
       </Card>
       <button className="btn btn--ghost" onClick={() => openSheet({ kind: 'ueber' })}>Über diesen Entwurf</button>
       <p className="xs faint" style={{ textAlign: 'center', padding: '4px 0' }}>Mobiler Begleiter: Status, Aufgaben, Projekte, Material. Die vollständige räumliche Werkstatt gibt es am Desktop.</p>

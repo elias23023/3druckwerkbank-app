@@ -18,7 +18,7 @@
 import type { Device, MaintenanceItem, PrintJob, Spool, Task } from '../types';
 
 /** What a Bambu printer reports, as far as this file needs it (a `BambuDevice` of src/lib/bambu.ts fits). */
-export interface Meldung { id: string; live?: { state?: string; percent?: number; remainingMin?: number; ams?: { dryMin?: number }[] } | null }
+export interface Meldung { id: string; live?: { /** when the printer said it (ms) */ at?: number; state?: string; percent?: number; remainingMin?: number; ams?: { dryMin?: number }[] } | null }
 export interface Werkstatt { prints: PrintJob[]; devices: Device[]; spools: Spool[]; /** the tasks that count (store: currentTasks); only the dryings are read. Without them no sign speaks of a dryer. */ tasks?: readonly Task[] }
 
 export const FAST_LEER_G = 100;
@@ -61,6 +61,8 @@ export function wartungsTermine(devices: readonly Device[], now: Date, hours: nu
 export interface Lauf { name: string; printerId?: string; anteil: number; restMin?: number; ende?: number; zustand: 'druckt' | 'pause' | 'beginnt' }
 
 const BUSY = new Set(['RUNNING', 'PAUSE', 'PREPARE', 'SLICING']);
+/** A printer that has said nothing for so long is switched off or out of reach: what it said last no longer counts as "now" (one that pauses may wait the whole night). */
+const STUMM_MS = 15 * 60_000, STUMM_PAUSE_MS = 12 * 3600_000;
 /**
  * The prints that run now: the started prints of the workshop whose time is not up (by their estimate), and the printers the
  * Bambu cloud reports at work. A printer that is known both ways counts once, with the numbers it reports itself.
@@ -73,9 +75,10 @@ export function laeufe(w: Pick<Werkstatt, 'prints' | 'devices'>, now: number, me
   });
   for (const m of meldungen) {
     const l = m.live; if (!l || !l.state || !BUSY.has(l.state)) continue;
+    const seit = l.at === undefined ? 0 : Math.max(0, now - l.at); if (seit > (l.state === 'RUNNING' ? STUMM_MS : STUMM_PAUSE_MS)) continue;
     const dev = w.devices.find((d) => d.kind === 'drucker' && (d.bambuId === m.id || `demo:${d.id}` === m.id));
     const zustand: Lauf['zustand'] = l.state === 'RUNNING' ? 'druckt' : l.state === 'PAUSE' ? 'pause' : 'beginnt';
-    const rest = zustand === 'druckt' && typeof l.remainingMin === 'number' && l.remainingMin >= 0 ? l.remainingMin : undefined;
+    const rest = zustand === 'druckt' && typeof l.remainingMin === 'number' && l.remainingMin >= 0 ? Math.max(0, l.remainingMin - seit / 60_000) : undefined;   // (counted from when it was said)
     const anteil = typeof l.percent === 'number' ? Math.min(1, Math.max(0, l.percent / 100)) : undefined;
     const i = dev ? out.findIndex((x) => x.printerId === dev.id) : -1; const alt = i >= 0 ? out[i] : undefined;
     // (a printer that reports no rest keeps the estimate of its print; one that pauses or prepares has no end)

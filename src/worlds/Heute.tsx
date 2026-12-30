@@ -7,6 +7,7 @@ import { useNow, greeting, sameDay, type DayPhase } from '../lib/time';
 import { fmtDuration, fmtNum, fmtTime, fmtGrams } from '../lib/format';
 import { bestPvWindow, todayDaily, wmo, dryWindow, hasPlace } from '../lib/weather';
 import { OrtKnopf, openPlace } from '../ui/Ort';
+import { useNurLesen, leseGrund } from '../ui/Lesen';
 import { PanelColumn, Panel, Check, Progress } from '../ui/Glass';
 import { WeatherIcon } from '../ui/WeatherIcon';
 import { IMoon, ICal, ICheck, IEnergy, IPlay, IPrinter, ISun, IWind, IDrop, ISpool, IPlus, IChevR } from '../ui/Icons';
@@ -23,10 +24,11 @@ import type { Project, Task } from '../types';
 /** The one line at the foot of the task panel: a task for today, without a project (a project's tasks are written in the project). */
 function AufgabeNeu() {
   const [text, setText] = useState('');
+  const nurLesen = useNurLesen();   // (a member who only reads: the line says so before anything is typed, src/ui/Lesen.tsx)
   const add = () => { const title = text.trim(); if (!title) return; const vor = useStore.getState().tasks; useStore.getState().addTask({ title, kind: 'allgemein' }); if (useStore.getState().tasks !== vor) setText(''); };   // (a reader's task is stopped by the guard of the store: the words stay in the line)
   return (
     <div className="heute-neu">
-      <input className="input" aria-label="Neue Aufgabe" placeholder="Aufgabe hinzufügen …" value={text} enterKeyHint="done" maxLength={160}
+      <input className="input" aria-label="Neue Aufgabe" placeholder={nurLesen ? 'Nur lesen: Aufgaben legen Eigentümer und Bearbeiter an' : 'Aufgabe hinzufügen …'} readOnly={nurLesen} {...leseGrund(nurLesen)} value={text} enterKeyHint="done" maxLength={160}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.repeat) return; e.preventDefault(); add(); }} />
       <button type="button" className="btn btn--icon btn--sm" title="Aufgabe hinzufügen" aria-label="Aufgabe hinzufügen" disabled={!text.trim()} onClick={add}><IPlus width={14} height={14} aria-hidden /></button>
@@ -80,7 +82,7 @@ function Schrittzeile({ p, s, haupt }: { p: Project; s: Schritt; haupt: boolean 
 }
 
 export function Heute({ phase }: { phase: DayPhase }) {
-  const now = useNow(1000);
+  const now = useNow(10_000);   // (Runde 3, T9) percent and rest time of a print move every ten seconds (the full minute is one of the steps); it was every second
   const { tasks, prints, projects, devices, appointments, settings, weather, spools } = useStore(useShallow((s) => ({ tasks: s.tasks, prints: s.prints, projects: s.projects, devices: s.devices, appointments: s.appointments, settings: s.settings, weather: s.weather, spools: s.spools })));
   const startNextPrint = useStore((s) => s.startNextPrint); const openSheet = useStore((s) => s.openSheet); const toggleMaintenance = useStore((s) => s.toggleMaintenance);
   const [zeigErledigt, setZeigErledigt] = useState(false);
@@ -185,7 +187,7 @@ export function Heute({ phase }: { phase: DayPhase }) {
             <div className="row"><WeatherIcon code={cur.code} isDay={cur.isDay} size={40} /><div className="col"><b style={{ fontSize: 28, lineHeight: 1 }}>{fmtNum(cur.temp)} °C</b><span className="small muted">{wmo(cur.code).label}{cur.art === 'vorhersage' ? ' · laut Vorhersage' : ''}</span></div>
               <div className="col xs muted" style={{ marginLeft: 'auto', gap: 3 }}>{cur.humidity === undefined ? null : <span className="row" style={{ gap: 4 }}><IDrop width={13} height={13} />Luftfeuchte {cur.humidity} %</span>}<span className="row" style={{ gap: 4 }}><IWind width={13} height={13} />Wind {fmtNum(cur.wind)} km/h</span>{today ? <span className="row" style={{ gap: 4 }}><ISun width={13} height={13} />{fmtTime(today.sunrise)}–{fmtTime(today.sunset)}</span> : null}</div></div>
             <p className="small feld-sonne">{turn ? <><ISun width={13} height={13} />{turn.text}{' · '}</> : null}{rainSoon ? `Regen wahrscheinlich ab ${fmtTime(rainSoon.time)} (${rainSoon.precipProb} %)` : nextHours.length ? 'vorerst trocken' : ''}</p>
-            {nextHours.length ? <div className="hours-mini heute-stunden" aria-label="Die nächsten Stunden: zur Wetterwelt" {...tipp(() => navigate({ world: 'wetter' }))}>{nextHours.map((h, i) => <div key={h.time}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time).slice(0, 5)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><span className="muted" style={{ fontSize: 10 }}>{h.precipProb} %</span></div>)}</div> : null}
+            {nextHours.length ? <div className="hours-mini heute-stunden" aria-label="Die nächsten Stunden: zur Wetterwelt" {...tipp(() => navigate({ world: 'wetter' }))}>{nextHours.map((h, i) => <div key={h.time}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time).slice(0, 5)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><span className="muted">{h.precipProb} %</span></div>)}</div> : null}
           </>
         ) : <p className="muted small">{weather?.data.hourly.length ? 'Die gespeicherte Vorhersage reicht nicht mehr bis jetzt.' : weather?.error ? 'Wetter nicht verfügbar.' : 'Wetter wird geladen …'}</p>}
       </Panel>

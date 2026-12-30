@@ -219,11 +219,7 @@
 :root [data-wasser] .m-main .m-today .tk__clock { font-weight:500; }
 :root [data-wasser] .m-main .m-today .tk__date b { font-style:italic; font-size:21px; }
 :root [data-wasser] .m-main .m-today .tk-facts .tk-fact { padding-inline:8px; gap:5px; }
-@media (min-width:1431px) and (min-height:821px) {
-  .stage .ui .start-neben { left:3.2%;top:41%;width:17cqw;bottom:40%; }
-  .stage .ui > .start-weekday { font-size:min(2.35vw,4.2vh); font-variant:normal; letter-spacing:.03em; gap:1.15vw; }
-  .stage .ui > .start-weekday span { font-weight:550; letter-spacing:-.02em; padding:0; }
-  .stage .ui > .start-weekday span::before { inset:-1.5em -7em; background:radial-gradient(ellipse closest-side,var(--day-glow) 22%,transparent 84%); }
+@media (min-width: 1600px) and (min-height: 906px) {
   /* The title sits directly on the sky, independent of the selected glass. */
   :root [data-wasser="desktop"][data-world="start"] .start-weekday {
     color:#0d2436; --day-gold:#794714; --day-glow:rgb(255 247 232 / .76); text-shadow:0 1px 3px #fff8;
@@ -252,14 +248,6 @@
   color:var(--day-ink); background:rgba(var(--day-base),.79);
   border-radius:24px; box-shadow:var(--k-saum);
   -webkit-backdrop-filter:var(--k-filter); backdrop-filter:var(--k-filter);
-}
-@media (min-width:901px) and ((max-width:1430px) or (max-height:820px)) {
-  .stage .ui .panel-col > .tk.tk--desk,
-  .stage .ui:has(.tk) .glass.feld-spruch {
-    height:auto; min-height:304px; align-self:stretch;
-  }
-  .stage .ui .panel-col > .tk.tk--desk .panel__body { flex:none; height:auto; }
-  .stage .ui .panel-col > .tk.tk--desk .tk__fit { zoom:1 !important; }
 }
 @media (max-width:389px) {
   :root [data-wasser="mobil"] .m-head { gap:5px; padding-inline:9px; }

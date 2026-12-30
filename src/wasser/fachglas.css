@@ -43,11 +43,6 @@
     opacity: 1;
     fill: var(--day-soft);
   }
-  [data-wasser] :is(.bl__ring, svg:has(> defs > [id="pg"])) circle:first-of-type {
-    stroke: var(--wg-spur);
-  }
-  [data-wasser] :is([id="pg"], [id="blg"]) stop:first-child { stop-color: var(--wg-wasser); }
-  [data-wasser] :is([id="pg"], [id="blg"]) stop:last-child { stop-color: var(--wg-perle); }
   :root [data-wasser] :is(.druckprobe, .pflegeplan__schritt) progress { accent-color: var(--wg-wasser); }
   [data-wasser] .druckplan { --dp-line: var(--wg-linie); }
   [data-wasser] .druckplan .dp-details {

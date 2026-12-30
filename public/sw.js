@@ -76,7 +76,7 @@ const refill = async () => { if (!(await fromShell('/'))) await precache().catch
 
 // When offline, use only cached public images of this scene and version. Keep lighting before size.
 // Never cache a substitute under the requested name. The next online load must get the original.
-const MAIN_ISLAND = /^\/img\/insel-(heute|projekte|druck|material|wetter|archiv)(-nacht)?-(256|640|1254|2048)\.webp$/;
+const MAIN_ISLAND = /^\/img\/insel-(heute|projekte|druck|material|wetter|archiv)(-nacht)?-(256|420|640|840|1254|2048)\.webp$/;   // the widths of src/lib/inselbild.ts (BREITEN_HAUPT)
 const PHONE_SCENE = /^\/img\/seite-(start|heute|projekte|innen|druck|material|wetter|archiv)(-nacht)?-(540|830|1290)\.webp$/;
 const SKY = /^\/img\/landschaft-wolken-(fruehling|sommer|herbst|winter)-(daemmerung|morgen|mittag|abend|blau|nacht|regen)-(1280|1672|2560|3840)\.(avif|webp)$/;
 async function cachedScene(cache, url) {
@@ -103,7 +103,7 @@ async function cachedScene(cache, url) {
   if (!parts) return;
   const [, world, night = '', width] = parts;
   const prefix = phone ? 'seite' : 'insel';
-  const sizes = (phone ? [540, 830, 1290] : [256, 640, 1254, 2048]).sort((a, b) => Math.abs(a - width) - Math.abs(b - width));
+  const sizes = (phone ? [540, 830, 1290] : [256, 420, 640, 840, 1254, 2048]).sort((a, b) => Math.abs(a - width) - Math.abs(b - width));
   for (const light of [night, night ? '' : '-nacht']) {
     for (const size of sizes) {
       if (light === night && size === Number(width)) continue;

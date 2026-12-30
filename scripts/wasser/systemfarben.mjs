@@ -62,6 +62,7 @@ async function probe(page, width, tone) {
   await focus(projects, 'Navigation');
   await projects.press('Space');
   const progress = page.locator(mobile ? '.m-main .progress' : '.project-hero .progress').first();
+  await page.waitForFunction(() => [...document.querySelectorAll('.dock button, .m-tabs button')].some(b => b.getAttribute('aria-current') === 'page' && b.textContent.includes('Projekte')));   // (the page before has a bar of progress as well)
   await progress.waitFor();
   assert.equal(await projects.getAttribute('aria-current'), 'page');
   await marker(bar, 'Markierung Projekte');

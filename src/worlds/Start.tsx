@@ -16,7 +16,7 @@ import { LABELS } from '../scene/worldLayouts';
 
 /** Start / Hero world: the card of the day (clock, date, greeting, weather, daylight, season), the quote of the day at the right edge, the landscape and a subtle hint at the worlds below. No lists, no status cards. */
 export function Start() {
-  const now = useNow(1000);
+  const now = useNow('minute');   // (Runde 3, T9) weekday, card of the day and the solar window move with the minute; it was every second
   const ziel = lieblingsinsel.useWahl();
   const { settings, weather } = useStore(useShallow((s) => ({ settings: s.settings, weather: s.weather })));
   const pv = weather?.data.hourly.length ? bestPvWindow(weather.data.hourly, settings.pvKwp, 3, now) : null;

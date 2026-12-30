@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Landscape } from './Landscape';
 import { LOOK_META, NIGHT_LOOKS, type Look } from './looks';
 import { NachtContext } from './nacht';
+import { setRahmen } from './rahmen';
 import { Clouds } from './Clouds';
 import { WeatherFx } from './WeatherFx';
 import { SeasonFx } from './SeasonFx';
@@ -19,22 +20,44 @@ const TINTS: Record<WorldId | 'start', string> = {
   archiv: 'radial-gradient(70% 60% at 50% 60%, rgba(220,180,110,.55), transparent 70%)',
 };
 
+/** Who moves with the mouse: exactly the elements whose transform reads --px/--py in global.css. */
+const MOVED = '.land img, .clouds, .sun-glow, .island';
+
 export function Stage({ phase, look, world, parallax, islands, children, weatherCode, parallaxStrength = 1, season = 'herbst', still }: { phase: DayPhase; look: Look; world: WorldId | 'start'; parallax: boolean; islands: ReactNode; children: ReactNode; weatherCode?: number; parallaxStrength?: number; season?: Season; /** particles stand still (reduced motion); not given: as before, they follow `parallax` */ still?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const onReady = useCallback(() => setReady(true), []);
   const m = LOOK_META[look]; const night = NIGHT_LOOKS.has(look);
+  // The parallax numbers go only to the elements that read them (MOVED; global.css registers --px/--py as not inherited).
+  // Written on the stage they reached every descendant: each mouse move restyled the whole page. An element that appears
+  // later (an island, the landscape of the next look) gets the current numbers at once, so it does not start in the middle.
   useEffect(() => {
     const el = ref.current; if (!el) return;
-    if (!parallax) { el.style.setProperty('--px', '0'); el.style.setProperty('--py', '0'); return; }
+    let x = '0', y = '0';
+    const write = () => {
+      for (const t of el.querySelectorAll<HTMLElement>(MOVED)) {
+        if ((t.style.getPropertyValue('--px') || '0') !== x) t.style.setProperty('--px', x);
+        if ((t.style.getPropertyValue('--py') || '0') !== y) t.style.setProperty('--py', y);
+      }
+    };
+    if (!parallax) { el.style.removeProperty('--px'); el.style.removeProperty('--py'); write(); return; }
     let raf = 0; let px = 0, py = 0;
     const move = (e: PointerEvent) => {
       px = (e.clientX / window.innerWidth) * 2 - 1; py = (e.clientY / window.innerHeight) * 2 - 1;
-      if (!raf) raf = requestAnimationFrame(() => { el.style.setProperty('--px', (px * parallaxStrength).toFixed(3)); el.style.setProperty('--py', (py * parallaxStrength).toFixed(3)); raf = 0; });
+      if (!raf) raf = requestAnimationFrame(() => { x = (px * parallaxStrength).toFixed(3); y = (py * parallaxStrength).toFixed(3); write(); raf = 0; });
     };
     window.addEventListener('pointermove', move, { passive: true });
-    return () => { window.removeEventListener('pointermove', move); if (raf) cancelAnimationFrame(raf); };
+    const seen = new MutationObserver(() => { if (x !== '0' || y !== '0') write(); });
+    for (const part of el.querySelectorAll('.stage__bg, .islands')) seen.observe(part, { childList: true, subtree: true });
+    return () => { window.removeEventListener('pointermove', move); if (raf) cancelAnimationFrame(raf); seen.disconnect(); };
   }, [parallax, parallaxStrength]);
+  // the islands pick their file by the frame's real width (src/scene/rahmen.ts, src/lib/inselbild.ts)
+  useLayoutEffect(() => {
+    const f = ref.current?.querySelector('.frame'); if (!f) return;
+    setRahmen(f.clientWidth);
+    const ro = new ResizeObserver(() => setRahmen(f.clientWidth)); ro.observe(f);
+    return () => { ro.disconnect(); setRahmen(0); };
+  }, []);
   useEffect(() => { if (ref.current) ref.current.scrollTop = 0; }, [world]);
   return (
     <div className="stage" data-world={world} data-wasser="desktop" ref={ref} data-scene-ready={ready ? 'true' : 'false'} data-phase={phase} data-look={look} data-night={night ? 'true' : 'false'} data-season={season} style={{ ['--sx' as string]: m.sx, ['--sy' as string]: m.sy, ['--season-filter' as string]: SEASON_META[season].islandFilter }}>
@@ -47,10 +70,11 @@ export function Stage({ phase, look, world, parallax, islands, children, weather
         <SeasonFx season={season} night={night} reduced={still ?? !parallax} />
         <WeatherFx code={weatherCode} reduced={still ?? !parallax} look={look} />
       </div>
-      <div className="frame"><div className="islands"><NachtContext.Provider value={night}>{islands}</NachtContext.Provider></div></div>
       <div className="ground-mist" />
       <div className="vignette" />
       {children}
+      {/* (Runde 3) last in the document, so the Tab key reaches head, dock and panels before the islands; where it is painted is its z-index */}
+      <div className="frame"><div className="islands"><NachtContext.Provider value={night}>{islands}</NachtContext.Provider></div></div>
     </div>
   );
 }

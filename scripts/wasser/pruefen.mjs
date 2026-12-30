@@ -27,7 +27,7 @@
 //  11 Regler (--regler, about three minutes)  the governor of the drops, fed pretended slow pictures (start option debug.cost):
 //                  it steps down, climbs after the wait, a climb that fails doubles the wait, a climb that holds sets it back
 import fs from 'fs';
-import { session, args, abs, lookDir, isTemplate, lookArg, sayLook, inSync, fail, abschied, diff, ENGINES } from './lib.mjs';
+import { session, args, abs, lookDir, isTemplate, lookArg, sayLook, inSync, fail, abschied, diff, ENGINES, sampler, settled, sig } from './lib.mjs';
 const a = args({ engine: 'chromium', ton: '', look: 'auto', bild: '' }, { flags: ['app', 'regler'], choices: { engine: ENGINES, ton: ['dunkel', 'klar'] } }); if (a._.length) fail(`this tool takes no word without "--": ${a._.join(' ')}`);
 const appLook = lookArg(a.look), hLook = lookArg(a.look, { harness: true }); if (!isTemplate(hLook)) fail(`--look ${a.look}: this tool checks a copy of the template (kern.css, mobil.css, desktop.css, wasser.js)`);
 const s0 = await session({ engine: a.engine }); let fails = 0; console.log(`harness page: ${hLook === 'vorlage' ? 'the template (docs/wasser-look/vorlage)' : lookDir(hLook)}`);
@@ -55,14 +55,7 @@ const flights = (p, sel = '.m-tabs') => p.evaluate((sel) => document.querySelect
 const rings = (p) => p.evaluate(() => document.querySelectorAll('.wa-floor .wa-ring').length);
 const CARD_BTN = '.m-main > .m-card .btn:not(.btn--primary):not(.btn--icon):not(.btn--ghost)';
 const GEAR = '.m-head [aria-label="Konto und Einstellungen"]';
-// a drop's canvas sampled at every frame (sampler), and what it did after the sheet appeared (settled): how often it changed - a
-// drop frozen in the middle of its answer (the finding of 14.11.) does not change at all - and ms to its last change
-const sampler = (p, sel, open) => p.evaluate(([sel, open]) => { const log = window.__probe = []; const t0 = performance.now();
-  const hash = () => { const c = document.querySelector(sel + ' > .w3-drop'); if (!c || c.width < 3) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return h; };
-  const f = () => { const t = performance.now() - t0; log.push([t, hash(), !!document.querySelector(open)]); if (t < 2500) requestAnimationFrame(f); }; requestAnimationFrame(f); }, [sel, open]);
-const settled = (p) => p.evaluate(() => { const log = window.__probe || [], i0 = log.findIndex((x) => x[2]); let n = 0, last = i0 >= 0 ? log[i0][0] : 0; for (let i = i0 + 1; i0 >= 0 && i < log.length; i++) if (log[i][1] !== log[i - 1][1]) { n++; last = log[i][0]; } return { changes: n, after: i0 >= 0 ? Math.round(last - log[i0][0]) : -1 }; });
-// what a drop's canvas shows, in short: its size and a hash of its pixels (null: no canvas, or not drawn)
-const sig = (p, sel) => p.evaluate((sel) => { const c = document.querySelector(sel + ' > .w3-drop'); if (!c || c.width < 3) return null; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return c.width + 'x' + c.height + ':' + h; }, sel);
+// (sampler, settled, sig: a drop's canvas frame by frame, and its short form - lib.mjs)
 
 /* 1 - 3: start, marker, ring */
 {
@@ -135,10 +128,14 @@ const sig = (p, sel) => p.evaluate((sel) => { const c = document.querySelector(s
 {
   const h = await s.harness({ ton: a.ton, query: 'schlaf=2500', settle: 900 }); const p = h.page;
   const state = () => p.evaluate(() => { const an = document.getAnimations().filter((x) => x.effect && x.effect.getComputedTiming().iterations === Infinity); return { ruht: document.querySelector('[data-wasser]').hasAttribute('data-wa-ruht'), running: an.filter((x) => x.playState === 'running').length, paused: an.filter((x) => x.playState === 'paused').length, frames: window.Wasser.info.frames }; });
-  const awake = await state(); check(!awake.ruht && awake.running > 0 && awake.paused === 0, '5 awake: the loops run', awake);
-  await p.waitForTimeout(5200); const s1 = await state(); await p.waitForTimeout(1200); const s2 = await state();
+  // (each state is waited for, not read after a fixed time: on a loaded machine the page needs longer than the 2.5 s to load and sleeps before the
+  // first look at it. A touch sets the clock back; "awake" is the first moment without the attribute after it)
+  const bis = async (ruht, ab = -1) => { let z = await state(); for (let t = 0; t < 120 && !(z.ruht === ruht && z.frames > ab && (ruht ? z.running === 0 : z.paused === 0)); t++) { await p.waitForTimeout(100); z = await state(); } return z; };
+  const tipp = async () => { await p.mouse.move(200, 300); await p.mouse.down(); await p.mouse.up(); };
+  await tipp(); const awake = await bis(false); check(!awake.ruht && awake.running > 0 && awake.paused === 0, '5 awake: the loops run', awake);
+  let s1 = await bis(true), s2 = s1; for (let t = 0; t < 15; t++) { await p.waitForTimeout(1200); s2 = await state(); if (s2.frames === s1.frames) break; s1 = s2; }   // (the water runs out over some pictures after the attribute is set)
   check(s1.ruht && s1.running === 0 && s1.paused === awake.running && s2.frames === s1.frames, '5 after the sleep time: attribute set, all loops paused, no water picture', { ...s1, framesLater: s2.frames });
-  await p.mouse.move(200, 300); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(900); const s3 = await state();
+  await tipp(); const s3 = await bis(false, s2.frames);
   check(!s3.ruht && s3.paused === 0 && s3.running === awake.running && s3.frames > s2.frames, '5 one touch wakes all', s3);
   noErr(h, '5'); await h.close();
 }
@@ -163,12 +160,13 @@ const sig = (p, sel) => p.evaluate((sel) => { const c = document.querySelector(s
   // Compare active drops at the same scroll position before and after the restart.
   await centre(p, CARD_BTN);
   await p.waitForTimeout(500);
-  const first = await left(); await tap(p, CARD_BTN); await p.waitForTimeout(80);
+  const ruhig = async () => { let z = await left(), gleich = 0; for (let t = 0; t < 60 && gleich < 4; t++) { await p.waitForTimeout(250); const n = await left(); gleich = JSON.stringify(n) === JSON.stringify(z) && n.on > 0 ? gleich + 1 : 0; z = n; } return z; };   // (until all drops are drawn: with a fixed wait a loaded machine counted 10 of 12)
+  const first = await ruhig(); await tap(p, CARD_BTN); await p.waitForTimeout(80);
   await p.evaluate(() => window.Wasser.stop()); await p.waitForTimeout(300); const l = await left();
   check(l.canvases + l.on + l.lights + l.floors + l.ruht === 0 && l.state === 'stopped', '7 stop(): nothing left behind', l);
   await tap(p, CARD_BTN); await p.waitForTimeout(120); check(await rings(p) === 0, '7 after stop(): a tap sends no ring', await rings(p));
   await tap(p, '.m-tabs button', 3); await p.waitForTimeout(700); check(await flights(p) === 0 && await p.evaluate(() => getComputedStyle(document.querySelector('.m-tabs')).getPropertyValue('--wa-tab').trim()) === '3', '7 after stop(): the bead still moves, by CSS alone', '');
-  await p.evaluate(() => { window.Wasser.start(); window.Wasser.start(); }); await p.waitForTimeout(1500); const again = await left();
+  await p.evaluate(() => { window.Wasser.start(); window.Wasser.start(); }); const again = await ruhig();
   check(JSON.stringify(again) === JSON.stringify(first), '7 start() twice: one instance, everything is back as it was', { first, again });   // (the page has 18 buttons and 4 cards, six buttons and one card of them in the hidden close-up)
   await p.evaluate(() => window.Wasser.start({ drops: '.m-ico', light: '', ringOn: '' })); await p.waitForTimeout(1200); const opt = await left();
   check(opt.canvases === 3 && opt.lights === 0, '7 options: drops ".m-ico" only, no light', opt);
@@ -196,9 +194,9 @@ if (a.app) {
   check(b.page === 'paused' && b.sheet === 'running' && b.sheetLight === 1 && b.dropsOnSheet > 0, '9 app: behind a sheet the page rests, the sheet lives', b);
   // the drop that opened the sheet (the gear, tapped by sheet() above) finishes its answer and rests: no drop behind the sheet is
   // still answering, its picture no longer changes (until 14.11. it stood still in the middle of its answer, rings and all)
-  { const i1 = await p.evaluate(() => ({ settling: window.Wasser.info.settling, resting: window.Wasser.info.resting })); const g1 = await sig(p, GEAR); await p.waitForTimeout(400); const g2 = await sig(p, GEAR); const k = await settled(p);
-    check(k.changes > 0 && k.after <= 600 && i1.settling === 0 && i1.resting >= 1 && g1 && g1 === g2, '9 app: the tapped drop rings out behind the sheet it opened, then rests', { ...k, ...i1, still: g1 === g2 }); }
-  await p.locator('.sheet__body').evaluate((e) => new Promise((ok) => { const t0 = performance.now(); const f = (now) => { e.scrollTop += 22; if (now - t0 < 420) requestAnimationFrame(f); else ok(); }; requestAnimationFrame(f); })); const pull = await p.evaluate(() => document.querySelectorAll('[data-wa-zieht]').length); await p.waitForTimeout(700);
+  { const k = await settled(p); const i1 = await p.evaluate(() => ({ settling: window.Wasser.info.settling, resting: window.Wasser.info.resting })); const g1 = await sig(p, GEAR); await p.waitForTimeout(400); const g2 = await sig(p, GEAR);
+    check(k.ok && i1.settling === 0 && i1.resting >= 1 && g1 && g1 === g2, '9 app: the tapped drop rings out behind the sheet it opened, then rests', { ...k, ...i1, still: g1 === g2 }); }
+  await p.locator('.sheet__body').evaluate((e) => new Promise((ok) => { const t0 = performance.now(); let n = 0, max = 0; const f = (now) => { e.scrollTop += 22; n++; max = Math.max(max, document.querySelectorAll('[data-wa-zieht]').length); if (now - t0 < 420 || (n < 24 && !max)) requestAnimationFrame(f); else { window.__zug = max; ok(); } }; requestAnimationFrame(f); })); const pull = await p.evaluate(() => window.__zug); await p.waitForFunction(() => !document.querySelector('[data-wa-zieht]'), null, { timeout: 8000 }).catch(() => {});   // (counted in pictures, not in ms)
   check(pull >= 1 && await p.evaluate(() => document.querySelectorAll('[data-wa-zieht]').length) === 0, '9 app: scrolling the sheet pulls its light, and lets go', pull);
   await h.closeSheet(); await h.sheet('toast'); await p.waitForTimeout(300);
   check(await p.evaluate(() => { const t = document.querySelector('.toast'); return !!t && Math.abs(t.getBoundingClientRect().left + t.getBoundingClientRect().right - innerWidth) < 2; }), '9 app: a toast, centred', '');

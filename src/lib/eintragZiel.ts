@@ -23,7 +23,7 @@ export function entryTarget(coll: string, id: string, s: Lists): EntryTarget | n
     case 'prints': return s.prints.some((x) => x.id === id) ? { hash: '#/druck', sheet: { kind: 'druck', printId: id } } : null;
     case 'tasks': {
       const t = s.tasks.find((x) => x.id === id); if (!t) return null;
-      const p = project(t.projectId); return { hash: p && !p.archivedAt ? page(p.id) : '#/heute' };
+      const p = project(t.projectId); return p && !p.archivedAt ? { hash: page(p.id), sheet: { kind: 'projektDetail', projectId: p.id, tab: 'aufgaben' } } : { hash: '#/heute' };
     }
     case 'reports': return s.reports.some((x) => x.id === id) ? { sheet: { kind: 'bericht', reportId: id } } : null;
     // lists without a sheet of their own: the world that shows them

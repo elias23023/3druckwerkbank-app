@@ -61,8 +61,11 @@ try {
       await page.goto(APP + '/#/material');
       const spool = page.getByText('Testrolle Glas', {exact:true}).first();
       await spool.click();
-      page.once('dialog', dialog => dialog.message().includes('Testrolle Glas') ? dialog.accept() : dialog.dismiss());
       await page.getByRole('button', {name:'Rolle löschen',exact:true}).click();
+      // (a roll that prints name asks inside its sheet, since round 3: no browser dialog)
+      const sure = page.locator('.sheet .rollenfrage').getByRole('button', {name:'Trotzdem löschen',exact:true});
+      await page.waitForFunction(() => !document.querySelector('.sheet:not(.wa-geht)') || document.querySelector('.sheet .rollenfrage'));
+      if (await sure.count()) await sure.click();
       await page.waitForSelector('.sheet', {state:'detached'});
       assert.equal(await spool.count(), 0);
       await page.mouse.move(1,1);

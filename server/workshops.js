@@ -292,8 +292,8 @@ export function mountWorkshops(api, d) {
     if (res.destroyed) return; // closed while the session was checked: its 'close' is over, nothing may be registered for it
     res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' }); res.flushHeaders();
     const set = listeners.get(id) ?? new Set(); listeners.set(id, set);
-    // one account keeps at most ten channels here (the oldest gives way), so nobody can take the 200 of the workshop alone
-    const mine = [...set].filter((x) => x.wbUser === Number(u.id)); for (const x of mine.slice(0, Math.max(0, mine.length - 9))) { x.wbStop(); x.end(); }
+    // one account keeps at most forty channels here (windows and devices; a browser comes back by itself, so a low number makes them push each other out for ever) (the oldest gives way), so nobody can take the 200 of the workshop alone
+    const mine = [...set].filter((x) => x.wbUser === Number(u.id)); for (const x of mine.slice(0, Math.max(0, mine.length - 39))) { x.wbStop(); x.end(); }
     if (set.size >= 200) { res.end(); return; }
     // registered before anything is awaited: a stream that closes (or is ended by hangUp) in the meantime must not stay in the list
     let beat = null; set.add(res); res.wbUser = Number(u.id); res.wbSession = sha256(cookieOf(req));

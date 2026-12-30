@@ -9,6 +9,7 @@ import { seitText, seitWartung } from '../lib/wartungsplan';
 import { tipp } from '../ui/tipp';
 import { useBambu, bambuLine, bambuFor, isBusy, STATUS_TEXT } from '../lib/bambu';
 import { BambuKarte, BambuWerte, BambuAmsFeld, BambuNeu } from '../ui/BambuLive';
+import { Druckuhr } from '../ui/Messing';
 import { useStore, printProgress, printRemainingMin, liveProjects } from '../store';
 import { weich } from '../ui/gehen';
 import { useShallow } from 'zustand/react/shallow';
@@ -21,7 +22,6 @@ import { STATUS_COLOR as stColor } from '../forms/GeraetForm';
 import type { Device, PrintJob, Project } from '../types';
 import { navigate } from '../router';
 
-const R = 54, C = 2 * Math.PI * R;
 const LEERES_FACH = { initialGrams: 1000, remainingGrams: 0, reservedGrams: 0, colorHex: '' };   // an AMS slot without a spool: the empty disc
 type InboxTab = 'neu' | 'zugeordnet' | 'ignoriert';
 const INBOX_TABS: InboxTab[] = ['neu', 'zugeordnet', 'ignoriert'];
@@ -41,7 +41,7 @@ function Eingangszeile({ p, projects, prints, devices, now }: { p: PrintJob; pro
   return (
     <div className="eingang__zeile">
       <div className="row small"><b className="grow ellipsis">{p.name}</b><span className={`pill xs ${p.result === 'erfolg' ? 'pill--ok' : 'pill--warn'}`}>{resultLabel(p.result)}</span></div>
-      <span className="xs muted ellipsis">{[devices.find((d) => d.id === p.printerId)?.name, fmtDuration(p.estimatedMinutes), fmtGrams(p.gramsUsed ?? p.gramsPlanned), wann ? relTime(wann, now) : ''].filter(Boolean).join(' · ')}</span>
+      <span className="xs muted ellipsis">{[devices.find((d) => d.id === p.printerId)?.name, fmtDuration(p.estimatedMinutes), fmtGrams(p.gramsUsed ?? p.gramsPlanned), wann ? relTime(wann, Math.max(now, Date.now())) : ''].filter(Boolean).join(' · ')}</span>
       <div className="row eingang__taten">
         {projects.length ? <select className="select" value="" aria-label={`„${p.name}“ einem Projekt zuordnen`} onChange={(e) => { if (e.target.value) a.assignPrint(p.id, e.target.value); }}>
           <option value="">Zuordnen …</option>
@@ -56,7 +56,7 @@ function Eingangszeile({ p, projects, prints, devices, now }: { p: PrintJob; pro
 }
 
 export function Druck() {
-  const now = useNow(1000);
+  const now = useNow(10_000);   // (Runde 3, T9) percent and rest time of a print move every ten seconds (the full minute is one of the steps); it was every second
   const { devices, prints, spools, projects, settings, energy, tasks } = useStore(useShallow((s) => ({ devices: s.devices, prints: s.prints, spools: s.spools, projects: s.projects, settings: s.settings, energy: s.energy ?? [], tasks: s.tasks })));
   const a = useStore(useShallow((s) => ({ openSheet: s.openSheet, startNextPrint: s.startNextPrint, toggleMaintenance: s.toggleMaintenance })));
   const [inboxTab, setInboxTab] = useState<InboxTab>('neu');
@@ -140,8 +140,8 @@ export function Druck() {
     <>
       <Weltkopf title="3D-Druck" sub="Deine Drucker. Immer im Blick." />
 
-      <PanelColumn side="left" top="38%" bottom="10.5%" width="22%">
-      <Panel title="Drucker & Geräte" icon={<IPrinter />} delay={60} right={<><button className="btn btn--sm btn--ghost" style={{ fontSize: 11 }} onClick={() => a.openSheet({ kind: 'geraete' })}>verwalten</button><button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} aria-label="Gerät hinzufügen" title="Gerät hinzufügen" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /></button></>}>
+      <PanelColumn side="left" top="36.5%" bottom="2.5%" width="22%">
+      <Panel title="Drucker & Geräte" icon={<IPrinter />} delay={60} right={<><button className="btn btn--sm btn--ghost" style={{ fontSize: 12 }} onClick={() => a.openSheet({ kind: 'geraete' })}>verwalten</button><button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} aria-label="Gerät hinzufügen" title="Gerät hinzufügen" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /></button></>}>
         {printers.length === 0 && bambu.linked && bambu.devices.length ? <p className="muted small">Aus der Bambu-Cloud. Mit „Übernehmen“ wird daraus ein Gerät deiner Werkstatt (für Wartung, Warteschlange und Eingang).</p> : null}
         {/* (round 3) one call per world: the button stands in the main panel and on the island's sign */}
         {printers.length === 0 && !(bambu.linked && bambu.devices.length) ? <p className="muted small">Noch kein Drucker.</p> : null}
@@ -170,7 +170,7 @@ export function Druck() {
       {liveDev?.live?.ams?.length || liveDev?.live?.ext ? (
         <Panel title={`AMS · ${liveDev.name}`} icon={<ILayers />} right={<span className="pill xs pill--ok" title="Gemeldet von der Bambu-Cloud">live</span>} delay={120}><BambuAmsFeld d={liveDev} /></Panel>
       ) : ams ? (
-        <Panel title={ams.name || 'AMS'} icon={<ILayers />} right={<button className="btn btn--sm btn--ghost" style={{ fontSize: 11 }} onClick={() => a.openSheet({ kind: 'geraet', deviceId: ams.id })}>verwalten</button>} delay={120}>
+        <Panel title={ams.name || 'AMS'} icon={<ILayers />} right={<button className="btn btn--sm btn--ghost" style={{ fontSize: 12 }} onClick={() => a.openSheet({ kind: 'geraet', deviceId: ams.id })}>verwalten</button>} delay={120}>
           <div className="ams">
             {(ams.slots ?? []).map((sl) => { const sp = spools.find((x) => x.id === sl.spoolId); const fill = sp ? Math.min(1, sp.remainingGrams / Math.max(1, sp.initialGrams)) : 0; return (
               <div key={sl.index}>
@@ -184,7 +184,7 @@ export function Druck() {
       </PanelColumn>
 
 
-      <Panel strong className={`panel--haupt druck-haupt${leerDrucker ? ' druck-haupt--leer' : ''}${faellig ? ' druck-haupt--faellig' : ''}`} style={{ left: '27%', top: leerDrucker ? 'auto' : '60%', bottom: '10.5%', width: '43.5%' }} delay={100}
+      <Panel strong className={`panel--haupt druck-haupt${leerDrucker ? ' druck-haupt--leer' : ''}${faellig ? ' druck-haupt--faellig' : ''}`} style={{ left: '27%', top: leerDrucker ? 'auto' : '58%', bottom: '10.5%', width: '43.5%' }} delay={100}
         foot={main ? <>
           {/* (round 3) the button gets heavy only when the print needs the person; cancelling a print lives in its sheet */}
           <button className={`btn btn--sm druck-oeffnen${buchen ? ' btn--primary' : ''}`} onClick={() => a.openSheet({ kind: 'druck', printId: main.id })}>{buchen ? 'Ergebnis buchen' : 'Druck ansehen'}</button>
@@ -204,18 +204,13 @@ export function Druck() {
           </button>}>
         {main ? (<>
           <div className="row" style={{ gap: 16 }}>
-            <svg className="druck-ring" width="118" height="118" viewBox="0 0 128 128" style={{ flex: 'none' }} role="img" aria-label={faellig ? 'Zeit abgelaufen' : `${fmtNum(prog * 100)} %, noch ${fmtDuration(restMin)}`}>
-              <circle cx="64" cy="64" r={R} fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="9" />
-              <circle cx="64" cy="64" r={R} fill="none" stroke={faellig ? 'var(--sym-warn, #ffb547)' : 'url(#pg)'} strokeWidth="9" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - prog)} transform="rotate(-90 64 64)" style={{ transition: 'stroke-dashoffset 1s linear' }} />
-              <defs><linearGradient id="pg" x1="0" x2="1"><stop offset="0" stopColor="#7cc6ff" /><stop offset="1" stopColor="#4ccf7a" /></linearGradient></defs>
-              <text x="64" y="60" textAnchor="middle" fontSize="22" fontWeight="600" fill="currentColor">{fmtNum(prog * 100)} %</text>
-              <text x="64" y="78" textAnchor="middle" fontSize="10" fill="currentColor" opacity=".7">{faellig ? 'Zeit abgelaufen' : `noch ${fmtDuration(restMin)}`}</text>
-            </svg>
+            {/* (Runde 3, T9) the ring moves in whole percents, like its text: fed with every tick its transition never came to rest */}
+            <div className="mi-halter"><Druckuhr pct={prog * 100} ton={faellig ? 'faellig' : 'lauf'} zeile={faellig ? 'Zeit ist um' : `noch ${fmtDuration(restMin).replace(/(h \d\d) min$/, '$1')}`} label={faellig ? 'Zeit abgelaufen' : `${fmtNum(prog * 100)} %, noch ${fmtDuration(restMin)}`} /></div>
             <div className="col grow" style={{ gap: 6, minWidth: 0 }}>
               <div><div className="row" style={{ gap: 8 }}><h2 className="ellipsis" style={{ fontSize: 18 }}>{main.name}</h2>{faellig ? <span className="pill pill--warn xs">wartet auf Ergebnis</span> : liveRun ? <span className="pill pill--ok xs" title="Fortschritt und Restzeit meldet der Drucker">live</span> : null}</div><span className="small muted">{projects.find((p) => p.id === main.projectId)?.name ?? 'ohne Projekt'} · {mainDev?.name ?? 'Drucker'}</span></div>
               <div className="row small" style={{ gap: 8 }}><span className="swatch" style={{ background: mainSpool?.colorHex ?? '#888', width: 18, height: 18 }} /><span className="grow">{mainSpool?.label ?? 'Rolle unbekannt'}</span><span className="muted">{fmtGrams(main.gramsPlanned * prog)} / {fmtGrams(main.gramsPlanned)}</span></div>
               <div className="flow"><i /></div>
-              <div className="row xs muted" style={{ gap: 12 }}><span>Start {main.startedAt ? relTime(main.startedAt, now.getTime()) : '–'}</span><span>≈ {fmtNum(((main.estimatedMinutes / 60) * (mainDev?.wattage ?? settings.printerWatts)) / 1000, 2)} kWh (Schätzung)</span>{liveRun || faellig ? null : <span>Fortschritt aus der geschätzten Druckzeit</span>}</div>
+              <div className="row xs muted" style={{ gap: 12 }}><span>Start {main.startedAt ? relTime(main.startedAt) : '–'}</span><span>≈ {fmtNum(((main.estimatedMinutes / 60) * (mainDev?.wattage ?? settings.printerWatts)) / 1000, 2)} kWh (Schätzung)</span>{liveRun || faellig ? null : <span>Fortschritt aus der geschätzten Druckzeit</span>}</div>
             </div>
           </div>
           {mainLive?.live && !statsShown ? <BambuWerte l={mainLive.live} /> : null}
@@ -236,7 +231,7 @@ export function Druck() {
       </Panel>
 
       {/* (round 3) the plan takes the room the two small panels leave; those two are not drawn while they have nothing to say */}
-      <PanelColumn side="right" top="38%" bottom="10.5%" width="24%">
+      <PanelColumn side="right" top="38%" bottom="2.5%" width="24%">
       <Panel title="Druckplan" className="dp-panel" icon={<IList />} delay={140}>
         <Druckplan now={now} plan={plan} />
       </Panel>

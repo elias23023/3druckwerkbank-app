@@ -27,7 +27,7 @@ export interface SeasonMeta {
   label: string; next: string; particles: 'petal' | 'pollen' | 'leaf' | 'flake';
   /** CSS filter for the islands (vegetation mood) and the scene tint */
   islandFilter: string; tint: string;
-  /** workshop tips for 3D printing in this season */
+  /** workshop tips for 3D printing in this season (at most 58 letters each: one line in the panel on the weather page) */
   tips: string[];
   /** one line for the start world */
   motto: string;
@@ -38,21 +38,21 @@ export const SEASON_META: Record<Season, SeasonMeta> = {
     label: 'Frühling', next: 'Sommer', particles: 'petal',
     islandFilter: 'saturate(1.1) hue-rotate(-4deg) brightness(1.03)',
     tint: 'linear-gradient(180deg, rgba(255,245,200,.0) 0%, rgba(200,255,180,.35) 70%, rgba(255,230,200,.45) 100%)',
-    tips: ['Pollen und Staub: Lüfter und Luftfilter am Drucker prüfen.', 'Gartenprojekte planen: ASA oder PETG für Teile im Freien.', 'Tageslicht wird länger: Solarfenster ab dem Nachmittag nutzen.'],
+    tips: ['Pollen und Staub: Lüfter und Luftfilter am Drucker prüfen.', 'Gartenprojekte planen: ASA oder PETG für Teile im Freien.', 'Längere Tage: Solarfenster auch am Nachmittag nutzen.'],
     motto: 'Aus Ideen wächst Neues.',
   },
   sommer: {
     label: 'Sommer', next: 'Herbst', particles: 'pollen',
     islandFilter: 'saturate(1.12) brightness(1.05)',
     tint: 'linear-gradient(180deg, rgba(255,230,160,.25) 0%, rgba(255,215,140,.2) 60%, rgba(255,200,120,.35) 100%)',
-    tips: ['PLA-Teile nicht im Auto lassen, ab 55 °C verformen sie sich.', 'Werkstatt morgens lüften, Drucker nicht in die Sonne stellen.', 'Lange Tage: die meisten Solarstunden des Jahres für große Drucke.'],
+    tips: ['PLA-Teile nicht im Auto lassen, ab 55 °C verformen sie sich.', 'Werkstatt morgens lüften, Drucker nicht in die Sonne stellen.', 'Lange Tage: viele Solarstunden für große Drucke.'],
     motto: 'Lange Tage, große Drucke.',
   },
   herbst: {
     label: 'Herbst', next: 'Winter', particles: 'leaf',
     islandFilter: 'sepia(.22) hue-rotate(-10deg) saturate(1.15) brightness(1.02)',
     tint: 'linear-gradient(180deg, rgba(255,190,120,.1) 0%, rgba(255,160,80,.35) 65%, rgba(200,110,50,.45) 100%)',
-    tips: ['Luftfeuchte steigt: PETG, TPU und Nylon vor dem Druck trocknen.', 'Indoor-Projekte vorziehen, Außenteile vor dem Frost montieren.', 'Solarfenster werden kurz: Drucke um die Mittagszeit legen.'],
+    tips: ['Feuchte steigt: PETG, TPU und Nylon vorher trocknen.', 'Außenteile vor dem Frost montieren.', 'Solarfenster werden kurz: Drucke um die Mittagszeit legen.'],
     motto: 'Zeit für Projekte drinnen.',
   },
   winter: {
@@ -61,7 +61,7 @@ export const SEASON_META: Record<Season, SeasonMeta> = {
     tint: 'linear-gradient(180deg, rgba(200,220,255,.3) 0%, rgba(220,235,255,.3) 60%, rgba(240,246,255,.45) 100%)',
     // (the third tip: cold air warmed to room temperature is dry, the weather page reckons it as "bei 20 °C drinnen n %"; the
     //  old wording "Heizungsluft hilft gegen Feuchte" read as if heating were a means against damp filament in any room)
-    tips: ['Zugluft vermeiden: ABS und ASA brauchen ein geschlossenes Gehäuse.', 'Kalte Werkstatt: Druckbett vorheizen, erste Schicht langsamer.', 'Geheizte Luft ist trocken: Rollen im warmen Raum lagern.'],
+    tips: ['Zugluft meiden: ABS und ASA im geschlossenen Gehäuse.', 'Kalte Werkstatt: Bett vorheizen, erste Schicht langsam.', 'Geheizte Luft ist trocken: Rollen im warmen Raum lagern.'],
     motto: 'Warm bleiben, weiterbauen.',
   },
 };

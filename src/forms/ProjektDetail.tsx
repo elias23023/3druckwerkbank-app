@@ -15,6 +15,8 @@ import { useNow } from '../lib/time';
 import { projektBedarf, bedarfSatz } from '../lib/bedarf';
 import { projektbilanz, bilanzZeile, druckStunden } from '../lib/buchung';
 import { BILANZ_FORMAT } from '../ui/Bilanz';
+import { leserJetzt, leserSatz } from '../lib/lesen';
+import { useNurLesen } from '../ui/Lesen';
 
 export type DetailTab = 'meilensteine' | 'aufgaben' | 'versionen' | 'drucke' | 'dateien' | 'material' | 'werkzeuge' | 'notizen' | 'historie';
 export const TABS: { id: DetailTab; label: string; icon: React.ReactNode }[] = [
@@ -120,7 +122,7 @@ export function VersionsFull({ p }: { p: Project }) {
 }
 
 export function PrintsFull({ p }: { p: Project }) {
-  const s = useStore(); const now = useNow(1000);
+  const s = useStore(); const now = useNow(10_000); const t = Math.max(now.getTime(), Date.now());   // (the clock ticks every ten seconds: what was booked since then counts too)
   const prints = s.prints.filter((pr) => pr.projectId === p.id).sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? '') || a.queueOrder - b.queueOrder);
   // what the project has cost so far: the same reckoning the report of the closing writes down (src/lib/buchung.ts)
   const kosten = bilanzZeile(projektbilanz(p.id, s.prints, s.spools, s.devices, s.settings), BILANZ_FORMAT);
@@ -132,7 +134,7 @@ export function PrintsFull({ p }: { p: Project }) {
           <div key={pr.id} className="item item--click" style={{ padding: '6px 8px' }} {...tipp(() => s.openSheet({ kind: 'druck', printId: pr.id }))}>
             <div className="grow col" style={{ gap: 2 }}>
               <div className="row"><span className="small ellipsis grow">{pr.name}</span><span className={`pill xs ${pr.status === 'läuft' ? 'pill--acc' : pr.result === 'erfolg' ? 'pill--ok' : pr.result === 'fehldruck' ? 'pill--bad' : pr.result === 'nacharbeit' ? 'pill--warn' : ''}`}>{pr.status === 'fertig' ? resultLabel(pr.result) || 'fertig' : pr.status}</span></div>
-              {pr.status === 'läuft' ? <Progress value={printProgress(pr, now.getTime()) * 100} /> : <span className="xs muted">{pr.kind === 'test' ? 'Testdruck' : 'Finaldruck'} · {s.devices.find((d) => d.id === pr.printerId)?.name ?? 'Drucker'} · {fmtDuration(pr.status === 'fertig' || pr.status === 'abgebrochen' ? druckStunden(pr) * 60 : pr.estimatedMinutes)} · {pr.gramsUsed ?? (pr.status === 'abgebrochen' ? 0 : pr.gramsPlanned)} g{pr.finishedAt ? ` · ${relTime(pr.finishedAt, now.getTime())}` : ''}{pr.notes ? ` · ${pr.notes}` : ''}</span>}
+              {pr.status === 'läuft' ? <Progress value={printProgress(pr, t) * 100} /> : <span className="xs muted">{pr.kind === 'test' ? 'Testdruck' : 'Finaldruck'} · {s.devices.find((d) => d.id === pr.printerId)?.name ?? 'Drucker'} · {fmtDuration(pr.status === 'fertig' || pr.status === 'abgebrochen' ? druckStunden(pr) * 60 : pr.estimatedMinutes)} · {pr.gramsUsed ?? (pr.status === 'abgebrochen' ? 0 : pr.gramsPlanned)} g{pr.finishedAt ? ` · ${relTime(pr.finishedAt, t)}` : ''}{pr.notes ? ` · ${pr.notes}` : ''}</span>}
             </div>
           </div>
         ))}
@@ -149,6 +151,8 @@ const KIND: Record<string, FileRef['kind']> = { stl: 'stl', '3mf': '3mf', mp4: '
 export function useAddPhoto(p: Project) {
   const s = useStore();
   return (file: File) => {
+    // (a member who only reads: said before the picture is read and sent, not after the server refused it)
+    const nur = leserJetzt(); if (nur) { s.toast(leserSatz(nur)); return; }
     const url = URL.createObjectURL(file); const img = new Image();
     img.onerror = () => { URL.revokeObjectURL(url); s.toast('Das Bild konnte nicht gelesen werden.'); };
     img.onload = async () => {
@@ -167,6 +171,7 @@ export function useAddPhoto(p: Project) {
 export function useAddFile(p: Project) {
   const s = useStore();
   return async (file: File) => {
+    const nur = leserJetzt(); if (nur) { s.toast(leserSatz(nur)); return; }   // (as above: before anything is sent)
     if (file.size > 25 * 1024 * 1024) { s.toast('Die Datei ist zu groß (über 25 MB).'); return; }
     try {
       const up = await upload(file, file.name);
@@ -246,13 +251,13 @@ export function ToolsFull({ p }: { p: Project }) {
 
 /** Notizfeld, das beim Verlassen des Felds und beim Schließen speichert (kein Verlust bei Esc oder Klick daneben). */
 function NotesEditor({ p, minHeight }: { p: Project; minHeight?: number }) {
-  const [notes, setNotes] = useState(p.notes);
+  const [notes, setNotes] = useState(p.notes); const nurLesen = useNurLesen();
   const ref = useRef(notes); ref.current = notes;
   const dirty = useRef(false);   // only what was typed here is written back: an untouched field must not overwrite newer notes (sheet, other member)
   const save = () => { if (!dirty.current) return; dirty.current = false; const cur = useStore.getState().projects.find((x) => x.id === p.id); if (cur && cur.notes !== ref.current) useStore.getState().setNotes(p.id, ref.current); };
   useEffect(() => save, [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!dirty.current) setNotes(p.notes); }, [p.notes]);   // follow the store while nothing is typed here
-  return <textarea data-sofort className="textarea" value={notes} placeholder="Notizen zum Projekt …" onChange={(e) => { dirty.current = true; setNotes(e.target.value); }} onBlur={save} style={minHeight ? { minHeight } : undefined} />;
+  return <textarea data-sofort className="textarea" value={notes} readOnly={nurLesen} placeholder={nurLesen ? 'Noch keine Notizen' : 'Notizen zum Projekt …'} onChange={(e) => { dirty.current = true; setNotes(e.target.value); }} onBlur={save} style={minHeight ? { minHeight } : undefined} />;
 }
 
 /** The mobile project card can open the same diary directly, next to the undated notes. */
@@ -279,12 +284,13 @@ export function NotesFull({ p }: { p: Project }) {
   );
 }
 
-export function ProjektDetailSheet({ projectId, tab: initial }: { projectId: string; tab: DetailTab }) {
-  const s = useStore(); const p = s.projects.find((x) => x.id === projectId); const [tab, setTab] = useState<DetailTab>(initial);
+/** `anlass`: the request that opened it (a new object each time): a search hit that names the tab again leads there, though the sheet stays the same. */
+export function ProjektDetailSheet({ projectId, tab: initial, anlass }: { projectId: string; tab: DetailTab; anlass?: unknown }) {
+  const s = useStore(); const p = s.projects.find((x) => x.id === projectId); const [tab, setTab] = useState<DetailTab>(initial); useEffect(() => { setTab(initial); }, [anlass, initial]);
   if (!p) return null;
   const t = TABS.find((x) => x.id === tab)!;
   return (
-    <Sheet title={`${p.name} · ${t.label}`} icon={t.icon} onClose={s.closeSheet}>
+    <Sheet title={`${t.label} · ${p.name}`} icon={t.icon} onClose={s.closeSheet}>
       <div className="tabs tabs--raster">{TABS.map((x) => <button key={x.id} aria-pressed={x.id === tab} className={x.id === tab ? 'on' : ''} onClick={() => setTab(x.id)}>{x.label}</button>)}</div>
       {tab === 'meilensteine' ? <MilestonesFull p={p} /> : tab === 'aufgaben' ? <TasksFull p={p} /> : tab === 'versionen' ? <VersionsFull p={p} /> : tab === 'drucke' ? <PrintsFull p={p} /> : tab === 'dateien' ? <FilesFull p={p} /> : tab === 'material' ? <MaterialFull p={p} /> : tab === 'werkzeuge' ? <ToolsFull p={p} /> : tab === 'notizen' ? <NotesFull p={p} /> : <Projekttagebuch key={p.id} p={p} />}
     </Sheet>

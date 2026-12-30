@@ -36,16 +36,9 @@ jobs:
           for f in scripts/*.sh; do bash -n "$f"; done
       - name: Tests ohne Browser
         run: npm test
-      - name: Kopien des Looks sind die Vorlage
-        run: |
-          node -e "
-          const fs = require('fs'); let off = 0;
-          for (const [a, b] of [['kern.css', 'kern.css'], ['mobil.css', 'mobil.css'], ['desktop.css', 'desktop.css'], ['wasser.js', 'wasser-skript.js']]) {
-            const kopie = fs.readFileSync('src/wasser/' + b, 'utf8').replace(/^\/\* Kopie[^\n]*\n/, '');
-            if (kopie !== fs.readFileSync('docs/wasser-look/vorlage/' + a, 'utf8')) { console.error('src/wasser/' + b + ' ist nicht die Vorlage: node scripts/wasser/uebernehmen.mjs'); off = 1; }
-          }
-          process.exit(off);"
       - name: Typen und Build wie für den Server
         run: npm run build
       - name: Bekannte Lücken in den Paketen des Servers
         run: npm audit --omit=dev --audit-level=high --prefix server
+      - name: Kritische Lücken in den Paketen der Oberfläche (auch die nur zum Bauen)
+        run: npm audit --audit-level=critical

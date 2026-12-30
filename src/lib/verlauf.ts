@@ -13,6 +13,9 @@ import { useStore } from '../store';
  * - A sheet that navigates when it closes: `navigate()` (src/router.ts) replaces a sheet entry instead of pushing behind it, so
  *   the history reads "world before, world after" as it always did.
  * - A sheet entry without a sheet (the forward button after closing, a reload): stepped over, or made a plain entry at the start.
+ * - (Runde 3) The search (`ui.commandOpen`) counts like a sheet: it gets the one entry when it opens over a page without a sheet,
+ *   back closes it (the search first, a sheet under it stays with its entry), and the entry goes when it closes by itself. Before,
+ *   back with the search open left the app (search as the first action) or changed the page behind it.
  * The address never changes here: hash routing and deep links stay as they are.
  */
 const MARK = 'wbBogen';
@@ -33,20 +36,23 @@ export function startSheetHistory() {
   let own = 0, ownAt = 0;
   const back = () => { own += 1; ownAt = Date.now(); history.back(); };
   // the page was reloaded on a sheet entry (change of the workspace, sign-in): the entry is there, the sheet is not
-  if (onSheetEntry() && !useStore.getState().ui.sheet) { try { history.replaceState(null, ''); } catch { /* see above */ } }
-  const ensure = () => { if (useStore.getState().ui.sheet && !onSheetEntry()) push(); };
-  let open = !!useStore.getState().ui.sheet; ensure();
+  if (onSheetEntry() && !useStore.getState().ui.sheet && !useStore.getState().ui.commandOpen) { try { history.replaceState(null, ''); } catch { /* see above */ } }
+  // what lies over the page: a sheet, the search, or both (the search is always on top)
+  const over = () => { const ui = useStore.getState().ui; return !!ui.sheet || ui.commandOpen; };
+  const ensure = () => { if (over() && !onSheetEntry()) push(); };
+  let open = over(); ensure();
   useStore.subscribe((s) => {
-    const now = !!s.ui.sheet; if (now === open) return; open = now;
+    const now = !!s.ui.sheet || s.ui.commandOpen; if (now === open) return; open = now;
     if (now) { ensure(); return; }
-    window.setTimeout(() => { if (!useStore.getState().ui.sheet && onSheetEntry()) back(); }, 0);
+    window.setTimeout(() => { if (!over() && onSheetEntry()) back(); }, 0);
   });
   window.addEventListener('popstate', () => {
-    if (own > 0 && Date.now() - ownAt < 2000) { own -= 1; return; }
+    if (own > 0 && Date.now() - ownAt < 2000) { own -= 1; ensure(); return; }   // (something opened again before our step arrived: it needs its entry)
     own = 0;
-    const sheet = !!useStore.getState().ui.sheet;
-    if (sheet && !onSheetEntry()) { const gone = leave ? leave() : (useStore.getState().closeSheet(), true); if (!gone) push(); }
-    else if (!sheet && onSheetEntry()) back();
+    const ui = useStore.getState().ui; const sheet = !!ui.sheet;
+    if (ui.commandOpen && !onSheetEntry()) { useStore.getState().setCommand(false); if (sheet) push(); }   // back closes the search; a sheet under it keeps its entry
+    else if (sheet && !onSheetEntry()) { const gone = leave ? leave() : (useStore.getState().closeSheet(), true); if (!gone) push(); }
+    else if (!over() && onSheetEntry()) back();
   });
   // the address changed while a sheet stays open (search, a link): the sheet gets its entry again
   window.addEventListener('hashchange', ensure);

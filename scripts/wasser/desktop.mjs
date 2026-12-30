@@ -19,13 +19,13 @@
 //        WCAG contrast of the texts against the pixels really behind the glyphs (as kontrast.mjs does for the phone).
 //        --zeiten also takes ISO times: 2027-01-15T12:40:00+01:00 is a winter day (snow in the landscape, the brightest ground).
 //        One element of your own, without editing this file:  node scripts/wasser/kontrast.mjs --css '<selector>' --desktop ...
-//   node scripts/wasser/desktop.mjs pruefen [--ton klar] [--format 1920]
+//   node scripts/wasser/desktop.mjs pruefen [--ton klar] [--format 1920] [--nur orte]        (orte = only the last check: has anything moved?)
 //        Checks: few live drops in every world and none free over an island, nothing leaves its place while it is pressed,
 //        the arrows beside the island, the dock's marker, the drawer (and the drop that opened it comes to rest behind it and
 //        lives again after it), the search, a toast, soft leaving (toast, drawer, search, a row ticked by mouse and by
 //        keyboard: each stays as a picture and is gone after --wa-t-leave), the keyboard focus, sleep and
 //        waking by the mouse, reduced motion, stop / start - and that no panel, title or island has moved against the app
-//        without the look (the same app with its look taken out).
+//        without the look (the same app with its look taken out; the parts the look lays out itself: list VOM_LOOK).
 //   node scripts/wasser/desktop.mjs takt [--nur heute,wetter] [--sekunden 5]
 //        What the look costs: pictures a second and work per picture for the app without the look, with it, and with it
 //        but without its lights / drops / blur.
@@ -37,7 +37,7 @@
 // look taken out); all but zeigen take --engine chromium|webkit|firefox and --format. An option that is not known ends the
 // tool, and so does one that the mode does not read (each mode's list: FOR below).
 import fs from 'fs'; import path from 'path'; import http from 'http';
-import { REPO, abs, mkdir, outDir, args, strip, sharp, lookDir, isTemplate, lookArg, lookStart, sayLook, fail, abschied, TOENE, ENGINES, ZEITEN } from './lib.mjs';
+import { REPO, abs, mkdir, outDir, args, strip, sharp, lookDir, isTemplate, lookArg, lookStart, lookCss as lookCssOf, sayLook, fail, abschied, sampler, settled, sig, TOENE, ENGINES, ZEITEN } from './lib.mjs';
 import { openDesktop, WELTEN } from './desktop-lib.mjs';
 
 const MODES = ['zeigen', 'bild', 'film', 'kontrast', 'pruefen', 'takt', 'clip'];
@@ -47,7 +47,7 @@ const mode = a._[0]; if (mode && !MODES.includes(mode)) fail(`"${mode}": one of 
 // the options each mode really reads: one that belongs to another mode ends the tool too (else "pruefen --toene klar" would
 // check "dunkel" without a word - pruefen takes --ton; kontrast takes --toene and --zeiten; clip chooses its tone itself)
 const FOR = { zeigen: ['look', 'port'], bild: ['look', 'format', 'ton', 'zeit', 'engine', 'nur', 'alles', 'reduced'], film: ['look', 'format', 'ton', 'zeit', 'engine', 'nur', 'reduced'],
-  kontrast: ['look', 'format', 'toene', 'zeiten', 'engine', 'nur', 'out'], pruefen: ['look', 'format', 'ton', 'zeit', 'engine'], takt: ['look', 'format', 'ton', 'zeit', 'engine', 'nur', 'sekunden'], clip: ['look', 'format', 'zeit', 'engine', 'crf'] };
+  kontrast: ['look', 'format', 'toene', 'zeiten', 'engine', 'nur', 'out'], pruefen: ['look', 'format', 'ton', 'zeit', 'engine', 'nur'], takt: ['look', 'format', 'ton', 'zeit', 'engine', 'nur', 'sekunden'], clip: ['look', 'format', 'zeit', 'engine', 'crf'] };
 if (mode) for (const k of process.argv.slice(2).filter((x) => x.startsWith('--')).map((x) => x.slice(2).split('=')[0])) if (!FOR[mode].includes(k)) fail(`--${k} has no effect in "${mode}"${MODES.some((m) => FOR[m].includes(k)) ? ` (it belongs to ${MODES.filter((m) => FOR[m].includes(k)).join(', ')})` : ''}. "${mode}" takes: ${FOR[mode].map((x) => '--' + x).join(' ')}`);
 const look = lookArg(a.look); const want = a.nur ? String(a.nur).split(',') : null; const only = (n) => !want || want.some((w) => n.includes(w));
 if (!look && ['film', 'kontrast', 'pruefen', 'clip'].includes(mode)) fail(`--look ohne: "${mode}" looks at the look`);
@@ -255,14 +255,11 @@ async function faellig(d, nach, an = true) {
   await d.bereich(ws); if (nach) await nach(); await d.go('druck', 1200);
   return an ? !!(await d.page.waitForSelector(EB, { timeout: 6000 }).catch(() => null)) : true;
 }
-// its canvas sampled at every frame (sampler), and what it did after the drawer appeared (settled): changes and ms to the last one
-const sampler = (p, sel, open) => p.evaluate(([sel, open]) => { const log = window.__probe = []; const t0 = performance.now();
-  const hash = () => { const c = document.querySelector(sel + ' > .w3-drop'); if (!c || c.width < 3) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return h; };
-  const f = () => { const t = performance.now() - t0; log.push([t, hash(), !!document.querySelector(open)]); if (t < 2500) requestAnimationFrame(f); }; requestAnimationFrame(f); }, [sel, open]);
-const settled = (p) => p.evaluate(() => { const log = window.__probe || [], i0 = log.findIndex((x) => x[2]); let n = 0, last = i0 >= 0 ? log[i0][0] : 0; for (let i = i0 + 1; i0 >= 0 && i < log.length; i++) if (log[i][1] !== log[i - 1][1]) { n++; last = log[i][0]; } return { changes: n, after: i0 >= 0 ? Math.round(last - log[i0][0]) : -1 }; });
-const sig = (p, sel) => p.evaluate((sel) => { const c = document.querySelector(sel + ' > .w3-drop'); if (!c || c.width < 3) return null; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return c.width + 'x' + c.height + ':' + h; }, sel);
+// (sampler, settled, sig: lib.mjs)
 async function pruefen() {
   let bad = 0; const say = (ok, name, info = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); };
+  if (a.nur && a.nur !== 'orte') fail('pruefen --nur: only "orte" (check 10 alone: has anything moved?)');
+  if (a.nur !== 'orte') {
   const d = await open({ start: { sleep: 0 } }); const p = d.page;
   // 1. every world: the drops are drawn, few of them live, none free over an island; how many surfaces are blurred
   const census = () => p.evaluate(async () => {
@@ -295,12 +292,18 @@ async function pruefen() {
     // (the elements themselves are remembered, not their order: the app re-renders once a second while a print runs)
     const k = await p.evaluate((sel) => { const mid = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.height]; }; window.__rest = [...document.querySelectorAll(sel)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < innerHeight; }).map((e) => [e, mid(e)]); return window.__rest.length; }, CLICK);
     await force(['active']); await p.waitForTimeout(700);
-    const out = await p.evaluate((w) => window.__rest.filter(([e]) => e.isConnected).map(([e, m]) => { const r = e.getBoundingClientRect(); return [Math.hypot(r.left + r.width / 2 - m[0], r.top + r.height / 2 - m[1]), m[2], (e.getAttribute('aria-label') || e.textContent || e.className).trim().slice(0, 22)]; }).filter(([dd, h]) => dd > Math.max(3, h * 0.12)).map(([dd, h, name]) => `${w}: „${name}“ ${dd.toFixed(0)} px`), w);
-    await force([]); await p.waitForTimeout(300); return [k, out];
+    // (measured three times: at rest, pressed, at rest again. Only what comes BACK when it is let go has hopped; a panel that grew meanwhile - an
+    // answer that arrives late on a loaded machine - moved its rows by 13 px and was taken for a hop. 30.12.)
+    await p.evaluate(() => { const mid = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }; for (const x of window.__rest || []) x[2] = mid(x[0]); });
+    await force([]); await p.waitForTimeout(700);
+    const out = await p.evaluate((w) => (window.__rest || []).filter(([e]) => e.isConnected).map(([e, m, q]) => { const r = e.getBoundingClientRect(), z = [r.left + r.width / 2, r.top + r.height / 2]; return [Math.min(Math.hypot(q[0] - m[0], q[1] - m[1]), Math.hypot(q[0] - z[0], q[1] - z[1])), m[2], (e.getAttribute('aria-label') || e.textContent || e.className).trim().slice(0, 22)]; }).filter(([dd, h]) => dd > Math.max(3, h * 0.12)).map(([dd, h, name]) => `${w}: „${name}“ ${dd.toFixed(0)} px`), w);
+    if (!(await p.evaluate(() => !!window.__rest))) throw new Error(`${w}: the page was loaded anew while it was measured (a dev server with hot reload, and somebody saved a file?). Measure a build: npm run build && npm run preview.`);
+    return [k, out];
   };
   const STILLE = () => p.addStyleTag({ content: '.scroll-hint { animation: none !important; }' }); await STILLE();   // (the app's own hint "Scrollen zum Erkunden" bobs 6 px by itself: not a hop under the pointer)
   let pressed = 0; const hopped = [];
-  for (const w of WELTEN) { await d.welt(w); await p.waitForTimeout(900); const c = await census(); say(c.state === 'gl' && c.live >= 3 && c.live <= 12 && !c.over.length, `Welt ${w.padEnd(9)} Tropfen`, `${c.live} lebend (${c.onPanel} auf einem Panel), ${c.blurred} weichgezeichnete Flächen = ${c.pct} % des Bildschirms, ${c.lights} Lichter${c.over.length ? ', FREI ÜBER EINER INSEL: ' + c.over.join(' | ') : ''}`); const [k, h] = await hops(w); pressed += k; hopped.push(...h); }
+  for (const w of WELTEN) { await d.welt(w); await p.waitForTimeout(900); let c = await census(); for (let t = 0; t < 40 && c.live < 3; t++) { await p.waitForTimeout(400); c = await census(); }   // (until the first picture of the drops is there: on a loaded machine it takes seconds, and "0 lebend" was no finding)
+    say(c.state === 'gl' && c.live >= 3 && c.live <= 12 && !c.over.length, `Welt ${w.padEnd(9)} Tropfen`, `${c.live} lebend (${c.onPanel} auf einem Panel), ${c.blurred} weichgezeichnete Flächen = ${c.pct} % des Bildschirms, ${c.lights} Lichter${c.over.length ? ', FREI ÜBER EINER INSEL: ' + c.over.join(' | ') : ''}`); const [k, h] = await hops(w); pressed += k; hopped.push(...h); }
   if (cdp) say(!hopped.length && pressed > 100, 'Gedrückt: nichts verlässt seinen Platz', `${pressed} klickbare Elemente in acht Welten${hopped.length ? ', VERSCHOBEN: ' + [...new Set(hopped)].slice(0, 6).join(' | ') : ''}`); else console.log('--   Gedrückt: nichts verlässt seinen Platz   (nicht geprüft: nur in Chromium möglich)');
   // 1c. the arrows beside the island, with a real pointer: held for 0.9 s on its upper half (on a slow machine the hop took up
   //     to half a second to show), the arrow stays under the pointer
@@ -310,14 +313,16 @@ async function pruefen() {
     const smoke = await nav.evaluate((e) => /gradient/.test(getComputedStyle(e).backgroundImage)); const dy = Math.abs(q.y + q.height / 2 - b.y - b.height / 2), t1 = await first(); await d.park();
     say(dy < 3 && t1 !== t0 && smoke, 'Projekte: der Pfeil neben der Insel bleibt unter dem Zeiger und blättert', `beim Drücken um ${dy.toFixed(1)} px verschoben, ${t1 !== t0 ? 'blättert' : 'KLICK VERLOREN'}, ${smoke ? 'Rauchglas' : 'OHNE sein Rauchglas (die Regel der Schale verliert gegen den Baustein)'}`); }
   // 2. the dock's marker stands on the active world, for all seven
-  let worst = 0; for (let i = 0; i < 7; i++) { await p.locator('.dock button').nth(i).dispatchEvent('click'); let off = 99; for (let t = 0; t < 25 && off > 1.5; t++) { await p.waitForTimeout(100); off = await p.evaluate(() => { const dk = document.querySelector('.dock'), cs = getComputedStyle(dk, '::before'), r = dk.getBoundingClientRect(), on = dk.querySelector('button.on').getBoundingClientRect(); const m = /matrix\(([^)]+)\)/.exec(cs.transform); const tx = m ? parseFloat(m[1].split(',')[4]) : 0; return Math.abs(r.left + parseFloat(cs.left) + tx + parseFloat(cs.width) / 2 - (on.left + on.width / 2)); }); }   // (the check is about WHERE the marker comes to rest; it waited a fixed 1.1 s, and a world that takes longer to draw failed it by a few px on the way. 13.12.)
+  let worst = 0; for (let i = 0; i < 7; i++) { await p.locator('.dock button').nth(i).dispatchEvent('click'); await p.waitForFunction((i) => document.querySelectorAll('.dock button')[i].classList.contains('on'), i, { timeout: 20000 }).catch(() => {}); let off = 99; for (let t = 0; t < 25 && off > 1.5; t++) { await p.waitForTimeout(100); off = await p.evaluate(() => { const dk = document.querySelector('.dock'); getComputedStyle(dk, '::before').transform; for (const x of document.getAnimations()) if (x.effect && x.effect.target === dk && x.effect.pseudoElement === '::before' && x.effect.getComputedTiming().iterations !== Infinity) x.finish(); const cs = getComputedStyle(dk, '::before'), r = dk.getBoundingClientRect(), on = dk.querySelector('button.on').getBoundingClientRect(); const m = /matrix\(([^)]+)\)/.exec(cs.transform); const tx = m ? parseFloat(m[1].split(',')[4]) : 0; return Math.abs(r.left + parseFloat(cs.left) + tx + parseFloat(cs.width) / 2 - (on.left + on.width / 2)); }); }   // (the check is about WHERE the marker comes to rest; it waited a fixed 1.1 s, and a world that takes longer to draw failed it by a few px on the way. 13.12. A loaded machine may draw no picture for five seconds after the change of world: the way of the marker then stands at 0 ms. The check ends that way itself and reads where it leads. 30.12.)
     worst = Math.max(worst, off); }
   say(worst <= 1.5, 'Dock: die Perle steht auf der aktiven Welt', `größte Abweichung ${worst.toFixed(2)} px bei sieben Welten`);
   // 3. the one large panel of a world is found (the app marks it with the class panel--haupt; an older state of the app by its inline place)
   for (const w of ['druck', 'material', 'wetter', 'archiv']) { await d.go(w, 900); const k = await p.evaluate(() => [...document.querySelectorAll('.glass.panel.panel--haupt, .ui > .glass.panel[style*="bottom:"]')].filter((e) => getComputedStyle(e.querySelector(':scope > .wa-licht > .wa-boden') || e).display === 'block').length); say(k === 1, `Welt ${w.padEnd(9)} ein großes Becken mit Bodenlicht`, `${k} gefunden`); }
   // 4. keyboard: the focus line is the Wasserlinie, never the app's blue ring
   await d.go('heute', 1200); const seen = []; for (let i = 0; i < 24; i++) { await p.keyboard.press('Tab'); seen.push(await p.evaluate(() => { const e = document.activeElement, cs = getComputedStyle(e); return cs.outlineStyle === 'none' ? 'none' : cs.outlineColor; })); }
-  const blue = seen.filter((c) => /124, 198, 255/.test(c)).length; say(!blue && seen.some((c) => /255, 255, 255/.test(c)), 'Tastatur: Wasserlinie statt blauem Ring', `${seen.filter((c) => /255, 255, 255/.test(c)).length} von 24 Stationen mit weißer Linie, ${blue} blau`);
+  // (the colour of the line is the look's own token --wa-focus: white over the dark tone, petrol in the light one since 30.12.; an island lights up instead)
+  const linie = await p.evaluate(() => { const e = document.createElement('i'); e.style.outline = 'var(--wa-focus)'; document.querySelector('.stage').appendChild(e); const c = getComputedStyle(e).outlineColor; e.remove(); return c; });
+  const blue = seen.filter((c) => /124, 198, 255/.test(c)).length, wl = seen.filter((c) => c === linie).length; say(!blue && wl > 0 && !/124, 198, 255/.test(linie), 'Tastatur: Wasserlinie statt blauem Ring', `${wl} von 24 Stationen mit der Linie des Looks (${linie}), ${blue} blau`);
   // 5. a sheet: the stage behind it rests, the drawer flows in from the right, nothing scrolls the stage; the search panel is blurred
   await p.keyboard.press('Escape'); await p.locator('.topbar [aria-label="Einstellungen"]').dispatchEvent('click'); await p.waitForTimeout(900);
   const name0 = await p.evaluate(() => getComputedStyle(document.querySelector('.sheet')).animationName); await p.evaluate(() => document.querySelector('.sheet').getAnimations().forEach((x) => x.finish()));   // (the entrance takes 0.62 s; a slow machine may still be in it)
@@ -328,9 +333,9 @@ async function pruefen() {
   //     view beside the drawer). Until 14.11. it stood still in the middle of its answer to the click for as long as the drawer was open
   { await faellig(d, STILLE); const eb = p.locator(EB).first();
     if (!(await eb.count())) say(false, 'Schublade: der Tropfen, der sie geöffnet hat, kommt zur Ruhe', `nichts trifft ${EB} (der laufende Druck des Beispiels ließ sich nicht fällig stellen)`);
-    else { const bb = await eb.boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2, { steps: 3 }); await p.waitForTimeout(300); await sampler(p, EB, '.sheet'); await p.mouse.down(); await p.waitForTimeout(70); await p.mouse.up(); await p.waitForTimeout(1400);
-      const i1 = await p.evaluate(() => ({ sheet: !!document.querySelector('.sheet'), settling: window.Wasser.info.settling, resting: window.Wasser.info.resting })); const g1 = await sig(p, EB); await p.waitForTimeout(400); const g2 = await sig(p, EB); const k = await settled(p);
-      say(i1.sheet && k.changes > 0 && k.after <= 600 && i1.settling === 0 && i1.resting >= 1 && g1 && g1 === g2, 'Schublade: der Tropfen, der sie geöffnet hat, klingt aus und ruht dann', JSON.stringify({ ...k, ...i1, steht: g1 === g2 }));
+    else { const bb = await eb.boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2, { steps: 3 }); await p.waitForTimeout(300); for (let t = 0; t < 40 && !(await sig(p, EB)); t++) await p.waitForTimeout(250); await sampler(p, EB, '.sheet'); await p.mouse.down(); await p.waitForTimeout(70); await p.mouse.up(); const k = await settled(p); for (let t = 0; t < 30 && !(await p.evaluate(() => !!document.querySelector('.sheet') && window.Wasser.info.settling === 0 && window.Wasser.info.resting >= 1)); t++) await p.waitForTimeout(300);
+      const i1 = await p.evaluate(() => ({ sheet: !!document.querySelector('.sheet'), settling: window.Wasser.info.settling, resting: window.Wasser.info.resting })); const g1 = await sig(p, EB); await p.waitForTimeout(400); const g2 = await sig(p, EB);
+      say(i1.sheet && k.ok && i1.settling === 0 && i1.resting >= 1 && g1 && g1 === g2, 'Schublade: der Tropfen, der sie geöffnet hat, klingt aus und ruht dann', JSON.stringify({ ...k, ...i1, steht: g1 === g2 }));
       await d.closeSheet(); await p.waitForTimeout(900); const g3 = await sig(p, EB); say(g3 && g3 !== g2, 'Schublade zu: der Tropfen lebt wieder'); await d.park(); }
     await faellig(d, STILLE, false); }
   // 6. a toast stands in the middle
@@ -352,8 +357,8 @@ async function pruefen() {
     const z2 = await zeile(key('Space')), z3 = await zeile(key('Enter'));
     say(G.good(z2) && z2.haken && G.good(z3) && z3.haken, 'Gehen: mit der Tastatur abgehakt (Leertaste, dann Enter): genauso', `Leertaste: ${G.text(z2)}${hk(z2)}; Enter: ${G.text(z3)}${hk(z3)}`); }
   // 7. stop() leaves nothing behind, start() brings it back
-  const st = await p.evaluate(() => { window.Wasser.stop(); const left = document.querySelectorAll('.w3-drop, .wa-licht, .wa-floor, [data-w3], [data-wa-ruht]').length; window.Wasser.start(window.Wasser.DESKTOP); return left; }); await p.waitForTimeout(1200);
-  say(st === 0 && (await census()).live >= 3, 'stop() räumt alles ab, start() bringt es zurück', `${st} Reste`);
+  const st = await p.evaluate(() => { window.Wasser.stop(); const left = document.querySelectorAll('.w3-drop, .wa-licht, .wa-floor, [data-w3], [data-wa-ruht]').length; window.Wasser.start(window.Wasser.DESKTOP); return left; }); let wieder = 0; for (let t = 0; t < 40 && wieder < 3; t++) { await p.waitForTimeout(400); wieder = (await census()).live; }   // (until the drops are drawn again: the first picture takes seconds on a loaded machine)
+  say(st === 0 && wieder >= 3, 'stop() räumt alles ab, start() bringt es zurück', `${st} Reste, danach ${wieder} lebend`);
   if (d.errors.length) say(false, 'keine Fehler auf der Seite', d.errors.slice(0, 3).join(' | ')); else say(true, 'keine Fehler auf der Seite');
   await d.close();
   // 8. sleep: after the time without touch the water rests; a moving mouse wakes it
@@ -367,18 +372,39 @@ async function pruefen() {
     // the water is one still picture here: the clicked drop behind the drawer must be the very picture of the same drop when the
     // drawer is opened without touching anything (a click event: no pointer, no press)
     await s.closeSheet(); await faellig(s); const eb = q.locator(EB).first();
-    if (await eb.count()) { await eb.dispatchEvent('click'); await q.waitForTimeout(700); const ref = await sig(q, EB); await s.closeSheet(); await q.waitForTimeout(400);
-      const bb = await eb.boundingBox(); await q.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await q.waitForTimeout(200); await q.mouse.down(); await q.waitForTimeout(70); await q.mouse.up(); await q.waitForTimeout(700); const got = await sig(q, EB);
+    // (each picture is read when the drop has come to rest, not after a fixed time: in software graphics the first picture takes
+    // seconds, and a drop that is not drawn yet gave "other pixels" where the app was right. 30.12.)
+    const ruhig = async (fertig) => { let alt = ''; for (let t = 0; t < 60; t++) { const g = await sig(q, EB), ok = await q.evaluate(fertig); if (g && ok && g === alt) return g; alt = g; await q.waitForTimeout(250); } return alt; };
+    const zuRuhe = () => !!document.querySelector('.sheet') && window.Wasser.info.settling === 0 && window.Wasser.info.resting >= 1;
+    if (await eb.count()) { await ruhig(() => true); await eb.dispatchEvent('click'); const ref = await ruhig(zuRuhe); await s.closeSheet(); await ruhig(() => !document.querySelector('.sheet'));
+      const bb = await eb.boundingBox(); await q.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await q.waitForTimeout(200); await q.mouse.down(); await q.waitForTimeout(70); await q.mouse.up(); const got = await ruhig(zuRuhe);
       say(ref && got === ref, 'Bewegung reduziert: der geklickte Tropfen hinter der Schublade ist sein Bild in Ruhe', ref && got === ref ? 'dieselben Bildpunkte' : 'ANDERE Bildpunkte als in Ruhe'); }
     else say(false, 'Bewegung reduziert: der geklickte Tropfen hinter der Schublade ist sein Bild in Ruhe', `nichts trifft ${EB}`);
     await s.close(); }
+  }
   // 10. nothing has moved: the places of panels, dock, top bar, titles and islands with and without the look (the layout is the app's).
   //     "Without" is the same app with its look taken out (look: ''), so this check keeps its meaning where the look is built in.
-  { const boxes = async (h) => { const o = {}; for (const w of WELTEN) { await h.welt(w); await h.page.waitForTimeout(1600); await h.park(); await h.page.waitForTimeout(300); o[w] = await h.page.evaluate(() => { const r = {}; let i = 0; for (const el of document.querySelectorAll('.panel, .dock, .topbar > *, .project-hero, .project-hero .btn, .island__img, .wchip, .carousel-nav, .tk__clock, .island__cta')) { const b = el.getBoundingClientRect(); r[(i++) + ' ' + String(el.className).split(' ').slice(0, 3).join('.')] = [b.left, b.top, b.width, b.height]; } return r; }); } return o; };
-    const A = await open({ look: '', reduced: true }), B = await open({ reduced: true }); const a0 = await boxes(A), b0 = await boxes(B); await A.close(); await B.close(); let maxPos = 0, maxSize = 0, who = '', n = 0;
-    for (const w of WELTEN) for (const k of Object.keys(a0[w])) { const x = a0[w][k], y = b0[w][k]; if (!y) { n++; who = who || `${w}: ${k} fehlt`; continue; } if (/dock/.test(k)) continue; const text = /project-hero$/.test(k);   // (a block of loose text is as wide as its content: a filter select with its arrow is a few px wider - only its place and height count)
-      const dp = Math.max(Math.abs(x[0] - y[0]), Math.abs(x[1] - y[1])), ds = Math.max(text ? 0 : Math.abs(x[2] - y[2]), Math.abs(x[3] - y[3])); if (dp > maxPos) { maxPos = dp; who = `${w}: ${k}`; } if (ds > maxSize) maxSize = ds; }
-    say(maxPos <= 2 && maxSize <= 3 && !n, 'Nichts ist verrückt: Orte und Größen wie in der App ohne Look', `größte Verschiebung ${maxPos.toFixed(1)} px, größte Größenänderung ${maxSize.toFixed(1)} px (${who}); das Dock ist 21 px breiter (sieben gleich breite Welten) und bleibt mittig`); }
+  { const lies = (q) => q.evaluate(() => { const r = {}, nr = {}; for (const el of document.querySelectorAll('.panel, .dock, .topbar > *, .project-hero, .project-hero .btn, .island__img:not(.island__img--nacht), .wchip, .carousel-nav, .tk__clock, .island__cta')) { const b = el.getBoundingClientRect(), k = String(el.className).split(' ').slice(0, 5).join('.') + (el.matches('.project-hero .btn') ? '@hero' : ''); nr[k] = (nr[k] || 0) + 1; r[nr[k] + ' ' + k] = [b.left, b.top, b.width, b.height]; } return r; });
+    // (read when it stands: the islands float in for up to 2.5 s, longer on a loaded machine. Each part is counted within its own kind, so
+    // one that is missing does not shift the names of all after it. The night picture lies over the day picture and comes late: left out)
+    const boxes = async (h) => { const o = {}; for (const w of WELTEN) { await h.welt(w); await h.page.waitForTimeout(1200); await h.park(); let alt = ''; for (let t = 0; t < 40; t++) { await h.page.waitForTimeout(500); o[w] = await lies(h.page); const jetzt = JSON.stringify(Object.values(o[w]).map((b) => b.map(Math.round))); if (jetzt === alt) break; alt = jetzt; } } return o; };
+    // Some parts ARE laid out by the look (files of the summer and autumn of 2026: kopfleiste.css, werkglas.css, kern.css "Tageskarte"): without it
+    // they stand in the app's older layout. They are named here with the most they may differ (px: place, size); everything else - every
+    // other panel, island, arrow, sign - stands where it stands without the look. (The tool could not run from November to
+    // 30.12.; the numbers are measured on that day at 2000 x 993 and 1920 x 1080, rounded up. A new entry needs a reason: layout belongs to src/styles.)
+    const VOM_LOOK = [
+      [/: (workshop-mark|head-tools|.*topbar__search|.*topbar__clock)/, 124, 82, 'Kopfleiste (kopfleiste.css)'],
+      [/: project-hero|: btn.*@hero/, 185, 124, 'Namensschild und Knöpfe eines Projekts (werkglas.css)'],
+      [/\btk\b|tk__clock/, 12, 38, 'Tageskarte (kern.css, designprofile.css)'],
+      [/feld-spruch/, 3, 156, 'Karte „Tagwerk“ (kern.css)'],
+      [/^wetter: .*panel/, 17, 3, 'Wetter: der Kopf steht mit dem Look so hoch wie in den anderen Welten, die Spalten folgen (bei 1920 x 1080)'],
+      [/feld-kopf--projekt|jahrbuch-panel|archiv-knapp|dp-panel|druck-fest|falt/, 13, 13, 'Bauteile mit der Schrift des Looks (werkglas.css, jahrbuch.css)'],
+    ];
+    const A = await open({ look: '', reduced: true }), B = await open({ reduced: true }); const a0 = await boxes(A), b0 = await boxes(B); await A.close(); await B.close(); let maxPos = 0, maxSize = 0, n = 0, known = 0; const off = [];
+    for (const w of WELTEN) for (const k of Object.keys(a0[w])) { const x = a0[w][k], y = b0[w][k]; if (!y) { off.push(`${w}: ${k} fehlt`); continue; } if (/dock/.test(k)) continue; n++; const text = /project-hero$/.test(k);   // (a block of loose text is as wide as its content: a filter select with its arrow is a few px wider - only its place and height count)
+      const dp = Math.max(Math.abs(x[0] - y[0]), Math.abs(x[1] - y[1])), ds = Math.max(text ? 0 : Math.abs(x[2] - y[2]), Math.abs(x[3] - y[3])); const e = VOM_LOOK.find(([re]) => re.test(`${w}: ${k.replace(/^\d+ /, '')}`)), lp = e ? e[1] : 2.5, ls = e ? e[2] : 3.5;
+      if (e && (dp > 2 || ds > 3)) known++; if (!e) { maxPos = Math.max(maxPos, dp); maxSize = Math.max(maxSize, ds); } if (dp > lp || ds > ls) off.push(`${w}: ${k.replace(/^\d+ /, '')} um ${dp.toFixed(0)} px verschoben, ${ds.toFixed(0)} px anders groß${e ? ` (erlaubt ${lp} und ${ls}: ${e[3]})` : ''}`); }
+    say(!off.length, 'Nichts ist verrückt: Orte und Größen wie in der App ohne Look', `${n} Teile in acht Welten; größte Verschiebung ${maxPos.toFixed(1)} px, größte Größenänderung ${maxSize.toFixed(1)} px; dazu ${known} Teile, die der Look selbst setzt (Liste VOM_LOOK), in ihren Grenzen${off.length ? '. NICHT: ' + off.slice(0, 8).join(' | ') + (off.length > 8 ? ` … und ${off.length - 8} weitere` : '') : ''}`); }
   console.log(bad ? `\n${bad} Prüfung(en) fehlgeschlagen` : '\nalle Prüfungen bestanden'); process.exit(bad ? 1 : 0);
 }
 
@@ -449,7 +475,7 @@ function zeigen() {
   const wie = look === 'auto' || look === 'eingebaut' ? (builtIn ? 'eingebaut' : 'look') : 'look';   // what a page without ?ohne shows
   const dir = lookDir(wie === 'look' && look !== 'auto' && look !== 'eingebaut' ? look : 'vorlage'); if (wie === 'look' && !isTemplate(dir)) fail(`--look ${a.look}: keine Kopie der Vorlage (kern.css fehlt)`);
   const own = { 'wasser.js': `${dir}/wasser.js`, 'einspielen.js': abs('scripts/wasser/einspielen.js') };
-  const lookCss = () => ['kern.css', 'mobil.css', 'desktop.css'].map((f) => fs.readFileSync(`${dir}/${f}`, 'utf8')).join('\n');   // (read on every request: a change in the folder shows after a reload)
+  const lookCss = () => lookCssOf(dir);   // (read on every request: a change in the folder shows after a reload)
   // in the head, in place of the stylesheet link: the stylesheet in the wanted form, and the look's script BEFORE the app's
   // bundle runs (the bundled copy then steps back). ?ton=klar|dunkel writes the app's own setting (and reloads once if the
   // app has only just stored its first state).

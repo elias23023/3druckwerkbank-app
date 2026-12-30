@@ -34,7 +34,7 @@ function HinweisZeichen({ level, size = 16 }: { level: WeatherAlert['level']; si
 }
 
 export function Wetter() {
-  const now = useNow(1000);
+  const now = useNow('minute');   // (Runde 3, T9) nothing here shows seconds: 113 component runs a second went into the same picture
   const { weather, settings } = useStore(useShallow((s) => ({ weather: s.weather, settings: s.settings })));
   const setWeather = useStore((s) => s.setWeather);
   const laeuft = useWetterLaeuft();
@@ -91,7 +91,7 @@ export function Wetter() {
   if (!hasPlace(settings.location)) return (
     <>
       <Weltkopf title="Wetter" sub="Aktuell. Präzise. Lokal." />
-      <PanelColumn side="left" top="38%" bottom="2.5%" width="22%">{jahreszeit}</PanelColumn>
+      <PanelColumn side="left" top="36.5%" bottom="2.5%" width="22%">{jahreszeit}</PanelColumn>
       <Panel title="Noch kein Ort gewählt" icon={<ISun />} strong className="panel--haupt wx-ohne-ort" style={{ left: '27%', top: '60%', width: '43.5%' }} delay={100}>
         <p className="small">Wetter, Tageslicht und Zeitfenster gelten für einen Ort. Such deinen Ort nach Name oder Postleitzahl, oder nimm deinen Standort.</p>
         <KeinOrt text="Danach zeigt diese Welt die Vorhersage für deinen Ort." />
@@ -127,7 +127,7 @@ export function Wetter() {
         </>
       ) : null}
 
-      <PanelColumn side="left" top="38%" bottom="2.5%" width="22%">
+      <PanelColumn side="left" top="36.5%" bottom="2.5%" width="22%">
       <Panel title={cur?.art === 'vorhersage' ? 'Jetzt laut Vorhersage' : 'Aktuell'} icon={<ISun />} delay={60} className="wx-aktuell">
         {cur ? (
           <>
@@ -155,7 +155,7 @@ export function Wetter() {
       {jahreszeit}
       </PanelColumn>
 
-      <Panel title={reiter === 'sonne' && !solar ? 'Sonne' : kopf.title} icon={<IClock />} className="panel--haupt wx-haupt" style={{ left: '27%', top: '60%', bottom: '10.5%', width: '43.5%' }} delay={100}
+      <Panel title={reiter === 'sonne' && !solar ? 'Sonne' : kopf.title} icon={<IClock />} className="panel--haupt wx-haupt" style={{ left: '27%', top: '58%', bottom: '10.5%', width: '43.5%' }} delay={100}
         right={<div className="tabs wx-tabs" role="tablist" aria-label="Ansicht der Diagramme" onKeyDown={reiterTasten(REITER_IDS, reiter, zeige)}>{REITER.map((r) => <button key={r.id} role="tab" aria-selected={reiter === r.id} tabIndex={reiter === r.id ? 0 : -1} className={reiter === r.id ? 'on' : ''} onClick={() => zeige(r.id)}>{r.id === 'sonne' && !solar ? 'Sonne' : r.label}</button>)}</div>}>
         {!d?.hourly.length ? ohneDaten : !reicht ? veraltet : null}
         {reicht && reiter === 'stunden' ? (

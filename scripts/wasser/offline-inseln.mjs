@@ -92,7 +92,11 @@ async function check(width, height, startNight) {
     const sky = await background();
     await page.waitForFunction(url => caches.match(url).then(Boolean), sky.url);
     const originalKeys = await cached();
-    assert.deepEqual(originalKeys, islands.map(id => warm[id].url).sort());
+    // Every file on the page is kept, and nothing but these islands. (The small 256 file of the main island may lie there as well: Island.tsx
+    // shows it until the large one is there, and the first look at the page may have fetched another width.)
+    const kept = new Set(originalKeys);
+    assert(islands.every(id => kept.has(warm[id].url)), JSON.stringify(originalKeys));
+    assert(originalKeys.every(url => islands.some(id => new URL(url).pathname.startsWith(`/img/insel-${id}-`))), JSON.stringify(originalKeys));
 
     offline = true;
     await context.setOffline(true);

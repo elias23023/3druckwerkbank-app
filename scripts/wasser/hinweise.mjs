@@ -35,7 +35,10 @@ async function check(width, height, ton) {
     assert.equal(await tonOf(page), ton);
 
     const blitz = page.locator((mobil ? '.m-head' : '.topbar') + ' [aria-label^="Hinweise"]');
-    const zahl = blitz.locator('.hinweiszahl');
+    // Since 30.12. the number on the button says what is NEW since the sheet was last open, and a small dot that something stands
+    // there anyway. How many there are in all is in the button's name: "Hinweise (6, davon 2 neu)", "Hinweise (6, nichts Neues)".
+    const zahl = blitz.locator('.hinweiszahl, .hinweispunkt');
+    const alleZahl = async () => Number(/^Hinweise \((\d+)/.exec(await blitz.getAttribute('aria-label') ?? '')?.[1] ?? NaN);
     const eintraege = page.locator('.sheet .hinweis');
     const ruhe = page.getByRole('group', { name: 'Leise Zeiten', exact: true });
     const einstellung = page.getByRole('group', { name: 'Hinweise', exact: true });
@@ -56,7 +59,8 @@ async function check(width, height, ton) {
     const gespeichert = () => page.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:ruhezeit:v1')));
 
     await zahl.waitFor();
-    const alle = Number(await zahl.textContent());
+    const alle = await alleZahl();
+    assert.equal(Number(await zahl.textContent()), alle, 'Vor dem ersten Öffnen ist alles neu');
     await klick(blitz);
     await eintraege.first().waitFor();
     const wichtig = await page.locator('.sheet .hinweis:is([data-stufe="warn"],[data-stufe="bad"])').count();
@@ -74,7 +78,7 @@ async function check(width, height, ton) {
       await oeffnen();
       await taste(einstellung, wahl);
       await schliessen();
-      if (anzahl) assert.equal(Number(await zahl.textContent()), anzahl);
+      if (anzahl) assert.equal(await alleZahl(), anzahl);
       else assert.equal(await zahl.count(), 0);
       await klick(blitz);
       await eintraege.first().waitFor();
@@ -114,7 +118,7 @@ async function check(width, height, ton) {
     await zahl.waitFor();
     await klick(blitz);
     await eintraege.first().waitFor();
-    assert.equal(Number(await zahl.textContent()), await eintraege.count());
+    assert.equal(await alleZahl(), await eintraege.count());
     assert.equal(await page.locator('.sheet .hinweisinfo').count(), 0);
     assert.deepEqual(fehler, []);
     console.log('OK · Hinweise, Tagwerk, leise Zeiten', width, height, ton, { alle, wichtig });

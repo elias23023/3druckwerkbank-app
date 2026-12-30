@@ -15,6 +15,11 @@ p { margin: 0; }
 .stage__bg { position: absolute; inset: 0; }
 .sky { position: absolute; inset: 0; z-index: var(--z-sky); transition: background var(--t-slow) var(--ease); }
 .land { position: absolute; inset: 0; z-index: var(--z-land); }
+/* The parallax numbers (Runde 3, T1): registered and NOT inherited. src/scene/Stage.tsx writes them only on the elements that
+   read them (.land img, .clouds, .sun-glow, each .island). On .stage every mouse move restyled the whole page (Start 552
+   elements, Material 1 472), because an inherited custom property reaches every descendant. */
+@property --px { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --py { syntax: "<number>"; inherits: false; initial-value: 0; }
 .land img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; transition: opacity 2.5s var(--ease); will-change: opacity; transform: translate(calc(var(--px, 0) * -8px), calc(var(--py, 0) * -5px)) scale(1.04); }
 .clouds { position: absolute; inset: 0; z-index: var(--z-clouds); pointer-events: none; overflow: hidden; transform: translate(calc(var(--px, 0) * -14px), calc(var(--py, 0) * -8px)); }
 .cloudbank { position: absolute; filter: blur(14px); animation: drift linear infinite; will-change: transform; }
@@ -31,7 +36,8 @@ p { margin: 0; }
 .frame { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); aspect-ratio: 16 / 9; width: min(100vw, calc(100vh * 16 / 9)); height: auto; container-type: size; z-index: var(--z-islands); }
 .islands { position: absolute; inset: 0; z-index: var(--z-islands); }
 
-.island { position: absolute; transform: translate(-50%, -50%) translate(calc(var(--px, 0) * var(--par, 0px)), calc(var(--py, 0) * var(--par, 0px))) scale(var(--s, 1)); transition: left var(--t-slow) var(--ease), top var(--t-slow) var(--ease), width var(--t-slow) var(--ease), opacity 600ms var(--ease), filter 600ms var(--ease), transform 600ms var(--ease); will-change: transform, opacity; cursor: pointer; text-align: center; }
+/* (Runde 3: the parallax moves islands sideways and a little up, never down: with the pointer on the dock they slid 20 px behind it) */
+.island { position: absolute; transform: translate(-50%, -50%) translate(calc(var(--px, 0) * var(--par, 0px)), calc(min(0, var(--py, 0)) * .35 * var(--par, 0px))) scale(var(--s, 1)); transition: left var(--t-slow) var(--ease), top var(--t-slow) var(--ease), width var(--t-slow) var(--ease), opacity 600ms var(--ease), filter 600ms var(--ease), transform 600ms var(--ease); will-change: transform, opacity; cursor: pointer; text-align: center; }
 .island--active { cursor: default; }
 .island__body { animation: float 7s ease-in-out infinite; filter: var(--season-filter, none); transition: filter 1.2s var(--ease); }
 /* --kraft (2.12.): the day pictures a little stronger in colour, the owner found the islands pale */
@@ -205,7 +211,7 @@ p { margin: 0; }
 .teil-fehler .btn { flex: none; }
 /* the three results of a print stand apart (a slip of the finger books material) */
 .ergebnis { display: inline-flex; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 900px), (orientation: portrait) and (max-width: 1100px) { .ergebnis { gap: 16px; } }   /* (the five veils kept drifting endlessly; 4.12.) */
+@media (max-width: 900px), (orientation: portrait) and (max-width: 1100px), (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) { .ergebnis { gap: 16px; } }   /* (the five veils kept drifting endlessly; 4.12.) */
 .carousel-nav { position: absolute; top: 52%; transform: translateY(-50%); width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
 .carousel-mobile { display: flex; gap: 8px; justify-content: center; }
 .mobile-only.carousel-mobile { display: none; }
@@ -910,6 +916,21 @@ p { margin: 0; }
 .island.island--hof.island--click:hover .island__img.island__img--nacht.island__img--nacht.island__img--neu { filter: brightness(1.14) saturate(1.02) drop-shadow(0 30px 40px rgba(0, 0, 0, .35)) drop-shadow(0 0 calc(var(--u) * 6.5) rgba(255, 176, 92, .55)) drop-shadow(0 0 calc(var(--u) * 18) rgba(255, 160, 70, .35)); }
 /* the lanterns go on one island after the other (Island.tsx): an island whose turn has not come waits in the shade of the dusk */
 .island__body.island__body--wartet { filter: var(--season-filter,) brightness(.62) saturate(.82); }
+/* ---- Fokus als Laterne ---- (Runde 3, technik; Island.tsx sets .island--fokus while the keyboard stands on an island)
+   The island lights up instead of standing in a white rectangle: its lit windows and lanterns come on (the 'licht' layer
+   above), a thin dark-amber rim follows its outline (readable over bright clouds) and an amber glow lies around it
+   (readable over a dark sky). The look takes the rectangle away for exactly this state (bogenglas.css, „Runde 3: technik“);
+   with forced colours the rectangle stays. No loop: one transition of the filter, none with reduced motion. */
+.stage .island.island--fokus > .island__body { filter: var(--season-filter,) drop-shadow(0 0 calc(var(--u) * .16) var(--fl-rand, #8f4a0a)) drop-shadow(0 0 calc(var(--u) * .16) var(--fl-rand, #8f4a0a)) drop-shadow(0 0 calc(var(--u) * 3) var(--fl-hof, rgba(255, 190, 110, .6))); transition: filter 260ms var(--ease); }
+/* by night: a light amber rim and a glow (a main island also stands in its amber glow, .island--hof above; a project island has only this one) */
+.stage[data-night="true"] .island.island--fokus > .island__body { filter: var(--season-filter,) drop-shadow(0 0 calc(var(--u) * .25) var(--fl-rand-nacht, #ffd596)) drop-shadow(0 0 calc(var(--u) * 4) var(--fl-hof-nacht, rgba(255, 176, 92, .45))); }
+:root[data-motion="reduziert"] .stage .island.island--fokus > .island__body { transition: none; }
+/* ---- Die Inseln kommen an ---- (Runde 3, technik; Island.tsx, only the first picture of a visit) The island rises a little and
+   fades in once it has a picture. `translate`, not `transform`: the body floats with its transform (keyframes "float"). */
+.stage .island__body--vor-ankunft { opacity: 0; translate: 0 calc(var(--u) * 5); }
+:root[data-motion="reduziert"] .stage .island__body--vor-ankunft { opacity: 1; translate: none; }
+.stage .island__body--ankunft { transition: filter 1.2s var(--ease), opacity 420ms var(--ease) var(--an-warte, 0ms), translate 620ms cubic-bezier(.2, .7, .2, 1) var(--an-warte, 0ms); }
+:root[data-motion="reduziert"] .stage .island__body--ankunft { transition: none; }
 /* warm air above the roof of the workshop: six soft wisps on one way, transform and opacity only. Fine and pale: warmth, not smoke. */
 .lz-luft { position: absolute; width: 0; height: 0; pointer-events: none; --d: calc(var(--u) * 3.6); --h: calc(var(--u) * 11); }
 /* (a still, soft glow right above the roof: where the warmth comes from) */
@@ -1032,7 +1053,7 @@ p { margin: 0; }
 
 /* Narrow desktop or browser zoom. Keep all desktop panels and the six islands.
    The page scrolls between the fixed navigation bars instead of shrinking the controls. */
-@media (min-width: 901px) and ((max-width: 1430px) or (max-height: 820px)) {
+@media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
   .stage { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain;
     inset: 64px 0 88px; padding: 14px 0 18px; scroll-padding: 12px; }
   .stage:has(.sheet, .cmd) { overflow-y: hidden; }

@@ -39,8 +39,11 @@ try {
     async function remove() {
       await page.goto(APP + '/#/material');
       await spool.click();
-      page.once('dialog', d => d.message().includes('Probe zur Wiederherstellung') ? d.accept() : d.dismiss());
       await page.getByRole('button', {name:'Rolle löschen',exact:true}).click();
+      // (a roll that prints name asks inside its sheet, since round 3: no browser dialog)
+      const sure = page.locator('.sheet .rollenfrage').getByRole('button', {name:'Trotzdem löschen',exact:true});
+      await page.waitForFunction(() => !document.querySelector('.sheet:not(.wa-geht)') || document.querySelector('.sheet .rollenfrage'));
+      if (await sure.count()) await sure.click();
       await page.waitForSelector('.sheet', { state:'detached' });
       await undo.waitFor();
       await page.mouse.move(1,1);
@@ -73,10 +76,19 @@ try {
 
     await remove();
     await page.goto(APP + '/#/heute');
+    // Two steps, one after the other (a stack since 30.12., src/lib/rueckgaengig.ts): the last one goes back first, then the one
+    // before it. (A step whose entry was changed since stays where it is: scripts/rueckgaengig-test.mjs.)
+    const rollen = () => page.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:v1')).state.spools.length);
+    const offen = () => page.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:v1')).state.tasks.filter(t => !t.done).length);
+    const vorher = await offen();
     await page.locator('.check[aria-pressed=false]').first().click();
+    const warte = async (fn, soll) => { for (let i = 0; i < 60 && await fn() !== soll; i++) await page.waitForTimeout(100); return fn(); };
+    assert.equal(await warte(offen, vorher - 1), vorher - 1);
     await page.keyboard.press('Control+z');
-    await page.locator('.toast').getByText(/Inzwischen geändert/).waitFor();
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:v1')).state.spools.length), 0);
+    assert.equal(await warte(offen, vorher), vorher, 'Der Haken geht zuerst zurück');
+    assert.equal(await rollen(), 0, 'Die Rolle bleibt dabei gelöscht');
+    await page.keyboard.press('Control+z');
+    assert.equal(await warte(rollen, 1), 1, 'Dann kommt die Rolle zurück');
     await reset();
     await page.reload({waitUntil:'networkidle'});
     await remove();
@@ -90,7 +102,7 @@ try {
     await page.keyboard.press('Control+z');
     assert.equal(await spool.count(), 0);
     assert.deepEqual(errors, []);
-    console.log('OK',width,'Frist bei Hover und Fokus, Strg+Z, ⌘Z, Textfeld und Sperre nach Änderung');
+    console.log('OK',width,'Frist bei Hover und Fokus, Strg+Z, ⌘Z, Textfeld und zwei Schritte nacheinander zurück');
     await page.close();
   }
 } finally { await browser.close(); }

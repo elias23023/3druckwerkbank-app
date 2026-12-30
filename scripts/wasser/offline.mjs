@@ -65,6 +65,7 @@ try {
     await area.fill('Fenster');
     await next();
     await next();
+    await page.waitForTimeout(600);   // (a tap within 0.4 s after the last step counts as the second half of a double tap: ProjektForm.tsx, create)
     await page.locator('.sheet__foot').getByRole('button',{name:'Projekt erstellen',exact:true}).click();
     await page.waitForSelector('.sheet',{state:'detached'});
     const state = await page.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1')).state);

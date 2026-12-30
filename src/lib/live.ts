@@ -100,8 +100,8 @@ const hasContent = (m: Values) => [...m.keys()].some((k) => !k.startsWith('setti
 const count = (m: Values) => { const n = (p: string) => [...m.keys()].filter((k) => k.startsWith(p)).length; return { projects: n('projects/'), spools: n('spools/'), devices: n('devices/') }; };
 
 /** Stand in den Store legen; danach gilt alles außer `keep` als abgeglichen. */
-function apply(m: Values, keep: Set<string> = new Set()) {
-  applying = true; basesOff(true); try { useStore.getState().applyLive(toState(m)); } finally { applying = false; basesOff(armed); }
+function apply(m: Values, keep: Set<string> = new Set(), andere = false) {
+  applying = true; basesOff(true); try { useStore.getState().applyLive(toState(m), andere); } finally { applying = false; basesOff(armed); }
   const cur = items(); lastObj = new Map();
   for (const k of [...synced.keys()]) if (!keep.has(k) && !cur.has(k)) synced.delete(k);
   for (const [k, v] of cur) if (!keep.has(k)) synced.set(k, JSON.stringify(v));
@@ -608,7 +608,7 @@ async function open(id: number, g: number) {
   if (localHas && !ws?.personal) c.backupLocal('Werkstatt gewechselt');
   const sk = `settings/u${userId}`; const carried = !remote.has(sk);
   if (carried) remote.set(sk, useStore.getState().settings); // eigene Einstellungen in eine neue Werkstatt mitnehmen
-  apply(remote); if (carried) synced.delete(sk); // not on the server yet: the push below sends them (a reader's too, see above)
+  apply(remote, undefined, true); if (carried) synced.delete(sk); // not on the server yet: the push below sends them (a reader's too, see above)
   arm(g); saveMeta();
   c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString() });
   if (diff().length) void push(); else publish();
@@ -690,7 +690,7 @@ export function takeRemote() {
   if (!pendingRemote) return; const g = gen; const remote = pendingRemote; pendingRemote = null;
   // an account without settings of this member (as in `open`): the ones of this browser stay instead of the defaults, and are sent
   const sk = own(); const carried = !remote.has(sk); if (carried) remote.set(sk, useStore.getState().settings);
-  c.backupLocal('Stand aus dem Konto übernommen', { userId, wid }); refused.clear(); synced.clear(); apply(remote); if (carried) synced.delete(sk); arm(g); saveMeta();
+  c.backupLocal('Stand aus dem Konto übernommen', { userId, wid }); refused.clear(); synced.clear(); apply(remote, undefined, true); if (carried) synced.delete(sk); arm(g); saveMeta();
   c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString(), error: undefined, local: undefined, remote: undefined });
   toast('Stand aus dem Konto übernommen. Der vorige Stand dieses Browsers ist gesichert.');
   if (diff().length) void push(); else publish();

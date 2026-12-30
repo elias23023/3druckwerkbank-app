@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useStore } from '../store';
 import { flushSync, saveWarning } from '../lib/cloud';
 import { applyUpdate, useUpdateReady } from '../lib/pwa';
-import { dropNotice, useNotice } from '../lib/notice';
+import { dropNotice, spend, turnOf, useNotice } from '../lib/notice';
 import { IRefresh } from './Icons';
 
 function canReload() {
@@ -40,10 +40,13 @@ function watchHeld(el: HTMLElement, hold: (paused: boolean) => void) {
     document.removeEventListener('visibilitychange', sync);
   };
 }
-const NOTICE_MS = 8000; // as long as a "Rückgängig": both offer a step that needs reading first
+// „Strg Z“ or „⌘Z“: the key that takes the last step back, shown in the hint (until Runde 3 it stood only in a tooltip)
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+function UndoKey() { return MAC ? <kbd className="toast__taste" aria-hidden>⌘Z</kbd> : <kbd className="toast__taste" aria-hidden>Strg Z</kbd>; }
 
 /** Kurzer Hinweis am unteren Rand; nach dem Löschen oder Abbrechen mit „Rückgängig“. Ohne anderen Hinweis: „Neue Version“, wenn ein neuerer Stand der App bereitliegt.
  *  key per toast: a new toast is a new element, so the old one is really removed and (Wasser-Look) leaves softly as an inert copy under the new one (wasser.js, option "toasts").
+ *  „Rückgängig“ is a small stack (src/lib/rueckgaengig.ts): the hint names how many steps it holds, the key takes them back one by one.
  *  Order: the store's hint first (a "Rückgängig" keeps its full time whatever else wants to speak), then a hint that offers a step
  *  (src/lib/notice.ts: an entry the account did not take, "Ansehen"), then the new version. */
 export function Toast() {
@@ -57,22 +60,23 @@ export function Toast() {
     const off = watchHeld(el, (paused) => useStore.getState().pauseUndo(toast.id, paused));
     return () => { off(); useStore.getState().pauseUndo(toast.id, false); };
   }, [toast]);
-  // The offered step has its own time. It runs only while the hint is on the screen: covered by a hint of the store it waits and
-  // then comes back for its whole time.
+  // The offered step has ONE time on the screen (src/lib/notice.ts `turnOf`). It runs only while the hint is shown: covered by a
+  // hint of the store it waits and comes back for what is left (not for the whole time again); a quiet one that grew old is dropped.
   useEffect(() => {
     const el = notice.current;
     if (!el || !step) return;
-    let left = NOTICE_MS, since = 0; let timer: ReturnType<typeof setTimeout> | undefined;
+    let left = turnOf(step), since = 0; let timer: ReturnType<typeof setTimeout> | undefined;
+    if (!left) { dropNotice(step.id); return; }
     const off = watchHeld(el, (paused) => {
       if (paused && timer !== undefined) { clearTimeout(timer); timer = undefined; left = Math.max(0, left - (performance.now() - since)); }
       else if (!paused && timer === undefined) { since = performance.now(); timer = setTimeout(() => dropNotice(step.id), left); }
     });
-    return () => { off(); clearTimeout(timer); };
+    return () => { off(); if (timer !== undefined) { clearTimeout(timer); left = Math.max(0, left - (performance.now() - since)); } spend(step, left); };
   }, [step]);
   if (!toast && !step && !update) return null;
   return (
     <div ref={notice} key={toast?.id ?? (step ? `step-${step.id}` : 'update')} className="glass glass--strong toast" role="status">
-      <span>{toast?.text ?? step?.text ?? 'Neue Version verfügbar'}</span>
+      <span>{toast?.text ?? step?.text ?? 'Neue Version verfügbar'}{toast?.steps ? <span className="toast__schritte"> · {toast.steps} Schritte</span> : null}</span>
       {step ? (
         <button className="btn btn--sm toast__undo" onClick={step.run}><span>{step.label}</span></button>
       ) : !toast ? (
@@ -80,8 +84,11 @@ export function Toast() {
           <IRefresh width={15} height={15} aria-hidden /> <span>Neu laden</span>
         </button>
       ) : toast.undo ? (
-        <button className="btn btn--sm toast__undo" onClick={undo} aria-keyshortcuts="Control+Z Meta+Z"
-          title="Rückgängig (Strg+Z oder ⌘Z)"><span>Rückgängig</span></button>
+        <>
+          <button className="btn btn--sm toast__undo" onClick={undo} aria-keyshortcuts="Control+Z Meta+Z"
+            title="Rückgängig (Strg+Z oder ⌘Z)"><span>Rückgängig</span></button>
+          <UndoKey />
+        </>
       ) : null}
     </div>
   );

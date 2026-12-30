@@ -39,7 +39,7 @@
 .stage .ui .start-neben .erststart .willkommen__konto { font-size: 12.5px; text-wrap: pretty; }
 /* A narrow or low window: the desktop is a page that rolls and the welcome a card in its flow, over both columns (global.css,
    block "Narrow desktop"). Nothing is zoomed there, so the sizes are said as they are. */
-@media (min-width: 901px) and ((max-width: 1430px) or (max-height: 820px)) {
+@media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
   /* (first on the page, before the card of the day and the quote: a newcomer reads what this is before anything else) */
   .stage .ui .start-neben > section.willkommen { order: -3; gap: 12px; padding: 20px 22px 18px; }
   .stage .ui .start-neben .erststart.willkommen .btn { min-height: 40px; }
@@ -80,7 +80,7 @@
    Material island; and it ends 10 px left of the Projekte island (at 16:9 and 16:10 the look's 17cqw reached up to 64 px
    into that island's picture, the card stood on its first tree). The column is zoomed, so lengths are reckoned back.
    The selector outweighs the look's (.stage .ui .start-neben), which comes later in the stylesheet. */
-@media (min-width: 1431px) and (min-height: 821px) {
+@media (min-width: 1600px) and (min-height: 906px) {
   .stage .ui .panel-col.start-neben:has(> .es) {
     bottom: calc((50vh - 0.13 * min(56.25vw, 100vh) + 5px) / var(--ui-scale, 1));
     width: min(17cqw, calc((46.8vw - 0.33125 * min(100vw, 177.78vh) - 10px) / var(--ui-scale, 1)));
@@ -89,7 +89,7 @@
 /* narrower than 16:9 the card is too narrow for both links with the word in brackets (the title of the link still says it) */
 @media (max-aspect-ratio: 1775/1000) { .stage .es .es-frei { display: none; } }
 /* ... and at 16:10 its longest row needs every pixel to stay on one line (a row of two lines makes the list roll) */
-@media (min-width: 1431px) and (min-height: 821px) and (max-aspect-ratio: 1775/1000) {
+@media (min-width: 1600px) and (min-height: 906px) and (max-aspect-ratio: 1775/1000) {
   .stage .ui .panel-col.start-neben > .es { padding-inline: 10px; }
   .stage .ui .start-neben > .es .es-zeile { padding-inline: 7px; gap: 6px; }
   .stage .ui .start-neben > .es .panel__head { gap: 6px; }

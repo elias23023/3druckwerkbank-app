@@ -14,7 +14,7 @@
    opened stand side by side.
    The side columns stand on the block: their lower edge is 31.7 % (10.5 + 20 + the gap), set in ProjektInnen.tsx.
    Only where the panels lie free over the scene; on a narrow or low window they flow as a page (global.css, same query). */
-@media (min-width: 1431px) and (min-height: 821px) {
+@media (min-width: 1600px) and (min-height: 906px) {
   .stage .bottom-row--innen { height: 20%; max-height: none; pointer-events: none;
     grid-template-columns: 23.504% minmax(0, 1fr) calc(11.752% - 6px) calc(11.752% - 6px); grid-template-rows: minmax(0, 1fr) auto; }
   .stage .bottom-row--innen > .panel { min-height: 0; pointer-events: auto; }

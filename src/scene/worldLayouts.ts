@@ -14,7 +14,8 @@ export const START_POS: Record<WorldId, [number, number, number, number]> = {
   // 2.12.: the six closer in size (owner: "Heute ist riesig, Wetter winzig")
   // since the new islands (2.12., round 2) a little larger, so the names on their panels stay readable (about 11 px and more)
   heute: [50, 34, 32.5, 0], projekte: [27, 50.7, 21, 0.1], druck: [73, 50.7, 21, 0.1],
-  material: [17.6, 77.5, 21, 0.2], wetter: [50, 78, 21, 0.15], archiv: [82.4, 77.5, 21, 0.2],
+  // (30.12.: Wetter 2.5 % higher. With the pointer on the dock the parallax pushed it 22 px behind the dock at 2000x993, 14 px at 1920x1080)
+  material: [17.6, 77.5, 21, 0.2], wetter: [50, 75.5, 21, 0.15], archiv: [82.4, 77.5, 21, 0.2],
 };
 export function startIslands(): Placement[] {
   return ORDER.map((w) => { const [x, y, size, depth] = START_POS[w]; return { key: `w-${w}`, x, y, size, depth, world: w, label: LABELS[w][0], sub: LABELS[w][1] }; });
@@ -24,9 +25,13 @@ const RING: [number, number, number, number][] = [[12, 47, 16, 0.5], [88, 47, 16
 
 /** Per-world overrides so neighbour islands stay visible beside that world's panels (side columns start lower there). */
 // the fifth slot sits right of the search field (top centre is covered by it)
-const HIGH_RING: typeof RING = [[11, 27, 10.5, 0.5], [89, 27, 10.5, 0.5], [25, 9, 9.5, 0.66], [75, 9.5, 9.5, 0.66], [61.5, 9, 8, 0.78]];
-// Wetter: der fünfte Platz (dort steht „Archiv“) liegt etwas höher, in der Lücke zwischen Suchfeld und Uhr. Sonst steht auf einem 2:1-Bildschirm (2000×993) das Wetterschild „Luftdruck“ auf seiner Beschriftung
-const WETTER_RING: typeof RING = [...HIGH_RING.slice(0, 4), [61.5, 5.5, 8, 0.78]];
+// 30.12. (measured at 1920x1080 and 2000x993, scripts of the round): the right neighbour stood 12 to 17 px under the quote field
+// (roof cut flat): 2.2 % lower, its sign ends 6 px above the right column (which begins at 38 %; the left one at 36.5 %). The
+// fourth 0.9 % lower (it touched the clock chip), the third 1 % to the right and 3.2 % lower (the bar now begins at 3.2 % in every world, and with „Meine Werkstatt“ or the name of a workshop its left group reaches under it), the
+// fifth 1.7 % lower: its crown was hidden behind the search field, it now hangs under it, above the tree of the Heute island.
+const HIGH_RING: typeof RING = [[11, 27, 10.5, 0.5], [89, 29.2, 10.5, 0.5], [26, 12.2, 9.5, 0.66], [75, 10.4, 9.5, 0.66], [61.5, 10.7, 8, 0.78]];
+// Wetter: der fünfte Platz (dort steht „Archiv“) liegt rechts neben dem Suchfeld (seit 30.12.; vorher halb dahinter, bei 61,5/5,5). Unter dem Suchfeld stünde auf einem 2:1-Bildschirm (2000×993) das Wetterschild „Luftdruck“ auf seiner Beschriftung
+const WETTER_RING: typeof RING = [...HIGH_RING.slice(0, 4), [67.7, 9, 8, 0.78]];
 const RING_BY_WORLD: Partial<Record<WorldId, typeof RING>> = { heute: HIGH_RING, druck: HIGH_RING, material: HIGH_RING, wetter: WETTER_RING, archiv: HIGH_RING };
 // the main islands are wide (3:2), so they get more width than the old square sprites
 const CENTRE_BY_WORLD: Partial<Record<WorldId, [number, number, number]>> = { heute: [50, 34, 40], druck: [50, 34.5, 30], material: [50, 34.5, 30], wetter: [50, 34.5, 30], archiv: [50, 34.5, 30] };
@@ -64,8 +69,8 @@ export function projectCarousel(projects: Project[], activeIndex: number, shown?
     if (r === 0) out.push({ key: `p-${p.id}`, x: 50, y: 40, size: 30, depth: 0, projectId: p.id });
     else if (r === -1) out.push({ key: `p-${p.id}`, x: 16, y: 52, size: 17, depth: 0.4, projectId: p.id, label: p.name, labelSize: 'small' });
     else if (r === 1) out.push({ key: `p-${p.id}`, x: 84, y: 52, size: 17, depth: 0.4, projectId: p.id, label: p.name, labelSize: 'small' });
-    else if (r === -2) out.push({ key: `p-${p.id}`, x: 6.5, y: 35.5, size: 9, depth: 0.7, projectId: p.id, label: p.name, labelSize: 'small' });
-    else if (r === 2) out.push({ key: `p-${p.id}`, x: 93.5, y: 35.5, size: 9, depth: 0.7, projectId: p.id, label: p.name, labelSize: 'small' });
+    else if (r === -2) out.push({ key: `p-${p.id}`, x: 6.5, y: 36.3, size: 9, depth: 0.7, projectId: p.id, label: p.name, labelSize: 'small' });
+    else if (r === 2) out.push({ key: `p-${p.id}`, x: 93.5, y: 36.3, size: 9, depth: 0.7, projectId: p.id, label: p.name, labelSize: 'small' });
     else out.push({ key: `p-${p.id}`, x: 50 + ((r ?? i - activeIndex) < 0 ? -34 : 34), y: 22, size: 6, depth: 0.92, projectId: p.id, opacity: 0 });
   });
   return out;

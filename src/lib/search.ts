@@ -1,45 +1,160 @@
 import type { Store } from '../store';
 import { fold, fmtDate, resultLabel } from './format';
 import { WORLDS } from '../types';
+import { jetzt, type Ziel } from './kompass';
+import { rollenwahlname } from './rollensuche';
+import { startSperre } from './startsperre';
 
-export interface Hit { group: string; id: string; title: string; subtitle?: string; keywords: string; action: () => void }
+export interface Hit { group: string; id: string; title: string; subtitle?: string; keywords: string; action: () => void;
+  /** how much its kind counts (see GEWICHT); without it 1 */ gewicht?: number; /** the key that does the same without the search (worlds) */ taste?: string;
+  /** after the action the keyboard goes to this field (a selector; only where the desktop has it) */ fokus?: string;
+  /** longer text about the thing (a description): found only as a weak hit, never above the thing that carries the word in its name */ text?: string;
+  /** a row of "Jetzt" that only points at a thing: with a question the thing itself is found, the row stays out */ zeiger?: boolean }
 
-export function buildIndex(s: Store, nav: (h: string) => void): Hit[] {
+/**
+ * (Runde 3) The groups stand in ONE order, whatever is typed (before, they came in the order of their best hit and changed
+ * places with each letter): what leads somewhere first, then the things themselves, their history last.
+ */
+export const GRUPPEN = ['Jetzt', 'Zuletzt', 'Welten', 'Aktionen', 'Projekte', 'Archiv', 'Drucke', 'Aufgaben', 'Rollen', 'Geräte', 'Werkzeuge', 'Versionen', 'Historie'] as const;
+/** The thing itself counts more than what was written about it: a world or a command 1.3, a project, spool, device, running print 1.2, a version 0.9, a line of the history 0.6. */
+export const GEWICHT = { welt: 1.3, aktion: 1.3, ding: 1.2, aufgabe: 1, version: 0.9, archiv: 0.9, alt: 0.7, historie: 0.6, abgelegt: 0.5 } as const;
+
+/** What stands in each world, by the names on its panels: "druckplan" or "solar" leads to the world that has it. */
+const INHALT: Record<string, string> = {
+  heute: 'aufgaben termine druckfenster tagesplan', projekte: 'inseln ideen vorlagen filter', druck: 'druckplan warteschlange eingang statistik wartung historie bambu',
+  material: 'rollen materialbestand einkauf einkaufsliste fehlmengen trocknung qr-etikett', wetter: 'solarplanung solarstrom solarfenster energie vorhersage regen tageslicht druckfenster', archiv: 'jahrbuch werkstattjahrbuch zeitreise erfahrungen berichte statistik',
+};
+
+/** Where a row of "Jetzt" leads (src/lib/kompass.ts). */
+function gehe(s: Store, nav: (h: string) => void, z: Ziel) {
+  const page = (pid: string) => `#/projekte/${encodeURIComponent(pid)}`;
+  switch (z.art) {
+    case 'druck': nav('#/druck'); s.openSheet({ kind: 'druck', printId: z.printId }); break;
+    case 'aendern': nav(page(z.projectId)); s.openSheet({ kind: 'neuerDruck', projectId: z.projectId, aendern: z.printId }); break;
+    case 'projekt': nav(page(z.projectId)); if (z.tab) s.openSheet({ kind: 'projektDetail', projectId: z.projectId, tab: z.tab }); break;
+    case 'geraet': nav('#/druck'); s.openSheet({ kind: 'geraet', deviceId: z.deviceId }); break;
+    case 'rolle': nav('#/material'); s.openSheet({ kind: 'spule', spoolId: z.spoolId }); break;
+    case 'heute': nav('#/heute'); break;
+    case 'neu': s.openSheet(z.was === 'drucker' ? { kind: 'geraetForm', deviceKind: 'drucker' } : z.was === 'rolle' ? { kind: 'spule' } : { kind: 'projektForm' }); break;
+  }
+}
+
+export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now()): Hit[] {
   const out: Hit[] = [];
-  for (const w of WORLDS) out.push({ group: 'Welten', id: `w-${w.id}`, title: `Gehe zu ${w.label}`, subtitle: w.sub, keywords: `${w.label} welt ${w.sub}`, action: () => nav(`#/${w.id}`) });
+  const page = (pid: string) => `#/projekte/${encodeURIComponent(pid)}`;
+  // (Runde 3) a hit inside a project opens the project AND the sheet that shows it (before: the top of the project, nothing marked)
+  const imProjekt = (pid: string, tab: 'aufgaben' | 'versionen' | 'historie') => () => { nav(page(pid)); s.openSheet({ kind: 'projektDetail', projectId: pid, tab }); };
+  // "Jetzt": the compass (src/lib/kompass.ts). Shown without a question; with one, its rows are found like any other.
+  for (const j of jetzt({ projects: s.projects ?? [], tasks: s.tasks ?? [], prints: s.prints ?? [], devices: s.devices ?? [], spools: s.spools ?? [], sperre: startSperre({ devices: s.devices ?? [], prints: s.prints ?? [], spools: s.spools ?? [] }, now) }, now)) out.push({ group: 'Jetzt', id: j.id, title: j.title, subtitle: j.subtitle, keywords: '', gewicht: GEWICHT.aufgabe, zeiger: !j.befehl, action: () => gehe(s, nav, j.ziel) });
+  out.push({ group: 'Welten', id: 'w-start', title: 'Gehe zu Start', subtitle: 'Alle Inseln der Werkstatt', keywords: 'start startseite übersicht anfang home welt inseln', gewicht: GEWICHT.welt, taste: '0', action: () => nav('#/start') });
+  for (const w of WORLDS) out.push({ group: 'Welten', id: `w-${w.id}`, title: `Gehe zu ${w.label}`, subtitle: w.sub, keywords: `${w.label} welt ${w.sub} ${INHALT[w.id] ?? ''}`, gewicht: GEWICHT.welt, taste: w.key, action: () => nav(`#/${w.id}`) });
   const projects = s.projects.filter((p) => !p.deletedAt);
-  for (const p of projects) out.push({ group: p.archivedAt ? 'Archiv' : 'Projekte', id: p.id, title: p.name, subtitle: `${p.type} · ${p.stage} · ${p.progress} %`, keywords: `${p.name} ${p.description} ${p.type} ${p.areas.join(' ')} ${p.tags.join(' ')} ${p.versions.map((v) => v.label + ' ' + v.status).join(' ')}`, action: () => nav(`#/projekte/${encodeURIComponent(p.id)}`) });
-  for (const p of projects) for (const v of p.versions) out.push({ group: 'Versionen', id: v.id, title: `${p.name} · ${v.label}`, subtitle: `${v.status} · ${v.changes.join(', ')}`, keywords: `${p.name} ${v.label} ${v.status} version beste aktuell final ${v.changes.join(' ')}`, action: () => nav(`#/projekte/${encodeURIComponent(p.id)}`) });
-  for (const t of s.tasks.filter((t) => !t.done && !t.skipped)) { const p = projects.find((x) => x.id === t.projectId); if (t.projectId && (!p || p.archivedAt)) continue; out.push({ group: 'Aufgaben', id: t.id, title: t.title, subtitle: p?.name ?? t.kind, keywords: `${t.title} ${t.kind} aufgabe ${p?.name ?? ''}`, action: () => (p ? nav(`#/projekte/${encodeURIComponent(p.id)}`) : nav('#/heute')) }); }
-  for (const pr of s.prints) { const p = projects.find((x) => x.id === pr.projectId); out.push({ group: 'Drucke', id: pr.id, title: pr.name, subtitle: `${pr.status}${pr.result ? ' · ' + resultLabel(pr.result) : ''}`, keywords: `${pr.name} druck ${pr.status} ${pr.result ?? ''} ${p?.name ?? ''}`, action: () => { nav('#/druck'); s.openSheet({ kind: 'druck', printId: pr.id }); } }); }
-  for (const sp of s.spools) out.push({ group: 'Rollen', id: sp.id, title: sp.label, subtitle: [sp.material, sp.brand, sp.emptiedAt ? 'aufgebraucht' : sp.location].filter(Boolean).join(' · '), keywords: `${sp.label} ${sp.material} ${sp.brand} ${sp.colorName} ${sp.emptiedAt ? 'aufgebraucht' : sp.location} rolle filament spule`, action: () => { nav('#/material'); s.openSheet({ kind: 'spule', spoolId: sp.id }); } });
-  for (const d of s.devices) out.push({ group: d.kind === 'werkzeug' ? 'Werkzeuge' : 'Geräte', id: d.id, title: d.name, subtitle: [d.model, d.status].filter(Boolean).join(' · '), keywords: `${d.name} ${d.model} ${d.kind} ${d.kind === 'werkzeug' ? 'werkzeug' : 'drucker gerät'} ${d.location}`, action: () => { if (d.kind === 'werkzeug') s.openSheet({ kind: 'geraetForm', deviceId: d.id, returnTo: 'werkzeuge' }); else { nav('#/druck'); s.openSheet({ kind: 'geraet', deviceId: d.id }); } } });
-  for (const p of projects) for (const h of p.history.slice(0, 20)) out.push({ group: 'Historie', id: h.id, title: h.title, subtitle: `${p.name} · ${h.detail ?? fmtDate(h.at)}`, keywords: `${h.title} ${h.detail ?? ''} ${h.type} ${p.name}`, action: () => nav(`#/projekte/${encodeURIComponent(p.id)}`) });
-  out.push({ group: 'Aktionen', id: 'a-new', title: 'Neues Projekt anlegen', keywords: 'neu projekt anlegen erstellen', action: () => s.openSheet({ kind: 'projektForm' }) });
-  out.push({ group: 'Aktionen', id: 'a-spool', title: 'Neue Rolle anlegen', keywords: 'neu rolle filament anlegen', action: () => s.openSheet({ kind: 'spule' }) });
-  out.push({ group: 'Aktionen', id: 'a-printer', title: 'Drucker anlegen', keywords: 'neu drucker gerät anlegen hinzufügen', action: () => s.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' }) });
-  out.push({ group: 'Aktionen', id: 'a-tool', title: 'Werkzeug anlegen', keywords: 'neu werkzeug anlegen hinzufügen', action: () => s.openSheet({ kind: 'geraetForm', deviceKind: 'werkzeug', returnTo: 'werkzeuge' }) });
-  out.push({ group: 'Aktionen', id: 'a-devices', title: 'Geräte & Werkzeuge verwalten', keywords: 'geräte werkzeuge drucker ams trockner verwalten bearbeiten löschen', action: () => s.openSheet({ kind: 'geraete' }) });
-  out.push({ group: 'Aktionen', id: 'a-konto', title: 'Konto & Synchronisation', keywords: 'konto anmelden login google sync synchronisation abmelden', action: () => s.openSheet({ kind: 'konto' }) });
-  out.push({ group: 'Aktionen', id: 'a-settings', title: 'Einstellungen öffnen', keywords: 'einstellungen thema bewegung export import', action: () => s.openSheet({ kind: 'einstellungen' }) });
-  out.push({ group: 'Aktionen', id: 'a-about', title: 'Über diesen Entwurf', keywords: 'über info entwurf funktioniert demo später', action: () => s.openSheet({ kind: 'ueber' }) });
+  for (const p of projects) out.push({ group: p.archivedAt ? 'Archiv' : 'Projekte', id: p.id, title: p.name, subtitle: `${p.type} · ${p.stage} · ${p.progress} %`, keywords: `${p.name} ${p.type} ${p.areas.join(' ')} ${p.tags.join(' ')} ${p.versions.map((v) => v.label + ' ' + v.status).join(' ')} projekt`, text: p.description, gewicht: p.archivedAt ? GEWICHT.archiv : GEWICHT.ding, action: () => nav(page(p.id)) });
+  // (the fixed words "beste aktuell final" are gone: every version was found for "final", a discarded one for "beste". The status is a keyword of its own.)
+  for (const p of projects) for (const v of p.versions) out.push({ group: 'Versionen', id: v.id, title: `${p.name} · ${v.label}`, subtitle: `${v.status} · ${v.changes.join(', ')}`, keywords: `${p.name} ${v.label} ${v.status} version ${v.changes.join(' ')}`, gewicht: GEWICHT.version, action: imProjekt(p.id, 'versionen') });
+  for (const t of s.tasks.filter((t) => !t.done && !t.skipped)) { const p = projects.find((x) => x.id === t.projectId); if (t.projectId && (!p || p.archivedAt)) continue; out.push({ group: 'Aufgaben', id: t.id, title: t.title, subtitle: p?.name ?? t.kind, keywords: `${t.title} ${t.kind} aufgabe ${p?.name ?? ''}`, gewicht: GEWICHT.aufgabe, action: p ? imProjekt(p.id, 'aufgaben') : () => nav('#/heute') }); }
+  for (const pr of s.prints) { const p = projects.find((x) => x.id === pr.projectId); const lebt = pr.status === 'läuft' || pr.status === 'wartend' || pr.status === 'geplant'; out.push({ group: 'Drucke', id: pr.id, title: pr.name, subtitle: `${pr.status}${pr.result ? ' · ' + resultLabel(pr.result) : ''}`, keywords: `${pr.name} druck ${pr.status} ${pr.result ?? ''} ${p?.name ?? ''}`, gewicht: lebt ? GEWICHT.ding : GEWICHT.alt, action: () => { nav('#/druck'); s.openSheet({ kind: 'druck', printId: pr.id }); } }); }
+  // a spool put away as used up is found when asked for, says so, and stands behind the ones on the shelf
+  for (const sp of s.spools) out.push({ group: 'Rollen', id: sp.id, title: rollenwahlname(sp), subtitle: [sp.material, sp.brand, sp.emptiedAt ? 'aufgebraucht' : sp.location].filter(Boolean).join(' · '), keywords: `${sp.label} ${sp.material} ${sp.brand} ${sp.colorName} ${sp.emptiedAt ? 'aufgebraucht abgelegt leer' : sp.location} rolle filament spule`, gewicht: sp.emptiedAt ? GEWICHT.abgelegt : GEWICHT.ding, action: () => { nav('#/material'); s.openSheet({ kind: 'spule', spoolId: sp.id }); } });
+  for (const d of s.devices) out.push({ group: d.kind === 'werkzeug' ? 'Werkzeuge' : 'Geräte', id: d.id, title: d.name, subtitle: [d.model, d.status].filter(Boolean).join(' · '), keywords: `${d.name} ${d.model} ${d.kind} ${d.kind === 'werkzeug' ? 'werkzeug' : 'drucker gerät'} ${d.location}`, gewicht: GEWICHT.ding, action: () => { if (d.kind === 'werkzeug') s.openSheet({ kind: 'geraetForm', deviceId: d.id, returnTo: 'werkzeuge' }); else { nav('#/druck'); s.openSheet({ kind: 'geraet', deviceId: d.id }); } } });
+  for (const p of projects) for (const h of p.history.slice(0, 20)) out.push({ group: 'Historie', id: h.id, title: h.title, subtitle: `${p.name} · ${h.detail ?? fmtDate(h.at)}`, keywords: `${h.title} ${h.detail ?? ''} ${h.type} ${p.name}`, gewicht: GEWICHT.historie, action: imProjekt(p.id, 'historie') });
+  // ---- commands: each one only opens or switches what exists ----
+  const a = (id: string, title: string, keywords: string, action: () => void, subtitle?: string) => out.push({ group: 'Aktionen', id, title, subtitle, keywords, gewicht: GEWICHT.aktion, action });
+  if (s.ui?.toast?.undo) a('a-undo', 'Rückgängig', 'rückgängig zurücknehmen undo wiederherstellen', () => s.undo(), s.ui.toast.text);
+  a('a-new', 'Neues Projekt anlegen', 'neu projekt anlegen erstellen idee festhalten', () => s.openSheet({ kind: 'projektForm' }));
+  out.push({ group: 'Aktionen', id: 'a-task', title: 'Neue Aufgabe', subtitle: 'Auf Heute eintragen', keywords: 'neu aufgabe anlegen hinzufügen todo erledigen', gewicht: GEWICHT.aktion, fokus: 'input[aria-label="Neue Aufgabe"]', action: () => nav('#/heute') });
+  a('a-spool', 'Neue Rolle anlegen', 'neu rolle filament spule anlegen', () => s.openSheet({ kind: 'spule' }));
+  a('a-printer', 'Drucker anlegen', 'neu drucker gerät anlegen hinzufügen', () => s.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' }));
+  a('a-tool', 'Werkzeug anlegen', 'neu werkzeug anlegen hinzufügen', () => s.openSheet({ kind: 'geraetForm', deviceKind: 'werkzeug', returnTo: 'werkzeuge' }));
+  a('a-inseln', 'Alle Inseln', 'alle inseln projekte übersicht raster', () => { nav('#/projekte'); s.openSheet({ kind: 'inseln' }); }, 'Jedes Projekt auf einen Blick');
+  if (projects.some((p) => p.archivedAt)) a('a-archiv', 'Ganzes Archiv', 'ganzes archiv alle abgeschlossenen projekte übersicht', () => { nav('#/archiv'); s.openSheet({ kind: 'inseln', archiv: true }); }, 'Alle abgeschlossenen Projekte');
+  a('a-hinweise', 'Hinweise ansehen', 'hinweise meldungen warnungen konflikte blitz', () => s.openSheet({ kind: 'hinweise' }));
+  a('a-ort', 'Ort wählen', `ort wählen ändern standort wetter stadt position ${s.settings?.location?.name ?? ''}`, () => s.openSheet({ kind: 'ort' }));
+  a('a-bereich', 'Werkstatt wechseln', 'werkstatt wechseln bereich beispiel meine werkstatt demo mitglieder einladung', () => s.openSheet({ kind: 'bereich' }));
+  a('a-devices', 'Geräte & Werkzeuge verwalten', 'geräte werkzeuge drucker ams trockner verwalten bearbeiten löschen', () => s.openSheet({ kind: 'geraete' }));
+  a('a-konto', 'Konto & Synchronisation', 'konto anmelden login google sync synchronisation abmelden', () => s.openSheet({ kind: 'konto' }));
+  a('a-settings', 'Einstellungen öffnen', 'einstellungen thema bewegung export import daten sichern sicherung backup erscheinungsbild papierkorb leise zeit', () => s.openSheet({ kind: 'einstellungen' }));
+  if (s.settings) for (const [theme, wort, mehr] of [['hell', 'Hell', 'heller modus licht tag'], ['dunkel', 'Dunkel', 'dunkler modus nacht dark'], ['auto', 'Automatisch', 'auto system tageszeit']] as const) a(`a-ton-${theme}`, `Erscheinungsbild: ${wort}`, `erscheinungsbild thema ton ${wort} ${mehr}`, () => s.setSettings({ theme }), s.settings.theme === theme ? 'ist eingestellt' : undefined);
+  a('a-datenschutz', 'Datenschutz', 'datenschutz daten privat speicher löschen', () => s.openSheet({ kind: 'datenschutz' }));
+  a('a-about', 'Über diesen Entwurf', 'über info entwurf funktioniert demo später hilfe tastatur', () => s.openSheet({ kind: 'ueber' }));
   return out;
 }
 
 /** The words of a text: what stands between spaces, and what follows a hyphen, a bracket or a slash ("ESP32-Wettergehäuse", "(ASA)"). */
 const wordsOf = (text: string) => [...text.split(/\s+/), ...text.split(/[^\p{L}\p{N}]+/u)].filter(Boolean);
+/** What the search compares: folded like everywhere (ä = ae, ß = ss), and "×12" is found as "x12". */
+const norm = (text: string) => fold(text).replace(/×/g, 'x');
 
-export function score(h: Hit, q: string): number {
-  const f = fold(q).trim(); if (!f) return 1;
-  const t = fold(h.title), k = fold(h.keywords);
+/** At most one edit between the two (a letter missing, too many, another one, two swapped). */
+export function fastGleich(a: string, b: string): boolean {
+  if (a === b) return true;
+  const la = a.length, lb = b.length; if (Math.abs(la - lb) > 1) return false;
+  let i = 0; while (i < la && i < lb && a[i] === b[i]) i += 1;
+  if (la === lb) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  return la < lb ? a.slice(i) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i);
+}
+/** A typo: the word (4 letters or more) is one edit away from the beginning of a word of the text. */
+const tippfehler = (w: string, list: string[]) => w.length >= 4 && list.some((x) => [w.length - 1, w.length, w.length + 1].some((n) => n >= 3 && n <= x.length && fastGleich(w, x.slice(0, n))));
+/** "aufgaben" also asks for "aufgabe": a trailing en, n, e or s goes when four letters stay ... */
+const stamm = (w: string) => { const m = /^(.{4,}?)(?:en|n|e|s)$/.exec(w); return m ? m[1] : w; };
+/** ... and it fits a word that is this stem with an ending of its own ("aufgab": "aufgabe"; not "best": "bestand"). */
+const imStamm = (st: string, list: string[]) => list.some((x) => x.startsWith(st) && x.length <= st.length + 2);
+
+/**
+ * How well the question fits the hit; 0: not at all. Every word of the question must be found. The title's beginning 3, a
+ * later word of the title 2, the beginning of a keyword 1.5, somewhere inside the keywords 1, only in the long text
+ * (a project's description) 0.6. (Runde 3) A word that is not
+ * found as typed is tried without its ending ("aufgaben" → "aufgabe": 0.9 of the above). `nachsichtig`: a word may also have
+ * one typo ("wettr", "gehause": a word of the title 1.2, a keyword 0.8); the list asks so only when nothing fits as typed,
+ * otherwise "grat" would also find every "Garten".
+ */
+export function score(h: Hit, q: string, nachsichtig = false): number {
+  const f = norm(q).trim(); if (!f) return 1;
+  const t = norm(h.title), k = norm(h.keywords);
   const words = f.split(/\s+/), tw = wordsOf(t), kw = wordsOf(k);
+  const x = h.text ? norm(h.text) : '';
+  const genau = (w: string) => (t.startsWith(w) ? 3 : tw.some((y) => y.startsWith(w)) ? 2 : kw.some((y) => y.startsWith(w)) ? 1.5 : k.includes(w) ? 1 : x.includes(w) ? 0.6 : 0);
   let total = 0;
   for (const w of words) {
-    if (t.startsWith(w)) total += 3;
-    else if (tw.some((x) => x.startsWith(w))) total += 2;
-    else if (kw.some((x) => x.startsWith(w))) total += 1.5;
-    else if (k.includes(w)) total += 1;
-    else return 0;
+    let n = genau(w);
+    if (!n) { const st = stamm(w); if (st !== w) n = (imStamm(st, tw) ? 2 : imStamm(st, kw) ? 1.5 : 0) * 0.9; }
+    if (!n && nachsichtig) n = tippfehler(w, tw) ? 1.2 : tippfehler(w, kw) ? 0.8 : 0;
+    if (!n) return 0;
+    total += n;
   }
   return total;
+}
+
+/** The weight of the hit in the list: how well it fits, times what its kind counts. */
+export const rang = (h: Hit, q: string, nachsichtig = false): number => score(h, q, nachsichtig) * (h.gewicht ?? 1);
+
+/** The task that was typed: "neue Aufgabe: Düse wechseln" is the task "Düse wechseln". */
+export const aufgabeAus = (q: string): string => q.trim().replace(/^(?:neue\s+)?aufgabe\s*:?\s+(?=\S)/i, '');
+
+export interface Liste { hits: Hit[]; groups: string[]; /** hits that fit but are not shown */ mehr: number }
+/** Rows a question shows at most, and how weak a hit may be against the best one (a word somewhere in a description does not stand above the thing itself). */
+export const ZEILEN = 14, SCHWELLE = 0.34, ZULETZT = 5;
+
+/**
+ * The list the search shows, in the order of the screen (so the arrow keys walk it as it stands).
+ *  - Without a question: "Jetzt" (the compass), "Zuletzt" (the last five used, as ONE group; before, ten groups of one row
+ *    each pushed the worlds out), then the worlds with their keys.
+ *  - With a question: the hits by weight (as typed; with one typo per word only when nothing fits) (recently used and favourites a little ahead), weak ones dropped, at most 14,
+ *    grouped in the fixed order of `GRUPPEN`.
+ */
+export function liste(index: readonly Hit[], q: string, recent: readonly string[] = [], favs: ReadonlySet<string> = new Set()): Liste {
+  const ord = (hits: Hit[]) => { const groups = GRUPPEN.filter((g) => hits.some((h) => h.group === g)) as string[]; const rest = [...new Set(hits.map((h) => h.group))].filter((g) => !groups.includes(g)); const all = [...groups, ...rest]; return { groups: all, hits: all.flatMap((g) => hits.filter((h) => h.group === g)) }; };
+  if (!norm(q).trim()) {
+    const now = index.filter((h) => h.group === 'Jetzt');
+    const last = recent.map((id) => index.find((h) => h.id === id)).filter((h): h is Hit => !!h && h.group !== 'Jetzt' && h.group !== 'Welten').slice(0, ZULETZT).map((h) => ({ ...h, group: 'Zuletzt', subtitle: h.subtitle ? `${h.group} · ${h.subtitle}` : h.group }));
+    return { ...ord([...now, ...last, ...index.filter((h) => h.group === 'Welten')]), mehr: 0 };
+  }
+  const seen = new Set<string>();
+  // the rows of "Jetzt" with a question: a command ("Ergebnis buchen: …") stands with the commands, a pointer stays out
+  const pool = index.filter((h) => !(h.group === 'Jetzt' && h.zeiger)).map((h) => (h.group === 'Jetzt' ? { ...h, group: 'Aktionen' } : h));
+  const reihe = (nachsichtig: boolean) => pool.map((h) => ({ h, r: rang(h, q, nachsichtig) * (1 + (recent.includes(h.id) ? 0.25 : 0) + (favs.has(h.id) ? 0.15 : 0)) })).filter((x) => x.r > 0).sort((a, b) => b.r - a.r);
+  let ranked = reihe(false); if (!ranked.length) ranked = reihe(true);   // a typo is forgiven only when nothing fits as typed
+  const best = ranked[0]?.r ?? 0;
+  const good = ranked.filter((x) => x.r >= best * SCHWELLE);
+  return { ...ord(good.slice(0, ZEILEN).map((x) => x.h).filter((h) => !seen.has(h.id) && !!seen.add(h.id))), mehr: Math.max(0, good.length - ZEILEN) };
 }

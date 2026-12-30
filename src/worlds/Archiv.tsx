@@ -118,7 +118,7 @@ export function Archiv() {
     <>
       <Weltkopf title="Archiv" sub="Deine Projekte. Deine Ideen. Für später. Und für immer." />
 
-      <PanelColumn side="left" top="38%" bottom="7%" width="22%">
+      <PanelColumn side="left" top="36.5%" bottom="7%" width="22%">
       <Panel title="Werkstattjahrbuch" icon={<ICal />} className="jahrbuch-panel" delay={60}>
         <Jahrbuch />
       </Panel>
@@ -179,7 +179,7 @@ export function Archiv() {
       </Panel>}
 
       {templates.length === 0 ? null : <Panel title="Vorlagen" icon={<ICopy />} delay={140}>
-        {templates.map((p) => <div key={p.id} className="sim-item" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }} onClick={() => { const nid = projectFromTemplate(p.id); navigate({ world: 'projekte', projectId: nid }); }}><img src={islandSrc(p.island.libraryId, 256)} alt="" /><div className="col grow" style={{ gap: 0 }}><b className="small ellipsis">{p.name}</b><span className="xs muted">{p.type.split(' / ')[0]} · {p.milestones.length} Meilensteine · {p.tags.length} Tags</span></div><span className="xs muted">Neu daraus</span></div>)}
+        {templates.map((p) => <div key={p.id} className="sim-item" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }} onClick={() => { const nid = projectFromTemplate(p.id); if (nid) navigate({ world: 'projekte', projectId: nid }); /* (a reader: the store stops it and says why, the page stays) */ }}><img src={islandSrc(p.island.libraryId, 256)} alt="" /><div className="col grow" style={{ gap: 0 }}><b className="small ellipsis">{p.name}</b><span className="xs muted">{p.type.split(' / ')[0]} · {p.milestones.length} Meilensteine · {p.tags.length} Tags</span></div><span className="xs muted">Neu daraus</span></div>)}
       </Panel>}
 
       {lessons.length === 0 ? null : <Panel title="Erfahrungen" icon={<ISparkle />} delay={200}>

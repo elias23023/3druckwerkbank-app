@@ -461,6 +461,7 @@ const bigBody = express.json({ limit: '13mb', inflate: false });
  */
 const bodies = new Map(); const MAX_BODIES = 6;
 function oneMoreBody(req, res, userId) {
+  if (res.destroyed) fail(400, 'Verbindung beendet.'); // hung up while the session was checked: its 'close' is over, the count would never go down again
   const n = bodies.get(userId) ?? 0; if (n >= MAX_BODIES) fail(429, 'Es laufen schon mehrere Übertragungen. Bitte kurz warten.', 'rate', 5);
   bodies.set(userId, n + 1); let open = true;
   const done = () => { if (!open) return; open = false; const k = (bodies.get(userId) ?? 1) - 1; if (k > 0) bodies.set(userId, k); else bodies.delete(userId); };
@@ -704,8 +705,8 @@ app.use('/api', api);
 const pub = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 // ---- private mode: without a session of a listed address there is only the sign-in page ----
 // The page, its stylesheet and script, the guard worker and the few public files it may load live in tor.js.
-// linkAlive: the page asks whether a reset link still lives before anybody types a new password into it (same limit as the reset itself).
-const GATE = !PRIVATE.on ? null : makeGate({ pub, retry: RETRY_S, linkAlive: async (req, token) => { await throttle(req, 'reset', 20); const r = await one('SELECT u.email FROM resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > NOW()', [sha256(token)]); return !!r && allowed(r.email); } });
+// linkAlive: the address a reset link belongs to, '' when it is dead (whoever opens a link that was passed on sees whose account it is); the page asks before anybody types a new password into it (same limit as the reset itself).
+const GATE = !PRIVATE.on ? null : makeGate({ pub, retry: RETRY_S, linkAlive: async (req, token) => { await throttle(req, 'reset', 20); const r = await one('SELECT u.email FROM resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > NOW()', [sha256(token)]); return r && allowed(r.email) ? r.email : ''; } });
 if (PRIVATE.on) app.use((req, res, next) => {
   if (req.path === '/api' || req.path.startsWith('/api/')) return next();
   if (GATE.open(req, res)) return; // stylesheet, script, sky, island, fonts of the sign-in page: the same for everybody, no session is looked up

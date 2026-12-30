@@ -11,7 +11,7 @@ const eigene = () => { close(); switchWorkspace('echt'); };
 // The wide scene: the six islands fill the window and the panels stand around them. In a narrower or lower window the desktop
 // is a page that rolls, its panels one under the other (src/styles/global.css, block „Narrow desktop“, says the same the
 // other way round).
-const WEIT = '(min-width: 1431px) and (min-height: 821px)';
+const WEIT = '(min-width: 1600px) and (min-height: 906px)';
 const useWeit = () => useSyncExternalStore((l) => { const m = matchMedia(WEIT); m.addEventListener('change', l); return () => m.removeEventListener('change', l); }, () => matchMedia(WEIT).matches);
 
 /**

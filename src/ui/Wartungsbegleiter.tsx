@@ -70,9 +70,10 @@ function Begleiter({ d, now, ort }: Props & { ort: Ort }) {
     <div className="pflegeplan__kopf"><IWrench width={16} height={16} />
       <b>Wartungsplan</b><span>{offen.length} offen</span>
     </div>
-    <Seg value={tab} onChange={setTab} options={[
+    {/* (data-lesen: these three only change the view; a reader keeps them in the sheet, src/lib/lesen.ts) */}
+    <div data-lesen="frei" style={{ display: 'contents' }}><Seg value={tab} onChange={setTab} options={[
       { v: 'plan', l: 'Plan' }, { v: 'gang', l: 'Schritte' }, { v: 'teile', l: 'Ersatzteile' },
-    ]} />
+    ]} /></div>
     {tab === 'plan' ? <>
       {offen.length ? <>
         <div className="pflegeplan__zahlen">
