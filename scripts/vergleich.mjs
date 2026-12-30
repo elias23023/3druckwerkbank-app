@@ -136,6 +136,19 @@ const SAETZE = {
     { id: 'handy-material', titel: 'Material am Handy', format: 'h390', was: 'Auch diese Seite hat ihre Insel.', tun: (s) => s.geh('#/material', 1200) },
     { id: 'handy-mehr', titel: '„Mehr“ am Handy', format: 'h390', was: 'Material und Archiv mit ihren Inseln, die Drucker mit ihrer Uhr.', tun: (s) => s.geh('#/druck', 1200) },
   ],
+  // round 6 (wave D): the opened project, the archive as a shelf of works, the spool shelf, the start sentence
+  runde6: [
+    { id: 'projekt', titel: 'Geöffnetes Projekt', format: 'd2000', was: 'Aus elf kleinen Feldern werden vier. Ein Hauptfeld sagt, was es ist, wie weit es ist und was als Nächstes kommt. Die Insel ist deutlich größer.', tun: (s) => s.geh('#/projekte/p-bewaesserung', 1600) },
+    { id: 'archiv', titel: 'Archiv: die Werkschau', format: 'd2000', was: 'Ein Regal mit deinen fertigen Teilen, groß, mit dem, was du dabei gelernt hast. Darunter das Jahr als Linie.', tun: (s) => s.geh('#/archiv', 1600) },
+    { id: 'material', titel: 'Material: das Regal', format: 'd2000', was: 'Die Rollen stehen im Regal, so voll, wie sie sind. Daneben steht nur noch, was fehlt.', tun: (s) => s.geh('#/material', 1600) },
+    { id: 'projekte', titel: 'Projekte', format: 'd2000', was: 'Die blassen Seitenfelder sind weg, der nächste Schritt steht im Hauptfeld. Filter kommen erst ab acht Projekten.', tun: (s) => s.geh('#/projekte', 1600) },
+    { id: 'start', titel: 'Start', format: 'd2000', was: 'Unter dem Wochentag steht ein Satz über deine Werkstatt. Er führt zu dem, was er nennt.', tun: (s) => s.geh('#/start', 1600) },
+    { id: 'projekt-nacht', titel: 'Geöffnetes Projekt, nachts', format: 'd1920', zeit: 'nacht', ton: 'dunkel', was: 'Dasselbe Projekt am Abend.', tun: (s) => s.geh('#/projekte/p-sensorhalter', 1600) },
+    { id: 'handy-start', titel: 'Start am Handy', format: 'h390', was: 'Der Satz zum Tag steht in der Karte, alle sechs Inseln sind ohne Wischen zu sehen.', tun: (s) => s.geh('#/start', 1200) },
+    { id: 'handy-projekt', titel: 'Projekt am Handy', format: 'h390', was: 'Weg, nächster Schritt und Zahlen stehen auf der ersten Seite.', tun: (s) => s.geh('#/projekte/p-bewaesserung', 1200) },
+    { id: 'handy-material', titel: 'Material am Handy', format: 'h390', was: 'Dasselbe Regal, ein Brett je Material.', tun: (s) => s.geh('#/material', 1200) },
+    { id: 'handy-archiv', titel: 'Archiv am Handy', format: 'h390', was: 'Dein Jahr in vier Zahlen, darunter die fertigen Teile groß.', tun: (s) => s.geh('#/archiv', 1200) },
+  ],
   // round 2 ("the way in"): the sign-in page of a private site, the welcome, the account sheet, the workshops, the connection.
   // Needs two servers and an account on each (see the head).
   runde2: [
