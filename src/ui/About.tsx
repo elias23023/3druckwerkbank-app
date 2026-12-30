@@ -18,6 +18,7 @@ import { Hinweiszeiten } from './Hinweiszeiten';
 import { workspace, WORKSPACE_META, isDemo, storageName } from '../lib/workspace';
 import { schritteStand } from '../lib/erstertag';
 import { hasPlace } from '../lib/weather';
+import { sicherungName, sicherungText, sicherungFehler, inhalt, inhaltSatz, warnung, type Inhalt } from '../lib/sicherung';
 
 /** The state of this build stands in the page itself (vite.config.ts writes it as <meta>), not in the scripts. */
 const standMeta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? '';
@@ -34,11 +35,14 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
   const glas = kartenglas.useWahl();
   const bilder = inselbilder.useWahl();
   const [err, setErr] = useState('');
+  // a chosen backup waits here until it is confirmed: the sheet says what the file holds against what is here (no browser dialog)
+  const [vorschau, setVorschau] = useState<{ text: string; name: string; datei: Inhalt } | null>(null);
+  const waehle = (f: File) => { setErr(''); setVorschau(null); f.arrayBuffer().then((b) => sicherungText(new Uint8Array(b))).then((t) => { const bad = sicherungFehler(t); if (bad) setErr(bad); else setVorschau({ text: t, name: f.name, datei: inhalt(JSON.parse(t)) }); }).catch((e) => setErr(e instanceof Error && e.message ? e.message : 'Die Datei konnte nicht gelesen werden.')); };
+  const tagKurz = (iso: string) => fmtDate(iso).slice(0, 6);
   const [en, setEn] = useState({ wh: '', projectId: '', source: 'messung' as 'messung' | 'schaetzung', note: '' });
   const [logOpen, setLogOpen] = useState(false);   // the consumption log stays folded until it is asked for
-  const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-export-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Download angefordert für ${a.download}`); };
+  const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = sicherungName(isDemo ? 'demo' : 'echt', new Date()); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Download angefordert für ${a.download}`); };
   // what a chosen file is, before anything is asked or replaced
-  const fileError = (t: string) => { try { const j = JSON.parse(t); return j && j.version === 1 && Array.isArray(j.projects) ? '' : 'Das ist keine Sicherung der 3Druckwerkbank.'; } catch { return 'Die Datei ist kein gültiges JSON.'; } };
   const trash = s.projects.filter((p) => p.deletedAt);
   // the scan reads the whole stored state: only when the data changed, not on every keystroke in this sheet
   const bytes = useMemo(storageBytes, [s.projects, s.spools, s.prints, s.devices, s.tasks, s.reports, s.energy]);
@@ -127,11 +131,21 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
       <Field label="Daten">
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           <button className="btn btn--sm" onClick={exportJson}><IDownload width={13} height={13} /> JSON exportieren</button>
-          <label className="btn btn--sm"><IUpload width={13} height={13} /> JSON importieren<input type="file" accept="application/json" className="datei-leise" aria-label="JSON importieren" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; f.text().then((t) => { const bad = fileError(t); if (bad) { setErr(bad); return; } if (confirm('Import ersetzt alle aktuellen Daten in diesem Browser. Fortfahren?')) { const r = s.importJson(t); setErr(r.ok ? '' : r.error ?? 'Fehler'); } }); e.currentTarget.value = ''; }} /></label>
+          <label className="btn btn--sm" title="Eine JSON-Sicherung oder das ZIP mit Projektdateien: Du siehst zuerst, was die Datei enthält"><IUpload width={13} height={13} /> JSON importieren<input type="file" accept="application/json,.json,application/zip,.zip" className="datei-leise" aria-label="JSON importieren" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (f) waehle(f); e.currentTarget.value = ''; }} /></label>
           <label className="btn btn--sm" title="Fügt die Einträge einer Datei zu deinen Daten hinzu, ohne etwas zu ersetzen"><IUpload width={13} height={13} /> Aus Datei hinzufügen<input type="file" accept="application/json" className="datei-leise" aria-label="Aus Datei hinzufügen" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; f.text().then((t) => { const r = s.importJson(t, 'hinzufuegen'); setErr(r.ok ? '' : r.error ?? 'Fehler'); if (r.ok && !r.added) s.toast('Nichts Neues in der Datei'); }); e.currentTarget.value = ''; }} /></label>
           <button className="btn btn--sm btn--ghost btn--danger" onClick={() => { if (confirm(isDemo ? 'Alle Daten durch die Demodaten ersetzen?' : 'Wirklich alle Projekte, Rollen, Drucke und Termine in „Meine Werkstatt“ löschen? Deine Geräte, Werkzeuge und Einstellungen bleiben. Bist du angemeldet, wird der leere Stand auch in dein Konto übernommen.')) s.resetDemo(); }}><IRefresh width={13} height={13} /> {isDemo ? 'Demodaten zurücksetzen' : 'Werkstatt leeren'}</button>
         </div>
         {err ? <span className="pill pill--bad xs">{err}</span> : null}
+        {vorschau ? (
+          <div className="import-frage" role="group" aria-label="Import bestätigen">
+            <b className="small">„{vorschau.name}“ ersetzt alles, was hier ist.</b>
+            <span className="small import-frage__zeile"><span className="muted">Datei</span> {inhaltSatz(vorschau.datei, tagKurz)}</span>
+            <span className="small import-frage__zeile"><span className="muted">Hier</span> {inhaltSatz(inhalt(s), tagKurz)}</span>
+            {warnung(vorschau.datei.bereich, isDemo ? 'demo' : 'echt') ? <span className="pill pill--warn xs hinweis-lang">{warnung(vorschau.datei.bereich, isDemo ? 'demo' : 'echt')}</span> : null}
+            <span className="xs muted">Nach dem Ersetzen kannst du es einige Sekunden lang rückgängig machen. Ersatzteile der Geräte bleiben.</span>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--sm btn--danger" onClick={() => { const r = s.importJson(vorschau.text); setVorschau(null); setErr(r.ok ? '' : r.error ?? 'Fehler'); }}>Ersetzen</button><button className="btn btn--sm btn--ghost" onClick={() => setVorschau(null)}>Abbrechen</button></div>
+          </div>
+        ) : null}
         <Dateipaket />
         <span className="xs muted">Speicher: {fmtNum(bytes.total / 1024)} KB von ≈ 5 MB belegt, davon {fmtNum(bytes.photos / 1024)} KB Fotos. {isDemo ? 'Die Beispiel-Werkstatt liegt nur in diesem Browser.' : 'Die Daten liegen in diesem Browser. Bist du angemeldet, zusätzlich in deinem Konto.'}{bytes.total > 4_000_000 ? ' Der Speicher ist fast voll: Fotos entfernen oder exportieren.' : ''}</span>
       </Field>

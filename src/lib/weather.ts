@@ -1,5 +1,11 @@
 import type { Settings, WeatherData, WeatherDay, WeatherHour } from '../types';
 
+// This file is also loaded by node itself (scripts/fachregeln-test.mjs), which resolves no import without its ending:
+// it imports types only. The two formatters below are fmtNum and fmtDayShort of ./format.ts, word for word.
+const fmtNum = (n: number, digits = 0) => new Intl.NumberFormat('de-AT', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n);
+const dayShort = new Intl.DateTimeFormat('de-AT', { weekday: 'short' });
+const fmtDayShort = (iso: string) => dayShort.format(new Date(iso));
+
 export const WMO: Record<number, { label: string; icon: 'sonne' | 'teils' | 'wolke' | 'nebel' | 'regen' | 'schnee' | 'schauer' | 'gewitter' }> = {
   0: { label: 'Klar', icon: 'sonne' }, 1: { label: 'Überwiegend klar', icon: 'sonne' }, 2: { label: 'Teilweise bewölkt', icon: 'teils' }, 3: { label: 'Bedeckt', icon: 'wolke' },
   45: { label: 'Nebel', icon: 'nebel' }, 48: { label: 'Reifnebel', icon: 'nebel' },
@@ -31,7 +37,28 @@ export async function searchPlaces(query: string, signal?: AbortSignal): Promise
 
 /** The set of fields asked for below. Raised when fields are added: a forecast stored with an older set is fetched again at
  *  once (App.tsx), so the diagrams do not wait half an hour for felt temperature, humidity and wind direction. */
-export const WEATHER_FIELDS = 2;
+export const WEATHER_FIELDS = 3;   // 3: rain, risk, radiation and gusts stand at the hour they belong to (readHourly)
+
+type Lists = Record<string, unknown>;
+/**
+ * The hours of an Open-Meteo answer. The service stamps two kinds of values with the same time: instant ones (temperature,
+ * wind, pressure, humidity, cloud cover, weather code) are AT the stamp, while rain amount, rain risk, radiation and gusts
+ * are the sum, mean or maximum of the hour BEFORE the stamp (its documentation, column "valid time"). Here every hour
+ * carries what belongs to the hour that BEGINS at its stamp: the preceding-hour values are taken from the next stamp.
+ * So "13:00 · 75 %" means the risk from 13 to 14, and one hour of sun is counted where it shines. The last stamp of the
+ * answer has no such values and is left out.
+ */
+export function readHourly(h: Lists): WeatherHour[] {
+  const list = (k: string): unknown[] => (Array.isArray(h[k]) ? (h[k] as unknown[]) : []);
+  const num = (k: string, i: number): number | undefined => { const x = list(k)[i]; return typeof x === 'number' && Number.isFinite(x) ? x : undefined; };
+  const time = list('time') as string[];
+  return time.slice(0, Math.max(0, time.length - 1)).map((t, i) => ({
+    time: t, temp: num('temperature_2m', i) as number, code: num('weather_code', i) as number,
+    precipProb: num('precipitation_probability', i + 1) ?? 0, precip: num('precipitation', i + 1) ?? 0, ghi: num('shortwave_radiation', i + 1) ?? 0, gust: num('wind_gusts_10m', i + 1),
+    cloud: num('cloud_cover', i) ?? 0, isDay: list('is_day')[i] === 1, wind: num('wind_speed_10m', i) ?? 0, pressure: num('surface_pressure', i), uv: num('uv_index', i),
+    feels: num('apparent_temperature', i), humidity: num('relative_humidity_2m', i), windDir: num('wind_direction_10m', i),
+  }));
+}
 export async function fetchWeather(loc: Settings['location'], signal?: AbortSignal): Promise<WeatherData> {
   const p = new URLSearchParams({
     latitude: String(loc.lat), longitude: String(loc.lon), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || loc.tz, forecast_days: '7', // Zeiten immer in der Zeitzone des Geräts, passend zur Uhr der App
@@ -50,12 +77,7 @@ export async function fetchWeather(loc: Settings['location'], signal?: AbortSign
   // everything beyond the lists checked above is optional: a missing or empty value stays undefined and its diagram says so
   const opt = (list: unknown, i: number): number | undefined => { const x = Array.isArray(list) ? list[i] : undefined; return typeof x === 'number' && Number.isFinite(x) ? x : undefined; };
   const one = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
-  const hourly: WeatherHour[] = j.hourly.time.map((t: string, i: number) => ({
-    time: t, temp: j.hourly.temperature_2m[i], code: j.hourly.weather_code[i], precipProb: j.hourly.precipitation_probability[i] ?? 0,
-    precip: j.hourly.precipitation[i] ?? 0, cloud: j.hourly.cloud_cover[i] ?? 0, ghi: j.hourly.shortwave_radiation[i] ?? 0,
-    isDay: j.hourly.is_day[i] === 1, wind: j.hourly.wind_speed_10m[i] ?? 0, gust: j.hourly.wind_gusts_10m?.[i] ?? undefined, pressure: j.hourly.surface_pressure?.[i] ?? undefined, uv: j.hourly.uv_index?.[i] ?? undefined,
-    feels: opt(j.hourly.apparent_temperature, i), humidity: opt(j.hourly.relative_humidity_2m, i), windDir: opt(j.hourly.wind_direction_10m, i),
-  }));
+  const hourly = readHourly(j.hourly);
   const daily: WeatherDay[] = j.daily.time.map((d: string, i: number) => ({
     date: d, code: j.daily.weather_code[i], tmax: j.daily.temperature_2m_max[i], tmin: j.daily.temperature_2m_min[i],
     sunrise: j.daily.sunrise[i], sunset: j.daily.sunset[i], daylightSec: j.daily.daylight_duration[i], precipSum: j.daily.precipitation_sum[i] ?? 0,
@@ -89,7 +111,7 @@ export interface Window { start: string; end: string; kwh: number; hours: number
 const HOUR = 3600_000;
 const adjacent = (a: WeatherHour, b: WeatherHour) => Date.parse(b.time) - Date.parse(a.time) === HOUR;
 
-/** The last timestamp denotes the beginning of the final hour, as in the weather diagram. */
+/** Every hour stands for the 60 minutes that begin at its stamp (readHourly); `end` is the stamp of the window's last hour. */
 export function bestPvWindow(hourly: WeatherHour[], kwp: number, durationH: number, from = new Date()): Window | null {
   if (!Number.isInteger(durationH) || durationH < 1 || durationH > 48 || !Number.isFinite(kwp) || kwp <= 0) return null;
   const now = from.getTime();
@@ -104,12 +126,15 @@ export function bestPvWindow(hourly: WeatherHour[], kwp: number, durationH: numb
   return best && best.kwh > 0.2 ? best : null;
 }
 
-/** First dry, calm daylight window of at least `minH` hours (for outdoor work). */
+/** What an hour needs for work outdoors (paint, glue, sanding): daylight, dry, mild, not damp, calm. */
+export const DRAUSSEN = { temp: 8, humidity: 85, wind: 15, risk: 25 };
+/** First dry, mild and calm daylight window of at least `minH` hours (for work outdoors). */
 export function dryWindow(hourly: WeatherHour[], minH = 3, from = new Date()): Window | null {
   if (!Number.isInteger(minH) || minH < 1) return null;
   let run: WeatherHour[] = [];
   for (const h of hourly) {
-    const ok = Date.parse(h.time) >= from.getTime() && h.isDay && h.precipProb < 25 && h.precip < 0.1 && h.wind < 25;
+    const ok = Date.parse(h.time) >= from.getTime() && h.isDay && h.precipProb < DRAUSSEN.risk && h.precip < 0.1 && h.wind < DRAUSSEN.wind
+      && (h.gust === undefined || h.gust < 35) && h.temp >= DRAUSSEN.temp && (h.humidity === undefined || h.humidity <= DRAUSSEN.humidity);
     if (!ok || (run.length && !adjacent(run[run.length - 1], h))) {
       if (run.length >= minH) break;
       run = [];
@@ -127,21 +152,71 @@ export function todayDaily(data: WeatherData | undefined, now = new Date()): Wea
   return data.daily.find((d) => d.date === key);
 }
 
-export interface WeatherAlert { level: 'warn' | 'info'; title: string; detail: string }
-/** Simple rule-based alerts from the forecast (not an official warning service). */
+/* ---- air and water: what outdoor air means indoors (Magnus formula over water, -45 to 60 °C) ---- */
+const saett = (t: number) => 6.112 * Math.exp((17.62 * t) / (243.12 + t));   // saturation vapour pressure in hPa
+/** Dew point in °C of air with this temperature (°C) and relative humidity (%): how much water the air carries. */
+export function taupunkt(temp: number, humidity: number): number {
+  const g = Math.log(Math.min(100, Math.max(1, humidity)) / 100) + (17.62 * temp) / (243.12 + temp);
+  return (243.12 * g) / (17.62 - g);
+}
+/** Relative humidity (%) the same air has once it is `innen` °C warm (aired into a room): at most 100. */
+export const drinnen = (temp: number, humidity: number, innen = 20): number => Math.min(100, (humidity * saett(temp)) / saett(innen));
+
+/** A date as the forecast writes its hours: local time, "2026-11-13T14:00". */
+const lokal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+/** "heute", "morgen" or the short weekday ("Sa") of an ISO time or date key; `lang`: "am Samstag" (in a sentence, where "So" would read as a word). */
+export function tagWort(iso: string, now: Date, lang = false): string {
+  const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const day = iso.slice(0, 10);
+  if (day === key(now)) return 'heute';
+  if (day === key(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1))) return 'morgen';
+  return lang ? `am ${new Date(day + 'T12:00').toLocaleDateString('de-AT', { weekday: 'long' })}` : fmtDayShort(day + 'T12:00').replace(/\.$/, '');
+}
+/** "heute 13 Uhr", "Sa 9 Uhr": a full hour in words. */
+export const stundeWort = (iso: string, now: Date) => `${tagWort(iso, now)} ${new Date(iso).getHours()} Uhr`;
+
+/** A rounded number in words, never "-0". */
+const rund = (v: number, stellen = 0) => fmtNum(Number(v.toFixed(stellen)) || 0, stellen);
+export interface WeatherAlert {
+  level: 'warn' | 'info'; kind: 'regen' | 'sturm' | 'frost' | 'hitze' | 'uv' | 'feucht' | 'trocken'; title: string; detail: string;
+  /** the hour the hint is about (its stamp), where it has one: the diagrams can show it */
+  at?: string;
+}
+/** Dew point (°C) from which filament needs care, and below which airing dries a heated room. */
+export const TAU = { feucht: 14, trocken: 5 };
+/**
+ * Simple rule-based hints from the forecast (not an official warning service). Every sentence follows from the numbers:
+ * the strongest gust of the storm with its span, the first three wet hours, frost and heat with their day, and what the
+ * dew point of the next 24 hours means for filament and for airing the workshop.
+ */
 export function weatherAlerts(data: WeatherData, from = new Date()): WeatherAlert[] {
   const out: WeatherAlert[] = [];
-  const h = data.hourly.filter((x) => new Date(x.time).getTime() >= from.getTime());
-  for (let i = 0; i + 3 <= h.length; i++) { const sum = h[i].precip + h[i + 1].precip + h[i + 2].precip; if (sum >= 5) { out.push({ level: 'warn', title: 'Starkregen möglich', detail: `≈ ${sum.toFixed(1)} mm in 3 h ab ${new Date(h[i].time).toLocaleString('de-AT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` }); break; } }
-  const gust = h.find((x) => (x.gust ?? 0) >= 50); if (gust) out.push({ level: 'warn', title: 'Sturmböen', detail: `bis ${Math.round(gust.gust!)} km/h ${new Date(gust.time).toLocaleString('de-AT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` });
-  const frost = data.daily.find((d) => d.tmin <= 0); if (frost) out.push({ level: 'info', title: 'Frost', detail: `${Math.round(frost.tmin) === 0 ? 'um 0' : Math.round(frost.tmin)} °C am ${new Date(`${frost.date}T12:00`).toLocaleDateString('de-AT', { weekday: 'long' })} – Filament trocken lagern` });
-  const uv = data.daily.find((d) => (d.uvMax ?? 0) >= 6); if (uv) out.push({ level: 'info', title: 'Hoher UV-Index', detail: `UV ${uv.uvMax!.toFixed(0)} am ${new Date(`${uv.date}T12:00`).toLocaleDateString('de-AT', { weekday: 'long' })} – ASA für Außenteile` });
+  const t0 = Math.floor(from.getTime() / HOUR) * HOUR;   // the running hour counts: its rain and gusts are still to come
+  const h = data.hourly.filter((x) => new Date(x.time).getTime() >= t0);
+  const heute = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
+  const tage = data.daily.filter((d) => d.date >= heute);
+  // the storm: from the first hour with gusts of 50 km/h until they stay below it for three hours; named by its strongest gust
+  const a = h.findIndex((x) => (x.gust ?? 0) >= 50);
+  if (a >= 0) {
+    let b = a, top = a;
+    for (let i = a + 1; i < h.length && i - b <= 3; i++) if ((h[i].gust ?? 0) >= 50) { b = i; if (h[i].gust! > h[top].gust!) top = i; }
+    const ende = new Date(new Date(h[b].time).getTime() + HOUR); const bis = lokal(ende);   // the storm's last hour ends an hour after its stamp
+    const span = a === 0 ? `jetzt bis ${stundeWort(bis, from)}` : b === a ? stundeWort(h[a].time, from)
+      : tagWort(h[a].time, from) === tagWort(bis, from) ? `${tagWort(bis, from)} ${new Date(h[a].time).getHours()} bis ${ende.getHours()} Uhr` : `${stundeWort(h[a].time, from)} bis ${stundeWort(bis, from)}`;
+    out.push({ level: 'warn', kind: 'sturm', title: 'Sturmböen', detail: `bis ${Math.round(h[top].gust!)} km/h, ${span}`, at: h[top].time });
+  }
+  for (let i = 0; i + 3 <= h.length; i++) { const sum = h[i].precip + h[i + 1].precip + h[i + 2].precip; if (sum >= 5) { out.push({ level: 'warn', kind: 'regen', title: 'Starkregen möglich', detail: `etwa ${fmtNum(sum, 1)} mm in 3 Stunden ab ${i === 0 ? 'jetzt' : stundeWort(h[i].time, from)}`, at: h[i].time }); break; } }
+  const frost = tage.find((d) => d.tmin <= 0); if (frost) out.push({ level: 'info', kind: 'frost', title: 'Frost', detail: `${tagWort(frost.date, from, true)} bis ${Math.round(frost.tmin) === 0 ? 'um 0' : rund(frost.tmin)} °C` });
+  const hitze = tage.find((d) => d.tmax >= 30); if (hitze) out.push({ level: 'info', kind: 'hitze', title: 'Hitze', detail: `${tagWort(hitze.date, from, true)} bis ${fmtNum(hitze.tmax)} °C: Drucker nicht in die Sonne stellen, PLA-Teile nicht im Auto lassen` });
+  const uv = tage.find((d) => (d.uvMax ?? 0) >= 6); if (uv) out.push({ level: 'info', kind: 'uv', title: 'Hoher UV-Index', detail: `${tagWort(uv.date, from, true)} bis UV ${fmtNum(uv.uvMax!)} (${uvLabel(uv.uvMax!)})` });
+  // the water in the air of the next 24 hours, as dew point
+  const tau = h.slice(0, 24).filter((x) => x.humidity !== undefined).map((x) => ({ at: x.time, td: taupunkt(x.temp, x.humidity!), in20: drinnen(x.temp, x.humidity!) }));
+  if (tau.length) {
+    const hoch = tau.reduce((m, x) => (x.td > m.td ? x : m)), tief = tau.reduce((m, x) => (x.td < m.td ? x : m));
+    if (hoch.td >= TAU.feucht) out.push({ level: 'info', kind: 'feucht', title: 'Feuchte Luft', detail: `Taupunkt bis ${rund(hoch.td)} °C: Rollen geschlossen halten, PETG, TPU und Nylon vor dem Druck trocknen`, at: hoch.at });
+    else if (hoch.td < TAU.trocken) out.push({ level: 'info', kind: 'trocken', title: 'Trockene Luft', detail: `Taupunkt ${Math.round(tief.td) === Math.round(hoch.td) ? '' : `${rund(tief.td)} bis `}${rund(hoch.td)} °C: Lüften trocknet die Werkstatt (bei 20 °C drinnen höchstens ${rund(hoch.in20)} %)` });
+  }
   return out;
-}
-/** Comfort score 0–100 from temperature and humidity (for the "Wohlfühlfaktor" chip). */
-export function comfort(temp: number, humidity: number): number {
-  const t = 100 - Math.min(100, Math.abs(temp - 21) * 6); const hum = 100 - Math.min(100, Math.abs(humidity - 45) * 1.6);
-  return Math.round(t * 0.65 + hum * 0.35);
 }
 
 /* ---- for the diagrams (src/ui/WetterDiagramme.tsx) ---- */

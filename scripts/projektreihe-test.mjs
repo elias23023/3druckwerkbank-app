@@ -1,0 +1,89 @@
+// node scripts/projektreihe-test.mjs   the reckoning behind the row of project islands, the wooden signs of the neighbours, the
+// sign of the Projekte main island and the gallery of the archive (src/lib/projektreihe.ts) and the layout that follows the
+// filter (src/scene/worldLayouts.ts), without a browser.
+process.env.TZ = 'Europe/Vienna';
+const { passt, filterAn, platz, projektZustand, projekteStand, sortiere, findet, archivHeu, archivMonate, monatKey, wiederentdeckt, kurz, KEIN_FILTER } = await import('../src/lib/projektreihe.ts');
+const { projectCarousel } = await import('../src/scene/worldLayouts.ts');
+let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
+const J = (x) => JSON.stringify(x);
+const P = (id, extra = {}) => ({ id, name: id, description: '', type: 'Halterung', areas: [], tags: [], stage: 'Idee', progress: 0, favorite: false, updatedAt: '2026-11-01T10:00:00.000Z', ...extra });
+const now = new Date(2026, 11, 13, 17, 12).getTime();
+const druck = (id, projectId, extra = {}) => ({ id, projectId, printerId: 'd1', name: id, kind: 'final', status: 'läuft', estimatedMinutes: 184, startedAt: new Date(now - 84 * 60_000).toISOString(), gramsPlanned: 50, queueOrder: 0, ...extra });
+
+// ---- filter ----
+const nie = () => false;
+const liste = [P('a', { favorite: true }), P('b', { stage: 'Druck' }), P('c', { stage: 'Planung', type: 'Deko', areas: ['Garten'] }), P('d', { stage: 'Nacharbeit', favorite: true, areas: ['Garten'] })];
+ok('no filter: everything passes, filterAn is false', liste.every((p) => passt(p, KEIN_FILTER, nie)) && !filterAn(KEIN_FILTER));
+ok('Favoriten', J(liste.filter((p) => passt(p, { status: 'fav' }, nie)).map((p) => p.id)) === '["a","d"]');
+ok('Geplant = Idee and Planung, Aktiv = the rest', J(liste.filter((p) => passt(p, { status: 'geplant' }, nie)).map((p) => p.id)) === '["a","c"]' && J(liste.filter((p) => passt(p, { status: 'aktiv' }, nie)).map((p) => p.id)) === '["b","d"]');
+ok('Blockiert asks the rule handed in', J(liste.filter((p) => passt(p, { status: 'blockiert' }, (p) => p.id === 'c')).map((p) => p.id)) === '["c"]');
+ok('kind and area narrow further', J(liste.filter((p) => passt(p, { status: 'alle', bereich: 'Garten' }, nie)).map((p) => p.id)) === '["c","d"]' && J(liste.filter((p) => passt(p, { status: 'fav', bereich: 'Garten' }, nie)).map((p) => p.id)) === '["d"]' && filterAn({ status: 'alle', typ: 'Deko' }));
+
+// ---- place ----
+ok('place without a filter: "3 von 20"', platz(2, 20, 20, KEIN_FILTER) === '3 von 20', platz(2, 20, 20, KEIN_FILTER));
+ok('place with a status filter: "2 von 5 Favoriten"', platz(1, 5, 20, { status: 'fav' }) === '2 von 5 Favoriten', platz(1, 5, 20, { status: 'fav' }));
+ok('place with a select only: "1 von 3 gefiltert"', platz(0, 3, 20, { status: 'alle', typ: 'Deko' }) === '1 von 3 gefiltert');
+ok('blocked: "1 von 2 blockiert"; nothing shown: empty', platz(0, 2, 20, { status: 'blockiert' }) === '1 von 2 blockiert' && platz(-1, 0, 20, { status: 'fav' }) === '');
+
+// ---- one answer for name sign and wooden sign ----
+let z = projektZustand(P('a', { stage: 'Nacharbeit' }), [druck('x', 'a')], false, now);
+ok('a running print wins over the station: "druckt · noch 1 h 40" / "Wird gedruckt"', z.art === 'druckt' && z.schild === 'druckt · noch 1 h 40' && z.wort === 'Wird gedruckt' && Math.round(z.restMin) === 100, J(z));
+z = projektZustand(P('a'), [druck('x', 'a', { resultDue: true })], true, now);
+ok('a result that is due comes first, even when blocked', z.art === 'ergebnis' && z.schild === 'Ergebnis buchen', J(z));
+z = projektZustand(P('a', { stage: 'Druck' }), [druck('x', 'other')], true, now);
+ok('blocked wins over the station; prints of other projects do not count', z.art === 'blockiert' && z.schild === 'Blockiert', J(z));
+z = projektZustand(P('a', { stage: 'Konstruktion' }), [druck('x', 'a', { status: 'wartend' })], false, now);
+ok('a waiting print is no running print: the station', z.art === 'station' && z.schild === 'Konstruktion', J(z));
+ok('short durations', kurz(100) === '1 h 40' && kurz(120) === '2 h' && kurz(25) === '25 min' && kurz(-3) === '0 min');
+
+// ---- the sign of the Projekte main island ----
+ok('no project: no sign', projekteStand([]) === undefined);
+ok('one idea: "1 Idee", two: "2 Ideen" (an idea does not run)', projekteStand([P('a')]) === '1 Idee' && projekteStand([P('a'), P('b')]) === '2 Ideen');
+ok('all at work: "1 Projekt in Arbeit" / "3 Projekte in Arbeit"', projekteStand([P('a', { stage: 'Druck' })]) === '1 Projekt in Arbeit' && projekteStand([1, 2, 3].map((i) => P('p' + i, { stage: 'Konstruktion' }))) === '3 Projekte in Arbeit');
+ok('mixed: "3 Projekte, 1 in Arbeit"', projekteStand([P('a'), P('b', { stage: 'Planung' }), P('c', { stage: 'Druck' })]) === '3 Projekte, 1 in Arbeit', String(projekteStand([P('a'), P('b', { stage: 'Planung' }), P('c', { stage: 'Druck' })])));
+ok('idea and plan, nothing at work: "2 Projekte geplant"', projekteStand([P('a'), P('b', { stage: 'Planung' })]) === '2 Projekte geplant');
+
+// ---- orders of the overview ----
+const s = [P('b', { name: 'Zahnrad', stage: 'Druck', progress: 40, updatedAt: '2026-11-03T10:00:00.000Z' }), P('a', { name: 'ähre', stage: 'Idee', updatedAt: '2026-11-05T10:00:00.000Z' }), P('c', { name: 'Bild 10', stage: 'Druck', progress: 80, updatedAt: '2026-11-01T10:00:00.000Z' }), P('d', { name: 'Bild 9', stage: 'Qualität' })];
+ok('"reihe" keeps the order handed in and never changes the list', J(sortiere(s, 'reihe').map((p) => p.id)) === '["b","a","c","d"]' && sortiere(s, 'name') !== s && s[0].id === 'b');
+ok('by name: German order, numbers as numbers', J(sortiere(s, 'name').map((p) => p.name)) === '["ähre","Bild 9","Bild 10","Zahnrad"]', J(sortiere(s, 'name').map((p) => p.name)));
+ok('last changed first', J(sortiere(s, 'neu').map((p) => p.id)) === '["a","b","c","d"]', J(sortiere(s, 'neu').map((p) => p.id)));
+ok('by station: furthest first, then progress', J(sortiere(s, 'station').map((p) => p.id)) === '["d","c","b","a"]', J(sortiere(s, 'station').map((p) => p.id)));
+
+// ---- archive search ----
+const heu = archivHeu({ name: 'Schlüsselhalter v2', type: 'Halterung / Befestigung', tags: ['Wand'], areas: ['Haushalt'], description: 'Für den Flur', archivedAt: '2026-10-14T10:00:00.000Z', experiences: ['Dübel 6 mm reichen'] }, { result: 'Hängt seit vier Wochen', lessons: ['v1 war zu schmal für dicke Schlüsselbünde.'] }, ['PETG'], ['X1C']);
+ok('finds name, tag, area, description', findet(heu, 'schlüssel') && findet(heu, '#wand') && findet(heu, 'haushalt') && findet(heu, 'flur'));
+ok('finds material, printer, year, result, lesson, experience', findet(heu, 'PETG') && findet(heu, 'x1c') && findet(heu, '2026') && findet(heu, 'vier wochen') && findet(heu, 'zu schmal') && findet(heu, 'dübel'));
+ok('every word must match; umlauts fold', findet(heu, 'petg 2026') && !findet(heu, 'petg 2025') && findet(heu, 'schluessel') && findet(heu, '  '));
+ok('a project without report, prints and date still has a haystack', findet(archivHeu({ name: 'A', type: 'T', tags: [], areas: [], description: '' }, undefined, [], []), 'a t'));
+
+// ---- months and the daily find ----
+const heute = new Date(2026, 11, 13, 9, 0);
+const arch = [P('x', { archivedAt: new Date(2026, 9, 3, 12).toISOString() }), P('y', { archivedAt: new Date(2026, 9, 28, 23, 30).toISOString() }), P('w', { archivedAt: new Date(2025, 11, 13, 8).toISOString() }), P('v', { archivedAt: new Date(2024, 5, 1).toISOString() }), P('u', {})];
+const m = archivMonate(arch, heute);
+ok('twelve months, oldest first, ending with this month', m.length === 12 && m[11].key === '2026-12' && m[0].key === '2026-01', J(m.map((x) => x.key)));
+ok('October 2026 counts two, last December is outside the twelve months, undated ones nowhere', m.find((x) => x.key === '2026-10').n === 2 && m.reduce((a, x) => a + x.n, 0) === 2, J(m.map((x) => x.n)));
+ok('month key in local time; none without a date', monatKey(new Date(2026, 9, 31, 23, 59).toISOString()) === '2026-10' && monatKey(undefined) === '' && monatKey('quatsch') === '');
+let f = wiederentdeckt(arch, heute);
+ok('closed on this day a year ago: "Heute vor einem Jahr"', f?.project.id === 'w' && f.anlass === 'Heute vor einem Jahr', J(f));
+f = wiederentdeckt(arch, new Date(2026, 11, 14, 9, 0)); const f2 = wiederentdeckt(arch, new Date(2026, 11, 14, 22, 0)); const f3 = wiederentdeckt(arch, new Date(2026, 11, 15, 9, 0));
+ok('otherwise one by the date: the same all day, another one tomorrow', f.anlass === 'Wiederentdecken' && f.project.id === f2.project.id && f.project.id !== f3.project.id, J([f.project.id, f2.project.id, f3.project.id]));
+ok('an empty archive has no find', wiederentdeckt([], heute) === undefined && wiederentdeckt([P('u', {})], heute) === undefined);
+
+// ---- the layout follows the filter ----
+const reihe = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => P(id));
+const sicht = (pl) => pl.filter((x) => x.projectId && x.opacity !== 0).map((x) => `${x.projectId}@${x.x}`);
+let pl = projectCarousel(reihe, 0);
+ok('no filter: the middle and four neighbours, the rest unseen', J(sicht(pl)) === J(['a@50', 'b@84', 'c@93.5', 'f@6.5', 'g@16']), J(sicht(pl)));
+pl = projectCarousel(reihe, 0, new Set(['a', 'd', 'f']));
+ok('with a filter only matching projects take the places', J(sicht(pl)) === J(['a@50', 'd@84', 'f@16']), J(sicht(pl)));
+ok('every project keeps a placement (the islands fade, they are not removed)', pl.filter((x) => x.projectId).length === 7);
+pl = projectCarousel(reihe, 1, new Set(['a', 'd', 'f']));
+ok('the middle project is filtered away: no island in the middle, none beside it', sicht(pl).length === 0, J(sicht(pl)));
+pl = projectCarousel(reihe, 3, new Set());
+ok('nothing matches: no project island at all', sicht(pl).length === 0);
+pl = projectCarousel(reihe.slice(0, 2), 1, new Set(['a', 'b']));
+ok('two matches: one in the middle, one beside it', J(sicht(pl).sort()) === J(['a@16', 'b@50']) || J(sicht(pl).sort()) === J(['a@84', 'b@50']), J(sicht(pl)));
+ok('no project: only the six unseen main islands', projectCarousel([], 0).every((x) => x.world && x.opacity === 0));
+
+console.log(bad ? `\n${bad} FAILED` : '\nall passed'); process.exit(bad ? 1 : 0);

@@ -1,0 +1,41 @@
+/* ---- Runde 3: 3D-Druck ----
+   Sizes and layout of the print world (colours belong to the look). ".stage" = desktop only. */
+
+/* The right column: the look laid it out as three fixed shares (2 : 1 : 1), which cut all three panels at both desktop
+   sizes. Now the two small panels are as tall as what they say and the plan takes the room that is left (and scrolls). */
+.stage .ui .panel-col:has(> .dp-panel) { display: flex; }
+.stage .ui .panel-col > .panel.dp-panel { flex: 0 1000 auto; }
+.stage .ui .panel-col > .panel.dp-panel > .panel__body { min-height: 64px; padding-bottom: 4px; }
+.stage .ui .panel-col > .panel.druck-fest { flex: none; padding-block: 9px; gap: 6px; }
+.stage .ui .panel-col:has(> .dp-panel) { gap: 10px; }
+.stage .ui .panel-col > .panel.druck-fest > .panel__body { min-height: 0; overflow: visible; padding-bottom: 3px; -webkit-mask-image: none; mask-image: none; }
+.stage .ui .panel-col > .panel.druck-fest:has(.eingang__zeile + .eingang__zeile) > .panel__body { overflow: auto; max-height: 190px; }
+.druck-mehr { align-self: flex-start; text-align: left; }
+
+/* Eingang: one print = name, facts, one row of controls */
+.eingang__zeile { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.eingang__zeile + .eingang__zeile { padding-top: 7px; border-top: 1px solid var(--glass-border); }
+.eingang__taten { gap: 6px; min-width: 0; margin-top: 2px; }
+.eingang__taten .select { flex: 1 1 0; width: 0; min-width: 0; padding-block: 4px; font-size: 12px; }
+.eingang__taten .btn { flex: none; }
+
+/* Main panel: start buttons with their reason; the empty workshop's panel is as tall as its text */
+.druck-start { gap: 6px; min-width: 0; }
+.druck-haupt .panel__foot { flex-wrap: wrap; row-gap: 6px; }
+.stage .ui > .panel.druck-haupt--leer { max-width: 560px; }
+.stage .druck-haupt .druck-stats { margin-top: 0; padding-top: 7px; }
+.stage .druck-haupt .druck-stats__kopf > .xs { margin-left: 6px; font-weight: 400; }
+
+/* Device sheet and checklist */
+.geraet-tabs { align-self: flex-start; }
+.wartung__seit { padding-left: 30px; }
+.pflegeplan__frage { flex-wrap: wrap; }
+.pflegeplan__frage > span { flex: 1 1 100%; }
+
+/* Druckertagebuch: two strips under each other, one quantity each */
+.dtb { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dtb__felder { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.dtb__feld { margin: 0; min-width: 0; }
+.dtb__feld figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; }
+.dtb__feld figcaption span { font-size: 11px; opacity: .75; }
+.dtb__feld svg { display: block; width: 100%; height: auto; }

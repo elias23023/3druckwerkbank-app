@@ -6,7 +6,7 @@ import { seasonOf } from '../src/lib/season.ts';
 
 const now = new Date('2026-12-17T10:00:00Z');
 const at = h => new Date(+now + h * 3600000).toISOString();
-const hour = (h, props) => ({ time:at(h), ghi:500, isDay:true, wind:10, precip:0, precipProb:10, ...props });
+const hour = (h, props) => ({ time:at(h), ghi:500, isDay:true, wind:10, precip:0, precipProb:10, temp:12, ...props });   // (temp: since round 3 a window for work outdoors must also be mild)
 const sunny = [-1,0,1,2].map(h => hour(h));
 const gap = [0,2,3,4].map(h => hour(h));
 assert.equal(bestPvWindow(sunny,5,3,now).start,at(0));
@@ -18,7 +18,7 @@ assert.equal(bestPvWindow(sunny,5,0,now),null);
 assert.equal(bestPvWindow([hour(0,{ghi:NaN}),hour(1)],5,1,now).start,at(1));
 assert.equal(dryWindow(sunny,3,new Date(at(6))),null);
 assert.equal(dryWindow(gap,3,now).start,at(2));
-for (const limit of [{wind:25},{precipProb:25},{precip:0.1},{isDay:false}])
+for (const limit of [{wind:25},{wind:15},{precipProb:25},{precip:0.1},{isDay:false},{temp:7.9},{humidity:86},{gust:35}])
   assert.equal(dryWindow([hour(0),hour(1,limit),hour(2)],3,now),null);
 assert.equal(hourQuality(hour(0,{precipProb:60}),5),'sehr gut');
 assert.equal(hourQuality(hour(0,{precipProb:61}),5),null);
@@ -40,13 +40,13 @@ try {
   assert.equal(gewechselt.mat, 'alle');
   assert.deepEqual(rollenliste(gewechselt.rollen), [petg,umbenannt]);
   assert.deepEqual(materialfilter([], 'PETG').rollen, []);
-  assert.deepEqual(rollenliste(spools, 'avail'), [petg,pla]);
+  assert.deepEqual(rollenliste(spools, 'avail'), [pla,petg]); // (Runde 3) what runs out first stands on top: 60 g free before 75 g
   assert.deepEqual(rollenliste(spools, 'label', 'regal a'), [pla]);
   assert.deepEqual(rollenliste(materialfilter(spools, 'PETG').rollen, 'label', 'Rot'), []);
   assert.deepEqual(spools, [pla,petg]); // never sort the store in place
   const project = { id:'p', requiredSpools:[{spoolId:'a',grams:80},{spoolId:'b',grams:75},{spoolId:'weg',grams:50}] };
   const projects = [project, {...project,id:'archiv',archivedAt:at(0)}, {...project,id:'weg',deletedAt:at(0)}];
-  assert.deepEqual(fehlmengen(projects, spools), [{ p:project, sp:pla, missing:20 }]);
+  assert.deepEqual(fehlmengen(projects, spools).map(({ p, sp, missing }) => ({ p, sp, missing })), [{ p:project, sp:pla, missing:20 }]); // (Runde 3) a shortage also carries its reckoning (need, own, printed, open, free): scripts/bedarf-test.mjs
   assert.deepEqual(fehlmengen(projects, [{...pla,reservedGrams:20},petg]), []);
   assert.equal(fehlmengen(projects, [{...pla,reservedGrams:120}])[0].missing, 80);
   console.log('OK Materialfilter, Rollenwechsel, Sortierung und Fehlmengen aktiver Projekte mit Reservierungen');

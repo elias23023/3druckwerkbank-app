@@ -14,14 +14,21 @@ import { WeatherIcon } from './WeatherIcon';
  *   fields under each other on one time axis, never two scales in one field.
  * - Colour by what is measured: warm amber for temperature, sun and power, light blue for water, a pale ink for air.
  *   Text keeps the text colours; a short stroke or square of the mark's colour stands beside a value.
- * - Reading a value: the line above each diagram shows the values of the running hour; a tap, a drag or the mouse moves
- *   the reading line to another hour (arrow keys with the keyboard). The diagrams of one view share the chosen hour.
+ * - Reading a value: the line above each diagram shows the values of the running hour; a tap, a sideways drag or the
+ *   mouse moves the reading line to another hour (arrow keys with the keyboard); a swipe up or down scrolls the page and
+ *   chooses nothing (useWahl). While an hour is chosen, a button "jetzt" at the end of that line lets go of it.
+ *   The diagrams of one view share the chosen hour.
+ * - Time: an hour of the forecast begins at its stamp (readHourly, lib/weather.ts). Instant values (temperature, wind,
+ *   pressure) are drawn at the stamp; sums and means of the hour (rain, risk, solar power: `stunde`) in its middle. The
+ *   line between two days stands at the 00:00 point.
  * - Missing values (an older stored forecast, a field the service left out) leave their series or field away; a diagram
  *   with nothing to draw says so in words.
  * - Motion: lines draw in once, bars grow once. Nothing loops; nothing moves with reduced motion.
  */
 
 type Ton = 'warm' | 'wasser' | 'luft';
+/** the margin right of every hourly diagram (px); with `links` it puts something outside on the diagram's grid */
+export const RECHTS = 8;
 type P = [number, number];
 interface Seg { a: P; c1: P; c2: P; b: P }
 
@@ -42,6 +49,42 @@ function useBreite(): [React.RefObject<HTMLDivElement | null>, number] {
     const ro = new ResizeObserver(read); ro.observe(el); return () => ro.disconnect();
   }, []);
   return [ref, w];
+}
+
+/**
+ * Choosing a value in a diagram. Mouse: what it points at. Finger or pen: a TAP chooses (a second tap on or beside the
+ * chosen value lets go), a drag SIDEWAYS of 8 px reads along; a swipe up or down scrolls the page and chooses nothing
+ * (the diagrams keep touch-action: pan-y, so the browser ends such a gesture with pointercancel, which also takes back
+ * what the gesture chose). `lies` is set by the diagram on every render: the value under a pointer.
+ */
+function useWahl(aktiv: number | null, setze: (i: number | null) => void, nah: (a: number, b: number) => boolean) {
+  const lies = useRef<(e: PointerEvent<SVGSVGElement>) => number | null>(() => null);
+  const geste = useRef<{ id: number; x: number; y: number; vor: number | null; zieht: boolean } | null>(null);
+  const maus = (e: PointerEvent<SVGSVGElement>) => e.pointerType === 'mouse';
+  const zeigen = (e: PointerEvent<SVGSVGElement>) => { const i = lies.current(e); if (i !== null) setze(i); };
+  const props = {
+    onPointerDown: (e: PointerEvent<SVGSVGElement>) => { if (maus(e)) zeigen(e); else geste.current = { id: e.pointerId, x: e.clientX, y: e.clientY, vor: aktiv, zieht: false }; },
+    onPointerMove: (e: PointerEvent<SVGSVGElement>) => {
+      if (maus(e)) { zeigen(e); return; }
+      const g = geste.current; if (!g || g.id !== e.pointerId) return;
+      const dx = Math.abs(e.clientX - g.x), dy = Math.abs(e.clientY - g.y);
+      if (!g.zieht && dx >= 8 && dx > dy) { g.zieht = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* an older browser: the drag ends at the diagram's edge */ } }
+      if (g.zieht) zeigen(e);
+    },
+    onPointerUp: (e: PointerEvent<SVGSVGElement>) => {
+      if (maus(e)) return; const g = geste.current; geste.current = null; if (!g || g.id !== e.pointerId || g.zieht) return;
+      if (Math.hypot(e.clientX - g.x, e.clientY - g.y) >= 8) return;
+      const i = lies.current(e); if (i === null) return;
+      setze(g.vor !== null && nah(g.vor, i) ? null : i);
+    },
+    onPointerCancel: () => { const g = geste.current; geste.current = null; if (g?.zieht) setze(g.vor); },
+    onPointerLeave: (e: PointerEvent<SVGSVGElement>) => { if (maus(e)) setze(null); },
+  };
+  return { lies, props };
+}
+/** Back to the running hour (or today): shown while a value is chosen; on the phone the only way that needs no aim. */
+function Zurueck({ text, onClick }: { text: string; onClick: () => void }) {
+  return <button type="button" className="wx-zurueck" onClick={onClick} aria-label={`Auswahl aufheben, zurück zu ${text}`}>{text}</button>;
 }
 
 /** The marks of an axis from lo to hi: the largest clean step (1, 2 or 5 times a power of ten) that puts at least two marks
@@ -93,6 +136,9 @@ export interface Reihe {
   einheit: string; stellen?: number;
   /** write the highest and the lowest value at their points */
   enden?: boolean;
+  /** the value is the sum or mean of the hour that BEGINS at the stamp (rain, risk, radiation; readHourly in lib/weather.ts):
+   *  drawn in the middle of that hour, half a step right of the stamp, where instant values (temperature, wind) stand */
+  stunde?: boolean;
 }
 export interface Feld {
   /** what the field shows, with its unit ("Menge in mm"); written over the field */
@@ -129,16 +175,18 @@ interface VerlaufProps {
   marke?: Marke | null;
   /** said instead of the diagram when there is nothing to draw */
   leer?: string;
+  /** a fixed width of the axis margin on the left (px), where something outside must stand on the same grid (the hour tiles of the desktop) */
+  links?: number;
 }
 
 interface Lauf { von: number; pts: P[]; segs: Seg[] }
 interface GReihe { r: Reihe; laeufe: Lauf[]; y: (v: number) => number }
 interface GFeld { f: Feld; top: number; bottom: number; lo: number; hi: number; ticks: number[]; stellen: number; reihen: GReihe[]; ruhig: boolean }
 
-function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfeile, marke, leer }: VerlaufProps) {
+function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfeile, marke, leer, links: linksFest }: VerlaufProps) {
   const [ref, W] = useBreite(); const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const los = useRef(false);   // a finger has just let go of the chosen hour: its small moves must not choose it again
   const n = stunden.length;
+  const wahl = useWahl(aktiv, onAktiv, (a, b) => Math.abs(a - b) * ((W || 320) / Math.max(1, n)) <= 14);   // (a tap within 14 px of the chosen hour lets go)
   const zeiten = useMemo(() => stunden.map((h) => new Date(h.time).getTime()), [stunden]);
   // fields that have something to draw, each with its axis
   const plan = useMemo(() => {
@@ -163,9 +211,10 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
 
   // ---- geometry (CSS pixels)
   const marken = (g: { ticks: number[]; stellen: number; f: Feld }) => g.ticks.map((v) => zahl(v, g.stellen) + (g.f.nach ?? ''));
-  const links = Math.max(24, ...plan.flatMap((g) => marken(g).map((s) => s.length * 5.9 + 9)));
-  const rechts = 8; const pw = Math.max(40, W - links - rechts); const band = pw / n;
+  const links = linksFest ?? Math.max(24, ...plan.flatMap((g) => marken(g).map((s) => s.length * 5.9 + 9)));
+  const rechts = RECHTS; const pw = Math.max(40, W - links - rechts); const band = pw / n;
   const x = (i: number) => links + band * (i + 0.5);
+  const xr = (r: Reihe, i: number) => x(i) + (r.stunde ? band / 2 : 0);   // where a value of this series stands
   let yy = 15;   // the row of the time marks ("jetzt", the chosen hour)
   const gf: GFeld[] = plan.map((g, k) => {
     if (g.f.titel) yy += 14; else if (k > 0) yy += 8;
@@ -173,7 +222,7 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
     const y = (v: number) => bottom - ((v - g.lo) / (g.hi - g.lo)) * (bottom - top);
     const reihen: GReihe[] = g.f.reihen.map((r) => {
       const laeufe: Lauf[] = []; let cur: Lauf | null = null;
-      r.werte.slice(0, n).forEach((v, i) => { if (da(v)) { if (!cur) { cur = { von: i, pts: [], segs: [] }; laeufe.push(cur); } cur.pts.push([x(i), y(v)]); } else cur = null; });
+      r.werte.slice(0, n).forEach((v, i) => { if (da(v)) { if (!cur) { cur = { von: i, pts: [], segs: [] }; laeufe.push(cur); } cur.pts.push([xr(r, i), y(v)]); } else cur = null; });
       for (const l of laeufe) l.segs = stuecke(l.pts);
       return { r, laeufe, y };
     });
@@ -192,7 +241,7 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
   const kreuzL = gewaehlt ? aktiv! : jetztDa ? clamp(jl, 0, n - 1) : null;   // where the reading line stands (between two hours while it follows the clock)
   const kreuzX = kreuzL === null ? 0 : x(kreuzL);
   const punktY = (gr: GReihe, l: number): number | null => {
-    for (const lauf of gr.laeufe) { const a = l - lauf.von; if (a < -1e-6 || a > lauf.pts.length - 1 + 1e-6) continue; if (lauf.pts.length === 1) return lauf.pts[0][1]; const i = clamp(Math.floor(a), 0, lauf.segs.length - 1); return aufStueck(lauf.segs[i], clamp(a - i, 0, 1)); }
+    for (const lauf of gr.laeufe) { let a = l - lauf.von - (gr.r.stunde ? 0.5 : 0); if (gr.r.stunde && a < 0 && a >= -0.5) a = 0; if (a < -1e-6 || a > lauf.pts.length - 1 + 1e-6) continue; if (lauf.pts.length === 1) return lauf.pts[0][1]; const i = clamp(Math.floor(a), 0, lauf.segs.length - 1); return aufStueck(lauf.segs[i], clamp(a - i, 0, 1)); }
     return null;
   };
 
@@ -202,13 +251,7 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
   const mitternacht = stunden.map((_, i) => i).filter((i) => i > 0 && new Date(zeiten[i]).getHours() === 0);
 
   // ---- touch, mouse, keys
-  const lesen = (e: PointerEvent<SVGSVGElement>) => {
-    const b = e.currentTarget.getBoundingClientRect(); if (!b.width) return;
-    const i = clamp(Math.round((((e.clientX - b.left) / b.width) * W - links) / band - 0.5), 0, n - 1);
-    if (e.type === 'pointerdown') { los.current = e.pointerType !== 'mouse' && aktiv === i; if (los.current) { onAktiv(null); return; } }
-    else if (los.current) return;
-    onAktiv(i);
-  };
+  wahl.lies.current = (e) => { const b = e.currentTarget.getBoundingClientRect(); if (!b.width) return null; return clamp(Math.round((((e.clientX - b.left) / b.width) * W - links) / band - 0.5), 0, n - 1); };
   const taste = (e: KeyboardEvent<SVGSVGElement>) => {
     const von = gewaehlt ? aktiv! : jetztI;
     if (e.key === 'ArrowLeft') { onAktiv(clamp(von - 1, 0, n - 1)); e.preventDefault(); }
@@ -229,11 +272,12 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
           const v = zeige === null ? undefined : r.werte[zeige];
           return <span key={r.name} className="wx-wert"><i className={`wx-key wx-key--${r.art} wx-t-${r.ton}`} /><b>{da(v) ? `${zahl(v, r.stellen ?? 0)} ${r.einheit}` : '–'}</b><span>{r.name}</span></span>;
         })}
+        {gewaehlt && jetztDa ? <Zurueck text="jetzt" onClick={() => onAktiv(null)} /> : null}
       </div>
       {W > 0 ? (
         <svg className="wx-plot" width="100%" viewBox={`0 0 ${W} ${H}`} role="group" aria-roledescription="Diagramm" tabIndex={0}
           aria-label={`${titel}: Verlauf über ${n} Stunden. Mit den Pfeiltasten eine Stunde wählen.`}
-          onPointerDown={lesen} onPointerMove={(e) => { if (e.pointerType === 'mouse' || e.buttons) lesen(e); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') onAktiv(null); }} onKeyDown={taste}>
+          {...wahl.props} onKeyDown={taste}>
           {(naechte ?? []).map(([a, b], k) => { const xa = clamp(links + band * (lage(a) + 0.5), links, links + pw), xb = clamp(links + band * (lage(b) + 0.5), links, links + pw); return xb - xa > 1 ? <rect key={k} className="wx-nacht" x={r1(xa)} y={oben} width={r1(xb - xa)} height={unten - oben} /> : null; })}
           {gf.map((g, k) => (
             <g key={k}>
@@ -243,12 +287,12 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
               <line className="wx-gitter wx-gitter--fuss" x1={links} x2={links + pw} y1={g.bottom + 0.5} y2={g.bottom + 0.5} />
             </g>
           ))}
-          {mitternacht.map((i) => <line key={i} className="wx-tag" x1={r1(x(i) - band / 2)} x2={r1(x(i) - band / 2)} y1={oben} y2={unten} />)}
+          {mitternacht.map((i) => <line key={i} className="wx-tag" x1={r1(x(i))} x2={r1(x(i))} y1={oben} y2={unten} />)}
           {gf.map((g, k) => (
             <g key={k}>
               {g.reihen.map((gr, ri) => {
                 const { r } = gr; const ton = `wx-t-${r.ton}`;
-                if (r.art === 'balken') { const bw = clamp(band - 2, 1.5, 24); return <g key={ri}>{r.werte.slice(0, n).map((v, i) => (da(v) && v > 0 ? <path key={i} className={`wx-balken ${ton}${zeige === i ? ' on' : ''}`} style={{ ['--i' as string]: i }} d={balken(x(i) - bw / 2, Math.min(gr.y(v), g.bottom - 1.5), bw, g.bottom)} /> : null))}</g>; }
+                if (r.art === 'balken') { const bw = clamp(band - 2, 1.5, 24); return <g key={ri}>{r.werte.slice(0, n).map((v, i) => (da(v) && v > 0 ? <path key={i} className={`wx-balken ${ton}${zeige === i ? ' on' : ''}`} style={{ ['--i' as string]: i }} d={balken(xr(r, i) - bw / 2, Math.min(gr.y(v), g.bottom - 1.5), bw, g.bottom)} /> : null))}</g>; }
                 const andere = r.bis !== undefined ? g.reihen[r.bis] : undefined;
                 return (
                   <g key={ri}>
@@ -263,12 +307,12 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
                       let hi = -1, lo = -1; r.werte.slice(0, n).forEach((v, i) => { if (!da(v)) return; if (hi < 0 || v > (r.werte[hi] as number)) hi = i; if (lo < 0 || v < (r.werte[lo] as number)) lo = i; });
                       if (hi < 0 || hi === lo) return null;
                       const lab = (i: number, up0: boolean) => {
-                        const v = r.werte[i] as number; const py = gr.y(v); const tx = clamp(x(i), links + 14, links + pw - 14);
+                        const v = r.werte[i] as number; const py = gr.y(v); const tx = clamp(xr(r, i), links + 14, links + pw - 14);
                         // on the side of the line where no other line of the field runs close by
                         const nah = (up: boolean) => g.reihen.some((o) => { if (o === gr) return false; const w = o.r.werte[i]; if (!da(w)) return false; const d = o.y(w) - py; return up ? d < -3 && d > -24 : d > 3 && d < 24; });
                         const up = up0 ? !(nah(true) && !nah(false)) : nah(false) && !nah(true);
                         if (gewaehlt && aktiv === i) return null;   // the reading line stands here: the value is in the line above the diagram
-                        return <g key={up0 ? 'h' : 't'} className="wx-spaet"><circle className={`wx-punkt ${ton}`} cx={r1(x(i))} cy={r1(py)} r={3.5} /><text className="wx-marke" x={r1(tx)} y={r1(clamp(py + (up ? -8 : 16), g.top + 9, g.bottom - 3))} textAnchor="middle">{zahl(v, r.stellen ?? 0)}{g.f.nach ?? ''}</text></g>;
+                        return <g key={up0 ? 'h' : 't'} className="wx-spaet"><circle className={`wx-punkt ${ton}`} cx={r1(xr(r, i))} cy={r1(py)} r={3.5} /><text className="wx-marke" x={r1(tx)} y={r1(clamp(py + (up ? -8 : 16), g.top + 9, g.bottom - 3))} textAnchor="middle">{zahl(v, r.stellen ?? 0)}{g.f.nach ?? ''}</text></g>;
                       };
                       return <>{lab(hi, true)}{lab(lo, false)}</>;
                     })() : null}
@@ -279,13 +323,13 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
             </g>
           ))}
           {marke && marke.bis > marke.von ? (() => {   // a bracket over the first field: shape and words, not colour alone
-            const xa = clamp(x(marke.von) - band / 2, links, links + pw), xb = clamp(x(marke.bis) - band / 2, links, links + pw); if (xb - xa < 6) return null;
+            const xa = clamp(x(marke.von), links, links + pw), xb = clamp(x(marke.bis), links, links + pw);   // (an hour begins at its stamp) if (xb - xa < 6) return null;
             const y = gf[0].top - 3; const tw = marke.text.length * 6 + 8; const frei = gf[0].f.titel ? links + gf[0].f.titel.length * 6 + 10 : links;   // the words stand in the row over the field, beside its title
             const tx = clamp((xa + xb) / 2, Math.min(frei + tw / 2, links + pw - tw / 2), links + pw - tw / 2);
             return <g className="wx-spaet"><rect className="wx-fenster" x={r1(xa)} y={y} width={r1(xb - xa)} height={gf[0].bottom - y} /><path className="wx-klammer" d={`M${r1(xa)},${y + 4}V${y}H${r1(xb)}V${y + 4}`} /><text className="wx-marke" x={r1(tx)} y={y - 5} textAnchor="middle">{marke.text}</text></g>;
           })() : null}
           {pfeilY ? stunden.map((_, i) => { const d = pfeile![i]; const jede = Math.max(1, Math.ceil(22 / band)); return da(d) && (i % jede === 0) ? <path key={i} className={`wx-pfeil${zeige === i ? ' on' : ''}`} d="M0,-5.5L3.6,4.5L0,2.3L-3.6,4.5Z" transform={`translate(${r1(x(i))} ${pfeilY - 3}) rotate(${Math.round(d + 180)})`} /> : null; }) : null}
-          {zeitMarken.map(({ i, d, h }) => { const tag = d.getHours() === 0; const tx = tag ? clamp(x(i) - band / 2 + 3, links, links + pw - 16) : clamp(x(i), links + 14, links + pw - 14); return <text key={i} className={`wx-achse${tag ? ' wx-achse--tag' : ''}`} x={r1(tx)} y={achseY} textAnchor={tag ? 'start' : 'middle'}>{tag ? tagKurz(h.time) : `${d.getHours()} Uhr`}</text>; })}
+          {zeitMarken.map(({ i, d, h }) => { const tag = d.getHours() === 0; const tx = tag ? clamp(x(i) + 3, links, links + pw - 16) : clamp(x(i), links + 14, links + pw - 14); return <text key={i} className={`wx-achse${tag ? ' wx-achse--tag' : ''}`} x={r1(tx)} y={achseY} textAnchor={tag ? 'start' : 'middle'}>{tag ? tagKurz(h.time) : `${d.getHours()} Uhr`}</text>; })}
           {jetztDa ? <line className="wx-jetzt" x1={r1(jetztX)} x2={r1(jetztX)} y1={oben - 2} y2={unten} /> : null}
           {jetztLabel ? <text className="wx-zeit wx-zeit--jetzt" x={r1(clamp(jetztX, links + 13, links + pw - 13))} y={10} textAnchor="middle">jetzt</text> : null}
           {kreuzL !== null ? (
@@ -316,7 +360,7 @@ interface Gemeinsam { stunden: WeatherHour[]; jetzt: Date; aktiv: number | null;
 const summe = (a: (number | undefined)[]) => a.reduce<number>((s, v) => s + (da(v) ? v : 0), 0);
 
 /** Temperature with the felt temperature; the highest and the lowest value are written at the line, 0 °C is marked (frost). */
-export function TemperaturVerlauf({ stunden, hoehe = 124, ...rest }: Gemeinsam) {
+export function TemperaturVerlauf({ stunden, hoehe = 124, ...rest }: Gemeinsam & { links?: number }) {
   const felder = useMemo<Feld[]>(() => [{ hoehe, nach: '°', frost: true, minSpanne: 4, reihen: [
     { name: 'Temperatur', werte: stunden.map((h) => h.temp), art: 'linie', ton: 'warm', flaeche: true, einheit: '°C', stellen: 1, enden: true },
     { name: 'gefühlt', werte: stunden.map((h) => h.feels), art: 'duenn', ton: 'luft', einheit: '°C', stellen: 1 },
@@ -327,8 +371,8 @@ export function TemperaturVerlauf({ stunden, hoehe = 124, ...rest }: Gemeinsam) 
 /** Rain risk (%) and amount (mm per hour): two fields on one time axis. */
 export function NiederschlagVerlauf({ stunden, hoehe = 56, ...rest }: Gemeinsam) {
   const felder = useMemo<Feld[]>(() => [
-    { titel: 'Wahrscheinlichkeit in %', hoehe: Math.round(hoehe * 0.8), fest: [0, 100], reihen: [{ name: 'Risiko', werte: stunden.map((h) => h.precipProb), art: 'linie', ton: 'wasser', flaeche: true, einheit: '%' }] },
-    { titel: 'Menge in mm je Stunde', hoehe, abNull: true, minSpanne: 1, still: 'kein Niederschlag erwartet', reihen: [{ name: 'Menge', werte: stunden.map((h) => h.precip), art: 'balken', ton: 'wasser', einheit: 'mm', stellen: 1 }] },
+    { titel: 'Wahrscheinlichkeit in %', hoehe: Math.round(hoehe * 0.8), fest: [0, 100], reihen: [{ name: 'Risiko', werte: stunden.map((h) => h.precipProb), art: 'linie', ton: 'wasser', flaeche: true, einheit: '%', stunde: true }] },
+    { titel: 'Menge in mm je Stunde', hoehe, abNull: true, minSpanne: 1, still: 'kein Niederschlag erwartet', reihen: [{ name: 'Menge', werte: stunden.map((h) => h.precip), art: 'balken', ton: 'wasser', einheit: 'mm', stellen: 1, stunde: true }] },
   ], [stunden, hoehe]);
   return <Verlauf titel="Niederschlag" stunden={stunden} felder={felder} {...rest} />;
 }
@@ -338,7 +382,7 @@ export const niederschlagSumme = (stunden: WeatherHour[]) => summe(stunden.map((
 export function WindVerlauf({ stunden, hoehe = 96, ...rest }: Gemeinsam) {
   const felder = useMemo<Feld[]>(() => [{ titel: 'km/h', hoehe, abNull: true, minSpanne: 20, reihen: [
     { name: 'Wind', werte: stunden.map((h) => h.wind), art: 'linie', ton: 'luft', einheit: 'km/h' },
-    { name: 'Böen', werte: stunden.map((h) => h.gust), art: 'duenn', ton: 'luft', bis: 0, einheit: 'km/h' },
+    { name: 'Böen', werte: stunden.map((h) => h.gust), art: 'duenn', ton: 'luft', bis: 0, einheit: 'km/h' },   // (the strongest gust of the hour; drawn at the stamp so the span down to the wind stays one shape)
   ] }], [stunden, hoehe]);
   const pfeile = useMemo(() => stunden.map((h) => h.windDir), [stunden]);
   return <Verlauf titel="Wind" stunden={stunden} felder={felder} pfeile={pfeile} {...rest} />;
@@ -355,7 +399,7 @@ export function LuftVerlauf({ stunden, hoehe = 56, ...rest }: Gemeinsam) {
 
 /** The estimated solar power in kW per hour (pvKw); the area under the line is the energy. `fenster`: the best window, as hours of `stunden`. */
 export function SolarVerlauf({ stunden, kwp, fenster, hoehe = 108, ...rest }: Gemeinsam & { kwp: number; fenster?: Marke | null }) {
-  const felder = useMemo<Feld[]>(() => [{ titel: 'kW', hoehe, abNull: true, minSpanne: 1, still: 'keine Sonne in diesem Zeitraum', reihen: [{ name: 'Leistung', werte: stunden.map((h) => pvKw(h.ghi, kwp)), art: 'linie', ton: 'warm', flaeche: true, einheit: 'kW', stellen: 1 }] }], [stunden, kwp, hoehe]);
+  const felder = useMemo<Feld[]>(() => [{ titel: 'kW', hoehe, abNull: true, minSpanne: 1, still: 'keine Sonne in diesem Zeitraum', reihen: [{ name: 'Leistung', werte: stunden.map((h) => pvKw(h.ghi, kwp)), art: 'linie', ton: 'warm', flaeche: true, einheit: 'kW', stellen: 1, stunde: true }] }], [stunden, kwp, hoehe]);
   return <Verlauf titel="Solarstrom, Schätzung" stunden={stunden} felder={felder} marke={fenster} {...rest} />;
 }
 
@@ -379,6 +423,7 @@ interface SaeulenProps {
 }
 function Saeulen_({ titel, tage, heute, werte, auf, ton, name, nameAuf, einheit, stellen = 0, zeile, hoehe = 96, still, leer, aktiv, onAktiv }: SaeulenProps) {
   const [ref, W] = useBreite(); const n = tage.length;
+  const wahl = useWahl(aktiv, onAktiv, (a, b) => a === b);
   const ganz = werte.map((v, i) => (da(v) ? v + (da(auf?.[i]) ? Math.max(0, (auf![i] as number) - v) : 0) : da(auf?.[i]) ? (auf![i] as number) : undefined));   // the top of each column
   const all = ganz.filter(da);
   if (!n || !all.length) return <div className="wx" ref={ref}><p className="wx-leer">{leer ?? 'Für dieses Diagramm liegen gerade keine Werte vor.'}</p></div>;
@@ -390,13 +435,14 @@ function Saeulen_({ titel, tage, heute, werte, auf, ton, name, nameAuf, einheit,
   const heuteI = tage.findIndex((d) => d.date === heute);
   const zeige = aktiv !== null && aktiv >= 0 && aktiv < n ? aktiv : heuteI >= 0 ? heuteI : 0;
   const gewaehlt = aktiv !== null && aktiv >= 0 && aktiv < n;
-  const lesen = (e: PointerEvent<SVGSVGElement>) => { const b = e.currentTarget.getBoundingClientRect(); if (!b.width) return; const fx = ((e.clientX - b.left) / b.width) * W; const i = clamp(Math.floor((fx - links) / band), 0, n - 1); onAktiv(e.type === 'pointerdown' && e.pointerType !== 'mouse' && aktiv === i ? null : i); };
+  wahl.lies.current = (e) => { const b = e.currentTarget.getBoundingClientRect(); if (!b.width) return null; const fx = ((e.clientX - b.left) / b.width) * W; return clamp(Math.floor((fx - links) / band), 0, n - 1); };
   const taste = (e: KeyboardEvent<SVGSVGElement>) => { if (e.key === 'ArrowLeft') { onAktiv(clamp(zeige - 1, 0, n - 1)); e.preventDefault(); } else if (e.key === 'ArrowRight') { onAktiv(clamp(zeige + 1, 0, n - 1)); e.preventDefault(); } else if (e.key === 'Escape' && gewaehlt) { onAktiv(null); e.preventDefault(); e.stopPropagation(); } };
   const tagName = (i: number) => (tage[i].date === heute ? 'Heute' : tagKurz(tage[i].date + 'T12:00'));
   const v0 = werte[zeige], v1 = auf?.[zeige];
   return (
     <div className="wx" ref={ref}>
-      <div className="wx-lese">
+      {/* (no button back to today here: a day's column is wide enough to tap it again, and the line of values needs its full width) */}
+      <div className="wx-lese wx-lese--tage">
         <span className="wx-wert wx-wert--zeit"><b>{tagName(zeige)}</b></span>
         {werte.some(da) ? <span className="wx-wert"><i className={`wx-key wx-key--balken wx-t-${ton}`} /><b>{da(v0) ? `${zahl(v0, stellen)} ${einheit}` : '–'}</b><span>{name}</span></span> : null}
         {auf && nameAuf ? <span className="wx-wert"><i className={`wx-key wx-key--balken wx-key--blass wx-t-${ton}`} /><b>{da(v1) ? `${zahl(v1, stellen)} ${einheit}` : '–'}</b><span>{nameAuf}</span></span> : null}
@@ -404,7 +450,7 @@ function Saeulen_({ titel, tage, heute, werte, auf, ton, name, nameAuf, einheit,
       </div>
       {W > 0 ? (
         <svg className="wx-plot" width="100%" viewBox={`0 0 ${W} ${H}`} role="group" aria-roledescription="Diagramm" tabIndex={0} aria-label={`${titel}: ${n} Tage. Mit den Pfeiltasten einen Tag wählen.`}
-          onPointerDown={lesen} onPointerMove={(e) => { if (e.pointerType === 'mouse') lesen(e); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') onAktiv(null); }} onKeyDown={taste}>
+          {...wahl.props} onKeyDown={taste}>
           {s.ticks.map((v, i) => { const yy = Math.round(y(v)) + 0.5; return <g key={v}><line className={`wx-gitter${v === 0 ? ' wx-gitter--fuss' : ''}`} x1={links} x2={links + pw} y1={yy} y2={yy} /><text className="wx-achse" x={links - 6} y={yy + 3.5} textAnchor="end">{marken[i]}</text></g>; })}
           {gewaehlt ? <rect className="wx-spalte" x={r1(x(zeige) - band / 2 + 1)} y={top - 14} width={r1(band - 2)} height={H - top + 12} rx={8} /> : null}
           {tage.map((d, i) => {
@@ -413,7 +459,7 @@ function Saeulen_({ titel, tage, heute, werte, auf, ton, name, nameAuf, einheit,
               <g key={d.date} className={gewaehlt && zeige !== i ? 'wx-leise' : undefined}>
                 {da(v) && v > 0 ? <path className={`wx-balken wx-t-${ton}`} style={{ ['--i' as string]: i * 3 }} d={da(a) && a > v ? `M${r1(x(i) - bw / 2)},${r1(bottom)}V${r1(unterY)}H${r1(x(i) + bw / 2)}V${r1(bottom)}Z` : balken(x(i) - bw / 2, unterY, bw, bottom)} /> : null}
                 {da(a) && a > (v ?? 0) && unterY - 2 - y(a) > 1 ? <path className={`wx-balken wx-balken--blass wx-t-${ton}`} style={{ ['--i' as string]: i * 3 + 2 }} d={balken(x(i) - bw / 2, y(a), bw, unterY - 2)} /> : null}
-                {da(obenV) && obenV > 0 ? <text className="wx-marke wx-spaet" x={r1(x(i))} y={r1(y(obenV) - 5)} textAnchor="middle">{zahl(obenV, obenV < 10 ? stellen : 0)}</text> : null}
+                {da(obenV) && obenV > 0 ? <text className="wx-marke wx-spaet" x={r1(x(i))} y={r1(y(obenV) - 5)} textAnchor="middle">{zahl(obenV, obenV < 100 ? stellen : 0)}</text> : null}
                 <text className={`wx-achse${d.date === heute ? ' wx-achse--tag' : ''}`} x={r1(x(i))} y={bottom + 15} textAnchor="middle">{tagName(i)}</text>
                 {zeile ? (da(zeile.pfeile?.[i])
                   ? <g><path className="wx-pfeil" d="M0,-5.5L3.6,4.5L0,2.3L-3.6,4.5Z" transform={`translate(${r1(x(i) - 9)} ${zeilY - 4}) rotate(${Math.round((zeile.pfeile![i] as number) + 180)})`} /><text className="wx-achse wx-achse--zeile" x={r1(x(i) - 2)} y={zeilY} textAnchor="start">{zeile.texte[i] ?? ''}</text></g>
@@ -489,6 +535,7 @@ export function sonnenWerte(tag: WeatherDay | undefined, lat: number, jetzt: Dat
 /** The sun's height over the horizon through the day: its arc, sunrise and sunset, the highest point, and where it stands now. */
 function Sonnenbogen_({ tag, lat, jetzt, hoehe = 104 }: { tag: WeatherDay | undefined; lat: number; jetzt: Date; hoehe?: number }) {
   const [ref, W] = useBreite(); const uid = useId().replace(/[^a-zA-Z0-9]/g, ''); const [wahl, setWahl] = useState<number | null>(null);   // chosen minute of the day
+  const zeiger = useWahl(wahl, setWahl, (a, b) => Math.abs(a - b) <= 60);
   const s = sonnenWerte(tag, lat, jetzt);
   if (!s || !tag) return <div className="wx" ref={ref}><p className="wx-leer">Sonnenaufgang und Sonnenuntergang sind gerade nicht bekannt.</p></div>;
   const start = new Date(tag.date + 'T00:00').getTime(); const tagDatum = new Date(tag.date + 'T12:00');
@@ -506,7 +553,7 @@ function Sonnenbogen_({ tag, lat, jetzt, hoehe = 104 }: { tag: WeatherDay | unde
   const tagPts: P[] = [[x(aufMin), horizont]]; for (let m = Math.ceil(aufMin / 10) * 10; m < unterMin; m += 10) if (m > aufMin) tagPts.push([x(m), Math.min(horizont, y(elev(m)))]);
   tagPts.push([x(unterMin), horizont]);
   const tagLinie = `M${tagPts.map(pt).join('L')}`;
-  const lesen = (e: PointerEvent<SVGSVGElement>) => { const b = e.currentTarget.getBoundingClientRect(); if (!b.width) return; const fx = ((e.clientX - b.left) / b.width) * W; setWahl(clamp(Math.round((((fx - pl) / pw) * 1440) / 10) * 10, 0, 1440)); };
+  zeiger.lies.current = (e) => { const b = e.currentTarget.getBoundingClientRect(); if (!b.width) return null; const fx = ((e.clientX - b.left) / b.width) * W; return clamp(Math.round((((fx - pl) / pw) * 1440) / 10) * 10, 0, 1440); };
   const taste = (e: KeyboardEvent<SVGSVGElement>) => { const von = wahl ?? clamp(Math.round(jetztMin / 10) * 10, 0, 1440); if (e.key === 'ArrowLeft') { setWahl(clamp(von - 10, 0, 1440)); e.preventDefault(); } else if (e.key === 'ArrowRight') { setWahl(clamp(von + 10, 0, 1440)); e.preventDefault(); } else if (e.key === 'Escape' && wahl !== null) { setWahl(null); e.preventDefault(); e.stopPropagation(); } };
   const heuteDa = jetztMin >= 0 && jetztMin <= 1440;
   const zeigeMin = wahl ?? (heuteDa ? jetztMin : null);
@@ -518,11 +565,12 @@ function Sonnenbogen_({ tag, lat, jetzt, hoehe = 104 }: { tag: WeatherDay | unde
       <div className="wx-lese">
         <span className="wx-wert wx-wert--zeit"><b>{wahl === null ? 'jetzt' : `${uhr(wahl)} Uhr`}</b></span>
         <span className="wx-wert"><i className="wx-key wx-key--linie wx-t-warm" /><b>{zeigeE === null ? '–' : `${zahl(zeigeE)}°`}</b><span>{zeigeE !== null && zeigeE < 0 ? 'unter dem Horizont' : 'Sonnenhöhe'}</span></span>
+        {wahl !== null && heuteDa ? <Zurueck text="jetzt" onClick={() => setWahl(null)} /> : null}
       </div>
       {W > 0 ? (
         <svg className="wx-plot" width="100%" viewBox={`0 0 ${W} ${H}`} role="group" aria-roledescription="Diagramm" tabIndex={0}
           aria-label={`Sonnenbogen: Aufgang ${fmtTime(s.auf)} Uhr, Untergang ${fmtTime(s.unter)} Uhr, Höchststand ${zahl(s.hoechst)} Grad um ${fmtTime(s.mittag)} Uhr. Mit den Pfeiltasten eine Uhrzeit wählen.`}
-          onPointerDown={lesen} onPointerMove={(e) => { if (e.pointerType === 'mouse' || e.buttons) lesen(e); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setWahl(null); }} onKeyDown={taste}>
+          {...zeiger.props} onKeyDown={taste}>
           <defs><linearGradient id={`${uid}-s`} className="wx-verlauf wx-t-warm" gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={top} y2={horizont}><stop offset="0" stopOpacity={0.34} /><stop offset="1" stopOpacity={0.04} /></linearGradient></defs>
           <path className="wx-flaeche wx-flaeche--verlauf" style={{ fill: `url(#${uid}-s)` }} d={`${tagLinie}Z`} />
           <path className="wx-linie wx-linie--nacht" d={linie} />

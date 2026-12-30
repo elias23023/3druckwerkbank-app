@@ -40,6 +40,8 @@ function freeSlot(slots: Window[], start: number, length: number) {
   return window;
 }
 
+export const WARTUNG_UEBER = 'Wartung überfällig';
+
 /** Project the stored queue, in its existing priority order. Never move a job or book material here.
  *  A printer has one lane and each physical spool can feed just one lane at a time. */
 export function druckplan({ devices, prints, spools }: Werkstatt, now: number): Druckfolge {
@@ -95,7 +97,6 @@ export function druckplan({ devices, prints, spools }: Werkstatt, now: number): 
     if (printer.status === 'wartung') return block('Drucker in Wartung');
     if (held.has(printerId)) return block('Vorheriger Druck offen');
     if (printer.status === 'druckt' && !printerEnd.has(printerId)) return block('Drucker belegt · Ende offen');
-    if (printer.maintenance.some(m => ueberfaellig(m, now))) return block('Wartung überfällig');
     if (!duration(job)) return block('Dauer fehlt');
     if (spoolId && remaining === undefined) return block('Rolle fehlt');
     if (spoolId && blockedSpools.has(spoolId)) return block('Rolle belegt · Ende offen');
@@ -112,6 +113,8 @@ export function druckplan({ devices, prints, spools }: Werkstatt, now: number): 
     printerEnd.set(printerId, window.end);
     const reason = window.start > earliest ? 'Verschoben · Rolle zuerst anderweitig belegt'
       : !spoolId && job.gramsPlanned > 0 ? 'Keine Rolle zugeordnet'
+      // (round 3) overdue maintenance warns, it does not block: a start entered here only records what happened at the printer
+      : printer.maintenance.some(m => ueberfaellig(m, now)) ? WARTUNG_UEBER
       : printer.maintenance.some(m => ueberfaellig(m, window.end)) ? 'Wartung vor Druckende fällig' : undefined;
     return { job, window, ready: window.start === now, reason };
   });
@@ -160,4 +163,23 @@ export function druckhistorie(prints: readonly PrintJob[], now: number, filter: 
   const rated = counts.erfolg + counts.fehldruck + counts.nacharbeit;
   const success = rated ? Math.round(counts.erfolg * 100 / rated) : undefined;
   return { rows, counts, rated, success, minutes, grams, failedGrams, measured };
+}
+
+/** Estimated energy of finished prints in kWh: print time x the printer's power, the formula of the print's sheet.
+ *  A cancelled print has no known print time and counts nothing. */
+export function druckenergie(rows: readonly { job: PrintJob; result: Ergebnis }[], devices: readonly Device[], watts: number) {
+  const power = new Map(devices.map(d => [d.id, d.wattage]));
+  let wh = 0;
+  for (const { job, result } of rows) {
+    if (result === 'abgebrochen') continue;
+    wh += positive(job.estimatedMinutes) / 60 * positive(power.get(job.printerId) ?? watts);
+  }
+  return wh / 1000;
+}
+
+/** Which running print the print world shows when the person picked none: the one that needs them first.
+ *  A print whose result is due comes before one that still runs, the standard printer before the others. */
+export function hauptdruck(running: readonly PrintJob[], standard?: string, pick?: string) {
+  const first = (list: readonly PrintJob[]) => list.find(p => p.printerId === standard) ?? list[0];
+  return running.find(p => p.id === pick) ?? first(running.filter(p => p.resultDue)) ?? first(running);
 }

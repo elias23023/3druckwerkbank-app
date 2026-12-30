@@ -12,6 +12,8 @@ import { wmo as wmoKind } from '../lib/weather';
 import { ASSET_VERSION } from '../scene/Island';
 import { KeinOrt, OrtKnopf } from './Ort';
 import { Glaskante, spiegelung } from './Glaskante';
+import { tipp } from './tipp';
+import { navigate } from '../router';
 
 /** The living sky behind the card: one short silent loop per kind of weather (the user's films, public/img/wetter/himmel-<kind>.mp4
  *  with a still picture .webp of its first frame; made by scripts/optimize-himmel.mjs). Kinds without a film keep the drawn
@@ -154,7 +156,13 @@ export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: str
   // the card shows no seconds: its contents change with the minute, the weather, the settings - not with every tick of the clock
   useLayoutEffect(fit, [fit, hh, mm, weather, settings, pvStart]);
   const tile = desktop ? 'item tk-fact' : 'm-row tk-fact';
-  const motto = !desktop || !cur ? null : cur.precip > 0 ? 'Drinnen ist heute Werkstatt-Wetter.' : pvStart ? 'Ein guter Tag für neue Projekte.' : 'Ein ruhiger Tag zum Planen.';
+  // (30.12.) the line about the day follows the hour: after sunset it does not praise the day any more, and the sun hours of
+  // a day that is over are not a forecast (at 21:30 the card said "Ein guter Tag für neue Projekte." and "≈ 7,5 h Sonne")
+  const dunkel = today ? now.getTime() >= new Date(today.sunset).getTime() || now.getTime() < new Date(today.sunrise).getTime() : !!cur && !cur.isDay;
+  const spaet = now.getHours() >= 23 || now.getHours() < 5;
+  const motto = !desktop || !cur ? null : dunkel ? (spaet ? 'Die Werkstatt ruht.' : now.getHours() < 12 ? 'Bald wird es hell.' : cur.precip > 0 ? 'Ein Abend für die Werkstatt.' : 'Ein ruhiger Abend zum Planen.') : cur.precip > 0 ? 'Drinnen ist heute Werkstatt-Wetter.' : pvStart ? 'Ein guter Tag für neue Projekte.' : 'Ein ruhiger Tag zum Planen.';
+  const sonneKommt = !!sunny && !!today && now.getTime() < new Date(today.sunset).getTime();
+  const zumWetter = () => navigate({ world: 'wetter' });
   const inner = (
     <>
       <div className="tk__top">
@@ -164,23 +172,24 @@ export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: str
           <span className="tk__date"><b>{weekday}</b><span>{rest.join(', ')}</span></span>
         </div>
         <div className="tk__wx">
-          {cur ? <>{desktop ? null : himmel ? <span className="tk__luft" /> : <WetterBild code={cur.code} isDay={cur.isDay} width={88} />}<div className="tk__temp">{desktop ? <WetterBild code={cur.code} isDay={cur.isDay} width={46} /> : null}<b>{fmtNum(cur.temp)} °C</b></div><span className="small">{wmo(cur.code).label}</span><span className="xs muted"><OrtKnopf name={settings.location.name} kurz /> · Open-Meteo</span>{motto ? <p className="tk__motto">{motto}</p> : null}</> : !hasPlace(settings.location) ? <KeinOrt /> : <span className="muted small">{weather?.error ? 'Wetter nicht verfügbar' : 'Wetter …'}</span>}
+          {cur ? <>{desktop ? null : himmel ? <span className="tk__luft" /> : <WetterBild code={cur.code} isDay={cur.isDay} width={88} />}<div className="tk__temp tk__temp--tipp" title="Zur Wetterwelt" aria-label={`${fmtNum(cur.temp)} °C, ${wmo(cur.code).label}: zur Wetterwelt`} {...tipp(zumWetter)}>{desktop ? <WetterBild code={cur.code} isDay={cur.isDay} width={46} /> : null}<b>{fmtNum(cur.temp)} °C</b></div><span className="small">{wmo(cur.code).label}</span><span className="xs muted"><OrtKnopf name={settings.location.name} kurz /> · Open-Meteo</span>{motto ? <p className="tk__motto">{motto}</p> : null}</> : !hasPlace(settings.location) ? <KeinOrt /> : <span className="muted small">{weather?.error ? 'Wetter nicht verfügbar' : 'Wetter …'}</span>}
         </div>
       </div>
       {today ? (
-        <div className={`tk-day${turn ? ' tk-day--turn' : ''}`} role="img" aria-label={`Tageslicht von ${fmtTime(today.sunrise)} bis ${fmtTime(today.sunset)} Uhr${turn ? `, ${turn.text}` : ''}${sunny ? `, heute etwa ${fmtNum(sunny.hours, 1)} Stunden Sonne` : ''}`}>
+        <div className={`tk-day${turn ? ' tk-day--turn' : ''}`} role="img" aria-label={`Tageslicht von ${fmtTime(today.sunrise)} bis ${fmtTime(today.sunset)} Uhr${turn ? `, ${turn.text}` : ''}${sunny && sonneKommt ? `, heute etwa ${fmtNum(sunny.hours, 1)} Stunden Sonne` : ''}`}>
           <Tagesbogen rise={rise} set={set} at={dayFrac(now)} marks={sunny?.marks} flach={desktop} />
           <span className="tk-day__lbl" style={{ left: `${rise * 100}%` }}>↑ {fmtTime(today.sunrise)}</span>
           <span className="tk-day__lbl" style={{ left: `${set * 100}%` }}>↓ {fmtTime(today.sunset)}</span>
           {turn ? <span className="tk-day__turn" aria-hidden>
             <span className="tk-day__event">{turn.label} <strong>{turn.rest}</strong></span>
-            {sunny ? <span className="tk-day__sun"><ISun />≈ {fmtNum(sunny.hours, sunny.hours % 1 ? 1 : 0)} h Sonne</span> : null}
+            {sunny && sonneKommt ? <span className="tk-day__sun"><ISun />≈ {fmtNum(sunny.hours, sunny.hours % 1 ? 1 : 0)} h Sonne</span> : null}
           </span> : null}
         </div>
       ) : null}
       <div className="tk-facts">
-        <div className={tile}><SeasonIcon /><div><b>{SEASON_META[season].label}</b><span>{SEASON_META[season].next} in {days} {days === 1 ? 'Tag' : 'Tagen'}</span></div></div>
-        {cur && settings.pvKwp > 0 ? <div className={tile}><IEnergy /><div><b>Solarfenster</b><span>{pvStart ? `${sameDay(new Date(pvStart), now) ? 'heute' : 'morgen'} ab ${fmtTime(pvStart)}` : 'keines in 48 h'}</span></div></div> : null}
+        {/* the season only says something: flat on the desktop, not a tile that looks like a button; the solar window leads to the weather */}
+        <div className={desktop ? 'tk-fact tk-fact--still' : tile}><SeasonIcon /><div><b>{SEASON_META[season].label}</b><span>{SEASON_META[season].next} in {days} {days === 1 ? 'Tag' : 'Tagen'}</span></div></div>
+        {cur && settings.pvKwp > 0 ? <div className={`${tile} ${desktop ? 'item--click' : 'm-row--click'}`} title="Zur Wetterwelt" {...tipp(zumWetter)}><IEnergy /><div><b>Solarfenster</b><span>{pvStart ? `${sameDay(new Date(pvStart), now) ? 'heute' : 'morgen'} ab ${fmtTime(pvStart)}` : 'keines in 48 h'}</span></div></div> : null}
       </div>
     </>
   );

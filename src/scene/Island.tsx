@@ -65,7 +65,7 @@ export interface IslandProps {
   image: LibraryIsland; x: number; y: number; size: number; depth: number; active?: boolean; opacity?: number;
   /** a line on the wooden sign under the name. `zeichen`: a sign of life (src/lib/tagwerk.ts): a little stronger, and on an
    *  island whose name stands on its glass panel it hangs as a small sign of its own under that panel */
-  label?: string; sub?: string; status?: { text: string; color: string; zeichen?: boolean }; labelSize?: 'big' | 'small';
+  label?: string; sub?: string; status?: { text: string; color: string; zeichen?: boolean; /** (Runde 3) how far a project is, 0 to 100: a thin scale under the line of a wooden sign */ weit?: number }; labelSize?: 'big' | 'small';
   onClick?: () => void; cta?: string; tafel?: string; children?: ReactNode; filter?: string; eager?: boolean; title?: string; halo?: string; spotlight?: boolean;
   /** work is being done here: by day the lit windows and lanterns of the island's own night picture show, by night it stands in an amber glow */
   licht?: boolean;
@@ -120,6 +120,7 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   const bornNight = useRef(night).current;
   const [dayWanted, setDayWanted] = useState(!night);
   const [dayReady, setDayReady] = useState(false);
+  const [da, setDa] = useState(0); const [nachtDa, setNachtDa] = useState(0);   // (Runde 3) the file width (256 / 640 / 1254) whose day / night picture is on the screen
   useEffect(() => { if (!night) setDayWanted(true); }, [night]);
   const showNight = night || (bornNight && !dayReady);
   // The lanterns: when night falls while the app is open, the islands with a turn (`laterne`) light up one after the other.
@@ -139,15 +140,20 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   const [lichtReady, setLichtReady] = useState(false);
   useEffect(() => { if (!lichtAn) setLichtReady(false); }, [lichtAn]);
   const zeichen = status?.zeichen ? status : undefined;
+  // (Runde 3) a large island is never a hole in the sky while its large file is on the way: its 256 px file (21 kB, the one
+  // lists and the row already use) shows through in the same frame until the picture has arrived
+  // The same when the row is stepped and an island grows into a larger file (`da` = the width whose day file has arrived):
+  // the browser drops the old picture at once when the address changes.
+  const vorschau = w > 256 && opacity !== 0 && (night ? nachtDa !== w : da !== w) ? { backgroundImage: `url(${(night ? islandNightSrc : islandSrc)(image, 256)})`, backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat' } : null;
   return (
     <div className={`island${active ? ' island--active' : ''}${onClick ? ' island--click' : ''}${halo ? ' island--halo' : ''}${spotlight ? ' island--spot' : ''}${lichtAn && night ? ' island--hof' : ''}`} style={style} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick && opacity !== 0 ? 0 : -1} aria-hidden={opacity === 0 ? true : undefined} aria-label={title ?? label}
       data-insel={image}
       onKeyDown={(e) => { if (onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }}>
-      <div className={`island__body${nachtZeit && !night ? ' island__body--dunkel' : ''}${night && wartet ? ' island__body--wartet' : ''}`} style={{ position: 'relative', width: '100%', aspectRatio: `${meta.w} / ${meta.h}` }}>
-        {dayWanted ? <img className={`island__img${neu ? ' island__img--neu' : ''}${night && lit ? ' island__img--weg' : ''}`} src={src} srcSet={srcSet} sizes={gross ? `${Math.round(size * 1.1)}vw` : sizes} alt="" width={meta.w} height={meta.h} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setDayReady(true); }} onLoad={() => setDayReady(true)} /> : null}
+      <div className={`island__body${nachtZeit && !night ? ' island__body--dunkel' : ''}${night && wartet ? ' island__body--wartet' : ''}`} style={{ position: 'relative', width: '100%', aspectRatio: `${meta.w} / ${meta.h}`, ...vorschau }}>
+        {dayWanted ? <img className={`island__img${neu ? ' island__img--neu' : ''}${night && lit ? ' island__img--weg' : ''}`} src={src} srcSet={srcSet} sizes={gross ? `${Math.round(size * 1.1)}vw` : sizes} alt="" width={meta.w} height={meta.h} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) { setDayReady(true); setDa(w); } }} onLoad={() => { setDayReady(true); setDa(w); }} /> : null}
         {/* light where work is done: the island's own night picture over the day picture, only what is brighter shows (global.css, block „Lebenszeichen“) */}
         {lichtAn && dayWanted && (!night || lichtReady) ? <img className={`island__img island__licht${neu ? ' island__img--neu' : ''}${lichtReady ? ' is-da' : ''}${night && lit ? ' island__img--weg' : ''}`} src={islandNightSrc(image, w)} srcSet={nightSet} sizes={sizes} alt="" aria-hidden width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setLichtReady(true); }} onLoad={() => setLichtReady(true)} /> : null}
-        {showNight ? <img className={`island__img island__img--nacht${neu ? ' island__img--neu' : ''}${lit ? ' is-da' : ''}${bornNight ? ' island__img--sofort' : ''}`} src={islandNightSrc(image, w)} srcSet={nightSet} sizes={sizes} alt="" width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) setNightReady(true); }} onLoad={() => setNightReady(true)} onError={() => setDayWanted(true)} /> : null}
+        {showNight ? <img className={`island__img island__img--nacht${neu ? ' island__img--neu' : ''}${lit ? ' is-da' : ''}${bornNight ? ' island__img--sofort' : ''}`} src={islandNightSrc(image, w)} srcSet={nightSet} sizes={sizes} alt="" width={meta.w} height={meta.h} decoding="async" draggable={false} ref={(el) => { if (el && el.complete && el.naturalWidth) { setNightReady(true); setNachtDa(w); } }} onLoad={() => { setNightReady(true); setNachtDa(w); }} onError={() => setDayWanted(true)} /> : null}
         {children ? <div className="island__props" style={FRAME_BOX[image]}>{children}</div> : null}
         {luft && LUFT_BOX[image] && opacity !== 0 ? <WarmeLuft style={LUFT_BOX[image]!} /> : null}
         {aufTafel ? <div className="island__tafel" style={SCHILD_BOX[image]}><b>{tafel}</b></div> : null}
@@ -158,6 +164,7 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
           <div className="island__name">
             <b>{label}</b>
             {status ? <span className={`island__status${status.zeichen ? ' island__status--zeichen' : ''}`}><i className="dot" style={{ background: status.color }} />{status.text}</span> : null}
+            {status && typeof status.weit === 'number' ? <i className="island__weit" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, status.weit))}%` }} /></i> : null}
           </div>
           {cta ? <span className="btn btn--sm island__cta">{cta} <IArrowR width={12} height={12} /></span> : null}
         </div>

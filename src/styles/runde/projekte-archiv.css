@@ -1,0 +1,111 @@
+/* ---- Runde 3 (30.12.): projekte-archiv. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
+
+/* ---- Projekte: the place in the row ---- */
+/* "3 von 20" and the way to all islands share one line of the head (the head must not grow over the far left island) */
+.reihe-ort { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+.reihe-ort__platz { margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reihe-ort__platz b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.reihe-ort__alle { flex: none; }
+
+/* one tick per island under the buttons of the middle project; a long row shows a track with one mark */
+.reihe-marken { position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; min-height: 16px; }
+.reihe-marken button { width: 16px; height: 16px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.reihe-marken button::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text, #f4f6fb); opacity: .5; box-shadow: 0 0 0 1px rgba(10, 16, 28, .35); transition: opacity var(--t-fast), width var(--t-fast); }
+.reihe-marken button:hover::before { opacity: .85; }
+.reihe-marken button.on::before { width: 14px; border-radius: 3px; opacity: 1; background: var(--wx-sonne, #ffd77a); }
+.reihe-marken--spur { width: 168px; min-height: 0; height: 4px; margin: 6px 0; border-radius: 2px; background: color-mix(in srgb, var(--text, #f4f6fb) 34%, transparent); box-shadow: 0 0 0 1px rgba(10, 16, 28, .3); }
+.reihe-marken--spur i { position: absolute; top: -1px; width: 14px; height: 6px; margin-left: -7px; border-radius: 3px; background: var(--wx-sonne, #ffd77a); transition: left var(--t-mid) var(--ease); }
+@media (prefers-reduced-motion: reduce) { .reihe-marken--spur i, .reihe-marken button::before { transition: none; } }
+:root[data-motion="reduziert"] .reihe-marken--spur i, :root[data-motion="reduziert"] .reihe-marken button::before { transition: none; }
+
+/* the two side panels hang from their upper edge while the row is stepped (anchored at the bottom, their head hopped with
+   every arrow press: 2 to 4 rows on the left, 1 to 3 on the right); in the narrow layout they flow anyway */
+.stage .ui > .reihe-ruhe { top: 69.5%; bottom: auto; max-height: 21%; }
+
+/* no project passes the filter: the card stands where the name sign of the middle island would */
+.stage .ui > .project-card--mitte { top: 58.5%; bottom: auto; }
+
+/* the empty Projekte world: where the first island will stand */
+.baustelle { position: absolute; left: 50%; top: 42%; width: min(26vw, 46vh); transform: translate(-50%, -50%); padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; }
+.baustelle > img { display: block; width: 100%; height: auto; opacity: .5; filter: grayscale(.8) brightness(1.08); transition: opacity var(--t-mid), filter var(--t-mid); }
+.baustelle:hover > img, .baustelle:focus-visible > img { opacity: .85; filter: grayscale(.25); }
+.baustelle:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 4px; border-radius: 16px; }
+.baustelle .island__label { margin-top: -6%; }
+@media (prefers-reduced-motion: reduce) { .baustelle > img { transition: none; } }
+:root[data-motion="reduziert"] .baustelle > img { transition: none; }
+@media (min-width: 901px) and ((max-width: 1430px) or (max-height: 820px)) { .stage .baustelle { display: none; } }
+
+/* ---- Inselschilder: long names ---- */
+/* a neighbour's wooden sign is never wider than about its island (at least 150 px): the name takes two centred lines and
+   then ends in "…"; the full name stays in the island's aria-label and title. (width: max-content, because the label is
+   placed from the middle of the island and would otherwise be squeezed into half of its width) */
+.stage .island__label--small.island__label--schild { width: max-content; max-width: max(118%, 150px); }
+.stage .island__label--small.island__label--schild > .island__name { max-width: 100%; box-sizing: border-box; }
+.stage .island__label--small.island__label--schild > .island__name > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; text-align: center; overflow-wrap: break-word; hyphens: auto; line-height: 1.12; max-width: 100%; }
+
+/* how far the neighbour's project is: a thin scale burnt into the wood under its line (a width, nothing moves) */
+.island__weit { display: block; align-self: stretch; min-width: 54px; height: 3px; margin: 3px 2px 1px; border-radius: 2px; background: color-mix(in srgb, currentColor 20%, transparent); box-shadow: inset 0 1px 1px rgba(0, 0, 0, .45); overflow: hidden; }
+.island__weit > i { display: block; height: 100%; border-radius: 2px; background: currentColor; opacity: .9; }
+
+/* ---- Archiv: the gallery ---- */
+/* only the cards scroll: count, marks and selects stay where they are */
+.panel--galerie > .panel__body { overflow: hidden; }
+.archiv-kopf { gap: 6px; flex: none; }
+.archiv-suche { width: 210px; padding: 5px 10px; font-size: 13px; }
+.archiv-leiste { display: flex; align-items: center; gap: 6px; flex: none; min-height: 30px; flex-wrap: wrap; }
+.archiv-leiste__zahl { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.archiv-leiste .filter-select { max-width: 150px; font-size: 12px; }
+.archiv-marke { display: inline-flex; align-items: center; gap: 4px; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.archiv-feld { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.gallery--rollt { overflow: auto; flex: 1 1 auto; min-height: 0; scrollbar-width: thin; align-content: start; padding: 3px; margin: -3px; }
+.gallery--flach { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.gcard.gcard--flach { flex-direction: row; align-items: center; gap: 8px; height: 70px; padding: 2px 6px 2px 4px; position: relative; text-align: left; min-width: 0; border: 0; color: inherit; font: inherit; }
+.gcard.gcard--flach:hover { transform: none; }
+.gcard.gcard--flach > img { width: 62px; height: 62px; flex: none; aspect-ratio: auto; object-fit: contain; }
+.gcard.gcard--flach .gcard__text { flex: 1 1 auto; min-width: 0; padding: 0 24px 0 0; display: flex; flex-direction: column; gap: 1px; }
+.gcard.gcard--flach .gcard__text > .xs { line-height: 1.3; }
+.gcard__name { font-size: 14px; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.gcard.gcard--flach .gcard__stern { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; padding: 0; }
+.gcard.gcard--flach:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+/* a running project on its way to the archive: the same card with a thin scale of how far it is */
+.archiv-leer { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.archiv-leer > p { margin: 0; max-width: 62ch; }
+.gcard--werden { cursor: pointer; }
+.gcard__weit, .inseln__weit { display: block; height: 3px; border-radius: 2px; margin-top: 4px; background: color-mix(in srgb, currentColor 18%, transparent); overflow: hidden; }
+.gcard__weit i, .inseln__weit i { display: block; height: 100%; border-radius: 2px; background: var(--wx-sonne, #ffd77a); }
+
+/* Zeitreise: the months are buttons, the chosen one carries the amber light */
+.bars--wahl { height: 62px; }
+.bars--wahl > button { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; font-size: 9px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; cursor: pointer; border-radius: 4px; }
+.bars--wahl > button:disabled { cursor: default; }
+.bars--wahl > button:not(:disabled):hover i { filter: brightness(1.18); }
+.bars--wahl > button.on { color: var(--text); }
+.bars--wahl > button.on i { box-shadow: 0 0 0 2px var(--wx-sonne, #ffd77a); }
+.bars--wahl > button.on span { font-weight: 700; }
+.bars--wahl > button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+.archiv-fund { width: 100%; border: 0; color: inherit; font: inherit; align-items: flex-start; }
+.archiv-fund__satz { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin-top: 2px; }
+
+/* ---- Alle Inseln / Ganzes Archiv (sheet) ---- */
+.stage .sheet:has(.inseln) { width: min(1120px, calc(100vw - 28px)); }
+.inseln { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.inseln__kopf { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; position: sticky; top: 0; z-index: 1; }
+.inseln__suche { flex: 1 1 220px; min-width: 0; max-width: 360px; }
+.inseln__zahl { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.inseln__raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
+.inseln__kachel { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; padding: 8px 8px 9px; border: 0; border-radius: 12px; background: color-mix(in srgb, currentColor 6%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.inseln__kachel:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.inseln__kachel:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.inseln__kachel > img { width: 100%; height: 84px; object-fit: contain; }
+.inseln__kachel > b { font-size: 13px; line-height: 1.18; min-height: 2.36em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.inseln__kachel > b svg { margin-right: 3px; vertical-align: -1px; color: var(--wx-sonne, #ffd77a); }
+.inseln__stand { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inseln__stand i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.inseln__satz { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inseln__kachel--druckt { box-shadow: inset 0 0 0 1px var(--sym-ok, #4ccf7a); }
+.inseln__kachel--ergebnis { box-shadow: inset 0 0 0 1px var(--wx-sonne, #ffb547); }
+.inseln__kachel--blockiert { box-shadow: inset 0 0 0 1px var(--sym-fehlt, #ff6b6b); }
+
+/* ---- Werkstattjahrbuch: jump to a month ---- */
+.jahrbuch__nummer { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.jahrbuch__monat { width: auto; padding: 2px 24px 2px 8px; font-size: 12px; }

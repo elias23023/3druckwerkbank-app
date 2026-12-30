@@ -1,5 +1,6 @@
 import { ueberfaellig } from './tagwerk';
-import type { MaintenanceItem } from '../types';
+import type { MaintenanceItem, PrintJob } from '../types';
+import { fmtDuration, fmtGrams, fmtNum } from './format';
 
 export interface Ersatzteil { name: string; ort: string; anzahl: number; minimum: number }
 export interface Begleitung { punkte: string[]; uebersprungen: string[] }
@@ -92,4 +93,34 @@ export function leseSicherung(text: string) {
     const data = JSON.parse(text);
     return data?.format === '3druckwerkbank-ersatzteile-1' ? teileliste(data.teile) : null;
   } catch { return null; }
+}
+
+/** What a printer did since a maintenance point was last done: print hours, grams and prints, from the booked prints.
+ *  "Since": the moment the point it came from was ticked; else the moment the point was created (the app's ids carry
+ *  it); else every print the workshop knows. Nothing here decides when a point is due. */
+const ROLLE_G = 1000;
+export function seitWartung(m: MaintenanceItem, items: readonly MaintenanceItem[], prints: readonly PrintJob[], printerId: string, now: number) {
+  const vor = m.from ? items.find(x => x.id === m.from) : undefined;
+  const done = vor?.doneAt ? Date.parse(vor.doneAt) : NaN;
+  const made = parseInt(m.id.replace(/^[a-z]+-/, '').slice(0, 8), 36);
+  const seit = Number.isFinite(done) ? done : made > Date.UTC(2020, 0) && made <= now ? made : undefined;
+  let minuten = 0, gramm = 0, drucke = 0;
+  for (const p of prints) {
+    if (p.printerId !== printerId || (p.status !== 'fertig' && p.status !== 'fehlgeschlagen')) continue;
+    const at = Date.parse(p.finishedAt ?? '');
+    if (!Number.isFinite(at) || at > now || (seit !== undefined && at < seit)) continue;
+    drucke++;
+    minuten += Number.isFinite(p.estimatedMinutes) && p.estimatedMinutes > 0 ? p.estimatedMinutes : 0;
+    const g = p.gramsUsed ?? p.gramsPlanned;
+    gramm += Number.isFinite(g) && g > 0 ? g : 0;
+  }
+  return { seit, bekannt: Number.isFinite(done), drucke, minuten, gramm, rollen: gramm / ROLLE_G };
+}
+
+/** The quiet line beside an open point: "seit dem letzten Mal: 10 h · 465 g (≈ 0,5 Rollen)". Nothing while nothing was printed. */
+export function seitText(s: ReturnType<typeof seitWartung>) {
+  if (!s.drucke) return undefined;
+  const kopf = s.bekannt ? 'seit dem letzten Mal' : s.seit !== undefined ? 'seit dem Anlegen' : 'bisher gedruckt';
+  const rollen = fmtNum(s.rollen, 1);   // (a share of a 1 kg spool: the makers' intervals count spools; below a twentieth it says nothing)
+  return `${kopf}: ${fmtDuration(s.minuten)} · ${fmtGrams(s.gramm)}${s.rollen >= 0.05 ? ` (≈ ${rollen} ${rollen === '1,0' ? 'Rolle' : 'Rollen'})` : ''}`;
 }

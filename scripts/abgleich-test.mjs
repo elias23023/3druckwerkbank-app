@@ -288,3 +288,60 @@ console.log('OK Gründe der Ablehnung als Sätze');
   assert.deepEqual(unsentKeys(atOnce, store, hash), ['projects/f', 'projects/n', 'projects/g']);
   console.log('OK Stand des Abgleichs gleich nach dem Öffnen: Nur Eigenes wartet, Fremdes gilt als abgeglichen');
 }
+
+// ---- Two people, one entry: no endless loop, and the entry given up is listed like a refused one ----
+{
+  const { Rounds, MERGE_ROUNDS, MERGE_GIVEN_UP, Calm } = await import('../src/lib/syncBatch.ts');
+  const rounds = new Rounds(); const key = 'projects/p';
+  assert.equal(MERGE_ROUNDS, 3);
+  assert(!rounds.over(key)); rounds.hit(key); rounds.hit(key); assert(!rounds.over(key));
+  rounds.hit(key); assert(rounds.over(key)); assert(!rounds.over('projects/q'));
+  rounds.done(key); assert(!rounds.over(key));           // the server took it: the count starts anew
+  rounds.hit(key); rounds.hit(key); rounds.hit(key); rounds.clear(); assert(!rounds.over(key));
+  const list = new Refusals(); const op = { key, value: { name: 'Gartenhaus' }, text: 'merged-3' };
+  list.giveUp(op, MERGE_GIVEN_UP);
+  assert.deepEqual(list.list, [{ coll: 'projects', id: 'p', reason: MERGE_GIVEN_UP }]);
+  assert.equal(list.message, `Noch nicht im Konto gespeichert: Projekt „Gartenhaus“. ${MERGE_GIVEN_UP}`);
+  assert.deepEqual(list.eligible([op]), []);              // the same content is not sent again by itself
+  assert.equal(refusalNotice(list.fresh()), `Nicht im Konto gespeichert: Projekt „Gartenhaus“. ${MERGE_GIVEN_UP}`);
+  assert.deepEqual(list.eligible([{ ...op, text: 'merged-4' }]).length, 1); // changed (a new merge, an edit): sent again
+  assert.equal(list.size, 0);
+  list.giveUp({ key: 'spools/s', value: null }, MERGE_GIVEN_UP); assert.match(list.message, /: Rolle\. /); // a deletion has no name
+  console.log('OK Zusammenführen: höchstens 3 Runden je Eintrag, danach wie ein abgelehnter Eintrag geführt');
+
+  // ---- the quiet hint about what others changed: at most one per 10 s, what arrives meanwhile goes into the next one ----
+  let now = 1_000_000; const waits = []; const said = [];
+  const clock = { now: () => now, wait: (fn, ms) => { const t = { fn, at: now + ms }; waits.push(t); return t; }, drop: (t) => { waits.splice(waits.indexOf(t), 1); } };
+  const run = (ms) => { now += ms; for (const t of [...waits]) if (t.at <= now) { waits.splice(waits.indexOf(t), 1); t.fn(); } };
+  const calm = new Calm(10_000, (l) => said.push(l), clock);
+  calm.add([]); assert.deepEqual(said, []);
+  calm.add([['a', 1], ['b', 2]]); assert.deepEqual(said, [[1, 2]]);                 // the first at once, one hint for one moment
+  run(3000); calm.add([['c', 3]]); run(2000); calm.add([['a', 4], ['c', 5]]);       // inside the 10 s: they wait
+  assert.equal(said.length, 1); assert.equal(waits.length, 1);
+  run(4999); assert.equal(said.length, 1); run(1); assert.deepEqual(said[1], [4, 5]); // together, the later one of the same entry
+  run(60_000); calm.add([['d', 6]]); assert.deepEqual(said[2], [6]);                // long after: at once again
+  calm.add([['e', 7]]); calm.clear(); run(20_000); assert.equal(said.length, 3); assert.equal(waits.length, 0); // another workshop: nothing follows
+  calm.add([['f', 8]]); assert.deepEqual(said[3], [8]);
+  console.log('OK Fremde Änderungen: höchstens ein Hinweis in 10 s, Gesammeltes kommt zusammen');
+}
+
+// ---- Hints with a step: a quiet one waits its turn and steps back for a pressing one ----
+{
+  const { offer, dropNotice, renewNotice, currentNotice } = await import('../src/lib/notice.ts');
+  dropNotice();
+  const a = offer('abgelehnt', 'Ansehen', () => {});            // pressing
+  const b = offer('Mara hat …', 'Ansehen', () => {}, true);     // quiet: waits behind it
+  const c2 = offer('Jo hat …', 'Ansehen', () => {}, true);
+  assert.equal(currentNotice().id, a);
+  dropNotice(a); assert.equal(currentNotice().id, b);           // its turn
+  const d = offer('leer', 'Ablegen', () => {});                 // a pressing one comes at once ...
+  assert.equal(currentNotice().id, d);
+  dropNotice(d); assert.equal(currentNotice().id, b);           // ... and the quiet one comes back for its whole time
+  const before = currentNotice(); renewNotice(b); assert.notEqual(currentNotice(), before); assert.equal(currentNotice().id, b);
+  dropNotice(c2); dropNotice(b); assert.equal(currentNotice(), null); // one that waited can be taken away as well
+  const e = offer('still', 'Ansehen', () => {}, true); assert.equal(currentNotice().id, e); // nothing up: a quiet one shows at once
+  const f = offer('zweite', 'Ansehen', () => {}); const g2 = offer('dritte', 'Ansehen', () => {}); // pressing replaces pressing, as ever
+  assert.equal(currentNotice().id, g2); dropNotice(g2); assert.equal(currentNotice().id, e); assert(f < g2);
+  offer('x', 'y', () => {}, true); dropNotice(); assert.equal(currentNotice(), null); // without a number: everything goes
+  console.log('OK Hinweise mit Schritt: ein leiser wartet, weicht einem dringenden und kommt wieder');
+}

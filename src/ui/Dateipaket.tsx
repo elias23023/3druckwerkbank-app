@@ -3,6 +3,7 @@ import { useAuthUser as currentAccount, aktuelleWerkstatt } from '../lib/cloud';
 import { isDemo } from '../lib/workspace';
 import { useStore } from '../store';
 import { IDownload } from './Icons';
+import { sicherungName } from '../lib/sicherung';
 
 export function Dateipaket() {
   const running = useRef<AbortController | null>(null);
@@ -26,7 +27,7 @@ export function Dateipaket() {
       if (ctrl.signal.aborted || !same()) return;
       const link = document.createElement('a');
       link.href = URL.createObjectURL(result.blob);
-      link.download = `Werkstatt-${new Date().toISOString().slice(0,10)}.zip`;
+      link.download = sicherungName(isDemo ? 'demo' : 'echt', new Date(), 'zip');
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       setMessage(`Download angefordert. Werkstattdaten und ${result.count} Serverdateien.` +
@@ -46,6 +47,6 @@ export function Dateipaket() {
       <span className="xs" role="status">{message}</span>
     </div>
     <p className="xs muted">Enthält die JSON-Daten und verknüpfte Serverdateien. Bitte privat aufbewahren.
-      Beim JSON-Import werden die Dateien nicht neu hochgeladen. Entwürfe und lokaler Ersatzteilbestand bleiben separat.</p>
+      „JSON importieren“ liest auch dieses ZIP; die Serverdateien darin werden dabei nicht neu hochgeladen. Entwürfe und lokaler Ersatzteilbestand bleiben separat.</p>
   </div>;
 }

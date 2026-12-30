@@ -1,0 +1,79 @@
+/* ---- Runde 3 (30.12.): heute. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
+
+/* Left column: both fields are as high as their content; the tasks give way and scroll when the column is full. */
+.stage .panel-col > .panel.heute-drucke { flex: 0 0 auto; }
+.stage .panel-col > .panel.heute-drucke > .panel__body { min-height: 0; flex: 0 1 auto; overflow: hidden; -webkit-mask-image: none; mask-image: none; padding-bottom: 3px; }
+.stage .panel-col > .panel.heute-aufgaben { flex: 0 1 auto; min-height: 0; }   /* (as high as its rows, at most the rest of the column: no box of nothing in a young workshop) */
+.stage .panel-col > .panel.heute-aufgaben > .panel__body { gap: 0; min-height: 34px; }
+.heute-kopf { margin-left: auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.heute-start { min-width: 0; max-width: 230px; }
+.heute-start > .ellipsis { min-width: 0; }
+.heute-zahl { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.stage .heute-druck { padding: 7px 10px; }
+
+/* One task: a line, not a box. Tick, title with its place behind, the hour, "Auf morgen" (shows with pointer or focus). */
+.heute-zeile { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 3px 2px 3px 3px; border-bottom: 1px solid var(--wg-linie, rgba(255,255,255,.14)); }
+.heute-zeile:last-child { border-bottom: 0; }
+.stage .panel .heute-zeile > .check { width: 26px; height: 26px; }   /* (the tick is the main thing of a row: larger than the 23 px of every other panel) */
+.heute-zeile__text { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; text-align: left; font: inherit; color: inherit; padding: 4px 2px; border-radius: 6px; }
+button.heute-zeile__text { cursor: pointer; }
+button.heute-zeile__text:hover .heute-zeile__titel { text-decoration: underline; text-underline-offset: 3px; }
+.heute-zeile__titel { flex: 0 1 auto; min-width: 0; font-size: 13.5px; }
+.heute-zeile__wo { flex: 1 1 0; min-width: 0; font-size: 11.5px; color: var(--text-2); }
+.heute-zeile__wann { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.heute-zeile__morgen { flex: none; opacity: 0; transition: opacity var(--t-fast); }
+.heute-zeile:hover .heute-zeile__morgen, .heute-zeile:focus-within .heute-zeile__morgen, .heute-zeile__morgen:focus-visible { opacity: 1; }
+@media (hover: none) { .heute-zeile__morgen { opacity: 1; } }
+.heute-zeile--erledigt .heute-zeile__titel { text-decoration: line-through; color: var(--text-2); }
+.heute-erledigte { margin-top: 6px; padding-top: 2px; border-top: 1px solid var(--wg-linie, rgba(255,255,255,.14)); }
+.heute-erledigt { margin-left: auto; flex: none; white-space: nowrap; }
+
+/* The foot of the task panel: one line to write a task down. */
+.heute-neu { flex: 1 1 140px; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.heute-neu > .input { flex: 1 1 auto; min-width: 0; height: 30px; padding-block: 0; font-size: 13px; }
+
+/* Everything ticked: the evening sun of the Tagwerk in the middle of the field. */
+.heute-fertig { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 10px 0; font-size: 15px; }
+.heute-fertig__sonne { width: 44px; height: 31px; color: var(--wx-sonne, #ffd77a); }
+
+/* "Als Nächstes": the next step of a project and its one button. */
+.heute-schritt { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 3px 2px; border-bottom: 1px solid var(--wg-linie, rgba(255,255,255,.14)); }
+.heute-schritt:last-child { border-bottom: 0; }
+.heute-schritt__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; font: inherit; color: inherit; padding: 2px; border-radius: 6px; }
+button.heute-schritt__text { cursor: pointer; }
+button.heute-schritt__text:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.heute-schritt > .btn { flex: none; }
+
+/* The greeting carries one sentence about the day: two lines at most. */
+.feld-kopf--tagessatz .feld-kopf__sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Weather: the next hours inside the weather field, one target that leads to the weather world. */
+.heute-stunden { cursor: pointer; border-radius: 10px; }
+.stage .heute-stunden > div { padding-block: 3px; }
+.heute-material, .heute-fenster { cursor: pointer; border-radius: 10px; padding: 2px; }
+
+/* The foot of the day: one to three fields, the list of what comes up is the widest. */
+.stage .heute-unten--3 { grid-template-columns: 1.25fr 1fr 1fr; }
+.stage .heute-unten--2 { grid-template-columns: 1.25fr 1fr; right: auto; width: 62%; }
+.stage .heute-unten--1 { grid-template-columns: 1fr; right: auto; width: 34%; }
+.stage .heute-unten .panel > .panel__body { gap: 2px; }
+/* (the row is 15 % high at most and stands above the dock: its one grid row may shrink, the list scrolls inside its field) */
+.stage .heute-unten { grid-template-rows: minmax(0, 1fr); }
+.stage .heute-unten > .panel { min-height: 0; }
+/* (up to six lines in two columns of three, read downwards: the field is wide and only 15 % of the stage high) */
+.stage .heute-unten .heute-kommt > .panel__body { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); grid-auto-columns: minmax(0, 1fr); column-gap: 26px; row-gap: 1px; align-content: start; }
+.heute-termin { display: flex; align-items: center; gap: 9px; min-height: 26px; font-size: 13px; }
+.stage .panel .heute-termin > .check { width: 20px; height: 20px; }
+.heute-termin__punkt { flex: none; width: 8px; height: 8px; margin: 0 6px; border-radius: 50%; background: var(--sym-material, #c59bff); }
+.heute-termin__punkt[data-art="projekt"] { background: var(--sym-druck, #9fd4ff); }
+.heute-termin__text { flex: 1 1 auto; min-width: 0; text-align: left; font: inherit; color: inherit; padding: 2px; border-radius: 6px; }
+button.heute-termin__text { cursor: pointer; }
+button.heute-termin__text:hover { text-decoration: underline; text-underline-offset: 3px; }
+.heute-termin > :last-child { flex: none; white-space: nowrap; }
+
+/* Card of the day (Start): the season is a flat fact, the temperature and the solar window lead to the weather. */
+.tk-fact--still { display: flex; align-items: center; gap: 10px; }
+.tk__temp--tipp, .tk-fact.item--click, .tk-fact.m-row--click { cursor: pointer; }
+.tk__temp--tipp { border-radius: 10px; }
+/* (over the sky film every fact gets a dark glass pill in global.css; the season keeps only the text shadow of the other loose lines) */
+.tk.tk--himmel .tk-fact.tk-fact.tk-fact.tk-fact.tk-fact--still { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; box-shadow: none; text-shadow: 0 1px 3px rgba(0,0,0,.85), 0 0 14px rgba(0,0,0,.55); }

@@ -1,6 +1,7 @@
 import { fastLeer, ueberfaellig } from '../lib/tagwerk';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useStore, availableGrams } from '../store';
+import { fehlend } from '../lib/bedarf';
 import { useShallow } from 'zustand/react/shallow';
 import { Sheet } from './Sheet';
 import { navigate } from '../router';
@@ -38,7 +39,8 @@ function useHints(clock: Date): Hint[] {
   return useMemo(() => {
     const now = minute * 60_000; const out: Hint[] = [];
     devices.forEach((d) => d.maintenance.filter((m) => ueberfaellig(m, now)).forEach((m) => out.push({ id: `m-${m.id}`, level: 'warn', title: `Wartung überfällig: ${d.name}`, detail: `${m.title} · ${relTime(m.due, now)}`, go: () => { navigate({ world: 'druck' }); openSheet({ kind: 'geraet', deviceId: d.id }); } })));
-    projects.filter((p) => !p.archivedAt && !p.deletedAt).forEach((p) => p.requiredSpools.forEach((r) => { const sp = spools.find((x) => x.id === r.spoolId); if (sp && availableGrams(sp) < r.grams) out.push({ id: `s-${p.id}-${sp.id}`, level: 'bad', title: `Material fehlt: ${p.name}`, detail: `${sp.label}: ${fmtGrams(r.grams - availableGrams(sp))} zu wenig`, go: () => navigate({ world: 'projekte', projectId: p.id }) }); }));
+    // (Runde 3) the one reckoning of the material need (src/lib/bedarf.ts): the project's own planned print is not counted against it
+    fehlend(projects, spools, prints).forEach(({ p, sp, missing }) => out.push({ id: `s-${p.id}-${sp.id}`, level: 'bad', title: `Material fehlt: ${p.name}`, detail: `${sp.label}: ${fmtGrams(missing)} zu wenig`, go: () => navigate({ world: 'projekte', projectId: p.id }) }));
     prints.filter((pr) => pr.result === 'fehldruck' && pr.projectId && projects.some((p) => p.id === pr.projectId && !p.deletedAt && !p.archivedAt) && !tasks.some((t) => t.projectId === pr.projectId && !t.done && /Ursache|Nacharbeit/.test(t.title))).forEach((pr) => out.push({ id: `f-${pr.id}`, level: 'warn', title: `Fehldruck ohne Folgeaufgabe`, detail: pr.name, go: () => navigate({ world: 'projekte', projectId: pr.projectId }) }));
     spools.filter(fastLeer).forEach((s) => out.push({ id: `low-${s.id}`, level: 'info', title: `Rolle fast leer: ${s.label}`, detail: `${fmtGrams(availableGrams(s))} verfügbar`, go: () => { navigate({ world: 'material' }); openSheet({ kind: 'spule', spoolId: s.id }); } }));
     prints.filter((pr) => pr.imported && !pr.ignored).forEach((pr) => out.push({ id: `in-${pr.id}`, level: 'info', title: 'Druck im Eingang', detail: `${pr.name} ist noch keinem Projekt zugeordnet`, go: () => navigate({ world: 'druck' }) }));

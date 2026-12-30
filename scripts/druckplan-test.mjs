@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null },
   optimizeDeps: { noDiscovery: true } });
 try {
-  const { druckplan, druckhistorie, fensterText } = await vite.ssrLoadModule('/src/lib/druckplan.ts');
+  const { druckplan, druckhistorie, fensterText, druckenergie, hauptdruck, WARTUNG_UEBER } = await vite.ssrLoadModule('/src/lib/druckplan.ts');
   const { makeEmptySeed, makeSeed } = await vite.ssrLoadModule('/src/seed.ts');
   const now = +new Date(2026, 11, 17, 23, 40);
   const at = min => now + min * 60_000;
@@ -65,11 +65,15 @@ try {
     assert(pending.running[0].reason);
     assert(pending.queue.every(p => !p.window && !p.ready));
   }
-  for (const change of [{ status: 'wartung' }, { status: 'offline' }, { status: 'druckt' }, { kind: 'werkzeug' },
-    { maintenance: [{ done: false, due: iso(-1) }] }]) {
+  for (const change of [{ status: 'wartung' }, { status: 'offline' }, { status: 'druckt' }, { kind: 'werkzeug' }]) {
     const slot = plan([a], { devices: [{ ...devices[0], ...change }] }).queue[0];
     assert(slot.reason && !slot.window && !slot.ready);
   }
+  // (round 3) overdue maintenance warns and does not block: the start only records what happened at the printer
+  const late = plan([a], { devices: [{ ...devices[0], maintenance: [{ done: false, due: iso(-1) }] }] }).queue[0];
+  assert(late.ready && late.window);
+  assert.equal(late.reason, WARTUNG_UEBER);
+  assert.match(plan([a], { devices: [{ ...devices[0], maintenance: [{ done: false, due: iso(10) }] }] }).queue[0].reason, /vor Druckende/);
   assert(plan([a], { devices: [{ ...devices[0], maintenance: [{ done: true, due: iso(-1) }] }] }).queue[0].ready);
   assert.match(plan([a], { spools: [] }).queue[0].reason, /Rolle fehlt/);
   assert.match(plan([{ ...a, estimatedMinutes: 0 }]).queue[0].reason, /Dauer/);
@@ -109,6 +113,24 @@ try {
   assert.equal(history({}).rows.at(-1).job.id, 'p10');
   assert.equal(druckhistorie([], now).success, undefined);
   console.log('OK Druckhistorie · Zeitraum, Ergebnisse, Drucker, unbekannte Zeiten und tatsächliche Verbrauchsangaben');
+
+  // (round 3) energy of the booked prints: print time x the printer's power, as the print's sheet reckons it; a cancelled print counts nothing
+  const rows = [{ job: { printerId: 'a', estimatedMinutes: 60 }, result: 'erfolg' }, { job: { printerId: 'x', estimatedMinutes: 30 }, result: 'fehldruck' },
+    { job: { printerId: 'a', estimatedMinutes: 600 }, result: 'abgebrochen' }, { job: { printerId: 'a', estimatedMinutes: NaN }, result: 'erfolg' }];
+  assert.equal(druckenergie(rows, [{ id: 'a', wattage: 120 }], 100), 0.17);
+  assert.equal(druckenergie([], [], 100), 0);
+  assert.equal(druckenergie(rows.slice(0, 1), [{ id: 'a' }], 90), 0.09);
+  // which running print the world shows: the picked one, else a due result (the standard printer's first), else the standard printer's
+  const lauf = (id, printerId, resultDue) => ({ id, printerId, resultDue, status: 'läuft' });
+  const zwei = [lauf('x', 'a'), lauf('y', 'b', true)];
+  assert.equal(hauptdruck(zwei, 'a').id, 'y');
+  assert.equal(hauptdruck(zwei, 'a', 'x').id, 'x');
+  assert.equal(hauptdruck(zwei, 'a', 'weg').id, 'y');
+  assert.equal(hauptdruck([lauf('x', 'a'), lauf('y', 'b')], 'b').id, 'y');
+  assert.equal(hauptdruck([lauf('x', 'a', true), lauf('y', 'b', true)], 'b').id, 'y');
+  assert.equal(hauptdruck([lauf('x', 'a'), lauf('y', 'b')]).id, 'x');
+  assert.equal(hauptdruck([], 'a'), undefined);
+  console.log('OK Druckwelt · Energie aus gebuchten Drucken, der Druck, der dich braucht, zuerst');
 } finally {
   await vite.close();
 }

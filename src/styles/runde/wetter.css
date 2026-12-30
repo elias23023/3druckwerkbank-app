@@ -1,0 +1,53 @@
+/* ---- Runde 3 (30.12.): wetter. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
+
+/* -- the hour tiles of the desktop stand on the grid of the curve above them (tile i under point i): same count, same
+      side margins (inline, from LINKS and RECHTS), no gap between the columns */
+.wx-haupt .hours.wx-kacheln { display: grid; gap: 0; overflow: visible; }
+.wx-haupt .wx-kacheln .hour { margin: 0 2px; padding: 5px 0; }
+.hour .wx-risiko { white-space: nowrap; }
+.wx-haupt .wx-kacheln .wx-risiko { font-size: 10px; letter-spacing: -.02em; }
+.hour .wx-risiko[data-nass] { color: var(--wx-regen, #9fd4ff); }
+
+/* -- panel "Aktuell": what the air carries, the first hint, when the data is from */
+.wx-aktuell .wx-luft, .wx-aktuell .wx-stand { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx-stand--weg { color: var(--text); font-weight: 600; }
+.wx-warnzeile { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 26px; margin: 0; padding: 3px 8px; border: 0; border-radius: 9px; font: inherit; font-size: 12px; line-height: 1.3; color: inherit; text-align: left; cursor: pointer; background: rgba(255,181,71,.16); }   /* (the tint of .alert) */
+.wx-warnzeile > .ellipsis { flex: 1 1 auto; min-width: 0; }
+.wx-warnzeile:focus-visible, .wx-hinweis:focus-visible, .wx-zurueck:focus-visible, .m-wx-warn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+button.wx-hinweis { width: 100%; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.wx-fenster-panel .alert { padding: 5px 9px; }
+.wx-spannen { display: flex; flex-wrap: wrap; gap: 6px; }
+.wx-druckfenster { min-width: 0; line-height: 1.35; }
+.wx-kopf .feld-kopf__sub { text-wrap: pretty; }
+
+/* -- the refresh sign turns while a request runs (it rests with the water and with reduced motion: the line beside it says the same in words) */
+@keyframes wx-drehen { to { transform: rotate(360deg); } }
+.wx-neu--laeuft svg { animation: wx-drehen 1.1s linear infinite; animation-play-state: var(--wa-lauf, running) !important; }
+:root[data-motion="reduziert"] .wx-neu--laeuft svg { animation: none; }
+@media (prefers-reduced-motion: reduce) { .wx-neu--laeuft svg { animation: none; } }
+
+/* -- back to "jetzt" while an hour is chosen: at the end of the reading line, 40 px to hit. With a mouse the choice follows the pointer and lets go by itself. */
+.wx-lese { position: relative; }
+.wx-zurueck { position: absolute; right: 0; top: 50%; transform: translateY(-50%); height: 24px; margin: 0; padding: 0 10px; border-radius: 12px; border: 1px solid color-mix(in srgb, currentColor 32%, transparent); background: color-mix(in srgb, currentColor 9%, transparent); color: var(--text); font: inherit; font-size: 11.5px; font-weight: 600; line-height: 1; cursor: pointer; }
+.wx-zurueck::before { content: ""; position: absolute; inset: -8px -6px; }
+@media (hover: hover) and (pointer: fine) { .stage .wx-zurueck { display: none; } }
+.m-main .wx-lese:not(.wx-lese--tage) { padding-right: 62px; }   /* (the place is kept free, so the line never breaks when the button comes) */
+
+/* -- phone: the sentence of the day and the hints inside the first card; larger targets under it */
+.m-wx-satz { margin: 0; line-height: 1.4; }
+.m-wx-warn { display: flex; align-items: flex-start; gap: 8px; min-height: 40px; padding: 9px 10px; border-radius: 12px; line-height: 1.35; cursor: pointer; background: rgba(255,181,71,.16); }
+.m-wx-warn > .ico, .m-wx-warn > svg { margin-top: 2px; }
+.m-wx-warn--mehr { min-height: 40px; align-items: center; padding: 0 10px; margin: -4px 0; background: none; }
+.m-wx-warn--mehr > .ico, .m-wx-warn--mehr > svg { margin-top: 0; }
+.m-main .m-wx-fuss { min-height: 40px; margin: -6px 0 -8px; }
+.m-main .m-wx-fuss .btn--icon { width: 40px; height: 40px; }
+.m-wx-fuss .ort-knopf { position: relative; }
+.m-wx-fuss .ort-knopf::before { content: ""; position: absolute; inset: -13px -6px; }
+.wx-warnzeile--info { background: rgba(124,198,255,.13); }
+.wx-standzeile { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: auto; }
+.wx-standzeile .wx-stand { flex: 1 1 auto; min-width: 0; }
+.wx-standzeile .wx-neu { flex: none; }
+/* -- room in the side columns at 1920x1080: the tips of the season stand closer, the right panel scrolls before it cuts */
+.wx-tipps { gap: 3px; }
+.wx-draussen { margin: 0; }
+.wx-fenster-panel .panel__body { overflow-y: auto; scrollbar-width: thin; }

@@ -65,6 +65,55 @@ await A.p.waitForTimeout(600); ok('A\'s project page shows the photo', await A.p
 // same moment, different entries: nothing is lost
 await Promise.all([addDevice(A.p, 'Gleichzeitig A'), addDevice(B.p, 'Gleichzeitig B')]);
 ok('simultaneous changes to different entries both survive', await waitFor(async () => { const a = await names(A.p), bb = await names(B.p); return ['Gleichzeitig A', 'Gleichzeitig B'].every((n) => a.includes(n) && bb.includes(n)); }, 10000), JSON.stringify([await names(A.p), await names(B.p)]));
+// ---- two people, one entry: merged instead of overwritten (needs a server whose /ops knows `base` and answers `conflicts`) ----
+// "without connection": the calls to the account fail, the page itself stays (its scripts load in parts, a browser that is offline as a whole could not open a sheet)
+const cut = async (X, on) => { if (on) await X.p.route('**/api/**', (r) => r.abort()); else { await X.p.unroute('**/api/**'); await X.p.evaluate(() => window.dispatchEvent(new Event('online'))); } };
+const entry = (p, coll, id) => p.evaluate(([coll, id]) => (JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1') || '{}').state?.[coll] ?? []).find((x) => x.id === id) ?? null, [coll, id]);
+const onServer = async (coll, id) => (await api(A.p, `/workshops/${W}/items?since=0`)).j?.items?.find((i) => i.coll === coll && i.id === id)?.value ?? null;
+// every hint a page shows from now on (a hint with "Ansehen" stays 8 s, a plain one shorter: read at the end of a step it may be gone)
+for (const X of [A, B]) await X.p.evaluate(() => { window.__hints = []; new MutationObserver(() => { for (const el of document.querySelectorAll('.toast > span')) { const t = el.textContent; if (t && !window.__hints.includes(t)) window.__hints.push(t); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+const heard = (p, re) => waitFor(async () => (await p.evaluate(() => window.__hints)).some((t) => re.test(t)), 12000);
+const hintsOf = async (p) => JSON.stringify(await p.evaluate(() => window.__hints));
+await api(A.p, `/workshops/${W}/ops`, { ops: [{ coll: 'projects', id: 'p-zwei', value: { id: 'p-zwei', name: 'Gartenhaus', description: '', type: 'Sonstiges', areas: [], tags: [], priority: 2, difficulty: 2, stage: 'Idee', progress: 0, favorite: false, island: { kind: 'bibliothek', libraryId: 'werkstatt', frame: { ratio: 'quer', offsetX: 0, offsetY: 0, zoom: 1, style: 'holz' } }, milestones: [{ id: 'm1', title: 'Skizze', done: false, order: 0 }], versions: [], files: [], notes: '', experiences: [], history: [], requiredSpools: [], createdAt: stamp, updatedAt: stamp } }] });
+await waitFor(async () => !!(await entry(A.p, 'projects', 'p-zwei')) && !!(await entry(B.p, 'projects', 'p-zwei')));
+for (const X of [A, B]) { await closeSheet(X.p); await X.p.evaluate(() => { location.hash = '#/projekte/p-zwei'; }); }
+const station = (p) => p.locator('select[aria-label^="Entwicklungsst"]'); await station(B.p).waitFor(); await station(A.p).waitFor(); await B.p.waitForTimeout(800);
+// different fields: B ticks the milestone without connection, A moves the station meanwhile
+await cut(B, true); await B.p.locator('.ms__btn').first().click(); await B.p.waitForTimeout(1200);
+await station(A.p).selectOption('Planung'); await waitFor(async () => (await onServer('projects', 'p-zwei'))?.stage === 'Planung');
+await cut(B, false);
+const beide = (x) => x?.stage === 'Planung' && x?.milestones?.[0]?.done === true;
+ok('two people, different fields of one project, one without connection: both changes survive everywhere', await waitFor(async () => beide(await onServer('projects', 'p-zwei')) && beide(await entry(A.p, 'projects', 'p-zwei')) && beide(await entry(B.p, 'projects', 'p-zwei')), 45000), JSON.stringify([await onServer('projects', 'p-zwei'), await entry(B.p, 'projects', 'p-zwei')].map((x) => [x?.stage, x?.milestones?.[0]?.done])));
+ok('the one who came back is told who it was and that both are in', await heard(B.p, /^werkbank-test2 hat „Gartenhaus“ gleichzeitig geändert\. Beides ist drin\.$/), await hintsOf(B.p));
+ok('the other one hears quietly that the project was changed, without a full address', await heard(A.p, /^wb-e-\w+ hat „Gartenhaus“ geändert\.$/) && !(await hintsOf(A.p)).includes('@'), await hintsOf(A.p));
+await A.p.waitForTimeout(1500);
+// the same field: the later pusher keeps his and is told which field it was
+await cut(B, true); await station(B.p).selectOption('Druck'); await B.p.waitForTimeout(1200);
+await station(A.p).selectOption('Nacharbeit'); await waitFor(async () => (await onServer('projects', 'p-zwei'))?.stage === 'Nacharbeit');
+await cut(B, false);
+ok('two people, the same field: the later pusher keeps his, everywhere', await waitFor(async () => (await onServer('projects', 'p-zwei'))?.stage === 'Druck' && (await entry(A.p, 'projects', 'p-zwei'))?.stage === 'Druck' && (await entry(B.p, 'projects', 'p-zwei'))?.stage === 'Druck', 45000), JSON.stringify([(await onServer('projects', 'p-zwei'))?.stage, (await entry(A.p, 'projects', 'p-zwei'))?.stage]));
+ok('... and is told which field', await heard(B.p, /hat „Gartenhaus“ gleichzeitig geändert\. Bei Station gilt deine Fassung\.$/), await hintsOf(B.p));
+ok('nothing of the earlier one is lost: both notes of the station are in the history', await waitFor(async () => { const h = ((await onServer('projects', 'p-zwei'))?.history ?? []).map((e) => e.title); return ['Station: Planung', 'Station: Nacharbeit', 'Station: Druck'].every((t) => h.includes(t)); }), JSON.stringify(((await onServer('projects', 'p-zwei'))?.history ?? []).map((e) => e.title)));
+// delete against change: B renames a tool without connection, A deletes it meanwhile: it comes back, and that is said
+const renameTool = async (p, from, to) => { await closeSheet(p); await p.evaluate(() => { location.hash = '#/druck'; }); await p.waitForTimeout(500); await p.locator('.panel-col button', { hasText: 'verwalten' }).first().click(); await p.waitForTimeout(300); await p.locator('.sheet .tabs button', { hasText: 'Werkzeuge' }).click(); await p.locator('.sheet .item', { hasText: from }).locator('button', { hasText: 'Bearbeiten' }).click(); await p.waitForTimeout(300); await p.locator('.sheet input.input').first().fill(to); await p.locator('.sheet__foot button', { hasText: 'Speichern' }).click(); await p.waitForTimeout(400); await closeSheet(p); };
+await addDevice(B.p, 'Säge von B'); await waitFor(async () => (await names(A.p)).includes('Säge von B'));
+const saw = await B.p.evaluate(() => (JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1') || '{}').state?.devices ?? []).find((d) => d.name === 'Säge von B')?.id);
+await B.p.waitForTimeout(1500); await cut(B, true); await renameTool(B.p, 'Säge von B', 'Säge neu'); await B.p.waitForTimeout(1200);
+await api(A.p, `/workshops/${W}/ops`, { ops: [{ coll: 'devices', id: saw, value: null }] }); await waitFor(async () => !(await names(A.p)).includes('Säge von B'));
+await cut(B, false);
+ok('deleted by one, changed by the other without connection: the entry comes back everywhere', await waitFor(async () => (await onServer('devices', saw))?.name === 'Säge neu' && (await names(A.p)).includes('Säge neu') && (await names(B.p)).includes('Säge neu'), 45000), JSON.stringify([await onServer('devices', saw), await names(A.p)]));
+ok('... and that is said', await heard(B.p, /hat „Säge neu“ gelöscht, während du daran gearbeitet hast\. Deine Fassung ist wieder da\.$/), await hintsOf(B.p));
+// the other way round: B deletes a tool without connection (through the form, which asks), A renames it meanwhile: it stays
+await addDevice(B.p, 'Hobel von B'); await waitFor(async () => (await names(A.p)).includes('Hobel von B'));
+const plane = await B.p.evaluate(() => (JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1') || '{}').state?.devices ?? []).find((d) => d.name === 'Hobel von B'));
+await B.p.waitForTimeout(1500); await cut(B, true);
+await closeSheet(B.p); await B.p.locator('.panel-col button', { hasText: 'verwalten' }).first().click(); await B.p.waitForTimeout(300); await B.p.locator('.sheet .tabs button', { hasText: 'Werkzeuge' }).click(); await B.p.locator('.sheet .item', { hasText: 'Hobel von B' }).locator('button', { hasText: 'Bearbeiten' }).click(); await B.p.waitForTimeout(300);
+await B.p.locator('.sheet button', { hasText: /öschen/ }).first().click(); await B.p.waitForTimeout(1200); await closeSheet(B.p);
+const goneAtB = !(await names(B.p)).includes('Hobel von B');
+await api(A.p, `/workshops/${W}/ops`, { ops: [{ coll: 'devices', id: plane.id, value: { ...plane, name: 'Hobel von A' } }] }); await waitFor(async () => (await names(A.p)).includes('Hobel von A'));
+await cut(B, false);
+ok('deleted without connection, changed by the other meanwhile: the entry stays, and that is said', goneAtB && await waitFor(async () => (await names(B.p)).includes('Hobel von A'), 45000) && (await onServer('devices', plane.id))?.name === 'Hobel von A' && await heard(B.p, /hat „Hobel von A“ geändert, während du es gelöscht hast\. Der Eintrag bleibt\.$/), JSON.stringify([goneAtB, await names(B.p), await hintsOf(B.p)]));
+for (const X of [A, B]) await closeSheet(X.p);
 // reader
 const idB = reg.j.user.id; await api(A.p, `/workshops/${W}/members/${idB}`, { role: 'reader' });
 await B.p.waitForTimeout(1500); await addDevice(B.p, 'Darf nicht');

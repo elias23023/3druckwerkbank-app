@@ -1,64 +1,109 @@
-import { type CSSProperties, useEffect, useMemo, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useRef } from 'react';
 import type { Project } from '../types';
+import { projektBedarf } from '../lib/bedarf';
 import { useStore, availableGrams, archivedProjects, printProgress, printRemainingMin, STAGE_COLOR, isProjectBlocked } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { navigate } from '../router';
 import { Panel, ProgressDial } from '../ui/Glass';
 import { Glaskante, spiegelung } from '../ui/Glaskante';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
-import { ICube, IEdit, IChevL, IChevR, IPlus, IStar, IArrowR, ICopy, IPrinter, ISpool, IClock, IGit, ICheck, ISun, IBolt, IArchive } from '../ui/Icons';
+import { ICube, IEdit, IChevL, IChevR, IPlus, IStar, IArrowR, ICopy, IPrinter, ISpool, IClock, IGit, ICheck, ISun, IBolt, IArchive, IImage } from '../ui/Icons';
 import { islandSrc } from '../scene/Island';
 import { useNow } from '../lib/time';
 import { fmtDuration, fmtGrams } from '../lib/format';
 import { bestPvWindow } from '../lib/weather';
+import { KEIN_FILTER, STATUS_WORT, filterAn, geplant, passt, platz, projektZustand, type StatusF } from '../lib/projektreihe';
+import { useProjektFilter } from '../lib/projektfilter';
 
-type StatusF = 'alle' | 'aktiv' | 'geplant' | 'blockiert' | 'fav';
-type Filter = { status: StatusF; typ?: string; bereich?: string };
+/** From this many projects on the row has filters and the overview (below, the filters counted "Alle 1 · Aktiv 1 · Geplant 0"). */
+const FILTER_AB = 4;
+/** Up to this many islands every one has its own tick under the row; beyond, one track shows the place. */
+const MARKEN_BIS = 12;
+
+/** Where the middle island stands in the row: one tick per island (a click turns the row there) or, for a long row, a track. */
+function Reihenmarken({ ids, at, onPick }: { ids: string[]; at: number; onPick: (id: string) => void }) {
+  if (ids.length < 2) return null;
+  if (ids.length > MARKEN_BIS) return <div className="reihe-marken reihe-marken--spur desktop-only" aria-hidden="true"><i style={{ left: `${(Math.max(0, at) / (ids.length - 1)) * 100}%` }} /></div>;
+  return <div className="reihe-marken desktop-only" aria-hidden="true">{ids.map((id, i) => <button key={id} type="button" tabIndex={-1} className={i === at ? 'on' : ''} onClick={() => onPick(id)} />)}</div>;
+}
 
 export function Projekte({ index, setIndex, projects }: { index: number; setIndex: (i: number) => void; projects: Project[] }) {
   const now = useNow(1000);
   const { tasks, prints, spools, devices, settings, weather } = useStore(useShallow((s) => ({ tasks: s.tasks, prints: s.prints, spools: s.spools, devices: s.devices, settings: s.settings, weather: s.weather })));
   const toggleFavorite = useStore((s) => s.toggleFavorite); const openSheet = useStore((s) => s.openSheet); const duplicateProject = useStore((s) => s.duplicateProject);
   const archived = useStore((s) => archivedProjects(s.projects).length);   // (the list handed in holds the running projects only)
-  const [filter, setFilter] = useState<Filter>({ status: 'alle' });
+  const filter = useProjektFilter((s) => s.filter); const setFilter = useProjektFilter((s) => s.set);   // (kept outside: the islands and the overview sheet follow the same choice)
   const types = useMemo(() => [...new Set(projects.map((p) => p.type))], [projects]);
   const areas = useMemo(() => [...new Set(projects.flatMap((p) => p.areas))], [projects]);
   const isBlocked = (p: Project) => isProjectBlocked(p, { spools, prints, devices }, now.getTime());   // the one rule of the store: island, list, filter and pill agree
-  const isPlanned = (p: Project) => p.stage === 'Idee' || p.stage === 'Planung';
-  const matches = (p: Project) => (filter.status === 'alle' ? true : filter.status === 'fav' ? p.favorite : filter.status === 'blockiert' ? isBlocked(p) : filter.status === 'geplant' ? isPlanned(p) : !isPlanned(p)) && (!filter.typ || p.type === filter.typ) && (!filter.bereich || p.areas.includes(filter.bereich));
-  const p = projects[index];
+  const isPlanned = geplant;
+  const matches = (p: Project) => passt(p, filter, isBlocked);
+  const row = projects.filter(matches);   // what floats in the sky: the islands follow the filter (src/App.tsx hands the same ids to the layout)
+  const mid = projects[index];
+  const p = mid && matches(mid) ? mid : undefined;   // a middle that the filter excludes is no middle: no name sign, no buttons for it
+  const at = p ? row.indexOf(p) : -1;
   const total = projects.length;
   const go = (dir: -1 | 1) => { if (!total) return; let i = index; for (let k = 0; k < total; k++) { i = (i + dir + total) % total; if (matches(projects[i])) break; } setIndex(i); };
+  const turnTo = (id: string) => { const i = projects.findIndex((x) => x.id === id); if (i >= 0) setIndex(i); };
+  const showAll = () => openSheet({ kind: 'inseln' });
+  const zeiger = useRef(false);   // the focus was last set with the pointer, not with Tab
   useEffect(() => {
-    const on = (e: KeyboardEvent) => { const t = e.target as HTMLElement; const ui = useStore.getState().ui; if (ui.sheet || ui.commandOpen) return; if (t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || (e.key === 'Enter' && t.closest?.('button, a, [role="button"]')))) return; if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); if (e.key === 'Enter' && p) navigate({ world: 'projekte', projectId: p.id }); };
-    window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on);
+    const on = (e: KeyboardEvent) => { const t = e.target as HTMLElement; const ui = useStore.getState().ui; if (ui.sheet || ui.commandOpen || e.ctrlKey || e.metaKey || e.altKey) return;
+      // (Runde 3) the row answers when the focus is on nothing, on an island or on the two arrows. A field keeps its keys, and so
+      // does a pill or button the KEYBOARD walked to (Tab); one that was only clicked with the pointer does not hold the row.
+      // (:focus-visible cannot tell: the browser sets it on the clicked button with the first key pressed)
+      if (e.key === 'Tab') zeiger.current = false;
+      const frei = !t || t === document.body || t === document.documentElement || !!t.closest?.('.island, .carousel-nav');
+      if (!frei && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable || !zeiger.current)) return;
+      if (e.key === 'Enter' && t?.closest?.('button, a, [role="button"]')) return;
+      if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1);
+      if (e.key === 'Home' && row[0]) { e.preventDefault(); turnTo(row[0].id); } if (e.key === 'End' && row.length) { e.preventDefault(); turnTo(row[row.length - 1].id); }
+      if (e.key.toLowerCase() === 'a' && total >= 2) { e.preventDefault(); showAll(); }
+      if (e.key === 'Enter' && p) navigate({ world: 'projekte', projectId: p.id });
+    };
+    const press = () => { zeiger.current = true; };
+    window.addEventListener('keydown', on); window.addEventListener('pointerdown', press, true);
+    return () => { window.removeEventListener('keydown', on); window.removeEventListener('pointerdown', press, true); };
   });
-  useEffect(() => { if (p && !matches(p)) go(1); }, [filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The middle does not pass the filter. The filter was just chosen (or the data changed): turn to the next island that passes.
+  // The middle was just chosen from outside (a new project, the overview, a search, the way back): the owner asked for THIS
+  // project, so the filter that would hide it is lifted.
+  const seen = useRef({ filter, mid: mid?.id });
+  useEffect(() => {
+    const was = seen.current; seen.current = { filter, mid: mid?.id };
+    if (!mid || matches(mid)) return;
+    if (was.filter === filter && was.mid !== mid.id) setFilter(KEIN_FILTER); else if (row.length) go(1);
+  }, [filter, mid?.id, row.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = { alle: projects.length, aktiv: projects.filter((x) => !isPlanned(x)).length, geplant: projects.filter(isPlanned).length, blockiert: projects.filter(isBlocked).length, fav: projects.filter((x) => x.favorite).length };
   const job = p ? prints.find((pr) => pr.projectId === p.id && (pr.status === 'läuft' || pr.status === 'wartend')) : undefined;
   const nextTask = p ? tasks.find((t) => t.projectId === p.id && !t.done && !t.skipped) : undefined;
   const curVersion = p?.versions.find((v) => v.status === 'aktuell') ?? p?.versions.find((v) => v.status === 'beste') ?? p?.versions[0];
   const needSpool = p?.requiredSpools[0] ? spools.find((s) => s.id === p.requiredSpools[0].spoolId) : undefined;
-  const shortage = p ? p.requiredSpools.map((r) => { const sp = spools.find((x) => x.id === r.spoolId); return sp && availableGrams(sp) < r.grams ? { sp, missing: r.grams - availableGrams(sp) } : null; }).find(Boolean) : null;
+  // (Runde 3, buchung) the one reckoning of the material need (src/lib/bedarf.ts); the line names the spool that is short, not the first need
+  const knapp = p ? projektBedarf(p.id, projects, spools, prints).filter((b) => b.missing > 0) : [];
+  const shortage = knapp.length ? { sp: knapp[0].sp, free: knapp[0].free, missing: knapp.reduce((a, b) => a + b.missing, 0), mehr: knapp.length - 1 } : null;
   const pv = weather?.data.hourly.length ? bestPvWindow(weather.data.hourly, settings.pvKwp, Math.max(2, Math.ceil((job?.estimatedMinutes ?? 120) / 60)), now) : null;
   const similar = p ? projects.filter((x) => x.id !== p.id && (x.type === p.type || x.areas.some((a) => p.areas.includes(a)))).slice(0, 3) : [];
-  const printing = p && prints.some(pr => pr.projectId === p.id && pr.status === 'läuft');
-  const blocked = p && isBlocked(p);
+  const zu = p ? projektZustand(p, prints, isBlocked(p), now.getTime()) : undefined;   // the same answer as the wooden sign of a neighbour
   const pillOn = (s: StatusF) => filter.status === s ? ' pill--on' : '';
 
   return (
     <>
       <Weltkopf title="Projekte" sub="Deine Ideen. Schritt für Schritt.">
-        {total > 0 ? <div className="pills" style={{ marginTop: 4 }}>
-          {([['alle', 'Alle'], ['aktiv', 'Aktiv'], ['geplant', 'Geplant'], ['blockiert', 'Blockiert'], ['fav', 'Favoriten']] as [StatusF, string][]).map(([k, l]) => <button key={k} aria-pressed={!!pillOn(k)} className={`pill${pillOn(k)}`} style={{ padding: '6px 12px', fontSize: 13 }} onClick={() => setFilter({ ...filter, status: k })}>{k === 'fav' ? <IStar width={12} height={12} fill={pillOn(k) ? 'currentColor' : 'none'} /> : null}{l} <span className="pill xs" style={{ padding: '0 6px', background: 'rgba(255,255,255,.14)' }}>{counts[k]}</span></button>)}
+        {total >= FILTER_AB ? <div className="pills" style={{ marginTop: 4 }}>
+          {(['alle', 'aktiv', 'geplant', 'blockiert', 'fav'] as StatusF[]).map((k) => <button key={k} aria-pressed={!!pillOn(k)} className={`pill${pillOn(k)}`} style={{ padding: '6px 12px', fontSize: 13 }} onClick={() => setFilter({ ...filter, status: k })}>{k === 'fav' ? <IStar width={12} height={12} fill={pillOn(k) ? 'currentColor' : 'none'} /> : null}{STATUS_WORT[k]} <span className="pill xs" style={{ padding: '0 6px', background: 'rgba(255,255,255,.14)' }}>{counts[k]}</span></button>)}
         </div> : null}
-        {types.length + areas.length > 1 ? <div className="pills">
+        {total >= FILTER_AB && types.length + areas.length > 1 ? <div className="pills">
           {types.length > 1 ? <select className={`glass select filter-select${filter.typ ? ' on' : ''}`} title={filter.typ} value={filter.typ ?? ''} aria-label="Nach Projektart filtern" onChange={(e) => setFilter({ ...filter, typ: e.target.value || undefined })}><option value="">Alle Arten</option>{types.map((t) => <option key={t} value={t}>{t}</option>)}</select> : null}
           {areas.length > 1 ? <select className={`glass select filter-select${filter.bereich ? ' on' : ''}`} title={filter.bereich} value={filter.bereich ?? ''} aria-label="Nach Bereich filtern" onChange={(e) => setFilter({ ...filter, bereich: e.target.value || undefined })}><option value="">Alle Bereiche</option>{areas.map((a) => <option key={a} value={a}>{a}</option>)}</select> : null}
         </div> : null}
-        {total > 0 ? (projects.some(matches) ? <p className="xs muted">{projects.filter(matches).length} von {total}{total > 1 ? ' · ← → blättern · Enter öffnen' : ' · Enter öffnen'}</p> : <p className="xs">Kein Projekt passt zu diesem Filter. <button className="link" onClick={() => setFilter({ status: 'alle' })}>Filter zurücksetzen</button></p>) : null}
+        {/* the place in the row ("3 von 20", with a filter "2 von 5 Favoriten") and the way to all islands at once */}
+        {total > 0 && row.length > 0 ? <div className="reihe-ort">
+          <p className="reihe-ort__platz" aria-live="polite" title={total > 1 ? '← → blättern · Pos1 und Ende springen · Enter öffnet' : 'Enter öffnet'}><b>{platz(at, row.length, total, filter)}</b>{total > 1 ? <span className="xs muted"> · ← → blättern</span> : null}</p>
+          {total >= 2 ? <button type="button" className="btn btn--sm reihe-ort__alle" onClick={showAll} title="Alle Inseln auf einen Blick (Taste A)"><IImage width={13} height={13} /> Alle Inseln</button> : null}
+        </div> : null}
       </Weltkopf>
-      {total > 1 ? <><button className="glass carousel-nav desktop-only" style={{ left: '29%' }} onClick={() => go(-1)} aria-label="Vorheriges Projekt"><IChevL /></button>
+      {row.length > 1 ? <><button className="glass carousel-nav desktop-only" style={{ left: '29%' }} onClick={() => go(-1)} aria-label="Vorheriges Projekt"><IChevL /></button>
       <button className="glass carousel-nav desktop-only" style={{ right: '29%' }} onClick={() => go(1)} aria-label="Nächstes Projekt"><IChevR /></button></> : null}
       <div className="mobile-only carousel-mobile"><button className="btn" onClick={() => go(-1)}><IChevL /> Zurück</button><button className="btn" onClick={() => go(1)}>Weiter <IChevR /></button></div>
 
@@ -71,9 +116,9 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
                 <div className="status-row">
                   <div className="project-hero__copy">
                     <div className="project-hero__stage">
-                      <span className={`pill ${printing ? 'pill--ok' : blocked ? 'pill--bad' : 'pill--acc'}`}
-                        style={{ '--etikett-punkt': printing ? '#4ccf7a' : blocked ? '#ff8b82' : STAGE_COLOR[p.stage] } as CSSProperties}>
-                        {printing ? 'Wird gedruckt' : blocked ? 'Blockiert' : p.stage}
+                      <span className={`pill ${zu?.art === 'druckt' ? 'pill--ok' : zu?.art === 'ergebnis' ? 'pill--warn' : zu?.art === 'blockiert' ? 'pill--bad' : 'pill--acc'}`}
+                        style={{ '--etikett-punkt': zu?.art === 'druckt' ? '#4ccf7a' : zu?.art === 'ergebnis' ? '#ffb547' : zu?.art === 'blockiert' ? '#ff8b82' : STAGE_COLOR[p.stage] } as CSSProperties}>
+                        {zu?.wort ?? p.stage}{zu?.art === 'druckt' && zu.restMin !== undefined ? ` · noch ${fmtDuration(zu.restMin)}` : ''}
                       </span>
                     </div>
                     <h2 className={p.name.length > 44 ? 'project-hero__long' : undefined}>{p.name}</h2>
@@ -107,22 +152,34 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
                 <button className="btn btn--sm" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus /> Neu</button>
               </div>
             </div>
+            <Reihenmarken ids={row.map((x) => x.id)} at={at} onPick={turnTo} />
           </div>
 
-          <Panel title="Aktuelles im Projekt" icon={<IBolt />} className="side-panel-l" delay={120}>
+          <Panel title="Aktuelles im Projekt" icon={<IBolt />} className="side-panel-l reihe-ruhe" delay={120}>
             {job ? <div className="row small"><span className="thumb" style={{ width: 32, height: 32, background: 'rgba(76,207,122,.2)', color: 'var(--sym-ok, #4ccf7a)' }}><IPrinter width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>{job.status === 'läuft' ? `Druck läuft auf ${devices.find((d) => d.id === job.printerId)?.name}` : `Druck geplant: ${job.name}`}</b><span className="xs muted">{job.status === 'läuft' ? `${Math.round(printProgress(job, now.getTime()) * 100)} % – noch ${fmtDuration(printRemainingMin(job, now.getTime()))}` : fmtDuration(job.estimatedMinutes)}</span></div></div> : null}
             {nextTask ? <div className="row small"><span className="thumb thumb--naechstes" style={{ width: 32, height: 32 }}><ICheck width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>Nächstes: {nextTask.title}</b><span className="xs muted">{nextTask.kind}</span></div></div> : null}
-            {needSpool ? <div className="row small"><span className="thumb" style={{ width: 32, height: 32, background: shortage ? 'rgba(255,107,107,.2)' : 'rgba(197,155,255,.2)', color: shortage ? 'var(--sym-fehlt, #ff6b6b)' : 'var(--sym-material, #c59bff)' }}><ISpool width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>{shortage ? `Material fehlt: ${fmtGrams(shortage.missing)}` : 'Material ausreichend'}</b><span className="xs muted">{needSpool.label} – {fmtGrams(availableGrams(needSpool))} verfügbar</span></div></div> : null}
+            {needSpool ? <div className="row small"><span className="thumb" style={{ width: 32, height: 32, background: shortage ? 'rgba(255,107,107,.2)' : 'rgba(197,155,255,.2)', color: shortage ? 'var(--sym-fehlt, #ff6b6b)' : 'var(--sym-material, #c59bff)' }}><ISpool width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>{shortage ? `Material fehlt: ${fmtGrams(shortage.missing)}` : 'Material ausreichend'}</b><span className="xs muted">{shortage ? `${shortage.sp.label}${shortage.mehr ? ` und ${shortage.mehr === 1 ? '1 weitere' : `${shortage.mehr} weitere`}` : ''} – ${fmtGrams(shortage.free)} auf der Rolle frei` : `${needSpool.label} – ${fmtGrams(availableGrams(needSpool))} verfügbar`}</span></div></div> : null}
             {settings.pvKwp > 0 && weather?.data.hourly.length ? <div className="row small"><span className="thumb" style={{ width: 32, height: 32, background: 'rgba(255,215,122,.2)', color: 'var(--wx-sonne, #ffd77a)' }}><ISun width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>{pv ? 'Wetter passt' : 'Kein Solarfenster'}</b><span className="xs muted">{pv ? `Ideales Druckfenster ab ${new Date(pv.start).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })} Uhr` : 'Druck über Netzstrom möglich'}</span></div></div> : null}
             {!job && !nextTask && !needSpool && !(settings.pvKwp > 0 && weather?.data.hourly.length) ? <p className="muted small">Noch nichts geplant: kein Druck, keine offene Aufgabe, kein Materialbedarf.</p> : null}
           </Panel>
 
-          <Panel title="Ähnliche Projekte" icon={<IStar />} className="side-panel-r" delay={160}>
-            {similar.length === 0 ? <p className="muted small">Keine ähnlichen Projekte.</p> : similar.map((x) => <div key={x.id} className="sim-item" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setIndex(projects.findIndex((y) => y.id === x.id)); } }} onClick={() => setIndex(projects.findIndex((y) => y.id === x.id))}><img src={islandSrc(x.island.libraryId, 256)} alt="" /><div className="col grow" style={{ gap: 0 }}><b className="small ellipsis">{x.name}</b><span className="xs muted">{x.areas[0] ?? x.type} · {x.stage}</span></div><IChevR width={14} height={14} className="muted" /></div>)}
-          </Panel>
+          {/* (no panel that only says "Keine ähnlichen Projekte") */}
+          {similar.length === 0 ? null : <Panel title="Ähnliche Projekte" icon={<IStar />} className="side-panel-r reihe-ruhe reihe-ruhe--3" delay={160}>
+            {similar.map((x) => <div key={x.id} className="sim-item" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); turnTo(x.id); } }} onClick={() => turnTo(x.id)}><img src={islandSrc(x.island.libraryId, 256)} alt="" /><div className="col grow" style={{ gap: 0 }}><b className="small ellipsis">{x.name}</b><span className="xs muted">{x.areas[0] ?? x.type} · {x.stage}</span></div><IChevR width={14} height={14} className="muted" /></div>)}
+          </Panel>}
         </>
+      ) : total > 0 ? (
+        /* the filter leaves no island: say so where the name sign stands, with the way out */
+        <Panel className="project-card project-card--mitte" strong><h2>Kein Projekt passt</h2><p className="small">{filterAn(filter) ? 'Zu diesem Filter gibt es gerade kein Projekt.' : 'Die Reihe ist leer.'}</p><div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--primary" onClick={() => setFilter(KEIN_FILTER)}>Filter zurücksetzen</button><button className="btn" onClick={showAll}><IImage width={14} height={14} /> Alle Inseln</button></div></Panel>
       ) : (
-        <Panel className="project-card" strong>{archived ? <><h2>Kein laufendes Projekt</h2><p className="small">{archived === 1 ? '1 Projekt liegt' : `${archived} Projekte liegen`} im Archiv.</p></> : <><h2>Dein erstes Projekt</h2><p className="small">Jedes Projekt bekommt eine eigene Insel: mit Meilensteinen, Versionen, Drucken, Material und Notizen. Eine Idee und ein Name reichen für den Anfang.</p></>}<div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--primary" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neues Projekt</button>{archived ? <button className="btn" onClick={() => navigate({ world: 'archiv' })}><IArchive width={14} height={14} /> Zum Archiv</button> : null}{devices.every((d) => d.kind !== 'drucker') ? <button className="btn" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPrinter width={14} height={14} /> Drucker anlegen</button> : null}</div></Panel>
+        <>
+        {/* the place where the first island will stand: a quiet silhouette, the whole island opens the form */}
+        {archived ? null : <button type="button" className="baustelle desktop-only" onClick={() => openSheet({ kind: 'projektForm' })} aria-label="Dein erstes Projekt anlegen">
+          <img src={islandSrc('ideen', 640)} alt="" />
+          <span className="island__label island__label--big island__label--schild"><span className="island__name"><b>Dein erstes Projekt</b></span></span>
+        </button>}
+        <Panel className="project-card" strong>{archived ? <><h2>Kein laufendes Projekt</h2><p className="small">{archived === 1 ? '1 Projekt liegt' : `${archived} Projekte liegen`} im Archiv.</p></> : <><p className="small">Jedes Projekt bekommt eine eigene Insel. Eine Idee und ein Name reichen für den Anfang.</p></>}<div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--primary" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neues Projekt</button>{archived ? <button className="btn" onClick={() => navigate({ world: 'archiv' })}><IArchive width={14} height={14} /> Zum Archiv</button> : null}</div></Panel>
+        </>
       )}
       <Spruchfeld />
     </>

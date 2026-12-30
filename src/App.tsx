@@ -9,6 +9,8 @@ import { navigate, useRoute } from './router';
 import { useStore, activeProjects, isProjectBlocked, printProgress, STAGE_COLOR } from './store';
 import { dayPhase, onClock, useNow } from './lib/time';
 import { fetchWeather, hasPlace, todayDaily, WEATHER_FIELDS, wmo } from './lib/weather';
+import { wetterLauf } from './lib/wetterlauf';
+import { jetztWerte } from './lib/wetterlage';
 import { mehr } from './lib/format';
 import { TopBar } from './ui/TopBar';
 import { useOffenerName } from './ui/Bereich';
@@ -22,6 +24,10 @@ import { useWasser } from './wasser/wasser'; // brings every stylesheet in the o
 import { Inseluhr } from './ui/Inseluhr';
 import { LATERNEN } from './scene/Lebenszeichen';
 import { lebenszeichen, type Zeicheninsel } from './lib/tagwerk';
+import { heuteErledigt } from './lib/heuteplan';
+import { hauptdruck } from './lib/druckplan';
+import { filterAn, passt, projektZustand, projekteStand } from './lib/projektreihe';
+import { useProjektFilter } from './lib/projektfilter';
 import { useBambu } from './lib/bambu';
 import { useAuth, useCloudBoot, startSync, stopSync, confirmEmail, liveMode } from './lib/cloud';
 import { resolveSeason } from './lib/season';
@@ -60,6 +66,7 @@ export function App() {
   const spot = useStore((s) => s.ui.spotlight);
   const devices = useStore((s) => s.devices);
   const prints = useStore((s) => s.prints);
+  const tasks = useStore((s) => s.tasks);   // (30.12.) the sign of the Heute island follows a tick at once, not with the next ten-second step
   const [carousel, setCarousel] = useState(0);
 
   // QR labels point into this workspace. Wait for a synced roll and never replace an open form.
@@ -148,9 +155,10 @@ export function App() {
     const stale = !weather || !here || last > (weather.error ? 3 : 30) * 60_000 || (!weather.error && (weather.data.v ?? 0) < WEATHER_FIELDS);
     if (!stale) return;
     const ac = new AbortController();
-    fetchWeather(loc, ac.signal).then((data) => setWeather({ fetchedAt: new Date().toISOString(), data, lat: loc.lat, lon: loc.lon }))
+    wetterLauf.start();   // (the refresh buttons of the weather pages turn while it runs)
+    fetchWeather(loc, ac.signal).then((data) => { wetterLauf.ende(true); setWeather({ fetchedAt: new Date().toISOString(), data, lat: loc.lat, lon: loc.lon }); })
       // (wrong place and no answer: an empty forecast for the new place, never the old one under the new name; it also ends the asking for 3 minutes)
-      .catch((e) => { if (e.name !== 'AbortError') setWeather(here && weather?.data ? { ...weather, triedAt: new Date().toISOString(), error: String(e.message || e) } : { fetchedAt: new Date().toISOString(), data: emptyWeather(), error: String(e.message || e), lat: loc.lat, lon: loc.lon }); });
+      .catch((e) => { wetterLauf.ende(e.name === 'AbortError' ? null : false); if (e.name !== 'AbortError') setWeather(here && weather?.data ? { ...weather, triedAt: new Date().toISOString(), error: String(e.message || e) } : { fetchedAt: new Date().toISOString(), data: emptyWeather(), error: String(e.message || e), lat: loc.lat, lon: loc.lon }); });
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.location.name, settings.location.lat, settings.location.lon, weather?.fetchedAt, weather?.triedAt, weatherTick]);
@@ -181,7 +189,7 @@ export function App() {
       const worlds: WorldId[] = ['heute', 'projekte', 'druck', 'material', 'wetter', 'archiv'];
       if (/^[1-6]$/.test(e.key)) navigate({ world: worlds[Number(e.key) - 1] });
       if (e.key === '0') navigate({ world: 'start' });
-      if (e.key === 'Escape' && route.world === 'projekte' && route.projectId) navigate({ world: 'projekte' });
+      if (e.key === 'Escape' && route.world === 'projekte' && route.projectId) navigate({ world: useStore.getState().projects.find((p) => p.id === route.projectId)?.archivedAt ? 'archiv' : 'projekte' });   // (an archived project was opened from the archive: Esc leads back there, like its back button)
       else if (e.key === 'Escape' && route.world !== 'start') navigate({ world: 'start' });
     };
     window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on);
@@ -197,30 +205,45 @@ export function App() {
   // Material say what is going on when something is; otherwise, and on the other four, a quiet sentence about their stand.
   // An island with nothing to say (the empty workshop) carries no sign.
   const stand = useMemo(() => {
-    const st = useStore.getState(); const gone = new Set(st.projects.filter((p) => p.archivedAt || p.deletedAt).map((p) => p.id));
+    const st = { tasks, projects }; const gone = new Set(st.projects.filter((p) => p.archivedAt || p.deletedAt).map((p) => p.id));
     const offen = st.tasks.filter((t) => !t.done && !t.skipped && !(t.projectId && gone.has(t.projectId))).length;
+    const getan = heuteErledigt(st.tasks.filter((t) => !(t.projectId && gone.has(t.projectId))), new Date(zehntel * 10_000)).length;
     const drucker = devices.filter((d) => d.kind === 'drucker').length; const wartend = prints.filter((p) => p.status === 'wartend').length;
-    const fertig = st.projects.filter((p) => p.archivedAt && !p.deletedAt).length; const c = hasPlace(settings.location) ? weather?.data?.current : undefined;
+    const fertig = st.projects.filter((p) => p.archivedAt && !p.deletedAt).length; const c = hasPlace(settings.location) ? jetztWerte(weather?.data, new Date(zehntel * 10_000)) : undefined;   // (never a stored value as the present: lib/wetterlage.ts)
     const out: Partial<Record<string, string>> = {
-      heute: offen ? `${mehr(offen, 'Aufgabe', 'Aufgaben')} offen` : st.tasks.length ? 'Alles erledigt' : undefined,
-      projekte: active.length ? (active.length === 1 ? '1 Projekt läuft' : `${active.length} Projekte laufen`) : undefined,
+      // (30.12.) once something is ticked today the sign counts the progress of the day; the panel beside it names what is open
+      heute: offen ? (getan ? `${getan} von ${getan + offen} erledigt` : `${mehr(offen, 'Aufgabe', 'Aufgaben')} offen`) : st.tasks.length ? 'Alles erledigt' : undefined,
+      projekte: projekteStand(active),   // ("2 Ideen", "3 Projekte, 1 in Arbeit": an idea does not "run")
       druck: drucker ? (wartend ? `${mehr(wartend, 'Druck wartet', 'Drucke warten')}` : drucker === 1 ? 'Drucker bereit' : `${drucker} Drucker bereit`) : undefined,
       material: spools.length ? mehr(spools.length, 'Rolle', 'Rollen') : undefined,
       wetter: c ? `${Math.round(c.temp)} °C, ${wmo(c.code).label}` : undefined,
       archiv: fertig ? `${fertig} abgeschlossen` : undefined,
     };
     return out;
-  }, [devices, prints, spools, active, weather, settings.location, zehntel]);
+  }, [devices, prints, spools, active, weather, settings.location, zehntel, tasks, projects]);
   const current = route.projectId ? projects.find((p) => p.id === route.projectId && !p.deletedAt) : undefined;
   useEffect(() => { if (route.world === 'projekte' && route.projectId && !current) navigate({ world: 'projekte' }); }, [route, current]);
   useEffect(() => { if (carousel >= active.length) setCarousel(0); }, [active.length, carousel]);
+  // (Runde 3) the overview sheet names a project: the row turns to it (a filter that would hide it is lifted)
+  const ziel = useProjektFilter((s) => s.ziel);
+  useEffect(() => { if (!ziel) return; const i = active.findIndex((p) => p.id === ziel); if (i >= 0) setCarousel(i); useProjektFilter.getState().zeige(undefined); }, [ziel, active]);
+  // (Runde 3) the filter of the Projekte world decides which islands float: the ids that pass, or undefined without a filter
+  const pf = useProjektFilter((s) => s.filter);
+  const shown = useMemo(() => (filterAn(pf) ? new Set(active.filter((p) => passt(p, pf, (x) => isProjectBlocked(x, { spools, prints, devices }, zehntel * 10_000))).map((p) => p.id)) : undefined), [pf, active, spools, prints, devices, zehntel]);
 
+  // (Runde 3) a running project opened by any way (search, a note, a link) becomes the middle of the row: "← Projekte" leads back
+  // to it. A filter that would hide it is lifted: the owner asked for this project.
+  useEffect(() => { if (route.world !== 'projekte' || !route.projectId) return; const i = active.findIndex((p) => p.id === route.projectId); if (i < 0) return; setCarousel(i); if (shown && !shown.has(route.projectId)) useProjektFilter.getState().reset(); }, [route.world, route.projectId, active, shown]);
+
+  // (Runde 3) a project that was just created carries the light (store.spotlight): the row turns to it, wherever it stood before
+  // (a new project goes to the front of the list: from any other place the row slipped to the left neighbour instead)
+  useEffect(() => { if (!spot) return; const i = active.findIndex((p) => p.id === spot.projectId); if (i < 0) return; setCarousel(i); if (shown && !shown.has(spot.projectId)) useProjektFilter.getState().reset(); }, [spot?.projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   const placements: Placement[] = useMemo(() => {
     if (route.world === 'projekte' && current) return projectInner(current, active.filter((p) => p.id !== current.id));
-    if (route.world === 'projekte') return projectCarousel(active, carousel);
+    if (route.world === 'projekte') return projectCarousel(active, carousel, shown);
     if (route.world === 'start') return startIslands();
     return worldIslands(route.world, mobile ? [50, 50, 70] : undefined);
-  }, [route.world, current, active, carousel, mobile]);
+  }, [route.world, current, active, carousel, mobile, shown]);
 
   const blocked = (pid: string) => { const p = projects.find((x) => x.id === pid); return !!p && isProjectBlocked(p, { spools, prints, devices }, now.getTime()); };
   const islands = placements.map((pl) => {
@@ -233,18 +256,21 @@ export function App() {
       const w = pl.world; const isStart = route.world === 'start'; const isActive = !isStart && pl.depth === 0;
       const hideMobile = mobile && !isActive && !isStart;
       const zi = w === 'druck' || w === 'material' ? (w as Zeicheninsel) : undefined; const ruhig = stand[w]; const sch = (zi ? lz.schild[zi] : undefined) ?? (ruhig ? { text: ruhig, color: 'rgba(255,255,255,.55)' } : undefined);
-      const name = isStart && pl.sub ? `${pl.label}: ${pl.sub}` : `Zur Welt ${pl.label ?? w}`;
+      // (round 3, druck) in the print world the island with the amber sign „Ergebnis buchen“ opens the booking sheet of the print that is due
+      const buchen = isActive && w === 'druck' && lz.schild.druck?.anlass === 'ergebnis';
+      const name = buchen ? 'Druck öffnen' : isStart && pl.sub ? `${pl.label}: ${pl.sub}` : `Zur Welt ${pl.label ?? w}`;
       return (
         <Island key={pl.key} image={WORLD_IMAGE[w]} x={pl.x} y={pl.y} size={hideMobile ? 0 : mobile ? Math.min(pl.size, 44) : pl.size} depth={pl.depth} active={isActive} opacity={hideMobile ? 0 : pl.opacity}
           label={isActive ? undefined : pl.label} sub={isStart ? pl.sub : undefined} labelSize={pl.labelSize ?? 'big'} tafel={LABELS[w][0]} eager={isActive || isStart} title={sch ? `${name}${/[.!?]$/.test(name) ? '' : '.'} ${sch.text}` : name} filter={w === 'projekte' ? 'hue-rotate(-8deg)' : undefined}
           status={sch ? { text: sch.text, color: sch.color, zeichen: true } : undefined} licht={!!zi && lz.licht[zi]} luft={w === 'druck' && lz.luft && !motionReduced} laterne={LATERNEN.indexOf(w)}
-          onClick={isActive ? undefined : () => navigate({ world: w })}>{w === 'heute' && (isActive || isStart || pl.size >= 12) ? <Inseluhr /> : null}</Island>
+          onClick={isActive ? (buchen ? () => { const p = hauptdruck(prints.filter((x) => x.status === 'läuft' && x.resultDue), settings.defaultPrinterId); if (p) useStore.getState().openSheet({ kind: 'druck', printId: p.id }); } : undefined) : () => navigate({ world: w })}>{w === 'heute' && (isActive || isStart || pl.size >= 12) ? <Inseluhr /> : null}</Island>
       );
     }
     const p = projects.find((x) => x.id === pl.projectId); if (!p) return null;
     const isActive = pl.depth === 0;
+    const zu = projektZustand(p, prints, blocked(p.id), now.getTime());   // (Runde 3) one answer for the wooden sign and the name sign: Ergebnis buchen > druckt > Blockiert > station
     return (
-      <Island key={pl.key} image={p.island.libraryId} x={pl.x} y={pl.y} size={mobile && !isActive ? 0 : pl.size} depth={pl.depth} active={isActive && !!current} opacity={mobile && !isActive ? 0 : pl.opacity} label={current || isActive ? undefined : pl.label} labelSize="small" status={current || isActive || !pl.label ? undefined : { text: blocked(p.id) ? 'Blockiert' : p.stage, color: blocked(p.id) ? '#ff6b6b' : STAGE_COLOR[p.stage] ?? '#8a8f96' }} eager={isActive} halo={blocked(p.id) ? 'rgba(255,107,107,.55)' : undefined} spotlight={spot?.projectId === p.id && spot.until > Date.now()}
+      <Island key={pl.key} image={p.island.libraryId} x={pl.x} y={pl.y} size={mobile && !isActive ? 0 : pl.size} depth={pl.depth} active={isActive && !!current} opacity={mobile && !isActive ? 0 : pl.opacity} label={current || isActive ? undefined : pl.label} labelSize="small" status={current || isActive || !pl.label ? undefined : { weit: p.progress, text: zu.schild, color: zu.art === 'blockiert' ? '#ff6b6b' : zu.art === 'druckt' ? '#4ccf7a' : zu.art === 'ergebnis' ? '#ffb547' : STAGE_COLOR[p.stage] ?? '#8a8f96' }} eager={isActive} halo={zu.art === 'blockiert' ? 'rgba(255,107,107,.55)' : zu.art === 'druckt' || zu.art === 'ergebnis' ? 'rgba(255,196,110,.5)' : undefined} spotlight={spot?.projectId === p.id && spot.until > Date.now()}
         title={p.name} onClick={current ? undefined : isActive ? () => navigate({ world: 'projekte', projectId: p.id }) : () => setCarousel(active.findIndex((x) => x.id === p.id))}>
         {p.island.kind === 'eigenes' && p.island.photoDataUrl ? <PhotoFrame cfg={p.island} bare={p.island.libraryId === 'staffelei'} /> : null}
       </Island>
@@ -265,7 +291,7 @@ export function App() {
         {route.world === 'material' ? <Material /> : null}
         {route.world === 'wetter' ? <Wetter /> : null}
         {route.world === 'archiv' ? <Archiv /> : null}
-        <Dock active={route.world} />
+        <Dock active={current?.archivedAt ? 'archiv' : route.world} />
         {sheet ? <SheetHost sheet={sheet} /> : null}
         {commandOpen ? <CommandBar /> : null}
         <Toast />

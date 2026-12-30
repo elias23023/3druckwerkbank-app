@@ -11,7 +11,7 @@ const DEMO_PLACE: Settings['location'] = { name: 'Weitra, Niederösterreich', la
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'auto', motion: 'auto', showQuote: true,
   location: NO_PLACE,
-  pvKwp: 0, pricePerKwh: 0.22, printerWatts: 120, parallax: 1, notifications: 'alle', preferredMaterials: ['PETG', 'PLA'],
+  pvKwp: 0, pricePerKwh: 0.22, printerWatts: 120, parallax: 1, notifications: 'alle', preferredMaterials: [],   // (Runde 3) nobody chose one yet: no pill „bevorzugt“ on the first spool; the example workshop names its own
 };
 
 function hist(now: Date, items: [number, HistoryEvent['type'], string, string?][]): HistoryEvent[] {
@@ -139,7 +139,7 @@ export function makeSeed(now = new Date()): PersistedState {
   ];
 
   const tasks: Task[] = [
-    { id: 't-1', projectId: 'p-sensorhalter', title: 'ASA Weiß aus dem Trockner holen', done: false, kind: 'trocknung', order: 0, createdAt: d(-1, now), due: h(1, now) },
+    { id: 't-1', projectId: 'p-sensorhalter', title: 'ASA Weiß aus dem Trockner holen', done: false, kind: 'trocknung', spoolId: 's-asa-weiss', deviceId: 'd-trockner', order: 0, createdAt: d(-1, now), due: h(1, now) },
     { id: 't-2', projectId: 'p-bewaesserung', title: 'Grat an den Clips entfernen', done: false, kind: 'nacharbeit', order: 1, createdAt: d(-5, now), due: h(3.5, now) },
     { id: 't-3', projectId: 'p-organizer', title: 'Einsätze für Bits konstruieren', done: false, kind: 'allgemein', order: 2, createdAt: d(-2, now), due: d(1, now) },
     { id: 't-4', deviceId: 'd-p1s', title: 'Druckbett P1S reinigen', done: false, kind: 'wartung', order: 3, createdAt: d(-3, now), due: h(-2, now) },
@@ -169,7 +169,7 @@ export function makeSeed(now = new Date()): PersistedState {
     { id: 'e-2', at: d(-6, now), projectId: 'p-bewaesserung', wh: 95, pricePerKwh: 0.22, source: 'messung' },
     { id: 'e-3', at: d(-1, now), projectId: 'p-bewaesserung', wh: 370, pricePerKwh: 0.22, source: 'schaetzung', note: 'aus Druckdauer × 120 W' },
   ];
-  return { version: 1, seededAt: now.toISOString(), projects, devices, spools, tasks, prints, reports, appointments, shopping, settings: { ...DEFAULT_SETTINGS, location: DEMO_PLACE, pvKwp: 5, defaultPrinterId: 'd-x1c' }, energy };
+  return { version: 1, seededAt: now.toISOString(), projects, devices, spools, tasks, prints, reports, appointments, shopping, settings: { ...DEFAULT_SETTINGS, location: DEMO_PLACE, pvKwp: 5, defaultPrinterId: 'd-x1c', preferredMaterials: ['PETG', 'PLA'] }, energy };
 }
 
 /** Start für „Meine Werkstatt“: ganz leer. Drucker, AMS, Trockner und Werkzeuge legt der Nutzer selbst an. */

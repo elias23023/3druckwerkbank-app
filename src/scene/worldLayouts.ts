@@ -46,20 +46,27 @@ export function worldIslands(active: WorldId, centre?: [number, number, number])
 
 const FAR: [number, number, number, number][] = [[8, 24, 7, 0.9], [92, 24, 7, 0.9], [24, 13, 6, 0.93], [76, 13, 6, 0.93], [50, 10, 5.5, 0.95], [50, 19, 5.5, 0.94]];
 
-export function projectCarousel(projects: Project[], activeIndex: number): Placement[] {
+/**
+ * The row of the Projekte world. `shown` (optional) holds the ids that pass the filter: only those take the five places,
+ * in their order in `projects`; the others wait far away, unseen and not clickable. Is the middle project itself filtered
+ * away (or nothing matches), no island stands in the middle and none beside it: the world says so in words.
+ */
+export function projectCarousel(projects: Project[], activeIndex: number, shown?: ReadonlySet<string>): Placement[] {
   const out: Placement[] = [];
   ORDER.forEach((w, i) => { const [x, y, size, depth] = FAR[i]; out.push({ key: `w-${w}`, x, y, size, depth, world: w, opacity: 0 }); });
-  const n = projects.length;
-  if (n === 0) return out;
-  const rel = (i: number) => { let r = i - activeIndex; if (r > n / 2) r -= n; if (r < -n / 2) r += n; return r; };
+  if (projects.length === 0) return out;
+  const row = shown ? projects.filter((p) => shown.has(p.id)) : projects;
+  const n = row.length, mid = row.indexOf(projects[activeIndex]);
+  const rel = (i: number) => { let r = i - mid; if (r > n / 2) r -= n; if (r < -n / 2) r += n; return r; };
+  const place = new Map<string, number>(); if (mid >= 0) row.forEach((p, i) => place.set(p.id, rel(i)));
   projects.forEach((p, i) => {
-    const r = rel(i);
+    const r = place.get(p.id);
     if (r === 0) out.push({ key: `p-${p.id}`, x: 50, y: 40, size: 30, depth: 0, projectId: p.id });
     else if (r === -1) out.push({ key: `p-${p.id}`, x: 16, y: 52, size: 17, depth: 0.4, projectId: p.id, label: p.name, labelSize: 'small' });
     else if (r === 1) out.push({ key: `p-${p.id}`, x: 84, y: 52, size: 17, depth: 0.4, projectId: p.id, label: p.name, labelSize: 'small' });
     else if (r === -2) out.push({ key: `p-${p.id}`, x: 6.5, y: 35.5, size: 9, depth: 0.7, projectId: p.id, label: p.name, labelSize: 'small' });
     else if (r === 2) out.push({ key: `p-${p.id}`, x: 93.5, y: 35.5, size: 9, depth: 0.7, projectId: p.id, label: p.name, labelSize: 'small' });
-    else out.push({ key: `p-${p.id}`, x: 50 + (r < 0 ? -34 : 34), y: 22, size: 6, depth: 0.92, projectId: p.id, opacity: 0 });
+    else out.push({ key: `p-${p.id}`, x: 50 + ((r ?? i - activeIndex) < 0 ? -34 : 34), y: 22, size: 6, depth: 0.92, projectId: p.id, opacity: 0 });
   });
   return out;
 }

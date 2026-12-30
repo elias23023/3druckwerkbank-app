@@ -8,7 +8,8 @@ import { fmtDayShort, fmtNum, fmtTime } from '../lib/format';
 const numeric = (text: string) => /^\d+(?:[.,]\d+)?$/.test(text) ? Number(text.replace(',', '.')) : NaN;
 const amount = (wh: number) => wh >= 1000 ? fmtNum(wh / 1000, 2) + ' kWh'
   : wh > 0 && wh < .1 ? '< 0,1 Wh' : fmtNum(wh, wh < 10 && wh % 1 ? 1 : 0) + ' Wh';
-const share = (usable: number, demand: number) => {
+/** "bis zu 85 %": the share of a print the sun can carry */
+export const share = (usable: number, demand: number) => {
   const percent = Math.floor(100 * usable / demand + 1e-8);
   return !percent ? (usable ? 'unter 1 %' : '0 %') : 'bis zu ' + percent + ' %';
 };

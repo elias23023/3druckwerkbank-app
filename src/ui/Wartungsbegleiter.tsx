@@ -39,7 +39,6 @@ function Begleiter({ d, now, ort }: Props & { ort: Ort }) {
   const saved = useMemo(() => pflegeLesen(raw), [raw]);
   const data = ort.key ? saved : temporary;
   const [tab, setTab] = useState<Tab>(data?.gang ? 'gang' : 'plan');
-  const [all, setAll] = useState(false);
   const { offen, ueber, bald } = wartungsplan(d.maintenance, now);
   if (!data) return <p className="small" role="status">Die lokalen Wartungsdaten sind nicht lesbar. Sie bleiben unverändert.</p>;
   const { teile, gang } = data;
@@ -79,14 +78,7 @@ function Begleiter({ d, now, ort }: Props & { ort: Ort }) {
         <div className="pflegeplan__zahlen">
           <span><b>{ueber}</b> überfällig</span><span><b>{bald}</b> nächste 7 Tage</span>
         </div>
-        <ol className="pflegeplan__termine">
-          {offen.slice(0, all ? undefined : 3).map(m => <li key={m.id} data-faellig={ueberfaellig(m, now)}>
-            <b>{m.title}</b><span>{termin(m, now)}</span>
-          </li>)}
-        </ol>
-        {offen.length > 3 ? <button className="link" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? 'Weniger anzeigen' : 'Alle ' + offen.length + ' Termine'}
-        </button> : null}
+        {/* (round 3) ONE list of the points: the checklist below, with „Womit?“. Here stand only the two numbers and the way into the companion. */}
       </> : <p>{d.maintenance.length ? 'Alle Wartungspunkte sind erledigt.' : 'Lege den ersten Wartungspunkt unten in der Checkliste an.'}</p>}
       {offen.length || gang ? <button className="btn btn--sm" onClick={start}>
         {gang ? 'Begleitung fortsetzen' : 'Begleitung starten'}
@@ -144,12 +136,14 @@ function Begleiter({ d, now, ort }: Props & { ort: Ort }) {
 interface Eingabe { name: string; ort: string; anzahl: string; minimum: string; index: number }
 function Teile({ teile, update }: { teile: Ersatzteil[]; update: (next: Ersatzteil[]) => void }) {
   const [draft, setDraft] = useState<Eingabe | null>(null);
+  const [weg, setWeg] = useState(false);   // (round 3) the question stands in the sheet, not in a browser dialog: spare parts have no "Rückgängig"
   const candidate = draft?.anzahl.trim() && draft.minimum.trim() ?
     teilEingabe({ ...draft, anzahl: Number(draft.anzahl), minimum: Number(draft.minimum) }) : null;
   const duplicate = candidate && teile.some((t, i) => i !== draft?.index && teilekennung(t) === teilekennung(candidate));
   const edit = (index: number) => {
     const t = teile[index] ?? { name: '', ort: '', anzahl: 1, minimum: 1 };
     setDraft({ ...t, anzahl: String(t.anzahl), minimum: String(t.minimum), index });
+    setWeg(false);
   };
   const save = () => {
     if (!candidate || !draft || duplicate) return;
@@ -175,12 +169,13 @@ function Teile({ teile, update }: { teile: Ersatzteil[]; update: (next: Ersatzte
       <div className="pflegeplan__aktionen">
         <button className="btn btn--primary btn--sm" disabled={!candidate || !!duplicate} onClick={save}>Teil speichern</button>
         <button className="btn btn--sm" onClick={() => setDraft(null)}>Zurück</button>
-        {teile[draft.index] ? <button className="btn btn--icon btn--danger" aria-label="Ersatzteil entfernen" onClick={() => {
-          if (!confirm('„' + teile[draft.index].name + '“ aus der Ersatzteilliste entfernen?')) return;
-          update(teile.filter((_, i) => i !== draft.index));
-          setDraft(null);
-        }}><ITrash width={15} height={15} /></button> : null}
+        {teile[draft.index] && !weg ? <button className="btn btn--icon btn--danger" aria-label="Ersatzteil entfernen" onClick={() => setWeg(true)}><ITrash width={15} height={15} /></button> : null}
       </div>
+      {teile[draft.index] && weg ? <div className="pflegeplan__aktionen pflegeplan__frage" role="alertdialog" aria-label="Ersatzteil entfernen">
+        <span>„{teile[draft.index].name}“ aus der Ersatzteilliste entfernen?</span>
+        <button className="btn btn--sm btn--danger" onClick={() => { update(teile.filter((_, i) => i !== draft.index)); setDraft(null); setWeg(false); }}>Entfernen</button>
+        <button className="btn btn--sm btn--ghost" onClick={() => setWeg(false)}>Abbrechen</button>
+      </div> : null}
     </> : <>
       {!teile.length ? <p>Lege für dieses Gerät Ersatzteile mit Lagerort und Mindestbestand an.</p> : null}
       {teile.map((t, i) => <div className="pflegeplan__teil" key={teilekennung(t)}>
@@ -205,6 +200,7 @@ function Teile({ teile, update }: { teile: Ersatzteil[]; update: (next: Ersatzte
 
 function Teilesicherung({ teile, update }: { teile: Ersatzteil[]; update: (next: Ersatzteil[]) => void }) {
   const [message, setMessage] = useState('');
+  const [neu, setNeu] = useState<Ersatzteil[] | null>(null);   // a list read from a file that waits for the answer "Ersetzen"
   const file = useRef<HTMLInputElement>(null);
   const revision = useRef(0);
   useEffect(() => () => { revision.current++; }, [teile, update]);
@@ -217,7 +213,7 @@ function Teilesicherung({ teile, update }: { teile: Ersatzteil[]; update: (next:
     if (revision.current !== at) return;
     const parts = leseSicherung(text);
     if (!parts?.length) { setMessage('Keine gültige Ersatzteilliste. Der Bestand bleibt unverändert.'); return; }
-    if (teile.length && !confirm('Diese Ersatzteilliste durch ' + mehr(parts.length, 'Teil', 'Teile') + ' aus der Datei ersetzen?')) return;
+    if (teile.length) { setMessage(''); setNeu(parts); return; }
     update(parts);
     setMessage('Liste übernommen.');
   }
@@ -230,6 +226,11 @@ function Teilesicherung({ teile, update }: { teile: Ersatzteil[]; update: (next:
       <button className="btn btn--sm" onClick={() => file.current?.click()}>Liste einlesen</button>
       <input hidden ref={file} type="file" accept=".json,application/json" aria-label="Ersatzteilliste einlesen" onChange={e => void restore(e.currentTarget)} />
     </div>
+    {neu ? <div className="pflegeplan__aktionen pflegeplan__frage" role="alertdialog" aria-label="Ersatzteilliste ersetzen">
+      <span>Diese Ersatzteilliste durch {mehr(neu.length, 'Teil', 'Teile')} aus der Datei ersetzen?</span>
+      <button className="btn btn--sm btn--danger" onClick={() => { update(neu); setNeu(null); setMessage('Liste übernommen.'); }}>Ersetzen</button>
+      <button className="btn btn--sm btn--ghost" onClick={() => setNeu(null)}>Abbrechen</button>
+    </div> : null}
     {message ? <span role="status">{message}</span> : null}
   </details>;
 }

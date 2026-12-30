@@ -1,0 +1,243 @@
+/**
+ * Two people, one entry: what each of them changed since the state both knew is laid together, field by field, instead of the
+ * later one replacing the earlier one. Pure: no store, no React, no network (test: scripts/zusammenfuehren-test.mjs). The sync
+ * (src/lib/live.ts) calls it when a foreign change arrives for an entry with unsent changes of this browser, and when the server
+ * did not store a change because somebody else had written the entry meanwhile.
+ *
+ * The rules, for one entry with `base` (what both knew), `mine` (this browser) and `theirs` (the account):
+ *   - field by field at the top level: changed only by them -> theirs; only by me -> mine; both to the same -> that;
+ *     both differently -> mine stays, and the field is named in `kept`
+ *   - a field that is a list of objects with `id` (milestones, files, history, maintenance ...) is merged element by element
+ *     by the same rules: added by either side stays, removed by one side and untouched by the other goes, removed by one and
+ *     changed by the other stays (removing is the more destructive step); order: theirs first, my additions appended
+ *     (only what I put in front of everything that was there, as in a history kept newest first, stays in front)
+ *   - every other list and every object counts as one value
+ *   - no `base` known (this browser never agreed on the entry, or the record of it is gone): mine wins as a whole, and every
+ *     field that differs is named in `kept`
+ *   - deleted by them, changed by me: mine stays, the entry comes back (`back`)
+ *   - deleted by me, changed by them: THEIR entry stays (`stays`)
+ *   - a print that is booked on their side and not on mine is theirs as a whole (`booked`): a booking is never merged away,
+ *     and a half-booked print (their result, my running state) would book the material twice
+ *   - stamps of the last change (`updatedAt`) are not content: the later one stays, and they are never named
+ */
+export type Entry = Record<string, unknown>;
+export interface Merged {
+  /** The entry as it is from now on; `null`: it is deleted. */
+  value: Entry | null;
+  /** Fields taken from them. */
+  taken: string[];
+  /** Fields both changed differently: mine stays. */
+  kept: string[];
+  /** The result is what the account already has: nothing needs sending. */
+  same: boolean;
+  /** They deleted it, I changed it: it is there again. */
+  back?: boolean;
+  /** I deleted it, they changed it: it stays. */
+  stays?: boolean;
+  /** Their booked print replaced my unbooked one as a whole. */
+  booked?: boolean;
+}
+
+const STAMPS = new Set(['updatedAt']);
+const isObj = (v: unknown): v is Entry => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** The same content, whatever the order of the keys (a value from the server and the same value from the store). `undefined` equals a missing key. */
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((x, i) => sameValue(x, b[i]));
+  }
+  if (!isObj(a) || !isObj(b)) return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) if (!sameValue(a[k], b[k])) return false;
+  return true;
+}
+
+type Row = Entry & { id: string | number };
+/** A list the merge can take apart: every element an object with its own `id`, no `id` twice. An empty list counts. */
+function rows(v: unknown): Map<string, Row> | null {
+  if (!Array.isArray(v)) return null;
+  const m = new Map<string, Row>();
+  for (const x of v) {
+    if (!isObj(x) || (typeof x.id !== 'string' && typeof x.id !== 'number')) return null;
+    const id = String(x.id); if (m.has(id)) return null;
+    m.set(id, x as Row);
+  }
+  return m;
+}
+
+/** Field by field. `clash` hears every field both changed differently (mine stays), `took` every field that came from them. */
+function fields(base: Entry, mine: Entry, theirs: Entry, took: (k: string) => void, clash: (k: string) => void): Entry {
+  const out: Entry = {};
+  // their order of keys first, then what only I have: a merged entry that equals theirs then has their text as well
+  const keys = new Set([...Object.keys(theirs), ...Object.keys(mine)]);
+  for (const k of keys) {
+    const b = base[k], m = mine[k], t = theirs[k];
+    let v: unknown;
+    if (sameValue(m, t)) v = t;
+    else if (STAMPS.has(k)) v = String(m ?? '') > String(t ?? '') ? m : t;
+    else if (sameValue(b, m)) { v = t; took(k); }
+    else if (sameValue(b, t)) v = m;
+    else {
+      const list = lists(b, m, t, () => took(k), () => clash(k));
+      if (list) v = list; else { v = m; clash(k); }
+    }
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+/** Both changed a list of objects with `id`: element by element. `null`: it is no such list, it counts as one value. */
+function lists(b: unknown, m: unknown, t: unknown, took: () => void, clash: () => void): unknown[] | null {
+  const mine = rows(m), theirs = rows(t), base = b === undefined ? new Map<string, Row>() : rows(b);
+  if (!mine || !theirs || !base) return null;
+  const out: unknown[] = [];
+  for (const [id, their] of theirs) {
+    const my = mine.get(id), old = base.get(id);
+    if (my) {
+      if (sameValue(my, their)) out.push(their);
+      else if (!old) { out.push(my); clash(); } // both added an element with the same id, differently
+      else out.push(fields(old, my, their, took, clash));
+    } else if (!old) { out.push(their); took(); }  // added by them
+    else if (!sameValue(old, their)) { out.push(their); took(); } // removed by me, changed by them: it stays
+    // else: removed by me, untouched by them: it goes
+  }
+  // What I put in front of everything that was there (a history is kept newest first) stays in front; every other addition of mine
+  // follows theirs.
+  const front: unknown[] = []; let head = [...mine.keys()].some((id) => base.has(id) || theirs.has(id));
+  for (const [id, my] of mine) {
+    if (theirs.has(id)) { head = false; continue; }
+    const old = base.get(id);
+    if (!old) (head ? front : out).push(my);        // added by me
+    else { head = false; if (!sameValue(old, my)) out.push(my); else took(); } // removed by them: changed by me it stays, untouched it goes
+  }
+  return [...front, ...out];
+}
+
+const differing = (a: Entry, b: Entry) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !STAMPS.has(k) && !sameValue(a[k], b[k]));
+
+/**
+ * One entry. `base`: what both sides knew (`undefined`: not known). `mine`, `theirs`: `null` means deleted on that side.
+ */
+export function merge3(base: Entry | null | undefined, mine: Entry | null, theirs: Entry | null): Merged {
+  if (mine === null && theirs === null) return { value: null, taken: [], kept: [], same: true };
+  if (theirs === null) {
+    // deleted by them. Untouched here: it goes. Changed here (or nothing known to compare with): it comes back.
+    if (base && sameValue(base, mine)) return { value: null, taken: [], kept: [], same: true };
+    return { value: mine, taken: [], kept: [], same: false, back: true };
+  }
+  if (mine === null) {
+    // deleted by me. Untouched by them: the deletion stands. Changed by them (or nothing known to compare with): theirs stays.
+    if (base && sameValue(base, theirs)) return { value: null, taken: [], kept: [], same: false };
+    return { value: theirs, taken: [], kept: [], same: true, stays: true };
+  }
+  if (sameValue(mine, theirs)) return { value: theirs, taken: [], kept: [], same: true };
+  if (theirs.booked === true && mine.booked !== true) return { value: theirs, taken: differing(mine, theirs), kept: [], same: true, booked: true };
+  if (!base) return { value: mine, taken: [], kept: differing(mine, theirs), same: false };
+  const taken = new Set<string>(), kept = new Set<string>();
+  const value = fields(base, mine, theirs, (k) => taken.add(k), (k) => kept.add(k));
+  return { value, taken: [...taken], kept: [...kept], same: sameValue(value, theirs) };
+}
+
+/**
+ * A change that is no news to anybody: nothing differs but the stamp of the last change and what every browser sets by itself
+ * (`resultDue`: the estimated time of a print is up). No hint for it.
+ */
+const QUIET = new Set([...STAMPS, 'resultDue']);
+export function quietChange(before: unknown, after: unknown): boolean {
+  if (!isObj(before) || !isObj(after)) return false;
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].every((k) => QUIET.has(k) || sameValue(before[k], after[k]));
+}
+
+// ---- Saying it ----
+
+/** German names of the fields a hint may name. A field that is not here is counted, not named. */
+const FIELD: Record<string, string> = {
+  name: 'Name', title: 'Titel', label: 'Name', description: 'Beschreibung', notes: 'Notiz', note: 'Notiz',
+  stage: 'Station', status: 'Status', progress: 'Fortschritt', priority: 'Priorität', difficulty: 'Schwierigkeit',
+  due: 'Termin', at: 'Termin', plannedStart: 'Termin', plannedEnd: 'Termin', tags: 'Tags', areas: 'Bereiche', type: 'Art', kind: 'Art',
+  favorite: 'Favorit', island: 'Insel', milestones: 'Meilensteine', versions: 'Versionen', files: 'Dateien', history: 'Verlauf',
+  experiences: 'Erfahrungen', requiredSpools: 'Bedarf', plannedHours: 'Dauer', estimatedMinutes: 'Dauer',
+  material: 'Material', brand: 'Marke', colorName: 'Farbe', colorHex: 'Farbe', location: 'Ort', price: 'Preis',
+  initialGrams: 'Gewicht', remainingGrams: 'Gewicht', reservedGrams: 'Gewicht', gramsPlanned: 'Gewicht', gramsUsed: 'Gewicht',
+  profile: 'Trocknung', lastDriedAt: 'Trocknung', reorderUrl: 'Einkaufslink', url: 'Link', qty: 'Menge', done: 'Haken',
+  model: 'Modell', nozzle: 'Düse', slots: 'Fächer', maintenance: 'Wartung', maintenanceUrl: 'Wartungsseite',
+  printerId: 'Drucker', spoolId: 'Rolle', projectId: 'Projekt', result: 'Ergebnis', lessons: 'Erkenntnisse',
+};
+/** "Name", "Name und Termin", "Name, Termin und 2 weiteren Feldern", "einem Feld", "3 Feldern" (dative, after "Bei"). */
+export function fieldWords(keys: string[]): string {
+  const named = [...new Set(keys.map((k) => FIELD[k]).filter(Boolean))].slice(0, 3);
+  const rest = keys.filter((k) => !FIELD[k]).length + Math.max(0, new Set(keys.map((k) => FIELD[k]).filter(Boolean)).size - 3);
+  if (!named.length) return rest === 1 ? 'einem Feld' : `${rest} Feldern`;
+  const tail = rest ? (rest === 1 ? 'einem weiteren Feld' : `${rest} weiteren Feldern`) : '';
+  const parts = tail ? [...named, tail] : named;
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}`;
+}
+
+const KIND: Record<string, string> = {
+  projects: 'ein Projekt', tasks: 'eine Aufgabe', spools: 'eine Rolle', prints: 'einen Druck', devices: 'ein Gerät',
+  reports: 'einen Bericht', appointments: 'einen Termin', energy: 'einen Energie-Eintrag', shopping: 'einen Einkauf',
+};
+/** How a hint names an entry: its name in quotes, without one the kind ("eine Rolle"). */
+export function entryWords(coll: string, value: unknown): string {
+  const v = (value ?? {}) as Entry;
+  const name = [v.name, v.title, v.label].find((t) => typeof t === 'string' && t.trim());
+  return typeof name === 'string' ? `„${name.trim().slice(0, 60)}“` : KIND[coll] ?? 'einen Eintrag';
+}
+
+/** Who a hint names: the member's name, without one the part of the address before the @ (never the full address of others). */
+export function memberWords(by: number | null | undefined, members: { id: number; email?: string; name?: string | null }[]): string | null {
+  if (by === null || by === undefined) return null;
+  const m = members.find((x) => x.id === by); if (!m) return null;
+  const name = (m.name ?? '').trim() || (m.email ?? '').split('@')[0].trim();
+  return name ? name.slice(0, 40) : null;
+}
+
+/** Who did it, as the subject of a sentence, with the verb form that goes with it ("Mara hat", "Mara und Jo haben", "Du hast auf einem anderen Gerät"). */
+function subject(list: { who: string | null; self?: boolean }[]): { text: string; verb: string; self: boolean } {
+  if (list.every((x) => x.self)) return { text: 'Du', verb: 'hast', self: true };
+  const names = [...new Set(list.filter((x) => !x.self).map((x) => x.who))];
+  if (names.length === 1) return { text: names[0] ?? 'Jemand', verb: 'hat', self: false };
+  if (names.length === 2 && names.every(Boolean)) return { text: `${names[0]} und ${names[1]}`, verb: 'haben', self: false };
+  return { text: 'Andere', verb: 'haben', self: false };
+}
+const elsewhere = (self: boolean) => (self ? ' auf einem anderen Gerät' : '');
+
+/** One merged entry, as the hint needs it. */
+export interface Told { coll: string; id: string; item: string; who: string | null; self?: boolean; kept: string[]; back?: boolean; stays?: boolean; booked?: boolean }
+
+/** The one calm hint of a round of the sync in which entries were merged. */
+export function mergeNotice(list: Told[]): string | undefined {
+  if (!list.length) return undefined;
+  const s = subject(list); const w = elsewhere(s.self);
+  if (list.length === 1) {
+    const [t] = list;
+    if (t.back) return `${s.text} ${s.verb} ${t.item}${w} gelöscht, während du daran gearbeitet hast. Deine Fassung ist wieder da.`;
+    if (t.stays) return `${s.text} ${s.verb} ${t.item}${w} geändert, während du es gelöscht hast. Der Eintrag bleibt.`;
+    if (t.booked) return `${s.text} ${s.verb} ${t.item}${w} inzwischen gebucht. Der gebuchte Stand gilt.`;
+    if (t.kept.length) return `${s.text} ${s.verb} ${t.item}${w} gleichzeitig geändert. Bei ${fieldWords(t.kept)} gilt deine Fassung.`;
+    return `${s.text} ${s.verb} ${t.item}${w} gleichzeitig geändert. Beides ist drin.`;
+  }
+  const mineWon = list.filter((t) => t.kept.length || t.back).length; const theirsWon = list.filter((t) => t.stays || t.booked).length;
+  const head = `${s.text} ${s.verb} ${list.length} Einträge${w} gleichzeitig geändert.`;
+  if (!mineWon && !theirsWon) return `${head} Beides ist drin.`;
+  const parts: string[] = [];
+  if (mineWon) parts.push(mineWon === 1 ? 'Bei einem gilt deine Fassung' : `Bei ${mineWon} gilt deine Fassung`);
+  if (theirsWon) parts.push(theirsWon === 1 ? `${mineWon ? 'bei' : 'Bei'} einem bleibt die andere` : `${mineWon ? 'bei' : 'Bei'} ${theirsWon} bleibt die andere`);
+  return `${head} ${parts.join(', ')}.`;
+}
+
+/** One entry another member wrote, as the quiet hint needs it. */
+export interface Foreign { coll: string; id: string; item: string; who: string | null; what: 'neu' | 'anders' | 'weg' }
+/** The quiet hint about what others changed without touching anything of mine. */
+export function foreignNotice(list: Foreign[]): string | undefined {
+  if (!list.length) return undefined;
+  const s = subject(list);
+  if (list.length === 1) {
+    const [f] = list;
+    return `${s.text} ${s.verb} ${f.item} ${f.what === 'neu' ? 'angelegt' : f.what === 'weg' ? 'gelöscht' : 'geändert'}.`;
+  }
+  const all = (w: Foreign['what']) => list.every((f) => f.what === w);
+  return `${s.text} ${s.verb} ${list.length} Einträge ${all('neu') ? 'angelegt' : all('weg') ? 'gelöscht' : 'geändert'}.`;
+}

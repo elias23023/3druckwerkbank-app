@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Seg } from './Glass';
 import { isDemo } from '../lib/workspace';
-import { useStore } from '../store';
 
 const examples = {
   druck: { label: 'Druck', title: 'Windlicht · 64 %', note: 'Schicht 128 von 200 · noch 36 Min.', fill: 64 },
@@ -17,11 +16,10 @@ const options = (Object.keys(examples) as Example[]).map(v => ({ v, l: examples[
 export function Druckprobe() {
   const [selected, select] = useState<Example>('druck');
   const current = examples[selected];
-  // the user's own workshop shows no invented print while it has no printer at all (the demo keeps the example)
-  const drucker = useStore((s) => s.devices.some((d) => d.kind === 'drucker'));
-  if (!isDemo && !drucker) return <span className="druckprobe-aus" hidden />;   // (a mark, not nothing: the phone wraps this part in a card of its own, which hides with it - src/styles/runde/kleine.css)
+  // (round 3, LW-1) the user's own workshop never shows an invented print: this part exists in the example workshop only
+  if (!isDemo) return <span className="druckprobe-aus" hidden />;   // (a mark, not nothing: the phone wraps this part in a card of its own, which hides with it - src/styles/runde/kleine.css)
   return <section className="druckprobe">
-    <div className="small">{isDemo ? 'Beispieldaten' : 'Druckerdaten · nur Empfang'}</div>
+    <div className="small">Beispieldaten</div>
     <details>
       <summary>Simulation öffnen</summary>
       <div className="col">

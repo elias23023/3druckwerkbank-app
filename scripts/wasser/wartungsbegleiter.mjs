@@ -50,6 +50,7 @@ async function check(width, height) {
     const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:v1')).state);
     const open = async name => {
       await page.locator(phone ? '.m-main .m-row--click' : '.panel .item--click').getByText(name, { exact: true }).click();
+      await page.locator('.sheet .geraet-tabs button', { hasText: 'Wartung' }).click();   // (round 3) the device sheet has tabs; it opens on "Wartung" only when a point is due
       await area.waitFor();
     };
     const close = async () => {
@@ -68,8 +69,10 @@ async function check(width, height) {
       await open('Nord');
       await area.scrollIntoViewIfNeeded();
       await page.evaluate(() => document.fonts.ready);
-      assert.deepEqual(await area.locator('li b').allTextContents(), ['Lüfter', 'Riemen']);
-      const samples = await measure(page, ['.pflegeplan__kopf b', '.pflegeplan__termine li:first-child span']);
+      // (round 3) one list of the points: the checklist of the sheet, in the order of their dates; the companion shows the two numbers
+      assert.deepEqual((await page.locator('.sheet .wartung__punkt').allInnerTexts()).map(t => t.trim().split(/\s/)[0]), ['Lüfter', 'Riemen']);
+      assert.match(await area.locator('.pflegeplan__zahlen').innerText(), /1\s*überfällig/);
+      const samples = await measure(page, ['.pflegeplan__kopf b', '.pflegeplan__zahlen span:first-child']);
       assert(samples.length === 2 && samples[0][1] >= 4.5, JSON.stringify(samples));
       await sizes();
       await close();
@@ -117,8 +120,8 @@ async function check(width, height) {
     const file = area.locator('input[type="file"]');
     await file.setInputFiles({ name: 'falsch.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
     await area.getByText(/Keine gültige Ersatzteilliste/).waitFor();
-    page.once('dialog', async dialog => { await dialog.accept(); });
     await file.setInputFiles({ name: 'Sicherung.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+    await button('Ersetzen').click();   // (round 3) the question stands in the sheet, no browser dialog
     await area.getByText('1 Stück nachlegen').waitFor();
     assert.deepEqual((await state()).devices[0].maintenance, points);
     assert.deepEqual((await state()).prints, []);

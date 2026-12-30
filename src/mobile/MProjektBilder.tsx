@@ -52,7 +52,7 @@ export function MProjektSchritt({ p }: { p: Project }) {
     return grund ? <p className="m-schritt__zeile"><b>Gerade nichts zu tun</b> {grund}</p> : null;
   }
   const oeffnen = () => {
-    if (s.art === 'planen') openSheet({ kind: 'neuerDruck', projectId: p.id });
+    if (s.art === 'planen') openSheet({ kind: 'neuerDruck', projectId: p.id, vorlage: s.printId });
     else if ((s.art === 'buchen' || s.art === 'starten') && s.printId) openSheet({ kind: 'druck', printId: s.printId });
     else if (s.art === 'abschliessen') openSheet({ kind: 'abschliessen', projectId: p.id });
     else openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'aufgaben' });

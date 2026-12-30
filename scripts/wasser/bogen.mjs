@@ -78,7 +78,7 @@ const CASES = {
     suche: { hash: '#/start', sel: '.m-head [aria-label="Suche"]', open: '.cmd-back', cover: '.cmd', close: 'escape' },
   },
   desktop: {
-    tropfen: { hash: '#/druck', sel: '.panel--haupt .btn--primary', open: '.sheet', cover: '.sheet', close: 'sheet' },
+    tropfen: { hash: '#/druck', sel: '.panel--haupt .druck-oeffnen', open: '.sheet', cover: '.sheet', close: 'sheet' },   // (round 3: the button that opens the print's sheet; amber only when the result is due)
     glas: { hash: '#/druck', sel: '.panel__head .btn', text: 'verwalten', open: '.sheet', cover: '.sheet', close: 'sheet' },
     zeile: { hash: '#/heute', sel: '.panel-col--left .item--click', open: '.sheet', cover: '.sheet', close: 'sheet' },
     suche: { hash: '#/start', sel: '.topbar .topbar__search', open: '.cmd-back', cover: '.cmd', close: 'escape' },

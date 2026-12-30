@@ -108,12 +108,85 @@ const pic = await web('/icons/icon-192.png', { 'Accept-Encoding': 'br, gzip' }),
 ok('pictures and stored files leave as they are', pic.status === 200 && enc(pic) === '' && (await pic.arrayBuffer()).byteLength > 1000 && stored.status === 200 && enc(stored) === '' && Buffer.from(await stored.arrayBuffer()).equals(png), `${pic.status} ${enc(pic)} ${stored.status} ${enc(stored)}`);
 const acLive = new AbortController(); const liveBr = await fetch(`${H}/api/workshops/${W}/events`, { headers: { Cookie: cookieA, 'Accept-Encoding': 'br, gzip' }, signal: acLive.signal }); const first = await Promise.race([liveBr.body.getReader().read().then((x) => new TextDecoder().decode(x.value ?? new Uint8Array())), new Promise((res) => setTimeout(() => res('nothing within 5 s'), 5000))]); acLive.abort();
 ok('the live channel is never packed and speaks at once', liveBr.status === 200 && enc(liveBr) === '' && /^text\/event-stream/.test(liveBr.headers.get('content-type') ?? '') && first.includes('"hello":true'), `${liveBr.status} ${enc(liveBr)} ${first.slice(0, 60)}`);
+// Two people, one entry. With `base` (the revision of the workshop the sender has loaded up to) a change to an entry somebody else
+// wrote after that revision is not stored but named (`conflicts`, with what is stored), the rest of the request is stored as ever.
+// A is the one who has not loaded yet (offline for a while, or inside the moment before the push), B the one who was faster.
+{
+  const send = (who, body) => who(`/workshops/${W}/ops`, { json: body }); const whole = async (who = A) => (await who(`/workshops/${W}/items?since=0`)).j;
+  const pj = (id, value) => ({ coll: 'projects', id, value }), tk = (id, value) => ({ coll: 'tasks', id, value });
+  const haus = { id: 'p-haus', name: 'Gartenhaus', note: '', files: [] };
+  r = await send(A, { client: 'a', ops: [pj('p-haus', haus), tk('t-haus', { id: 't-haus', title: 'Dach' }), tk('t-weg', { id: 't-weg', title: 'Zaun' })] }); const base0 = r.j.rev; // what both have loaded
+  r = await B(`/workshops/${W}/items?since=0`); const byOf = (id) => r.j.items.find((i) => i.id === id)?.by;
+  ok('each entry says who wrote it last', r.s === 200 && r.j.items.length > 3 && r.j.items.every((i) => Number.isInteger(i.by)) && byOf('p-haus') === idA && byOf('t-haus') === idA && byOf('p-3') === idB && byOf('p-1') === idB, JSON.stringify(r.j.items.map((i) => [i.id, i.by])));
+  const hausB = { ...haus, name: 'Gartenhaus (Mara)', note: 'Fenster gemessen' };
+  r = await send(B, { client: 'b', base: base0, ops: [pj('p-haus', hausB)] }); const rev1 = r.j.rev;
+  ok('with base, a change to an entry nobody else touched is stored and the answer names no conflicts', r.s === 200 && r.j.ok === true && rev1 === base0 + 1 && r.j.kept === false && !('conflicts' in r.j), JSON.stringify(r.j));
+  const hausA = { ...haus, name: 'Gartenhaus (Elias)' };
+  r = await send(A, { client: 'a', base: base0, ops: [pj('p-haus', hausA), tk('t-haus', { id: 't-haus', title: 'Dach decken' }), tk('t-neu', { id: 't-neu', title: 'Neu von A' })] }); const rev2 = r.j.rev;
+  ok('the later change to the same entry is named as a conflict, with what is stored, its revision and its writer', r.s === 200 && r.j.ok === true && r.j.conflicts?.length === 1 && JSON.stringify(r.j.conflicts[0]) === JSON.stringify({ coll: 'projects', id: 'p-haus', rev: rev1, value: hausB, by: idB }), JSON.stringify(r.j));
+  let now = await whole(A); let at = (id) => now.items.find((i) => i.id === id) ?? null;
+  ok('the conflicting change is not stored', JSON.stringify(at('p-haus')?.value) === JSON.stringify(hausB) && at('p-haus').rev === rev1 && at('p-haus').by === idB, JSON.stringify(at('p-haus')));
+  ok('the rest of the request is stored, in one new revision', rev2 === rev1 + 1 && now.rev === rev2 && at('t-haus')?.value.title === 'Dach decken' && at('t-haus').rev === rev2 && at('t-neu')?.value.title === 'Neu von A' && at('t-neu').by === idA, JSON.stringify([rev2, now.rev, at('t-haus'), at('t-neu')]));
+  const seen = ev.length; r = await send(A, { client: 'a', base: base0, ops: [pj('p-haus', hausA)] }); await new Promise((x) => setTimeout(x, 700)); now = await whole(A);
+  ok('if every change conflicts nothing is written: the current revision comes back, no new one, nothing on the live channel', r.s === 200 && r.j.ok === true && r.j.rev === rev2 && r.j.conflicts?.length === 1 && now.rev === rev2 && JSON.stringify(at('p-haus').value) === JSON.stringify(hausB) && ev.some((e) => e.rev === rev2) && !ev.slice(seen).some((e) => e.rev), JSON.stringify([r.j, now.rev, ev.slice(seen)]));
+  r = await A(`/workshops/${W}/items?since=${base0}`); const pulled = r.j.items.find((i) => i.id === 'p-haus');
+  ok('a pull says who wrote what arrived', r.s === 200 && pulled?.by === idB && pulled.rev === rev1 && r.j.items.find((i) => i.id === 't-neu')?.by === idA, JSON.stringify(r.j.items.map((i) => [i.id, i.rev, i.by])));
+  const merged = { ...hausB, name: 'Gartenhaus (Elias)' }; r = await send(A, { client: 'a', base: rev2, ops: [pj('p-haus', merged)] }); const rev3 = r.j.rev; now = await whole(B);
+  ok('after loading (base = the revision loaded), the merged entry is stored', r.s === 200 && !('conflicts' in r.j) && rev3 === rev2 + 1 && JSON.stringify(at('p-haus').value) === JSON.stringify(merged) && at('p-haus').by === idA, JSON.stringify([r.j, at('p-haus')]));
+  // the same value is no conflict (B and A typed the same): nothing is stored for it, whatever the order of the fields
+  r = await send(B, { client: 'b', base: rev3, ops: [pj('p-haus', { ...merged, note: 'gleich' })] }); const rev4 = r.j.rev;
+  r = await send(A, { client: 'a', base: rev3, ops: [pj('p-haus', { files: [], note: 'gleich', name: merged.name, id: 'p-haus' })] }); now = await whole(A);
+  ok('a change that equals the newer stored entry is no conflict and stores nothing; kept tells the sender to load', r.s === 200 && r.j.ok === true && !('conflicts' in r.j) && r.j.kept === true && r.j.rev === rev4 && now.rev === rev4 && at('p-haus').rev === rev4 && at('p-haus').by === idB, JSON.stringify([r.j, rev4, at('p-haus')]));
+  // without base everything is as it was: the later one replaces the earlier one
+  r = await send(B, { client: 'b', ops: [pj('p-haus', { ...merged, note: 'ohne base, B' })] }); const r5 = await send(A, { client: 'a', ops: [pj('p-haus', { ...merged, note: 'ohne base, A' })] }); const r5n = await send(B, { client: 'b', base: null, ops: [pj('p-haus', { ...merged, note: 'base null, B' })] }); now = await whole(A);
+  ok('without base (or base null) the later change replaces the earlier one, as before', r.s === 200 && r5.s === 200 && r5n.s === 200 && !('conflicts' in r5.j) && !('conflicts' in r5n.j) && r5.j.rev === r.j.rev + 1 && r5n.j.rev === r5.j.rev + 1 && at('p-haus').value.note === 'base null, B' && at('p-haus').by === idB, JSON.stringify([r.j, r5.j, r5n.j, at('p-haus')]));
+  const rev5 = r5n.j.rev; const bad = await Promise.all([-1, 1.5, '3', true, [rev5], {}].map((b) => send(A, { client: 'a', base: b, ops: [pj('p-haus', { ...merged, note: 'falsche base' })] }))); now = await whole(A);
+  ok('a base that is no whole number from 0 is refused and nothing is stored', bad.every((x) => x.s === 400 && x.j.ok === false) && now.rev === rev5 && at('p-haus').value.note === 'base null, B', JSON.stringify(bad.map((x) => x.s)));
+  // deleting against a newer change, changing against a newer deletion, deleting what is deleted
+  r = await send(B, { client: 'b', base: rev5, ops: [tk('t-haus', { id: 't-haus', title: 'Dach decken, Rinne' }), tk('t-weg', null)] }); const rev6 = r.j.rev;
+  r = await send(A, { client: 'a', base: rev5, ops: [tk('t-haus', null)] }); now = await whole(A);
+  ok('a deletion against a newer change conflicts and the entry stays', r.s === 200 && r.j.conflicts?.length === 1 && r.j.conflicts[0].id === 't-haus' && r.j.conflicts[0].value?.title === 'Dach decken, Rinne' && r.j.conflicts[0].rev === rev6 && r.j.rev === rev6 && at('t-haus')?.value.title === 'Dach decken, Rinne', JSON.stringify([r.j, at('t-haus')]));
+  r = await send(A, { client: 'a', base: rev5, ops: [tk('t-weg', { id: 't-weg', title: 'Zaun streichen' })] }); now = await whole(A);
+  ok('a change against a newer deletion conflicts with value null and the entry stays deleted', r.s === 200 && r.j.conflicts?.length === 1 && r.j.conflicts[0].id === 't-weg' && r.j.conflicts[0].value === null && r.j.conflicts[0].rev === rev6 && r.j.conflicts[0].by === idB && at('t-weg') === null && now.rev === rev6, JSON.stringify([r.j, at('t-weg')]));
+  r = await send(A, { client: 'a', base: rev5, ops: [tk('t-weg', null)] }); const gone6 = (await A(`/workshops/${W}/items?since=${rev5}`)).j.items.find((i) => i.id === 't-weg');
+  ok('deleting what somebody else deleted meanwhile is no conflict and stores nothing', r.s === 200 && !('conflicts' in r.j) && r.j.kept === true && r.j.rev === rev6 && gone6?.value === null && gone6.rev === rev6 && gone6.by === idB, JSON.stringify([r.j, gone6]));
+  // an entry that does not exist yet never conflicts; the own settings never do (only their owner writes them)
+  r = await send(A, { client: 'a', base: 0, ops: [tk('t-frisch', { id: 't-frisch', title: 'Frisch' }), { coll: 'settings', id: `u${idA}`, value: { theme: 'dunkel', userName: 'A mit base' } }] }); now = await whole(A);
+  ok('a new entry and the own settings never conflict, however old the base', r.s === 200 && !('conflicts' in r.j) && r.j.rev === rev6 + 1 && at('t-frisch')?.value.title === 'Frisch' && now.items.find((i) => i.coll === 'settings')?.value.userName === 'A mit base' && now.items.find((i) => i.coll === 'settings').by === idA, JSON.stringify([r.j, now.items.filter((i) => i.coll === 'settings')]));
+  const rev7 = r.j.rev;
+  // "a booked print stays booked" comes first: the sleeping device's old copy is replaced by the stored booking as before (kept, a new revision), and that is no conflict
+  const druck = { id: 'pr-k', projectId: 'p-haus', status: 'laeuft', booked: false };
+  r = await send(A, { client: 'a', base: rev7, ops: [{ coll: 'prints', id: 'pr-k', value: druck }] }); const rev8 = r.j.rev;
+  r = await send(B, { client: 'b', base: rev8, ops: [{ coll: 'prints', id: 'pr-k', value: { ...druck, status: 'fertig', booked: true, result: 'ok' } }] }); const rev9 = r.j.rev;
+  r = await send(A, { client: 'a', base: rev8, ops: [{ coll: 'prints', id: 'pr-k', value: { ...druck, note: 'alter Stand' } }, tk('t-frisch', { id: 't-frisch', title: 'Frisch, weiter' })] }); now = await whole(A);
+  ok('a booked print stays booked, with base as without: kept, stored as ever, never a conflict', r.s === 200 && r.j.kept === true && !('conflicts' in r.j) && r.j.rev === rev9 + 1 && at('pr-k')?.value.booked === true && at('pr-k').value.result === 'ok' && at('pr-k').value.note === undefined && at('pr-k').rev === rev9 + 1 && at('t-frisch').value.title === 'Frisch, weiter', JSON.stringify([r.j, at('pr-k')]));
+  r = await send(A, { client: 'a', base: rev8, ops: [{ coll: 'prints', id: 'pr-k', value: { ...druck, status: 'fertig', booked: true, result: 'fehl' } }] }); now = await whole(A);
+  ok('a second, different booking of the same print is a conflict and the first one stays', r.s === 200 && r.j.kept === false && r.j.conflicts?.length === 1 && r.j.conflicts[0].value?.result === 'ok' && r.j.conflicts[0].value.booked === true && at('pr-k').value.result === 'ok', JSON.stringify([r.j, at('pr-k')]));
+  // The column of the id compares without case: "P-HAUS" is the row "p-haus". Such a change must not slip past the check and replace
+  // the newer entry. (On a database that tells the two apart it is simply another entry, and the first one is untouched as well.)
+  const rev10 = (await whole(A)).rev; r = await send(B, { client: 'b', base: rev10, ops: [pj('p-haus', { ...merged, note: 'klein geschrieben' })] });
+  r = await send(A, { client: 'a', base: rev10, ops: [pj('P-HAUS', { ...merged, id: 'P-HAUS', note: 'GROSS' })] }); now = await whole(A);
+  ok('an id that differs only in case does not slip past: the newer entry is not replaced', r.s === 200 && at('p-haus')?.value.note === 'klein geschrieben' && ((r.j.conflicts?.length === 1 && r.j.conflicts[0].id === 'P-HAUS' && r.j.conflicts[0].value?.note === 'klein geschrieben' && r.j.rev === rev10 + 1) || (!('conflicts' in r.j) && at('P-HAUS')?.value.note === 'GROSS')), JSON.stringify([r.j, at('p-haus'), at('P-HAUS')]));
+  // two requests at the same moment, both with the same base: one is stored, the other is told (the rows are read locked, inside the transaction)
+  let races = 0, clean1 = 0; const fails = [];
+  for (let i = 0; i < 6; i++) {
+    const b = (await whole(A)).rev; const va = { ...merged, note: `Rennen ${i} A` }, vb = { ...merged, note: `Rennen ${i} B` };
+    const [ra, rb] = await Promise.all([send(A, { client: 'a', base: b, ops: [pj('p-haus', va)] }), send(B, { client: 'b', base: b, ops: [pj('p-haus', vb)] })]); now = await whole(A); races += 1;
+    const lost = ra.j.conflicts ? ra : rb.j.conflicts ? rb : null, won = lost === ra ? rb : ra; const wonValue = lost === ra ? vb : va;
+    if (ra.s === 200 && rb.s === 200 && lost && !('conflicts' in won.j) && won.j.rev === b + 1 && lost.j.rev === b + 1 && now.rev === b + 1 && JSON.stringify(lost.j.conflicts[0].value) === JSON.stringify(wonValue) && lost.j.conflicts[0].rev === b + 1 && JSON.stringify(at('p-haus').value) === JSON.stringify(wonValue)) clean1 += 1; else fails.push([ra.j, rb.j, now.rev]);
+  }
+  ok('two changes to one entry at the same moment: exactly one is stored, the other is named as a conflict', races === 6 && clean1 === 6, JSON.stringify(fails).slice(0, 600));
+}
 // printers through the Bambu cloud: only the rights, no real sign-in
 r = await B(`/workshops/${W}/bambu`); ok('member sees the printer link status', r.s === 200 && r.j.linked === false && r.j.canManage === false && r.j.status === 'aus', JSON.stringify(r.j));
 r = await B(`/workshops/${W}/bambu/login`, { json: { account: 'x@example.com', password: 'x' } }); ok('only the owner may link printers', r.s === 403, String(r.s));
 r = await A(`/workshops/${W}/bambu/login`, { json: { account: 'keine-adresse', password: 'x' } }); ok('link needs a valid account address', r.s === 400 || r.s === 503, String(r.s));
 r = await A(`/workshops/${W}/members/${idB}`, { json: { role: 'reader' } }); ok('A makes B a reader', r.s === 200);
 r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'tasks', id: 't-2', value: { id: 't-2', title: 'x' } }] } }); ok('reader cannot write', r.s === 403 && r.j.kind === 'forbidden', JSON.stringify(r.j));
+// the reader rule is the same with `base`: nothing but the own settings, and those never conflict
+r = await B(`/workshops/${W}/ops`, { json: { base: 0, ops: [{ coll: 'tasks', id: 't-2', value: { id: 't-2', title: 'x' } }] } }); const rdSet = await B(`/workshops/${W}/ops`, { json: { base: 0, ops: [{ coll: 'settings', id: `u${idB}`, value: { theme: 'dunkel', userName: 'B mit base' } }] } });
+const rdBad = await B(`/workshops/${W}/ops`, { json: { base: 'x', ops: [{ coll: 'tasks', id: 't-2', value: { id: 't-2', title: 'x' } }] } }); const rdBack = (await B(`/workshops/${W}/items?since=0`)).j;
+ok('with base a reader still writes nothing but the own settings', r.s === 403 && r.j.kind === 'forbidden' && rdBad.s === 403 && rdBad.j.kind === 'forbidden' && rdSet.s === 200 && rdSet.j.ok === true && !('conflicts' in rdSet.j) && rdBack.rev === rdSet.j.rev && rdBack.items.find((i) => i.coll === 'settings')?.value.userName === 'B mit base' && !rdBack.items.some((i) => i.id === 't-2'), JSON.stringify([r.s, rdBad.s, rdSet.j]));
 // the one thing a reader may write: the own settings (look, name, place belong to the person)
 const mineB = { coll: 'settings', id: `u${idB}`, value: { theme: 'hell', userName: 'B liest' } }; const asB = (ops) => B(`/workshops/${W}/ops`, { json: { ops } });
 r = await asB([mineB]); const revB = r.j?.rev; ok('reader writes the own settings', r.s === 200 && r.j.ok === true && Number.isInteger(revB), JSON.stringify(r.j));

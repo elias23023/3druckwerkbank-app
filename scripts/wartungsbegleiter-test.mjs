@@ -39,6 +39,30 @@ try {
   assert.deepEqual(points, before);
   console.log('OK Wartung · Fristen, Sortierung, fehlendes Datum, Skip und geänderte Checkliste');
 
+  // (round 3) what a printer printed since a point was last done: hours, grams, share of a spool; no rule about when it is due
+  {
+    const { seitWartung, seitText } = await vite.ssrLoadModule('/src/lib/wartungsplan.ts');
+    const iso = min => new Date(now + min * 60000).toISOString();
+    const job = (min, extra) => ({ id: 'p' + min, printerId: 'a', status: 'fertig', finishedAt: iso(min), estimatedMinutes: 60, gramsPlanned: 100, ...extra });
+    const prints = [job(-5000), job(-300, { gramsUsed: 250 }), job(-200, { status: 'fehlgeschlagen', gramsUsed: 15 }), job(-100, { printerId: 'b' }),
+      job(-50, { status: 'läuft' }), job(10), job(-20, { status: 'abgebrochen' }), job(-10, { finishedAt: 'unbekannt' })];
+    const alt = { id: 'alt', title: 'Düse', due: iso(-4000), done: true, doneAt: iso(-1000) };
+    const neu = { id: 'neu', title: 'Düse', due: iso(4000), done: false, from: 'alt' };
+    const s = seitWartung(neu, [alt, neu], prints, 'a', now);
+    assert.deepEqual({ drucke: s.drucke, minuten: s.minuten, gramm: s.gramm, bekannt: s.bekannt }, { drucke: 2, minuten: 120, gramm: 265, bekannt: true });
+    assert.equal(seitText(s), 'seit dem letzten Mal: 2 h · 265 g (≈ 0,3 Rollen)');
+    const frei = seitWartung({ id: 'm-1', title: 'x', due: iso(1), done: false }, [], prints, 'a', now);   // an id without a time: every print counts
+    assert.equal(frei.drucke, 3);
+    assert.equal(frei.seit, undefined);
+    assert.match(seitText(frei), /^bisher gedruckt: 3 h · 365 g/);
+    const made = 'm-' + (now - 250 * 60000).toString(36) + '1abcd';                                    // the app's own ids carry the moment they were made
+    const jung = seitWartung({ id: made, title: 'x', due: iso(1), done: false }, [], prints, 'a', now);
+    assert.equal(jung.drucke, 1);
+    assert.match(seitText(jung), /^seit dem Anlegen: 1 h · 15 g$/);
+    assert.equal(seitText(seitWartung(neu, [alt, neu], [], 'a', now)), undefined);
+    console.log('OK Seit dem letzten Mal · Stunden, Gramm und Rollenanteil je Wartungspunkt, ohne Regel für die Fälligkeit');
+  }
+
   const part = { name: 'Düse', ort: 'Regal 2', anzahl: 3, minimum: 1 };
   assert.deepEqual(teilEingabe({ ...part, name: ' Düse ', secret: 'nicht übernehmen' }), part);
   for (const change of [{ name: '' }, { ort: 'X'.repeat(81) }, { anzahl: -1 }, { anzahl: 0.1 },

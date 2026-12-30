@@ -94,12 +94,69 @@ export class Refusals {
     const index = part.findIndex(op => op.key === `${e.coll}/${e.id}`);
     if (index < 0) return false;
     const [op] = part.splice(index, 1);
-    const value = op.value as Record<string, unknown> | null;
-    const name = [value?.name, value?.title, value?.label].find(t => typeof t === 'string' && t.trim());
-    const label = labels[e.coll] ?? 'Eintrag';
-    const item = typeof name === 'string' ? `${label} „${name.slice(0, 70)}“` : label;
-    this.entries.set(op.key, { text: op.text, item, reason: refusalReason(e.status, e.message) });
+    this.entries.set(op.key, { text: op.text, item: itemWords(op), reason: refusalReason(e.status, e.message) });
     return true;
+  }
+  /**
+   * An entry the sync stops sending for now although the server found nothing wrong with it (somebody else kept writing it,
+   * round after round: `Rounds`). Listed like a refused one: it stays in this browser, is named once, and is sent again when
+   * it is changed or when the user asks for another try.
+   */
+  giveUp(op: Op, reason: string) { this.entries.set(op.key, { text: op.text, item: itemWords(op), reason }); }
+}
+/** "Projekt „Gartenhaus“", without a name the kind alone. */
+function itemWords(op: Op): string {
+  const value = op.value as Record<string, unknown> | null;
+  const name = [value?.name, value?.title, value?.label].find(t => typeof t === 'string' && t.trim());
+  const label = labels[split(op.key).coll] ?? 'Eintrag';
+  return typeof name === 'string' ? `${label} „${name.slice(0, 70)}“` : label;
+}
+
+/**
+ * Two people, one entry: the server did not store a change because somebody else had written the entry meanwhile; the browser
+ * merges and sends again (src/lib/live.ts, src/lib/zusammenfuehren.ts). If the other side keeps writing, that could go round
+ * for ever: after `MERGE_ROUNDS` answers of that kind in a row the entry is given up for now (`Refusals.giveUp`).
+ */
+export const MERGE_ROUNDS = 3;
+export const MERGE_GIVEN_UP = 'Jemand anderes ändert diesen Eintrag gerade immer wieder. Bitte versuche es gleich noch einmal.';
+export class Rounds {
+  private n = new Map<string, number>();
+  /** The server answered "somebody else wrote this meanwhile" for the entry. */
+  hit(key: string) { this.n.set(key, (this.n.get(key) ?? 0) + 1); }
+  /** The entry has had its rounds: it is not sent again by itself. */
+  over(key: string) { return (this.n.get(key) ?? 0) >= MERGE_ROUNDS; }
+  /** The server took the entry (or it was given up): the count starts anew. */
+  done(key: string) { this.n.delete(key); }
+  clear() { this.n.clear(); }
+}
+
+/**
+ * What may be said only now and then: things collect under their key (a later one replaces an earlier one with the same key)
+ * and go out together, at once when the last time is `gap` ms ago, otherwise when that time is over. Used for the quiet hint
+ * about what other members changed: one hint per 10 s at most, however many changes arrive.
+ */
+export interface CalmClock { now(): number; wait(fn: () => void, ms: number): unknown; drop(timer: unknown): void }
+export class Calm<T> {
+  private held = new Map<string, T>();
+  private last = -Infinity;
+  private timer: unknown = null;
+  private gap: number; private out: (list: T[]) => void; private clock: CalmClock;
+  constructor(gap: number, out: (list: T[]) => void, clock: CalmClock = { now: () => Date.now(), wait: (fn, ms) => setTimeout(fn, ms), drop: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) }) {
+    this.gap = gap; this.out = out; this.clock = clock;
+  }
+  /** What arrived in one moment, as [key, thing] pairs: it goes into one hint. */
+  add(items: Iterable<[string, T]>) {
+    for (const [key, item] of items) { this.held.delete(key); this.held.set(key, item); }
+    if (!this.held.size || this.timer !== null) return;
+    const left = this.last + this.gap - this.clock.now();
+    if (left <= 0) this.go(); else this.timer = this.clock.wait(() => { this.timer = null; this.go(); }, left);
+  }
+  /** Nothing of what waits is said any more (another workshop, the sync stopped). The time of the last hint stays. */
+  clear() { if (this.timer !== null) this.clock.drop(this.timer); this.timer = null; this.held.clear(); }
+  private go() {
+    if (!this.held.size) return;
+    const list = [...this.held.values()]; this.held.clear(); this.last = this.clock.now();
+    this.out(list);
   }
 }
 

@@ -10,6 +10,7 @@ import { useStore } from '../store';
 import { useNow } from '../lib/time';
 import { fmtDate, relTime } from '../lib/format';
 import { wartungsseite, wartungspunkte, ABSTAND, abstandText } from '../lib/wartung';
+import { seitText, seitWartung } from '../lib/wartungsplan';
 import { Check, Field } from './Glass';
 import { Wartungsbegleiter } from './Wartungsbegleiter';
 import { ITrash } from './Icons';
@@ -20,11 +21,14 @@ const inDays = (n: number) => new Date(Date.now() + n * 86400_000).toISOString()
 export function WartungFeld({ d }: { d: Device }) {
   const a = useStore(useShallow((s) => ({ add: s.addMaintenance, set: s.setMaintenance, toggle: s.toggleMaintenance, del: s.deleteMaintenance, toast: s.toast })));
   const now = useNow(60_000).getTime();
+  const prints = useStore((s) => s.prints);
   const [title, setTitle] = useState(''); const [due, setDue] = useState(() => inDays(7).slice(0, 10)); const [every, setEvery] = useState(0); const [alle, setAlle] = useState(false);
   const seite = wartungsseite(d); const vorlage = wartungspunkte(d).filter((p) => !d.maintenance.some((m) => m.title === p.title));
   const offen = d.maintenance.filter((m) => !m.done).sort((x, y) => x.due.localeCompare(y.due));
   const fertig = d.maintenance.filter((m) => m.done).sort((x, y) => (y.doneAt ?? y.due).localeCompare(x.doneAt ?? x.due));
   const add = () => { const t = title.trim(); if (!t) return; a.add(d.id, t, new Date(`${due || inDays(7).slice(0, 10)}T12:00:00`).toISOString(), { everyDays: every || undefined }); setTitle(''); };
+  // (round 3) the makers count spools and hours, the app knows only days: beside an open point of a printer stands what it printed since
+  const seit = (m: MaintenanceItem) => (m.done || d.kind !== 'drucker' ? undefined : seitText(seitWartung(m, d.maintenance, prints, d.id, now)));
   const punkt = (m: MaintenanceItem) => (
     <div key={m.id} className="wartung__punkt">
       <div className="row small" style={{ gap: 8 }}>
@@ -34,11 +38,13 @@ export function WartungFeld({ d }: { d: Device }) {
         <span className={`xs ${ueberfaellig(m, now) ? 'pill pill--warn' : 'muted'}`}>{m.done ? `erledigt ${m.doneAt ? `am ${fmtDate(m.doneAt)}` : ''}` : relTime(m.due, now)}</span>
         <button className="btn btn--icon btn--ghost" style={{ width: 22, height: 22 }} aria-label={`Wartung „${m.title}“ löschen`} title="Löschen" onClick={() => a.del(d.id, m.id)}><ITrash width={11} height={11} /></button>
       </div>
+      {seit(m) ? <span className="xs muted wartung__seit">{seit(m)}</span> : null}
       <input className="input wartung__womit" value={m.note ?? ''} maxLength={200} placeholder="Womit? z. B. Ölspray, Fett, Werkzeug" aria-label={`Womit „${m.title}“ erledigt wurde`} onChange={(e) => a.set(d.id, m.id, { note: e.target.value || undefined })} />
     </div>
   );
   return (
     <>
+    {/* (round 3) the companion is short now (two numbers, „Begleitung starten“, spare parts); the one list of points is the checklist below it */}
     <Wartungsbegleiter d={d} now={now} />
     <Field label="Wartung · Checkliste">
       {seite ? <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><a className="btn btn--sm" href={seite.url} target="_blank" rel="noreferrer noopener">Wartungsseite des Herstellers ↗</a><span className="xs muted ellipsis" style={{ minWidth: 0 }}>{seite.seite}{seite.eigen ? '' : ' (englisch)'}</span></div>

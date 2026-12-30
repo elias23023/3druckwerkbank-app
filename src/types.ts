@@ -79,7 +79,7 @@ export interface IslandImageConfig {
 
 export interface Milestone { id: Id; title: string; done: boolean; skipped?: boolean; order: number }
 export type TaskKind = 'allgemein' | 'druck' | 'wartung' | 'nacharbeit' | 'einkauf' | 'trocknung';
-export interface Task { id: Id; projectId?: Id; deviceId?: Id; title: string; done: boolean; skipped?: boolean; due?: ISODate; kind: TaskKind; order: number; createdAt: ISODate }
+export interface Task { id: Id; projectId?: Id; deviceId?: Id; /** kind 'trocknung': the spool that dries; ticking the task notes the drying on it (startDrying, toggleTask in src/store.ts) */ spoolId?: Id; title: string; done: boolean; skipped?: boolean; due?: ISODate; kind: TaskKind; order: number; createdAt: ISODate; /** when it was ticked (since 30.12.; older ticks carry none): Heute lists what was done today */ doneAt?: ISODate }
 export type VersionStatus = 'aktuell' | 'beste' | 'final' | 'verworfen';
 export interface Version { id: Id; label: string; status: VersionStatus; createdAt: ISODate; notes?: string; changes: string[]; dims?: string; material?: string; settings?: string }
 export type PrintStatus = 'geplant' | 'wartend' | 'läuft' | 'fertig' | 'fehlgeschlagen' | 'abgebrochen';
@@ -138,6 +138,8 @@ export interface Spool {
   openedAt?: ISODate; lastDriedAt?: ISODate; profile?: string; notes?: string; reorderUrl?: string;
   /** Kennung einer Rolle mit Marke aus dem AMS (vom Server aus der Marke gebildet): Daran erkennt der Abgleich sie wieder */
   bambuUid?: string;
+  /** used up and put away: out of lists, selects and sums, kept for the history of its prints (retireSpool, src/store.ts) */
+  emptiedAt?: ISODate;
 }
 
 export interface ArchiveReport {
@@ -149,7 +151,7 @@ export interface Appointment { id: Id; title: string; at: ISODate; kind: 'termin
 
 export interface EnergyEntry { id: Id; at: ISODate; projectId?: Id; wh: number; pricePerKwh: number; source: 'messung' | 'schaetzung'; note?: string }
 
-export interface ShoppingItem { id: Id; title: string; qty: string; price?: number; url?: string; projectId?: Id; done: boolean; auto?: boolean }
+export interface ShoppingItem { id: Id; title: string; qty: string; price?: number; url?: string; projectId?: Id; done: boolean; auto?: boolean; /** the spool this entry re-orders (Material: „Neue Rolle wie diese“) */ spoolId?: Id }
 
 export interface Settings {
   theme: 'auto' | 'hell' | 'dunkel'; motion: 'auto' | 'reduziert' | 'voll'; showQuote: boolean;

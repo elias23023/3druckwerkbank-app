@@ -1,0 +1,110 @@
+import type { WeatherCache, WeatherData, WeatherHour } from '../types';
+import { fmtDayShort, fmtNum, fmtTime } from './format';
+import { hourQuality, pvKw, stundeWort, tagWort, todayDaily, weatherAlerts } from './weather';
+
+/**
+ * What the weather page says in words and as "right now" (pure, no store, no React; scripts/wetter-test.mjs).
+ * The rule behind all of it: a stored forecast is never shown as the present. What was measured counts for 90 minutes,
+ * after that the running hour of the forecast speaks and says so, and when the forecast no longer reaches now there is
+ * no number at all.
+ */
+const HOUR = 3600_000;
+const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export interface Jetzt {
+  /** gemessen: the service's current values, at most 90 minutes old. vorhersage: the running hour of the stored forecast. */
+  art: 'gemessen' | 'vorhersage';
+  time: string; temp: number; feels?: number; humidity?: number; precip: number; code: number; cloud: number; wind: number; isDay: boolean;
+  pressure?: number; uv?: number; gust?: number; windDir?: number;
+}
+/** How long the service's "current" values count as the weather right now. */
+export const FRISCH = 90 * 60_000;
+/** The hour of the forecast that runs at `now` (its stamp is at most an hour ago), or undefined. */
+export const laufendeStunde = (hourly: WeatherHour[], now: Date): WeatherHour | undefined => hourly.find((h) => { const t = new Date(h.time).getTime(); return t <= now.getTime() && now.getTime() < t + HOUR; });
+/** The weather right now: measured while fresh, else from the running hour of the forecast; null when neither reaches now. */
+export function jetztWerte(data: WeatherData | undefined, now: Date): Jetzt | null {
+  if (!data?.hourly.length) return null;
+  const c = data.current; const age = now.getTime() - new Date(c.time).getTime();
+  if (Number.isFinite(age) && Math.abs(age) <= FRISCH) return { art: 'gemessen', ...c };
+  const h = laufendeStunde(data.hourly, now); if (!h) return null;
+  return { art: 'vorhersage', time: h.time, temp: h.temp, feels: h.feels, humidity: h.humidity, precip: h.precip, code: h.code, cloud: h.cloud, wind: h.wind, isDay: h.isDay, pressure: h.pressure, uv: h.uv, gust: h.gust, windDir: h.windDir };
+}
+
+/** "Stand 12:30", "Stand Fr 12:30" (not today), "Stand 6.11. 12:30" (a week or more ago): when the forecast was fetched. */
+export function standText(fetchedAt: string, now: Date): string {
+  const t = new Date(fetchedAt); if (!Number.isFinite(t.getTime()) || t.getTime() === 0) return '';
+  if (dayKey(t) === dayKey(now)) return `Stand ${fmtTime(t)}`;
+  const tage = Math.abs(now.getTime() - t.getTime()) / 86400_000;
+  return tage < 6 ? `Stand ${fmtDayShort(t.toISOString()).replace(/\.$/, '')} ${fmtTime(t)}` : `Stand ${t.getDate()}.${t.getMonth() + 1}. ${fmtTime(t)}`;
+}
+/** The one line under the weather in both shells: when the data is from, and that the service did not answer. */
+export const standZeile = (w: WeatherCache | undefined, now: Date, laeuft = false): string => {
+  if (!w) return laeuft ? 'Wetter wird geladen …' : '';
+  const stand = standText(w.fetchedAt, now);
+  if (laeuft) return stand ? `${stand} · wird aktualisiert …` : 'Wetter wird geladen …';
+  return w.error ? `${stand ? `${stand} · ` : ''}Wetterdienst nicht erreichbar` : stand;
+};
+
+export interface Sonnenspanne { start: string; ende: number; kw: number; q: 'sehr gut' | 'gut' | 'geeignet' }
+/** The suitable hours for solar power of the next 48 hours (hourQuality), joined into spans per day, in order of time. `ende`: the hour the span ends at (14 = until 14:00). */
+export function besteSpannen(hourly: WeatherHour[], kwp: number, now: Date): Sonnenspanne[] {
+  const t0 = Math.floor(now.getTime() / HOUR) * HOUR; const out: Sonnenspanne[] = []; let last = -Infinity;
+  const rang = { 'sehr gut': 3, gut: 2, geeignet: 1 } as const;
+  for (const h of hourly) {
+    const t = new Date(h.time).getTime(); if (t < t0 || t >= t0 + 48 * HOUR) continue;
+    const q = hourQuality(h, kwp); if (!q) continue;
+    const kw = pvKw(h.ghi, kwp); const cur = out[out.length - 1];
+    if (cur && t - last === HOUR && cur.start.slice(0, 10) === h.time.slice(0, 10)) { cur.ende = new Date(t).getHours() + 1; cur.kw = Math.max(cur.kw, kw); if (rang[q] > rang[cur.q]) cur.q = q; }
+    else out.push({ start: h.time, ende: new Date(t).getHours() + 1, kw, q });
+    last = t;
+  }
+  return out;
+}
+const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** "Heute 12–14 Uhr · bis 1,7 kW" */
+export const spanneText = (s: Sonnenspanne, now: Date) => `${gross(tagWort(s.start, now))} ${new Date(s.start).getHours()}–${s.ende} Uhr · bis ${fmtNum(s.kw, 1)} kW`;
+
+const SCHNEE = new Set([71, 73, 75, 77, 85, 86]);
+/** An hour counts as wet from 0,1 mm with a risk of at least 30 %. */
+export const nass = (h: WeatherHour) => h.precip >= 0.1 && h.precipProb >= 30;
+/** The next wet hour from the running one on, or undefined: the forecast stays dry as far as it reaches. */
+export const naechsterRegen = (hourly: WeatherHour[], now: Date): WeatherHour | undefined => { const t0 = Math.floor(now.getTime() / HOUR) * HOUR; return hourly.find((h) => new Date(h.time).getTime() >= t0 && nass(h)); };
+/**
+ * One sentence of the day from the forecast: the highest value still to come (by night the lowest), whether and when it
+ * rains, how long it stays light, and the strongest warning (left out with `ohneWarnung`). Null when the forecast does not reach now.
+ * "Heute bis 10°, trocken, hell bis 16:23. Frost ab morgen 3 Uhr."
+ */
+export function wettersatz(data: WeatherData | undefined, now: Date, ohneWarnung = false): string | null {
+  if (!data?.hourly.length) return null;
+  const today = todayDaily(data, now); const lauf = laufendeStunde(data.hourly, now); if (!today || !lauf) return null;
+  const rise = new Date(today.sunrise), set = new Date(today.sunset);
+  const i = data.daily.indexOf(today); const morgen = data.daily[i + 1];
+  const nacht = now >= set || now < rise;
+  // what is still to come: by day until sunset... the rest of the day; by night until the next sunrise
+  const bis = now < rise ? rise.getTime() : nacht ? (morgen ? new Date(morgen.sunrise).getTime() : now.getTime() + 12 * HOUR) : new Date(today.date + 'T00:00').getTime() + 24 * HOUR;
+  const t0 = new Date(lauf.time).getTime();
+  const rest = data.hourly.filter((h) => { const t = new Date(h.time).getTime(); return t >= t0 && t < bis; });
+  if (!rest.length) return null;
+  const teile: string[] = [];
+  teile.push(nacht ? `${now < rise ? 'Bis zum Morgen' : 'Heute Nacht'} mindestens ${fmtNum(Math.min(...rest.map((h) => h.temp)))}°` : `Heute bis ${fmtNum(Math.max(...rest.map((h) => h.temp)))}°`);
+  const erste = rest.findIndex(nass);
+  if (erste < 0) teile.push('trocken');
+  else {
+    const wort = rest.filter(nass).some((h) => SCHNEE.has(h.code)) ? 'Schnee' : 'Regen'; const mm = rest.reduce((s, h) => s + h.precip, 0);
+    let ende = erste; while (ende + 1 < rest.length && nass(rest[ende + 1])) ende++;
+    const menge = mm >= 1 ? `, etwa ${fmtNum(mm)} mm` : '';
+    if (erste === 0 && ende === rest.length - 1) teile.push(`${wort} ohne Pause${menge}`);
+    else if (erste === 0) teile.push(`${wort} bis ${(new Date(rest[ende].time).getHours() + 1) % 24} Uhr${menge}`);
+    else teile.push(`${wort} ab ${new Date(rest[erste].time).getHours()} Uhr${menge}`);
+  }
+  if (!nacht) teile.push(`hell bis ${fmtTime(set)}`); else if (now < rise) teile.push(`hell ab ${fmtTime(rise)}`); else if (morgen) teile.push(`hell ab ${fmtTime(new Date(morgen.sunrise))}`);
+  let satz = `${teile.join(', ')}.`;
+  if (ohneWarnung) return satz;   // (where the hints stand right under the sentence)
+  // the strongest warning: storm, heavy rain, then frost of today or tomorrow
+  const al = weatherAlerts(data, now); const sturm = al.find((a) => a.kind === 'sturm'), regen = al.find((a) => a.kind === 'regen');
+  const kalt = data.hourly.find((h) => { const t = new Date(h.time).getTime(); return t >= t0 && t < t0 + 24 * HOUR && h.temp <= 0; });
+  if (sturm) satz += ` Sturmböen ${sturm.detail}.`;
+  else if (regen && regen.at) satz += ` Starkregen ab ${regen.at === lauf.time ? 'jetzt' : stundeWort(regen.at, now)}.`;
+  else if (kalt) satz += kalt === lauf ? ' Es friert.' : ` Frost ab ${stundeWort(kalt.time, now)}.`;
+  return satz;
+}

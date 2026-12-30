@@ -17,9 +17,8 @@ const open = (id: string) => useStore.getState().openSheet({ kind: 'druck', prin
 
 function QueueTools({ job, index, length, filtered }: { job: PrintJob; index: number; length: number; filtered: boolean }) {
   const { movePrint, setWaitReason, cancelPrint } = useStore.getState();
-  const remove = () => {
-    if (confirm('„' + job.name + '“ aus der Warteschlange entfernen?')) cancelPrint(job.id);
-  };
+  // (round 3) no browser dialog: the hint "Aus der Warteschlange entfernt · Rückgängig" is the safety (wrap('cancelPrint'))
+  const remove = () => cancelPrint(job.id);
   return <div className="dp-tools">
     <select className="select" aria-label="Wartegrund" value={job.waitReason ?? ''}
       onChange={event => setWaitReason(job.id, event.target.value || undefined)}>
@@ -57,7 +56,8 @@ function Schedule({ plan, now, names, printerId }: View & { plan: Druckfolge }) 
 
   const row = ({ job, window, ready, reason }: Druckfenster, index: number) => {
     const active = job.status === 'läuft';
-    const status = active ? job.resultDue ? 'Ergebnis offen' : 'Läuft' : ready ? 'Bereit' : window ? 'Geplant' : 'Wartet';
+    // (round 3) the reason stands where "Wartet" stood: a row is two lines, so the reason is never the line that gets cut
+    const status = reason ?? (active ? 'Läuft' : ready ? 'Bereit' : window ? 'Geplant' : 'Wartet');
     const editing = edit === job.id;
     const tools = 'Reihenfolge und Wartegrund für ' + job.name;
     return <div key={job.id} className="dp-job" data-status={reason ? 'hinweis' : active ? 'aktiv' : 'plan'}
@@ -66,13 +66,12 @@ function Schedule({ plan, now, names, printerId }: View & { plan: Druckfolge }) 
         <button className="dp-details" onClick={() => open(job.id)}>
           <span className="dp-line">
             <b>{window ? fensterText(window, now) : 'Zeit offen'}</b>
-            <span className="ellipsis">{names.get(job.printerId) ?? 'Drucker fehlt'} · {status}</span>
+            <span className="ellipsis" title={reason}>{names.get(job.printerId) ?? 'Drucker fehlt'} · {reason ? <span className="dp-note">{status}</span> : status}</span>
           </span>
           <span className="dp-line">
             <span className="ellipsis">{job.name}</span>
             <span className="muted">{fmtDuration(job.estimatedMinutes)} · {fmtGrams(job.gramsPlanned)}</span>
           </span>
-          {reason ? <span className="dp-note">{reason}</span> : null}
         </button>
         {!active ? <button className="btn btn--icon" aria-expanded={editing} title={tools} aria-label={tools}
           onClick={() => setEdit(editing ? '' : job.id)}><IGear width={16} height={16} /></button> : null}
@@ -80,9 +79,11 @@ function Schedule({ plan, now, names, printerId }: View & { plan: Druckfolge }) 
       {!active && editing ? <QueueTools job={job} index={index} length={queue.length} filtered={!!printerId} /> : null}
     </div>;
   };
+  // (round 3) the note stands under the rows: when the room is short, the list scrolls and no job is the line that gets cut;
+  // with nothing waiting there is no count to give (it read "0 Drucke in der Warteschlange" over a running print)
   return <>
-    <span className="dp-caption muted">{mehr(queue.length, 'Druck', 'Drucke')} in der Warteschlange · Schätzung ohne Autostart</span>
     <div>{running.map(row)}{queue.map(row)}</div>
+    {queue.length ? <span className="dp-caption muted">{mehr(queue.length, 'Druck', 'Drucke')} in der Warteschlange · Schätzung ohne Autostart</span> : null}
   </>;
 }
 

@@ -12,6 +12,7 @@ export const IMAGE_DATA = /^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0
 const MAX_ITEM_BYTES = 3 * 1024 * 1024;
 const MAX_OPS = 2000;
 const READER_BYTES = 64 * 1024; // the whole request of a reader: one settings entry is a few hundred bytes
+const SAME_ID = new Intl.Collator('en', { sensitivity: 'base' }); // roughly how the column `id` compares: without case and accents
 
 export async function migrateWorkshops(q) {
   await q(`CREATE TABLE IF NOT EXISTS workshops (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, owner_id INT UNSIGNED NOT NULL, name VARCHAR(80) NOT NULL, rev BIGINT UNSIGNED NOT NULL DEFAULT 0, personal TINYINT(1) NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (owner_id), FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
@@ -36,6 +37,38 @@ export function checkItem(coll, id, value, fail) {
     for (const f of value.files ?? []) if (!f || typeof f !== 'object' || !image(f.dataUrl) || !link(f.url)) bad('Bild');
   }
   if (coll === 'shopping' && value.url !== undefined && value.url !== null && value.url !== '' && !(typeof value.url === 'string' && /^https?:\/\//i.test(value.url) && value.url.length <= 2000)) bad('Link');
+}
+
+/** The same JSON value, whatever the order of the keys (two browsers may write the fields of one entry in another order). */
+export function sameJson(a, b) {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) return a.length === b.length && a.every((v, i) => sameJson(v, b[i]));
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => Object.hasOwn(b, k) && sameJson(a[k], b[k]));
+}
+
+/**
+ * Two people, one entry: which changes of a request may be stored. `base` is the revision of the workshop the sender has loaded
+ * up to, `stored` says for `coll/id` what is in the table now: { rev, value (null = deleted), by, broken? }.
+ *   - an entry that does not exist yet, or one the sender knows (rev <= base): stored as sent
+ *   - written after `base` and the same as sent (a deletion equals a deletion): nothing to do, it is neither stored nor named
+ *   - written after `base` and different: NOT stored, named in `conflicts` with what is stored, so the sender can merge and try again
+ *   - the own settings never conflict (only their owner writes them); a change the server itself put in place of the sent one
+ *     (`held`: a booked print stays booked) is stored as ever; a stored entry nobody can read (`broken`) protects nothing
+ * Returns { write, conflicts, same }: `write` in the order sent, each conflicting entry named once, `same` = how many changes were
+ * left out because they equal what is stored.
+ */
+export function sift(ops, stored, base) {
+  const write = []; const conflicts = []; const named = new Set(); let same = 0;
+  for (const op of ops) {
+    const key = `${op.coll}/${op.id}`; const have = op.held || op.coll === 'settings' ? undefined : stored.get(key);
+    if (!have || !(have.rev > base) || have.broken) { write.push(op); continue; }
+    let equal = false; try { equal = sameJson(have.value, op.value); } catch { equal = false; /* nested too deep to compare: treated as different */ }
+    if (equal) { same += 1; continue; }
+    if (!named.has(key)) { named.add(key); conflicts.push({ coll: op.coll, id: op.id, rev: have.rev, value: have.value, by: have.by ?? null }); }
+  }
+  return { write, conflicts, same };
 }
 
 export function mountWorkshops(api, d) {
@@ -147,10 +180,11 @@ export function mountWorkshops(api, d) {
     const since = Math.max(0, Number(req.query.since) || 0);
     // the revision first: a change committed between the two reads is then delivered again with the next pull instead of being skipped
     const rev = Number((await one('SELECT rev FROM workshops WHERE id = ?', [id])).rev);
-    const rows = await q(`SELECT coll, id, json, rev, deleted FROM items WHERE workshop_id = ? AND rev > ? ${since === 0 ? 'AND deleted = 0' : ''} ORDER BY rev`, [id, since]);
+    const rows = await q(`SELECT coll, id, json, rev, deleted, updated_by FROM items WHERE workshop_id = ? AND rev > ? ${since === 0 ? 'AND deleted = 0' : ''} ORDER BY rev`, [id, since]);
     // settings are personal: every member only sees and writes the own entry
+    // `by`: the account that wrote the entry last (null if unknown), so the app can say who changed something
     const mine = `u${u.id}`;
-    const parts = rows.filter((r) => r.coll !== 'settings' || r.id === mine).map((r) => `{"coll":"${r.coll}","id":${JSON.stringify(r.id)},"rev":${Number(r.rev)},"value":${Number(r.deleted) || r.json === null ? 'null' : r.json}}`);
+    const parts = rows.filter((r) => r.coll !== 'settings' || r.id === mine).map((r) => `{"coll":"${r.coll}","id":${JSON.stringify(r.id)},"rev":${Number(r.rev)},"by":${r.updated_by === null || r.updated_by === undefined ? 'null' : Number(r.updated_by)},"value":${Number(r.deleted) || r.json === null ? 'null' : r.json}}`);
     res.type('json').send(`{"ok":true,"rev":${rev},"role":"${role}","items":[${parts.join(',')}]}`);
   }));
 
@@ -192,19 +226,53 @@ export function mountWorkshops(api, d) {
         throw e;
       }
     });
+    // `base`: the revision of the workshop the sender has loaded up to. With it, a change to an entry somebody else wrote after that
+    // revision is not stored but named in the answer (`conflicts`, see `sift`), so the later of two people no longer replaces the
+    // work of the earlier one without a word. Without it (older browsers) every change is stored as sent, as before.
+    const base = req.body?.base ?? null;
+    if (base !== null && !(Number.isSafeInteger(base) && base >= 0)) fail(400, 'Ungültige Änderung.');
     // A booked print stays booked: a device that slept through the booking (closed, offline) would otherwise send its old "still running"
     // copy and the material could be booked a second time. Its copy is replaced by the stored one, which every device then loads again.
-    const { rev, kept } = await inTx(async (conn) => {
+    // This comes first: a print put in place here is stored as ever and is never a conflict.
+    const { rev, kept, conflicts, wrote } = await inTx(async (conn) => {
+      // The row of the workshop first, locked: the saves of one workshop go one after the other from here on, so two requests at the
+      // same moment cannot both look at the entries before either has written (and both pass).
+      const [[ws]] = await conn.execute('SELECT rev FROM workshops WHERE id = ? FOR UPDATE', [id]);
+      if (!ws) fail(404, 'Werkstatt nicht gefunden.'); // deleted since the role was read
       const old = clean.filter((o) => o.coll === 'prints' && o.value && o.value.booked !== true); let list = clean; let kept = false;
       if (old.length) {
         const [rows] = await conn.query(`SELECT id, json FROM items WHERE workshop_id = ? AND coll = 'prints' AND deleted = 0 AND id IN (${old.map(() => '?').join(',')}) FOR UPDATE`, [id, ...old.map((o) => o.id)]);
         const booked = new Map(); for (const r of rows) { try { const v = JSON.parse(r.json); if (v && v.booked === true) booked.set(String(r.id), v); } catch { /* unreadable: nothing to protect */ } }
-        if (booked.size) { kept = true; list = clean.map((o) => (o.coll === 'prints' && o.value && o.value.booked !== true && booked.has(o.id) ? { ...o, value: booked.get(o.id) } : o)); }
+        if (booked.size) { kept = true; list = clean.map((o) => (o.coll === 'prints' && o.value && o.value.booked !== true && booked.has(o.id) ? { ...o, value: booked.get(o.id), held: true } : o)); }
       }
-      return { rev: await writeItems(conn, id, u.id, list), kept };
+      let conflicts = [];
+      if (base !== null) {
+        // only entries written after `base` can conflict, so only those are read (and locked): mostly none
+        const ask = list.filter((o) => !o.held && o.coll !== 'settings'); const stored = new Map();
+        for (const coll of new Set(ask.map((o) => o.coll))) {
+          const ids = [...new Set(ask.filter((o) => o.coll === coll).map((o) => o.id))];
+          const [rows] = await conn.query(`SELECT id, json, rev, deleted, updated_by FROM items WHERE workshop_id = ? AND coll = ? AND rev > ? AND id IN (${ids.map(() => '?').join(',')}) FOR UPDATE`, [id, coll, base, ...ids]);
+          for (const r of rows) {
+            const have = { rev: Number(r.rev), value: null, by: r.updated_by === null || r.updated_by === undefined ? null : Number(r.updated_by) };
+            if (!Number(r.deleted) && r.json !== null) { try { have.value = JSON.parse(r.json); } catch { have.broken = true; /* unreadable: nothing to protect */ } }
+            // The column compares without case and accents, so the row found for "P-1" may be called "p-1": it is still the row this
+            // change would replace.
+            const hits = ids.includes(String(r.id)) ? [String(r.id)] : ids.filter((x) => SAME_ID.compare(x.trimEnd(), String(r.id).trimEnd()) === 0);
+            for (const x of hits) stored.set(`${coll}/${x}`, have);
+          }
+        }
+        const out = sift(list, stored, base); list = out.write; conflicts = out.conflicts;
+        // Left out because it equals the newer stored entry: the server kept its own, as with a booked print, and `kept` tells the
+        // sender to load. It has to: that entry was written after its `base`, in a revision it has not seen, and when nothing of
+        // the request is stored the revision in the answer alone (base + 1, as after a plain save) would not show that.
+        if (out.same) kept = true;
+      }
+      // nothing left to store (every change conflicted, or is what is stored already): no new revision
+      if (!list.length) return { rev: Number(ws.rev), kept, conflicts, wrote: false };
+      return { rev: await writeItems(conn, id, u.id, list), kept, conflicts, wrote: true };
     });
-    tell(id, { rev, by: u.id, client: kept ? '' : str(req.body?.client, 40) }); // kept: the sender has to load the stored print as well
-    res.json({ ok: true, rev, kept });
+    if (wrote) tell(id, { rev, by: u.id, client: kept ? '' : str(req.body?.client, 40) }); // kept: the sender has to load what the server kept as well
+    res.json({ ok: true, rev, kept, ...(conflicts.length ? { conflicts } : {}) });
   }));
 
   // live channel: one small message per change, the browser then fetches what is new

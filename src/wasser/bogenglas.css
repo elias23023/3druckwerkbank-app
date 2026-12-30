@@ -78,3 +78,8 @@
    only the night, only the light tone; the setting "Karten-Kontrast" keeps its own value. The phone is not touched
    (its night is a veil over its own picture and was not measured). */
 :root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"][data-night="true"] { --wg-glas: .74; }
+
+/* ---- Runde 3: heute ---- */
+/* The season on the desktop's card of the day only says something (no click, no way anywhere): it stands flat beside the
+   solar window, which is a tile because it leads to the weather. The look paints every .tk-fact as a pill; this one not. */
+:root [data-wasser] .tk.tk .tk-facts .tk-fact.tk-fact.tk-fact--still { background: none !important; box-shadow: none !important; }

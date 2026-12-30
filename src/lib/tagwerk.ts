@@ -20,7 +20,7 @@ export interface Meldung { id: string; live?: { state?: string; percent?: number
 export interface Werkstatt { prints: PrintJob[]; devices: Device[]; spools: Spool[] }
 
 export const FAST_LEER_G = 100;
-export const fastLeer = (sp: Pick<Spool, 'remainingGrams' | 'reservedGrams'>) => Math.max(0, sp.remainingGrams - sp.reservedGrams) < FAST_LEER_G;
+export const fastLeer = (sp: Pick<Spool, 'remainingGrams' | 'reservedGrams' | 'emptiedAt'>) => !sp.emptiedAt && Math.max(0, sp.remainingGrams - sp.reservedGrams) < FAST_LEER_G;   // (Runde 3, Material) a spool put away as used up is no longer "fast leer"
 export const ueberfaellig = (m: Pick<MaintenanceItem, 'done' | 'due'>, now: number) => !m.done && new Date(m.due).getTime() < now;
 
 const zahl = new Intl.NumberFormat('de-AT', { maximumFractionDigits: 0 });
@@ -39,7 +39,7 @@ const knapp = (s: string, n = 22) => { const t = s.trim(); return t.length <= n 
 const ms = (iso?: string) => { const t = iso ? new Date(iso).getTime() : NaN; return Number.isFinite(t) ? t : undefined; };
 
 /** Include overdue work. The look-ahead is elapsed time, the labels follow local calendar days. */
-export function wartungsTermine(devices: readonly Device[], now: Date, hours: 24 | 72) {
+export function wartungsTermine(devices: readonly Device[], now: Date, hours: number) {
   const start = now.getTime();
   const end = start + hours * 3_600_000;
   const midnight = (offset: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset).getTime();

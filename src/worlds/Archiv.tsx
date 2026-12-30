@@ -1,20 +1,61 @@
-import { useMemo, useState } from 'react';
-import { useStore, archivedProjects, liveProjects } from '../store';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { ArchiveReport, Project } from '../types';
+import { useStore, activeProjects, archivedProjects, liveProjects } from '../store';
 import { useShallow } from 'zustand/react/shallow';
-import { fmtDate, fmtGrams, fmtNum, fold } from '../lib/format';
+import { fmtDate, fmtGrams, fmtNum, mehr } from '../lib/format';
 import { PanelColumn, Panel, Stat } from '../ui/Glass';
 import { Jahrbuch } from '../ui/Jahrbuch';
 import { archiveReports, archiveYear } from '../lib/jahrbuch';
+import { archivHeu, archivMonate, findet, monatKey, wiederentdeckt } from '../lib/projektreihe';
+import { useNow } from '../lib/time';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { islandSrc } from '../scene/Island';
-import { ISparkle, IStar, IImage, IHistory, ICopy, ICal } from '../ui/Icons';
+import { ISparkle, IStar, IImage, IHistory, ICopy, ICal, IX, IPlus, IArrowR } from '../ui/Icons';
 import { navigate } from '../router';
+
+type Wahl = { typ?: string; bereich?: string; material?: string; drucker?: string; jahr?: string };
+const bild = (p: Project) => (p.island.kind === 'eigenes' && p.island.photoDataUrl ? p.island.photoDataUrl : islandSrc(p.island.libraryId, 256));
+
+/** One flat card of the gallery: picture on the left, name, kind and date, the result beside it. Nine fit where three stood. */
+function Karte({ p, report, tab, onOpen, onFav }: { p: Project; report?: ArchiveReport; tab: boolean; onOpen: () => void; onFav: () => void }) {
+  return (
+    <div className="gcard gcard--flach" role="button" tabIndex={tab ? 0 : -1} data-id={p.id} aria-label={`${p.name}, ${p.type.split(' / ')[0]}, abgeschlossen ${fmtDate(p.archivedAt)}${p.favorite ? ', Favorit' : ''}`} aria-keyshortcuts="F" onClick={onOpen}>
+      <img src={bild(p)} alt="" loading="lazy" />
+      <div className="gcard__text">
+        <b className="gcard__name">{p.name}</b>
+        <span className="xs muted ellipsis">{p.type.split(' / ')[0]} · {fmtDate(p.archivedAt)}</span>
+        {report?.result ? <span className="xs ellipsis">{report.result}</span> : null}
+      </div>
+      <button className="btn btn--icon btn--ghost gcard__stern" tabIndex={-1} aria-label={p.favorite ? 'Favorit entfernen' : 'Als Favorit merken'} aria-pressed={!!p.favorite} style={{ color: p.favorite ? 'var(--wx-sonne, #ffd77a)' : undefined }} onClick={(e) => { e.stopPropagation(); onFav(); }}><IStar width={13} height={13} fill={p.favorite ? 'currentColor' : 'none'} /></button>
+    </div>
+  );
+}
+
+/** Nothing is archived yet: the gallery shows what is on its way here, the running projects as quiet tiles. */
+function ImWerden({ running }: { running: Project[] }) {
+  const openSheet = useStore((s) => s.openSheet);
+  return (
+    <div className="archiv-leer">
+      <p className="small">Hier sammeln sich deine fertigen Projekte, jedes mit seinem Bericht: was gut ging, was du gelernt hast, was es gebraucht hat. {running.length ? 'Auf dem Weg hierher:' : 'Das erste beginnt mit einer Idee.'}</p>
+      {running.length ? <div className="gallery gallery--flach">
+        {running.slice(0, 6).map((p) => <button key={p.id} type="button" className="gcard gcard--flach gcard--werden" onClick={() => navigate({ world: 'projekte', projectId: p.id })}>
+          <img src={bild(p)} alt="" loading="lazy" />
+          <span className="gcard__text"><b className="gcard__name">{p.name}</b><span className="xs muted ellipsis">{p.stage} · {p.progress} %</span><span className="gcard__weit" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, p.progress))}%` }} /></span></span>
+        </button>)}
+      </div> : <button className="btn btn--primary" style={{ alignSelf: 'flex-start' }} onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neues Projekt</button>}
+      {running.length > 6 ? <button className="link small" style={{ alignSelf: 'flex-start' }} onClick={() => navigate({ world: 'projekte' })}>Alle {running.length} Projekte <IArrowR width={12} height={12} /></button> : null}
+    </div>
+  );
+}
 
 export function Archiv() {
   const { projects, savedReports, spools, prints, devices } = useStore(useShallow((s) => ({ projects: s.projects, savedReports: s.reports, spools: s.spools, prints: s.prints, devices: s.devices })));
   const openSheet = useStore((s) => s.openSheet); const toggleFavorite = useStore((s) => s.toggleFavorite); const projectFromTemplate = useStore((s) => s.projectFromTemplate);
-  const [q, setQ] = useState(''); const [fav, setFav] = useState(false); const [tag, setTag] = useState<string | null>(null); const [f, setF] = useState<{ typ?: string; bereich?: string; material?: string; drucker?: string; jahr?: string }>({});
+  const today = useNow('minute');
+  const [q, setQ] = useState(''); const [fav, setFav] = useState(false); const [tag, setTag] = useState<string | null>(null); const [f, setF] = useState<Wahl>({}); const [monat, setMonat] = useState<string | null>(null);
+  const [focus, setFocus] = useState<string | null>(null); const grid = useRef<HTMLDivElement>(null);
   const all = useMemo(() => archivedProjects(projects), [projects]);
+  const running = useMemo(() => activeProjects(projects).filter((p) => !p.isTemplate), [projects]);
   const byProject = useMemo(() => archiveReports({ projects: all, reports: savedReports }), [all, savedReports]);
   const reports = [...byProject.values()];
   const openMemory = (projectId: string) => {
@@ -22,24 +63,55 @@ export function Archiv() {
     if (report) openSheet({ kind: 'bericht', reportId: report.id });
     else navigate({ world: 'projekte', projectId });
   };
-  const matOf = (pid: string) => [...new Set(prints.filter((p) => p.projectId === pid).map((p) => spools.find((s) => s.id === p.spoolId)?.material).filter(Boolean))] as string[];
-  const devOf = (pid: string) => [...new Set(prints.filter((p) => p.projectId === pid).map((p) => devices.find((d) => d.id === p.printerId)?.name).filter(Boolean))] as string[];
+  // materials and printers of a project, from its prints (reckoned once: search and the two selects read them)
+  const von = useMemo(() => { const m = new Map<string, { mat: string[]; dev: string[] }>(); for (const p of all) { const mine = prints.filter((x) => x.projectId === p.id); m.set(p.id, { mat: [...new Set(mine.map((x) => spools.find((s) => s.id === x.spoolId)?.material).filter(Boolean))] as string[], dev: [...new Set(mine.map((x) => devices.find((d) => d.id === x.printerId)?.name).filter(Boolean))] as string[] }); } return m; }, [all, prints, spools, devices]);
+  const heu = useMemo(() => new Map(all.map((p) => [p.id, archivHeu(p, byProject.get(p.id), von.get(p.id)?.mat ?? [], von.get(p.id)?.dev ?? [])])), [all, byProject, von]);
   const arch = useMemo(() => all.filter((p) =>
-    (!fav || p.favorite) && (!tag || p.tags.includes(tag)) &&
+    (!fav || p.favorite) && (!tag || p.tags.includes(tag)) && (!monat || monatKey(p.archivedAt) === monat) &&
     (!f.typ || p.type === f.typ) && (!f.bereich || p.areas.includes(f.bereich)) &&
-    (!f.material || matOf(p.id).includes(f.material)) && (!f.drucker || devOf(p.id).includes(f.drucker)) &&
+    (!f.material || !!von.get(p.id)?.mat.includes(f.material)) && (!f.drucker || !!von.get(p.id)?.dev.includes(f.drucker)) &&
     (!f.jahr || archiveYear(p.archivedAt) === f.jahr) &&
-    (!q || fold(`${p.name} ${p.type} ${p.tags.join(' ')} ${p.areas.join(' ')}`).includes(fold(q)))
+    (!q.trim() || findet(heu.get(p.id) ?? '', q))
   ).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')),
-  [all, q, fav, tag, f, prints, spools, devices]); // eslint-disable-line react-hooks/exhaustive-deps
+  [all, q, fav, tag, monat, f, von, heu]);
   const lessons = reports.flatMap((r) => r.lessons.map((l) => ({ l, p: projects.find((p) => p.id === r.projectId)?.name })));
   const totals = { prints: reports.reduce((a, r) => a + r.printsTotal, 0), g: reports.reduce((a, r) => a + r.gramsUsed, 0), h: reports.reduce((a, r) => a + r.hours, 0) };
   const tags = useMemo(() => { const m = new Map<string, number>(); all.forEach((p) => p.tags.forEach((t) => m.set(t, (m.get(t) ?? 0) + 1))); return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8); }, [all]);
-  const months = useMemo(() => Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setMonth(d.getMonth() - (11 - i), 1); const key = `${d.getFullYear()}-${d.getMonth()}`; return { key, label: d.toLocaleDateString('de-AT', { month: 'short' }), n: all.filter((p) => { if (!p.archivedAt) return false; const a = new Date(p.archivedAt); return `${a.getFullYear()}-${a.getMonth()}` === key; }).length }; }), [all]);
-  const rediscover = useMemo(() => [...all].sort((a, b) => (a.archivedAt ?? '').localeCompare(b.archivedAt ?? '')).slice(0, 3), [all]);
+  const tagKey = `${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`;
+  const months = useMemo(() => archivMonate(all, today), [all, tagKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const most = Math.max(1, ...months.map((m) => m.n));
+  // one find a day, and only when the gallery cannot show the whole archive at once anyway
+  const fund = useMemo(() => { const w = wiederentdeckt(all, today); return w && (all.length > 3 || w.anlass !== 'Wiederentdecken') ? w : undefined; }, [all, tagKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const templates = liveProjects(projects).filter((p) => p.isTemplate);
   const opts = (xs: string[]) => [...new Set(xs)].filter(Boolean);
-  const sel = (label: string, key: keyof typeof f, values: string[]) => <select className={`glass select filter-select${f[key] ? ' on' : ''}`} aria-label={label} style={{ maxWidth: 'none', fontSize: 11 }} value={f[key] ?? ''} onChange={(e) => setF({ ...f, [key]: e.target.value || undefined })}><option value="">{label}</option>{values.map((v) => <option key={v}>{v}</option>)}</select>;
+  // a select appears only when there is a choice (two values or more); a chosen value always keeps its select
+  const sel = (label: string, key: keyof Wahl, values: string[]) => (values.length < 2 && !f[key] ? null : <select className={`glass select filter-select${f[key] ? ' on' : ''}`} aria-label={label} value={f[key] ?? ''} onChange={(e) => setF({ ...f, [key]: e.target.value || undefined })}><option value="">{label}</option>{values.map((v) => <option key={v}>{v}</option>)}</select>);
+  const reset = () => { setQ(''); setFav(false); setTag(null); setMonat(null); setF({}); };
+  // what narrows the gallery right now, each as a mark that can be taken away (a tag or a month is chosen in another panel)
+  const marken: { key: string; text: string; weg: () => void }[] = [
+    ...(tag ? [{ key: 'tag', text: `#${tag}`, weg: () => setTag(null) }] : []),
+    ...(monat ? [{ key: 'monat', text: months.find((m) => m.key === monat)?.lang ?? monat, weg: () => setMonat(null) }] : []),
+    ...(fav ? [{ key: 'fav', text: 'Favoriten', weg: () => setFav(false) }] : []),
+    ...(q.trim() ? [{ key: 'q', text: `„${q.trim()}“`, weg: () => setQ('') }] : []),
+  ];
+  const gefiltert = marken.length > 0 || Object.values(f).some(Boolean);
+  // the gallery is ONE stop of the Tab key: the arrows walk the cards, Enter opens, F marks the favourite
+  const tabId = arch.some((p) => p.id === focus) ? focus : arch[0]?.id;
+  const walk = (e: KeyboardEvent<HTMLDivElement>) => {
+    const card = (e.target as HTMLElement).closest<HTMLElement>('.gcard'); if (!card || e.target !== card) return;
+    const cards = Array.from(grid.current?.querySelectorAll<HTMLElement>('.gcard') ?? []); const i = cards.indexOf(card); if (i < 0) return;
+    const top = cards[0].offsetTop; const br = cards.findIndex((c) => c.offsetTop !== top); const cols = br < 0 ? cards.length : br;
+    const id = card.dataset.id ?? '';
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMemory(id); return; }
+    if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleFavorite(id); return; }
+    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'ArrowDown' ? i + cols : e.key === 'ArrowUp' ? i - cols : e.key === 'Home' ? 0 : e.key === 'End' ? cards.length - 1 : -2;
+    if (to === -2) return; e.preventDefault(); e.stopPropagation();
+    const next = cards[Math.min(cards.length - 1, Math.max(0, to))]; if (next) { setFocus(next.dataset.id ?? null); next.focus(); }
+  };
+  const leer = all.length === 0;
+  // a young archive (up to two rows of cards) gets a panel as high as its cards, not a slab; the height follows the size of the
+  // archive, never the number of hits, so nothing hops while a filter narrows
+  const reihen = Math.ceil(all.length / 3); const klein = leer || reihen <= 2;
 
   return (
     <>
@@ -50,61 +122,64 @@ export function Archiv() {
         <Jahrbuch />
       </Panel>
 
-      <Panel title="Beliebte Tags" icon={<IStar />} delay={120}>
-        <div className="pills pills--frei">{tags.map(([t, n]) => <button key={t} aria-pressed={tag === t} className={`pill xs${tag === t ? ' pill--on' : ''}`} onClick={() => setTag(tag === t ? null : t)}>#{t} <span className="faint">{n}</span></button>)}{tags.length === 0 ? <span className="muted small">Noch keine Tags.</span> : null}</div>
-        <b className="small" style={{ marginTop: 4 }}>Wiederentdecken</b>
-        {rediscover.map((p) => <button key={p.id} type="button" className="sim-item" onClick={() => openMemory(p.id)}>
-          <img src={islandSrc(p.island.libraryId, 256)} alt="" />
-          <span className="col grow" style={{ gap: 0, textAlign: 'left' }}>
-            <b className="small ellipsis">{p.name}</b><span className="xs muted">{fmtDate(p.archivedAt)}</span>
-          </span>
-        </button>)}
-      </Panel>
+      {/* tags and the daily find appear with their first entry: never a heading with nothing under it */}
+      {tags.length === 0 && !fund ? null : <Panel title={tags.length ? 'Beliebte Tags' : fund?.anlass ?? ''} icon={<IStar />} delay={120}>
+        {tags.length ? <div className="pills pills--frei">{tags.map(([t, n]) => <button key={t} aria-pressed={tag === t} className={`pill xs${tag === t ? ' pill--on' : ''}`} onClick={() => setTag(tag === t ? null : t)}>#{t} <span className="faint">{n}</span></button>)}</div> : null}
+        {fund ? <>
+          {tags.length ? <b className="small" style={{ marginTop: 4 }}>{fund.anlass}</b> : null}
+          <button type="button" className="sim-item archiv-fund" onClick={() => openMemory(fund.project.id)}>
+            <img src={bild(fund.project)} alt="" />
+            <span className="col grow" style={{ gap: 0, textAlign: 'left', minWidth: 0 }}>
+              <b className="small ellipsis">{fund.project.name}</b><span className="xs muted">{fmtDate(fund.project.archivedAt)}</span>
+              {byProject.get(fund.project.id)?.lessons[0] ? <span className="xs archiv-fund__satz">{byProject.get(fund.project.id)?.lessons[0]}</span> : null}
+            </span>
+          </button>
+        </> : null}
+      </Panel>}
       </PanelColumn>
 
-      <Panel title="Galerie" icon={<IImage />} className="panel--haupt" style={{ left: '27%', top: '60%', bottom: '10.5%', width: '43.5%' }} delay={100}
-        right={all.length === 0 ? undefined : <div className="row" style={{ gap: 6 }}><input className="input" style={{ width: 150, padding: '4px 8px', fontSize: 12 }} placeholder="Suchen …" aria-label="Im Archiv suchen" value={q} onChange={(e) => setQ(e.target.value)} /><div className="pills pills--frei" style={{ flex: 'none' }}><button aria-pressed={fav} className={`pill${fav ? ' pill--on' : ''}`} onClick={() => setFav(!fav)}><IStar width={12} height={12} fill={fav ? 'currentColor' : 'none'} /> Favoriten</button></div></div>}>
-        {/* search and filters only while there is something to search (an empty archive had five filters that filtered nothing) */}
-        {all.length === 0 ? <p className="muted small">Noch nichts abgeschlossen. Fertige Projekte landen mit Bericht hier.</p> : null}
-        {all.length === 0 ? null : <div className="pills archiv-filter">
-          {sel('Projektart', 'typ', opts(all.map((p) => p.type)))}
-          {sel('Bereich', 'bereich', opts(all.flatMap((p) => p.areas)))}
-          {sel('Material', 'material', opts(all.flatMap((p) => matOf(p.id))))}
-          {sel('Drucker', 'drucker', opts(all.flatMap((p) => devOf(p.id))))}
-          {sel('Jahr', 'jahr', opts(all.map((p) => archiveYear(p.archivedAt))).sort().reverse())}
-        </div>}
-        {all.length === 0 ? null : arch.length === 0 ? <p className="muted small">Nichts gefunden. <button className="link" onClick={() => { setQ(''); setFav(false); setTag(null); setF({}); }}>Suche und Filter zurücksetzen</button></p> : (
-          <div className="gallery">
-            {arch.map((p) => { const r = byProject.get(p.id); return (
-              <div key={p.id} className="gcard" role="button" tabIndex={0} onKeyDown={(e) => {
-                if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
-                  e.preventDefault();
-                  openMemory(p.id);
-                }
-              }} onClick={() => openMemory(p.id)}>
-                <img src={p.island.kind === 'eigenes' && p.island.photoDataUrl ? p.island.photoDataUrl : islandSrc(p.island.libraryId, 256)} alt="" loading="lazy" />
-                <div><div className="row"><b className="small ellipsis grow">{p.name}</b><button className="btn btn--icon btn--ghost" aria-label={p.favorite ? 'Favorit entfernen' : 'Als Favorit merken'} aria-pressed={!!p.favorite} style={{ width: 20, height: 20, color: p.favorite ? '#ffd77a' : undefined }} onClick={(e) => { e.stopPropagation(); toggleFavorite(p.id); }}><IStar width={12} height={12} fill={p.favorite ? 'currentColor' : 'none'} /></button></div><span className="xs muted">{p.type.split(' / ')[0]} · {fmtDate(p.archivedAt)}</span>{r ? <span className="xs ellipsis">{r.result}</span> : null}</div>
-              </div>
-            ); })}
+      <Panel title={leer ? 'Bald im Archiv' : 'Galerie'} icon={<IImage />} className="panel--haupt panel--galerie" style={{ left: '27%', top: klein ? '60%' : '57%', bottom: klein ? 'auto' : '10.5%', width: '43.5%' }} delay={100}
+        right={leer ? undefined : <div className="row archiv-kopf"><input className="input archiv-suche" placeholder="Name, Material, Erfahrung, Jahr …" aria-label="Im Archiv suchen" value={q} onChange={(e) => setQ(e.target.value)} /><div className="pills pills--frei" style={{ flex: 'none' }}><button aria-pressed={fav} className={`pill${fav ? ' pill--on' : ''}`} onClick={() => setFav(!fav)}><IStar width={12} height={12} fill={fav ? 'currentColor' : 'none'} /> Favoriten</button></div>{all.length > 9 ? <button type="button" className="btn btn--sm" title="Das ganze Archiv auf einen Blick" onClick={() => openSheet({ kind: 'inseln', archiv: true })}><IImage width={13} height={13} /> Ganzes Archiv</button> : null}</div>}>
+        {leer ? <ImWerden running={running} /> : <>
+          {/* count, what narrows, and the selects stay in place; only the cards scroll */}
+          <div className="archiv-leiste">
+            <b className="small archiv-leiste__zahl" aria-live="polite">{gefiltert ? `${fmtNum(arch.length)} von ${fmtNum(all.length)}` : mehr(all.length, 'Projekt', 'Projekte')}</b>
+            {marken.map((m) => <button key={m.key} type="button" className="pill xs archiv-marke" onClick={m.weg} aria-label={`${m.text}: Filter entfernen`}>{m.text} <IX width={10} height={10} /></button>)}
+            <span className="grow" />
+            <div className="pills archiv-filter">
+              {sel('Projektart', 'typ', opts(all.map((p) => p.type)))}
+              {sel('Bereich', 'bereich', opts(all.flatMap((p) => p.areas)))}
+              {sel('Material', 'material', opts(all.flatMap((p) => von.get(p.id)?.mat ?? [])))}
+              {sel('Drucker', 'drucker', opts(all.flatMap((p) => von.get(p.id)?.dev ?? [])))}
+              {sel('Jahr', 'jahr', opts(all.map((p) => archiveYear(p.archivedAt))).sort().reverse())}
+            </div>
           </div>
-        )}
+          <div className="archiv-feld" style={klein ? { minHeight: reihen * 70 + (reihen - 1) * 8 } : undefined}>
+          {arch.length === 0 ? <p className="muted small">Nichts gefunden. <button className="link" onClick={reset}>Suche und Filter zurücksetzen</button></p> : (
+            <div className="gallery gallery--flach gallery--rollt" ref={grid} onKeyDown={walk} role="group" aria-label="Galerie: Pfeiltasten wählen, Enter öffnet, F merkt als Favorit">
+              {arch.map((p) => <Karte key={p.id} p={p} report={byProject.get(p.id)} tab={p.id === tabId} onOpen={() => { setFocus(p.id); openMemory(p.id); }} onFav={() => toggleFavorite(p.id)} />)}
+            </div>
+          )}
+          </div>
+        </>}
       </Panel>
 
-      <PanelColumn side="right" top="38%" bottom="2.5%" width="24%" even>
-      <Panel title="Zeitreise" icon={<IHistory />} delay={60}>
-        <div className="bars">{months.map((m) => <div key={m.key} title={`${m.n} Projekte`}><i style={{ height: `${Math.max(3, (m.n / Math.max(1, ...months.map((x) => x.n))) * 44)}px`, background: m.n ? undefined : 'rgba(255,255,255,.1)' }} /><span>{m.label}</span></div>)}</div>
-        <b className="small">Gesamtes Archiv</b>
+      {/* the right column appears with the first archived project; each panel only with its first entry */}
+      {leer && templates.length === 0 ? null : <PanelColumn side="right" top="38%" bottom="2.5%" width="24%" even>
+      {leer ? null : <Panel title="Zeitreise" icon={<IHistory />} delay={60}>
+        <div className="bars bars--wahl" role="group" aria-label="Abgeschlossene Projekte je Monat: ein Monat filtert die Galerie">{months.map((m) => <button key={m.key} type="button" disabled={!m.n && monat !== m.key} aria-pressed={monat === m.key} className={monat === m.key ? 'on' : ''} title={`${m.lang} · ${mehr(m.n, 'Projekt', 'Projekte')}`} aria-label={`${m.lang}, ${mehr(m.n, 'Projekt', 'Projekte')}`} onClick={() => setMonat(monat === m.key ? null : m.key)}><i style={{ height: `${Math.max(3, (m.n / most) * 44)}px`, background: m.n ? undefined : 'rgba(255,255,255,.1)' }} /><span>{m.kurz}</span></button>)}</div>
+        <b className="small">Gesamtes Archiv <span className="xs muted" style={{ fontWeight: 400 }}>· Summen aus den Berichten, alle Jahre</span></b>
         <div className="grid2"><Stat value={all.length} label="archiviert" /><Stat value={totals.prints} label="Drucke laut Berichten" /><Stat value={fmtGrams(totals.g)} label="Material" /><Stat value={`${fmtNum(totals.h)} h`} label="Druckzeit" /></div>
-      </Panel>
+      </Panel>}
 
-      <Panel title="Vorlagen" icon={<ICopy />} delay={140}>
-        {templates.length === 0 ? <p className="muted small">Noch keine Vorlage. Speichere ein Projekt in der Innenwelt oder beim Abschluss als Vorlage.</p> : templates.map((p) => <div key={p.id} className="sim-item" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }} onClick={() => { const nid = projectFromTemplate(p.id); navigate({ world: 'projekte', projectId: nid }); }}><img src={islandSrc(p.island.libraryId, 256)} alt="" /><div className="col grow" style={{ gap: 0 }}><b className="small ellipsis">{p.name}</b><span className="xs muted">{p.type.split(' / ')[0]} · {p.milestones.length} Meilensteine · {p.tags.length} Tags</span></div><span className="xs muted">Neu daraus</span></div>)}
-      </Panel>
+      {templates.length === 0 ? null : <Panel title="Vorlagen" icon={<ICopy />} delay={140}>
+        {templates.map((p) => <div key={p.id} className="sim-item" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }} onClick={() => { const nid = projectFromTemplate(p.id); navigate({ world: 'projekte', projectId: nid }); }}><img src={islandSrc(p.island.libraryId, 256)} alt="" /><div className="col grow" style={{ gap: 0 }}><b className="small ellipsis">{p.name}</b><span className="xs muted">{p.type.split(' / ')[0]} · {p.milestones.length} Meilensteine · {p.tags.length} Tags</span></div><span className="xs muted">Neu daraus</span></div>)}
+      </Panel>}
 
-      <Panel title="Erfahrungen" icon={<ISparkle />} delay={200}>
-        {lessons.length === 0 ? <p className="muted small">Noch keine Erfahrungen festgehalten.</p> : lessons.map((x, i) => <div key={i} className="col" style={{ gap: 0 }}><span className="small">{x.l}</span><span className="xs faint">{x.p}</span></div>)}
-      </Panel>
-      </PanelColumn>
+      {lessons.length === 0 ? null : <Panel title="Erfahrungen" icon={<ISparkle />} delay={200}>
+        {lessons.map((x, i) => <div key={i} className="col" style={{ gap: 0 }}><span className="small">{x.l}</span><span className="xs faint">{x.p}</span></div>)}
+      </Panel>}
+      </PanelColumn>}
       <Spruchfeld />
     </>
   );

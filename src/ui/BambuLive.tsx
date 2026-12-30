@@ -65,7 +65,7 @@ export function BambuWerte({ l }: { l: BambuLive | null }) {
   const tiles = [...duesen, temp('Bett', l.bed, l.bedTarget), l.chamber !== undefined ? <div className="bl-wert" key="k"><span>Kammer</span><b>{l.chamber} °C</b><small>{' '}</small></div> : null,
     l.speed ? <div className="bl-wert" key="t"><span>Tempo</span><b>{SPEED[l.speed] ?? l.speed}</b><small>{l.nozzleSize ? `Düse ${l.nozzleSize.replace('.', ',')} mm` : ' '}</small></div> : null,
     l.fan !== undefined ? <div className="bl-wert" key="f"><span>Lüfter</span><b>{l.fan} %</b><small>Bauteil</small></div> : null,
-    l.wifi !== undefined ? <div className="bl-wert" key="w"><span>WLAN</span><b>{wifiText(l.wifi)}</b><small>{l.wifi} dBm</small></div> : null].filter(Boolean);
+    l.wifi !== undefined ? <div className="bl-wert" key="w"><span>WLAN</span><b>{wifiText(l.wifi)}</b><small>{String(l.wifi).replace('-', '−')} dBm</small></div> : null].filter(Boolean);
   return tiles.length ? <div className="bl-werte">{tiles}</div> : null;
 }
 

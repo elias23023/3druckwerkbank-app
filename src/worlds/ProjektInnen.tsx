@@ -14,6 +14,9 @@ import { useNow } from '../lib/time';
 import { VSTAT, useAddPhoto, type DetailTab } from '../forms/ProjektDetail';
 import { Check } from '../ui/Glass';
 import { naechsterSchritt, ohneSchritt, type Schritt } from '../lib/naechsterSchritt';
+import { projektBedarf, bedarfSatz } from '../lib/bedarf';
+import { projektbilanz, bilanzZeile, druckStunden } from '../lib/buchung';
+import { BILANZ_FORMAT } from '../ui/Bilanz';
 
 // The panels that are rarely needed are folded into their header line (title and count); which of them stand open is
 // remembered for this session, the same for every project.
@@ -49,7 +52,10 @@ export function ProjektInnen({ project: p }: { project: Project }) {
     return () => ro.disconnect();
   }, [p.id]);
   const neueVersion = () => s.openSheet({ kind: 'version', projectId: p.id });
-  const geh = (x: Schritt) => { if (x.art === 'planen') s.openSheet({ kind: 'neuerDruck', projectId: p.id }); else if (x.art === 'abschliessen') s.openSheet({ kind: 'abschliessen', projectId: p.id }); else if (x.art === 'aufgabe' || !x.printId) open('aufgaben'); else s.openSheet({ kind: 'druck', printId: x.printId }); };
+  // the numbers of the project: what is still to be printed against the stock (src/lib/bedarf.ts), what it has cost so far (src/lib/buchung.ts)
+  const bedarf = projektBedarf(p.id, s.projects, s.spools, s.prints);
+  const kosten = bilanzZeile(projektbilanz(p.id, s.prints, s.spools, s.devices, s.settings), BILANZ_FORMAT);
+  const geh = (x: Schritt) => { if (x.art === 'planen') s.openSheet({ kind: 'neuerDruck', projectId: p.id, vorlage: x.printId }); else if (x.art === 'abschliessen') s.openSheet({ kind: 'abschliessen', projectId: p.id }); else if (x.art === 'aufgabe' || !x.printId) open('aufgaben'); else s.openSheet({ kind: 'druck', printId: x.printId }); };
   // a plain function, not a component: a component defined in here would be a new one at every render (the clock ticks every second), and its button would be mounted anew and lose the focus
   const more = (t: DetailTab) => <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} title="Alles anzeigen" onClick={() => open(t)}><IChevR width={14} height={14} /></button>;
   // a folding panel (a plain function as well): the header line is the button, the content is only there while it is open
@@ -66,7 +72,7 @@ export function ProjektInnen({ project: p }: { project: Project }) {
 
   return (
     <>
-      <Weltkopf width="18%" className="feld-kopf--projekt" before={<button className="back" onClick={() => navigate({ world: 'projekte' })}><IArrowL width={14} height={14} /> Projekte</button>}
+      <Weltkopf width="18%" className="feld-kopf--projekt" before={<button className="back" onClick={() => navigate({ world: p.archivedAt ? 'archiv' : 'projekte' })}><IArrowL width={14} height={14} /> {p.archivedAt ? 'Archiv' : 'Projekte'}</button>}
         title={<><span className="innen-name" title={p.name}>{p.name}</span>{p.favorite ? <span className="project-star" style={{ marginLeft: 8 }}>★</span> : null}</>} sub={p.description || undefined}>
         <div className="pills">
           <select className="glass select" style={{ width: 'auto', padding: '3px 8px', fontSize: 12 }} value={p.stage} disabled={!!p.archivedAt} title={p.archivedAt ? 'Archiviert: zum Ändern das Projekt wieder öffnen' : undefined} onChange={(e) => s.setStage(p.id, e.target.value as Project['stage'])} aria-label="Entwicklungsstation">{STAGES.map((st) => <option key={st}>{st}</option>)}</select>
@@ -103,8 +109,8 @@ export function ProjektInnen({ project: p }: { project: Project }) {
         {p.versions.length === 0 && !p.archivedAt ? <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={neueVersion}><IPlus width={12} height={12} /> Version anlegen</button> : <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => open('versionen')}>Versionen vergleichen <IChevR width={12} height={12} /></button>}
         </>, { label: 'Version anlegen', go: neueVersion })}
         <Panel title="Material" icon={<ILayers />} right={more('material')} delay={120}>
-          {p.requiredSpools.length === 0 ? <div className="col" style={{ gap: 6 }}><p className="muted small">Kein Bedarf hinterlegt.</p>{p.archivedAt ? null : s.spools.length === 0 ? <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'spule' })}><IPlus width={12} height={12} /> Erste Rolle anlegen</button> : <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'projektForm', projectId: p.id })}><IPlus width={12} height={12} /> Bedarf eintragen</button>}</div> : p.requiredSpools.slice(0, 2).map((r) => { const sp = s.spools.find((x) => x.id === r.spoolId); if (!sp) return null; const avail = availableGrams(sp); const short = avail < r.grams; return (
-            <div key={r.spoolId} className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 30, height: 30 }} /><div className="col grow" style={{ gap: 2 }}><b>{sp.label}</b><span className="xs muted">{fmtGrams(avail)} verfügbar · {r.grams} g benötigt</span><Stack parts={[{ value: avail, color: '#4ccf7a' }, { value: sp.reservedGrams, color: '#ffb547' }, { value: sp.initialGrams - sp.remainingGrams, color: 'rgba(255,255,255,.15)' }]} /><span className={`pill xs ${short ? 'pill--bad' : 'pill--ok'}`} style={{ alignSelf: 'flex-start' }}>{short ? `fehlen ${fmtGrams(r.grams - avail)}` : 'reserviert für Druck'}</span></div></div>
+          {p.requiredSpools.length === 0 ? <div className="col" style={{ gap: 6 }}><p className="muted small">Kein Bedarf hinterlegt.</p>{p.archivedAt ? null : s.spools.length === 0 ? <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'spule' })}><IPlus width={12} height={12} /> Erste Rolle anlegen</button> : <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'projektForm', projectId: p.id })}><IPlus width={12} height={12} /> Bedarf eintragen</button>}</div> : bedarf.slice(0, 2).map((b) => { const sp = b.sp; const avail = availableGrams(sp); const satz = bedarfSatz(b, fmtGrams); return (
+            <div key={sp.id} className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 30, height: 30 }} /><div className="col grow" style={{ gap: 2 }}><b>{sp.label}</b><span className="xs muted">{b.printed > 0 ? `${fmtGrams(b.printed)} von ${fmtGrams(b.need)} gedruckt` : `${fmtGrams(b.need)} benötigt`} · {fmtGrams(b.free)} auf der Rolle frei</span><Stack parts={[{ value: avail, color: '#4ccf7a' }, { value: sp.reservedGrams, color: '#ffb547' }, { value: sp.initialGrams - sp.remainingGrams, color: 'rgba(255,255,255,.15)' }]} /><span className={`pill xs pill--${satz.ton}`} style={{ alignSelf: 'flex-start' }}>{satz.text}</span></div></div>
           ); })}
         </Panel>
       </div>
@@ -116,13 +122,13 @@ export function ProjektInnen({ project: p }: { project: Project }) {
         <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => open('dateien')}>Dateien &amp; 3D-Ansicht <IChevR width={12} height={12} /></button>
         </>)}
         <Panel title="Drucke" icon={<IPrinter />} right={more('drucke')} delay={100}
-          foot={p.archivedAt ? undefined : <button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPlus width={12} height={12} /> Neuen Druck planen</button>}>
+          foot={kosten || !p.archivedAt ? <>{kosten ? <span className="xs muted projekt-bilanz projekt-bilanz--fuss" title={`${kosten} · gebuchte Drucke, Kosten geschätzt`}>{kosten}</span> : null}{p.archivedAt ? null : <button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: p.id })}><IPlus width={12} height={12} /> Neuen Druck planen</button>}</> : undefined}>
           {prints.length === 0 ? <p className="muted small">Noch kein Druck.</p> : prints.slice(0, 3).map((pr) => (
             <div key={pr.id} className="row small item--click" style={{ gap: 8 }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') s.openSheet({ kind: 'druck', printId: pr.id }); }} onClick={() => s.openSheet({ kind: 'druck', printId: pr.id })}>
               <span className="dot" style={{ background: pr.status === 'läuft' ? '#7cc6ff' : pr.result === 'erfolg' ? '#4ccf7a' : pr.result === 'fehldruck' ? '#ff6b6b' : pr.result === 'nacharbeit' ? '#ffb547' : '#8a8f96' }} />
               <span className="grow ellipsis">{pr.name}</span>
               <span className="xs muted" style={{ flex: 'none', whiteSpace: 'nowrap' }}>{pr.status === 'läuft' ? (pr.resultDue ? 'Ergebnis buchen' : `${Math.round(printProgress(pr, now.getTime()) * 100)} %`) : pr.status === 'fertig' ? fmtDate(pr.finishedAt).slice(0, 6) : pr.status}</span>
-              <span className="xs faint" style={{ flex: 'none', whiteSpace: 'nowrap', textAlign: 'right' }}>{fmtDuration(pr.estimatedMinutes)}</span>
+              <span className="xs faint" style={{ flex: 'none', whiteSpace: 'nowrap', textAlign: 'right' }}>{fmtDuration(pr.status === 'fertig' || pr.status === 'abgebrochen' ? druckStunden(pr) * 60 : pr.estimatedMinutes)}</span>
             </div>
           ))}
         </Panel>

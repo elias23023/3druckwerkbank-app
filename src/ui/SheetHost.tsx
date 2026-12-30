@@ -11,6 +11,7 @@ import { BereichSheet, MenueSheet } from './Bereich';
 import { OrtSheet } from './OrtBogen';
 import { DatenschutzSheet } from './Datenschutz';
 import { WerkstattSheet } from './WerkstattBogen';
+import { AlleInselnSheet } from './AlleInseln';
 
 export function SheetHost({ sheet }: { sheet: SheetKind }) {
   switch (sheet.kind) {
@@ -19,9 +20,9 @@ export function SheetHost({ sheet }: { sheet: SheetKind }) {
     case 'geraet': return <GeraetSheet key={sheet.deviceId} deviceId={sheet.deviceId} />;
     case 'geraetForm': return <GeraetForm key={(sheet.deviceId ?? 'neu') + (sheet.deviceKind ?? '')} deviceId={sheet.deviceId} deviceKind={sheet.deviceKind} projectId={sheet.projectId} returnTo={sheet.returnTo} />;
     case 'geraete': return <GeraeteSheet key={sheet.tab ?? 'geraete'} tab={sheet.tab} />;
-    case 'druck': return <DruckSheet key={sheet.printId} printId={sheet.printId} />;
+    case 'druck': return <DruckSheet key={sheet.printId} printId={sheet.printId} wahl={sheet.wahl} />;
     case 'bericht': return <BerichtSheet reportId={sheet.reportId} />;
-    case 'neuerDruck': return <NeuerDruckSheet key={sheet.projectId} projectId={sheet.projectId} />;
+    case 'neuerDruck': return <NeuerDruckSheet key={`${sheet.projectId}:${sheet.vorlage ?? ''}:${sheet.aendern ?? ''}`} projectId={sheet.projectId} vorlage={sheet.vorlage} aendern={sheet.aendern} />;
     case 'version': return <VersionSheet projectId={sheet.projectId} versionId={sheet.versionId} />;
     case 'abschliessen': return <AbschliessenSheet projectId={sheet.projectId} />;
     case 'einstellungen': return <EinstellungenSheet key={sheet.focus ?? ''} focus={sheet.focus} />;
@@ -34,5 +35,6 @@ export function SheetHost({ sheet }: { sheet: SheetKind }) {
     case 'ort': return <OrtSheet />;
     case 'datenschutz': return <DatenschutzSheet />;
     case 'werkstatt': return <WerkstattSheet />;
+    case 'inseln': return <AlleInselnSheet key={sheet.archiv ? 'archiv' : 'reihe'} archiv={sheet.archiv} />;
   }
 }

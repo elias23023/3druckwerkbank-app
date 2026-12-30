@@ -15,7 +15,8 @@
  *   5. abschliessen nothing of the project runs or waits, no task is open, and the project counts as done: every milestone is
  *                   reached or skipped, or its station is "Abgeschlossen", or it has no milestones and its progress is 100 %
  *                   or its last booked print did not fail.
- *   6. planen       nothing runs or waits, no task is open, and the last booked print failed ("Druck neu planen").
+ *   6. planen       nothing runs or waits, no task is open, and the last booked print failed ("Druck neu planen"; `printId` names
+ *                   the failed print, so the form can start from its fields).
  *   otherwise       no step (undefined), and `ohneSchritt` says why: a print runs, a print waits behind others, or a
  *                   milestone is still open. An archived project never has a step.
  *
@@ -67,7 +68,7 @@ export function naechsterSchritt(p: Kern, tasks: readonly Task[], prints: readon
   if (l.offen.length) return { art: 'aufgabe', titel: l.offen[0].title, hinweis: l.offen.length === 1 ? 'Eine Aufgabe ist offen.' : `Die erste von ${l.offen.length} offenen Aufgaben.`, taskId: l.offen[0].id };
   if (l.aktiv) return undefined;
   if (l.fertig) return { art: 'abschliessen', titel: 'Projekt abschließen', hinweis: p.milestones.length > 0 && !l.meilenstein ? 'Alle Meilensteine sind erreicht.' : 'Nichts ist mehr offen.' };
-  if (l.letzter && misslungen(l.letzter)) return { art: 'planen', titel: 'Druck neu planen', hinweis: `„${l.letzter.name}“ ist misslungen.` };
+  if (l.letzter && misslungen(l.letzter)) return { art: 'planen', titel: 'Druck neu planen', hinweis: `„${l.letzter.name}“ ist misslungen.`, printId: l.letzter.id };
   return undefined;
 }
 

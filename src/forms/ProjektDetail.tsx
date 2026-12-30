@@ -13,6 +13,9 @@ import { IPlus, IUp, IDown, IFlag, ICheck, IGit, IPrinter, IFile, ILayers, IHist
 import { fmtDate, fmtDuration, fmtGrams, relTime, id, nowIso, resultLabel } from '../lib/format';
 import { tipp } from '../ui/tipp';
 import { useNow } from '../lib/time';
+import { projektBedarf, bedarfSatz } from '../lib/bedarf';
+import { projektbilanz, bilanzZeile, druckStunden } from '../lib/buchung';
+import { BILANZ_FORMAT } from '../ui/Bilanz';
 
 export type DetailTab = 'meilensteine' | 'aufgaben' | 'versionen' | 'drucke' | 'dateien' | 'material' | 'werkzeuge' | 'notizen' | 'historie';
 export const TABS: { id: DetailTab; label: string; icon: React.ReactNode }[] = [
@@ -120,14 +123,17 @@ export function VersionsFull({ p }: { p: Project }) {
 export function PrintsFull({ p }: { p: Project }) {
   const s = useStore(); const now = useNow(1000);
   const prints = s.prints.filter((pr) => pr.projectId === p.id).sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? '') || a.queueOrder - b.queueOrder);
+  // what the project has cost so far: the same reckoning the report of the closing writes down (src/lib/buchung.ts)
+  const kosten = bilanzZeile(projektbilanz(p.id, s.prints, s.spools, s.devices, s.settings), BILANZ_FORMAT);
   return (
     <>
+      {kosten ? <p className="small projekt-bilanz" title="Gebuchte Drucke: Material nach dem Preis der Rolle, Strom nach Druckzeit und Leistung des Druckers (Schätzung)">{kosten}</p> : null}
       <div className="list">
         {prints.length === 0 ? <p className="muted small">Noch kein Druck.</p> : prints.map((pr) => (
           <div key={pr.id} className="item item--click" style={{ padding: '6px 8px' }} {...tipp(() => s.openSheet({ kind: 'druck', printId: pr.id }))}>
             <div className="grow col" style={{ gap: 2 }}>
               <div className="row"><span className="small ellipsis grow">{pr.name}</span><span className={`pill xs ${pr.status === 'läuft' ? 'pill--acc' : pr.result === 'erfolg' ? 'pill--ok' : pr.result === 'fehldruck' ? 'pill--bad' : pr.result === 'nacharbeit' ? 'pill--warn' : ''}`}>{pr.status === 'fertig' ? resultLabel(pr.result) || 'fertig' : pr.status}</span></div>
-              {pr.status === 'läuft' ? <Progress value={printProgress(pr, now.getTime()) * 100} /> : <span className="xs muted">{pr.kind === 'test' ? 'Testdruck' : 'Finaldruck'} · {s.devices.find((d) => d.id === pr.printerId)?.name ?? 'Drucker'} · {fmtDuration(pr.estimatedMinutes)} · {pr.gramsUsed ?? pr.gramsPlanned} g{pr.finishedAt ? ` · ${relTime(pr.finishedAt, now.getTime())}` : ''}{pr.notes ? ` · ${pr.notes}` : ''}</span>}
+              {pr.status === 'läuft' ? <Progress value={printProgress(pr, now.getTime()) * 100} /> : <span className="xs muted">{pr.kind === 'test' ? 'Testdruck' : 'Finaldruck'} · {s.devices.find((d) => d.id === pr.printerId)?.name ?? 'Drucker'} · {fmtDuration(pr.status === 'fertig' || pr.status === 'abgebrochen' ? druckStunden(pr) * 60 : pr.estimatedMinutes)} · {pr.gramsUsed ?? (pr.status === 'abgebrochen' ? 0 : pr.gramsPlanned)} g{pr.finishedAt ? ` · ${relTime(pr.finishedAt, now.getTime())}` : ''}{pr.notes ? ` · ${pr.notes}` : ''}</span>}
             </div>
           </div>
         ))}
@@ -196,14 +202,14 @@ export function MaterialFull({ p }: { p: Project }) {
   const s = useStore();
   return (
     <>
-      {p.requiredSpools.length === 0 ? <p className="muted small">Kein Materialbedarf hinterlegt.</p> : p.requiredSpools.map((r) => {
-        const sp = s.spools.find((x) => x.id === r.spoolId); if (!sp) return null;
-        const avail = availableGrams(sp); const short = avail < r.grams;
+      {p.requiredSpools.length === 0 ? <p className="muted small">Kein Materialbedarf hinterlegt.</p> : projektBedarf(p.id, s.projects, s.spools, s.prints).map((b) => {
+        // (src/lib/bedarf.ts: what is still to be printed against what the spool holds for this project)
+        const sp = b.sp, avail = availableGrams(sp), short = b.missing > 0, satz = bedarfSatz(b, fmtGrams);
         return (
-          <div key={r.spoolId} className="col" style={{ gap: 3 }}>
-            <div className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 16, height: 16 }} /><span className="grow ellipsis">{sp.label}</span><b>{r.grams} g</b></div>
+          <div key={sp.id} className="col" style={{ gap: 3 }}>
+            <div className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 16, height: 16 }} /><span className="grow ellipsis">{sp.label}</span><b>{b.printed > 0 ? `${fmtGrams(b.printed)} von ${fmtGrams(b.need)} gedruckt` : fmtGrams(b.need)}</b></div>
             <Stack parts={[{ value: avail, color: '#4ccf7a', title: 'verfügbar' }, { value: sp.reservedGrams, color: '#ffb547', title: 'reserviert' }, { value: sp.initialGrams - sp.remainingGrams, color: 'rgba(255,255,255,.15)', title: 'verbraucht' }]} />
-            <span className={`xs ${short ? 'pill pill--bad hinweis-lang' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{short ? `Fehlen ${fmtGrams(r.grams - avail)} – Alternative: ${s.spools.find((x) => x.material === sp.material && x.id !== sp.id && availableGrams(x) >= r.grams)?.label ?? 'keine'}` : `${fmtGrams(avail)} verfügbar${sp.location ? ` · ${sp.location}` : ''}`}</span>
+            <span className={`xs ${short ? 'pill pill--bad hinweis-lang' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{short ? `Fehlen ${fmtGrams(b.missing)} – Alternative: ${s.spools.find((x) => x.material === sp.material && x.id !== sp.id && availableGrams(x) >= b.open)?.label ?? 'keine'}` : `${b.open <= 0 ? 'Gedruckt' : satz.text === 'reicht' ? 'Reicht' : satz.text} · ${fmtGrams(b.free)} auf der Rolle frei${sp.location ? ` · ${sp.location}` : ''}`}</span>
           </div>
         );
       })}

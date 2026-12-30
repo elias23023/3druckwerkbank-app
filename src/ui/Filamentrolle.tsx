@@ -1,6 +1,8 @@
-import { memo, useEffect, useId, useState } from 'react';
+import { Fragment, memo, useEffect, useId, useState } from 'react';
 import { etikett } from '../lib/etikett';
-import { fmtDate, fmtGrams } from '../lib/format';
+import { fmtDate, fmtDuration, fmtGrams } from '../lib/format';
+import { FAST_LEER_G } from '../lib/tagwerk';
+import { rollenzustand } from '../lib/rollensuche';
 import { availableGrams } from '../store';
 import type { Spool } from '../types';
 import { IChevR, IDownload } from './Icons';
@@ -128,17 +130,80 @@ function Reserve({ spool, detail = false }: { spool: Spool; detail?: boolean }) 
   </>;
 }
 
-export function Rollenkarte({ spool, mobil, onOpen }: { spool: Spool; mobil?: boolean; onOpen: () => void }) {
-  return <button type="button" className={'rollenkarte ' + (mobil ? 'm-row m-row--click' : 'item item--click')} onClick={onOpen}>
+/** A drying that runs: how far it has come (0..1) and the minutes left (trockenstand, src/lib/rollensuche.ts). */
+export interface Trocknung { anteil: number; restMin: number }
+
+function Karteninhalt({ spool, mobil, trocknet }: { spool: Spool; mobil?: boolean; trocknet?: Trocknung }) {
+  return <>
     <Filamentrolle spool={spool} />
     <span className="rolleninfo">
       <b className="rollentitel"><i style={{ backgroundColor: color(spool) }} /><span className="ellipsis">{spool.label}</span></b>
-      <span className="ellipsis muted">{[spool.material, spool.brand, spool.location].filter(Boolean).join(' · ')}</span>
+      <span className="ellipsis muted rollenmeta">{[spool.material, spool.brand, spool.location].filter(Boolean).join(' · ')}</span>
       <Reserve spool={spool} />
-      {spool.lastDriedAt && !mobil ? <span className="muted">Getrocknet am {fmtDate(spool.lastDriedAt)}</span> : null}
+      {trocknet ? <span className="rollentrocknung"><span>{trocknet.restMin > 0 ? 'trocknet · noch ' + (trocknet.restMin >= 120 ? Math.round(trocknet.restMin / 60) + ' h' : fmtDuration(trocknet.restMin)) : 'fertig getrocknet · aus dem Trockner holen'}</span><i aria-hidden="true"><i style={{ width: Math.round(trocknet.anteil * 100) + '%' }} /></i></span>
+        : spool.lastDriedAt && !mobil ? <span className="muted rollengetrocknet">Getrocknet am {fmtDate(spool.lastDriedAt)}</span> : null}
     </span>
+  </>;
+}
+
+export function Rollenkarte({ spool, mobil, onOpen, trocknet }: { spool: Spool; mobil?: boolean; onOpen: () => void; trocknet?: Trocknung }) {
+  return <button type="button" className={'rollenkarte ' + (mobil ? 'm-row m-row--click' : 'item item--click') + (trocknet ? ' rollenkarte--trocknet' : '')} onClick={onOpen}>
+    <Karteninhalt spool={spool} mobil={mobil} trocknet={trocknet} />
     {mobil ? <IChevR className="muted" /> : null}
   </button>;
+}
+
+// ---- Rollenwand (Runde 3): every spool as its front face, true in colour and true by area ----
+const WAND_DICHT = 56;   // more spools than this: smaller faces, so that about 60 stand in the panel without scrolling
+const WK = 7, WV = 18.5;   // core and full radius of the small face (viewBox 44)
+const bogen = (r: number, anteil: number) => {
+  if (anteil >= 0.999) return 'M22 ' + (22 - r) + 'a' + r + ' ' + r + ' 0 1 1 0 ' + (2 * r) + 'a' + r + ' ' + r + ' 0 1 1 0 ' + (-2 * r);
+  const w = anteil * 2 * Math.PI, x = num(22 + r * Math.sin(w)), y = num(22 - r * Math.cos(w));
+  return 'M22 ' + num(22 - r) + 'A' + r + ' ' + r + ' 0 ' + (anteil > 0.5 ? 1 : 0) + ' 1 ' + x + ' ' + y;
+};
+
+/** The front face of a spool: the ring of filament fills its share of the AREA between core and rim (as the big drawing does).
+ *  The share reserved for prints is a hatched arc on the ring. No paint loop. */
+export const Rollenfront = memo(function Rollenfront({ spool }: { spool: Pick<Spool, 'initialGrams' | 'remainingGrams' | 'reservedGrams' | 'colorHex'> }) {
+  const f = fraction(spool), hex = color(spool);
+  const r = num(Math.sqrt(WK * WK + f * (WV * WV - WK * WK)));
+  const res = spool.remainingGrams > 0 ? Math.min(1, spool.reservedGrams / spool.remainingGrams) : 0;
+  return <svg className="rollenfront" viewBox="0 0 44 44" width="44" height="44" aria-hidden="true" data-fuellung={pct(spool)}>
+    <circle cx="22" cy="22" r="20.6" className="rollenfront__scheibe" />
+    {spool.remainingGrams > 0 ? <>
+      <circle cx="22" cy="22" r={r} fill={hex} stroke="#0b1420" strokeOpacity=".45" strokeWidth=".9" />
+      {r - WK > 3.4 ? <circle cx="22" cy="22" r={num((r + WK) / 2)} fill="none" stroke="#ffffff" strokeOpacity=".2" strokeWidth=".7" /> : null}
+      <circle cx="22" cy="22" r={Math.max(WK + .4, r - .9)} fill="none" stroke="#ffffff" strokeOpacity=".3" strokeWidth=".6" />
+      {res > 0 ? <><path d={bogen(num(Math.max(WK + 1.2, r - 1.9)), res)} className="rollenfront__reserviert" stroke="#0b1420" strokeOpacity=".6" /><path d={bogen(num(Math.max(WK + 1.2, r - 1.9)), res)} className="rollenfront__reserviert rollenfront__reserviert--hell" stroke="#fff" strokeOpacity=".95" /></> : null}
+    </> : null}
+    <circle cx="22" cy="22" r={WK} className="rollenfront__kern" fill="#2b3643" stroke="#d3dfe4" />
+    <circle cx="22" cy="22" r="2.6" fill="#0e151d" />
+  </svg>;
+});
+
+const ansage = (s: Spool, t?: Trocknung) => [s.label, s.material, s.remainingGrams <= 0 ? 'leer' : fmtGrams(availableGrams(s)) + ' frei',
+  s.reservedGrams > 0 ? fmtGrams(s.reservedGrams) + ' reserviert' : '', t ? 'trocknet' : '', s.location].filter(Boolean).join(', ');
+
+/** The wall: all spools as faces, grouped under a small material mark. The card of a spool shows under the pointer and the
+ *  keyboard focus, on the half of the panel where the pointer is not. */
+export function Rollenwand({ gruppen, trocknet, onOpen }: { gruppen: { name: string; rollen: Spool[] }[]; trocknet?: ReadonlyMap<string, Trocknung>; onOpen: (id: string) => void }) {
+  const [zeige, setZeige] = useState<{ id: string; rechts: boolean } | null>(null);
+  const spool = zeige ? gruppen.flatMap((g) => g.rollen).find((x) => x.id === zeige.id) : undefined;
+  const hin = (id: string, el: HTMLElement) => { const wand = el.parentElement; const mitte = wand ? wand.clientWidth / 2 : 0; setZeige({ id, rechts: el.offsetLeft + el.offsetWidth / 2 < mitte }); };
+  const weg = (id: string) => setZeige((z) => (z && z.id === id ? null : z));
+  return <>
+    <div className={'rollenwand' + (gruppen.reduce((n, g) => n + g.rollen.length, 0) > WAND_DICHT ? ' rollenwand--dicht' : '')}>
+      {gruppen.map((g) => <Fragment key={g.name || 'alle'}>
+        {g.name ? <span className="rollenwand__kopf" title={g.name}><b>{g.name}</b><i>{g.rollen.length}</i></span> : null}
+        {g.rollen.map((s) => { const z = rollenzustand(s, FAST_LEER_G), t = trocknet?.get(s.id);
+          return <button key={s.id} type="button" className={'rollenwand__rolle rollenwand__rolle--' + z + (t ? ' rollenwand__rolle--trocknet' : '')} aria-label={ansage(s, t)}
+            onClick={() => onOpen(s.id)} onPointerEnter={(e) => hin(s.id, e.currentTarget)} onPointerLeave={() => weg(s.id)} onFocus={(e) => hin(s.id, e.currentTarget)} onBlur={() => weg(s.id)}>
+            <Rollenfront spool={s} />
+          </button>; })}
+      </Fragment>)}
+    </div>
+    {spool ? <div className={'rollenwand__karte rollenkarte' + (zeige?.rechts ? ' rollenwand__karte--rechts' : '')} aria-hidden="true"><Karteninhalt spool={spool} trocknet={trocknet?.get(spool.id)} /></div> : null}
+  </>;
 }
 
 function Etikett({ id }: { id: string }) {

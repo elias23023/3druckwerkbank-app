@@ -1,0 +1,90 @@
+/* ---- Runde 3 (30.12.): material. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
+
+/* ---- Rollen: the head and the foot of the panel ---- */
+.stage .rollenkopf { gap: 6px; flex-wrap: nowrap; min-width: 0; }
+.stage .rollenkopf .input { width: 118px; padding: 4px 8px; font-size: 12px; }
+.stage .rollenkopf .select { width: auto; padding: 4px 6px; font-size: 12px; }
+.stage .rollenkopf .tabs { padding: 2px; flex: none; }
+.stage .rollenkopf .tabs button { padding: 2px 9px; }
+.stage .rollenkopf .btn { flex: none; white-space: nowrap; }
+.rollenoben { display: none; }
+.rollenfuss { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; width: 100%; min-width: 0; }
+.rollenfuss__weg { margin-left: auto; padding: 4px 2px; border: 0; background: none; color: inherit; font: inherit; font-size: 12px; opacity: .78; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rollenfuss__weg:is(:hover, :focus-visible, [aria-pressed="true"]) { opacity: 1; }
+.farbreihe { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
+.farbpunkt { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; cursor: pointer; }
+.farbpunkt > i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 1px 2px #ffffff94, inset 0 -2px 3px #0003, 0 0 0 1px #8ba7aa99; }
+.farbpunkt[aria-pressed="true"] > i { width: 16px; height: 16px; outline: 2px solid var(--day-warm, #ffbd6b); outline-offset: 2px; }
+.farbpunkt:focus-visible { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); outline-offset: 1px; }
+
+/* ---- Rollenwand: every spool as its front face (44 px), grouped under a small material mark ---- */
+.rollenwand { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; }
+.rollenwand__kopf { flex: none; min-width: 44px; max-width: 96px; padding: 0 5px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 10.5px; line-height: 1.15; text-align: center; border-radius: 12px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); overflow: hidden; }
+.rollenwand__kopf b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.rollenwand__kopf i { font-style: normal; opacity: .72; font-variant-numeric: tabular-nums; }
+.rollenwand__rolle { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; display: block; cursor: pointer; }
+.rollenwand--dicht { gap: 5px; }
+.rollenwand--dicht :is(.rollenwand__rolle, .rollenwand__kopf) { height: 38px; }
+.rollenwand--dicht .rollenwand__rolle { width: 38px; }
+.rollenwand--dicht .rollenwand__kopf { min-width: 38px; font-size: 10px; border-radius: 10px; }
+.rollenfront { display: block; width: 100%; height: 100%; }
+.rollenfront__scheibe { fill: color-mix(in srgb, var(--day-ink, #dfe9ee) 12%, transparent); stroke: color-mix(in srgb, var(--day-ink, #dfe9ee) 58%, transparent); stroke-width: 1; }
+.rollenfront__kern { stroke-width: .9; }   /* (the colours of the drawn spool stand in the drawing, as in the big one) */
+.rollenfront__reserviert { fill: none; stroke-width: 3; }
+.rollenfront__reserviert--hell { stroke-width: 2.2; stroke-dasharray: 1.7 1.7; }
+.rollenwand__rolle--wenig { box-shadow: 0 0 0 2px var(--sym-warn, var(--day-warm, #f0a93c)); }
+.rollenwand__rolle--leer .rollenfront__scheibe { stroke-dasharray: 3 2.4; }
+.rollenwand__rolle--leer { opacity: .72; }
+.rollenwand__rolle--trocknet { box-shadow: 0 0 0 2px var(--day-warm, #ffb35c), 0 0 11px 4px color-mix(in srgb, var(--day-warm, #ffb35c) 62%, transparent); }
+.rollenwand__rolle:is(:hover, :focus-visible) { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); outline-offset: 2px; }
+/* the card of the spool under the pointer: on the half of the panel where the pointer is not, it takes no click */
+.stage .rollenpanel .rollenwand__karte.rollenkarte { position: absolute; z-index: 3; top: 48px; left: 14px; right: auto; width: min(330px, 47%); padding: 8px 12px; border-radius: 16px; pointer-events: none;
+  background: rgb(var(--day-base, 23, 33, 44)); box-shadow: 0 10px 28px #0000005c, 0 0 0 1px color-mix(in srgb, var(--day-ink, #dfe9ee) 26%, transparent); }
+.stage .rollenpanel .rollenwand__karte--rechts.rollenkarte { left: auto; right: 14px; }
+.stage .rollenpanel .rollenwand__karte .filamentrolle { width: 64px; }
+
+/* ---- Rollenkarten: three lower cards in a row on the desktop ---- */
+.stage .panel .spool-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 6px; }
+.stage .panel .spool-grid .rollenkarte { gap: 9px; padding-block: 3px; font-size: 11.5px; line-height: 1.28; }
+.stage .panel .spool-grid .rolleninfo { gap: 2px; }
+.stage .panel .spool-grid .rollenkarte .rollentitel { font-size: 13.5px; line-height: 1.15; }
+.stage .panel .spool-grid .rollenstand { height: 5px; margin-block: 0; }
+.stage .panel .spool-grid .filamentrolle { width: 50px; }
+.stage .panel .spool-grid .rollengetrocknet { display: none; }   /* stands in the sheet of the spool */
+.stage .panel .spool-grid--dicht .filamentrolle { width: 46px; }
+/* a drying spool keeps the height of its row: the drying line stands where material and place stand (they are in the sheet and under the pointer) */
+.stage .panel .spool-grid .rollenkarte--trocknet .rollenmeta { display: none; }
+.stage .panel .spool-grid .rollenkarte--trocknet .rollentitel { order: -2; }
+.stage .panel .spool-grid .rollenkarte--trocknet .rollentrocknung { order: -1; }
+.spool-grid--weg .rollenkarte { opacity: .78; }
+.rollentrocknung { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--day-warm, #f0b35c); font-weight: 600; }
+.rollentrocknung > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rollentrocknung > i { flex: 1 1 28px; min-width: 22px; max-width: 120px; height: 4px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, currentColor 26%, transparent); }
+.rollentrocknung > i > i { display: block; height: 100%; background: currentColor; }
+
+/* ---- Fehlmengen & Einkauf, Top Materialien ---- */
+.einkauf-plus { flex: none; font-size: 11px; padding: 1px 6px; }
+.einkauf-mehr { align-self: flex-start; font-size: 11.5px; padding: 1px 6px; }
+.einkauf-rolle { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.einkauf-rolle:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+.top-material { flex: none; min-width: 44px; }
+
+/* ---- Bogen der Rolle ---- */
+.rollenfrage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, currentColor 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent); }
+.rollenfrage > p { flex: 1 1 100%; margin: 0; font-size: 13px; line-height: 1.45; }
+.rollengrund { flex: 1 1 100%; min-width: 100%; max-width: none; color: var(--day-warm, #f0b35c); }
+.rollentrocknet { align-items: center; font-size: 13px; }
+.rollentrocknet > .rollentrocknung { flex: 1 1 100%; }
+.rollentrocknet > .rollentrocknung > span { overflow: visible; white-space: normal; }
+.rollenlink { gap: 6px; }
+.rollenlink > .btn { flex: none; white-space: nowrap; }
+
+/* ---- Rollenleben: the prints that drew from the spool ---- */
+.rollenleben ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 1px; max-height: 168px; overflow: auto; scrollbar-width: thin; }
+.rollenleben__zeile { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto 84px; gap: 8px; align-items: baseline; width: 100%; padding: 5px 4px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; font-variant-numeric: tabular-nums; }
+button.rollenleben__zeile { cursor: pointer; }
+button.rollenleben__zeile:is(:hover, :focus-visible) { background: color-mix(in srgb, currentColor 8%, transparent); }
+.rollenleben__g { text-align: right; font-weight: 600; }
+.rollenleben__reicht { margin: 8px 0 4px; font-size: 12.5px; }
+.m-shell .rollenleben__zeile { grid-template-columns: 70px minmax(0, 1fr) auto; min-height: 40px; align-items: center; }
+.m-shell .rollenleben__erg { display: none; }

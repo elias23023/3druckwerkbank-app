@@ -1,10 +1,12 @@
 import { Projektaufgabe } from '../ui/Projektaufgabe';
 import { ueberfaellig, wartungsTermine } from '../lib/tagwerk';
+import { alsNaechstes, kindWort, projektTermine, tagesAufgaben } from '../lib/heuteplan';
 import { tipp } from '../ui/tipp';
 import { useBambu, isBusy } from '../lib/bambu';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './mobile.css';
 import { useWasser } from '../wasser/wasser'; // nach mobile.css: die Stylesheets des Looks kommen zuletzt
+import { projektBedarf } from '../lib/bedarf';
 import { useStore, availableGrams, activeProjects, archivedProjects, currentTasks, printProgress, printRemainingMin, STAGE_COLOR, isProjectBlocked } from '../store';
 import { useMaterialbestand } from '../lib/material';
 import { useShallow } from 'zustand/react/shallow';
@@ -206,17 +208,9 @@ function MStart({ now, look }: { now: Date; look: Look }) {
   const openSheet = useStore((st) => st.openSheet);
   const running = prints.filter((p) => p.status === 'läuft');
   const pv = weather?.data.hourly.length ? bestPvWindow(weather.data.hourly, settings.pvKwp, 3, now) : null;
-  const ev: { at: number; t: string; text: string; color: string }[] = [];
-  running.filter((p) => p.startedAt).forEach((p) => { const end = new Date(p.startedAt!).getTime() + p.estimatedMinutes * 60_000; ev.push({ at: end, t: p.resultDue ? 'Jetzt' : fmtTime(new Date(end)), text: p.resultDue ? `Ergebnis buchen: ${p.name}` : `Druck fertig: ${p.name}`, color: '#7cc6ff' }); });
-  appointments.filter((a) => new Date(a.at).getTime() > now.getTime() - 3600_000).forEach((a) => ev.push({ at: new Date(a.at).getTime(), t: dayLabel(a.at, now), text: a.title, color: '#c59bff' }));
-  for (const { d, m, at, late, tag } of wartungsTermine(devices, now, 24)) {
-    ev.push({
-      at: Math.max(now.getTime(), at), t: tag,
-      text: `${late ? 'Überfällig · ' : ''}${d.name}: ${m.title}`, color: '#ffb547',
-    });
-  }
-  currentTasks(tasks, projects).filter((t) => !t.done && !t.skipped && t.due && sameDay(new Date(t.due), now)).forEach((t) => ev.push({ at: new Date(t.due!).getTime(), t: fmtTime(t.due!), text: t.title, color: '#4ccf7a' }));
-  const events = ev.sort((a, b) => a.at - b.at).slice(0, 3);
+  // (30.12.) what has a date within a week, of every kind: dated tasks, project dates and maintenance were missing here (src/lib/heuteplan.ts)
+  const FARBE = { druck: '#7cc6ff', termin: '#c59bff', wartung: '#ffb547', aufgabe: '#4ccf7a', projekt: '#7cc6ff' } as const;
+  const events = alsNaechstes({ prints, appointments, wartung: wartungsTermine(devices, now, 7 * 24), tasks: currentTasks(tasks, projects), projects }, now).slice(0, 3).map((e) => ({ ...e, color: FARBE[e.art] }));
   return (
     <>
       {/* the very first start: one sentence about the example workshop */}
@@ -234,7 +228,7 @@ function MStart({ now, look }: { now: Date; look: Look }) {
         ))}
       </Card>
       <Card title="Als Nächstes" icon={<ICal />} onMore={() => navigate({ world: 'heute' })}>
-        {events.length === 0 ? <span className="muted small">Nichts anstehend.</span> : events.map((e, i) => <div key={i} className="m-row"><i className="dot" style={{ background: e.color }} /><span className="muted" style={{ width: 52 }}>{e.t}</span><span className="grow ellipsis">{e.text}</span></div>)}
+        {events.length === 0 ? <span className="muted small">Nichts anstehend.</span> : events.map((e) => <div key={e.key} className="m-row"><i className="dot" style={{ background: e.color }} /><span className="muted" style={{ width: 52 }}>{e.t}</span><span className="grow ellipsis">{e.text}</span></div>)}
       </Card>
     </>
   );
@@ -244,9 +238,10 @@ function MHeute({ now }: { now: Date }) {
   const { tasks, appointments, devices, projects, prints, settings, weather } = useStore(useShallow((st) => ({ tasks: st.tasks, appointments: st.appointments, devices: st.devices, projects: st.projects, prints: st.prints, settings: st.settings, weather: st.weather })));
   const a = useStore(useShallow((st) => ({ toggleTask: st.toggleTask, skipTask: st.skipTask, toggleMaintenance: st.toggleMaintenance, startNextPrint: st.startNextPrint, openSheet: st.openSheet })));
   const mine = currentTasks(tasks, projects);   // tasks of archived or deleted projects rest with their project
-  const open = mine.filter((t) => !t.done && !t.skipped).sort((x, y) => x.order - y.order);
+  const open = tagesAufgaben(mine, now).zeilen.map((z) => z.t);   // (30.12.) in the order of the day: overdue, today, without a date, later
   const done = mine.filter((t) => t.done).length;
   const due = wartungsTermine(devices, now, 72);
+  const dates = projektTermine(projects, now);   // (30.12.) the dates a person gave a project
   const upcoming = appointments.filter((x) => new Date(x.at).getTime() > now.getTime() - 3600_000).sort((x, y) => x.at.localeCompare(y.at)).slice(0, 3);
   const queued = prints.filter((p) => p.status === 'wartend');
   const printers = devices.filter((d) => d.kind === 'drucker');
@@ -255,7 +250,7 @@ function MHeute({ now }: { now: Date }) {
     <>
       <Card title="Aufgaben" icon={<IClock />} count={`${open.length} offen`}>
         {open.length === 0 ? <span {...leer()} className="muted small">{done ? `Alles erledigt (${done}).` : 'Noch keine Aufgaben. Aufgaben legst du im Projekt an.'}</span> : open.map((t) => (
-          <div key={t.id} {...weich(t.id)} className="m-row"><Check on={t.done} onClick={() => a.toggleTask(t.id)} /><div className="col grow" style={{ gap: 1 }}><span>{t.title}</span><span className="xs muted">{projects.find((p) => p.id === t.projectId)?.name ?? devices.find((d) => d.id === t.deviceId)?.name ?? t.kind}{t.due ? ` · ${relTime(t.due, now.getTime())}` : ''}</span></div><button className="btn btn--icon btn--ghost" onClick={() => a.skipTask(t.id)} aria-label="Überspringen"><ISkip width={16} height={16} /></button></div>
+          <div key={t.id} {...weich(t.id)} className="m-row"><Check on={t.done} label={`${t.title}: als erledigt markieren`} onClick={() => a.toggleTask(t.id)} /><div className="col grow" style={{ gap: 1 }}><span>{t.title}</span><span className="xs muted">{projects.find((p) => p.id === t.projectId)?.name ?? devices.find((d) => d.id === t.deviceId)?.name ?? kindWort(t.kind)}{t.due ? ` · ${relTime(t.due, now.getTime())}` : ''}</span></div><button className="btn btn--icon btn--ghost" onClick={() => a.skipTask(t.id)} aria-label={`${t.title}: überspringen`}><ISkip width={16} height={16} /></button></div>
         ))}
       </Card>
       <Card title="Drucker" icon={<IPrinter />}>
@@ -265,16 +260,17 @@ function MHeute({ now }: { now: Date }) {
       </Card>
       <Card title="Termine & Wartung" icon={<ICal />}>
         {upcoming.map((x) => <div key={x.id} className="m-row"><i className="dot" style={{ background: '#c59bff' }} /><span className="muted" style={{ width: 62 }}>{dayLabel(x.at, now)}</span><span className="grow ellipsis">{x.title}</span></div>)}
+        {dates.map((x) => <div key={x.key} className="m-row m-row--click" {...tipp(() => navigate({ world: 'projekte', projectId: x.projectId }))}><i className="dot" style={{ background: x.late ? '#ffb547' : '#7cc6ff' }} /><span className="muted" style={{ width: 62 }}>{x.late ? 'Überfällig' : x.wann.charAt(0).toUpperCase() + x.wann.slice(1)}</span><span className="grow ellipsis">{x.text}</span></div>)}
         {due.map(({ d, m, wann }) => (
           <div key={m.id} {...weich(m.id)} className="m-row">
-            <Check on={m.done} onClick={() => a.toggleMaintenance(d.id, m.id)} />
+            <Check on={m.done} label={`${d.name}: ${m.title}: als erledigt markieren`} onClick={() => a.toggleMaintenance(d.id, m.id)} />
             <div className="col grow" style={{ gap: 1 }}>
               <span>{d.name}: {m.title}</span>
               <span className="xs muted">{wann}</span>
             </div>
           </div>
         ))}
-        {upcoming.length + due.length === 0 ? <span {...leer()} className="muted small">Nichts anstehend.</span> : null}
+        {upcoming.length + due.length + dates.length === 0 ? <span {...leer()} className="muted small">Nichts anstehend.</span> : null}
       </Card>
     </>
   );
@@ -370,7 +366,7 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
         {prints.length === 0 ? <span className="muted small">Noch kein Druck.</span> : prints.slice(0, 4).map((pr) => <div key={pr.id} className="m-row m-row--click" {...tipp(() => st.openSheet({ kind: 'druck', printId: pr.id }))}><i className="dot" style={{ background: pr.status === 'läuft' ? '#7cc6ff' : pr.result === 'erfolg' ? '#4ccf7a' : pr.result === 'fehldruck' ? '#ff6b6b' : pr.result === 'nacharbeit' ? '#ffb547' : '#8a8f96' }} /><div className="col grow" style={{ gap: 1 }}><span className="small">{pr.name}</span><span className="xs muted">{pr.status === 'läuft' ? `${Math.round(printProgress(pr, now.getTime()) * 100)} % · noch ${fmtDuration(printRemainingMin(pr, now.getTime()))}` : pr.status === 'fertig' ? `${resultLabel(pr.result) || 'fertig'} · ${fmtDate(pr.finishedAt)}` : pr.status}</span></div></div>)}
       </Card>
       <Card title="Material" icon={<ILayers />} onMore={() => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'material' })}>
-        {p.requiredSpools.length === 0 ? <span className="muted small">Kein Bedarf hinterlegt.</span> : p.requiredSpools.map((r) => { const sp = st.spools.find((x) => x.id === r.spoolId); if (!sp) return null; const avail = availableGrams(sp); return <div key={r.spoolId} className="m-row"><span className="swatch" style={{ background: sp.colorHex }} /><div className="col grow" style={{ gap: 3 }}><div className="row row--between small"><span>{sp.label}</span><b>{r.grams} g</b></div><Stack parts={[{ value: avail, color: '#4ccf7a' }, { value: sp.reservedGrams, color: '#ffb547' }, { value: sp.initialGrams - sp.remainingGrams, color: 'rgba(255,255,255,.15)' }]} /><span className={`xs ${avail < r.grams ? 'pill pill--bad' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{avail < r.grams ? `fehlen ${fmtGrams(r.grams - avail)}` : `${fmtGrams(avail)} verfügbar`}</span></div></div>; })}
+        {p.requiredSpools.length === 0 ? <span className="muted small">Kein Bedarf hinterlegt.</span> : projektBedarf(p.id, st.projects, st.spools, st.prints).map((b) => { const sp = b.sp; const avail = availableGrams(sp); return <div key={sp.id} className="m-row"><span className="swatch" style={{ background: sp.colorHex }} /><div className="col grow" style={{ gap: 3 }}><div className="row row--between small"><span>{sp.label}</span><b>{b.printed > 0 ? `${fmtGrams(b.printed)} von ${fmtGrams(b.need)}` : fmtGrams(b.need)}</b></div><Stack parts={[{ value: avail, color: '#4ccf7a' }, { value: sp.reservedGrams, color: '#ffb547' }, { value: sp.initialGrams - sp.remainingGrams, color: 'rgba(255,255,255,.15)' }]} /><span className={`xs ${b.missing > 0 ? 'pill pill--bad' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{b.missing > 0 ? `fehlen ${fmtGrams(b.missing)}` : b.open <= 0 ? 'gedruckt' : `${fmtGrams(b.free)} auf der Rolle frei`}</span></div></div>; })}
       </Card>
       <Card title="Notizen" icon={<IList />} onMore={() => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'notizen' })}>
         <NotesField p={p} key={p.id} />
@@ -386,10 +382,10 @@ function MMaterial() {
   const [buy, setBuy] = useState('');
   const addBuy = () => { if (!buy.trim()) return; sh.add({ title: buy.trim(), qty: '1' }); setBuy(''); };
   const openItems = shopping.filter((x) => !x.done).length;
-  const { mats, mat: wahl, setMat, list, shortages } = useMaterialbestand(spools, projects);
+  const { mats, mat: wahl, setMat, list, shortages, spools: imRegal } = useMaterialbestand(spools, projects);   // (Runde 3) imRegal: without the spools put away as used up
   return (
     <>
-      <div className="m-grid2"><div className="glass m-stat"><b>{spools.length}</b><span>Rollen</span></div><div className="glass m-stat"><b>{fmtGrams(spools.reduce((a, x) => a + availableGrams(x), 0))}</b><span>verfügbar</span></div></div>
+      <div className="m-grid2"><div className="glass m-stat"><b>{imRegal.length}</b><span>{imRegal.length === 1 ? 'Rolle' : 'Rollen'}</span></div><div className="glass m-stat"><b>{fmtGrams(imRegal.reduce((a, x) => a + availableGrams(x), 0))}</b><span>verfügbar</span></div></div>
       {shortages.length ? <Card title="Fehlmengen" icon={<IBolt />}>{shortages.map((x, i) => { const title = `${x.sp.label} nachkaufen`; const listed = shopping.some((it) => !it.done && it.title === title); return <div key={i} className="m-row"><div className="col grow" style={{ gap: 1 }}><span className="small material-fehlmenge">{x.sp.label}: fehlen {fmtGrams(x.missing)}</span><span className="xs muted">{x.p.name}</span></div><button className="btn btn--sm" disabled={listed} onClick={() => sh.add({ title, qty: '1', price: x.sp.price, projectId: x.p.id, url: x.sp.reorderUrl })}>{listed ? 'Auf der Liste' : '+ Liste'}</button></div>; })}</Card> : null}
       <Card title="Rollen" icon={<ISpool />}>
         {mats.length > 1 ? <div className="pills"><button aria-pressed={wahl === 'alle'} className={`pill${wahl === 'alle' ? ' pill--on' : ''}`} onClick={() => setMat('alle')}>Alle</button>{mats.map((m) => <button key={m} aria-pressed={wahl === m} className={`pill${wahl === m ? ' pill--on' : ''}`} onClick={() => setMat(m)}>{m}</button>)}</div> : null}

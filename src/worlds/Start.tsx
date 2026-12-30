@@ -49,7 +49,7 @@ export function Start() {
         <Erststart variant="desktop" />
       </div>
       <button className="scroll-hint feld-etikett" onClick={() => navigate({ world: ziel })}>
-        <span>{ziel === 'heute' ? 'Scrollen zum Erkunden' : 'Scrollen · ' + LABELS[ziel][0]}</span><IDown />
+        <span>{ziel === 'heute' ? 'Weiter zu Heute' : 'Scrollen · ' + LABELS[ziel][0]}</span><IDown />
       </button>
       {/* the quote of the day: its own field at the right edge (it replaced the handwritten note bottom right) */}
       <Spruchfeld start />

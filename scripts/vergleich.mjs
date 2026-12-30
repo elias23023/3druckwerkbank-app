@@ -92,6 +92,22 @@ const SAETZE = {
     { id: 'handy-rolle', titel: 'Rolle am Handy', format: 'h390', was: 'Auswahlfelder mit 16 statt 12 px Schrift, Trocknungsprofil passt zum Material.', tun: async (s) => { await s.geh('#/material'); await s.klick('.m-main .m-row--click'); await s.kommt('a spool'); } },
     { id: 'ort', titel: 'Ort wählen, leere Werkstatt', format: 'd2000', leer: true, was: '„Ort wählen“ öffnet einen kleinen eigenen Bogen statt der ganzen Einstellungen.', tun: async (s) => { await s.geh('#/wetter'); await s.klick(s.page.locator('.stage .ui button').filter({ hasText: /Ort (wählen|festlegen)/ })); await s.kommt('Ort'); } },
   ],
+  // round 3 ("the worlds"): what a person sees every day. Scenes that open something new try it and stay where they are on the older build.
+  runde3: [
+    { id: 'heute', titel: 'Heute', format: 'd2000', was: 'Weniger Felder, die mehr sagen: Aufgaben in der Reihenfolge des Tages mit Platz für fünf Zeilen, „Als Nächstes“, ein Satz für den Tag.', tun: (s) => s.geh('#/heute', 1400) },
+    { id: 'heute-leer', titel: 'Heute, leere Werkstatt', format: 'd2000', leer: true, was: 'In der leeren Werkstatt bleiben nur Felder, die etwas zu sagen haben, mit einem einzigen Hauptknopf.', tun: (s) => s.geh('#/heute', 1400) },
+    { id: 'projekte', titel: 'Projekte', format: 'd2000', was: 'Die Reihe sagt, wo man steht, der Filter wählt wirklich aus, die Schilder zeigen Fortschritt und laufende Drucke.', tun: (s) => s.geh('#/projekte', 1400) },
+    { id: 'alle-inseln', titel: 'Projekte: Alle Inseln', format: 'd2000', was: 'Neu: alle Projekte auf einen Blick, mit Suche und Reihenfolge (Taste A).', tun: async (s) => { await s.geh('#/projekte', 900); await s.page.keyboard.press('a'); await s.page.waitForTimeout(1500); } },
+    { id: 'archiv', titel: 'Archiv', format: 'd2000', was: 'Die Galerie zeigt ganze Karten mit Namen, Filter bleiben stehen, die Zeitreise lässt sich antippen.', tun: (s) => s.geh('#/archiv', 1400) },
+    { id: 'druck', titel: '3D-Druck', format: 'd2000', was: 'Die Welt folgt dem Druck, der dich braucht. Die rechte Spalte schneidet nichts mehr ab.', tun: (s) => s.geh('#/druck', 1400) },
+    { id: 'druck-leer', titel: '3D-Druck, leere Werkstatt', format: 'd2000', leer: true, was: 'Kein erfundener Druck mehr in der eigenen Werkstatt.', tun: (s) => s.geh('#/druck', 1400) },
+    { id: 'material', titel: 'Material', format: 'd2000', was: 'Der ganze Bestand auf einen Blick: Rollenwand oder Karten, echte Suche, Marken für „wenig“ und „trocknet“.', tun: (s) => s.geh('#/material', 1400) },
+    { id: 'wetter', titel: 'Wetter', format: 'd2000', was: 'Ein Satz zum Tag, Warnungen oben, Kurve und Stundenkacheln auf derselben Zeitachse, Rat zum Drucken nur noch, wo er stimmt.', tun: (s) => s.geh('#/wetter', 1400) },
+    { id: 'wetter-nacht', titel: 'Wetter, nachts', format: 'd2000', zeit: 'nacht', ton: 'dunkel', was: 'Dasselbe bei Nacht im dunklen Ton.', tun: (s) => s.geh('#/wetter', 1400) },
+    { id: 'handy-heute', titel: 'Heute am Handy', format: 'h390', was: 'Aufgaben in der Reihenfolge des Tages, Termine der Projekte, Abhaken mit „Rückgängig“.', tun: (s) => s.geh('#/heute', 1200) },
+    { id: 'handy-start', titel: 'Start am Handy', format: 'h390', was: '„Als Nächstes“ nennt Aufgaben, Termine und Wartung der nächsten Tage.', tun: (s) => s.geh('#/start', 1200) },
+    { id: 'handy-wetter', titel: 'Wetter am Handy', format: 'h390', was: 'Der Wettersatz oben, Warnungen zuerst, Diagramme lassen sich wieder frei scrollen.', tun: (s) => s.geh('#/wetter', 1200) },
+  ],
   // round 2 ("the way in"): the sign-in page of a private site, the welcome, the account sheet, the workshops, the connection.
   // Needs two servers and an account on each (see the head).
   runde2: [

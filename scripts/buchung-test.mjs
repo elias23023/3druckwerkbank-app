@@ -1,0 +1,199 @@
+// node scripts/buchung-test.mjs   the bookkeeping behind a print: end time and printer hours, the grams the result sheet proposes,
+// what a project has cost, the offers after a booking, drafts that outlive an import (src/lib/buchung.ts), and the store
+// actions that use it (finishPrint, cancelPrint, updatePrint, archiveProject, importJson, resetDemo with "Rückgängig").
+// In-memory workshop: no browser, no account, no network.
+import { createServer } from 'vite';
+process.env.TZ = 'Europe/Vienna';
+let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
+const J = (x) => JSON.stringify(x);
+const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
+const { druckEnde, verbrauchVorschlag, rolleLeerSatz, bleibendeEntwuerfe, entwuerfeZurueck, bilanz, projektbilanz, bilanzZeile, druckStunden, meilensteinNachDruck, stationBeimStart, nochmal } = await import('../src/lib/buchung.ts');
+const H = 3_600_000, T0 = Date.parse('2026-12-28T09:02:00Z');
+const iso = (t) => new Date(t).toISOString();
+const g = (n) => `${Math.round(n)} g`;
+
+// ---- end time and hours (alltag-02) ----
+let e = druckEnde({ startedAt: iso(T0), estimatedMinutes: 120 }, T0 + 22 * H + 2 * 60_000);
+ok('booked 22 h after the start of a 2 h print: it ended when the estimate ran out', e.finishedAt === iso(T0 + 2 * H) && near(e.hours, 2), J(e));
+e = druckEnde({ startedAt: iso(T0), estimatedMinutes: 300 }, T0 + 3 * H);
+ok('failed and booked at 3 h of 5 h: it ended now, the printer worked 3 h', e.finishedAt === iso(T0 + 3 * H) && near(e.hours, 3), J(e));
+e = druckEnde({ startedAt: iso(T0), estimatedMinutes: 120 }, T0 + 2 * H);
+ok('booked exactly when the time is up', e.finishedAt === iso(T0 + 2 * H) && near(e.hours, 2), J(e));
+e = druckEnde({ estimatedMinutes: 120 }, T0);
+ok('a print without a start ends now and adds no hours', e.finishedAt === iso(T0) && e.hours === 0, J(e));
+e = druckEnde({ startedAt: iso(T0 + H), estimatedMinutes: 120 }, T0);
+ok('a start in the future (clock was changed): no negative hours', e.hours === 0 && e.finishedAt === iso(T0), J(e));
+
+// the Tagwerk card (src/lib/tagwerk.ts) takes end − start as the real print time: with the honest end it reads 2 h, not 22 h
+{
+  const { tagwerk, tagBeginn } = await import('../src/lib/tagwerk.ts');
+  const start = new Date(2026, 11, 28, 10, 2).getTime(), gebucht = new Date(2026, 11, 29, 8, 4);
+  const ende = druckEnde({ startedAt: iso(start), estimatedMinutes: 120 }, gebucht.getTime());
+  const druck = { id: 'a', printerId: 'd', name: 'Test', kind: 'test', status: 'fertig', result: 'erfolg', booked: true, estimatedMinutes: 120, gramsPlanned: 78, gramsUsed: 78, queueOrder: 0, startedAt: iso(start), finishedAt: ende.finishedAt };
+  const tag = tagwerk({ prints: [druck], devices: [] }, gebucht, { seit: tagBeginn(new Date(start)) });
+  ok('Tagwerk since the day of the print: one print, 120 min (the survey read "22 h 02 min Druckzeit")', tag.fertig === 1 && tag.minuten === 120 && tag.fakten.some((f) => /2 h Druckzeit/.test(f)), J(tag));
+  const alt = tagwerk({ prints: [{ ...druck, finishedAt: gebucht.toISOString() }], devices: [] }, gebucht);
+  ok('(the old stamp: the booking time as the end gave 1322 min)', alt.minuten === 1322, J(alt.minuten));
+  ok('Tagwerk of the booking morning: the print ended the day before and is not today\'s work', tagwerk({ prints: [druck], devices: [] }, gebucht).fertig === 0);
+}
+
+// ---- the grams the sheet proposes (alltag-03) ----
+const lauf = { startedAt: iso(T0), estimatedMinutes: 100, gramsPlanned: 120 };
+ok('came out or needs rework: the plan', verbrauchVorschlag(lauf, 'erfolg', T0 + 46 * 60_000) === 120 && verbrauchVorschlag(lauf, 'nacharbeit', T0 + 46 * 60_000) === 120 && verbrauchVorschlag(lauf, null, T0) === 120);
+ok('cancelled at 46 %: 55 of 120 g', verbrauchVorschlag(lauf, 'abgebrochen', T0 + 46 * 60_000) === 55, String(verbrauchVorschlag(lauf, 'abgebrochen', T0 + 46 * 60_000)));
+ok('failed at 60 % of 200 g: 120 g', verbrauchVorschlag({ startedAt: iso(T0), estimatedMinutes: 300, gramsPlanned: 200 }, 'fehldruck', T0 + 3 * H) === 120);
+ok('failed after the time was up: never more than the plan', verbrauchVorschlag(lauf, 'fehldruck', T0 + 30 * H) === 120);
+ok('more than the spool holds: one sentence', rolleLeerSatz(260, { remainingGrams: 250 }, g) === 'Auf der Rolle waren nur 250 g. Sie gilt danach als leer.' && rolleLeerSatz(250, { remainingGrams: 250 }, g) === undefined && rolleLeerSatz(260, undefined, g) === undefined);
+
+// ---- drafts (alltag-04) ----
+const entw = { 'pflege:1:[true,null,null,"d-x1c"]': { teile: [1] }, 'aufgabe:p1': 'x', 'tagebuch:"p1":': 'y' };
+ok('an import keeps the spare parts and drops form drafts', J(Object.keys(bleibendeEntwuerfe(entw))) === J(['pflege:1:[true,null,null,"d-x1c"]']) && J(bleibendeEntwuerfe(undefined)) === '{}');
+ok('undo puts back what the action removed', J(entwuerfeZurueck(entw, bleibendeEntwuerfe(entw), bleibendeEntwuerfe(entw))) === J({ ...bleibendeEntwuerfe(entw), 'aufgabe:p1': 'x', 'tagebuch:"p1":': 'y' }));
+ok('undo leaves a draft alone that was written again since, and answers nothing when nothing was removed', J(entwuerfeZurueck({ a: 1, b: 2 }, {}, { a: 9 })) === J({ a: 9, b: 2 }) && entwuerfeZurueck({ a: 1 }, { a: 1 }, { a: 1 }) === undefined);
+
+// ---- what a project has cost (alltag-10) ----
+const S = [{ id: 'pla', initialGrams: 1000, price: 20 }, { id: 'petg', initialGrams: 1000 }];
+const D = [{ id: 'a1', wattage: 150 }, { id: 'mk4', wattage: 90 }, { id: 'ohne' }];
+const E = { printerWatts: 120, pricePerKwh: 0.3 };
+const fertig = (id, extra) => ({ id, projectId: 'p', printerId: 'a1', spoolId: 'pla', status: 'fertig', result: 'erfolg', estimatedMinutes: 120, startedAt: iso(T0), finishedAt: iso(T0 + 2 * H), gramsUsed: 100, ...extra });
+let B = bilanz([fertig('a'), fertig('b', { printerId: 'mk4', result: 'fehldruck', gramsUsed: 260, estimatedMinutes: 300, finishedAt: iso(T0 + 3 * H) }), fertig('c', { status: 'abgebrochen', result: undefined, gramsUsed: 55, finishedAt: iso(T0 + H) }), fertig('d', { status: 'abgebrochen', result: undefined, gramsUsed: undefined }), fertig('e', { status: 'wartend', result: undefined, gramsUsed: undefined })], S, D, E);
+ok('prints, failures, cancelled with grams', B.prints === 2 && B.failed === 1 && B.cancelled === 1, J(B));
+ok('grams and what was lost', B.grams === 415 && B.gramsLost === 315, J(B));
+ok('hours as printed, not as estimated: 2 + 3 + 1', near(B.hours, 6), J(B));
+ok('energy by the wattage of each printer: 2 h × 150 W + 3 h × 90 W + 1 h × 150 W', near(B.kwh, 0.72), J(B));
+ok('cost: material by the price of the spool plus energy', near(B.materialEur, 8.3) && B.costEur === Math.round((8.3 + 0.72 * 0.3) * 100) / 100, J(B));
+B = bilanz([fertig('a', { printerId: 'ohne', spoolId: 'petg', startedAt: undefined, finishedAt: undefined })], S, D, E);
+ok('no wattage at the printer: the one of the settings; no price: 25 € per spool; no times: the estimate', near(B.kwh, 0.24) && near(B.materialEur, 2.5) && near(B.hours, 2), J(B));
+ok('an old booking stamped the next morning (22 h for a 2 h print) counts as 2 h', near(druckStunden({ estimatedMinutes: 120, startedAt: iso(T0), finishedAt: iso(T0 + 22 * H), status: 'fertig' }), 2));
+ok('only the prints of the project', projektbilanz('p', [fertig('a'), fertig('x', { projectId: 'q' })], S, D, E).prints === 1);
+const F = { grams: g, eur: (n) => `${n.toFixed(2).replace('.', ',')} €`, hours: (h) => `${Math.round(h)} h` };
+ok('the line', bilanzZeile(bilanz([fertig('a'), fertig('b', { result: 'fehldruck', gramsUsed: 260 })], S, D, E), F) === '2 Drucke · 360 g · 4 h · ≈ 7,38 € · 1 Fehldruck (260 g)', bilanzZeile(bilanz([fertig('a'), fertig('b', { result: 'fehldruck', gramsUsed: 260 })], S, D, E), F));
+ok('nothing booked: no line', bilanzZeile(bilanz([], S, D, E), F) === undefined && bilanzZeile(bilanz([fertig('e', { status: 'läuft' })], S, D, E), F) === undefined);
+
+// ---- the project moves with its prints (alltag-09): only offers ----
+const MS = ['Idee & Maße', 'Konstruktion', 'Testdruck', 'Anpassen', 'Finaldruck', 'Montage'].map((title, order) => ({ id: 'm' + order, title, done: false, order }));
+ok('a test print that came out: "Testdruck"', meilensteinNachDruck({ milestones: MS }, 'test', 'erfolg')?.milestoneId === 'm2');
+ok('a final print with rework: "Finaldruck", not "Testdruck"', meilensteinNachDruck({ milestones: MS }, 'final', 'nacharbeit')?.milestoneId === 'm4');
+ok('a failed print offers nothing', meilensteinNachDruck({ milestones: MS }, 'test', 'fehldruck') === undefined);
+ok('the milestone is reached or skipped already, or the project rests: nothing', meilensteinNachDruck({ milestones: MS.map((m) => (m.id === 'm2' ? { ...m, done: true } : m)) }, 'test', 'erfolg') === undefined && meilensteinNachDruck({ milestones: MS, archivedAt: 'x' }, 'test', 'erfolg') === undefined && meilensteinNachDruck({ milestones: [] }, 'final', 'erfolg') === undefined);
+ok('station before "Druck": offered at the start', stationBeimStart({ stage: 'Idee' })?.stage === 'Druck' && stationBeimStart({ stage: 'Vorbereitung' })?.knopf === 'Station auf Druck stellen');
+ok('station at or past "Druck", or archived: nothing', !stationBeimStart({ stage: 'Druck' }) && !stationBeimStart({ stage: 'Qualität' }) && !stationBeimStart({ stage: 'Idee', archivedAt: 'x' }));
+
+// ---- planned again (alltag-06) ----
+const alt = { name: 'Regalhalter Final', kind: 'final', printerId: 'a1', versionId: 'v2', spoolId: 'weiss', estimatedMinutes: 300, gramsPlanned: 200 };
+const R = [{ id: 'schwarz', material: 'PETG', remainingGrams: 920, reservedGrams: 0 }, { id: 'weiss', material: 'PLA', remainingGrams: 0, reservedGrams: 0 }, { id: 'weiss2', material: 'PLA', remainingGrams: 1000, reservedGrams: 0 }];
+let n = nochmal(alt, R, ['mk4', 'a1']);
+ok('every field as it was; the empty spool is replaced by the first of the same material that holds enough', J(n) === J({ name: 'Regalhalter Final', kind: 'final', printerId: 'a1', versionId: 'v2', spoolId: 'weiss2', minutes: 300, grams: 200 }), J(n));
+n = nochmal(alt, [R[0], { ...R[1], remainingGrams: 250 }, R[2]], ['mk4']);
+ok('the spool still holds enough: it stays; the printer is gone: none', n.spoolId === 'weiss' && n.printerId === undefined, J(n));
+ok('no spool of that material holds enough: the old one stays (the form then says so)', nochmal(alt, R.slice(0, 2), ['a1']).spoolId === 'weiss');
+
+// ---- the store ----
+const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true }, logLevel: 'silent' });
+try {
+  globalThis.window = Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false }) });
+  const memory = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: (k) => memory.delete(k) } });
+  globalThis.fetch = () => { throw new Error('no network in this test'); };
+  const { useStore, isProjectBlocked } = await vite.ssrLoadModule('/src/store.ts');
+  const st = () => useStore.getState();
+  const rolle = (id, rest, extra = {}) => ({ id, label: id, material: 'PLA', brand: '', colorName: '', colorHex: '#888888', initialGrams: 1000, remainingGrams: rest, reservedGrams: 0, location: '', price: 20, ...extra });
+  const drucker = (id, wattage) => ({ id, name: id, model: '', kind: 'drucker', status: 'bereit', location: '', hoursTotal: 10, maintenance: [], wattage });
+  const projekt = (id) => ({ id, name: id, description: '', type: 'Sonstiges / Universal', areas: [], tags: [], priority: 2, difficulty: 2, stage: 'Idee', progress: 0, favorite: false, createdAt: iso(T0), updatedAt: iso(T0), island: { kind: 'bibliothek', libraryId: 'werkstatt', frame: { ratio: 'quer', offsetX: 0, offsetY: 0, zoom: 1, style: 'holz' } }, milestones: MS, versions: [], files: [], notes: '', experiences: [], history: [], requiredSpools: [{ spoolId: 'pla', grams: 300 }] });
+  const frisch = () => useStore.setState({ projects: [projekt('p')], spools: [rolle('pla', 250), rolle('neu', 1000)], devices: [drucker('a1', 150), drucker('mk4', 90)], prints: [], tasks: [], reports: [] });
+  const plane = (extra = {}) => { st().enqueuePrint({ projectId: 'p', printerId: 'a1', spoolId: 'pla', name: 'Final', kind: 'final', estimatedMinutes: 300, gramsPlanned: 200, ...extra }); return st().prints.at(-1).id; };
+  const starte = (id, vorStunden) => useStore.setState({ prints: st().prints.map((x) => (x.id === id ? { ...x, status: 'läuft', startedAt: iso(Date.now() - vorStunden * H) } : x)), devices: st().devices.map((d) => (d.id === 'a1' ? { ...d, status: 'druckt' } : d)) });
+  const blockiert = () => isProjectBlocked(st().projects[0], { spools: st().spools, prints: st().prints, devices: st().devices }, Date.now());
+
+  frisch();
+  ok('store: 250 g for 300 g blocks the project', blockiert());
+  useStore.setState({ spools: [rolle('pla', 300), rolle('neu', 1000)] });
+  let id = plane();
+  ok('store: its own planned 200 g print does not block a project that has 300 g for 300 g', !blockiert() && st().spools[0].reservedGrams === 200);
+
+  // a late booking
+  starte(id, 22);
+  st().finishPrint(id, 'erfolg', 205);
+  let pr = st().prints.find((x) => x.id === id), dev = st().devices.find((d) => d.id === 'a1');
+  ok('store: booked 22 h after the start of a 5 h print: end = start + 5 h', Math.abs(Date.parse(pr.finishedAt) - (Date.parse(pr.startedAt) + 5 * H)) < 1000 && pr.booked && pr.gramsUsed === 205, J(pr));
+  ok('store: the line in the history carries the end of the print, not the moment of the booking', st().projects[0].history[0].title === 'Druck erfolgreich: Final' && st().projects[0].history[0].at === pr.finishedAt && st().projects[0].history[0].detail === '205 g verbraucht', J(st().projects[0].history[0]));
+  ok('store: the printer got 5 h, the spool lost 205 g and its reservation', near(dev.hoursTotal, 15, 0.01) && dev.status === 'bereit' && st().spools[0].remainingGrams === 95 && st().spools[0].reservedGrams === 0, J([dev.hoursTotal, st().spools[0]]));
+  ok('store: 205 of 300 g printed, 95 g open and there: not blocked', !blockiert());
+  st().undo();
+  ok('store: "Rückgängig" of the booking restores print, spool and hours', st().prints.find((x) => x.id === id).status === 'läuft' && st().spools[0].remainingGrams === 300 && st().devices.find((d) => d.id === 'a1').hoursTotal === 10);
+
+  // failed early
+  frisch(); id = plane(); starte(id, 3);
+  st().finishPrint(id, 'fehldruck', 260);
+  pr = st().prints.find((x) => x.id === id); dev = st().devices.find((d) => d.id === 'a1');
+  ok('store: failed at 3 h of 5 h adds 3 h, not 5', near(dev.hoursTotal, 13, 0.01) && Math.abs(Date.parse(pr.finishedAt) - Date.now()) < 2000, J([dev.hoursTotal, pr.finishedAt]));
+  ok('store: 260 g from a spool of 250 g: the spool is empty, the print keeps what was typed', st().spools[0].remainingGrams === 0 && pr.gramsUsed === 260);
+
+  // cancel a running print with grams
+  frisch(); id = plane({ estimatedMinutes: 100, gramsPlanned: 120 }); starte(id, 46 / 60);
+  st().cancelPrint(id, 55);
+  pr = st().prints.find((x) => x.id === id); dev = st().devices.find((d) => d.id === 'a1');
+  ok('store: cancelled at 46 %: 55 g leave the spool, the reservation goes', pr.status === 'abgebrochen' && pr.gramsUsed === 55 && st().spools[0].remainingGrams === 195 && st().spools[0].reservedGrams === 0, J([pr, st().spools[0]]));
+  ok('store: the printer got the elapsed 46 minutes and is free', near(dev.hoursTotal, 10 + 46 / 60, 0.01) && dev.status === 'bereit', String(dev.hoursTotal));
+  ok('store: the project has a line in its history', st().projects[0].history[0]?.title === 'Druck abgebrochen: Final' && st().projects[0].history[0].detail === '55 g verbraucht', J(st().projects[0].history[0]));
+  ok('store: the hint names the grams and offers "Rückgängig"', st().ui.toast?.undo && /Druck abgebrochen, 55 g gebucht/.test(st().ui.toast.text), J(st().ui.toast));
+  st().undo();
+  ok('store: "Rückgängig" of the cancelling restores everything', st().prints.find((x) => x.id === id).status === 'läuft' && st().spools[0].remainingGrams === 250 && st().spools[0].reservedGrams === 120 && st().devices.find((d) => d.id === 'a1').hoursTotal === 10 && st().projects[0].history.every((h) => !/abgebrochen/.test(h.title)));
+  st().cancelPrint(id);
+  ok('store: cancelled without grams books no material', st().prints.find((x) => x.id === id).gramsUsed === undefined && st().spools[0].remainingGrams === 250);
+  frisch(); id = plane();
+  st().cancelPrint(id, 80);
+  ok('store: a waiting print only leaves the queue (grams are ignored, no hours)', st().prints.find((x) => x.id === id).status === 'abgebrochen' && st().spools[0].remainingGrams === 250 && st().spools[0].reservedGrams === 0 && st().devices.find((d) => d.id === 'a1').hoursTotal === 10);
+
+  // change a waiting print
+  frisch(); id = plane();
+  st().updatePrint(id, { name: 'Final 2', kind: 'final', printerId: 'mk4', versionId: undefined, spoolId: 'neu', estimatedMinutes: 240, gramsPlanned: 180 });
+  pr = st().prints.find((x) => x.id === id);
+  ok('store: a waiting print changed: the reservation moves to the other spool', pr.name === 'Final 2' && pr.printerId === 'mk4' && pr.spoolId === 'neu' && st().spools[0].reservedGrams === 0 && st().spools[1].reservedGrams === 180, J([pr, st().spools.map((x) => x.reservedGrams)]));
+  st().updatePrint(id, { name: 'Final 2', kind: 'final', printerId: 'mk4', versionId: undefined, spoolId: 'neu', estimatedMinutes: 240, gramsPlanned: 150 });
+  ok('store: the same spool, fewer grams: only the difference', st().spools[1].reservedGrams === 150);
+  starte(id, 1); st().updatePrint(id, { name: 'x', kind: 'test', printerId: 'a1', spoolId: 'pla', estimatedMinutes: 1, gramsPlanned: 1 });
+  ok('store: a running print is not changed', st().prints.find((x) => x.id === id).name === 'Final 2' && st().spools[1].reservedGrams === 150);
+
+  // the report of the closing uses the same reckoning
+  frisch(); id = plane({ printerId: 'mk4', estimatedMinutes: 120, gramsPlanned: 100 });
+  useStore.setState({ prints: st().prints.map((x) => ({ ...x, status: 'läuft', startedAt: iso(Date.now() - 30 * H) })) });
+  st().finishPrint(id, 'erfolg', 100);
+  st().archiveProject('p', 'Hält.', []);
+  const rep = st().reports[0];
+  ok('store: the report reckons 2 h at the 90 W of that printer (0,18 kWh) and 100 g at 20 € per kg', rep.printsTotal === 1 && rep.hours === 2 && rep.gramsUsed === 100 && rep.costEur === Math.round((2 + 0.18 * st().settings.pricePerKwh) * 100) / 100, J(rep));
+
+  // the station is offered at a start, from whichever button it is entered
+  const { currentNotice } = await vite.ssrLoadModule('/src/lib/notice.ts');
+  frisch(); id = plane();
+  st().startNextPrint('a1');
+  let angebot = currentNotice();
+  ok('store: a start of a project on "Idee" offers the station, and sets nothing by itself', st().prints.find((x) => x.id === id).status === 'läuft' && angebot?.label === 'Station auf Druck stellen' && /„Idee“/.test(angebot.text) && st().projects[0].stage === 'Idee', J(angebot));
+  angebot.run();
+  ok('store: one tap sets the station to "Druck" and the offer is gone', st().projects[0].stage === 'Druck' && currentNotice() === null);
+  frisch(); id = plane();
+  st().startNextPrint('a1'); st().undo();
+  ok('store: the start taken back: the offer goes with it', st().prints.find((x) => x.id === id).status === 'wartend' && currentNotice() === null, J(currentNotice()));
+  frisch(); useStore.setState({ projects: [{ ...st().projects[0], stage: 'Druck' }] }); id = plane();
+  st().startNextPrint('a1');
+  ok('store: a project already on "Druck" gets no offer', currentNotice() === null);
+
+  // import and reset keep the spare parts; undo puts the form drafts and the date of the seed back
+  frisch();
+  const teil = 'pflege:1:[true,null,null,"a1"]';
+  st().setDraft(teil, { teile: [{ name: 'Düse 0,4 mm gehärtet', ort: '', anzahl: 2, minimum: 1 }] }); st().setDraft('aufgabe:p', 'Entwurf');
+  useStore.setState({ seededAt: '2026-11-01T00:00:00.000Z' });
+  const sicherung = st().exportJson();
+  ok('store: the export carries no drafts', !sicherung.includes('Düse'));
+  const r = st().importJson(JSON.stringify({ ...JSON.parse(sicherung), seededAt: '2026-12-24T00:00:00.000Z' }));
+  ok('store: import keeps the spare parts and drops the form draft', r.ok && !!st().ui.drafts[teil] && !('aufgabe:p' in st().ui.drafts), J(Object.keys(st().ui.drafts)));
+  st().undo();
+  ok('store: "Rückgängig" of the import brings the form draft and the date of the seed back', st().ui.drafts['aufgabe:p'] === 'Entwurf' && !!st().ui.drafts[teil] && st().seededAt === '2026-11-01T00:00:00.000Z', J([Object.keys(st().ui.drafts), st().seededAt]));
+  st().resetDemo();
+  ok('store: an emptied workshop keeps the spare parts', !!st().ui.drafts[teil] && !('aufgabe:p' in st().ui.drafts), J(Object.keys(st().ui.drafts)));
+  st().undo();
+  ok('store: "Rückgängig" of the emptying brings the form draft back', st().ui.drafts['aufgabe:p'] === 'Entwurf' && st().projects.length === 1);
+} finally { await vite.close(); }
+
+console.log(bad ? `\n${bad} failed` : '\nall good');
+process.exit(bad ? 1 : 0);

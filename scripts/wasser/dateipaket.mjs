@@ -27,7 +27,7 @@ try {
       page.waitForEvent('download'), page.getByRole('button',{name:'ZIP mit Projektdateien'}).click()
     ]);
     const data = await readFile(await download.path());
-    assert.match(download.suggestedFilename(),/^Werkstatt-\d{4}-\d{2}-\d{2}\.zip$/);
+    assert.match(download.suggestedFilename(),/^3druckwerkbank-(beispiel|meine-werkstatt)-\d{4}-\d{2}-\d{2}\.zip$/);   // (Runde 3) the name says which workshop
     assert(data.includes('werkstatt.json') && data.includes('zuordnung.json'));
     assert.equal(data.readUInt32LE(data.length-22),0x06054b50);
     assert.deepEqual(files,[]);

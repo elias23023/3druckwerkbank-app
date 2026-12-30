@@ -55,6 +55,9 @@ function Memories({ book }: { book: Chapter }) {
   const { at, project, report, print, title, text } = book.moments[index];
   const image = project?.island.kind === 'eigenes' && project.island.photoDataUrl;
   const next = (step: number) => setPage((index + step + count) % count);
+  // (Runde 3) a long year is not walked one memory at a time: the months that have memories, each a jump to its newest one
+  const months = book.moments.reduce<{ m: number; first: number; n: number }[]>((list, moment, i) => { const m = new Date(moment.at).getMonth(); const last = list[list.length - 1]; if (last && last.m === m) last.n++; else list.push({ m, first: i, n: 1 }); return list; }, []);
+  const here = new Date(at).getMonth();
   return <>
     <div className="jahrbuch__seite" aria-live="polite" aria-atomic="true">
       <img alt="" src={image || islandSrc(project?.island.libraryId ?? 'druck', 256)} className={image ? 'jahrbuch__foto' : ''} />
@@ -72,7 +75,10 @@ function Memories({ book }: { book: Chapter }) {
       {report && <button type="button" className="btn btn--sm" onClick={() => openSheet({ kind: 'bericht', reportId: report.id })}>Bericht</button>}
       {count > 1 && <button type="button" className="btn btn--icon" aria-label="Nächste Erinnerung" onClick={() => next(1)}><IChevR /></button>}
     </div>
-    {count > 1 && <span className="jahrbuch__nummer muted">Erinnerung {index + 1} von {count}</span>}
+    {count > 1 && <span className="jahrbuch__nummer muted">Erinnerung {index + 1} von {count}
+      {count > 6 && months.length > 1 ? <select className="select jahrbuch__monat" aria-label="Zu einem Monat springen" value={here} onChange={event => setPage(months.find(x => x.m === Number(event.target.value))?.first ?? 0)}>
+        {months.map(x => <option key={x.m} value={x.m}>{names[x.m]} · {x.n}</option>)}
+      </select> : null}</span>}
   </>;
 }
 

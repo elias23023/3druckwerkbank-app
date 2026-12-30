@@ -2,15 +2,19 @@
  * Gemeinsame Werkstatt (Node.js-Server): Abgleich je Eintrag statt als ein großer Block, mit Live-Kanal.
  * Der Store ist die lokale Kopie der gerade gewählten Werkstatt. Geänderte Einträge gehen kurz nach der Eingabe einzeln zum Server
  * (`/workshops/:id/ops`); Änderungen anderer kommen über Server-Sent Events an und werden nachgeladen (`/items?since=`).
- * Regeln: Lokale, noch nicht gesendete Änderungen an einem Eintrag gewinnen gegen eine gleichzeitige fremde Änderung desselben Eintrags.
+ * Regeln: Trifft eine fremde Änderung auf einen Eintrag mit eigener, noch nicht gesendeter Änderung, wird beides Feld für Feld
+ * zusammengeführt (src/lib/zusammenfuehren.ts); wo beide dasselbe Feld verschieden geändert haben, bleibt die eigene Fassung, und das
+ * wird gesagt. Der Server speichert eine Änderung nicht, wenn jemand den Eintrag nach dem hier bekannten Stand (`base`) geschrieben
+ * hat: Dann wird nachgeladen, zusammengeführt und neu gesendet.
  * Beim ersten Abgleich der persönlichen Werkstatt mit Daten auf beiden Seiten entscheidet der Nutzer.
  */
 import { useSyncExternalStore } from 'react';
 import { loadBambu, setLeseRolle } from './bambu';
-import { useStore, storeWriteFailed } from '../store';
-import type { PersistedState } from '../types';
+import { useStore, storeWriteFailed, suggestedProgress } from '../store';
+import type { PersistedState, Project } from '../types';
 import { internals as c } from './cloud';
-import { batches, connectionSentence, HintQueue, Refusals, refusalNotice, retryDelay, retrySentence, unsentKeys, withRole, type Op, type Rejected } from './syncBatch';
+import { batches, Calm, connectionSentence, HintQueue, MERGE_GIVEN_UP, Refusals, refusalNotice, retryDelay, retrySentence, Rounds, unsentKeys, withRole, type Op, type Rejected } from './syncBatch';
+import { entryWords, foreignNotice, memberWords, merge3, mergeNotice, quietChange, type Entry, type Foreign, type Told } from './zusammenfuehren';
 import { isDemo } from './workspace';
 import { clearFileCache } from './pwa';
 import { allowPhotoMove } from './staging';
@@ -44,12 +48,20 @@ export function useLive(): LiveState { return useSyncExternalStore((l) => { subs
 /** The state right now, for code outside React (the hook above is for components). */
 export const liveNow = (): LiveState => live;
 
-type Item = { coll: string; id: string; rev: number; value: Record<string, unknown> | null };
+type Item = { coll: string; id: string; rev: number; value: Record<string, unknown> | null; /** the account that wrote it last (a server before 30.12. names none) */ by?: number | null };
 type ItemsAnswer = { rev: number; role: Role; items: Item[] };
 type Values = Map<string, unknown>;
 const META_KEY = '3druckwerkbank:live';
 const INVITE_KEY = '3druckwerkbank:einladung';
-interface Meta { userId: number; wid: number; rev: number; hashes: Record<string, string>; /** the own settings are kept on this device only (see `shut`) */ shut?: boolean }
+interface Meta {
+  userId: number; wid: number; rev: number; hashes: Record<string, string>; /** the own settings are kept on this device only (see `shut`) */ shut?: boolean;
+  /**
+   * Entries changed here and not sent yet: what was agreed on them last (as text). After a reload this is what tells "they
+   * changed the name, I changed the note" from "we both changed everything" (`open`). Only for entries that wait, and only
+   * small ones (`basesNow`): an entry without it is merged as a whole (mine stays, and that is said).
+   */
+  bases?: Record<string, string>;
+}
 const readMeta = (): Meta | null => { try { return JSON.parse(localStorage.getItem(META_KEY) ?? 'null'); } catch { return null; } };
 const activeKey = (uid: number) => `3druckwerkbank:werkstatt:${uid}`;
 const clientId = Math.random().toString(36).slice(2, 12);
@@ -92,6 +104,7 @@ function apply(m: Values, keep: Set<string> = new Set()) {
   for (const [k, v] of cur) if (!keep.has(k)) synced.set(k, JSON.stringify(v));
 }
 const refused = new Refusals();
+const rounds = new Rounds(); // entries the server did not store because somebody else wrote them meanwhile: how often in a row
 /** What differs from the agreed state. `all`: also the own settings while they are `shut` (they are not sent, but they are still this browser's and win over what arrives). */
 function diff(all = false): Op[] {
   const cur = items(); const ops: Op[] = []; const skip = shut && !all ? own() : '';
@@ -104,7 +117,18 @@ function saveMeta() {
   // instead of sending the old stored copy as own changes and deletions
   if (storeWriteFailed) { try { localStorage.removeItem(META_KEY); } catch { /* ignore */ } return; }
   const hashes: Record<string, string> = {}; for (const [k, v] of synced) hashes[k] = c.hash(v);
-  try { localStorage.setItem(META_KEY, JSON.stringify({ userId, wid, rev, hashes, ...(shut ? { shut } : {}) } satisfies Meta)); } catch { /* voll: beim nächsten Start wird vollständig verglichen */ }
+  const bases = basesNow(); basesFor = bases ? Object.keys(bases).join('\n') : '';
+  try { localStorage.setItem(META_KEY, JSON.stringify({ userId, wid, rev, hashes, ...(shut ? { shut } : {}), ...(bases ? { bases } : {}) } satisfies Meta)); } catch { /* voll: beim nächsten Start wird vollständig verglichen */ }
+}
+// The agreed state of the entries that wait here, for the record (`Meta.bases`). Small ones only: a project with embedded
+// photos would fill the browser's storage a second time.
+const BASE_ONE = 150_000, BASE_ALL = 600_000;
+let basesFor = ''; // the entries the record holds a base for (so it is written anew only when that list changes)
+function waitingBases(): string[] { return diff(true).map((o) => o.key).filter((k) => { const t = synced.get(k); return !!t && t !== '\u0000' && t.length <= BASE_ONE; }); }
+function basesNow(): Record<string, string> | undefined {
+  const out: Record<string, string> = {}; let size = 0;
+  for (const k of waitingBases()) { const t = synced.get(k)!; if (size + t.length > BASE_ALL) continue; out[k] = t; size += t.length; }
+  return size ? out : undefined;
 }
 /**
  * Entries that lie in this browser and not in the account. While the sync runs: what differs from the agreed state. Without it
@@ -157,6 +181,56 @@ function tell(all = false) {
   // for a second try and gets its time anew (the same content is never said again, so nothing else would bring it back).
   const n = offer(text, 'Ansehen', () => { if (look(coll, id)) dropNotice(n); else renewNotice(n); }); noticeId = n;
 }
+/** A quiet hint with "Ansehen" where the entry can be looked at, without the step where it cannot (it is gone, or it has no place). */
+function sayCalm(text: string, at?: { coll: string; id: string }) {
+  if (!at || !entryTarget(at.coll, at.id, useStore.getState())) { toast(text); return; }
+  const n = offer(text, 'Ansehen', () => { if (look(at.coll, at.id)) dropNotice(n); else renewNotice(n); }, true);
+}
+/** What other members changed without touching anything of mine: one quiet hint, and not more often than every 10 s. */
+const news = new Calm<Foreign>(10_000, (list) => {
+  const text = foreignNotice(list); if (!text) return;
+  sayCalm(text, list.length === 1 && list[0].what !== 'weg' ? list[0] : undefined);
+});
+/** One entry both sides changed: theirs as it arrived, who wrote it, and what this browser had agreed on last (as text; unknown without). */
+type Clash = { key: string; theirs: Record<string, unknown> | null; by?: number | null; base?: string };
+const parseBase = (t?: string): Entry | undefined => { if (!t || t === '\u0000') return undefined; try { return JSON.parse(t) as Entry; } catch { return undefined; } };
+/**
+ * Lays together what both sides changed (src/lib/zusammenfuehren.ts). `cur`: the state as it shall be apart from the clashes
+ * (my copy of each clashing entry is still in it), `pending`: the entries with unsent changes of this browser.
+ * Their version goes into the store first, through the same door as all foreign data (`applyLive`, normalizeState): how it
+ * looks here is what the merged entry is compared with from then on, so only a real difference is sent. Then the merged
+ * entries follow, as changes of this browser. Answers what is worth saying.
+ */
+function mergeIn(cur: Values, clashes: Clash[], pending: Set<string>): Told[] {
+  const mine = clashes.map((x) => (cur.get(x.key) ?? null) as Entry | null);
+  const first: Values = new Map(cur); const rest = new Set(pending);
+  for (const x of clashes) { rest.delete(x.key); if (x.theirs === null) first.delete(x.key); else first.set(x.key, x.theirs); }
+  apply(first, rest);
+  const seen = items(); const next: Values = new Map(seen); const keep = new Set(rest); const told: Told[] = [];
+  clashes.forEach((x, i) => {
+    const theirs = (seen.get(x.key) ?? null) as Entry | null;
+    const m = merge3(parseBase(x.base), mine[i], theirs);
+    const j = x.key.indexOf('/'); const coll = x.key.slice(0, j);
+    // A project's progress is counted from its milestones unless it was set by hand (src/store.ts `setMilestone`). Where the
+    // milestones of both sides came together it is counted anew: either side's number speaks of its own ticks only.
+    if (coll === 'projects' && m.value && !m.same && m.value.progressManual !== true && ['milestones', 'progress'].some((k) => m.taken.includes(k) || m.kept.includes(k)) && Array.isArray(m.value.milestones)) {
+      m.value = { ...m.value, progress: suggestedProgress(m.value as unknown as Project) }; m.kept = m.kept.filter((k) => k !== 'progress');
+    }
+    if (!m.same) { keep.add(x.key); if (m.value === null) next.delete(x.key); else next.set(x.key, m.value); }
+    if (!(m.taken.length || m.kept.length || m.back || m.stays || m.booked)) return; // nothing of theirs met anything of mine
+    told.push({ coll, id: x.key.slice(j + 1), item: entryWords(coll, m.value ?? mine[i] ?? theirs), who: memberWords(x.by, live.members), self: x.by === userId, kept: m.kept, back: m.back, stays: m.stays, booked: m.booked });
+  });
+  if (keep.size > rest.size) apply(next, keep);
+  return told;
+}
+/** The one calm hint of a round in which entries were merged, with the way to the first of them. */
+function sayMerged(told: Told[]) {
+  const text = mergeNotice(told); if (!text) return;
+  sayCalm(text, told.find((t) => entryTarget(t.coll, t.id, useStore.getState())));
+}
+/** After a merge the merged entries wait to be sent: with the round that runs, or at once. */
+function resend() { if (pushing) again = true; else if (armed && !timer && diff().length) void push(); }
+
 /** The pause before the next try by itself; `wake` does the same at once. */
 function later(fn: () => void) {
   if (retry) clearTimeout(retry);
@@ -199,7 +273,12 @@ const forbidden = (e: unknown) => (e as { status?: number; kind?: string } | nul
 async function pushOnce(g: number) { try { await sendOnce(g); } finally { if (g === gen) publish(); } }
 async function sendOnce(g: number) {
   const pending = diff();
+  // somebody else wrote these again and again while this browser merged and sent: enough rounds, they wait like refused ones
+  for (const o of pending) if (rounds.over(o.key)) { refused.giveUp(o, MERGE_GIVEN_UP); rounds.done(o.key); }
   const ops = refused.eligible(pending);
+  // what was agreed on the waiting entries goes into the record before the first try: without a connection the try fails, and
+  // a reload after that must still know what both sides started from
+  if (pending.length && waitingBases().join('\n') !== basesFor) saveMeta();
   publish(pending.length); // an entry that was changed or taken has left the list of the refused
   if (!pending.length) {
     if (['speichert', 'fehler'].includes(c.getSync().status)) c.setSync({ status: 'bereit', error: undefined });
@@ -216,9 +295,11 @@ async function sendOnce(g: number) {
     const sk = own(); const alone = live.role === 'reader' && ops.length > 1 ? ops.filter((o) => o.key === sk) : [];
     for (const group of alone.length ? [alone, ops.filter((o) => o.key !== sk)] : [ops]) for (const part of batches(group)) {
       while (part.length) {
-        let r: { rev: number; kept?: boolean };
+        let r: { rev: number; kept?: boolean; conflicts?: { coll: string; id: string }[] };
         try {
-          r = await c.call(`${base()}/ops`, { json: { client: clientId, ops: part.map(o => {
+          // `base`: the revision this browser has loaded up to. An entry somebody wrote after it is not stored but named in
+          // `conflicts` (server/workshops.js `sift`), so the later of two no longer replaces the earlier one without a word.
+          r = await c.call(`${base()}/ops`, { json: { client: clientId, base: rev, ops: part.map(o => {
             const j = o.key.indexOf('/');
             return { coll: o.key.slice(0, j), id: o.key.slice(j + 1), value: o.value };
           }) } });
@@ -232,16 +313,22 @@ async function sendOnce(g: number) {
           continue;
         }
         if (g !== gen) return;
+        // not stored: somebody else wrote these entries meanwhile. They stay unsent; the pull below brings the other version
+        // and lays both together (`mergeIn`), the next round sends the result.
+        const clash = new Set((r.conflicts ?? []).map((x) => `${x.coll}/${x.id}`));
         for (const o of part) {
+          if (clash.has(o.key)) { rounds.hit(o.key); continue; }
+          rounds.done(o.key);
           if (o.value === null) { synced.delete(o.key); lastObj.delete(o.key); }
           else { synced.set(o.key, o.text!); lastObj.set(o.key, o.value); }
         }
-        sent = true;
+        if (part.length > clash.size) sent = true;
         // kept: the server held on to a booked print instead of our older copy - load it
-        const gap = r.rev !== newRev + 1 || !!r.kept;
+        const gap = r.rev !== newRev + 1 || !!r.kept || clash.size > 0;
         newRev = r.rev;
         if (gap) { await pull(g, true); if (g !== gen) return; }
         else rev = newRev;
+        if (clash.size) again = true;
         saveMeta();
         break;
       }
@@ -275,18 +362,33 @@ function push(): Promise<void> {
   pushing = active;
   return active;
 }
-/** Fremde Änderungen seit dem bekannten Stand holen. Einträge mit eigener, noch nicht gesendeter Änderung bleiben unberührt. */
+/** Fremde Änderungen seit dem bekannten Stand holen. Ein Eintrag mit eigener, noch nicht gesendeter Änderung wird mit der fremden zusammengeführt (`mergeIn`). */
 async function pull(g: number, quiet = false) {
   try {
     const r = await c.call<ItemsAnswer>(`${base()}/items?since=${rev}`);
     if (g !== gen) return;
+    let merged: Told[] = [];
     if (takeRole(r.role)) refreshList(true); // the role changed and the event about it was missed: the members are old as well
     if (r.items.length) {
       const pending = new Set(diff(true).map((o) => o.key)); const cur = items(); let changed = false;
-      for (const it of r.items) { const k = `${it.coll}/${it.id}`; if (pending.has(k)) { if (!settled(k, cur.get(k), it.value)) continue; pending.delete(k); } changed = true; if (it.value === null) cur.delete(k); else cur.set(k, it.value); }
-      if (changed) apply(cur, pending);
+      const clashes: Clash[] = []; const others: [string, Foreign][] = []; const sk = own();
+      for (const it of r.items) {
+        const k = `${it.coll}/${it.id}`;
+        if (pending.has(k)) {
+          if (settled(k, cur.get(k), it.value)) pending.delete(k);
+          else { if (k !== sk) clashes.push({ key: k, theirs: it.value, by: it.by, base: synced.get(k) }); continue; } // (the own settings stay this browser's, as a whole)
+        } else if (it.by !== null && it.by !== undefined && it.by !== userId && k !== sk && (it.value !== null || cur.has(k)) && !quietChange(cur.get(k), it.value)) {
+          // written by another member, and nothing of mine in the way: worth a quiet word (not for the own second device)
+          others.push([k, { coll: it.coll, id: it.id, item: entryWords(it.coll, it.value ?? cur.get(k)), who: memberWords(it.by, live.members), what: it.value === null ? 'weg' : cur.has(k) ? 'anders' : 'neu' }]);
+        }
+        changed = true; if (it.value === null) cur.delete(k); else cur.set(k, it.value);
+      }
+      if (clashes.length) merged = mergeIn(cur, clashes, pending);
+      else if (changed) apply(cur, pending);
+      news.add(others);
     }
     rev = Math.max(rev, r.rev); saveMeta(); revive(g);
+    if (merged.length) { sayMerged(merged); resend(); }
     if (!quiet && c.getSync().status === 'fehler' && !diff().length) c.setSync({ status: 'bereit', error: undefined });
   } catch (e) { if (g !== gen) return; const err = e as { status?: number }; if (err.status === 401) ended(); else if (err.status === 404) { dropPictures(); void start(userId); } }
 }
@@ -411,7 +513,7 @@ async function moveNext(g: number, moved: number, waits: number) {
 
 /** Eine Werkstatt öffnen: vollständig laden, mit der lokalen Kopie abgleichen, Live-Kanal starten. */
 async function open(id: number, g: number) {
-  if (es) { es.close(); es = null; } armed = false; pendingRemote = null; refused.clear(); synced.clear(); lastObj = new Map(); shut = false;
+  if (es) { es.close(); es = null; } armed = false; pendingRemote = null; refused.clear(); rounds.clear(); news.clear(); synced.clear(); lastObj = new Map(); shut = false;
   wid = id; c.setPlace(null); setLive({ activeId: id, members: [], invites: [], online: false, rejected: [] }); void loadBambu(id);
   try { localStorage.setItem(activeKey(userId), String(id)); } catch { /* ignore */ }
   c.setSync({ status: 'lädt', error: undefined, local: undefined, remote: undefined });
@@ -440,6 +542,23 @@ async function open(id: number, g: number) {
     if (lost) merged.set(sk, local.get(sk));
     apply(merged, mine);
     for (const k of mine) { if (local.has(k)) { if (remote.has(k)) synced.set(k, '\u0000'); else synced.delete(k); } else if (remote.has(k)) synced.set(k, '\u0000'); }
+    // Changed here while this browser was away from the account (closed, no network), and changed in the account as well since
+    // the two last agreed (the entry's revision is newer than the one of the record): laid together, not replaced. What was
+    // agreed then comes from the record (`Meta.bases`); without it this browser's version stays as a whole, and that is said.
+    const was = (k: string) => { const t = meta.bases?.[k]; return t !== undefined && c.hash(t) === meta.hashes[k] ? t : undefined; };
+    const revs = new Map(r.items.map((it) => [`${it.coll}/${it.id}`, it])); const clashes: Clash[] = []; const told: Told[] = [];
+    for (const k of mine) {
+      if (k === sk) continue;
+      const it = revs.get(k); const known = Object.hasOwn(meta.hashes, k);
+      if (it && it.value !== null && it.rev > meta.rev) clashes.push({ key: k, theirs: it.value, by: it.by, base: was(k) });
+      else if (it && it.value !== null && local.has(k) && was(k) !== undefined) synced.set(k, was(k)!); // untouched there: what was agreed still stands
+      else if (!it && known && local.has(k)) {
+        // gone from the account, changed here: this browser's version comes back (the push below sends it as a new entry)
+        const j = k.indexOf('/'); const coll = k.slice(0, j);
+        told.push({ coll, id: k.slice(j + 1), item: entryWords(coll, local.get(k)), who: null, kept: [], back: true });
+      }
+    }
+    if (clashes.length) told.push(...mergeIn(items(), clashes, new Set(mine)));
     arm(g); c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString() });
     // The record first, then the push. The store already holds what others changed (`apply` wrote it to the browser); with the
     // old record a tab closed before the first answer counted all of that as own changes at the next start, sent this device's
@@ -448,6 +567,7 @@ async function open(id: number, g: number) {
     saveMeta();
     if (diff().length) void push();
     publish(); // what was changed here without the account (no network, session ended) is known from the first moment
+    sayMerged(told);
     return;
   }
   // Liegt hier die Kopie einer ANDEREN Werkstatt (oder eines anderen Kontos), gehört der lokale Stand nicht in diese Werkstatt:
@@ -522,7 +642,7 @@ export function stop(keepUser = false) {
   for (const t of [timer, retry, pullTimer, moveTimer]) if (t) clearTimeout(t); timer = retry = pullTimer = moveTimer = null; retryFn = null;
   if (!keepUser) tries = 0; // a new try of `start` comes through here as well: its pauses go on growing
   if (noticeId) { dropNotice(noticeId); noticeId = 0; }
-  pushing = null; armed = false; again = false; pendingRemote = null; refused.clear(); synced.clear(); lastObj = new Map(); shut = false; wid = 0; rev = 0; c.setPlace(null); if (!keepUser) userId = 0;
+  pushing = null; armed = false; again = false; pendingRemote = null; refused.clear(); rounds.clear(); news.clear(); synced.clear(); lastObj = new Map(); shut = false; wid = 0; rev = 0; c.setPlace(null); if (!keepUser) userId = 0;
   setLive({ on: false, workshops: [], activeId: null, role: null, members: [], invites: [], online: false, rejected: [], waiting }); void loadBambu(null);
   if (!keepUser) {
     listenWake(false);
