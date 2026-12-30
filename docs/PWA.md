@@ -48,7 +48,7 @@ Fotos liegen im Node-Build als Dateien auf dem Server (`/api/files/<id>`, nur f�
 - Ohne Netz gibt es nur Fotos, die mit Netz schon einmal über den Worker kamen. Nach dem Anlegen des Speichers (Anmeldung, erster Start mit dieser Fassung) zählt ein Foto erst ab der nächsten echten Anfrage: Was der Browser im selben Tab noch im Arbeitsspeicher hat, fragt er nicht neu an.
 - Solange die Seite beim Start noch keine Antwort des Servers hat, und ohne Netz, zeigt die App die lokale Kopie der Werkstatt samt gespeicherten Fotos. Das ist dieselbe Lage wie bei den Daten im Browser-Speicher.
 - Nach dem Abmelden (nicht privat) bleiben die Daten im Browser, die Fotos als Dateien aber nicht: Sie zeigen sich erst nach der nächsten Anmeldung wieder.
-- PHP-Build und Browser ohne Service Worker: unverändert. Die Seite ruft im PHP-Build nichts davon auf, und dort gibt es keine Adressen `/api/files/…`.
+- Browser ohne Service Worker: unverändert, private Fotos kommen dort immer vom Server.
 
 ## Aktualisierung
 - Nächster Start mit Netz: Die Seite kommt aus dem Netz, also läuft sofort der neue Build. Der neue Service Worker lädt im Hintergrund, die Seite erkennt „das ist mein Build“ und lässt ihn still übernehmen. Kein Hinweis, kein Neuladen.
@@ -58,9 +58,9 @@ Fotos liegen im Node-Build als Dateien auf dem Server (`/api/files/<id>`, nur f�
 ## Server
 - `server/index.js`: `sw.js` bekommt `no-cache` (die Regel „`.js` = ein Jahr, unveränderlich“ gilt für sie nicht). Manifest und Symbole fallen ohnehin unter `no-cache`. **`sw.js` darf nie lange im CDN liegen**, sonst bekommt niemand mehr einen neuen Build angekündigt. `sw.js` nie löschen oder umbenennen (dann behalten Browser den alten Worker; zum Abschalten den Notausgang nehmen).
 - `.avif` bekommt dort den Typ `image/avif` (Express 4 kennt die Endung nicht und schickte `application/octet-stream`; live am 14.11. noch so). Ohne das kamen die Landschaften am Desktop nie in den Bildspeicher.
-- Der Server beantwortet weiterhin jede fehlende Datei, auch `/assets/…`, `/icons/…`, `/img/…`, mit der Startseite (200, `text/html`), live über das CDN genauso. Der Worker fängt das jetzt ab. Sauberer wäre ein 404 für fehlende Pfade mit Dateiendung in `app.get('*')`; das gehört nicht zu diesem Zweig und ist eine Entscheidung für den Hauptchat.
+- Fehlende Dateien unter `/assets`, `/img` und `/icons` beantwortet der Server mit 404, nie mit der Startseite (seit 14.11.). Der Worker prüft den Typ trotzdem.
 - Die CSP braucht keine Änderung (`default-src 'self'` deckt Service Worker und Manifest; mit der echten CSP-Zeile im Browser geprüft).
-- Alter PHP-Weg: `public/.htaccess` setzt für jede `.js`-Datei ein Jahr. Sollte dieser Weg je wieder live gehen, dort `sw.js` ausnehmen. Die App läuft dort auch ohne diese Änderung, nur käme ein neuer Service Worker verspätet an.
+- `public/.htaccess` gehört zum früheren statischen Weg (bis 10.11.) und setzt für jede `.js`-Datei ein Jahr. Der Node-Server wertet sie nicht aus. Sollte die Seite je wieder statisch laufen, dort `sw.js` ausnehmen.
 - Vor dem Hochladen: `grep -c __WB_ server/public/sw.js` gibt `0`.
 - Nach dem Einspielen `hosting_cache_clear` wie immer; danach prüfen:
   - `curl -sI https://3druckwerkbank.com/sw.js` zeigt `content-type: application/javascript` und `cache-control: no-cache`.

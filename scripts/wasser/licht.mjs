@@ -1,4 +1,4 @@
-// Start page regression check against a local VITE_API=node preview. No account or real weather required.
+// Start page regression check against a local preview. No account or real weather required.
 // WASSER_APP=http://127.0.0.1:4173 node scripts/wasser/licht.mjs
 import assert from 'node:assert/strict';
 import { APP, pw, setTheme, tonOf, wetterRoute } from './lib.mjs';

@@ -47,7 +47,5 @@ jobs:
           process.exit(off);"
       - name: Typen und Build wie für den Server
         run: npm run build
-        env:
-          VITE_API: node
       - name: Bekannte Lücken in den Paketen des Servers
         run: npm audit --omit=dev --audit-level=high --prefix server
