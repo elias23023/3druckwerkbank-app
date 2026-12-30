@@ -198,7 +198,7 @@ export function mountBambu(api, d) {
   function merge(l, wid, devId, print) {
     const cur = l.devices.get(devId); if (!cur || !print || typeof print !== 'object') return;
     const before = cur.live ?? {};
-    cur.raw = mergeReport(cur.raw, print); cur.live = { ...liveOf(cur.raw), at: Date.now() }; cur.online = true; cur.job = pickJob(cur);
+    const raw = mergeReport(cur.raw, print), live = liveOf(raw); cur.raw = raw; cur.live = { ...live, at: Date.now() }; /* reckoned first: a report that cannot be read leaves the picture as it was */ cur.online = true; cur.job = pickJob(cur);
     // a new job (another file, or printing begins): ask the cloud once what it knows about it (weight, filaments)
     const busy = (st) => st === 'RUNNING' || st === 'PREPARE' || st === 'PAUSE';
     if (cur.live.file !== before.file || busy(cur.live.state) !== busy(before.state)) {
@@ -257,7 +257,7 @@ export function mountBambu(api, d) {
   /** The newest entry of the cloud's list, if it is clearly the job the printer reports (same job number, or same title). */
   function pickJob(dev) {
     const t = dev.task, first = dev.first; if (!t || !first) return undefined; const raw = dev.raw ?? {};
-    const same = [raw.job_id, raw.task_id].some((v) => v !== undefined && String(v) !== '0' && String(t.id) === String(v)) || (typeof t.title === 'string' && t.title && (t.title === raw.subtask_name || t.title === dev.live?.file));
+    const same = [raw.job_id, raw.task_id].some((v) => (typeof v === 'string' || typeof v === 'number') && String(v) !== '0' && String(t.id) === String(v)) || (typeof t.title === 'string' && t.title && (t.title === raw.subtask_name || t.title === dev.live?.file));
     return same ? first : undefined;
   }
   async function start(wid, row) {
