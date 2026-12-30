@@ -19,7 +19,7 @@ import { pw, wetterRoute, zeitOf, sharp, args, abs } from './wasser/lib.mjs';
 
 const o = args({ vorher: '', nachher: '', aus: '', runde: 'r1', titel: '', 'vorher-name': 'vorher', 'nachher-name': 'nachher', nur: '', satz: '', seite: '', name: 'Vorher und nachher', standbild: '', tor: '', 'vorher-tor': '', 'nachher-tor': '', 'vorher-konto': '', 'nachher-konto': '' });
 const DEMO = '3druckwerkbank:v1';
-const FORMAT = { d2000: { w: 2000, h: 993, handy: false }, d1920: { w: 1920, h: 1080, handy: false }, h390: { w: 390, h: 844, handy: true } };
+const FORMAT = { d2000: { w: 2000, h: 993, handy: false }, d1920: { w: 1920, h: 1080, handy: false }, d1366: { w: 1366, h: 768, handy: false }, h390: { w: 390, h: 844, handy: true }, t820: { w: 820, h: 1180, handy: true } };
 const INHALT = '.stage .ui .panel, .m-main > *';
 
 // ---- helpers inside a scene ----
@@ -52,7 +52,7 @@ async function auf(browser, base, { format, ton = 'klar', zeit = 'tag', leer = f
       const p = st.projects.find((x) => !x.archivedAt && !x.deletedAt && !x.isTemplate);
       if (p) aufgaben.forEach((title, i) => st.tasks.push({ id: `t-vergleich-${i}`, projectId: p.id, title, done: false, kind: 'allgemein', order: 900 + i, createdAt: new Date(t0).toISOString() }));
       localStorage.setItem(k, JSON.stringify(j)); return p ? p.id : '';
-    }, [DEMO, ton === 'klar' ? 'hell' : 'dunkel', aufgaben, t0]);
+    }, [DEMO, ton === 'auto' ? 'auto' : ton === 'klar' ? 'hell' : 'dunkel', aufgaben, t0]);
     await page.reload({ waitUntil: 'networkidle' }); await page.waitForSelector('.m-shell, .stage', { timeout: 20000 });
   }
   await page.waitForTimeout(700);
@@ -107,6 +107,21 @@ const SAETZE = {
     { id: 'handy-heute', titel: 'Heute am Handy', format: 'h390', was: 'Aufgaben in der Reihenfolge des Tages, Termine der Projekte, Abhaken mit „Rückgängig“.', tun: (s) => s.geh('#/heute', 1200) },
     { id: 'handy-start', titel: 'Start am Handy', format: 'h390', was: '„Als Nächstes“ nennt Aufgaben, Termine und Wartung der nächsten Tage.', tun: (s) => s.geh('#/start', 1200) },
     { id: 'handy-wetter', titel: 'Wetter am Handy', format: 'h390', was: 'Der Wettersatz oben, Warnungen zuerst, Diagramme lassen sich wieder frei scrollen.', tun: (s) => s.geh('#/wetter', 1200) },
+  ],
+  // round 4 (wave B: shell and foundation): the phone, the search, sizes and tone, the brass instruments.
+  runde4: [
+    { id: 'druck', titel: '3D-Druck: Messinginstrumente', format: 'd2000', was: 'Fortschritt, Düse, Bett, Kammer und Feuchte im AMS als Instrumente aus einer Familie mit der Inseluhr.', tun: (s) => s.geh('#/druck', 1400) },
+    { id: 'druck-nacht', titel: '3D-Druck, nachts', format: 'd2000', zeit: 'nacht', ton: 'dunkel', was: 'Dieselben Instrumente im dunklen Ton.', tun: (s) => s.geh('#/druck', 1400) },
+    { id: 'suche', titel: 'Suche', format: 'd2000', was: 'Die leere Suche beginnt mit „Jetzt“: was gerade läuft und was als Nächstes dran ist.', tun: async (s) => { await s.geh('#/heute', 900); await s.page.keyboard.press('Control+k'); await s.page.waitForTimeout(1200); } },
+    { id: 'heute', titel: 'Heute', format: 'd2000', was: 'Größere kleine Schrift, kürzere Sätze, dieselbe Ruhe.', tun: (s) => s.geh('#/heute', 1400) },
+    { id: 'laptop', titel: 'Kleiner Laptop (1366 × 768)', format: 'd1366', was: 'Die feste Bühne schnitt hier Felder ab. Jetzt fließt die Seite, das Hauptfeld kommt zuerst.', tun: (s) => s.geh('#/heute', 1400) },
+    { id: 'laptop-druck', titel: '3D-Druck am kleinen Laptop', format: 'd1366', was: 'Dasselbe in der Druckwelt.', tun: (s) => s.geh('#/druck', 1400) },
+    { id: 'abend', titel: 'Sonnenuntergang, Einstellung „Automatisch“', format: 'd2000', zeit: '2026-11-13T16:32:00+01:00', ton: 'auto', was: 'Dunkel wird die App von selbst nur noch in der blauen Stunde und nachts, nicht schon am Abend.', tun: (s) => s.geh('#/heute', 1400) },
+    { id: 'handy-start', titel: 'Start am Handy', format: 'h390', was: '„Läuft gerade“ steht oben, die Inseln tragen Licht und Schild.', tun: (s) => s.geh('#/start', 1200) },
+    { id: 'handy-heute', titel: 'Heute am Handy', format: 'h390', was: 'Der Jetzt-Streifen über der Leiste zeigt den laufenden Druck auf jeder Seite.', tun: (s) => s.geh('#/heute', 1200) },
+    { id: 'handy-material', titel: 'Material am Handy', format: 'h390', was: 'Suche und Marken wie am Desktop, „+“ statt langer Knöpfe.', tun: (s) => s.geh('#/material', 1200) },
+    { id: 'handy-projekte', titel: 'Projekte am Handy', format: 'h390', was: 'Zeilen mit größerer Schrift und größeren Tippflächen.', tun: (s) => s.geh('#/projekte', 1200) },
+    { id: 'tablet', titel: 'Tablet hochkant (820 × 1180)', format: 't820', was: 'Zwei Spalten statt einer gedehnten Handyseite.', tun: (s) => s.geh('#/heute', 1200) },
   ],
   // round 2 ("the way in"): the sign-in page of a private site, the welcome, the account sheet, the workshops, the connection.
   // Needs two servers and an account on each (see the head).
