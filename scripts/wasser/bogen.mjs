@@ -12,7 +12,7 @@
 //     glas      a plain-glass button that opens one - desktop: "verwalten" in the head of a panel (world Druck, sheet "Geräte").
 //               The phone has none (its ghost buttons navigate, the buttons of its rows act in place): skipped there
 //     zeile     a row that opens one - phone: the running print on Start ("Läuft gerade"); desktop: the running print in the
-//               left column of Heute
+//               right column of Heute (.heute-druck)
 //     suche     the search - phone: the drop "Suche" of the head; desktop: the glass chip "Suche" of the top bar
 //   --bewegung  an = motion as it is, aus = reduced motion (the water is one still picture: then the rest pose can be compared
 //               pixel for pixel)
@@ -59,7 +59,7 @@
 // otherwise, e.g. vorher, is only shown: "anders"). --bild: one strip per case (at rest, REF, the seven pictures, after
 // closing), apps one under the other, in --out (default: a scratch folder that is named, kept only with --bild).
 import fs from 'fs'; import path from 'path';
-import { pw, args, fail, mkdir, outDir, strip, stack, diff, lookArg, lookBefore, lookAfter, setTheme, tonOf, wetterRoute, zeitOf, APP } from './lib.mjs';
+import { alleTropfen, pw, args, fail, mkdir, outDir, strip, stack, diff, lookArg, lookBefore, lookAfter, setTheme, tonOf, wetterRoute, zeitOf, APP } from './lib.mjs';
 
 const a = args({ app: '', toene: 'dunkel,klar', faelle: 'tropfen,glas,zeile,suche', bewegung: 'an,aus', out: '', look: 'eingebaut' }, { flags: ['bild'], choices: { toene: ['dunkel', 'klar'], faelle: ['tropfen', 'glas', 'zeile', 'suche'], bewegung: ['an', 'aus'] } });
 const WAS = ['handy', 'desktop', 'alles']; const was = a._[0] || 'alles'; if (!WAS.includes(was) || a._.length > 1) fail(`"${a._.join(' ')}": one of ${WAS.join(' | ')} (nothing = alles)`);
@@ -82,7 +82,7 @@ const CASES = {
     // over the demo's running print is plain glass (it would measure the same as "glas"). vor: 'faellig' makes the shown print due.
     tropfen: { hash: '#/druck', sel: '.panel--haupt .druck-oeffnen.btn--primary', vor: 'faellig', open: '.sheet', cover: '.sheet', close: 'sheet' },
     glas: { hash: '#/druck', sel: '.panel__head .btn', text: 'verwalten', open: '.sheet', cover: '.sheet', close: 'sheet' },
-    zeile: { hash: '#/heute', sel: '.panel-col--left .item--click', open: '.sheet', cover: '.sheet', close: 'sheet' },
+    zeile: { hash: '#/heute', sel: '.heute-druck', open: '.sheet', cover: '.sheet', close: 'sheet' },
     suche: { hash: '#/start', sel: '.topbar .topbar__search', open: '.cmd-back', cover: '.cmd', close: 'escape' },
   },
 };
@@ -101,6 +101,7 @@ async function open(kind, url, ton, reduced, vor) {
   const [w, h] = kind === 'handy' ? [390, 844] : [2000, 993];
   const t0 = zeitOf(ton === 'klar' ? 'tag' : 'nacht');
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: w, height: h }, deviceScaleFactor: 2, timezoneId: 'Europe/Vienna', locale: 'de-AT', reducedMotion: reduced ? 'reduce' : 'no-preference', ...(kind === 'handy' ? { isMobile: true, hasTouch: true } : {}) });
+  await alleTropfen(ctx);
   // not a first visit: the welcome of the wide scene is a modal dialog, a search opened from the page behind it gets no focus and no Escape
   await ctx.addInitScript(() => { try { localStorage.setItem('3druckwerkbank:willkommen', '1'); } catch { /* private mode */ } });
   const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));

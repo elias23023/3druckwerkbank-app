@@ -148,3 +148,36 @@
    white (kern.css): white on white, 1.3 to 1 in the dock. The petrol line of part 2, now for the whole tone; its light
    seat holds it over a dark scene (night). Islands light up instead (block "technik"). */
 :root[data-wa-ton="klar"] [data-wasser] { --wa-focus: 2px solid var(--wg-fokus, #15435b); }
+
+/* ---- Runde 3c: rollenleben ---- */
+/* The marks on the life line of a spool (src/ui/Rollenleben.tsx; sizes in src/styles/runde/material.css, which asks for these
+   inks by name): a print that came out, needed rework, failed, a drying. */
+:root [data-wasser] { --rl-gut: var(--sym-ok, #4ccf7a); --rl-nach: #ffb547; --rl-fehl: var(--sym-fehlt, #ff6b6b); --rl-trocken: #ffbd6b; }
+:root[data-wa-ton="klar"] [data-wasser] { --rl-nach: #a85a00; --rl-trocken: #b8620a; }
+
+/* ---- Runde 3c: wetterfragen ---- */
+/* The band of the sky under every hourly diagram of the weather (src/lib/werkstattwetter.ts, himmelFarbe, asks for these
+   names): night, the low sun at sunrise and sunset, day, and the grey the clouds bring by day and by night. The bead of
+   "jetzt" has its own dark edge. Light tone: a deeper day, so the band stands off the pale glass; dark tone: a lighter
+   night, so it stands off the dark one. */
+:root [data-wasser] { --hb-nacht: #4661b4; --hb-nacht-grau: #56637c; --hb-daemmer: #f0a067; --hb-tag: #84c9f7; --hb-tag-grau: #a9b6c3; --hb-ohne: #8296a8; --hb-perle: #12203a; --hb-rand: #c9d8ff8c; }
+:root[data-wa-ton="klar"] [data-wasser] :is(.panel, .m-card) { --hb-nacht: #4d66ab; --hb-nacht-grau: #5f6f8c; --hb-daemmer: #e58a4c; --hb-tag: #4fa9e6; --hb-tag-grau: #8496a7; --hb-ohne: #7b8fa1; --hb-rand: #17304c80; }
+/* The sign of a good answer for the workshop stands on a round of its own colour: a deeper green than the bare signs, so it keeps 3 to 1 there. */
+:root[data-wa-ton="klar"] [data-wasser] :is(.panel, .m-card) .wf[data-stand="gut"] .wf__zeichen { color: #0f4f28; }
+
+/* ---- Runde 3c: druckerbank ---- */
+/* The tiles of the bench of printers (src/ui/Druckerbank.tsx) are the same small panes as the values under them (fachglas.css);
+   the chosen one carries the light of a choice. A line that asks for something takes the warm ink of the plan. */
+@media (forced-colors: none) {
+  :root [data-wasser] .bank__platz { background: var(--wg-platte); box-shadow: var(--wg-innen); color: var(--day-ink); }
+  :root [data-wasser] .bank__platz.on { box-shadow: var(--wg-auswahl); }
+}
+:root [data-wasser] .bank__platz :is(.bank__stand, small) { color: var(--day-soft); }
+:root [data-wasser] .bank__platz .bank__stand--warn { color: var(--day-warm, inherit); }
+
+/* ---- Runde 3c: tagesband ---- */
+/* The band of the day (src/ui/Tagesband.tsx; sizes in src/styles/runde/heute.css, which asks for these names; the sky itself has
+   the colours of the weather's band, --hb-*, block "wetterfragen"): the good hours for printing, the rain that stands in the
+   sky, the ink on both, and what waits for you. Light tone: a deeper amber for the thin poles and points. */
+:root [data-wasser] { --tb-fenster: #f3b64a; --tb-regen: rgba(38, 78, 134, .92); --tb-dunkel: #2c1c00; --tb-hell: #f4f8ff; --tb-warn: #ffb547; }
+:root[data-wa-ton="klar"] [data-wasser] :is(.panel, .m-card) { --tb-warn: #b8620a; }

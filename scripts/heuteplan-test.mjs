@@ -2,7 +2,7 @@
 // tasks, what was ticked today, the dates of the projects, the list of what comes up, the next event and the sentence of the day.
 // Set the workshop time zone before the module builds its date formatters, including on UTC runners.
 process.env.TZ = 'Europe/Vienna';
-const { tagesAufgaben, heuteErledigt, projektTermine, ansteht, naechstesEreignis, tagessatz, alsNaechstes, kindWort, abstand, tagAbstand, istTrocknung, verschiebbar, aufMorgen, hake, hakenHinweis, wartungHinweis, spaetWort, trockenfenster } = await import('../src/lib/heuteplan.ts');
+const { tagesAufgaben, heuteErledigt, projektTermine, ansteht, tagessatz, alsNaechstes, kindWort, abstand, tagAbstand, istTrocknung, verschiebbar, aufMorgen, hake, hakenHinweis, wartungHinweis, spaetWort } = await import('../src/lib/heuteplan.ts');
 const { wartungsTermine } = await import('../src/lib/tagwerk.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
@@ -57,19 +57,11 @@ ok('tomorrow keeps its hour: "Morgen 15:10"', k[2].wann === 'Morgen 15:10', k[2]
 ok('the row of a project date leads to its project, the maintenance row to its device', k[3].projectId === 'Regal' && k[0].deviceId === 'p1s' && k[0].wartungId === 'm1' && k[0].late);
 ok('the empty workshop: nothing comes up', ansteht({ appointments: [], projects: [], wartung: [] }, NOW).length === 0);
 
-// ---- the next event (the strip under the island) ----
-let n = naechstesEreignis({ prints: [druck('clip')], tasks: [task('t', { due: iso(at(13, 40)) })], appointments: w.appointments }, NOW);
-ok('the nearest thing with an hour: the task at 13:40, before the print end at 14:00', n?.text === 'Aufgabe 13:40', J(n));
-n = naechstesEreignis({ prints: [druck('clip')], tasks: [], appointments: [] }, NOW);
-ok('a running print: "Druck fertig 14:00"', n?.text === 'Druck fertig 14:00', J(n));
-ok('a print that ends after midnight says "morgen"', naechstesEreignis({ prints: [druck('lang', { estimatedMinutes: 900 })], tasks: [], appointments: [] }, NOW)?.text === 'Druck fertig morgen 03:00');
-ok('a result that waits comes before everything', naechstesEreignis({ prints: [druck('clip', { resultDue: true })], tasks: [task('t', { due: iso(at(13)) })], appointments: [] }, NOW)?.text === 'Ergebnis buchen');
-ok('nothing with an hour: no event', naechstesEreignis({ prints: [], tasks: [task('ohne')], appointments: [] }, NOW) === undefined);
-
 // ---- the sentence of the day ----
 ok('an overdue task speaks first', tagessatz({ tasks: liste, prints: [] }, NOW) === 'Überfällig seit 2 h: ueber.', tagessatz({ tasks: liste, prints: [] }, NOW));
 ok('then the next task of today with its distance', tagessatz({ tasks: [task('Rolle holen', { due: iso(at(13, 40)) })], prints: [] }, NOW) === 'Als Nächstes: Rolle holen (in 1 h).', tagessatz({ tasks: [task('Rolle holen', { due: iso(at(13, 40)) })], prints: [] }, NOW));
 ok('a print whose time is up comes before the tasks', tagessatz({ tasks: liste, prints: [druck('Clip', { resultDue: true })] }, NOW).startsWith('„Clip“ ist fertig gedruckt'));
+ok('but not while its printer still works on it', tagessatz({ tasks: [], prints: [druck('Clip', { resultDue: true })] }, NOW, { amWerk: new Set(['Clip']) }) === 'Heute ist ein guter Tag, etwas zu erschaffen.' && tagessatz({ tasks: [], prints: [druck('Clip', { resultDue: true })] }, NOW, { amWerk: new Set(['andere']) }).startsWith('„Clip“ ist fertig'));
 ok('a task without a date by day', tagessatz({ tasks: [task('Bits sortieren')], prints: [] }, NOW) === 'Als Nächstes: Bits sortieren.');
 ok('in the evening the Tagwerk speaks when nothing is due any more', tagessatz({ tasks: [task('Bits sortieren')], prints: [] }, at(19), { abend: 'Ein Druck fertig.' }) === 'Ein Druck fertig.');
 ok('but not while something is overdue', tagessatz({ tasks: liste, prints: [] }, at(19), { abend: 'Ein Druck fertig.' }).startsWith('Überfällig'));
@@ -124,27 +116,22 @@ ok('the hint after a maintenance point names the point', wartungHinweis('Druckbe
 // words of the surface
 k = ansteht({ appointments: [], projects: [projekt('Regal', { plannedEnd: tag(2026, 11, 17) }), projekt('Box', { plannedEnd: tag(2026, 11, 19) })], wartung: [] }, NOW);
 ok('a late project date: "überfällig seit 3 Tagen" (the noun keeps its capital), "überfällig seit gestern"', J(k.map((x) => spaetWort(x.wann))) === J(['überfällig seit 3 Tagen', 'überfällig seit gestern']), J(k.map((x) => spaetWort(x.wann))));
-let f = trockenfenster(undefined, NOW);
-ok('no dry window: the reason names cold and damp too, and no "in den nächsten Stunden"', f.titel === 'Kein trockenes, mildes Fenster in Sicht' && f.zeile === 'zu kalt, zu feucht, Regen oder Wind', J(f));
-f = trockenfenster(iso(at(14)), NOW);
-ok('a dry window today: "Heute trocken, mild und ruhig", from its hour', f.titel === 'Heute trocken, mild und ruhig' && f.zeile === 'ab 14:00 Uhr, für Arbeiten draußen und zum Lüften', J(f));
-ok('tomorrow says "Morgen", the day after its weekday (the window is searched through the whole forecast)', trockenfenster(iso(at(10, 0, 21)), NOW).titel === 'Morgen trocken, mild und ruhig' && trockenfenster(iso(at(10, 0, 23)), NOW).titel === 'Montag trocken, mild und ruhig', trockenfenster(iso(at(10, 0, 23)), NOW).titel);
 
 // ---- the places that must use these rules (read as text: the store and the world need a browser to run) ----
 const { readFileSync } = await import('node:fs');
 const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-const store = lies('src/store.ts'), welt = lies('src/worlds/Heute.tsx'), karte = lies('src/ui/Tageskarte.tsx'), css = lies('src/styles/runde/heute.css');
+const store = lies('src/store.ts'), welt = lies('src/worlds/Heute.tsx'), karte = lies('src/ui/Tageskarte.tsx'), css = lies('src/styles/runde/heute.css'), band = lies('src/ui/Tagesband.tsx');
 ok('store: toggleTask runs over hake(), postponeTask over aufMorgen() and sets nothing when the list is the same', /toggleTask: \(tid\) => set\(\(s\) => hake\(s, tid, nowIso\(\)\)\)/.test(store) && /postponeTask: .*aufMorgen\(s\.tasks, tid, new Date\(\)\); return tasks === s\.tasks \? \{\} : \{ tasks \}/.test(store));
 ok('store: the hints of the ticks come from hakenHinweis() and wartungHinweis()', /undoable\(hakenHinweis\(t, get\(\)\.spools\)/.test(store) && /undoable\(wartungHinweis\(m\.title\)/.test(store));
 ok('Heute: no "Auf morgen" button on a drying', /z\.lage === 'spaeter' \|\| !verschiebbar\(t\) \? null : <button[^>]*heute-zeile__morgen/.test(welt));
 ok('Heute: "Druck neu planen" hands the failed print to the form (vorlage)', /s\.art === 'planen'\) openSheet\(\{ kind: 'neuerDruck', projectId: p\.id, vorlage: s\.printId \}\)/.test(welt));
 ok('Heute: the line for a new task is only cleared when a task was made (a reader keeps the words)', /const vor = useStore\.getState\(\)\.tasks;[^;]*addTask\([^;]*; if \(useStore\.getState\(\)\.tasks !== vor\) setText\(''\)/.test(welt));
-ok('Heute: a late date goes through spaetWort(), nothing lowers the whole text', welt.includes('spaetWort(a.wann)') && !/wann\.toLowerCase\(\)/.test(welt));
-ok('Heute: the dry window speaks through trockenfenster(); the old reason is gone', welt.includes('trockenfenster(dry?.start, now)') && !welt.includes('Regen oder Wind in den nächsten Stunden') && !welt.includes('Kein trockenes Fenster in Sicht'));
+ok('band of the day: a late date goes through spaetWort(), nothing lowers the whole text', band.includes('spaetWort(k.wann)') && !/wann\.toLowerCase\(\)/.test(band + welt));
+ok('band of the day: the weather only from a forecast that reaches now, never the stored "current"', band.includes('laufendeStunde(d.hourly, t)') && band.includes('hasPlace(s.location)') && !/\.current\.(temp|code)/.test(band));
 ok('Heute and the card of the day: the weather of now comes from jetztWerte(), never from the stored "current"', welt.includes('jetztWerte(weather?.data, jetzt)') && karte.includes('jetztWerte(weather?.data, now)') && !/weather\.data\.current/.test(welt) && !/weather\.data\.current/.test(karte));
 const nackt = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/var\(--[\w-]+,\s*(?:#[0-9a-f]{3,8}|rgba?\([^)]*\))\s*\)/gi, 'var()').match(/#[0-9a-f]{3,8}\b|rgba?\(/gi);
 ok('heute.css: no bare colour literal (colours live in the look; a literal only as the fallback of a var())', !nackt, J(nackt));
-ok('heute.css: the prints field is bounded and scrolls, so the tasks keep their rows', /\.panel\.heute-drucke \{ flex: 0 0 auto; max-height: 55%; \}/.test(css) && /\.panel\.heute-drucke > \.panel__body \{[^}]*overflow-y: auto/.test(css));
+ok('heute.css: the prints field is bounded and scrolls, so the weather below it stays', /\.panel\.heute-drucke \{ flex: 0 0 auto; max-height: 62%; \}/.test(css) && /\.panel\.heute-drucke > \.panel__body \{[^}]*overflow-y: auto/.test(css));
 
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');
 process.exit(bad ? 1 : 0);

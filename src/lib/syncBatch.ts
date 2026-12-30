@@ -24,7 +24,7 @@ export function* batches(ops: Op[]) {
 export type Rejected = { coll: string; id: string; reason?: string };
 /** The same entry with the words to name it once to the user ("Projekt „Gartenhaus“"). */
 export type Named = Rejected & { item: string };
-type Refusal = { text?: string; item: string; reason: string };
+type Refusal = { text?: string; item: string; reason: string; /** the workshop was full (server/workshops.js, LIMITS): nothing is wrong with the entry */ full?: boolean };
 const labels: Record<string, string> = {
   projects: 'Projekt', tasks: 'Aufgabe', spools: 'Rolle', prints: 'Druck', devices: 'Gerät',
   reports: 'Bericht', appointments: 'Termin', energy: 'Energie', shopping: 'Einkauf', settings: 'Einstellungen',
@@ -40,6 +40,7 @@ export function refusalReason(status: number | undefined, message?: string): str
   if (why === 'Bild' || why === 'Dateien') return 'Ein Bild lässt sich so nicht speichern. Bitte entferne es oder wähle es neu.';
   if (why === 'Link') return 'Der Einkaufslink muss mit http:// oder https:// beginnen.';
   if (why) return 'Der Server nimmt den Eintrag in dieser Form nicht an.';
+  if (/^Die Werkstatt ist voll/.test(message ?? '')) return sentence(message);   // (server/workshops.js, LIMITS)
   if (status === 413) return 'Der Eintrag ist zu groß. Bitte entferne Fotos daraus.';
   return sentence(message) || 'Bitte prüfe die Eingabe.';
 }
@@ -57,6 +58,8 @@ export class Refusals {
   clear() { this.entries.clear(); this.told.clear(); }
   /** The user asks to try again: everything is sent once more. What was already said is not said twice for the same content. */
   retry() { this.entries.clear(); }
+  /** Something was deleted in the workshop: what was refused only because it was full is sent again. Answers whether there was any. */
+  roomMade() { let any = false; for (const [key, r] of this.entries) if (r.full) { this.entries.delete(key); any = true; } return any; }
   eligible(ops: Op[]) {
     const current = new Map(ops.map(op => [op.key, op]));
     for (const [key, rejection] of this.entries) {
@@ -89,12 +92,12 @@ export class Refusals {
 
   /** Only a validation error naming this precise operation can be isolated. The server validates before writing. */
   refuse(part: Op[], error: unknown) {
-    const e = error as { status?: number; coll?: unknown; id?: unknown; message?: string } | null;
+    const e = error as { status?: number; kind?: string; coll?: unknown; id?: unknown; message?: string } | null;
     if (!e || (e.status !== 400 && e.status !== 413) || typeof e.coll !== 'string' || typeof e.id !== 'string' || e.coll.includes('/')) return false;
     const index = part.findIndex(op => op.key === `${e.coll}/${e.id}`);
     if (index < 0) return false;
     const [op] = part.splice(index, 1);
-    this.entries.set(op.key, { text: op.text, item: itemWords(op), reason: refusalReason(e.status, e.message) });
+    this.entries.set(op.key, { text: op.text, item: itemWords(op), reason: refusalReason(e.status, e.message), ...(e.kind === 'full' ? { full: true } : {}) });
     return true;
   }
   /**

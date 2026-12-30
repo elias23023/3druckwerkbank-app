@@ -133,18 +133,3 @@ export function materialfarbe(name: string): string {
   let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 360;
   return `hsl(${h} 62% 68%)`;
 }
-
-/** A print as the life of a spool needs it (PrintJob, src/types.ts). */
-export interface Lebensdruck { id: string; spoolId?: string; projectId?: string; name: string; status: string; result?: string; gramsUsed?: number; gramsPlanned: number; finishedAt?: string; startedAt?: string }
-/**
- * The life of a spool told by its prints: every booked print that drew from it, the newest first, what they took together,
- * and for how many prints like the last good one the free rest still lasts (undefined without such a print).
- */
-export function rollenleben<T extends Lebensdruck>(spool: Pick<Rolle, 'id' | 'remainingGrams' | 'reservedGrams'>, prints: readonly T[]): { drucke: T[]; summe: number; letzter?: number; reicht?: number } {
-  const zeit = (p: Lebensdruck) => Date.parse(p.finishedAt ?? p.startedAt ?? '') || 0;
-  const drucke = prints.filter((p) => p.spoolId === spool.id && (p.gramsUsed ?? 0) > 0 && p.status !== 'wartend' && p.status !== 'geplant' && p.status !== 'läuft').sort((a, b) => zeit(b) - zeit(a));
-  const summe = drucke.reduce((a, p) => a + (p.gramsUsed ?? 0), 0);
-  const gut = drucke.find((p) => p.status === 'fertig' && p.result !== 'fehldruck');
-  const letzter = gut?.gramsUsed;
-  return { drucke, summe, letzter, reicht: letzter ? Math.floor(freiGramm(spool) / letzter) : undefined };
-}

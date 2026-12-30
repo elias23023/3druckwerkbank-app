@@ -11,6 +11,11 @@ const ROLES = ['owner', 'editor', 'reader'];
 export const IMAGE_DATA = /^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/;
 const MAX_ITEM_BYTES = 3 * 1024 * 1024;
 const MAX_OPS = 2000;
+// How much one workshop may hold. Measured with scripts/daten-gross.mjs: a busy workshop writes about 900 entries and 0.5 MB a year,
+// 5 300 entries and 3 MB after six years; every browser of every member keeps all of it in at most 5 MB. So no workshop anybody
+// works in gets near these numbers, and an account can no longer fill the database (before: 60 x 2000 entries a minute, no end).
+// Deleted entries stay as empty rows (the other devices learn of the deletion from them) and have their own, higher limit.
+export const LIMITS = { entries: Number(process.env.WB_MAX_ENTRIES) || 50_000, rows: 200_000, bytes: 40 * 1024 * 1024 };
 const READER_BYTES = 64 * 1024; // the whole request of a reader: one settings entry is a few hundred bytes
 const SAME_ID = new Intl.Collator('en', { sensitivity: 'base' }); // roughly how the column `id` compares: without case and accents
 
@@ -74,6 +79,26 @@ export function sift(ops, stored, base) {
   return { write, conflicts, same };
 }
 
+/**
+ * Does a change still fit? `have`: what the workshop holds ({ entries, rows, bytes }), `sizes`: `coll/id` -> size of the stored entry
+ * (null: a deleted one, missing: there is none), only for the entries of this change. Answers the first change that no longer fits,
+ * or null. Deleting always fits, and so does changing an entry without making it larger: a full workshop can be tidied up.
+ */
+export function overLimit(have, ops, sizes, max = LIMITS) {
+  let { entries, rows, bytes } = have; const now = new Map(sizes);
+  for (const op of ops) {
+    const key = `${op.coll}/${op.id}`; const old = now.get(key); const size = op.value === null ? null : Buffer.byteLength(JSON.stringify(op.value));
+    if (old === undefined && size === null) continue; // deletes what never was: nothing is written (`writeItems`)
+    if (old === undefined) rows += 1;
+    if (size !== null && (old === undefined || old === null)) entries += 1; else if (size === null && typeof old === 'number') entries -= 1;
+    bytes += (size ?? 0) - (old ?? 0); now.set(key, size);
+    if (op.coll === 'settings' || size === null) continue;
+    if (typeof old !== 'number' && (entries > max.entries || rows > max.rows)) return op;
+    if (bytes > max.bytes && size > (old ?? 0)) return op;
+  }
+  return null;
+}
+
 export function mountWorkshops(api, d) {
   const { q, one, pool, requireUser, fail, wrap, sha256, cookieOf, str, validEmail, throttle, mayMail, sendMail, mailReady, BASE_URL, bigBody, oneMoreBody, writeLimit } = d;
   const logError = d.logError ?? ((what, e) => console.error(what, e?.code ?? e?.name ?? 'error'));
@@ -95,13 +120,40 @@ export function mountWorkshops(api, d) {
     return { u, id, role };
   };
 
+  // What a workshop holds at most: counted once per process, then only added to (never less than the truth), and counted again when
+  // that sum reaches a limit. A plain save therefore costs no counting. Runs inside the transaction that holds the workshop's row.
+  const held = new Map();
+  async function checkRoom(conn, id, list) {
+    const add = { n: list.length, bytes: list.reduce((a, o) => a + (o.value === null ? 0 : Buffer.byteLength(JSON.stringify(o.value))), 0) };
+    let h = held.get(id); const near = () => h.entries + add.n > LIMITS.entries || h.rows + add.n > LIMITS.rows || h.bytes + add.bytes > LIMITS.bytes;
+    if (!h || near()) {
+      const [[r]] = await conn.query('SELECT COUNT(*) AS n, COALESCE(SUM(deleted = 0), 0) AS e, COALESCE(SUM(LENGTH(json)), 0) AS b FROM items WHERE workshop_id = ?', [id]);
+      h = { entries: Number(r.e), rows: Number(r.n), bytes: Number(r.b) }; if (held.size > 5000) held.clear(); held.set(id, h);
+      if (near()) {
+        const sizes = new Map();
+        for (const coll of new Set(list.map((o) => o.coll))) {
+          const ids = [...new Set(list.filter((o) => o.coll === coll).map((o) => o.id))];
+          const [rows] = await conn.query(`SELECT id, deleted, LENGTH(json) AS n FROM items WHERE workshop_id = ? AND coll = ? AND id IN (${ids.map(() => '?').join(',')})`, [id, coll, ...ids]);
+          for (const x of rows) sizes.set(`${coll}/${x.id}`, Number(x.deleted) || x.n === null ? null : Number(x.n));
+        }
+        const op = overLimit(h, list, sizes);
+        // the answer names the entry, as with any refused one: the app keeps it, says why, and sends the rest
+        if (op) { try { fail(413, 'Die Werkstatt ist voll. Lösche, was du nicht mehr brauchst, dann wird auch das gespeichert.', 'full'); } catch (e) { e.entry = { coll: op.coll, id: op.id }; throw e; } }
+      }
+    }
+    held.set(id, { entries: h.entries + add.n, rows: h.rows + add.n, bytes: h.bytes + add.bytes });
+  }
+
   /** Applies entries inside an open transaction and returns the new revision. */
   async function writeItems(conn, workshopId, userId, ops) {
     await conn.execute('UPDATE workshops SET rev = LAST_INSERT_ID(rev + 1) WHERE id = ?', [workshopId]);
     const [[{ rev }]] = await conn.query('SELECT LAST_INSERT_ID() AS rev');
     for (const op of ops) {
+      // A deletion empties the row there is and never makes one: with made-up ids an account could otherwise fill the table with
+      // empty rows no tidying up removes, until nobody in the workshop can add anything.
+      if (op.value === null) { await conn.execute('UPDATE items SET json = NULL, rev = ?, deleted = 1, updated_by = ?, updated_at = NOW() WHERE workshop_id = ? AND coll = ? AND id = ?', [rev, userId, workshopId, op.coll, op.id]); continue; }
       await conn.execute('INSERT INTO items (workshop_id, coll, id, json, rev, deleted, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE json = VALUES(json), rev = VALUES(rev), deleted = VALUES(deleted), updated_by = VALUES(updated_by), updated_at = NOW()',
-        [workshopId, op.coll, op.id, op.value === null ? null : JSON.stringify(op.value), rev, op.value === null ? 1 : 0, userId]);
+        [workshopId, op.coll, op.id, JSON.stringify(op.value), rev, 0, userId]);
     }
     return Number(rev);
   }
@@ -280,6 +332,7 @@ export function mountWorkshops(api, d) {
       }
       // nothing left to store (every change conflicted, or is what is stored already): no new revision
       if (!list.length) return { rev: Number(ws.rev), kept, conflicts, wrote: false };
+      await checkRoom(conn, id, list);
       return { rev: await writeItems(conn, id, u.id, list), kept, conflicts, wrote: true };
     });
     if (wrote) tell(id, { rev, by: u.id, client: kept ? '' : str(req.body?.client, 40) }); // kept: the sender has to load what the server kept as well

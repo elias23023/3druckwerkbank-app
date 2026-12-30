@@ -31,6 +31,12 @@ try {
     assert.equal(W.WEATHER_FIELDS, 3, 'a forecast stored with the old reading is fetched again');
   });
 
+  ok('lichtAusStunden: a day without sunrise and sunset', () => {
+    assert.deepEqual(W.lichtAusStunden(hours(), '2026-11-14'), ['2026-11-14T07:00', '2026-11-14T16:00'], 'the first and the last hour of light');
+    assert.deepEqual(W.lichtAusStunden(hours(() => ({ isDay: false })), '2026-11-14'), ['2026-11-14T12:00', '2026-11-14T12:01'], 'polar night: still a time');
+    assert.deepEqual(W.lichtAusStunden(hours(() => ({ isDay: true })), '2026-11-14'), ['2026-11-14T00:00', '2026-11-14T23:59']);
+  });
+
   // ---- jetztWerte: never an old value as the present
   ok('jetztWerte', () => {
     const d = data((h) => (h === 21 ? { temp: 5, code: 3, isDay: false } : {}));
@@ -124,19 +130,12 @@ try {
     assert.equal(W.dryWindow(hours(() => ({ temp: -6 })), 3, at(8)), null, 'not at -6 °C');
     assert.equal(W.dryWindow(hours(() => ({ humidity: 97 })), 3, at(8)), null, 'not in fog');
     assert.equal(W.dryWindow(hours(() => ({ wind: 24 })), 3, at(8)), null, 'not with wind of 24 km/h');
-    const w = W.dryWindow(hours((h) => (h < 11 ? { precip: 1 } : {})), 3, at(8));
+    const w = W.dryWindow(hours((h) => (h < 11 ? { precip: 1 } : {})), 3, at(8), data().daily);
     assert.deepEqual([w.start, w.end, w.hours], [iso(at(11)), iso(at(15)), 5]);
+    assert.equal(W.dryWindow(hours(), 3, at(8), data().daily.map((d) => ({ ...d, sunset: `${d.date}T15:10` }))).end, iso(at(14)), 'only whole hours before sunset'); assert.equal(W.dryWindow(hours(), 3, at(8)).end, iso(at(14)), 'no sunset known: without the last hour of light');
   });
 
   // ---- solar spans
-  ok('besteSpannen', () => {
-    const ghi = { 11: 1500, 12: 2200, 13: 1300, 15: 700, 35: 2600, 36: 2600 };   // W/m² so that kwp 1 gives kW = ghi/1000*0,82
-    const sp = L.besteSpannen(hours((h) => (ghi[h] ? { ghi: ghi[h] } : {})), 1, at(12, 20));
-    assert.deepEqual(sp.map((s) => L.spanneText(s, at(12, 20))), ['Heute 12–14 Uhr · bis 1,8 kW', 'Heute 15–16 Uhr · bis 0,6 kW', 'Morgen 11–13 Uhr · bis 2,1 kW']);
-    assert.equal(sp[0].q, 'gut'); assert.equal(sp[2].q, 'sehr gut');
-    assert.deepEqual(L.besteSpannen(hours(), 1, at(12)), []);
-  });
-
   // ---- the sentence of the day
   ok('wettersatz', () => {
     assert.equal(L.wettersatz(data((h) => (h === 14 ? { temp: 10 } : {})), at(12, 40)), 'Heute bis 10°, trocken, hell bis 16:23.');
@@ -158,6 +157,21 @@ try {
   ok('naechsterRegen', () => {
     assert.equal(L.naechsterRegen(hours((h) => (h === 40 ? { precip: 0.5, precipProb: 60 } : {})), at(12, 40)).time, iso(at(40)));
     assert.equal(L.naechsterRegen(hours(), at(12)), undefined);
+  });
+  // ---- the small field on Heute: the wet hours and the word of the band below it
+  ok('regenAussicht', () => {
+    const r = (f, code = 1, h = 12, m = 40) => L.regenAussicht(hours(f), at(h, m), code), nassAb = (n, mehr = {}) => (i) => (i >= n ? { precip: 0.6, precipProb: 80, code: 61, ...mehr } : {});
+    assert.equal(r(() => ({})), 'vorerst trocken');
+    assert.equal(r(nassAb(13)), 'Regen ab 13:00 (80\u00a0%)');
+    assert.equal(r(nassAb(13, { code: 73 })), 'Schnee ab 13:00 (80\u00a0%)', 'snow is not called rain');
+    assert.equal(r((i) => ({ ...nassAb(13)(i), ...(i === 15 ? { code: 73 } : {}) })), 'Schnee ab 13:00 (80\u00a0%)', 'a piece in which it snows is snow, as on the band');
+    assert.equal(r(nassAb(13, { precip: 0, precipProb: 55 })), 'vorerst trocken', 'a risk without any rain is no wet hour');
+    assert.equal(r(nassAb(0, { precip: 0.4, precipProb: 40, code: 1 })), 'Regen jederzeit (40\u00a0%)', 'wet all day at 40 %: not "vorerst trocken"');
+    assert.equal(r(nassAb(0, { precip: 0.4, precipProb: 45 }), 61), '', 'it rains now: the name of the weather says it');
+    assert.equal(r(() => ({}), 61), '', 'it rains now and the forecast is dry: never "Leichter Regen · vorerst trocken"');
+    assert.equal(r(nassAb(18)), 'vorerst trocken', 'six hours, the running one included'); assert.equal(r(nassAb(17)), 'Regen ab 17:00 (80\u00a0%)');
+    assert.equal(L.regenAussicht(hours(), at(24 * 20), 1), '', 'a forecast that does not reach now says nothing'); assert.equal(L.regenAussicht([], at(12), undefined), '');
+    for (const code of [71, 73, 75, 77, 85, 86]) assert(L.schneit({ code })); for (const code of [61, 80, 82, 95]) assert(!L.schneit({ code }));
   });
   // ---- the diagrams: which hour the pointer reads, the bracket of a short print, the name of the solar window
   ok('stundeUnter', () => {

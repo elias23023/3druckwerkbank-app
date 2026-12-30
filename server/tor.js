@@ -114,11 +114,16 @@ form{display:flex;flex-direction:column;gap:var(--luft);margin:0}
 .knopf[aria-disabled=true]{background:linear-gradient(180deg,var(--wartet-a),var(--wartet-b));box-shadow:inset 0 1px 0 rgba(255,255,255,.22);cursor:default}
 .leise{order:4;display:flex;justify-content:center}
 .leise__knopf{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:0;border-radius:999px;background:none;color:var(--leise);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
-/* one frame for all three modes: the field a mode does not need keeps its room at the end of the card, so neither the card nor
-   anything around it moves; in "new password" the hint under the field takes 24px of that room */
-.modus-weg #lp,.modus-neu #le{order:9;visibility:hidden}
-.modus-neu #le{margin-top:-24px}
-.modus-weg .leise__knopf::before,.modus-neu .leise__knopf::before{content:'';width:18px;height:18px;background:currentColor;-webkit-mask:${MASK_BACK} center/contain no-repeat;mask:${MASK_BACK} center/contain no-repeat}
+/* one frame for all four modes: the field a mode does not need keeps its room at the end of the card, so neither the card nor
+   anything around it moves; in "new password" and "code" the hint under the field takes 24px of that room. The field for the
+   code is only there in its own mode, where it takes the place of the address. */
+.modus-weg #lp,.modus-neu #le,.modus-code #lp{order:9;visibility:hidden}
+.modus-neu #le,.modus-code #lp{margin-top:-24px}
+#lc,.modus-code #le{display:none}
+.modus-code #lc{display:flex}
+#c{letter-spacing:.18em;font-variant-numeric:tabular-nums}
+#c::placeholder{letter-spacing:.18em}
+.modus-weg .leise__knopf::before,.modus-neu .leise__knopf::before,.modus-code .leise__knopf::before{content:'';width:18px;height:18px;background:currentColor;-webkit-mask:${MASK_BACK} center/contain no-repeat;mask:${MASK_BACK} center/contain no-repeat}
 .fuss{flex:none;margin:0;max-width:460px;text-align:center;font-size:12px;font-weight:600;line-height:17px;letter-spacing:.02em;color:var(--fuss);text-wrap:balance}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 :focus{outline:none}
@@ -163,7 +168,7 @@ const island = (url) => {
 const html = (url, season, cssUrl, jsUrl) => `${head('3Druckwerkbank – Anmelden', cssUrl)}<body class="modus-an">${sky(url, season)}<div class="schleier"></div><div class="buehne">${island(url)}<main class="karte" id="k">${brand(true)}<h1 class="gruss" id="g">Willkommen zurück</h1><div class="wort" id="w"><p class="meldung meldung--fehler spaet" id="s">Die Anmeldung ist noch nicht bereit. Lade die Seite bitte neu. Sie braucht JavaScript.</p><p class="lead" id="t">Diese Werkstatt ist privat. Melde dich mit deinem Konto an.</p><p class="meldung" id="m" role="alert"></p></div>`
   // method and action: should the script ever not hold the form back, the browser posts to "/" (answered with a redirect to the
   // page) and never builds an address with the password in it. The button starts disabled, so Enter does nothing before the script runs.
-  + `<form id="f" method="post" action="/" autocomplete="on"><div class="feld" id="le"><label for="e">E-Mail</label><div class="feld__kasten"><input id="e" type="email" name="email" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="du@beispiel.at" maxlength="190" required></div></div><div class="feld" id="lp"><label for="p" id="lpt">Passwort</label><div class="feld__kasten"><input id="p" type="password" name="password" autocomplete="current-password" enterkeyhint="go" placeholder="Passwort" aria-describedby="h" required><button type="button" class="auge" id="a" aria-pressed="false" aria-label="Passwort anzeigen">${EYE}</button></div><span class="feld__hilfe" id="h" hidden>Mindestens 8 Zeichen.</span></div><button type="submit" class="knopf" id="b" disabled>Anmelden</button><div class="leise"><button type="button" class="leise__knopf" id="v">Passwort vergessen?</button></div></form><p class="sr" id="l" role="status"></p></main><p class="fuss">Privater Zugang. Neue Konten legt zurzeit nur der Betreiber dieser Seite an.</p></div><script src="${jsUrl}" defer></script></body></html>`;
+  + `<form id="f" method="post" action="/" autocomplete="on"><div class="feld" id="le"><label for="e">E-Mail</label><div class="feld__kasten"><input id="e" type="email" name="email" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="du@beispiel.at" maxlength="190" required></div></div><div class="feld" id="lc"><label for="c">Code</label><div class="feld__kasten"><input id="c" type="text" name="code" autocomplete="one-time-code" inputmode="numeric" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="123456" maxlength="20" aria-describedby="ch" disabled></div><span class="feld__hilfe" id="ch">Oder ein Wiederherstellungscode.</span></div><div class="feld" id="lp"><label for="p" id="lpt">Passwort</label><div class="feld__kasten"><input id="p" type="password" name="password" autocomplete="current-password" enterkeyhint="go" placeholder="Passwort" aria-describedby="h" required><button type="button" class="auge" id="a" aria-pressed="false" aria-label="Passwort anzeigen">${EYE}</button></div><span class="feld__hilfe" id="h" hidden>Mindestens 8 Zeichen.</span></div><button type="submit" class="knopf" id="b" disabled>Anmelden</button><div class="leise"><button type="button" class="leise__knopf" id="v">Passwort vergessen?</button></div></form><p class="sr" id="l" role="status"></p></main><p class="fuss">Privater Zugang. Neue Konten legt zurzeit nur der Betreiber dieser Seite an.</p></div><script src="${jsUrl}" defer></script></body></html>`;
 /** Shown instead of the app while the session cannot be looked up; asks again by itself (the stylesheet is served without that lookup). */
 const awayHtml = (url, season, cssUrl, retry) => `${head('3Druckwerkbank – kurze Störung', cssUrl, `<meta http-equiv="refresh" content="${esc(retry)}">`)}<body>${sky(url, season)}<div class="schleier"></div><div class="buehne buehne--kurz"><main class="karte karte--kurz">${brand(false)}<h1 class="gruss">Kurze Störung</h1><p class="lead">Die Seite versucht es gleich von selbst noch einmal.</p></main></div></body></html>`;
 
@@ -171,7 +176,7 @@ const awayHtml = (url, season, cssUrl, retry) => `${head('3Druckwerkbank – kur
 /* eslint-disable no-undef */
 function page() {
   const $ = (i) => document.getElementById(i);
-  const f = $('f'), m = $('m'), b = $('b'), e = $('e'), p = $('p'), v = $('v'), t = $('t'), g = $('g'), a = $('a'), h = $('h'), w = $('w'), lpt = $('lpt'), live = $('l');
+  const f = $('f'), m = $('m'), b = $('b'), e = $('e'), p = $('p'), v = $('v'), t = $('t'), g = $('g'), a = $('a'), h = $('h'), w = $('w'), lpt = $('lpt'), live = $('l'), c = $('c');
   const late = $('s'); if (late) late.remove();
   f.noValidate = true; // the browser's own bubbles speak the browser's language and cannot say what the server wants
   const MAIL = '3druckwerkbank:tor-mail', PRE = '#/konto/reset/';
@@ -179,13 +184,15 @@ function page() {
     an: { g: 'Willkommen zurück', t: 'Diese Werkstatt ist privat. Melde dich mit deinem Konto an.', b: 'Anmelden', busy: 'Wird angemeldet …', v: 'Passwort vergessen?', title: 'Anmelden' },
     weg: { g: 'Passwort vergessen', t: 'Gib deine E-Mail-Adresse an. Gibt es dazu ein Konto, bekommst du einen Link für ein neues Passwort.', b: 'Link schicken', busy: 'Wird gesendet …', v: 'Zurück zum Anmelden', title: 'Passwort vergessen' },
     neu: { g: 'Neues Passwort', t: 'Wähle ein neues Passwort für dein Konto. Danach bist du angemeldet.', b: 'Passwort speichern', busy: 'Wird gespeichert …', v: 'Zurück zum Anmelden', title: 'Neues Passwort' },
+    // the password was right, and the account has the second step (server/zugang.js): nobody sees this mode before that
+    code: { g: 'Noch der Code', t: 'Öffne deine Authenticator-App und gib den Code ein, der dort für 3Druckwerkbank steht.', b: 'Anmelden', busy: 'Wird angemeldet …', v: 'Zurück zum Anmelden', title: 'Code eingeben' },
   };
   const OPENING = 'Die Werkstatt öffnet sich …';
   const LINK_DEAD = 'Der Link ist abgelaufen oder wurde schon benutzt.';
   const LINK_CUT = 'Der Link ist unvollständig.';
   // "gerade", not "nicht eingerichtet": the server also says so for a moment after each start and for half an hour after one failed check
   const NO_MAIL = 'Dieser Server kann gerade keine E-Mails senden. Bitte wende dich an den Betreiber.';
-  let mode = 'an', tok = '', busy = false, done = false, wem = '', pause = 0, noMail = false, link = '', mailAsk = 0;
+  let mode = 'an', tok = '', busy = false, done = false, wem = '', pause = 0, noMail = false, link = '', mailAsk = 0, ticket = '', read = 0;
   const fine = () => { try { return matchMedia('(pointer:fine)').matches; } catch (_) { return false; } };
   const say = (kind, text) => { m.className = 'meldung meldung--' + kind; m.textContent = text; w.classList.add('wort--hat'); };
   const hush = () => { link = ''; m.textContent = ''; m.className = 'meldung'; w.classList.remove('wort--hat'); };
@@ -207,23 +214,27 @@ function page() {
     p.placeholder = mode === 'neu' ? 'mindestens 8 Zeichen' : 'Passwort';
     h.hidden = mode !== 'neu';
     // a field that is not shown must not be reachable or filled by a password manager
-    e.disabled = mode === 'neu'; p.disabled = mode === 'weg'; a.disabled = mode === 'weg';
+    e.disabled = mode === 'neu' || mode === 'code'; p.disabled = mode === 'weg' || mode === 'code'; a.disabled = p.disabled; c.disabled = mode !== 'code';
     e.setAttribute('enterkeyhint', mode === 'an' ? 'next' : 'send');
     peek(false); lock(busy || pause > 0 || (mode === 'weg' && noMail));
-    if (focus) { const first = mode === 'neu' ? p : mode === 'weg' ? e : (e.value ? p : e); first.focus(); }
+    if (focus) { const first = mode === 'code' ? c : mode === 'neu' ? p : mode === 'weg' ? e : (e.value ? p : e); first.focus(); }
   }
-  const go = (to, focus) => { if (mode === 'neu' && to !== 'neu') { tok = ''; p.value = ''; cleanHash(); } mode = to; hush(); show(focus); if (to === 'weg') askMail(); };
+  const go = (to, focus) => { if (mode === 'neu' && to !== 'neu') { tok = ''; p.value = ''; cleanHash(); } c.value = ''; if (to !== 'code') ticket = ''; mode = to; hush(); show(focus); if (to === 'weg') askMail(); };
   function send(url, body, headers) {
     const head = Object.assign({ 'Content-Type': 'application/json' }, headers || {});
     return fetch(url, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: head, body: JSON.stringify(body || {}) })
       .then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, ok: r.ok && j.ok === true, j: j, wait: Number(r.headers.get('Retry-After')) || 0 })))
       .catch(() => ({ status: 0, ok: false, j: {}, wait: 0 }));
   }
+  /** App codes are used up for the day; a recovery code is taken all the same, so the button must not rest. */
+  const dayFull = (r, was) => r.status === 429 && was === 'code' && r.wait > 3600;
   /** One plain sentence per kind of failure; the server's own wording is not shown (it is written for the app's panels). */
   function why(r, was) {
     if (r.status === 0) return 'Keine Verbindung. Prüfe das Netz und versuche es noch einmal.';
+    if (was === 'code' && r.status === 401) return 'Der Code stimmt nicht oder wurde schon benutzt. Nimm den nächsten.';
     if (r.status === 401) return 'E-Mail oder Passwort stimmen nicht.';
     if (r.status === 403) return 'Diese Adresse ist für diese Werkstatt nicht freigegeben.';
+    if (dayFull(r, was)) return 'Für heute sind zu viele falsche Codes eingegeben worden. Nimm bitte einen Wiederherstellungscode.';
     if (r.status === 429) { const min = Math.ceil(r.wait / 60); return r.wait > 0 ? 'Zu viele Versuche. Bitte warte ' + (min <= 1 ? 'eine Minute' : min + ' Minuten') + '.' : 'Zu viele Versuche. In etwa einer Viertelstunde geht es wieder.'; }
     if (r.status === 502 || r.status === 503 || r.status === 504) return 'Kurze Störung. Bitte gleich noch einmal versuchen.';
     if (r.status === 400 && was === 'an') return 'Bitte prüfe E-Mail und Passwort.';
@@ -261,8 +272,15 @@ function page() {
       return Promise.all(found.slice(0, 12).map((x) => fetch(x.slice(x.indexOf('"') + 1, -1), { credentials: 'same-origin' }).then((r) => r.blob()).catch(() => null)));
     }).catch(() => null).then(leave);
   }
+  /** Signed in with a recovery code and hardly any are left: only here is there room to say it before the app opens, so it takes one more press (not the second half of a double click: the button stands where „Anmelden“ stood). */
+  function fewCodes(left) {
+    done = true; read = Date.now(); busy = false; c.value = ''; c.disabled = true; v.style.visibility = $('lc').style.visibility = 'hidden'; g.textContent = 'Du bist angemeldet'; lock(false); b.textContent = 'Weiter zur Werkstatt';
+    say('gut', (left === 0 ? 'Kein Wiederherstellungscode mehr übrig.' : left === 1 ? 'Noch ein Wiederherstellungscode übrig.' : 'Noch ' + left + ' Wiederherstellungscodes übrig.') + ' Neue bekommst du im Konto.'); // (short: three lines on a small phone, the card keeps its size)
+    b.focus();
+  }
   function check() {
     const mail = e.value.trim(), pw = p.value;
+    if (mode === 'code') return /^(\d{6}|\d{12})$/.test(c.value.replace(/[\s-]/g, '')) ? null : [c, 'Der Code hat 6 Ziffern, ein Wiederherstellungscode 12.'];
     if (mode !== 'neu' && !mail) return [e, 'Gib deine E-Mail-Adresse ein.'];
     if (mode !== 'neu' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return [e, 'Diese E-Mail-Adresse ist unvollständig.'];
     if (mode === 'an' && !pw) return [p, 'Gib dein Passwort ein.'];
@@ -272,23 +290,27 @@ function page() {
   }
   f.addEventListener('submit', (ev) => {
     ev.preventDefault();
+    if (read) { if (Date.now() - read > 800) { read = 0; enter(); } return; }
     if (busy || done || pause > Date.now()) return;
     if (mailLock()) return; // says why once more instead of doing nothing
     const bad = check(); if (bad) { say('fehler', bad[1]); bad[0].focus(); return; }
     const was = mode; hush(); peek(false); busy = true; lock(true); b.textContent = T[was].busy;
     const mail = e.value.trim();
-    (was === 'an' ? send('/api/auth/login', { email: mail, password: p.value }) : was === 'weg' ? send('/api/auth/reset-request', { email: mail }) : send('/api/auth/reset', { token: tok, password: p.value })).then((r) => {
+    (was === 'code' ? send('/api/auth/second', { ticket: ticket, code: c.value }) : was === 'an' ? send('/api/auth/login', { email: mail, password: p.value }) : was === 'weg' ? send('/api/auth/reset-request', { email: mail }) : send('/api/auth/reset', { token: tok, password: p.value })).then((r) => {
       busy = false;
       // the answer about mail may have come while this request was on its way: then the server sent nothing, and the page must not say it did
       if (r.ok && was === 'weg') { b.textContent = T.weg.b; if (!mailLock()) { lock(false); say('gut', 'Gibt es das Konto, ist eine E-Mail unterwegs. Der Link gilt eine Stunde.'); } return; }
-      if (r.ok) { if (was === 'neu') cleanHash(); enter(); return; }
+      if (r.ok) { if (was === 'neu') cleanHash(); if (typeof r.j.codesLeft === 'number' && r.j.codesLeft <= 2) fewCodes(r.j.codesLeft); else enter(); return; }
       if (mode !== was) return; // the person went on meanwhile
+      // right so far, and the account asks for a code: the password leaves the form, the ticket takes its place (five minutes, only in memory)
+      if (r.j.kind === 'second' && r.j.ticket) { p.value = ''; go('code', true); ticket = r.j.ticket; if (was === 'neu') say('gut', 'Dein neues Passwort gilt. Gib jetzt noch den Code aus deiner Authenticator-App ein.'); return; }
+      if (was === 'code' && r.j.kind === 'ticket') { go('an', true); say('fehler', 'Das hat zu lange gedauert. Gib dein Passwort bitte noch einmal ein.'); return; }
       b.textContent = T[was].b; lock(false);
       if (was === 'neu' && r.status === 400 && /Link/.test(String(r.j.error || ''))) { go('weg', true); linkSay(LINK_DEAD); return; }
       say('fehler', was === 'neu' && r.status === 400 && r.j.error ? String(r.j.error) : why(r, was));
-      if (r.status === 429) rest();
+      if (r.status === 429 && !dayFull(r, was)) rest();
       mailLock();
-      if (was === 'weg') e.focus(); else { p.focus(); p.select(); }
+      if (was === 'weg') e.focus(); else { const x = was === 'code' ? c : p; x.focus(); x.select(); }
     });
   });
   v.addEventListener('click', () => { if (busy || done) return; go(mode === 'an' ? 'weg' : 'an', true); });

@@ -1332,7 +1332,12 @@
       owns the bubble (before, it crossed the letters of the labels in front of it and went under the ones behind). The
       pool keeps this order to itself. -- */
 [data-wasser] :is(.seg, .tabs, .pills:has(> button.pill):not(.pills--frei)) { isolation: isolate; }
-[data-wasser] :is(.seg, .tabs, .pills:has(> button.pill):not(.pills--frei)) > :not(.on, .pill--on) { z-index: 1; }
+[data-wasser] :is(.seg.seg.seg, .tabs.tabs.tabs) > :not(.on, .pill--on), [data-wasser] .pills.pills:not(.pills--frei) > button.pill:not(.pill--on, .on) { z-index: 1; }
+/* -- Was ein neues Element kostet (30.12.): a browser that adds or removes ONE element asks every :has() whether its answer
+      has changed. Two kinds of rules together made that "yes, for everybody", and every ticked task restyled the whole page:
+      (a) :not() inside the argument of a :has() - then any element counts; (b) a rule that reaches EVERY child or
+      descendant (":has(…) > :not(.on)", ":has(…) *") - then nobody can be left out. So: no :not() inside :has(), and after
+      a :has() name the children by class or tag. scripts/has-regeln-test.mjs looks after both. -- */
 [data-wasser] :is(.wa-wahl > *, .pills > .pill, .seg > button, .tabs > button, .tile, .island-lib > :is(button, label)) > .wa-wahl-geht { display: block; position: absolute; inset: -1px; z-index: -1; pointer-events: none; border-radius: inherit; background: var(--wa-wahl-on); box-shadow: var(--wa-wahl-on-rim); }
 /* -- Loose labels (.pills--frei: several may be chosen, or none - tags, preferred materials, "Favoriten"): each
       unchosen one a flat chip with a fine rim, each chosen one its own bead (it wells up; nothing flows between them). -- */

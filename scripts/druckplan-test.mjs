@@ -37,6 +37,16 @@ try {
   assert.equal(plan([{ ...c, queueOrder: 0 }, a]).queue[0].job.id, c.id);
   console.log('OK Druckplan · leere Werkstatt, stabile Reihenfolge, Drucker parallel und über Mitternacht');
 
+  // (round 3c) the end the printer reports counts before the estimate: what waits stands behind it
+  const gemeldet = (min, id = run.id) => [{ name: 'x', printId: id, printerId: 'a', anteil: 0.4, zustand: 'druckt', ende: min === undefined ? undefined : at(min) }];
+  const laenger = plan([run, a], { laeufe: gemeldet(200) });
+  assert.deepEqual(laenger.running[0].window, interval(-10, 200)); assert.deepEqual(laenger.queue[0].window, interval(200, 220));
+  assert.deepEqual(plan([run, a], { laeufe: gemeldet(5) }).queue[0].window, interval(5, 25), 'earlier than planned');
+  assert.equal(plan([run, a], { laeufe: gemeldet(0) }).running[0].reason, undefined, '"0 min left" is not over yet');
+  assert.deepEqual(plan([run, a], { laeufe: gemeldet(undefined) }).queue[0].window, interval(10, 30), 'a pause has no end: the estimate stays');
+  assert.equal(plan([{ ...run, resultDue: true }, a], { laeufe: gemeldet(45) }).running[0].reason, 'Ergebnis buchen', 'a result that is due stays to be booked');
+  console.log('OK Druckplan · das Ende, das der Drucker meldet, zählt vor der Schätzung');
+
   const sameRoll = { ...b, spoolId: 'rot' };
   const shared = plan([run, a, sameRoll, c]).queue;
   assert.deepEqual(shared.map(q => q.window), [interval(10, 30), interval(30, 50), interval(50, 70)]);

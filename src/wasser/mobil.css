@@ -173,9 +173,9 @@
 
 /* == 7. Ruhe hinter einem Bogen ================================================================================== */
 /* The page behind an open bottom sheet or the search rests: its loops pause (the drops there are stopped by wasser.js,
-   option "modal" - keep both lists the same). The sheet's own light goes on. Nothing may move UNDER an open scrim: its
+   option "modal", which also sets data-wa-hinten on the root). The sheet's own light goes on. Nothing may move UNDER an open scrim: its
    blur is computed once because the page behind it rests. */
-[data-wasser="mobil"]:has(.sheet, .cmd-back) > :is(.m-head, .m-main, .m-tabs) { --wa-lauf: paused; }
+[data-wasser="mobil"][data-wa-hinten] > :is(.m-head, .m-main, .m-tabs) { --wa-lauf: paused; }
 
 /* == Glas am Handy (30.11.): the same tinted glass and line of light as on the desktop (desktop.css, part 11) == */
 /* 2.12.: lighter, see desktop.css part 11 */
@@ -196,8 +196,8 @@
    them: the body sinks, nothing is squeezed (the squeeze belonged to the drop) */
 [data-wasser="mobil"] { --wa-r-tropfen-1: 999px; --wa-r-tropfen-2: 999px; --wa-r-tropfen-3: 999px; --wa-r-tropfen-rund-1: 50%; --wa-r-tropfen-rund-2: 50%; --wa-glass-press: none; --wa-glass-press-light: none; }
 /* rows of a card: lines instead of boxes, like the panels of the desktop */
-[data-wasser="mobil"] .m-card > .m-row { background: transparent !important; background-image: none !important; border-radius: 0 !important; box-shadow: inset 0 -1px 0 rgba(255,255,255,.13) !important; }
-[data-wasser="mobil"] .m-card > .m-row:last-child, [data-wasser="mobil"] .m-card > .m-row:has(+ :not(.m-row)) { box-shadow: none !important; }
+[data-wasser="mobil"] .m-card > .m-row { background: transparent !important; background-image: none !important; border-radius: 0 !important; box-shadow: none !important; }
+[data-wasser="mobil"] .m-card > .m-row:has(+ .m-row) { box-shadow: inset 0 -1px 0 rgba(255,255,255,.13) !important; }   /* the line stands between two rows (never :not() inside :has(): kern.css, "Was ein neues Element kostet") */
 /* the two tiles of the day card on Start (Winter, Solarfenster; 2.12., the user): no dark trough, the light glass of the other fields */
 [data-wasser="mobil"] .m-today .m-row.tk-fact { background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.05)), rgba(var(--gl-tint), .22) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.2), 0 6px 16px -10px rgba(0,0,0,.5) !important; -webkit-backdrop-filter: blur(10px) saturate(1.25); backdrop-filter: blur(10px) saturate(1.25); }
 /* under the finger a warm light blooms where it touches (src/ui/lichtspur.ts writes the place as --lx / --ly) */

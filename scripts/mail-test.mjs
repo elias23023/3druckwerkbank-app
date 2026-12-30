@@ -2,13 +2,15 @@
 // The mails of the server, played with the REAL links: a small mailbox of its own (SMTP on this machine) receives what the real
 // server/index.js sends; the test opens the links in it. Covers registration and confirmation, "you already have an account",
 // new password, invitation, the private site, and that no mail goes where it must not go; then what a stranger who knows an address
-// and the holder of a lost device must not be able to do (review of 30 Dec: konto-1 to konto-9). Nothing leaves this machine.
+// and the holder of a lost device must not be able to do (review of 30 Dec: konto-1 to konto-9); then the devices of an account and the
+// second step with every attack we could think of (scripts/zugang-faelle.mjs). Nothing leaves this machine.
 //
-//   node scripts/mail-test.mjs [--module <node_modules>] [--port 3161] [--browser]
+//   node scripts/mail-test.mjs [--module <node_modules>] [--port 3161] [--browser] [--public <dist>]
 //     --module    try other packages than server/node_modules (before an update)
-//     --browser   also open the reset link in Chromium, on the open site and at the gate (needs a built surface in server/public)
+//     --browser   also open the reset link in Chromium, on the open site and at the gate (needs a surface built from this stand, in server/public or where --public says)
 // Needs: a running MariaDB with root access (see scripts/ws-lokal.sh). Makes and drops the database wb_mail.
 import net from 'node:net'; import http from 'node:http'; import zlib from 'node:zlib'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto';
+import { zugangFaelle } from './zugang-faelle.mjs'; import { zugangAngriffe } from './zugang-angriff.mjs';
 import { spawn, execFileSync } from 'node:child_process'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,14 +24,14 @@ let bad = 0, n = 0; const ok = (what, cond, info = '') => { n++; if (!cond) bad+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- the mailbox ----
-const box = [];
+const box = [], zettel = []; // zettel: the short notes about an account ("signed in with a new device"), apart from the mails somebody asked for
 const smtp = net.createServer((s) => {
   let buf = '', data = false, m = { rcpt: [] }, login = 0; const say = (x) => s.write(x + '\r\n'); say('220 postfach.example');
   s.on('error', () => {});
   s.on('data', (d) => {
     buf += d.toString('utf8');
     for (;;) {
-      if (data) { const e = buf.indexOf('\r\n.\r\n'); if (e < 0) return; m.raw = buf.slice(0, e); buf = buf.slice(e + 5); data = false; box.push(m); m = { rcpt: [] }; say('250 ok'); continue; }
+      if (data) { const e = buf.indexOf('\r\n.\r\n'); if (e < 0) return; m.raw = buf.slice(0, e); buf = buf.slice(e + 5); data = false; (/Öffne die Seite selbst im Browser/.test(lies(m).text) ? zettel : box).push(m); m = { rcpt: [] }; say('250 ok'); continue; }
       const e = buf.indexOf('\r\n'); if (e < 0) return; const l = buf.slice(0, e); buf = buf.slice(e + 2); const c = l.toUpperCase();
       if (login) { login--; say(login ? '334 UGFzc3dvcmQ6' : '235 ok'); }
       else if (c.startsWith('EHLO')) { say('250-postfach.example'); say('250-SMTPUTF8'); say('250-8BITMIME'); say('250 AUTH PLAIN LOGIN'); }
@@ -55,12 +57,12 @@ const link = (m, was) => new RegExp(`${SITE.replace(/\./g, '\\.')}/#/${was}/([a-
 const dbPass = crypto.randomBytes(18).toString('hex'), appSecret = crypto.randomBytes(32).toString('hex'); const PW = geheim(), PW2 = geheim(), PW3 = geheim();
 sql(`DROP DATABASE IF EXISTS ${DB}; CREATE DATABASE ${DB} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; ` + ['127.0.0.1', 'localhost'].map((h) => `CREATE USER IF NOT EXISTS '${DB}'@'${h}' IDENTIFIED BY '${dbPass}'; ALTER USER '${DB}'@'${h}' IDENTIFIED BY '${dbPass}'; GRANT ALL ON ${DB}.* TO '${DB}'@'${h}';`).join(' '));
 fs.mkdirSync(path.join(T, 'app')); for (const f of fs.readdirSync(path.join(REPO, 'server'))) if (/\.(js|json)$/.test(f)) fs.copyFileSync(path.join(REPO, 'server', f), path.join(T, 'app', f));
-fs.symlinkSync(MODULES, path.join(T, 'app/node_modules')); if (fs.existsSync(path.join(REPO, 'server/public'))) fs.symlinkSync(path.join(REPO, 'server/public'), path.join(T, 'app/public'));
+fs.symlinkSync(MODULES, path.join(T, 'app/node_modules')); const PUBLIC = path.resolve(arg('public', path.join(REPO, 'server/public'))); if (fs.existsSync(PUBLIC)) fs.symlinkSync(PUBLIC, path.join(T, 'app/public'));
 fs.writeFileSync(path.join(T, 'privat.json'), JSON.stringify({ emails: ['mara@example.com'], accounts: [] }), { mode: 0o600 });
 const kids = [];
 function start(port, extra = {}) {
   const log = fs.openSync(path.join(T, `server-${port}.log`), 'w');
-  const env = { PATH: process.env.PATH, HOME: T, PORT: String(port), DB_HOST: '127.0.0.1', DB_NAME: DB, DB_USER: DB, DB_PASS: dbPass, APP_SECRET: appSecret, BASE_URL: SITE, FILES_DIR: path.join(T, 'files'), SMTP_HOST: '127.0.0.1', SMTP_PORT: String(SMTP_PORT), SMTP_USER: 'no-reply@werkbank.example', SMTP_PASS: 'x', MAIL_FROM: 'no-reply@werkbank.example', ...extra };
+  const env = { PATH: process.env.PATH, HOME: T, PORT: String(port), DB_HOST: '127.0.0.1', DB_NAME: DB, DB_USER: DB, DB_PASS: dbPass, APP_SECRET: appSecret, BASE_URL: SITE, FILES_DIR: path.join(T, 'files'), SMTP_HOST: '127.0.0.1', SMTP_PORT: String(SMTP_PORT), SMTP_USER: 'no-reply@werkbank.example', SMTP_PASS: 'x', MAIL_FROM: 'no-reply@werkbank.example', WERKBANK_CONTACT: 'frag bei der Werkstattleitung', ...extra };
   const kid = spawn(process.execPath, ['index.js'], { cwd: path.join(T, 'app'), env, stdio: ['ignore', log, log] }); kids.push(kid); return kid;
 }
 const ende = (code) => { for (const k of kids) k.kill(); smtp.close(); try { sql(`DROP DATABASE IF EXISTS ${DB}`); } catch { /* gone */ } fs.rmSync(T, { recursive: true, force: true }); process.exit(code); };
@@ -68,7 +70,7 @@ process.on('SIGINT', () => ende(1)); process.on('uncaughtException', (e) => { co
 const bereit = async (port) => { for (let i = 0; i < 60; i++) { try { const h = await (await fetch(`http://localhost:${port}/api/health`)).json(); if (h.mail && h.db && (h.started || h.private)) return h; } catch { /* not up yet */ } await wait(250); } console.error(fs.readFileSync(path.join(T, `server-${port}.log`), 'utf8').slice(-1500)); throw new Error(`no server with mail on port ${port}`); };
 async function ruf(port, was, body, { cookie = '', kopf = {} } = {}) {
   const o = `http://localhost:${port}`; const r = await fetch(o + was, { method: body === undefined ? 'GET' : 'POST', headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json', Origin: o }), ...(cookie ? { Cookie: cookie } : {}), ...kopf }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch { /* no JSON */ } return { s: r.status, j, t, cookie: (r.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).join('; ') };
+  const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch { /* no JSON */ } return { s: r.status, j, t, wart: Number(r.headers.get('retry-after')), cookie: (r.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).join('; ') };
 }
 const frei = () => sql("DELETE FROM attempts");   // the limits (one mail per address in five minutes) are tested once, then cleared between the steps
 fs.mkdirSync(path.join(T, 'files')); start(PORT); await bereit(PORT); const A = (w, b, o) => ruf(PORT, w, b, o);
@@ -81,8 +83,10 @@ ok('the readable sender is the workshop', /^From: "?3Druckwerkbank"? <no-reply@w
 const t1 = link(m, 'konto/bestaetigen'); ok('it carries the confirmation link of this site', !!t1, m?.text);
 ok('no account before the link was opened', sql("SELECT COUNT(*) FROM users WHERE email='elias@example.com'") === '0' && (await A('/api/auth/login', { email: 'elias@example.com', password: PW })).s === 401);
 ok('the token lies only as a hash in the database', sql(`SELECT COUNT(*) FROM pending WHERE token_hash='${t1}'`) === '0' && sql('SELECT COUNT(*) FROM pending') === '1');
-r = await A('/api/auth/confirm', { token: t1 }); ok('the link makes the account and signs nobody in (it may have been passed on)', r.s === 200 && r.j.email === 'elias@example.com' && !r.cookie && !r.j.user, r.t);
-r = await A('/api/auth/confirm', { token: t1 }); ok('the link works once', r.s === 400, r.s);
+r = await A('/api/auth/confirm-who', { token: t1 }); ok('the form can say for whom the link is', r.s === 200 && r.j.email === 'elias@example.com', r.t);
+ok('the link alone makes no account, nor does a password that is not the one chosen', (await A('/api/auth/confirm', { token: t1 })).s === 400 && (await A('/api/auth/confirm', { token: t1, password: PW2 })).s === 403 && sql("SELECT COUNT(*) FROM users") === '0');
+r = await A('/api/auth/confirm', { token: t1, password: PW }); ok('link and password make the account and sign nobody in', r.s === 200 && r.j.email === 'elias@example.com' && !r.cookie && !r.j.user, r.t);
+r = await A('/api/auth/confirm', { token: t1, password: PW }); ok('the link works once', r.s === 400, r.s);
 r = await A('/api/auth/login', { email: 'elias@example.com', password: PW }); const alt = r.cookie; ok('signing in with the password works', r.s === 200);
 
 // ---- registering an address that has an account ----
@@ -95,7 +99,7 @@ ok('its password is unchanged', (await A('/api/auth/login', { email: 'elias@exam
 // ---- addresses that are none, or look like another one ----
 frei(); k = box.length;
 for (const e of ['a@example.com, b@example.com', 'a@example.com\r\nBcc: b@example.com', '"a@example.com"@boese.example', 'a@example.com (x', '<a@example.com>', 'a@exa mple.com', 'a@b@example.com', 'x <a@example.com>']) { const q = await A('/api/auth/register', { email: e, password: PW }); if (q.s !== 400) ok(`refused as an address: ${JSON.stringify(e)}`, false, q.s + q.t); await A('/api/auth/reset-request', { email: e }); }
-frei(); await A('/api/auth/reset-request', { email: 'élias@example.com' }); await A('/api/auth/register', { email: 'élias@example.com', password: PW });
+frei(); await A('/api/auth/reset-request', { email: 'élias@example.com' });
 ok('no mail to anything that is no plain address, or only looks like an existing one', !(await post(k, 900)), JSON.stringify(box.slice(k).map((x) => x.rcpt)));
 
 // ---- a new password with a real link ----
@@ -116,7 +120,7 @@ frei(); r = await A('/api/workshops', { name: 'Verein\r\nBcc: x@example.com' }, 
 r = await A(`/api/workshops/${wid}/invites`, { email: 'mara@example.com', role: 'reader' }, { cookie: neu }); m = await post(k); const t4 = link(m, 'einladung');
 ok('the invitation goes to the invited person only, with a link', r.s === 200 && m?.rcpt.join() === 'mara@example.com' && !!t4 && !/^Bcc:/mi.test(m.kopf), r.t + (m?.kopf ?? ''));
 r = await A('/api/invites/accept', { token: t4 }, { cookie: neu }); ok('another account cannot take it', r.s >= 400, r.s);
-frei(); k = box.length; await A('/api/auth/register', { email: 'mara@example.com', password: PW }); await A('/api/auth/confirm', { token: link(await post(k), 'konto/bestaetigen') }); const mara = (await A('/api/auth/login', { email: 'mara@example.com', password: PW })).cookie;
+frei(); k = box.length; await A('/api/auth/register', { email: 'mara@example.com', password: PW }); await A('/api/auth/confirm', { token: link(await post(k), 'konto/bestaetigen'), password: PW }); const mara = (await A('/api/auth/login', { email: 'mara@example.com', password: PW })).cookie;
 r = await A('/api/invites/accept', { token: t4 }, { cookie: mara }); ok('the invited account can, as a reader', r.s === 200 && (await A('/api/workshops', undefined, { cookie: mara })).j.workshops?.some((w) => w.id === wid && w.role === 'reader'), r.t);
 ok('and only once', (await A('/api/invites/accept', { token: t4 }, { cookie: mara })).s >= 400);
 
@@ -155,7 +159,7 @@ frei(); const t0 = Date.now(); const flut = Promise.all(Array.from({ length: 14 
 ok('many sign-ins at once from one connection: a short line, the rest refused, nobody else held up', f1.every((x) => x === 401 || x === 429) && f1.filter((x) => x === 429).length >= 4 && h1 < Math.max(1500, (Date.now() - t0) / 2), JSON.stringify([f1, h1, Date.now() - t0]));
 
 // ---- a lost device hears nothing more ----
-const strom = async (cookie) => { const c = new AbortController(); const x = await fetch(`http://localhost:${PORT}/api/workshops/${wid}/events`, { headers: { Cookie: cookie }, signal: c.signal }); const s = { status: x.status, zu: false, stop: () => c.abort() }; (async () => { try { for await (const _ of x.body); } catch { /* cut */ } s.zu = true; })(); await wait(150); return s; };
+const strom = async (cookie, w = wid) => { const c = new AbortController(); const x = await fetch(`http://localhost:${PORT}/api/workshops/${w}/events`, { headers: { Cookie: cookie }, signal: c.signal }); const s = { status: x.status, zu: false, stop: () => c.abort() }; (async () => { try { for await (const _ of x.body); } catch { /* cut */ } s.zu = true; })(); await wait(150); return s; };
 const zu = async (s) => { for (let i = 0; i < 40 && !s.zu; i++) await wait(50); return s.zu; }; const an = async () => (await A('/api/auth/login', { email: E, password: PWE }, { cookie: nurGeraet })).cookie;
 frei(); let c1 = await an(), c2 = await an(); let s1 = await strom(c1), s2 = await strom(c2); ok('two devices listen', s1.status === 200 && s2.status === 200 && !s1.zu && !s2.zu);
 await A('/api/auth/logout', {}, { cookie: c1 }); ok('signing out ends the live channel of this device, not of the other', (await zu(s1)) && !s2.zu);
@@ -214,6 +218,10 @@ const roh = (host, weg) => fetch(`http://localhost:${PORT}${weg}`, { redirect: '
 let w = await roh('www.boese.example', '/assets/x.js'); ok('a made-up www host is not redirected to', w.status !== 301 && !(w.headers.get('location') ?? '').includes('boese'), w.status + ' ' + w.headers.get('location'));
 w = await roh('www.werkbank.example', '/?a=1'); ok('the own www name leads to the site and is not stored', w.status === 301 && w.headers.get('location') === `${SITE}/?a=1` && w.headers.get('cache-control') === 'no-store', w.headers.get('location'));
 ok('nothing of Google is allowed while Google is not set up', /script-src 'self';/.test(w.headers.get('content-security-policy') ?? '') && !/google/.test(w.headers.get('content-security-policy') ?? 'google'), w.headers.get('content-security-policy'));
+
+// ---- devices, the second step, notes by mail, a stranger's registration (server/zugang.js) ----
+await zugangFaelle({ A, P, PORT, T, sql, ok, wait, frei, box, zettel, lies, post, link, strom, zu, SITE, appSecret, spawnServer: start, bereit, ruf, MODULES, BROWSER });
+await zugangAngriffe({ A, sql, ok, wait, frei, box, zettel, lies, post, link, MODULES }); // what somebody with the password must not be able to do
 
 // ---- the mail server is away; a listed account that was deleted ----
 const zugeklappt = { SMTP_PORT: '9' }; const da = async (port) => { for (let i = 0; i < 60; i++) { try { const h = await (await fetch(`http://localhost:${port}/api/health`)).json(); if (h.db) return; } catch { /* not yet */ } await wait(200); } };

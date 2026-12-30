@@ -19,6 +19,7 @@ import { migrateWorkshops, mountWorkshops } from './workshops.js';
 import { migrateFiles, mountFiles } from './files.js';
 import { migrateBambu, mountBambu } from './bambu.js';
 import { makeGate } from './tor.js';
+import { migrateAccess, mountAccess } from './zugang.js';
 
 import os from 'node:os';
 import { stagingDomain, isStaging, checkStagingDb, checkStagingStorage, stagingPaths, startupSteps } from './staging.js';
@@ -153,7 +154,7 @@ const EMAIL = new RegExp(`^${ADDR}+@${ADDR}+\\.${ADDR}{2,}$`);
 const validEmail = (e) => typeof e === 'string' && e.length <= 190 && EMAIL.test(e);
 const str = (v, max = 300) => (typeof v === 'string' ? v.slice(0, max) : '');
 /**
- * The address column compares without regard to case and accents (collation of the table): `WHERE email = ?` with `é` also finds `e`.
+ * The address column used to compare without regard to case and accents: `WHERE email = ?` with `é` also found `e` (see exactEmails).
  * A look-alike address (victim@exámple.com) must never count as the account of victim@example.com, or its owner gets that account's
  * password mail. A row found by address only counts when the stored address is exactly the one asked for (both in lower case).
  */
@@ -167,11 +168,29 @@ async function migrate() {
   await q(`CREATE TABLE IF NOT EXISTS resets (token_hash CHAR(64) PRIMARY KEY, user_id INT UNSIGNED NOT NULL, expires_at DATETIME NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   // registrations waiting for the confirmation link from the mail
   await q(`CREATE TABLE IF NOT EXISTS pending (token_hash CHAR(64) PRIMARY KEY, email VARCHAR(190) NOT NULL, password_hash VARCHAR(255) NOT NULL, expires_at DATETIME NOT NULL, INDEX (email), INDEX (expires_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await exactEmails();
   await q(`CREATE TABLE IF NOT EXISTS attempts (ip VARBINARY(45) NOT NULL, at DATETIME NOT NULL, INDEX (ip, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   await q('CREATE TABLE IF NOT EXISTS dropped (hash CHAR(64) PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=ascii'); // accounts of privat.json their owner deleted (see ensurePrivateAccounts)
+  await migrateAccess(q);
   await migrateWorkshops(q);
   await migrateFiles(q);
   await migrateBambu(q);
+}
+
+/**
+ * Addresses compare letter by letter (utf8mb4_bin): with the collation the tables were made with, `é` counted as `e`, so the owner of
+ * a look-alike address could not have an account of their own, and one registration touched the other's. Done once per table; two
+ * addresses the old index told apart stay apart under the stricter one, so no row can stand in the way. Capitals (no code writes
+ * any) are made small first, or their account would not be found any more. Waits 5 s at most for the table, then the start chain
+ * tries again. `sameEmail` stays: it costs nothing and holds should a table be made anew by hand.
+ */
+async function exactEmails() {
+  for (const table of ['users', 'pending']) {
+    const c = await one("SELECT COLLATION_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'email'", [table]);
+    if (c?.c === 'utf8mb4_bin') continue;
+    await q(`UPDATE ${table} SET email = LOWER(email) WHERE BINARY email <> BINARY LOWER(email)`);
+    await q(`ALTER TABLE ${table} WAIT 5 MODIFY email VARCHAR(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL`);
+  }
 }
 
 // ---- helpers shared by the routes ----
@@ -187,8 +206,11 @@ async function currentUser(req) {
   const t = cookieOf(req); if (!t) return null;
   // A lookup that fails is never "signed out": the caller gets 503 "db" and asks again. Answering "no session" here made the app
   // drop its stored pictures, and in private mode the installed app lost its worker and landed on the sign-in page.
-  let u; try { u = await one('SELECT u.id, u.email, u.name, u.avatar_url, u.google_sub, (u.password_hash IS NOT NULL) AS has_pw FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > NOW()', [sha256(t)]); }
+  let u; try { u = await one('SELECT u.id, u.email, u.name, u.avatar_url, u.google_sub, (u.password_hash IS NOT NULL) AS has_pw, (s.seen_at IS NULL OR s.seen_at < NOW() - INTERVAL 1 HOUR) AS unseen FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > NOW()', [sha256(t)]); }
   catch (e) { throw Object.assign(new ApiError(503, DB_AWAY, 'db'), { cause: e }); }
+  // when the device was last here, for the list in the account sheet: written at most once an hour, and nobody waits for it. A session
+  // from before the list gets its name now.
+  if (u && Number(u.unseen)) q('UPDATE sessions SET seen_at = NOW(), label = COALESCE(label, ?) WHERE token_hash = ? AND (seen_at IS NULL OR seen_at < NOW() - INTERVAL 1 HOUR)', [access.label(req), sha256(t)]).catch(() => {});
   return u && allowed(u.email) ? u : null; // private mode: a session of an address that is not on the list counts as signed out
 }
 /** Sliding session: at most once a day the expiry moves forward and the cookie is sent again. Unused sessions end after SESSION_DAYS. */
@@ -198,27 +220,48 @@ async function refreshSession(req, res) {
   if (r.affectedRows) res.cookie(cookieName(req), t, { ...cookieOpts(req), maxAge: SESSION_DAYS * 86400_000 });
 }
 const requireUser = async (req) => (await currentUser(req)) ?? fail(401, 'Nicht angemeldet.', 'auth');
-async function setSession(req, res, userId) {
-  const email = (await one('SELECT email FROM users WHERE id = ?', [userId]))?.email;
+/**
+ * A new session; answers the number of this browser's mark (see below), or null when none was made. Only `signIn` (zugang.js), the
+ * second half of a sign-in there and the direct registration call it.
+ *  - quiet: no mail about a new browser, this way of signing in sends its own.
+ *  - proof: the password hash that was compared. The session is only written while it is still the stored one: checking a password
+ *    takes a while, and a new password set meanwhile must not leave a session of the old one behind. The lock makes the row wait for
+ *    a reset that is under way (one transaction, /auth/reset); undefined: nothing to compare (Google, a new account).
+ */
+async function setSession(req, res, userId, { quiet = false, proof } = {}) {
+  const { email, last_login_at: before } = (await one('SELECT email, last_login_at FROM users WHERE id = ?', [userId])) ?? {};
   if (PRIVATE.on && !allowed(email)) fail(403, 'Diese Seite ist zurzeit privat.', 'private');
   const token = crypto.randomBytes(32).toString('hex');
-  await q(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ${SESSION_DAYS} DAY))`, [sha256(token), userId]);
+  const made = await q(`INSERT INTO sessions (token_hash, user_id, expires_at, label, seen_at) SELECT ?, id, DATE_ADD(NOW(), INTERVAL ${SESSION_DAYS} DAY), ?, NOW() FROM users WHERE id = ?${proof === undefined ? '' : ' AND password_hash <=> ?'} LOCK IN SHARE MODE`, [sha256(token), access.label(req), userId, ...(proof === undefined ? [] : [proof])]);
+  if (made.affectedRows !== 1) return null;
   await q('DELETE FROM sessions WHERE expires_at < NOW()');
   await q('UPDATE users SET last_login_at = NOW() WHERE id = ?', [userId]);
   res.cookie(cookieName(req), token, { ...cookieOpts(req), maxAge: SESSION_DAYS * 86400_000 });
-  if (env.APP_SECRET && !knownDevice(req, email)) { const n = crypto.randomBytes(16).toString('hex'); res.cookie(deviceName(req), `${n}.${deviceSign(email, n)}`, { ...cookieOpts(req), maxAge: 365 * 86400_000 }); }
+  // a browser without a mark for this account: its owner gets a line. Not at the very first sign-in of an account (it was made a moment ago).
+  if (before && !quiet && env.APP_SECRET && !knownDevice(req, email)) notice(req, email, 'newdevice');
+  return markDevice(req, res, email);
 }
 /**
  * "This browser has signed in to this address before": a random number, signed together with the address. It opens nothing. It only gives
  * the browser its own count of wrong passwords, so that a stranger who types wrong ones for the address cannot lock its owner out.
- * It outlives signing out (that is its use) and goes when the account is deleted.
+ * It outlives signing out (that is its use) and goes when the account is deleted. One cookie holds the marks of up to five accounts,
+ * the newest first: with room for one only, two people at one computer were each "a new browser" at every change.
  */
+const DEVICE_MARKS = 5;
 const deviceName = (req) => cookieName(req).replace('wb_session', 'wb_geraet');
 const deviceSign = (email, n) => crypto.createHmac('sha256', String(env.APP_SECRET)).update(`geraet:${String(email).toLowerCase()}:${n}`).digest('hex');
-function knownDevice(req, email) {
-  if (!env.APP_SECRET) return null;
-  const m = new RegExp(`(?:^|;\\s*)${deviceName(req)}=([a-f0-9]{32})\\.([a-f0-9]{64})(?:;|$)`).exec(req.headers.cookie ?? '');
-  return m && crypto.timingSafeEqual(Buffer.from(m[2]), Buffer.from(deviceSign(email, m[1]))) ? m[1] : null;
+function marksOf(req) {
+  const m = new RegExp(`(?:^|;\\s*)${deviceName(req)}=([a-f0-9.-]{97,600})(?:;|$)`).exec(req.headers.cookie ?? '');
+  return m ? m[1].split('-').filter((x) => /^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(x)).slice(0, DEVICE_MARKS) : [];
+}
+const isMark = (email, mark) => crypto.timingSafeEqual(Buffer.from(mark.slice(33)), Buffer.from(deviceSign(email, mark.slice(0, 32))));
+const knownDevice = (req, email) => (env.APP_SECRET ? marksOf(req).find((x) => isMark(email, x))?.slice(0, 32) ?? null : null);
+const setMarks = (req, res, marks) => (marks.length ? res.cookie(deviceName(req), marks.slice(0, DEVICE_MARKS).join('-'), { ...cookieOpts(req), maxAge: 365 * 86400_000 }) : res.clearCookie(deviceName(req), cookieOpts(req)));
+/** The number of this browser's mark for the address; a browser without one gets it ('' without app_secret: no marks at all). */
+function markDevice(req, res, email) {
+  if (!env.APP_SECRET) return '';
+  const have = knownDevice(req, email); if (have) return have;
+  const n = crypto.randomBytes(16).toString('hex'); setMarks(req, res, [`${n}.${deviceSign(email, n)}`, ...marksOf(req)]); return n;
 }
 async function clearSession(req, res) {
   const t = cookieOf(req); if (t) { await q('DELETE FROM sessions WHERE token_hash = ?', [sha256(t)]); ws.hangUpSession(sha256(t)); } // its live channel ends with it
@@ -251,17 +294,17 @@ const over = new Map(); const OVER_MS = 30_000; // key -> { until: remembered th
 const overOf = (key) => { const o = over.get(key); if (!o) return null; if (o.until > Date.now()) return o; over.delete(key); return null; };
 const waitOf = (o) => Math.max(1, Math.ceil((o.free - Date.now()) / 1000));
 // wait: seconds until the limit has room again. Sent as Retry-After, so a page can say "wait 7 minutes" instead of "some minutes".
-const tooMany = (wait = 0) => fail(429, 'Zu viele Versuche. Bitte in einigen Minuten noch einmal.', 'rate', wait);
+const tooMany = (wait = 0, text = 'Zu viele Versuche. Bitte in einigen Minuten noch einmal.') => fail(429, text, 'rate', wait);
 /**
  * Seconds until at most `room` attempts of the key are left in the window, that is until the next one is let through. Asked only
- * when a limit is full. The wait is a courtesy: if it cannot be read, the answer names the whole window instead of failing.
+ * when a limit is full. The wait is a courtesy: if it cannot be read, the answer names the whole window (`most` seconds) instead of failing.
  */
-async function freeIn(key, room) {
+async function freeIn(key, room, window = LIMIT_WINDOW, most = LIMIT_S) {
   try {
     // newest first: once the row after the `room` newest ones has left the window, `room` are left at most
-    const r = await one(`SELECT TIMESTAMPDIFF(SECOND, NOW(), DATE_ADD(at, ${LIMIT_WINDOW})) AS s FROM attempts WHERE ip = ? AND at > (NOW() - ${LIMIT_WINDOW}) ORDER BY at DESC LIMIT 1 OFFSET ${Math.max(0, Math.floor(room))}`, [key]);
-    return Math.min(LIMIT_S, Math.max(1, Number(r?.s ?? 0) + 1)); // one more: both times are whole seconds
-  } catch { return LIMIT_S; }
+    const r = await one(`SELECT TIMESTAMPDIFF(SECOND, NOW(), DATE_ADD(at, ${window})) AS s FROM attempts WHERE ip = ? AND at > (NOW() - ${window}) ORDER BY at DESC LIMIT 1 OFFSET ${Math.max(0, Math.floor(room))}`, [key]);
+    return Math.min(most, Math.max(1, Number(r?.s ?? 0) + 1)); // one more: both times are whole seconds
+  } catch { return most; }
 }
 async function hit(key, max) {
   const known = overOf(key); if (known) tooMany(waitOf(known));
@@ -336,14 +379,68 @@ const mailFrom = () => `3Druckwerkbank <${validEmail(env.MAIL_FROM) ? env.MAIL_F
  * One mail per address in 5 minutes and three per hour, whoever asks. The link for a new password has a budget of its own ('mailreset'):
  * otherwise a stranger who registers somebody's address again and again would keep that person from getting it. Written first and counted afterwards (as in
  * `hit`), so parallel requests cannot both pass; a refused request takes its row back, or every retry would lengthen the wait.
+ * daily: one in a day instead.
  */
-async function mayMail(email, purpose = 'mail') {
+async function mayMail(email, purpose = 'mail', daily = false) {
   const key = keyOf(purpose, email);
   await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key]);
-  if (await count(key, 'INTERVAL 5 MINUTE') > 1 || await count(key, 'INTERVAL 1 HOUR') > 3) { await q('DELETE FROM attempts WHERE ip = ? ORDER BY at DESC LIMIT 1', [key]); return false; }
+  if (await count(key, daily ? 'INTERVAL 1 DAY' : 'INTERVAL 5 MINUTE') > 1 || await count(key, 'INTERVAL 1 HOUR') > 3) { await q('DELETE FROM attempts WHERE ip = ? ORDER BY at DESC LIMIT 1', [key]); return false; }
   return true;
 }
 const sendMail = (to, subject, text) => mailer.sendMail({ from: mailFrom(), to, subject, text });
+/**
+ * Something important changed on an account: a line to its own address, after the answer has gone out; nobody waits for it and a
+ * failure only reaches the log. No link except the plain address of the site (a mail with a "secure your account" button is what a
+ * phisher sends), no text anybody else chose: the device is a name from the fixed list in zugang.js. Each kind has its own
+ * allowance (see mayMail), so an unimportant one sent first can never keep back an important one.
+ */
+const NOT_ME = 'Wenn du das nicht warst: Öffne die Seite selbst im Browser und setze über „Passwort vergessen“ ein neues Passwort. Damit sind alle Geräte abgemeldet.';
+/** "Chrome auf Windows (3-mal), Firefox auf Linux" */
+const countNames = (names) => [...new Set(names)].map((x) => { const n = names.filter((y) => y === x).length; return n > 1 ? `${x} (${n}-mal)` : x; }).join(', ');
+const NOTICES = {
+  password: { key: 'mailpw', subject: 'Dein Passwort wurde geändert', text: ({ device }) => `für dein Konto gilt seit gerade eben ein neues Passwort (gesetzt mit: ${device}). Alle anderen Geräte sind abgemeldet.\n\nWarst du das, ist nichts zu tun.` },
+  // its own last paragraph: a new password alone does not get the owner back in when a stranger switched it on (that is the point of it)
+  on: { key: 'mail2an', notMe: `Wenn du das nicht warst, kennt jemand dein Passwort. Tu bitte beides:\n1. Öffne die Seite selbst im Browser und setze über „Passwort vergessen“ ein neues Passwort. Damit sind alle Geräte abgemeldet, auch deine.\n2. Schreib dem Betreiber der Seite${CONTACT ? ` (${CONTACT})` : ''}. Die Seite fragt auch nach dem neuen Passwort nach einem Code, den du nicht hast. Nur der Betreiber kann den zweiten Schritt dann ausschalten.`, subject: 'Zweiter Schritt eingeschaltet', text: ({ device }) => `beim Anmelden fragt dein Konto jetzt zusätzlich nach einem Code aus deiner Authenticator-App (eingeschaltet mit: ${device}).\n\nBewahre die Wiederherstellungscodes gut auf. Mit ihnen kommst du hinein, wenn das Handy fehlt.` },
+  off: { key: 'mail2aus', subject: 'Zweiter Schritt ausgeschaltet', text: ({ device }) => `beim Anmelden genügt ab jetzt wieder das Passwort. Der Code aus der Authenticator-App wird nicht mehr verlangt (ausgeschaltet mit: ${device}).\n\nWarst du das, ist nichts zu tun.` },
+  newdevice: { key: 'mailneu', subject: 'Anmeldung mit einem neuen Gerät', text: ({ devices }) => `${devices.length === 1 ? `mit deinem Konto hat sich ein Browser angemeldet, den wir dafür nicht wiedererkennen: ${devices[0]}.` : `mit deinem Konto haben sich ${devices.length} Browser angemeldet, die wir dafür nicht wiedererkennen: ${countNames(devices)}.`}\n\nWarst du das, ist nichts zu tun. Auch dein eigener Browser zählt als neu, wenn seine Cookies gelöscht wurden. Alle angemeldeten Geräte siehst du im Konto unter „Sicherheit“.` },
+  recovery: { key: 'mailrec', subject: 'Wiederherstellungscode benutzt', text: ({ device, left }) => `gerade hat sich jemand mit einem Wiederherstellungscode angemeldet: ${device}. ${left === 1 ? 'Ein Code ist' : `${left} Codes sind`} noch übrig.\n\nWarst du das, ist nichts zu tun. Neue Codes bekommst du, wenn du den zweiten Schritt aus- und wieder einschaltest.` },
+  wrongcodes: { key: 'mailfalsch', daily: true, subject: 'Falsche Codes beim Anmelden', text: ({ device, n }) => `seit gestern um diese Zeit wurden für dein Konto mindestens ${n} falsche Codes für den zweiten Schritt eingegeben (zuletzt: ${device}). Dafür muss man dein Passwort kennen. Hineingekommen ist damit niemand.\n\nHast du dich selbst vertippt, ist nichts zu tun.` },
+};
+const LOCAL_MAIL = /^(127\.|localhost$|::1$)/.test(env.SMTP_HOST ?? '');
+// One after the other: of two notes of one kind asked for in the same moment each would count the other's row, and neither would go out.
+let noticeLine = Promise.resolve();
+const inTurn = (fn) => { const p = noticeLine.then(fn); noticeLine = p.catch(() => {}); return p; };
+function notice(req, email, kind, more = {}) {
+  if (!mailReady || !validEmail(email)) return;
+  if (!LOCAL_MAIL && /@example\.(com|org|net)$/i.test(email)) return; // made-up test accounts
+  if (onStaging && PRIVATE.accounts.some((a) => a.email === email.toLowerCase())) return; // the test accounts of the staging site have no mailbox
+  if (kind === 'newdevice') { const list = newDevices.get(email) ?? []; if (list.length < 50) list.push(access.label(req)); newDevices.set(email, list); return tellNewDevices(); }
+  void sendNotice(email, kind, { device: access.label(req), ...more });
+}
+async function sendNotice(email, kind, more) {
+  const n = NOTICES[kind];
+  try {
+    if (!(await inTurn(() => mayMail(email, n.key, n.daily)))) return false;
+    await sendMail(email, `3Druckwerkbank: ${n.subject}`, `Hallo,\n\n${n.text(more)}\n\n${n.notMe ?? NOT_ME}\n\n${BASE_URL}\n`);
+  } catch (e) { logError('notice-mail', e); }
+  return true;
+}
+/**
+ * New browsers whose mail the allowance holds back (a second one within five minutes): they wait here and go out together in the next
+ * mail, asked for again every quarter of a minute. Dropped, the stranger who signs in right after the owner's new phone was never
+ * mentioned. In memory: a restart within those minutes loses them, the list of devices in the account still shows them.
+ */
+const newDevices = new Map(); let newDevicesTimer = null; // address -> names of the browsers not yet told about
+function tellNewDevices() {
+  for (const [email, devices] of newDevices) {
+    newDevices.delete(email); // taken out while it is tried; one that arrives meanwhile starts a list of its own
+    void one('SELECT 1 AS x FROM users WHERE email = ?', [email]).then((there) => !there || sendNotice(email, 'newdevice', { devices }), () => false).then((done) => {
+      if (done) return;
+      newDevices.set(email, [...devices, ...(newDevices.get(email) ?? [])].slice(0, 50));
+      newDevicesTimer ??= setTimeout(() => { newDevicesTimer = null; tellNewDevices(); }, 15_000).unref();
+    });
+  }
+}
 
 // ---- app ----
 const app = express();
@@ -509,7 +606,7 @@ api.get('/auth/me', wrap(async (req, res) => { const u = await currentUser(req);
 const forgetCache = (res) => res.set('Clear-Site-Data', '"cache"');
 api.post('/auth/logout', wrap(async (req, res) => { await clearSession(req, res); forgetCache(res); res.json({ ok: true, private: PRIVATE.on }); }));
 // ends every session of the account on all devices
-api.post('/auth/logout-all', wrap(async (req, res) => { const u = await requireUser(req); await q('DELETE FROM sessions WHERE user_id = ?', [u.id]); ws.hangUpUser(u.id); forgetCache(res); res.clearCookie(cookieName(req), cookieOpts(req)); res.json({ ok: true, private: PRIVATE.on }); }));
+api.post('/auth/logout-all', wrap(async (req, res) => { const u = await requireUser(req); await q('DELETE FROM sessions WHERE user_id = ?', [u.id]); await access.dropTickets(u.id); ws.hangUpUser(u.id); forgetCache(res); res.clearCookie(cookieName(req), cookieOpts(req)); res.json({ ok: true, private: PRIVATE.on }); }));
 
 api.post('/auth/register', wrap(async (req, res) => {
   const email = str(req.body?.email).trim().toLowerCase(); const pw = str(req.body?.password, 1000);
@@ -533,29 +630,48 @@ api.post('/auth/register', wrap(async (req, res) => {
   }
   // with mail: always the same answer, so nobody learns whether the address has an account. The address gets a confirmation link, or a note that the account exists.
   res.json({ ok: true, pending: true });
+  // Anybody can type anybody's address here, so a stranger's registration must not get in the way of the owner's: it replaces nothing (each
+  // registration waits on its own row), it uses up no mail for invitations or a new password (own allowance), and when the
+  // allowance of the address is used up the row is kept all the same: any link that reached the mailbox then does (see confirm).
   try {
-    if (!(await mayMail(email))) return;
     const have = await lookup();
-    if (have.any && !have.same) return; // look-alike of an existing address: no account possible, and no word about the other one
-    if (have.same) { await sendMail(email, '3Druckwerkbank: Du hast schon ein Konto', `Hallo,\n\nfür diese Adresse gibt es bereits ein Konto bei 3Druckwerkbank. Melde dich einfach an:\n${BASE_URL}/\n\nPasswort vergessen? Im Konto-Panel gibt es dafür einen Link.\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n`); return; }
+    if (have.any && !have.same) return; // (cannot happen since exactEmails)
     const token = crypto.randomBytes(32).toString('hex');
-    await q('DELETE FROM pending WHERE email = ? OR expires_at < NOW()', [email]);
-    await q('INSERT INTO pending (token_hash, email, password_hash, expires_at) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [sha256(token), email, hash]);
-    await sendMail(email, '3Druckwerkbank: Konto bestätigen', `Hallo,\n\nmit diesem Link bestätigst du deine Adresse und dein Konto ist angelegt (gültig eine Stunde):\n${BASE_URL}/#/konto/bestaetigen/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n`);
+    if (!have.same) {
+      await q('DELETE FROM pending WHERE expires_at < NOW()');
+      await q('INSERT INTO pending (token_hash, email, password_hash, expires_at) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [sha256(token), email, hash]);
+    }
+    if (!(await mayMail(email, 'mailreg'))) return;
+    if (have.same) { await sendMail(email, '3Druckwerkbank: Du hast schon ein Konto', `Hallo,\n\nfür diese Adresse gibt es bereits ein Konto bei 3Druckwerkbank. Melde dich einfach an:\n${BASE_URL}/\n\nPasswort vergessen? Im Konto-Panel gibt es dafür einen Link.\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n`); return; }
+    await sendMail(email, '3Druckwerkbank: Konto bestätigen', `Hallo,\n\nöffne diesen Link und gib dort das Passwort ein, das du gerade gewählt hast. Dann ist dein Konto angelegt (gültig eine Stunde):\n${BASE_URL}/#/konto/bestaetigen/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail. Ohne das Passwort entsteht kein Konto.\n`);
   } catch (e) { logError('register-mail', e); }
 }));
 
-// the link from the confirmation mail: creates the account (address confirmed). It signs nobody in: whoever opens the link may be somebody
-// else (a stranger's link, passed on), and the app would send that person's own workshop into the stranger's account. The owner knows the
-// password chosen a moment ago.
+// The link from the confirmation mail makes the account, together with the password chosen at the registration. The link alone was not
+// enough of a proof: a stranger can register somebody's address with a password of their own, and a click of the owner on that mail
+// made an account the stranger could open (and, with a second step on it, keep). The password has to be the one of a registration that
+// still waits for this address, whichever link it came with. It signs nobody in: the app does that next, with the password just typed.
+const CONFIRM_MAX = 8; // registrations looked at (each costs a hash); whoever wants to push one out needs that many within the hour
+const waiting = async (req) => {
+  await throttle(req, 'confirm', 30); const token = str(req.body?.token, 200);
+  const p = /^[a-f0-9]{64}$/.test(token) ? await one('SELECT email FROM pending WHERE token_hash = ? AND expires_at > NOW()', [sha256(token)]) : null;
+  if (!p || !allowed(p.email)) fail(400, 'Der Link ist ungültig oder abgelaufen. Bitte noch einmal registrieren.', 'link');
+  return { token, email: p.email };
+};
+/** Whose account a link would make, for the form that asks for the password. */
+api.post('/auth/confirm-who', wrap(async (req, res) => { const { email } = await waiting(req); res.json({ ok: true, email }); }));
 api.post('/auth/confirm', wrap(async (req, res) => {
-  await throttle(req, 'confirm', 20);
-  const token = str(req.body?.token, 200);
-  const p = /^[a-f0-9]{64}$/.test(token) ? await one('SELECT email, password_hash FROM pending WHERE token_hash = ? AND expires_at > NOW()', [sha256(token)]) : null;
-  if (!p || !allowed(p.email)) fail(400, 'Der Link ist ungültig oder abgelaufen. Bitte noch einmal registrieren.');
+  const p = await waiting(req); const { token } = p; const pw = str(req.body?.password, 1000);
+  if (!pw) fail(400, 'Gib bitte das Passwort ein, das du beim Registrieren gewählt hast. Fehlt das Feld dafür, lade die Seite neu.');
+  let hash = '';
+  const right = await guess(keyOf('confirmbad', token), 10, async () => {
+    for (const row of await q(`SELECT password_hash FROM pending WHERE email = ? AND expires_at > NOW() ORDER BY (token_hash = ?) DESC, expires_at DESC LIMIT ${CONFIRM_MAX}`, [p.email, sha256(token)])) if (await checkPw(req, pw, row.password_hash)) { hash = row.password_hash; return true; }
+    return false;
+  });
+  if (!right) fail(403, 'Das ist nicht das Passwort, das du beim Registrieren gewählt hast.', 'credentials');
+  if (await one('SELECT id FROM users WHERE email = ?', [p.email])) { await q('DELETE FROM pending WHERE email = ?', [p.email]); fail(409, 'Für diese E-Mail gibt es schon ein Konto. Bitte anmelden.', 'exists'); }
+  await q('INSERT INTO users (email, password_hash, name, email_verified) VALUES (?, ?, ?, 1)', [p.email, hash, p.email.split('@')[0].slice(0, 120)]).catch((e) => { if (e?.code === 'ER_DUP_ENTRY') fail(409, 'Für diese E-Mail gibt es schon ein Konto. Bitte anmelden.', 'exists'); throw e; });
   await q('DELETE FROM pending WHERE email = ?', [p.email]);
-  if (await one('SELECT id FROM users WHERE email = ?', [p.email])) fail(409, 'Für diese E-Mail gibt es schon ein Konto. Bitte anmelden.', 'exists');
-  const r = await q('INSERT INTO users (email, password_hash, name, email_verified) VALUES (?, ?, ?, 1)', [p.email, p.password_hash, p.email.split('@')[0].slice(0, 120)]);
   res.json({ ok: true, email: p.email });
 }));
 
@@ -572,8 +688,14 @@ api.post('/auth/login', wrap(async (req, res) => {
     return !!u && !!u.password_hash && valid && allowed(email);
   });
   if (!right) fail(401, 'E-Mail oder Passwort stimmen nicht.', 'credentials');
-  if (needsRehash(u.password_hash) && pwBytes(pw) <= MAX_PW_BYTES) await q('UPDATE users SET password_hash = ? WHERE id = ?', [await hashPw(req, pw), u.id]);
-  await setSession(req, res, u.id);
+  let proof = u.password_hash; // from here on only as long as this is the stored hash: a new password set meanwhile wins (see setSession)
+  if (needsRehash(proof) && pwBytes(pw) <= MAX_PW_BYTES) {
+    const hash = await hashPw(req, pw);
+    if ((await q('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?', [hash, u.id, proof])).affectedRows === 1) proof = hash;
+    // changed by somebody else: a second sign-in at the same moment (the same password, fine) or a new password (then this one is over)
+    else { const now = (await one('SELECT password_hash FROM users WHERE id = ?', [u.id]))?.password_hash; if (now && await checkPw(req, pw, now)) proof = now; }
+  }
+  await access.signIn(req, res, u.id, { proof }); // a session, or "Code nötig" with a ticket (second step, zugang.js)
   res.json({ ok: true, user: userOut(await userById(u.id)) });
 }));
 
@@ -595,6 +717,9 @@ api.post('/auth/google', wrap(async (req, res) => {
     u = await one('SELECT id, email, google_sub, password_hash, email_verified FROM users WHERE email = ?', [email]);
     if (u && !sameEmail(u, email)) fail(409, 'Mit dieser E-Mail-Adresse lässt sich hier kein Konto anlegen.', 'exists'); // look-alike of another account's address: never linked to it
     if (u && u.google_sub !== null) fail(409, 'Diese E-Mail ist bereits mit einem anderen Google-Konto verknüpft.', 'exists');
+    // The second step belongs to the account, whatever the way in. An address match alone must not hang a Google account onto it: whoever
+    // reads the mailbox could make one for this address, and the check below would even take the password away.
+    if (u && await access.isOn(u.id)) fail(409, 'Dieses Konto hat den zweiten Schritt. Melde dich bitte mit deinem Passwort an.', 'exists');
     if (u) {
       id = u.id;
       // password on an address that was never confirmed could belong to someone else: remove it, end all sessions, keep the workshop
@@ -602,7 +727,7 @@ api.post('/auth/google', wrap(async (req, res) => {
       await q('UPDATE users SET google_sub = ?, name = COALESCE(name, ?), avatar_url = ?, email_verified = 1 WHERE id = ?', [sub, name, pic, id]);
     } else { id = (await q('INSERT INTO users (email, google_sub, name, avatar_url, email_verified) VALUES (?, ?, ?, ?, 1)', [email, sub, name ?? email.split('@')[0].slice(0, 120), pic])).insertId; }
   }
-  await setSession(req, res, id);
+  await access.signIn(req, res, id); // Google proves who somebody is to Google; a second step chosen here is asked for all the same
   res.json({ ok: true, user: userOut(await userById(id)) });
 }));
 
@@ -635,19 +760,43 @@ api.post('/auth/reset', wrap(async (req, res) => {
   checkNewPassword(pw);
   const r = /^[a-f0-9]{64}$/.test(token) ? await one('SELECT user_id FROM resets WHERE token_hash = ? AND expires_at > NOW()', [sha256(token)]) : null;
   if (!r || (PRIVATE.on && !allowed((await one('SELECT email FROM users WHERE id = ?', [r.user_id]))?.email))) fail(400, 'Der Link ist ungültig oder abgelaufen.');
-  await q('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?', [await hashPw(req, pw), r.user_id]);
-  await q('DELETE FROM resets WHERE user_id = ?', [r.user_id]);
-  await q('DELETE FROM sessions WHERE user_id = ?', [r.user_id]); ws.hangUpUser(r.user_id);
-  await setSession(req, res, r.user_id);
-  res.json({ ok: true, user: userOut(await userById(r.user_id)) });
+  // Together or not at all, and the account's row first: a sign-in with the old password that is under way waits for this transaction and
+  // then finds another hash (setSession, signIn). The link counts once, also when it comes twice at the same moment.
+  const hash = await hashPw(req, pw); const conn = await pool.getConnection(); let used = 0;
+  try {
+    await conn.beginTransaction();
+    await conn.execute('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?', [hash, r.user_id]);
+    [{ affectedRows: used }] = await conn.execute('DELETE FROM resets WHERE token_hash = ?', [sha256(token)]);
+    if (used === 1) for (const table of ['resets', 'sessions', 'second_tickets']) await conn.execute(`DELETE FROM ${table} WHERE user_id = ?`, [r.user_id]);
+    await (used === 1 ? conn.commit() : conn.rollback());
+  } catch (e) { await conn.rollback().catch(() => {}); throw e; } finally { conn.release(); }
+  if (used !== 1) fail(400, 'Der Link ist ungültig oder abgelaufen.');
+  ws.hangUpUser(r.user_id);
+  const user = await userById(r.user_id); notice(req, user.email, 'password');
+  await access.signIn(req, res, r.user_id, { quiet: true, proof: hash }); // the mailbox stands for the password only: a second step stays on and is asked for now
+  res.json({ ok: true, user: userOut(user) });
 }));
 
 const gone = []; // called with the id when a workshop is deleted
 const ws = mountWorkshops(api, { blockLegacyImport: onStaging, q, one, pool, requireUser, fail, wrap, sha256, cookieOf, str, validEmail, throttle, mayMail, sendMail, mailReady: () => mailReady, BASE_URL, bigBody, oneMoreBody, writeLimit, gone, logError });
+const access = mountAccess(api, { q, one, pool, wrap, fail, ApiError, str, sha256, throttle, guess, count, keyOf, tooMany, freeIn, requireUser, reauth, setSession, knownDevice, markDevice, cookieOf, userOut, userById, allowed, hangUpSession: ws.hangUpSession, notice, logError, env });
 const files = mountFiles(api, { stagingFiles: staging?.files, q, one, requireUser, fail, wrap, env, here: path.dirname(fileURLToPath(import.meta.url)), access: ws.access, writeLimit, oneMoreBody, logError });
 const bambu = mountBambu(api, { q, one, fail, wrap, str, validEmail, throttle, hit, keyOf, access: ws.access, tell: ws.tell, env, logError });
 gone.push(files.removeWorkshop, bambu.stop);
 
+/**
+ * "Is it really you?" before something grave: the password again (wrong ones counted per account, whatever connection they come from);
+ * an account without one (made with Google alone) needs a session younger than ten minutes instead, so signing in again is the proof.
+ */
+async function reauth(req, u, then) {
+  const row = await one('SELECT password_hash FROM users WHERE id = ?', [u.id]); if (!row) fail(401, 'Nicht angemeldet.', 'auth');
+  if (row.password_hash) {
+    const pw = str(req.body?.password, 1000);
+    if (!(await guess(keyOf('accdelfail', u.id), 10, () => checkPw(req, pw, row.password_hash)))) fail(403, 'Das Passwort stimmt nicht.', 'credentials');
+  } else if (!(await one('SELECT 1 AS x FROM sessions WHERE token_hash = ? AND created_at > (NOW() - INTERVAL 10 MINUTE)', [sha256(cookieOf(req))]))) {
+    fail(403, `Dieses Konto hat kein Passwort. Melde dich bitte ab und wieder an. ${then}`, 'fresh');
+  }
+}
 /**
  * Deletes the account for good. A session alone is not enough: the password is asked for again; an account without one (made with
  * Google alone) needs a session younger than ten minutes instead, so signing in again is the proof. Refused while the account owns
@@ -658,15 +807,9 @@ gone.push(files.removeWorkshop, bambu.stop);
 api.post('/auth/delete', wrap(async (req, res) => {
   const u = await requireUser(req);
   await throttle(req, 'accdel', 10);
-  const failKey = keyOf('accdelfail', u.id); // wrong passwords per account, whatever connection they come from
-  const row = await one('SELECT email, password_hash FROM users WHERE id = ?', [u.id]);
+  const row = await one('SELECT email FROM users WHERE id = ?', [u.id]);
   if (!row) fail(401, 'Nicht angemeldet.', 'auth');
-  if (row.password_hash) {
-    const pw = str(req.body?.password, 1000);
-    if (!(await guess(failKey, 10, () => checkPw(req, pw, row.password_hash)))) fail(403, 'Das Passwort stimmt nicht.', 'credentials');
-  } else if (!(await one('SELECT 1 AS x FROM sessions WHERE token_hash = ? AND created_at > (NOW() - INTERVAL 10 MINUTE)', [sha256(cookieOf(req))]))) {
-    fail(403, 'Dieses Konto hat kein Passwort. Melde dich bitte ab und wieder an. Danach kannst du es zehn Minuten lang löschen.', 'fresh');
-  }
+  await reauth(req, u, 'Danach kannst du es zehn Minuten lang löschen.');
   const shared = await ws.sharedOwned(u.id);
   if (shared.length) fail(409, `Dir gehört noch eine Werkstatt mit anderen Mitgliedern: „${shared[0]}“${shared.length > 1 ? ` und ${shared.length - 1} weitere` : ''}. Entferne zuerst die Mitglieder oder lösche die Werkstatt.`, 'owner');
   await q('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', [u.id, sha256(cookieOf(req))]); // the other devices first; this session goes with the account, so a failure below can be tried again
@@ -677,7 +820,7 @@ api.post('/auth/delete', wrap(async (req, res) => {
   for (const a of PRIVATE.accounts) if (a.email === row.email.toLowerCase()) await q('INSERT IGNORE INTO dropped (hash) VALUES (?)', [listedHash(a)]); // an account of privat.json: not made again at the next start
   await q('DELETE FROM users WHERE id = ?', [u.id]); // sessions, password links and the old single-document state go with the row
   ws.hangUpUser(u.id); forgetCache(res);
-  res.clearCookie(cookieName(req), cookieOpts(req)); res.clearCookie(deviceName(req), cookieOpts(req));
+  res.clearCookie(cookieName(req), cookieOpts(req)); setMarks(req, res, env.APP_SECRET ? marksOf(req).filter((x) => !isMark(row.email, x)) : []); // the marks of other accounts in this browser stay
   res.json({ ok: true, private: PRIVATE.on });
 }));
 api.use((_req, _res, next) => next(new ApiError(404, 'Unbekannte Aktion.')));
@@ -688,7 +831,7 @@ api.use((err, req, res, _next) => {
     if (err.kind === 'db') { dbDoubt(); res.set('Retry-After', RETRY_S); }
     if (err.retry > 0) res.set('Retry-After', String(Math.ceil(err.retry))); // a full limit says when it has room again (see tooMany)
     // `entry`: the entry of a change that was refused (see ops in workshops.js), so the app can name it and send the rest
-    return res.status(err.status).json({ ok: false, error: err.message, kind: err.kind, ...(err.entry ? { coll: err.entry.coll, id: err.entry.id } : {}) });
+    return res.status(err.status).json({ ok: false, error: err.message, kind: err.kind, ...(err.entry ? { coll: err.entry.coll, id: err.entry.id } : {}), ...(err.extra ?? {}) });
   }
   if (err?.type === 'entity.too.large') return res.status(413).json({ ok: false, error: req.path.endsWith('/files') ? 'Die Datei ist zu groß (über 25 MB).' : req.path.endsWith('/ops') ? 'Die Änderung ist zu groß (über 12 MB). Bitte große Fotos verkleinern.' : 'Die Anfrage ist zu groß.', kind: 'error' });
   if (err?.type === 'encoding.unsupported') return res.status(415).json({ ok: false, error: 'Gepackte Anfragen nimmt der Server nicht an.', kind: 'error' });

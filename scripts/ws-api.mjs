@@ -232,13 +232,31 @@ r = await C('/auth/delete', { json: { password: pw } }); ok('a member deletes th
 g = await get(cookieC, fC.url ?? '/x'); r = await fetch(H + '/api/auth/me', { headers: { Cookie: cookieC } }).then((x) => x.json()); ok('the old session and the file are gone', g.s === 401 && r.user === null, `${g.s} ${JSON.stringify(r)}`);
 r = await mk()('/auth/login', { json: { email: mailC, password: pw } }); ok('the deleted account cannot sign in', r.s === 401, String(r.s));
 r = await B(`/workshops/${WB}/members`); ok('the membership left with the account', r.s === 200 && r.j.members.length === 1 && r.j.members[0].role === 'owner', JSON.stringify(r.j).slice(0, 200));
+// A deletion never makes a row: with made-up ids an account could fill the table with empty rows no tidying up removes.
+{ r = await A('/workshops', { json: { name: 'Leer ' + tag } }); const L = r.j.id; const ops = (list, more = {}) => A(`/workshops/${L}/ops`, { json: { client: 'l', ops: list, ...more } }); const seit = async (n) => (await A(`/workshops/${L}/items?since=${n}`)).j.items.map((x) => `${x.id}:${x.value === null ? 'weg' : 'da'}`).sort().join(' ');
+  const nie = Array.from({ length: 50 }, (_, i) => ({ coll: 'tasks', id: `nie${i}`, value: null })); await ops([{ coll: 'tasks', id: 'da', value: { id: 'da', title: 'x' } }]); const vorher = (await A(`/workshops/${L}/items?since=0`)).j.rev;
+  const r1 = await ops(nie), r2 = await ops(nie, { base: 0 }); const leer = await seit(vorher); r = await ops([{ coll: 'tasks', id: 'da', value: null }, { coll: 'tasks', id: 'kurz', value: { id: 'kurz', title: 'x' } }, { coll: 'tasks', id: 'kurz', value: null }]); const danach = await seit(vorher);
+  ok('deleting what never was leaves no row, a real deletion is told to the other devices', r1.s === 200 && r2.s === 200 && leer === '' && r.s === 200 && danach === 'da:weg kurz:weg', JSON.stringify([r1.s, r2.s, leer, danach])); await A(`/workshops/${L}/delete`, { json: {} }); }
+// How much one workshop holds (server/workshops.js, LIMITS). 50 000 entries are too many to write in a test: ws-lokal.sh starts the
+// server with a small number (WB_MAX_ENTRIES), without it this part is left out. The reckoning itself: scripts/ws-grenze-test.mjs.
+const voll = Number(process.env.WB_MAX_ENTRIES) || 0;
+if (voll && voll <= 2000) {
+  r = await A('/workshops', { json: { name: 'Voll ' + tag } }); const V = r.j.id; const auf = (n, ab = 0, name = 'x') => Array.from({ length: n }, (_, i) => ({ coll: 'tasks', id: `t${ab + i}`, value: { id: `t${ab + i}`, title: name } }));
+  const ops = (list) => A(`/workshops/${V}/ops`, { json: { client: 'v', ops: list } }); const zahl = async () => (await A(`/workshops/${V}/items?since=0`)).j.items.length;
+  r = await ops(auf(voll - 1)); ok('a workshop takes entries up to its limit', r.s === 200, JSON.stringify(r.j));
+  r = await ops(auf(3, voll - 1)); ok('one more than the limit is refused and named, nothing of the change is stored', r.s === 413 && r.j.kind === 'full' && r.j.coll === 'tasks' && r.j.id === `t${voll}` && /voll/.test(r.j.error) && await zahl() === voll - 1, `${r.s} ${JSON.stringify(r.j)}`);
+  r = await ops([...auf(1, voll - 1), ...auf(5, 0, 'geändert')]); ok('the last free place is taken, and changing entries goes on', r.s === 200 && await zahl() === voll, JSON.stringify(r.j));
+  r = await ops(auf(5, 5, 'auch noch')); ok('a full workshop can still be changed', r.s === 200, JSON.stringify(r.j));
+  r = await ops([{ coll: 'tasks', id: 't0', value: null }, { coll: 'tasks', id: 'neu', value: { id: 'neu', title: 'neu' } }]); ok('deleting makes room', r.s === 200 && await zahl() === voll, JSON.stringify(r.j));
+  await A(`/workshops/${V}/delete`, { json: {} });
+}
 // A full limit says when it has room again (Retry-After, whole seconds), so a page can name the wait instead of "some minutes".
 // Saves: 60 a minute per account, counted before the body is read (an empty change is a 400 and still counts); eight at a time, so the few database connections do not queue up.
 const cookieB3 = (await B('/auth/me')).cookie(); let full = null; for (let i = 0; i < 8 && !full; i++) full = (await Promise.all(Array.from({ length: 8 }, () => raw(cookieB3, `/workshops/${WB}/ops`, '{"ops":[]}')))).find((x) => x.s === 429) ?? null;
 ok('too many saves in a minute: the refusal names the wait', full?.j.kind === 'rate' && /^\d+$/.test(full.wait ?? '') && Number(full.wait) >= 1 && Number(full.wait) <= 60, `${full?.s} ${JSON.stringify(full?.j)} Retry-After ${full?.wait}`);
-// The limits of 15 minutes (per connection, in the database): /auth/confirm takes 20 tries and nothing else in the tests uses it.
+// The limits of 15 minutes (per connection, in the database): /auth/confirm takes 30 tries and nothing else in the tests uses it.
 // A run shortly after another one meets the full limit at once, so only the answer itself is looked at.
-let shut = null; for (let i = 0; i < 22 && !shut; i++) { const x = await raw('', '/auth/confirm', '{"token":"kaputt"}'); if (x.s === 429) shut = x; else if (x.s !== 400) { shut = x; break; } }
+let shut = null; for (let i = 0; i < 32 && !shut; i++) { const x = await raw('', '/auth/confirm', '{"token":"kaputt"}'); if (x.s === 429) shut = x; else if (x.s !== 400) { shut = x; break; } }
 ok('too many tries in 15 minutes: the refusal names the wait, never more than the window', shut?.s === 429 && shut.j.kind === 'rate' && /^\d+$/.test(shut.wait ?? '') && Number(shut.wait) >= 1 && Number(shut.wait) <= 900, `${shut?.s} ${JSON.stringify(shut?.j)} Retry-After ${shut?.wait}`);
 r = await B('/auth/delete', { json: { password: pw } }); ok('the owner deletes the account once nobody else is in its workshops', r.s === 200, `${r.s} ${JSON.stringify(r.j)}`);
 r = await mk()('/auth/login', { json: { email: mailB, password: pw } }); const again = await B('/workshops'); ok('account and session of the owner are gone', r.s === 401 && again.s === 401, `${r.s} ${again.s}`);

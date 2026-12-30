@@ -1,0 +1,6 @@
+/* ---- Runde 3c · Speicher dieses Browsers ---- (src/ui/Speicherstand.tsx, in the settings) sizes and layout only */
+.speicher { display: flex; flex-direction: column; gap: 6px; scroll-margin-top: 60px; }
+.speicher__balken { display: block; }
+.speicher__zeile { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; }
+.m-shell .speicher__zeile { min-height: 40px; }
+.m-shell .speicher .btn { min-height: 40px; }

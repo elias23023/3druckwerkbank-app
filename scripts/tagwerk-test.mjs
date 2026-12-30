@@ -2,7 +2,7 @@
 // Tagwerk on the quote sheet (src/lib/tagwerk.ts), without a browser.
 // Set the workshop time zone before the module builds its date formatters, including on UTC runners.
 process.env.TZ = 'Europe/Vienna';
-const { lebenszeichen, tagwerk, tagBeginn, laeufe, kurzeDauer, fastLeer, ueberfaellig, wartungsTermine, HOECHSTENS } = await import('../src/lib/tagwerk.ts');
+const { lebenszeichen, tagwerk, tagBeginn, laeufe, druckzeilen, kurzeDauer, fastLeer, ueberfaellig, wartungsTermine, HOECHSTENS, tagGeschafft, wochenblatt, erzaehlteWoche } = await import('../src/lib/tagwerk.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const at = (h, m = 0, tag = 13) => new Date(2026, 11, tag, h, m, 0, 0);          // 13 Dec 2026, local
@@ -134,4 +134,48 @@ ok('ticked, skipped, without a spool, without an end, or no tasks handed in: no 
   { tasks: [trocknung('t', at(23, 0), { done: true })] }, { tasks: [trocknung('t', at(23, 0), { skipped: true })] }, { tasks: [trocknung('t', at(23, 0), { spoolId: undefined })] },
   { tasks: [trocknung('t', at(23, 0), { due: undefined })] }, { tasks: [{ ...trocknung('t', at(23, 0)), kind: 'allgemein' }] }, {},
 ].every((x) => { const y = lebenszeichen({ ...leer, ...x }, now); return y.schilder.length === 0 && !y.licht.material; }));
+
+// the hut lights up once the tasks of the day are done
+{
+  const n = at(17, 26), auf = (o = {}) => ({ id: 'x', title: 'x', kind: 'allgemein', done: false, order: 0, ...o }), getan = (o = {}) => auf({ done: true, doneAt: iso(at(16)), due: iso(at(15)), ...o });
+  const g = (tasks, w = n) => tagGeschafft(tasks, w);
+  ok('no task at all, or none of today: the hut stays as it is', !g([]) && !g([auf({ due: iso(at(9, 0, 20)) })]) && !g([auf()]));
+  ok('the last one due today is ticked: lights on, whatever is open for later or without a date', g([getan()]) && g([getan(), auf({ due: iso(at(9, 0, 20)) }), auf()]));
+  ok('one of today is still open, or one is overdue: not yet', !g([getan(), auf({ due: iso(at(23, 59)) })]) && !g([getan(), auf({ due: iso(at(9, 0, 1)) })]));
+  ok('a skipped one does not hold it up, and alone it is no reason', g([getan(), auf({ due: iso(at(20)), skipped: true })]) && !g([auf({ due: iso(at(20)), skipped: true })]));
+  ok('an overdue one ticked today counts', g([getan({ due: iso(at(9, 0, 1)) })]));
+  ok('one without a date counts only when nothing else is open', g([getan({ due: undefined })]) && !g([getan({ due: undefined }), auf()]) && !g([getan({ due: iso(at(9, 0, 20)) }), auf()]));
+  ok('until midnight: what was ticked yesterday does not light the hut today', !g([getan()], new Date(at(0, 1).getTime() + 24 * 3600_000)) && g([getan()], at(23, 59)) && !g([getan({ doneAt: undefined })]));
+  ok('it is the light of the Heute island', lebenszeichen({ ...leer, tasks: [getan()] }, n.getTime()).licht.heute === true && lebenszeichen(leer, n.getTime()).licht.heute === false);
+}
+
+// the week, from Sunday evening to Monday noon (13 Dec 2026 is a Sunday)
+{
+  const { bilanz } = await import('../src/lib/buchung.ts'); const setz = { printerWatts: 100, pricePerKwh: 0.3 };
+  const zu = (id, ende, o = {}) => druck(id, { status: 'fertig', result: 'erfolg', startedAt: iso(new Date(ende.getTime() - 4 * 3600_000)), finishedAt: iso(ende), estimatedMinutes: 240, gramsUsed: 181, ...o });
+  const woche = (prints, projects, d) => wochenblatt({ prints, projects }, d, (p) => bilanz(p, [], [], setz)), so = at(19, 0), drei = [zu('a', at(12, 0, 7)), zu('b', at(9, 0, 10)), zu('c', at(17, 0, 13), { result: 'fehldruck' })];
+  let w = woche(drei, [], so);
+  ok('three prints: number, grams, hours; the misprint and the costs below', w?.satz === 'Drei Drucke, 543 g, 12 h.' && w.fakten.length === 2 && w.fakten[0] === 'Ein Fehldruck' && /^etwa 1\d,\d0 €$/.test(w.fakten[1]) && !w.abgeschlossen, J(w));
+  ok('it is told from Sunday 18:00 to Monday noon', !woche(drei, [], at(17, 59)) && !!woche(drei, [], at(18, 0)) && !!woche(drei, [], at(0, 5, 14)) && !!woche(drei, [], at(11, 59, 14)) && !woche(drei, [], at(12, 0, 14)) && !woche(drei, [], at(19, 0, 15)));
+  ok('Monday to Sunday: what ended the Sunday before or on this Monday is not in it', !woche([zu('v', at(23, 59, 6)), zu('n', at(8, 0, 14))], [], at(9, 0, 14)) && woche([zu('v', at(23, 59, 6)), zu('m', at(0, 0, 7))], [], so)?.satz === 'Ein Druck, 181 g, 4 h.');
+  ok('a week without a print, or with a cancelled one alone: the sheet stays as it is', !woche([], [{ name: 'Regal', archivedAt: iso(at(9, 0, 9)) }], so) && !woche([zu('x', at(9, 0, 9), { status: 'abgebrochen', result: undefined })], [], so));
+  w = woche([...drei, zu('x', at(9, 0, 9), { status: 'abgebrochen', result: undefined })], [{ name: 'Alt', archivedAt: iso(at(9, 0, 2)) }, { name: 'Regal', archivedAt: iso(at(9, 0, 9)) }, { name: 'Weg', archivedAt: iso(at(9, 0, 9)), deletedAt: iso(at(9, 0, 9)) }], so);
+  ok('it names the project that was closed, and a cancelled print', w?.abgeschlossen === 'Fertig: Regal' && w.fakten[0] === 'Ein Fehldruck' && w.fakten[1] === 'ein Abbruch', J(w));
+  ok('two closed: the last one by name', woche(drei, [{ name: 'Regal', archivedAt: iso(at(9, 0, 9)) }, { name: 'Box', archivedAt: iso(at(9, 0, 11)) }], so)?.abgeschlossen === 'Fertig: Box und 1 weiteres');
+  ok('the week of the change to summer time is one hour shorter, not cut', (() => { const z = erzaehlteWoche(new Date(2026, 2, 29, 19)); return z.von === new Date(2026, 2, 23).getTime() && z.bis === new Date(2026, 2, 30).getTime(); })());
+}
+// ---- the rows of "Aktive Drucke" on Heute (desktop and phone): the same numbers as the band and the signs ----
+{ const melde = (state, live = {}) => [{ id: 'SN1', live: { state, percent: 42, remainingMin: 200, file: 'Vase.3mf', ...live } }], geraete = [drucker('d1', { bambuId: 'SN1' })];
+  const reihe = (prints, m = []) => druckzeilen({ devices: geraete, prints }, now, m).map((z) => [z.name, Math.round(z.pct), z.stand, z.print?.id, z.printerId]);
+  ok('a print started at the printer is a row, under the name of its file', J(reihe([], melde('RUNNING'))) === J([['Vase.3mf', 42, 'noch 3 h 20', undefined, 'd1']]), J(reihe([], melde('RUNNING'))));
+  ok('a print both know: one row with the printer\'s numbers', J(reihe([druck('a')], melde('RUNNING'))) === J([['a', 42, 'noch 3 h 20', 'a', 'd1']]), J(reihe([druck('a')], melde('RUNNING'))));
+  ok('it pauses: the row says so and does not count down', reihe([druck('a')], melde('PAUSE'))[0][2] === 'pausiert' && reihe([druck('a')], melde('PREPARE'))[0][2] === 'bereitet vor');
+  ok('without a report: the estimate; time is up: book the result', J(reihe([druck('a'), druck('b', { printerId: 'd2', resultDue: true })])) === J([['a', 46, 'noch 54 min', 'a', 'd1'], ['b', 100, 'Ergebnis buchen', 'b', 'd2']]), J(reihe([druck('a'), druck('b', { printerId: 'd2', resultDue: true })])));
+  const ueber = [druck('a', { resultDue: true })];
+  ok('the estimate is over, the printer still works on it: one row, its own percent, the result stays named', J(reihe(ueber, melde('RUNNING', { percent: 80, remainingMin: 45 }))) === J([['a', 80, 'noch 45 min · Ergebnis offen', 'a', 'd1']]), J(reihe(ueber, melde('RUNNING', { percent: 80, remainingMin: 45 }))));
+  ok('the printer PREPARES while a result waits: that is a new print, the old result stays to be booked', J(reihe(ueber, melde('PREPARE')).map((z) => [z[0], z[2]])) === J([['a', 'Ergebnis buchen'], ['Vase.3mf', 'bereitet vor']]), J(reihe(ueber, melde('PREPARE'))));
+  ok('nothing runs: no row', reihe([druck('w', { status: 'wartend' })], melde('IDLE')).length === 0);
+  const { readFileSync } = await import('node:fs'), lies = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), mob = lies('mobile/Mobile.tsx'), mh = mob.slice(mob.indexOf('function MHeute('), mob.indexOf('\nfunction ', mob.indexOf('function MHeute(') + 10));
+  ok('both shells of Heute read these rows and never reckon a print of their own', [lies('worlds/Heute.tsx'), mh].every((q) => q.includes('druckzeilen(') && !/printProgress\(|printRemainingMin\(/.test(q)));
+}
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

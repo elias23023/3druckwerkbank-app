@@ -3,20 +3,23 @@ import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '../store';
 import type { WeatherHour } from '../types';
 import { energieBilanz, solarplan, solarVorgabe } from '../lib/solarplan';
+import { laeufe } from '../lib/tagwerk';
+import { useBambu } from '../lib/bambu';
 import { fmtDayShort, fmtNum, fmtTime } from '../lib/format';
 
 const numeric = (text: string) => /^\d+(?:[.,]\d+)?$/.test(text) ? Number(text.replace(',', '.')) : NaN;
 const amount = (wh: number) => wh >= 1000 ? fmtNum(wh / 1000, 2) + ' kWh'
   : wh > 0 && wh < .1 ? '< 0,1 Wh' : fmtNum(wh, wh < 10 && wh % 1 ? 1 : 0) + ' Wh';
 /** "bis zu 85 %": the share of a print the sun can carry */
-export const share = (usable: number, demand: number) => {
+const share = (usable: number, demand: number) => {
   const percent = Math.floor(100 * usable / demand + 1e-8);
   return !percent ? (usable ? 'unter 1 %' : '0 %') : 'bis zu ' + percent + ' %';
 };
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 
-export function solarZeit(start: number, end: number, now: number) {
-  const day = (t: number) => sameDay(t, now) ? 'Heute' : fmtDayShort(new Date(t).toISOString());
+function solarZeit(start: number, end: number, now: number) {
+  const morgen = new Date(now); morgen.setDate(morgen.getDate() + 1);
+  const day = (t: number) => sameDay(t, now) ? 'Heute' : sameDay(t, +morgen) ? 'Morgen' : fmtDayShort(new Date(t).toISOString());   // (the same words as the answer above it)
   return day(start) + ' ' + fmtTime(new Date(start)) + '–' +
     (sameDay(start, end) ? '' : day(end) + ' ') + fmtTime(new Date(end)) + ' Uhr';
 }
@@ -27,10 +30,11 @@ export function useSolarplan(clock: Date, hours: WeatherHour[]) {
     settings: s.settings, devices: s.devices, prints: s.prints, spools: s.spools, energy: s.energy, weather: s.weather,
   })));
   const [custom, change] = useState<{ minutes: string; watts: string } | null>(null);
+  const bambu = useBambu();
   const now = Math.ceil(clock.getTime() / 60_000) * 60_000;
   const enabled = Number.isFinite(settings.pvKwp) && settings.pvKwp > 0;
-  const preset = useMemo(() => enabled ? solarVorgabe({ settings, devices, prints, spools }, now) : null,
-    [enabled, settings, devices, prints, spools, now]);
+  const preset = useMemo(() => enabled ? solarVorgabe({ settings, devices, prints, spools, laeufe: laeufe({ devices, prints }, now, bambu.linked ? bambu.devices : []) }, now) : null,
+    [enabled, settings, devices, prints, spools, now, bambu.linked, bambu.devices]);
   const inputs = custom ?? { minutes: String(preset?.minutes ?? ''), watts: String(preset?.watts ?? '').replace('.', ',') };
   const minutes = numeric(inputs.minutes), watts = numeric(inputs.watts);
   const earliest = custom ? now : preset?.earliest;

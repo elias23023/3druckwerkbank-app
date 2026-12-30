@@ -142,7 +142,7 @@ export function ProjektInnen({ project: p }: { project: Project }) {
       </div>
 
       {/* bottom row */}
-      <div className="bottom-row bottom-row--innen">
+      <div className={`bottom-row bottom-row--innen${auf.includes('werkzeuge') || auf.includes('historie') ? ' innen-auf' : ''}${auf.includes('werkzeuge') && auf.includes('historie') ? ' innen-beide' : ''}`}>
         <Panel title="Aufgaben" icon={<ICheck />} right={more('aufgaben')} delay={180}
           foot={<Projektaufgabe key={p.id} projectId={p.id} />}>
           {tasks.filter((t) => !t.done && !t.skipped).slice(0, 3).map((t) => <div key={t.id} {...weich(t.id, () => !useStore.getState().tasks.some((x) => x.id === t.id && !x.done && !x.skipped))} className="row small"><Check on={t.done} onClick={() => s.toggleTask(t.id)} /><span className="grow ellipsis">{t.title}</span>{t.due ? <span className="xs muted" style={{ flex: 'none' }}>{fmtDate(t.due).slice(0, 6)}</span> : null}</div>)}

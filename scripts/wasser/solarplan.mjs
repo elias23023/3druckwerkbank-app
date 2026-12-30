@@ -52,7 +52,7 @@ async function check(page, width, tone) {
   await page.goto(APP + '/#/wetter');
   const tab = page.getByRole('tab', { name: 'Sonne & Strom', exact: true });
   await tab.waitFor();
-  if (width > 900) await page.getByRole('button', { name: 'Solarfenster planen' }).click();
+  if (width > 900) await page.getByRole('button', { name: /^Mit Sonne drucken/ }).click();
   else await tab.click();
   assert.equal(await tab.getAttribute('aria-selected'), 'true');
   const plan = page.locator('.solarplan');

@@ -1,6 +1,8 @@
 import { memo, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { druckhistorie, druckplan, fensterText, type Druckfenster, type Druckfolge, type Ergebnis } from '../lib/druckplan';
+import { useBambu } from '../lib/bambu';
+import { laeufe } from '../lib/tagwerk';
 import { fmtDate, fmtDuration, fmtGrams, mehr } from '../lib/format';
 import { navigate } from '../router';
 import { useStore } from '../store';
@@ -8,6 +10,7 @@ import type { Device, PrintJob } from '../types';
 import { Seg } from './Glass';
 import { IDown, IGear, IUp, IX } from './Icons';
 import { leer, weich } from './gehen';
+import { Druckband } from './Druckband';
 
 const reasons = ['Material fehlt', 'Drucker belegt', 'Wartung überfällig', 'Werkzeug fehlt', 'Wetter / PV abwarten', 'Komplexität', 'Eigener Grund'];
 const labels: Record<Ergebnis, string> = {
@@ -46,34 +49,37 @@ interface View {
   names: Map<string, string>;
 }
 
-function Schedule({ plan, now, names, printerId }: View & { plan: Druckfolge }) {
+function Schedule({ plan, now, names, printerId, devices, prints }: View & { plan: Druckfolge; devices: Device[]; prints: PrintJob[] }) {
   const [edit, setEdit] = useState('');
+  const [hell, setHell] = useState('');   // the job under the pointer, in the band or in the list: both light up
+  const [ganz, setGanz] = useState(false);
   const matches = ({ job }: Druckfenster) => !printerId || job.printerId === printerId;
-  const running = plan.running.filter(matches);
+  const running = plan.running.filter(matches).sort((a, b) => Number(!!b.job.resultDue) - Number(!!a.job.resultDue));   // what waits for its result stands first
   const queue = plan.queue.filter(matches);
-  if (!running.length && !queue.length) return <div {...leer()} className="dp-empty">
+  const band = <Druckband plan={plan} devices={devices} prints={prints} now={now} nur={printerId || undefined} hell={hell} onHell={setHell} onOpen={open} />;
+  // (an empty plan has a band too when a printer reports work the app does not know; else the band draws nothing)
+  if (!running.length && !queue.length) return <>{band}<div {...leer()} className="dp-empty">
     <span>{printerId ? 'Für diesen Drucker ist nichts geplant.' : 'Noch kein Druck geplant.'}</span>
     <button className="btn btn--sm" onClick={() => navigate({ world: 'projekte' })}>Zu den Projekten</button>
-  </div>;
+  </div></>;
 
-  const row = ({ job, window, ready, reason }: Druckfenster, index: number) => {
+  const row = ({ job, window, reason }: Druckfenster, index: number) => {
     const active = job.status === 'läuft';
-    // (round 3) the reason stands where "Wartet" stood: a row is two lines, so the reason is never the line that gets cut
-    const status = reason ?? (active ? 'Läuft' : ready ? 'Bereit' : window ? 'Geplant' : 'Wartet');
+    // (round 3c) one line per job: when, what, where. A second line only for a reason, never cut. How long it takes is the length
+    // of its block in the band; duration and grams stand in the job's sheet and in the title.
+    const wo = [printerId || names.size < 2 ? '' : names.get(job.printerId) ?? 'Drucker fehlt', active && !reason ? 'läuft' : ''].filter(Boolean).join(' · ');
     const editing = edit === job.id;
     const tools = 'Reihenfolge und Wartegrund für ' + job.name;
-    return <div key={job.id} className="dp-job" data-status={reason ? 'hinweis' : active ? 'aktiv' : 'plan'}
+    return <div key={job.id} className={`dp-job${hell === job.id ? ' dp-job--hell' : ''}`} onPointerEnter={event => { if (event.pointerType === 'mouse') setHell(job.id); }} onPointerLeave={() => setHell('')} data-status={reason ? 'hinweis' : active ? 'aktiv' : 'plan'}
       {...weich(job.id, () => !useStore.getState().prints.some(p => p.id === job.id && (p.status === 'wartend' || p.status === 'läuft')))}>
       <div className="dp-row">
-        <button className="dp-details" onClick={() => open(job.id)}>
+        <button className="dp-details" title={[job.name, fmtDuration(job.estimatedMinutes), fmtGrams(job.gramsPlanned)].join(' · ')} onClick={() => open(job.id)}>
           <span className="dp-line">
             <b>{window ? fensterText(window, now) : 'Zeit offen'}</b>
-            <span className="ellipsis" title={reason}>{names.get(job.printerId) ?? 'Drucker fehlt'} · {reason ? <span className="dp-note">{status}</span> : status}</span>
+            <span className="ellipsis dp-was">{job.name}</span>
+            {wo ? <span className="muted">{wo}</span> : null}
           </span>
-          <span className="dp-line">
-            <span className="ellipsis">{job.name}</span>
-            <span className="muted">{fmtDuration(job.estimatedMinutes)} · {fmtGrams(job.gramsPlanned)}</span>
-          </span>
+          {reason ? <span className="dp-note">{reason}</span> : null}
         </button>
         {!active ? <button className="btn btn--icon" aria-expanded={editing} title={tools} aria-label={tools}
           onClick={() => setEdit(editing ? '' : job.id)}><IGear width={16} height={16} /></button> : null}
@@ -83,9 +89,20 @@ function Schedule({ plan, now, names, printerId }: View & { plan: Druckfolge }) 
   };
   // (round 3) the note stands under the rows: when the room is short, the list scrolls and no job is the line that gets cut;
   // with nothing waiting there is no count to give (it read "0 Drucke in der Warteschlange" over a running print)
+  // (round 3c) four rows stand under the band (three when it has more than two lines), the rest folds away: the panel does not
+  // roll and the band shows all of them anyway. What runs or waits for its result never folds away; an opened row stays too
+  const spuren = new Set([...running, ...queue].map(q => q.job.printerId)).size;
+  const platz = Math.max(1, (spuren > 2 ? 3 : 4) - running.length);
+  const falte = queue.length > platz + (spuren > 2 ? 0 : 1);
+  const sicht = ganz || !falte ? queue : queue.filter((q, i) => i < platz || q.job.id === edit);
+  const versteckt = queue.length - sicht.length;
   return <>
-    <div>{running.map(row)}{queue.map(row)}</div>
-    {queue.length ? <span className="dp-caption muted">{mehr(queue.length, 'Druck', 'Drucke')} in der Warteschlange · Schätzung ohne Autostart</span> : null}
+    {band}
+    <div>{running.map(row)}{sicht.map(q => row(q, queue.indexOf(q)))}</div>
+    {queue.length ? <div className="dp-fuss">
+      {falte ? <button className="link xs" aria-expanded={ganz} onClick={() => setGanz(!ganz)}>{ganz ? 'weniger zeigen' : 'und ' + (versteckt === 1 ? 'ein weiterer' : versteckt + ' weitere')}</button> : null}
+      <span className="dp-caption muted">{falte && !ganz ? '' : mehr(queue.length, 'Druck', 'Drucke') + ' in der Warteschlange · '}Schätzung ohne Autostart</span>
+    </div> : null}
   </>;
 }
 
@@ -145,17 +162,17 @@ const Overview = memo(function Overview({ plan, now, devices, prints }: {
         {[...names].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select> : null}
     </div>
-    {tab === 'plan' ? <Schedule now={now} names={names} printerId={printerId} plan={plan} />
+    {tab === 'plan' ? <Schedule now={now} names={names} printerId={printerId} plan={plan} devices={devices} prints={prints} />
       : <History now={now} names={names} printerId={printerId} prints={prints} />}
   </div>;
 });
 
 export function Druckplan({ now, plan }: { now: Date; plan?: Druckfolge }) {
   const { devices, prints, spools } = useStore(useShallow(s => ({ devices: s.devices, prints: s.prints, spools: s.spools })));
-  const minute = Math.floor(now.getTime() / 60_000);
+  const minute = Math.floor(now.getTime() / 60_000); const bambu = useBambu();
   // A freshly recorded start or finish can be a fraction of a second newer than the last clock tick.
   const at = useMemo(() => Date.now(), [minute, prints, devices, spools]);
-  const schedule = useMemo(() => plan ?? druckplan({ devices, prints, spools }, at),
-    [plan, devices, prints, spools, at]);
+  const schedule = useMemo(() => plan ?? druckplan({ devices, prints, spools, laeufe: laeufe({ devices, prints }, at, bambu.linked ? bambu.devices : []) }, at),
+    [plan, devices, prints, spools, at, bambu.linked, bambu.devices]);
   return <Overview now={at} plan={schedule} devices={devices} prints={prints} />;
 }

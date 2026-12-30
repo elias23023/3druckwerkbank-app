@@ -1,16 +1,24 @@
 /* ---- Runde 3 (30.12.): heute. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
 
-/* Left column: both fields are as high as their content; the tasks give way and scroll when the column is full.
-   The prints take at most 55 % of the column (three or more printers at once): their list scrolls then, the tasks keep their rows. */
-.stage .panel-col > .panel.heute-drucke { flex: 0 0 auto; max-height: 55%; }
-.stage .panel-col > .panel.heute-drucke > .panel__body { min-height: 0; flex: 0 1 auto; overflow-x: hidden; overflow-y: auto; -webkit-mask-image: none; mask-image: none; padding-bottom: 3px; }
-.stage .panel-col > .panel.heute-aufgaben { flex: 0 1 auto; min-height: 0; }   /* (as high as its rows, at most the rest of the column: no box of nothing in a young workshop) */
+/* Left: the tasks alone, as high as their rows, at most the column. Right: the prints (as high as they are, at most 62 % of the
+   column: from three printers on their list scrolls), below them the weather. */
+.stage .panel-col > .panel.heute-aufgaben { flex: 0 1 auto; min-height: 0; }
 .stage .panel-col > .panel.heute-aufgaben > .panel__body { gap: 0; min-height: 34px; }
+.stage .panel-col > .panel.heute-drucke { flex: 0 0 auto; max-height: 62%; }
+.stage .panel-col > .panel.heute-drucke > .panel__body { min-height: 0; flex: 0 1 auto; overflow-x: hidden; overflow-y: auto; -webkit-mask-image: none; mask-image: none; padding-bottom: 3px; }
+.stage .panel-col > .panel.heute-wetter { flex: 0 1 auto; min-height: 0; }
+.stage .panel-col > .panel.heute-wetter > .panel__body { padding-bottom: 3px; min-height: 0; -webkit-mask-image: none; mask-image: none; }
+.stage .heute-wetter .heute-kopf > :first-child { font-size: 12.5px; }
+.stage .panel-col > .panel.heute-wetter > .panel__body { gap: 6px; }
+.heute-grad { font-size: 28px; line-height: 1; }
+.heute-werte { margin-left: auto; gap: 3px; flex: none; white-space: nowrap; }
+.heute-werte > span { display: flex; align-items: center; gap: 4px; }
 .heute-kopf { margin-left: auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.stage .heute-drucke > .panel__head > h3 { flex: none; white-space: nowrap; }   /* (the name of the print in the start button gives way, not the heading) */
 .heute-start { min-width: 0; max-width: 230px; }
 .heute-start > .ellipsis { min-width: 0; }
 .heute-zahl { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-2); }
-.stage .heute-druck { padding: 7px 10px; }
+.stage .heute-druck { padding: 4px 10px 5px; }
 
 /* One task: a line, not a box. Tick, title with its place behind, the hour, "Auf morgen" (shows with pointer or focus). */
 .heute-zeile { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 3px 2px 3px 3px; border-bottom: 1px solid var(--wg-linie, rgba(255,255,255,.14)); }
@@ -38,7 +46,7 @@ button.heute-zeile__text:hover .heute-zeile__titel { text-decoration: underline;
 .heute-fertig__sonne { width: 44px; height: 31px; color: var(--wx-sonne, #ffd77a); }
 
 /* "Als Nächstes": the next step of a project and its one button. */
-.heute-schritt { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 3px 2px; border-bottom: 1px solid var(--wg-linie, rgba(255,255,255,.14)); }
+.heute-schritt { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 2px 2px; border-bottom: 1px solid var(--wg-linie, rgba(255,255,255,.14)); }
 .heute-schritt:last-child { border-bottom: 0; }
 .heute-schritt__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; font: inherit; color: inherit; padding: 2px; border-radius: 6px; }
 button.heute-schritt__text { cursor: pointer; }
@@ -48,25 +56,72 @@ button.heute-schritt__text:hover b { text-decoration: underline; text-underline-
 /* The greeting carries one sentence about the day: two lines at most. */
 .feld-kopf--tagessatz .feld-kopf__sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-/* Weather: the next hours inside the weather field, one target that leads to the weather world. */
-.heute-stunden { cursor: pointer; border-radius: 10px; }
-.stage .heute-stunden > div { padding-block: 3px; }
-.heute-material, .heute-fenster { cursor: pointer; border-radius: 10px; padding: 2px; }
+/* The foot of the day: one field, as high as what it says (src/ui/Tagesband.tsx). Its words stand on lanes of 21 px above
+   the line; a thin pole joins each to its minute. */
+.stage .heute-unten { grid-template-columns: minmax(0, 1fr); max-height: 18.4%; align-items: end; }
+.stage .heute-unten > .panel.tagesfeld { min-height: 0; padding-block: 11px 9px; }
+.stage .heute-unten .panel.tagesfeld > .panel__body { padding-bottom: 3px; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.tb-spaeter { margin-left: auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 8px; font: inherit; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
+.tb-spaeter .ico, .tb-spaeter svg { flex: none; color: var(--wx-sonne, #ffd77a); }
+.tb-spaeter:hover { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.tb-feld { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 26%); gap: 26px; align-items: end; }
+.tagesfeld--allein .tb-feld { grid-template-columns: minmax(0, 1fr); }
+.tb-bild { position: relative; min-width: 0; }
+.tb-worte { position: relative; margin-top: 2px; }
+.tb-nichts { position: absolute; left: 0; bottom: 3px; margin: 0; font-size: 13px; color: var(--text-2); }
+.tb-wort { position: absolute; display: flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px 0 8px; margin: 0; font: inherit; font-size: 12.5px; line-height: 20px; color: inherit; text-align: left; white-space: nowrap; border-radius: 0 6px 6px 0; }
+.tb-wort b { flex: none; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tb-wort .ellipsis { min-width: 0; }
+.tb-wort[data-rechts] { justify-content: flex-end; padding: 0 8px 0 2px; border-radius: 6px 0 0 6px; }
+button.tb-wort { cursor: pointer; }
+button.tb-wort:hover .ellipsis { text-decoration: underline; text-underline-offset: 3px; }
+button.tb-wort::after { content: ""; position: absolute; inset: -1px 0; }
+.tb-pfahl { position: absolute; width: 1.5px; margin-left: -.75px; pointer-events: none; background: var(--tb-art, currentColor); opacity: .75; }
+.tb-zone { position: relative; }
+.tb-lauf { position: absolute; left: 0; height: 3px; border-radius: 2px; background: var(--sym-druck, #9fd4ff); }
+.tb-lauf[data-offen] { -webkit-mask-image: linear-gradient(90deg, black 82%, transparent); mask-image: linear-gradient(90deg, black 82%, transparent); }
+.tb-punkt { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--tb-art, currentColor); }
+.tb-punkt[style*="left: 0"] { margin-left: -2px; }
+:is(.tb-punkt, .tb-pfahl)[data-art="druck"] { --tb-art: var(--sym-druck, #9fd4ff); }
+:is(.tb-punkt, .tb-pfahl)[data-art="ergebnis"] { --tb-art: var(--tb-warn, #ffb547); }
+:is(.tb-punkt, .tb-pfahl)[data-art="aufgabe"] { --tb-art: var(--sym-ok, #4ccf7a); }
+:is(.tb-punkt, .tb-pfahl)[data-art="termin"] { --tb-art: var(--sym-material, #c59bff); }
+:is(.tb-punkt, .tb-pfahl)[data-art="wartung"] { --tb-art: var(--tb-warn, #ffb547); }
+/* the line itself: the sky from now into the night */
+.tb-bahn { position: relative; height: 20px; border-radius: 7px; overflow: hidden; background: var(--tb-ohne, rgba(130, 150, 168, .35)); font-size: 11.5px; line-height: 20px; font-variant-numeric: tabular-nums; filter: saturate(.82); }
+.tb-bahn > * { position: absolute; top: 0; height: 100%; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+/* (rain stands in the lower half of the sky like water: day and night stay readable above it) */
+.tb-regen { justify-content: center; font-weight: 600; text-shadow: 0 0 3px var(--tb-regen, rgba(38, 78, 134, .92)); background: linear-gradient(180deg, transparent 46%, var(--tb-regen, rgba(38, 78, 134, .92)) 50%); color: var(--tb-hell, #f4f8ff); }
+.tb-fenster { justify-content: center; padding: 0; border-radius: 5px; font: inherit; font-weight: 600; cursor: pointer; background: var(--tb-fenster, #f3b64a); color: var(--tb-dunkel, #2c1c00); }
+.tb-sonne { padding-left: 6px; font-weight: 600; color: var(--tb-hell, #f4f8ff); pointer-events: none; }
+.tb-sonne[data-art="auf"] { color: var(--tb-dunkel, #2c1c00); }
+.tb-stunden { position: relative; height: 18px; font-size: 11.5px; line-height: 18px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tb-stunden > span { position: absolute; top: 2px; transform: translateX(-50%); display: flex; gap: 5px; white-space: nowrap; }
+.tb-stunden > span[data-rand] { transform: none; }
+.tb-stunden b { font-weight: 650; color: var(--text); }
+@media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
+  .stage .ui .bottom-row > .panel.tagesfeld { grid-column: 1 / -1; }
+}
+/* the phone: the hours of the events on two short lanes, no words */
+.tb-strich { padding-top: 2px; }
+.tb-zeit { position: absolute; padding-left: 5px; font-size: 12px; font-weight: 650; line-height: 16px; font-variant-numeric: tabular-nums; }
+.tb-zeit[data-rechts] { padding: 0 5px 0 0; text-align: right; }
+.tb-strich .tb-stunden { font-size: 12px; }
+.tb-wetter { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; margin: 0 0 -8px; padding: 0; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.tb-wetter svg:first-child { color: var(--wx-sonne, #ffd77a); }
+/* beside the line: what has no hour. Four lines, more are turned over */
+.tb-dazu { min-width: 0; align-self: stretch; padding-left: 22px; border-left: 1px solid var(--wg-linie, rgba(255,255,255,.14)); }
+.tb-dazu__kopf { margin: 0 0 1px; font: 600 12px/1.4 var(--font); color: var(--text-2); }
+.tb-dazu .heute-termin { min-height: 24px; }
+.tb-dazu__mehr { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 4px 0 29px; margin: 0; font: inherit; font-size: 12.5px; color: var(--text-2); cursor: pointer; border-radius: 6px; }
+.tb-dazu__mehr:hover { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 
-/* The foot of the day: one to three fields, the list of what comes up is the widest. */
-.stage .heute-unten--3 { grid-template-columns: 1.25fr 1fr 1fr; }
-.stage .heute-unten--2 { grid-template-columns: 1.25fr 1fr; right: auto; width: 62%; }
-.stage .heute-unten--1 { grid-template-columns: 1fr; right: auto; width: 34%; }
-.stage .heute-unten .panel > .panel__body { gap: 2px; }
-/* (the row is 15 % high at most and stands above the dock: its one grid row may shrink, the list scrolls inside its field) */
-.stage .heute-unten { grid-template-rows: minmax(0, 1fr); }
-.stage .heute-unten > .panel { min-height: 0; }
-/* (up to six lines in two columns of three, read downwards: the field is wide and only 15 % of the stage high) */
-.stage .heute-unten .heute-kommt > .panel__body { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); grid-auto-columns: minmax(0, 1fr); column-gap: 26px; row-gap: 1px; align-content: start; }
 .heute-termin { display: flex; align-items: center; gap: 9px; min-height: 26px; font-size: 13px; }
 .stage .panel .heute-termin > .check { width: 20px; height: 20px; }
 .heute-termin__punkt { flex: none; width: 8px; height: 8px; margin: 0 6px; border-radius: 50%; background: var(--sym-material, #c59bff); }
-.heute-termin__punkt[data-art="projekt"] { background: var(--sym-druck, #9fd4ff); }
+.heute-termin__punkt:is([data-art="projekt"], [data-art="druck"]) { background: var(--sym-druck, #9fd4ff); }
+.heute-termin__punkt[data-art="aufgabe"] { background: var(--sym-ok, #4ccf7a); }
+.heute-termin__punkt[data-art="warnt"] { background: var(--tb-warn, #ffb547); }
 .heute-termin__text { flex: 1 1 auto; min-width: 0; text-align: left; font: inherit; color: inherit; padding: 2px; border-radius: 6px; }
 button.heute-termin__text { cursor: pointer; }
 button.heute-termin__text:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -79,3 +134,17 @@ button.heute-termin__text:hover { text-decoration: underline; text-underline-off
 /* (over the sky film every fact gets a dark glass pill in global.css; the season takes it back and keeps only the text shadow
    of the other loose lines, which stands with theirs in global.css: `.tk--himmel :is(…, .tk-fact--still)`) */
 .tk.tk--himmel .tk-fact.tk-fact.tk-fact.tk-fact.tk-fact--still { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; box-shadow: none; }
+
+/* The hut lights up when the tasks of the day are done (src/lib/tagwerk.ts, tagGeschafft). The lights come on softly
+   (global.css, .island__licht); with reduced motion they are simply on. */
+:root[data-motion="reduziert"] .island .island__img.island__licht.island__licht.island__licht { transition: none; }
+@media (prefers-reduced-motion: reduce) { .island .island__img.island__licht.island__licht.island__licht { transition: none; } }
+
+/* The week on the back of the quote sheet (src/ui/Tagwerk.tsx): the last line is the way to the yearbook, above the button that turns the sheet. */
+.tw-jahrbuch { position: relative; z-index: 1; display: flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 0; margin-top: 3px; text-align: left; cursor: pointer; }
+.tw-jahrbuch::after { content: ""; position: absolute; inset: -6px -8px -8px; }
+.tw-jahrbuch svg { flex: none; }
+.tw-jahrbuch:hover .ellipsis { text-decoration: underline; text-underline-offset: 3px; }
+.tk__quote .tw-jahrbuch { min-height: 40px; margin-top: 0; }
+/* a long list of tasks: the pressing ones, then one line for the rest */
+.heute-weitere { align-self: flex-start; margin: 8px 0 2px; min-height: 28px; text-align: left; }

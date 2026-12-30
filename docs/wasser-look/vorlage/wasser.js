@@ -62,7 +62,7 @@
     primary: 'btn--primary',          // CLASS of a drop of amber water (--wa-drop-amber); it also sends an amber ring
     danger: 'btn--danger',            // CLASS of a drop of red water (--wa-drop-red); red ring
     badge: 'badge',                   // CLASS of a child of a drop that is not part of its label (the water is kept calm and readable under the label only)
-    modal: '.sheet, .cmd-back',       // what covers the page (bottom sheet, the scrim of the search): drops outside it rest while it is there. Keep the same list in the CSS rule "Ruhe hinter einem Bogen" (mobil.css)
+    modal: '.sheet, .cmd-back',       // what covers the page (bottom sheet, the scrim of the search): drops outside it rest while it is there. The script marks the root while it is there (BEHIND); the rule "Ruhe hinter einem Bogen" (mobil.css, desktop.css) selects on that mark
     sleep: 30000,                     // ms without touch, scroll or key until the water rests (attribute data-wa-ruht on the root). 0 = never
     /* Teil 2: ring and marker */
     ringOn: '.glass.m-card, .wa-becken, .sheet',   // sheets whose floor shows the ring (they need position: relative and isolation: isolate - the block "Becken" has both)
@@ -81,6 +81,8 @@
     light: '.glass.m-card, .wa-becken, .sheet, .wa-bogen',   // sheets that get the light helper (block "Licht"; they need a position and isolation: isolate)
     scrollers: '.m-main, .sheet__body',   // lists whose scrolling pulls the light
     /* test aids */
+    all: false,                       // true: every drop is drawn, also one whose picture the look hides (see "A drop nobody sees"). The check tools set window.WASSER_ALLE = true instead, before the page starts
+    early: true,                      // the graphics card and the scene are made ready at the start, before the first drop that can be seen is there. false: only then
     webgl: true,                      // false: behave like a browser without WebGL (the plain glass of kern.css stays, the clock still runs)
     debug: { flat: false, prof: false, noDeriv: false, cost: null }   // flat: plain copy of the scene inside the drops (to check the alignment); prof: frame cost in Wasser.info.prof; noDeriv: shader path without OES_standard_derivatives; cost: a function (ms) -> ms through which the governor of the drops sees what each water picture cost - to pretend a slow phone and watch it step down and up (scripts/wasser/pruefen.mjs --regler)
   };
@@ -93,6 +95,7 @@
     ringOn: '.glass.panel, .wa-becken, .sheet',
     ringFrom: '.btn:not(.btn--ghost):not(.sheet__body .btn):not(.item .btn), .wa-tropfen, .panel .check, .wa-becken .wa-haken',
     bar: '.dock, .wa-markierung',
+    early: false,                     // (no drop of the desktop shows its picture: no WebGL at all, until one does)
     light: '.glass.panel, .wa-becken, .sheet, .wa-bogen',
     scrollers: '.panel__body, .sheet__body'
   };
@@ -142,6 +145,7 @@
     var FETCH_MAX = 8000;               // ms a scene's bytes may take to come from the browser's cache (fetch + decode on another thread) before the image itself is taken instead - a fetch that never answers must not hold up every later scene
     var SETTLE = 380, RING_OUT = 300;   // a drop that goes behind a sheet: ms until it stands in its rest pose at the latest, and ms in which a running ring fades out (then the drop rests and costs nothing)
     var SLEEP_AFTER = cfg.sleep;        // ms without touch or scroll until the water comes to rest (0 frames a second)
+    var BEHIND = 'data-wa-hinten';      // attribute on the root while something of MODAL is open: the loops of the page behind it pause (mobil.css, desktop.css: "Ruhe hinter einem Bogen"). An attribute, not :has(): see kern.css, "Was ein neues Element kostet"
     var REST = 'data-wa-ruht';          // attribute on the root while the water rests: every other loop of the look pauses with it (kern.css, "Ruhe")
     var DPR_CAP = 3;                    // sharp on 3x phones
     var LEVELS = [                      // the governor: stepped DOWN when pictures keep eating more than 80 % of their time slot for 3 s,
@@ -510,7 +514,7 @@
       gl = null;                                                  // the plain glass of kern.css takes over
       if (window.console && !FORCED) console.warn('[wasser] fallback:', err);
     }
-    function allOff() { recs.forEach(function (r) { r.btn.removeAttribute('data-w3'); r.painted = false; }); }
+    function allOff() { recs.forEach(function (r) { if (r.hid) return; r.btn.removeAttribute('data-w3'); r.painted = false; }); }
 
     /* ------------------------------------------------------------------ landscape texture */
     // The app replaces the scene <img> by a NEW element when the tab changes: always look the current one up.
@@ -738,17 +742,30 @@
     }
 
     /* ------------------------------------------------------------------ helpers per button */
+    // A DROP NOBODY SEES. Since 30.11. (desktop) and 3.12. (phone) nearly every button shows clear glass: the look hides the
+    // picture of its drop (opacity: 0 on the canvas) and keeps the rest - the helper and the mark data-w3, which its rules
+    // select on. Until 30.12. the water of all of them went on being computed and drawn all the same, up to 30 times a second.
+    // Now such a drop (hid) carries its mark at once and is neither measured nor drawn, and has no pose to answer with. Only
+    // what the look really shows (on the phone "Rückgängig" in the toast and the x of the search) is still water. Whether a
+    // picture is hidden is asked of the page when the button comes and whenever its class or the tone changes.
+    var ALL = !!(cfg.all || window.WASSER_ALLE), EARLY = ALL || cfg.early !== false;
+    function look(r) {                                            // (reads only; the mark goes on before, in attach: the rule that hides the picture needs it)
+      if (!ALL) {
+        var was = r.hid; r.hid = r.btn.hasAttribute('data-w3') && getComputedStyle(r.cv).opacity === '0';
+        if (r.hid) { r.parent = r.btn.parentNode; r._cls = r.btn.className; r.stale = false; if (!was) { r.pv = r.pvel = r.ptarget = r.hov = 0; r.ripT = -1; } var key = keyOf(r); if (key !== r.key) { r.key = key; reseed = true; } return; }
+      }
+      measure(r);
+    }
     function attach(btn) {
       var cv = document.createElement('canvas');
       cv.className = 'w3-drop'; cv.setAttribute('aria-hidden', 'true'); cv.width = 2; cv.height = 2;
-      var r = { btn: btn, cv: cv, ctx: cv.getContext('2d'), seed: 0, key: null, vis: true, painted: false, behind: false, quiet: false, redo: false, since: 0, lag: 0, tLast: -1, stale: false,
+      var r = { btn: btn, cv: cv, ctx: cv.getContext('2d'), seed: 0, key: null, vis: true, painted: false, behind: false, quiet: false, redo: false, hid: false, since: 0, lag: 0, tLast: -1, stale: false,
         w: 0, h: 0, cw: 0, ch: 0, rad: 0, tint: TINT[0], under: [0, 0, 0, 0, 0], light: [1, 1, 1, 0], sat: 1, veil: 1, ink: 1, lab: [0, 0, 6, 6], parent: null, rect: null, seen: -1, last: '',
         px: 0, py: 0, pv: 0, pvel: 0, ptarget: 0, hov: 0, ripT: -1, ripA: 0 };
       recs.set(btn, r);
-      btn.insertBefore(cv, btn.firstChild);
+      btn.insertBefore(cv, btn.firstChild); if (!ALL) btn.setAttribute('data-w3', 'on');
       if (io) io.observe(btn); if (ro) ro.observe(btn);
-      measure(r);
-      return r;
+      return r;                                                   // (not measured here: scan does it, after ALL helpers are in)
     }
     function detach(r) {
       recs.delete(r.btn); reseed = true;
@@ -827,25 +844,41 @@
       for (var i = 0; i < n; i++) { var q = list[i], d; if (q.btn.parentNode !== r.btn.parentNode) continue; d = Math.abs(q.seed - r.seed); if (Math.min(d, 1 - d) < SEED_GAP) return true; }
       return false;
     }
-    function measureAll() { bgCache.clear(); readGradient(); recs.forEach(measure); nextStyle = performance.now() + 1000; }   // (the page's darkening too: its strengths are tone tokens, a live switch of the tone changes them)
+    function measureAll() { bgCache.clear(); readGradient(); recs.forEach(function (r) { if (!r.hid) measure(r); }); nextStyle = performance.now() + 1000; }   // (the page's darkening too: its strengths are tone tokens, a live switch of the tone changes them)
 
+    // What covers the page now, and the mark of it on the root: with it the loops of the page behind rest (CSS, "Ruhe hinter
+    // einem Bogen"; also where there is no WebGL). Called by the observer too, so the mark is there before the first picture of
+    // the sheet and gone with it - not a frame later, which on a busy machine can be long.
+    function cover() {
+      modal = shell ? shell.querySelector(MODAL) : null;
+      if (shell && shell.hasAttribute(BEHIND) !== !!modal) shell.toggleAttribute(BEHIND, !!modal);
+    }
     function scan() {
       dirty = false;
       if (!shell || !shell.isConnected) { shell = rootEl(); wire(); }
-      var all = shell ? shell.querySelectorAll(SEL) : [], seen = new Set(), i, btn, r, fresh = false;
-      if (all.length && !gl && !lost) { if (!initGL()) return; }
-      if (lost && !gl) return;
-      modal = shell ? shell.querySelector(MODAL) : null;          // an open sheet or the search overlay: the drops behind it rest
-      if (restyle) { bgCache.clear(); readGradient(); }
+      cover();                                                    // an open sheet or the search overlay: the drops behind it rest
+      var all = shell ? shell.querySelectorAll(SEL) : [], seen = new Set(), ask = [], i, btn, r, fresh = false;
+      if (EARLY && all.length && !gl && !lost) { if (!initGL()) return; }
+      if (EARLY && lost && !gl) return;
+      // First everything that WRITES to the page (the helpers of all new buttons go in, those of gone ones out), then
+      // everything that READS from it (measure). Until 30.12. each new button was measured right after its own helper went in,
+      // and every reading made the browser work out the style of the whole page anew: a sheet with 15 buttons cost 15 times.
       for (i = 0; i < all.length; i++) {
         btn = all[i];
         if (BAR && btn.closest(BAR)) continue;
         seen.add(btn); r = recs.get(btn);
-        if (!r) { r = attach(btn); fresh = true; }
+        if (!r) { ask.push(attach(btn)); fresh = true; }
         else {
           if (r.cv.parentNode !== btn) btn.insertBefore(r.cv, btn.firstChild);
-          if (restyle || r.stale || r.parent !== btn.parentNode || r._cls !== btn.className) measure(r);
+          if (restyle || r.stale || r.parent !== btn.parentNode || r._cls !== btn.className) ask.push(r);
         }
+      }
+      recs.forEach(function (rr, b) { if (!seen.has(b) || !b.isConnected) detach(rr); });
+      if (restyle) { bgCache.clear(); readGradient(); }
+      for (i = 0; i < ask.length; i++) look(ask[i]);
+      if (!ALL) { var open = 0; recs.forEach(function (r) { if (r.hid) return; open++; if (!r.painted) r.btn.removeAttribute('data-w3'); });   // one that can be seen: plain glass until its first picture is there
+        W3.hidden = recs.size - open; if (!open && !gl && !lost) W3.state = 'glass'; if (open && !gl && !lost && !initGL()) return; }
+      recs.forEach(function (r, btn) {
         var was = r.behind; r.behind = !!modal && !modal.contains(btn);
         // Behind a sheet the page rests. A drop that goes behind one first finishes its answer: the press springs back and a
         // running ring fades (render: at most SETTLE ms), then one last picture in the rest pose - only then it is "quiet", is
@@ -853,10 +886,9 @@
         // for the drop that opened the sheet always one in the middle of its answer to the finger.) When the sheet goes it
         // wakes and goes on from its last picture: its water time stood still with it (lag), so it does not jump.
         if (r.behind && !was) { r.ptarget = r.hov = 0; r.since = performance.now(); r.quiet = false; }
-        else if (!r.behind && was) { rouse(r); if (mouse && !btn.disabled && btn.matches(':hover')) hover(btn, mouse[0], mouse[1], true); }   // (a mouse that rests on it: the sheet took the hover pose away, and no event brings it back while the mouse stays still)
-      }
+        else if (!r.behind && was && !r.hid) { rouse(r); if (mouse && !btn.disabled && btn.matches(':hover')) hover(btn, mouse[0], mouse[1], true); }   // (a mouse that rests on it: the sheet took the hover pose away, and no event brings it back while the mouse stays still)
+      });
       restyle = false; if (retone) { retone = false; requiet(); }
-      recs.forEach(function (rr, b) { if (!seen.has(b) || !b.isConnected) detach(rr); });
       if (reseed) seedAll();
       if (fresh) followUntil = performance.now() + 700;         // new buttons may still slide in (card animation)
       loadScene(false);
@@ -905,6 +937,7 @@
       if (!awake && speed < 0.03) speed = 0;
       var active = false;                                         // a pressed drop or a running ring
       recs.forEach(function (r) {
+        if (r.hid) return;
         if (still) { if (r.pv !== r.ptarget || r.ripT >= 0) { r.pv = r.ptarget; r.pvel = 0; r.ripT = -1; needOne = true; } }   // no spring, no ring: the pressed state is one still picture
         else if (r.vis && (r.ptarget >= 1 || Math.abs(r.pv - r.ptarget) > 0.002 || Math.abs(r.pvel) > 0.01 || r.ripT >= 0)) active = true;   // (a drop under a resting mouse has come to rest too: only a pressed one, a moving one or a ring keeps the fast pace)
       });
@@ -967,7 +1000,7 @@
       var list = [], total = 0, moved = false, key;
       frameNo++;
       recs.forEach(function (r) {
-        if (!r.vis || (r.quiet && !r.redo) || r.w < 6 || r.h < 6) return;      // (quiet: resting behind a sheet - its last picture stays, unless it must be made again: requiet)
+        if (r.hid || !r.vis || (r.quiet && !r.redo) || r.w < 6 || r.h < 6) return;      // (quiet: resting behind a sheet - its last picture stays, unless it must be made again: requiet)
         var b = r.cv.getBoundingClientRect();
         if (b.width < 2 || b.height < 2 || b.bottom < 0 || b.top > vh || b.right < 0 || b.left > vw) return;
         r.rect = b; r.seen = frameNo;
@@ -1107,7 +1140,7 @@
     // water time goes on from where it stood
     function rouse(r) { if (r.quiet && r.tLast >= 0) r.lag = vt - r.tLast; r.quiet = false; if (r.behind) r.since = performance.now(); }
     function press(btn, cx, cy) {
-      var r = recs.get(btn); if (!r || btn.disabled) return;
+      var r = recs.get(btn); if (!r || r.hid || btn.disabled) return;
       if (r.behind) rouse(r);
       var b = r.cv.getBoundingClientRect(), zoom = b.width / (r.cw || 1) || 1;
       r.px = cx == null ? 0 : (cx - (b.left + b.width / 2)) / zoom;
@@ -1121,7 +1154,7 @@
     }
     // a mouse comes to rest on a drop, or leaves it: the drop gives way a little under the pointer and comes back (no ring)
     function hover(btn, cx, cy, on) {
-      var r = recs.get(btn); if (!r || btn.disabled || r.behind) return;   // (behind a sheet no hover: the scrim covers the page, and the boundary events the browser sends when the page changes under a still mouse put the drop back into its hover pose instead of its rest)
+      var r = recs.get(btn); if (!r || r.hid || btn.disabled || r.behind) return;   // (behind a sheet no hover: the scrim covers the page, and the boundary events the browser sends when the page changes under a still mouse put the drop back into its hover pose instead of its rest)
       r.hov = on ? HOVER : 0;
       if (r.ptarget >= 1) return;                                  // pressed: the press decides
       if (on) { var b = r.cv.getBoundingClientRect(), zoom = b.width / (r.cw || 1) || 1; r.px = (cx - (b.left + b.width / 2)) / zoom; r.py = (cy - (b.top + b.height / 2)) / zoom; }
@@ -1157,7 +1190,7 @@
         dirty = true;
       }
       if (rewire) wire();
-      if (dirty) kick();
+      if (dirty) { cover(); kick(); }
     }
 
     function on(target, name, fn, opt) { target.addEventListener(name, fn, opt); offs.push(function () { target.removeEventListener(name, fn, opt); }); }
@@ -1169,7 +1202,7 @@
         kick();
       }, { rootMargin: '40px' });
       if ('ResizeObserver' in window) ro = new ResizeObserver(function (es) {
-        for (var i = 0; i < es.length; i++) { var r = recs.get(es[i].target); if (r) measure(r); }
+        for (var i = 0; i < es.length; i++) { var r = recs.get(es[i].target); if (r && !r.hid) measure(r); }
         kick();
       });
       mo = new MutationObserver(onMutations); wire();
@@ -1195,7 +1228,7 @@
     function destroy() {
       alive = false;
       if (raf) cancelAnimationFrame(raf); raf = 0; if (timer) clearTimeout(timer); timer = 0;
-      if (nap) clearTimeout(nap); nap = 0; if (shell) shell.removeAttribute(REST);
+      if (nap) clearTimeout(nap); nap = 0; if (shell) { shell.removeAttribute(REST); shell.removeAttribute(BEHIND); }
       if (mo) mo.disconnect(); if (io) io.disconnect(); if (ro) ro.disconnect(); mo = io = ro = null;
       offs.forEach(function (f) { f(); }); offs = [];
       recs.forEach(function (r) { detach(r); });

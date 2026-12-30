@@ -73,6 +73,15 @@ export function aufStand<T extends { data: WeatherData }>(w: T): T | undefined {
   const hourly = d.hourly.slice(0, Math.max(0, d.hourly.length - 1)).map((h, i) => { const n = d.hourly[i + 1]; return { ...h, precipProb: n.precipProb, precip: n.precip, ghi: n.ghi, gust: n.gust }; });
   return { ...w, data: { ...d, hourly, v: WEATHER_FIELDS } };
 }
+/**
+ * Sunrise and sunset of a day whose times the service left empty or that name no time of that day: the first and the last hour of light of the forecast (noon
+ * for a day without any). Every view reads these two as times; an empty one stopped the whole app (fmtTime of null).
+ */
+export function lichtAusStunden(hourly: Pick<WeatherHour, 'time' | 'isDay'>[], date: string): [string, string] {
+  const hell = hourly.filter((h) => h.time.startsWith(date) && h.isDay); if (!hell.length) return [`${date}T12:00`, `${date}T12:01`];   // (a minute, not nothing: the day curves divide by its length)
+  const ende = Number(hell[hell.length - 1].time.slice(11, 13)) + 1;
+  return [hell[0].time, ende > 23 ? `${date}T23:59` : `${date}T${String(ende).padStart(2, '0')}:00`];
+}
 export async function fetchWeather(loc: Settings['location'], signal?: AbortSignal): Promise<WeatherData> {
   const p = new URLSearchParams({
     latitude: String(loc.lat), longitude: String(loc.lon), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || loc.tz, forecast_days: '7', // Zeiten immer in der Zeitzone des Geräts, passend zur Uhr der App
@@ -94,7 +103,7 @@ export async function fetchWeather(loc: Settings['location'], signal?: AbortSign
   const hourly = readHourly(j.hourly);
   const daily: WeatherDay[] = j.daily.time.map((d: string, i: number) => ({
     date: d, code: j.daily.weather_code[i], tmax: j.daily.temperature_2m_max[i], tmin: j.daily.temperature_2m_min[i],
-    sunrise: j.daily.sunrise[i], sunset: j.daily.sunset[i], daylightSec: j.daily.daylight_duration[i], precipSum: j.daily.precipitation_sum[i] ?? 0,
+    sunrise: String(j.daily.sunrise[i]).startsWith(d) ? j.daily.sunrise[i] : lichtAusStunden(hourly, d)[0], sunset: String(j.daily.sunset[i]).startsWith(d) ? j.daily.sunset[i] : lichtAusStunden(hourly, d)[1], daylightSec: j.daily.daylight_duration[i], precipSum: j.daily.precipitation_sum[i] ?? 0,
     ghiSum: j.daily.shortwave_radiation_sum[i] ?? 0, gustMax: j.daily.wind_gusts_10m_max?.[i] ?? undefined, uvMax: j.daily.uv_index_max?.[i] ?? undefined,
     precipProbMax: opt(j.daily.precipitation_probability_max, i), windMax: opt(j.daily.wind_speed_10m_max, i), windDir: opt(j.daily.wind_direction_10m_dominant, i),
   }));
@@ -142,13 +151,32 @@ export function bestPvWindow(hourly: WeatherHour[], kwp: number, durationH: numb
 
 /** What an hour needs for work outdoors (paint, glue, sanding): daylight, dry, mild, not damp, calm. */
 export const DRAUSSEN = { temp: 8, humidity: 85, wind: 15, risk: 25 };
-/** First dry, mild and calm daylight window of at least `minH` hours (for work outdoors). */
-export function dryWindow(hourly: WeatherHour[], minH = 3, from = new Date()): Window | null {
+export type DraussenGrund = 'nacht' | 'regen' | 'wind' | 'kalt' | 'feucht';
+/** What speaks against work outdoors in this hour (empty: nothing). The one place with the rule: dryWindow and the words about it (werkstattwetter.ts) read it. */
+export function draussenGrund(h: WeatherHour): DraussenGrund[] {
+  const out: DraussenGrund[] = [];
+  if (!h.isDay) out.push('nacht');
+  if (!(h.precipProb < DRAUSSEN.risk && h.precip < 0.1)) out.push('regen');
+  if (!(h.wind < DRAUSSEN.wind && (h.gust === undefined || h.gust < 35))) out.push('wind');
+  if (!(h.temp >= DRAUSSEN.temp)) out.push('kalt');
+  if (h.humidity === undefined ? h.code === 45 || h.code === 48 : h.humidity > DRAUSSEN.humidity) out.push('feucht');   // (fog is damp also where the service names no humidity)
+  return out;
+}
+/**
+ * Does the sun stand over the whole hour? `isDay` is the value at the hour's stamp only: at 16:00 it is still day when the
+ * sun goes down at 16:18. Where the sunset of the day is not known, the last hour of light is left out.
+ */
+export function ganzHell(hourly: WeatherHour[], i: number, tage: readonly Pick<WeatherDay, 'date' | 'sunset'>[]): boolean {
+  const h = hourly[i], n = hourly[i + 1]; if (!h.isDay) return false;
+  const unter = Date.parse(tage.find((d) => d.date === h.time.slice(0, 10))?.sunset ?? '');
+  return Number.isFinite(unter) ? Date.parse(h.time) + HOUR <= unter : !n || !adjacent(h, n) || n.isDay;
+}
+/** First dry, mild and calm window of at least `minH` whole hours of daylight (for work outdoors). `tage`: the days of the forecast, for their sunset. */
+export function dryWindow(hourly: WeatherHour[], minH = 3, from = new Date(), tage: readonly Pick<WeatherDay, 'date' | 'sunset'>[] = []): Window | null {
   if (!Number.isInteger(minH) || minH < 1) return null;
   let run: WeatherHour[] = [];
-  for (const h of hourly) {
-    const ok = Date.parse(h.time) >= from.getTime() && h.isDay && h.precipProb < DRAUSSEN.risk && h.precip < 0.1 && h.wind < DRAUSSEN.wind
-      && (h.gust === undefined || h.gust < 35) && h.temp >= DRAUSSEN.temp && (h.humidity === undefined || h.humidity <= DRAUSSEN.humidity);
+  for (const [i, h] of hourly.entries()) {
+    const ok = Date.parse(h.time) >= from.getTime() && !draussenGrund(h).length && ganzHell(hourly, i, tage);
     if (!ok || (run.length && !adjacent(run[run.length - 1], h))) {
       if (run.length >= minH) break;
       run = [];

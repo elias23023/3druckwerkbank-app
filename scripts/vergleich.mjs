@@ -123,6 +123,19 @@ const SAETZE = {
     { id: 'handy-projekte', titel: 'Projekte am Handy', format: 'h390', was: 'Zeilen mit größerer Schrift und größeren Tippflächen.', tun: (s) => s.geh('#/projekte', 1200) },
     { id: 'tablet', titel: 'Tablet hochkant (820 × 1180)', format: 't820', was: 'Zwei Spalten statt einer gedehnten Handyseite.', tun: (s) => s.geh('#/heute', 1200) },
   ],
+  // round 5 (wave C: the day, the bench, the door). The second step of the sign-in needs an account and is not in this set.
+  runde5: [
+    { id: 'heute', titel: 'Heute', format: 'd2000', was: 'Ein Band „Dein Tag“ ersetzt drei Felder. Die Aufgaben stehen ganz da, nichts rollt mehr.', tun: (s) => s.geh('#/heute', 1600) },
+    { id: 'heute-nacht', titel: 'Heute, nachts', format: 'd1920', zeit: 'nacht', ton: 'dunkel', was: 'Das Band reicht bis in den Morgen, mit Sonnenaufgang und den Temperaturen der Nacht.', tun: (s) => s.geh('#/heute', 1600) },
+    { id: 'druck', titel: '3D-Druck: die Druckerbank', format: 'd2000', was: 'Je Drucker eine Kachel mit Druckuhr und genau einer Tat. Der Druckplan ist ein Band über 24 Stunden.', tun: (s) => s.geh('#/druck', 1600) },
+    { id: 'wetter', titel: 'Wetter: Für die Werkstatt', format: 'd2000', was: 'Drei Antworten statt Tabellen: mit Sonne drucken, lüften, draußen lackieren. Die Nacht steht als Himmelsband unter den Stunden.', tun: (s) => s.geh('#/wetter', 1600) },
+    { id: 'rolle', titel: 'Bogen einer Rolle', format: 'd2000', was: 'Die Lebenslinie zeigt, wann wie viel Filament verbraucht wurde und wie lange es noch reicht.', tun: async (s) => { await s.geh('#/material', 1200); await s.klick(s.page.locator('.stage .ui button, .stage .ui [role="button"]').filter({ hasText: 'PETG Schwarz' }).first()); await s.page.waitForTimeout(1200); } },
+    { id: 'laptop', titel: 'Heute am kleinen Laptop', format: 'd1366', was: 'Aufgaben, Drucke und Wetter stehen auf der ersten Seite.', tun: (s) => s.geh('#/heute', 1400) },
+    { id: 'handy-heute', titel: 'Heute am Handy', format: 'h390', was: 'Der Tag als schmales Band über den Aufgaben.', tun: (s) => s.geh('#/heute', 1200) },
+    { id: 'handy-wetter', titel: 'Wetter am Handy', format: 'h390', was: 'Die Wetterinsel sitzt an der Karte, die Antworten für die Werkstatt kommen gleich danach.', tun: (s) => s.geh('#/wetter', 1200) },
+    { id: 'handy-material', titel: 'Material am Handy', format: 'h390', was: 'Auch diese Seite hat ihre Insel.', tun: (s) => s.geh('#/material', 1200) },
+    { id: 'handy-mehr', titel: '„Mehr“ am Handy', format: 'h390', was: 'Material und Archiv mit ihren Inseln, die Drucker mit ihrer Uhr.', tun: (s) => s.geh('#/druck', 1200) },
+  ],
   // round 2 ("the way in"): the sign-in page of a private site, the welcome, the account sheet, the workshops, the connection.
   // Needs two servers and an account on each (see the head).
   runde2: [

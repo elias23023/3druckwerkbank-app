@@ -48,6 +48,14 @@ assert.deepEqual([...batches([])], []);
 assert.deepEqual([...batches(pending)], [pending]);
 console.log('OK Mehrere große Einträge in Reihenfolge unter der Grenze für den gesamten Auftrag');
 
+{
+  const r = new Refusals(); const voll = { key:'tasks/a', value:{ title:'A' }, text:'a' }, falsch = { key:'tasks/b', value:{ title:'B' }, text:'b' };
+  r.refuse([voll], { status:413, kind:'full', coll:'tasks', id:'a', message:'Die Werkstatt ist voll. Lösche etwas.' }); r.refuse([falsch], { status:400, coll:'tasks', id:'b', message:'x' }); r.fresh();
+  assert.deepEqual(r.eligible([voll, falsch]), []); assert.equal(r.roomMade(), true); assert.deepEqual(r.eligible([voll, falsch]), [voll]); assert.equal(r.roomMade(), false);
+  r.refuse([voll], { status:413, kind:'full', coll:'tasks', id:'a', message:'Die Werkstatt ist voll. Lösche etwas.' }); assert.deepEqual(r.fresh(), []);
+  console.log('OK Nach dem Löschen geht nur erneut hinaus, was an der vollen Werkstatt lag, und es wird nicht zweimal gesagt');
+}
+
 // ---- The refused entries as the live state names them, and what is said about them ----
 {
   const r = new Refusals();

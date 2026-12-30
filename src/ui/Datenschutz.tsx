@@ -45,7 +45,9 @@ export function DatenschutzSheet() {
       <Field label="Auf dem Server, wenn du ein Konto hast">
         <ul className="konto-liste small">
             <li>das Konto: deine E-Mail-Adresse, das Passwort nur als Hash, der Zeitpunkt der letzten Anmeldung{auth.google ? '; bei der Anmeldung mit Google auch Name, Link zum Profilbild und die Kennung von Google' : ''}</li>
-            <li>je Anmeldung eine Sitzung, als Prüfsumme mit Ablaufdatum</li>
+            <li>je Anmeldung eine Sitzung, als Prüfsumme mit Ablaufdatum, dazu Browser und Art des Geräts („Chrome auf Windows“), der Beginn und die letzte Nutzung, auf die Stunde genau. Keine Internetadresse. Du siehst die Liste im Konto unter „Sicherheit“ und kannst jedes Gerät abmelden.</li>
+            <li>sobald du den zweiten Schritt einrichtest: sein Schlüssel, verschlüsselt, auch wenn du das Einrichten abbrichst; ist er eingeschaltet, dazu die Wiederherstellungscodes und die Browser, die ihn schon einmal geschafft haben, nur als Prüfsumme. Das alles wird gelöscht, wenn du ihn ausschaltest oder dein Konto löschst.</li>
+            {auth.mail === false ? null : <li>eine Registrierung, die auf den Link aus der E-Mail wartet: die E-Mail-Adresse und das gewählte Passwort als Hash. Sie gilt eine Stunde. Gelöscht wird sie, wenn das Konto angelegt ist, sonst bei einer der nächsten Registrierungen.</li>}
             <li>deine Werkstätten mit allen Einträgen, deinen Einstellungen samt Ort, den Mitgliedern und offenen Einladungen (die eingeladene E-Mail-Adresse, sieben Tage lang)</li>
             <li>Fotos und Dateien, die du hochlädst. Nur Mitglieder der Werkstatt können sie abrufen.</li>
             <li>bei Konten aus der Zeit vor den gemeinsamen Werkstätten: auch der Stand der Werkstatt von damals</li>
@@ -61,13 +63,13 @@ export function DatenschutzSheet() {
           <li>Wetter: Dein Browser fragt Open-Meteo direkt, mit den Koordinaten des gewählten Orts, bei der Ortssuche mit dem getippten Namen. Open-Meteo sieht dabei deine Internetadresse (IP). Ohne Ort wird kein Wetter geholt.</li>
           <li>Bambu-Cloud: nur, wenn der Eigentümer einer Werkstatt sie verbindet. Dann spricht der Server mit Bambu, nicht dein Browser; auch die Vorschaubilder holt der Server.</li>
           {auth.google ? <li>Anmeldung mit Google: Das Anmeldefeld lädt dafür ein Skript von Google. Meldest du dich so an, kommt auch dein Profilbild von dort.</li> : null}
-          <li>{auth.mail === false ? 'Dieser Server verschickt keine E-Mails: Es gibt keine Bestätigung per E-Mail und keinen Link für ein neues Passwort.' : 'E-Mails zur Bestätigung, zum Passwort und zu Einladungen verschickt der Server über das Postfach dieser Seite.'}</li>
+          <li>{auth.mail === false ? 'Dieser Server verschickt keine E-Mails: Es gibt keine Bestätigung per E-Mail und keinen Link für ein neues Passwort.' : 'E-Mails zur Bestätigung, zum Passwort, zu Einladungen und zur Sicherheit deines Kontos (etwa bei einer Anmeldung mit einem neuen Gerät) verschickt der Server über das Postfach dieser Seite.'}</li>
           <li>Schriften, Bilder und Skripte kommen von dieser Seite selbst. Es gibt keine Werbung, keine Statistik und keine Tracker. Links zu Herstellern und Händlern öffnen sich erst, wenn du sie antippst.</li>
         </ul>
       </Field>
 
       <Field label="Cookies">
-        <p className="small">Zwei, und nur mit Konto. Skripte können beide nicht lesen. <code>__Host-wb_session</code> hält dich angemeldet. Es gilt 30 Tage und verlängert sich, solange du die App nutzt; beim Abmelden wird es gelöscht. <code>__Host-wb_geraet</code> merkt sich ein Jahr lang nur, dass du dich in diesem Browser schon einmal angemeldet hast. So kann dich niemand aussperren, der zu deiner Adresse falsche Passwörter eingibt. Es bleibt beim Abmelden. Löschst du dein Konto, geht es in diesem Browser sofort, auf anderen Geräten nach dem Jahr.</p>
+        <p className="small">Zwei, und nur mit Konto. Skripte können beide nicht lesen. <code>__Host-wb_session</code> hält dich angemeldet. Es gilt 30 Tage und verlängert sich, solange du die App nutzt; beim Abmelden wird es gelöscht. <code>__Host-wb_geraet</code> merkt sich ein Jahr lang nur, dass du dich in diesem Browser schon einmal angemeldet hast. So kann dich niemand aussperren, der zu deiner Adresse falsche Passwörter eingibt, und der Server erkennt, ob er dir eine E-Mail über ein neues Gerät schickt. Es bleibt beim Abmelden. Löschst du dein Konto, geht es in diesem Browser sofort, auf anderen Geräten nach dem Jahr.</p>
       </Field>
 
       <Field label="Daten mitnehmen">

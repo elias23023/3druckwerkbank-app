@@ -266,8 +266,8 @@
 
 /* == 7. Ruhe hinter einem Bogen ================================================================================== */
 /* The stage's interface behind an open drawer or the search rests: its loops pause (the drops there are stopped by
-   wasser.js, option "modal" - keep both lists the same). The drawer's own light goes on. */
-[data-wasser="desktop"]:has(.sheet, .cmd-back) .ui > :not(.sheet, .cmd-back, .toast) { --wa-lauf: paused; }
+   wasser.js, option "modal", which also sets data-wa-hinten on the root). The drawer's own light goes on. */
+[data-wasser="desktop"][data-wa-hinten] .ui > :not(.sheet, .cmd-back, .toast) { --wa-lauf: paused; }
 
 /* == 8. Stufe 0 ================================================================================================== */
 /* Islands, their labels, the day ring, loose text over the stage, hand-written notes, charts: nothing. */

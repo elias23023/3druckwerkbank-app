@@ -1,15 +1,17 @@
-import { ueberfaellig } from '../lib/tagwerk';
+import { laeufe, ueberfaellig } from '../lib/tagwerk';
 import { useMemo, useState } from 'react';
 import { Druckprobe } from '../ui/Druckprobe';
 import { Druckplan } from '../ui/Druckplan';
-import { druckenergie, druckhistorie, druckplan, hauptdruck, hauptstand, startknopf, statistikZeigen, trocknerZeile, zeilenquelle } from '../lib/druckplan';
+import { druckenergie, druckhistorie, druckplan, hauptdruck, hauptstand, statistikZeigen, trocknerZeile, zeilenquelle } from '../lib/druckplan';
 import { trocknende } from '../lib/material';
 import { Rollenfront } from '../ui/Filamentrolle';
 import { seitText, seitWartung } from '../lib/wartungsplan';
 import { tipp } from '../ui/tipp';
-import { useBambu, bambuLine, bambuFor, isBusy, STATUS_TEXT } from '../lib/bambu';
+import { useBambu, bambuLine, bambuFor, bambuPhase, isBusy, STATUS_TEXT, type BambuDevice } from '../lib/bambu';
 import { BambuKarte, BambuWerte, BambuAmsFeld, BambuNeu } from '../ui/BambuLive';
 import { Druckuhr } from '../ui/Messing';
+import { Druckerbank } from '../ui/Druckerbank';
+import { aufDerBank, gewaehlterPlatz, werkbank, type Platz } from '../lib/werkbank';
 import { useStore, printProgress, printRemainingMin, liveProjects } from '../store';
 import { weich } from '../ui/gehen';
 import { useShallow } from 'zustand/react/shallow';
@@ -66,20 +68,24 @@ export function Druck() {
   const running = prints.filter((p) => p.status === 'läuft');
   const minute = Math.floor(now.getTime() / 60_000);
   const at = useMemo(() => Date.now(), [minute, prints, devices, spools]);
-  const plan = useMemo(() => druckplan({ devices, prints, spools }, at), [devices, prints, spools, at]);
+  const plan = useMemo(() => druckplan({ devices, prints, spools, laeufe: laeufe({ devices, prints }, at, bambu.linked ? bambu.devices : []) }, at), [devices, prints, spools, at, bambu.linked, bambu.devices]);
   const queue = plan.queue;
   // (round 3) the world follows the print that needs the person: a result that is due comes before a print that still runs.
   // A pick by hand holds until another result falls due.
+  // (round 3c) from two printers on they stand side by side (src/ui/Druckerbank.tsx) and the pick is a printer
   const [pick, setPick] = useState<{ id: string; due: number } | undefined>();
   // (11.12., design check: "3D-Druck is overloaded") while a print is shown, the statistics wait behind their heading; undefined = follow that rule
   const [statsOpen, setStatsOpen] = useState<boolean | undefined>();
   const dueCount = running.filter((p) => p.resultDue).length;
-  const main = hauptdruck(running, settings.defaultPrinterId, pick && pick.due >= dueCount ? pick.id : undefined);
+  const alle = useMemo(() => werkbank({ devices, prints }, queue, now.getTime(), bambu.linked ? bambu.devices : []), [devices, prints, queue, now, bambu.linked, bambu.devices]);
+  const bank = printers.length > 1; const platz = bank ? gewaehlterPlatz(alle, settings.defaultPrinterId, pick && pick.due >= dueCount ? pick.id : undefined) : undefined;
+  const { zeigen, rest: bankRest } = aufDerBank(alle, platz?.id);
+  const main = hauptdruck(platz ? running.filter((p) => p.printerId === platz.id) : running, settings.defaultPrinterId);
   const mainSpool = main ? spools.find((sp) => sp.id === main.spoolId) : undefined;
-  const mainDev = main ? devices.find((d) => d.id === main.printerId) : undefined;
+  const mainDev = devices.find((d) => d.id === (main?.printerId ?? platz?.id));
   // the printer whose live state (Bambu cloud) this world shows: the one of the running print, else the standard printer, else whichever prints or reports
   const mainLive = bambu.linked ? bambuFor(bambu, mainDev) : undefined;
-  const liveDev = bambu.linked ? mainLive ?? bambuFor(bambu, devices.find((d) => d.id === settings.defaultPrinterId)) ?? bambu.devices.find((x) => isBusy(x.live)) ?? bambu.devices.find((x) => x.live) ?? bambu.devices[0] : undefined;
+  const liveDev = platz ? mainLive : bambu.linked ? mainLive ?? bambuFor(bambu, devices.find((d) => d.id === settings.defaultPrinterId)) ?? bambu.devices.find((x) => isBusy(x.live)) ?? bambu.devices.find((x) => x.live) ?? bambu.devices[0] : undefined;
   // (round 3) where the printer itself reports, ring, percent and rest are its numbers; the estimate from the print time only without it
   const lv = mainLive?.live; const liveRun = !!main && !!lv && isBusy(lv) && typeof lv.percent === 'number';
   // (fix) ring and pill keep the printer's numbers, the call follows the print: sign, plan and button all say "Ergebnis buchen"
@@ -87,7 +93,10 @@ export function Druck() {
   const prog = !main ? 0 : liveRun ? Math.min(1, Math.max(0, (lv?.percent ?? 0) / 100)) : printProgress(main, now.getTime());
   const restMin = !main ? 0 : liveRun && typeof lv?.remainingMin === 'number' ? lv.remainingMin : printRemainingMin(main, now.getTime());
   const amsAll = devices.filter((d) => d.kind === 'ams');
-  const ams = amsAll.find((d) => d.parentId && d.parentId === (main?.printerId ?? settings.defaultPrinterId)) ?? amsAll[0];
+  // (round 3c) a printer without an AMS leaves the field to the one that has one: choosing a tile must not swap the column on the left
+  const hatFaecher = (x?: BambuDevice) => !!(x?.live?.ams?.length || x?.live?.ext);
+  const amsLive = !bambu.linked || hatFaecher(liveDev) ? liveDev : bank ? printers.map((d) => bambuFor(bambu, d)).find(hatFaecher) : liveDev;
+  const ams = amsAll.find((d) => d.parentId && d.parentId === (main?.printerId ?? platz?.id ?? settings.defaultPrinterId)) ?? amsAll[0];
   const others = devices.filter((d) => d.kind === 'trockner' || (d.kind === 'ams' && d.id !== ams?.id));
   // a dryer's row says what dries in it and until when (the open drying tasks of the material world), else its note or status
   const trocknet = useMemo(() => [...trocknende(tasks).values()], [tasks]);
@@ -97,27 +106,23 @@ export function Druck() {
   const live = liveProjects(projects);
   const runningProjects = live.filter((x) => !x.archivedAt);   // a print is planned in a project: the way there, while nothing waits
   const planPrint = () => { const one = runningProjects.length === 1 ? runningProjects[0] : undefined; if (one) { navigate({ world: 'projekte', projectId: one.id }); a.openSheet({ kind: 'neuerDruck', projectId: one.id }); } else navigate({ world: 'projekte' }); };
-  const nameOf = (id: string) => devices.find((d) => d.id === id)?.name ?? 'Drucker';
-
-  // A start entered here records the job locally. It never sends a command to a printer.
-  // (round 3) every idle printer with a waiting job has its button: blocked = matt with the reason beside it; a warning (maintenance overdue) does not block.
-  const starts = printers.flatMap((d) => {
-    const slot = queue.find((q) => q.job.printerId === d.id);
-    if (!slot || running.some((p) => p.printerId === d.id)) return [];
-    const reason = slot.reason ?? (slot.ready ? undefined : 'Noch nicht an der Reihe');
-    const knopf = startknopf(slot, dueCount);   // (fix) heavy only for a clean start: a start against a warning is plain, the warning stands beside it
-    return [<span key={d.id} className="row druck-start">
-      <button className={`btn btn--sm${knopf.primary ? ' btn--primary' : ''}`} disabled={!slot.ready}
-        title={slot.ready ? `„${slot.job.name}“: nur in der Werkstatt vermerken` : reason}
-        onClick={() => a.startNextPrint(d.id)}><IPlay width={12} height={12} /> {printers.length > 1 ? `${d.name} · ` : ''}{knopf.text}</button>
-      {reason ? <span className="xs muted grund" role="status">{reason}</span> : null}
-    </span>];
-  });
+  // The ONE thing to do at a printer (src/lib/werkbank.ts). A start entered here records the job locally, it never sends a command
+  // to a printer; blocked = the reason stands in the tile and the button leads to the print; a warning does not block.
+  const ohneProjekt = runningProjects.length === 0;
+  const tun = (p: Platz) => {
+    if (p.tat === 'start') a.startNextPrint(p.id);
+    else if (p.tat === 'geraet') a.openSheet({ kind: 'geraet', deviceId: p.id });
+    else if (p.tat === 'planen') { if (ohneProjekt) a.openSheet({ kind: 'projektForm' }); else planPrint(); }
+    else if (p.printId) a.openSheet({ kind: 'druck', printId: p.printId });
+  };
+  const planText = ohneProjekt ? 'Neues Projekt' : 'Druck planen';
+  const next = main || !queue.length ? undefined : queue.find((q) => q.job.printerId === (platz?.id ?? printers[0]?.id))?.job;
+  const nextSpool = next ? spools.find((sp) => sp.id === next.spoolId) : undefined;
   // statistics (30 days) incl. energy
   const since = now.getTime() - 30 * 86400_000;
   const stats = useMemo(() => druckhistorie(prints, at, { days: 30 }), [prints, at]);
   const statsDa = statistikZeigen(stats);   // (round 3) not drawn until a print was really printed or grams were booked: a first cancelled start draws no zeros
-  const statsShown = statsOpen ?? (!(main || liveDev) && statsDa);
+  const statsShown = statsOpen ?? (!(bank ? running.length || bambu.linked : main || liveDev) && statsDa);
   const e30 = energy.filter((e) => new Date(e.at).getTime() >= since);
   const kwhMeasured = e30.filter((e) => e.source === 'messung').reduce((a, e) => a + e.wh, 0) / 1000;
   const kwhNoted = e30.filter((e) => e.source === 'schaetzung').reduce((a, e) => a + e.wh, 0) / 1000;
@@ -132,16 +137,40 @@ export function Druck() {
   const assigned = prints.filter((p) => p.projectId && p.imported === false);
   const inboxList = inbox.filter((p) => !!p.ignored === (inboxTab === 'ignoriert'));
   const inboxShown = inboxAll ? inboxList : inboxList.slice(0, 1);
-  const leerDrucker = !main && !liveDev && !statsDa;   // nothing to show yet: the panel is as tall as its two sentences, the island keeps the room
+  const leerDrucker = printers.length === 0 && !liveDev;   // no printer yet: two sentences and the way to the first one
   const maintMore = maint.slice(2);
   const openDevice = (d: Device) => a.openSheet({ kind: 'geraet', deviceId: d.id });
+  const werte = mainLive?.live ?? (main ? undefined : liveDev?.live) ?? undefined;   // the live values that belong to what is shown
+  const einer = !bank && !main ? alle[0] : undefined;   // the one printer while the app has no running print for it
+  const einerKnopf = einer ? <button className={`btn btn--sm${einer.primary || (einer.tat === 'planen' && ohneProjekt) ? ' btn--primary' : ''}`} onClick={() => tun(einer)}>{einer.tat === 'start' ? <IPlay width={12} height={12} /> : einer.tat === 'planen' ? <IPlus width={12} height={12} /> : null} {einer.tat === 'planen' ? planText : einer.knopf}</button> : null;
+  const karte = !main && !bank && liveDev && (isBusy(liveDev.live) || liveDev.live?.state === 'FINISH' || printers.length === 0) ? liveDev : undefined;   // the printer reports more than the app knows: its own card
+  const kwh = (p: PrintJob) => `≈ ${fmtNum(((p.estimatedMinutes / 60) * (mainDev?.wattage ?? settings.printerWatts)) / 1000, 2)} kWh`;
+  const statsKopf = printers.length > 0 && statsDa ? <button className="druck-stats__kopf" aria-expanded={statsShown} onClick={() => setStatsOpen(!statsShown)}><IBolt width={14} height={14} className="muted" /><b className="small">Statistiken (30 Tage)</b><IDown width={13} height={13} className="druck-stats__pfeil" /></button> : null;
+  const statistik = statsShown ? <div className="druck-stats__inhalt"><div className="druck-stats__row">
+    <Stat value={teile} label={teile === 1 ? 'Gedrucktes Teil' : 'Gedruckte Teile'} />
+    <Stat value={fmtDuration(stats.minutes)} label="Druckzeit" />
+    <Stat value={stats.measured ? fmtGrams(stats.grams) : '–'} label="Material erfasst" />
+    <Stat value={stats.success !== undefined ? stats.success + ' %' : '–'} label="Erfolgsquote" />
+    <div className="bars" style={{ height: 36 }} title="Fertige Drucke je Woche, letzte acht Wochen">{weeks.map((n, i) => <div key={i}><i style={{ height: `${Math.max(3, (n / Math.max(1, ...weeks)) * 28)}px` }} /><span>W{i + 1}</span></div>)}</div>
+  </div>
+  {energie.length ? <span className="xs muted">Energie: {energie.join(' · ')} · ≈ {fmtEur(kwhBest * settings.pricePerKwh)}</span> : null}</div> : null;
+  // what belongs to the chosen printer of the bench: spool and amount, then what the print or the printer says of itself
+  const rolle = main ? mainSpool : nextSpool;
+  const fakten = !platz ? [] : [
+    main ? `${fmtGrams(main.gramsPlanned * prog)} / ${fmtGrams(main.gramsPlanned)}` : next ? fmtGrams(next.gramsPlanned) : '',
+    projects.find((p) => p.id === (main ?? next)?.projectId)?.name ?? '',
+    main?.startedAt ? `Start ${relTime(main.startedAt)}` : '',
+    isBusy(werte) ? [werte?.stage ? bambuPhase(werte) : '', werte?.layer !== undefined && werte.layers ? `Schicht ${werte.layer} / ${werte.layers}` : ''].filter(Boolean).join(' · ') : '',
+    main ?? next ? kwh((main ?? next) as PrintJob) : '',
+    main || next ? '' : [mainDev?.model, mainDev?.nozzle, mainDev?.location].filter(Boolean).join(' · '),
+  ].filter(Boolean);
 
   return (
     <>
       <Weltkopf title="3D-Druck" sub="Deine Drucker. Immer im Blick." />
 
       <PanelColumn side="left" top="36.5%" bottom="2.5%" width="22%">
-      <Panel title="Drucker & Geräte" icon={<IPrinter />} delay={60} right={<><button className="btn btn--sm btn--ghost" style={{ fontSize: 12 }} onClick={() => a.openSheet({ kind: 'geraete' })}>verwalten</button><button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} aria-label="Gerät hinzufügen" title="Gerät hinzufügen" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /></button></>}>
+      <Panel title="Drucker & Geräte" className={printers.length > 3 ? 'druck-geraete--viele' : undefined} icon={<IPrinter />} delay={60} right={<><button className="btn btn--sm btn--ghost" style={{ fontSize: 12 }} onClick={() => a.openSheet({ kind: 'geraete' })}>verwalten</button><button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} aria-label="Gerät hinzufügen" title="Gerät hinzufügen" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /></button></>}>
         {printers.length === 0 && bambu.linked && bambu.devices.length ? <p className="muted small">Aus der Bambu-Cloud. Mit „Übernehmen“ wird daraus ein Gerät deiner Werkstatt (für Wartung, Warteschlange und Eingang).</p> : null}
         {/* (round 3) one call per world: the button stands in the main panel and on the island's sign */}
         {printers.length === 0 && !(bambu.linked && bambu.devices.length) ? <p className="muted small">Noch kein Drucker.</p> : null}
@@ -149,26 +178,26 @@ export function Druck() {
           const job = prints.find((p) => p.printerId === d.id && p.status === 'läuft');
           const bd = bambu.linked ? bambuFor(bambu, d) : undefined; const cloud = bambu.linked && !!(d.bambuId || bd);
           const spaet = d.maintenance.some((m) => ueberfaellig(m, now.getTime()));
-          // (round 3) ONE line per printer: what the printer reports where it reports, else the estimate of the app
-          // (fix) a print entered in the app keeps its line while the link is down or the printer reports idle; the cloud's word stands behind it
+          // (round 3c) the bench says what a printer does: here a printer is one line, with a second one only for what stands nowhere
+          // else (the link to the cloud is down) or for a printer that found no place on the bench
           const busy = isBusy(bd?.live); const wort = cloud ? bambuLine(bd) ?? STATUS_TEXT[bambu.status] : '';
           const quelle = zeilenquelle({ due: !!job?.resultDue, job: !!job, cloud, busy });
-          const line = quelle === 'buchen' && job ? `${job.name} · Ergebnis buchen`
-            : quelle === 'cloud' ? [wort, !busy && spaet ? 'Wartung fällig' : ''].filter(Boolean).join(' · ')
-            : quelle === 'app' && job ? [`${job.name} · ${fmtNum(printProgress(job, now.getTime()) * 100)} % · noch ${fmtDuration(printRemainingMin(job, now.getTime()))}`, wort].filter(Boolean).join(' · ')
-            : spaet ? 'Wartung fällig' : [d.status, d.nozzle].filter(Boolean).join(' · ');
+          const line = [zeigen.some((p) => p.id === d.id) ? (cloud && bambu.status !== 'verbunden' ? `Bambu-Cloud: ${STATUS_TEXT[bambu.status]}` : '')
+            : quelle === 'buchen' && job ? `${job.name} · Ergebnis buchen` : quelle === 'cloud' ? wort
+            : quelle === 'app' && job ? `${job.name} · ${fmtNum(printProgress(job, now.getTime()) * 100)} % · noch ${fmtDuration(printRemainingMin(job, now.getTime()))}`
+            : spaet ? 'Wartung fällig' : [d.status, d.nozzle].filter(Boolean).join(' · ')].filter(Boolean).join(' · ');
           return (
           <div key={d.id} className="item item--click" {...tipp(() => openDevice(d))}>
             <span className="dot" style={{ background: stColor[d.status] }} />
-            <div className="grow col" style={{ gap: 1, minWidth: 0 }}><div className="row"><b className="small">{d.name}</b><span className="xs muted ellipsis">{d.model}</span>{settings.defaultPrinterId === d.id ? <span className="pill xs">Standard</span> : null}{cloud && bd?.live ? <span className="xs muted" title="Gemeldet von der Bambu-Cloud">live</span> : null}</div><span className="xs muted ellipsis" title={line}>{line}</span></div>
+            <div className="grow col" style={{ gap: 1, minWidth: 0 }}><div className="row"><b className="small">{d.name}</b><span className="xs muted ellipsis">{d.model}</span>{settings.defaultPrinterId === d.id ? <span className="pill xs">Standard</span> : null}</div>{line ? <span className="xs muted ellipsis" title={line}>{line}</span> : null}</div>
           </div>
         ); })}
         {bambu.linked ? <BambuNeu b={bambu} /> : null}
         <Druckprobe />
         {others.map((d) => <div key={d.id} className="item item--click" {...tipp(() => openDevice(d))}><span className="dot" style={{ background: stColor[d.status] }} /><div className="grow col" style={{ gap: 1, minWidth: 0 }}><b className="small">{d.name}</b><span className="xs muted ellipsis" title={geraetZeile(d)}>{geraetZeile(d)}</span></div></div>)}
       </Panel>
-      {liveDev?.live?.ams?.length || liveDev?.live?.ext ? (
-        <Panel title={`AMS · ${liveDev.name}`} icon={<ILayers />} right={<span className="pill xs pill--ok" title="Gemeldet von der Bambu-Cloud">live</span>} delay={120}><BambuAmsFeld d={liveDev} /></Panel>
+      {amsLive && hatFaecher(amsLive) ? (
+        <Panel title={`AMS · ${amsLive.name}`} icon={<ILayers />} right={<span className="pill xs pill--ok" title="Gemeldet von der Bambu-Cloud">live</span>} delay={120}><BambuAmsFeld d={amsLive} /></Panel>
       ) : ams ? (
         <Panel title={ams.name || 'AMS'} icon={<ILayers />} right={<button className="btn btn--sm btn--ghost" style={{ fontSize: 12 }} onClick={() => a.openSheet({ kind: 'geraet', deviceId: ams.id })}>verwalten</button>} delay={120}>
           <div className="ams">
@@ -184,50 +213,44 @@ export function Druck() {
       </PanelColumn>
 
 
-      <Panel strong className={`panel--haupt druck-haupt${leerDrucker ? ' druck-haupt--leer' : ''}${faellig ? ' druck-haupt--faellig' : ''}`} style={{ left: '27%', top: leerDrucker ? 'auto' : '58%', bottom: '10.5%', width: '43.5%' }} delay={100}
-        foot={main ? <>
-          {/* (round 3) the button gets heavy only when the print needs the person; cancelling a print lives in its sheet */}
-          <button className={`btn btn--sm druck-oeffnen${buchen ? ' btn--primary' : ''}`} onClick={() => a.openSheet({ kind: 'druck', printId: main.id })}>{buchen ? 'Ergebnis buchen' : 'Druck ansehen'}</button>
-          {running.filter((p) => p.id !== main.id).map((p) => (p.resultDue
-            ? <button key={p.id} className="btn btn--sm btn--primary" onClick={() => a.openSheet({ kind: 'druck', printId: p.id })}>{nameOf(p.printerId)} · Ergebnis buchen</button>
-            : <button key={p.id} className="btn btn--sm" onClick={() => setPick({ id: p.id, due: dueCount })}>{nameOf(p.printerId)} zeigen</button>))}
-          {starts}
-        </> : printers.length === 0 ? (liveDev ? undefined :
-          <button className="btn btn--sm btn--primary" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}>
-            <IPlus width={12} height={12} /> Drucker anlegen
-          </button>) : starts.length ? starts : runningProjects.length === 0 ?
-          <button className="btn btn--sm btn--primary" onClick={() => a.openSheet({ kind: 'projektForm' })}>
-            <IPlus width={12} height={12} /> Neues Projekt
-          </button> :
-          <button className="btn btn--sm btn--primary" onClick={planPrint}>
-            <IPlus width={12} height={12} /> {runningProjects.length === 1 ? 'Druck planen' : 'Druck im Projekt planen'}
-          </button>}>
-        {main ? (<>
-          <div className="row" style={{ gap: 16 }}>
+      {/* (round 3c) as tall as what it says, from a fixed top edge: no empty half with one idle printer, nothing moves when a tile is chosen */}
+      <Panel strong className={`panel--haupt druck-haupt${leerDrucker ? ' druck-haupt--leer' : ''}${faellig ? ' druck-haupt--faellig' : ''}`} style={{ left: '27%', top: leerDrucker ? 'auto' : '58%', bottom: leerDrucker ? '10.5%' : 'auto', maxHeight: '31.5%', width: '43.5%' }} delay={100}
+        foot={leerDrucker ? <button className="btn btn--sm btn--primary" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={12} height={12} /> Drucker anlegen</button> : undefined}>
+        {bank ? (
+          <Druckerbank plaetze={zeigen.map((p) => (p.tat === 'planen' && ohneProjekt ? { ...p, knopf: planText } : p))} wahl={platz?.id} rest={bankRest} onWahl={(id) => setPick({ id, due: dueCount })} onTat={tun} onRest={() => a.openSheet({ kind: 'geraete' })}>
+            <div className="bank__detail">
+              {rolle ? <span className="bank__rolle"><span className="swatch" style={{ background: rolle.colorHex }} /><b className="ellipsis">{rolle.label}</b></span> : null}
+              <span className="xs muted bank__fakten">{fakten.map((f, i) => <span key={i}>{f}</span>)}</span>
+              {statsKopf}
+            </div>
+            {statistik ?? (werte ? <BambuWerte l={werte} /> : null)}
+          </Druckerbank>
+        ) : main ? (
+          <div className="row druck-einer">
             {/* (Runde 3, T9) the ring moves in whole percents, like its text: fed with every tick its transition never came to rest */}
             <div className="mi-halter"><Druckuhr pct={prog * 100} ton={faellig ? 'faellig' : 'lauf'} zeile={faellig ? 'Zeit ist um' : `noch ${fmtDuration(restMin).replace(/(h \d\d) min$/, '$1')}`} label={faellig ? 'Zeit abgelaufen' : `${fmtNum(prog * 100)} %, noch ${fmtDuration(restMin)}`} /></div>
             <div className="col grow" style={{ gap: 6, minWidth: 0 }}>
-              <div><div className="row" style={{ gap: 8 }}><h2 className="ellipsis" style={{ fontSize: 18 }}>{main.name}</h2>{faellig ? <span className="pill pill--warn xs">wartet auf Ergebnis</span> : liveRun ? <span className="pill pill--ok xs" title="Fortschritt und Restzeit meldet der Drucker">live</span> : null}</div><span className="small muted">{projects.find((p) => p.id === main.projectId)?.name ?? 'ohne Projekt'} · {mainDev?.name ?? 'Drucker'}</span></div>
+              <div className="druck-einer__kopf"><div className="grow" style={{ minWidth: 0 }}><div className="row" style={{ gap: 8 }}><h2 className="ellipsis" style={{ fontSize: 18 }}>{main.name}</h2>{faellig ? <span className="pill pill--warn xs">wartet auf Ergebnis</span> : liveRun ? <span className="pill pill--ok xs" title="Fortschritt und Restzeit meldet der Drucker">live</span> : null}</div><span className="small muted">{projects.find((p) => p.id === main.projectId)?.name ?? 'ohne Projekt'} · {mainDev?.name ?? 'Drucker'}</span></div>
+                {/* (round 3) the button gets heavy only when the print needs the person; cancelling a print lives in its sheet */}
+                <button className={`btn btn--sm druck-oeffnen${buchen ? ' btn--primary' : ''}`} onClick={() => a.openSheet({ kind: 'druck', printId: main.id })}>{buchen ? 'Ergebnis buchen' : 'Druck ansehen'}</button></div>
               <div className="row small" style={{ gap: 8 }}><span className="swatch" style={{ background: mainSpool?.colorHex ?? '#888', width: 18, height: 18 }} /><span className="grow">{mainSpool?.label ?? 'Rolle unbekannt'}</span><span className="muted">{fmtGrams(main.gramsPlanned * prog)} / {fmtGrams(main.gramsPlanned)}</span></div>
               <div className="flow"><i /></div>
-              <div className="row xs muted" style={{ gap: 12 }}><span>Start {main.startedAt ? relTime(main.startedAt) : '–'}</span><span>≈ {fmtNum(((main.estimatedMinutes / 60) * (mainDev?.wattage ?? settings.printerWatts)) / 1000, 2)} kWh (Schätzung)</span>{liveRun || faellig ? null : <span>Fortschritt aus der geschätzten Druckzeit</span>}</div>
+              <div className="row xs muted" style={{ gap: 12 }}><span>Start {main.startedAt ? relTime(main.startedAt) : '–'}</span><span>{kwh(main)} (Schätzung)</span>{liveRun || faellig ? null : <span>Fortschritt aus der geschätzten Druckzeit</span>}</div>
             </div>
           </div>
-          {mainLive?.live && !statsShown ? <BambuWerte l={mainLive.live} /> : null}
-        </>) : liveDev ? <><BambuKarte b={bambu} d={liveDev} />{statsShown ? null : <BambuWerte l={liveDev.live} />}</> : <><h2 style={{ fontSize: 18 }}>{printers.length === 0 ? 'Richte deine Druckecke ein' : 'Kein Druck läuft'}</h2><p className="small muted">{printers.length === 0 ? 'Leg zuerst deinen Drucker an. Danach kannst du aus jedem Projekt heraus Drucke planen, die hier in der Warteschlange erscheinen.' : queue.length ? `${queue.length} in der Warteschlange.` : runningProjects.length === 0 ? 'Ein Druck gehört zu einem Projekt. Leg zuerst ein Projekt an, daraus planst du deinen Druck.' : 'Plane einen Druck aus einem Projekt heraus: Projekt öffnen, dann „Neuen Druck planen“.'}</p></>}
-        {printers.length > 0 && statsDa ? (
-          <div className="druck-stats">
-            <button className="druck-stats__kopf" aria-expanded={statsShown} onClick={() => setStatsOpen(!statsShown)}><IBolt width={14} height={14} className="muted" /><b className="small">Statistiken (30 Tage)</b><IDown width={13} height={13} className="druck-stats__pfeil" />{statsShown && (mainLive?.live || (!main && liveDev?.live)) ? <span className="xs muted">statt der Druckerwerte</span> : null}</button>
-            {statsShown ? <><div className="druck-stats__row">
-              <Stat value={teile} label={teile === 1 ? 'Gedrucktes Teil' : 'Gedruckte Teile'} />
-              <Stat value={fmtDuration(stats.minutes)} label="Druckzeit" />
-              <Stat value={stats.measured ? fmtGrams(stats.grams) : '–'} label="Material erfasst" />
-              <Stat value={stats.success !== undefined ? stats.success + ' %' : '–'} label="Erfolgsquote" />
-              <div className="bars" style={{ height: 36 }} title="Fertige Drucke je Woche, letzte acht Wochen">{weeks.map((n, i) => <div key={i}><i style={{ height: `${Math.max(3, (n / Math.max(1, ...weeks)) * 28)}px` }} /><span>W{i + 1}</span></div>)}</div>
+        ) : karte ? <div className="druck-einer__kopf"><div className="grow" style={{ minWidth: 0 }}><BambuKarte b={bambu} d={karte} /></div>{einerKnopf}</div> : einer ? (
+          <div className="row druck-einer">
+            <div className="mi-halter"><Druckuhr pct={einer.pct ?? 0} ton={einer.ton} wort={einer.wort} /></div>
+            <div className="col grow" style={{ gap: 6, minWidth: 0 }}>
+              <div className="druck-einer__kopf"><div className="grow" style={{ minWidth: 0 }}><h2 className="ellipsis" style={{ fontSize: 18 }}>{next ? next.name : 'Kein Druck läuft'}</h2><span className="small muted">{(next ? ['Als Nächstes', projects.find((p) => p.id === next.projectId)?.name, einer.name] : [einer.name, mainDev?.model ?? printers[0]?.model, printers[0]?.nozzle]).filter(Boolean).join(' · ')}</span></div>{einerKnopf}</div>
+              {next ? <><div className="row small" style={{ gap: 8 }}><span className="swatch" style={{ background: nextSpool?.colorHex ?? '#888', width: 18, height: 18 }} /><span className="grow">{nextSpool?.label ?? 'Keine Rolle zugeordnet'}</span><span className="muted">{fmtGrams(next.gramsPlanned)}</span></div>
+                <div className="row xs muted" style={{ gap: 12 }}>{einer.warn ? <span className="druck-grund" role="status">{einer.stand}</span> : null}<span>dauert {fmtDuration(next.estimatedMinutes)}</span><span>{kwh(next)} (Schätzung)</span></div></>
+                : <p className="small muted">{ohneProjekt ? 'Ein Druck gehört zu einem Projekt. Leg zuerst ein Projekt an, daraus planst du deinen Druck.' : 'Drucke planst du im Projekt. Hier erscheinen sie, sobald sie warten.'}</p>}
             </div>
-            {energie.length ? <span className="xs muted">Energie: {energie.join(' · ')} · ≈ {fmtEur(kwhBest * settings.pricePerKwh)}</span> : null}</> : null}
           </div>
-        ) : null}
+        ) : <><h2 style={{ fontSize: 18 }}>Richte deine Druckecke ein</h2><p className="small muted">Leg zuerst deinen Drucker an. Danach kannst du aus jedem Projekt heraus Drucke planen, die hier in der Warteschlange erscheinen.</p></>}
+        {!bank && werte && !statsShown ? <BambuWerte l={werte} /> : null}
+        {!bank && statsKopf ? <div className="druck-stats">{statsKopf}{statistik}</div> : null}
       </Panel>
 
       {/* (round 3) the plan takes the room the two small panels leave; those two are not drawn while they have nothing to say */}

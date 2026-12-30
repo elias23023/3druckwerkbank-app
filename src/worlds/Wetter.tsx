@@ -4,18 +4,20 @@ import { useShallow } from 'zustand/react/shallow';
 import { useNow } from '../lib/time';
 import { sunTurn } from '../lib/sun';
 import { fmtDayShort, fmtDuration, fmtNum, fmtTime } from '../lib/format';
-import { DRAUSSEN, dailyPvKwh, drinnen, dryWindow, hasPlace, hoursFrom, pvKw, tagWort, taupunkt, todayDaily, uvLabel, weatherAlerts, wmo, type WeatherAlert } from '../lib/weather';
-import { besteSpannen, jetztWerte, naechsterRegen, solarQuelle, spanneText, standZeile, wettersatz } from '../lib/wetterlage';
+import { dailyPvKwh, hasPlace, hoursFrom, pvKw, tagWort, todayDaily, uvLabel, weatherAlerts, wmo, type WeatherAlert } from '../lib/weather';
+import { jetztWerte, naechsterRegen, standZeile, wettersatz } from '../lib/wetterlage';
+import type { Antwort } from '../lib/werkstattwetter';
 import { useWetterLaeuft } from '../lib/wetterlauf';
-import { Solarplan, useSolarplan, solarZeit, share } from '../ui/Solarplan';
+import { Solarplan, useSolarplan } from '../ui/Solarplan';
+import { FAUSTREGELN, Werkstattfragen, useWerkstattfragen } from '../ui/Werkstattfragen';
 import { KeinOrt, OrtKnopf } from '../ui/Ort';
 import { resolveSeason, SEASON_META, daysUntilNextSeason } from '../lib/season';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { PanelColumn, Panel, Stat } from '../ui/Glass';
 import { WeatherIcon } from '../ui/WeatherIcon';
 import { reiterTasten } from '../ui/reiterTasten';
-import { LuftVerlauf, NiederschlagVerlauf, RECHTS, Saeulen, SolarVerlauf, Sonnenbogen, Spanne, TemperaturVerlauf, UvVerlauf, WindVerlauf, naechteAus, niederschlagSumme, spanneBereich, tagesReihen, windAus, zahl } from '../ui/WetterDiagramme';
-import { ISun, IClock, ICal, IEnergy, IRefresh, IWind, IDrop, IThermo, IBolt, IInfo } from '../ui/Icons';
+import { LuftVerlauf, NiederschlagVerlauf, RECHTS, Saeulen, SolarVerlauf, Sonnenbogen, Spanne, TemperaturVerlauf, UvVerlauf, WindVerlauf, niederschlagSumme, spanneBereich, tagesReihen, windAus, zahl } from '../ui/WetterDiagramme';
+import { ISun, IClock, ICal, IEnergy, IRefresh, IWind, IDrop, IThermo, IBolt, IInfo, IWrench } from '../ui/Icons';
 
 /** The views of the large panel: what was always there (the next 24 hours, now with the temperature as a diagram), and the diagrams of src/ui/WetterDiagramme.tsx. */
 type Reiter = 'stunden' | 'regen' | 'wind' | 'tage' | 'sonne';
@@ -52,15 +54,14 @@ export function Wetter() {
   const hours = useMemo(() => (d?.hourly.length ? hoursFrom(d.hourly, new Date(hour * 3600_000), 24, 0) : []), [d, hour]);
   const reicht = hours.length >= 2;   // the stored forecast still reaches now
   const maxPv = Math.max(0.01, ...hours.map((h) => pvKw(h.ghi, settings.pvKwp)));
-  const dry = useMemo(() => (reicht && d ? dryWindow(d.hourly, 3, jetzt) : null), [d, jetzt, reicht]);
-  const spannen = useMemo(() => (reicht && d ? besteSpannen(d.hourly, settings.pvKwp, jetzt) : []), [d, settings.pvKwp, jetzt, reicht]);
-  const alerts = useMemo(() => (reicht && d ? weatherAlerts(d, jetzt) : []), [d, jetzt, reicht]);
+  // what the dew point means stands in the answers for the workshop (right column): here the hints that nothing else says
+  const alerts = useMemo(() => (reicht && d ? weatherAlerts(d, jetzt).filter((al) => al.kind !== 'trocken' && al.kind !== 'feucht') : []), [d, jetzt, reicht]);
   const satz = useMemo(() => wettersatz(d, jetzt), [d, jetzt]);
   const regen = useMemo(() => (reicht && d ? naechsterRegen(d.hourly, jetzt) : undefined), [d, jetzt, reicht]);
   const refresh = () => { if (weather && !laeuft) setWeather({ ...weather, fetchedAt: new Date(0).toISOString() }); };
   const turn = sunTurn(d, now);   // "Sonnenuntergang in …": the same helper as the ring of the Heute island and the card of the day
   const heute = dayKey(now);
-  const naechte = useMemo(() => naechteAus(d?.daily ?? []), [d]);
+  const alleTage = useMemo(() => d?.daily ?? [], [d]);   // sunrise and sunset for the band of the sky under the diagrams
   const h48 = useMemo(() => (d?.hourly.length ? hoursFrom(d.hourly, new Date(hour * 3600_000), 49, 1) : []), [d, hour]);
   const dreiTage = useMemo(() => { const bis = dayKey(new Date(new Date(heute + 'T12:00').getTime() + 2 * 86400_000)); return (d?.hourly ?? []).filter((h) => h.time.slice(0, 10) >= heute && h.time.slice(0, 10) <= bis); }, [d, heute]);
   const heuteStunden = useMemo(() => dreiTage.filter((h) => h.time.startsWith(heute)), [dreiTage, heute]);
@@ -79,6 +80,13 @@ export function Wetter() {
     const k = al.at ? h48.findIndex((x) => x.time === al.at) : -1;
     if (k < 0) { zeige('tage'); return; }
     setReiter(al.kind === 'regen' ? 'regen' : 'wind'); setWahl(k); setWahl2(null);
+  };
+  const fragen = useWerkstattfragen(d, cur, plan, jetzt, reicht);
+  // an answer leads to what it was read from: the solar plan, the humidity or the temperature at its hour
+  const zuAntwort = (a: Antwort) => {
+    if (a.id === 'sonne') { zeige('sonne'); return; }
+    const k = a.at ? h48.findIndex((x) => x.time === a.at) : -1;
+    setReiter(a.id === 'luft' ? 'wind' : k < 0 && a.at ? 'tage' : 'regen'); setWahl(k < 0 ? null : k); setWahl2(null);
   };
   const stand = standZeile(weather, now, laeuft);
   const laedt = laeuft || !weather;   // nothing there yet and a request on its way: say that, and nothing else
@@ -132,8 +140,8 @@ export function Wetter() {
         {cur ? (
           <>
             <div className="row"><WeatherIcon code={cur.code} isDay={cur.isDay} size={44} /><div className="col"><b style={{ fontSize: 32, lineHeight: 1 }}>{fmtNum(cur.temp, 1)} °C</b><span className="small muted">{wmo(cur.code).label}{cur.feels !== undefined ? ` · gefühlt ${fmtNum(cur.feels)} °C` : ''}</span></div></div>
-            {cur.humidity !== undefined ? <p className="xs muted wx-luft" title="Der Taupunkt sagt, wie viel Wasser die Luft trägt. Dieselbe Luft hat in einem 20 °C warmen Raum die genannte Luftfeuchte.">Taupunkt {zahl(taupunkt(cur.temp, cur.humidity))} °C · bei 20 °C drinnen {zahl(drinnen(cur.temp, cur.humidity))} % · Wolken {zahl(cur.cloud)} %</p> : <p className="xs muted wx-luft">Bewölkung {fmtNum(cur.cloud)} %</p>}
-            {warn ? <button type="button" className={`wx-warnzeile wx-warnzeile--${warn.level}`} onClick={() => zuHinweis(warn)} title={`${warn.title}: ${warn.detail}`}><HinweisZeichen level={warn.level} size={14} /><span className="ellipsis"><b>{warn.title}</b> {warn.detail}</span>{alerts.length > 1 ? <span className="xs faint">+{alerts.length - 1}</span> : null}</button> : null}
+            <p className="xs muted wx-luft">Wolken {zahl(cur.cloud)} %{cur.gust !== undefined ? ` · Böen bis ${zahl(cur.gust)} km/h` : ''}</p>
+            {warn ? <button type="button" className={`wx-warnzeile wx-warnzeile--${warn.level}`} onClick={() => zuHinweis(warn)} title={`${warn.title}: ${warn.detail}`}><HinweisZeichen level={warn.level} size={14} /><span className="ellipsis"><b>{warn.title}</b> {warn.detail}</span></button> : null}
           </>
         ) : !d?.hourly.length ? ohneDaten : veraltet}
         {/* where and when the values are from, and the way to ask again: one line, so the column keeps its room for the season */}
@@ -160,11 +168,11 @@ export function Wetter() {
         {!d?.hourly.length ? ohneDaten : !reicht ? veraltet : null}
         {reicht && reiter === 'stunden' ? (
           <>
-            <div className="wx-zelle wx-zelle--stunden"><span className="xs faint wx-notiz">{solar ? `Kacheln: Regenrisiko der Stunde · Balken: Solarstrom-Schätzung (${zahl(settings.pvKwp, settings.pvKwp % 1 ? 1 : 0)} kWp)` : 'Kacheln: Regenrisiko der Stunde'}</span><TemperaturVerlauf stunden={hours} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} naechte={naechte} hoehe={56} links={LINKS} /></div>
+            <div className="wx-zelle wx-zelle--stunden"><span className="xs faint wx-notiz">{solar ? `Kacheln: Regenrisiko der Stunde · Balken: Solarstrom-Schätzung (${zahl(settings.pvKwp, settings.pvKwp % 1 ? 1 : 0)} kWp)` : 'Kacheln: Regenrisiko der Stunde'}</span><TemperaturVerlauf stunden={hours} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} tage={alleTage} hoehe={74} links={LINKS} ohneAchse /></div>
             <div className="hours wx-kacheln" style={{ gridTemplateColumns: `repeat(${hours.length}, minmax(0, 1fr))`, paddingLeft: LINKS, paddingRight: RECHTS }}>
               {hours.map((h, i) => (
                 <div key={h.time} className={`hour${i === 0 ? ' now' : ''}${wahl === i ? ' wx-gewaehlt' : ''}`} onMouseEnter={() => setWahl(i)} onMouseLeave={() => setWahl(null)} title={`${fmtTime(h.time)} bis ${fmtTime(new Date(new Date(h.time).getTime() + 3600_000))}: ${wmo(h.code).label}, ${h.precipProb} % Regenrisiko${h.precip >= 0.1 ? `, ${zahl(h.precip, 1)} mm` : ''}${solar ? `, ${fmtNum(pvKw(h.ghi, settings.pvKwp), 1)} kW Solarstrom (Schätzung)` : ''}`}>
-                  <span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time).slice(0, 2)}</span>
+                  <span className="muted">{i === 0 ? 'jetzt' : h.time.slice(11, 13) === '00' ? <b className="wx-tagname">{fmtDayShort(h.time).replace(/\.$/, '')}</b> : fmtTime(h.time).slice(0, 2)}</span>
                   <WeatherIcon code={h.code} isDay={h.isDay} size={18} />
                   <b>{fmtNum(h.temp)}°</b>
                   <span className="muted wx-risiko" data-nass={h.precipProb >= 50 || undefined}>{h.precipProb}{'\u202f'}%</span>
@@ -175,15 +183,16 @@ export function Wetter() {
           </>
         ) : null}
         {reicht && reiter === 'regen' ? (
+          // (the heights of two diagrams side by side are chosen so that their bands of the sky stand level)
           <div className="wx-raster wx-raster--2">
-            <div className="wx-zelle"><h4>Temperatur</h4><TemperaturVerlauf stunden={h48} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} naechte={naechte} hoehe={140} /></div>
-            <div className="wx-zelle"><h4>Niederschlag<span>{zahl(niederschlagSumme(h48.slice(1)), 1)} mm in 48 h</span></h4><NiederschlagVerlauf stunden={h48} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} naechte={naechte} hoehe={62} /></div>
+            <div className="wx-zelle"><h4>Temperatur</h4><TemperaturVerlauf stunden={h48} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} tage={alleTage} hoehe={146} /></div>
+            <div className="wx-zelle"><h4>Niederschlag<span>{zahl(niederschlagSumme(h48.slice(1)), 1)} mm in 48 h</span></h4><NiederschlagVerlauf stunden={h48} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} tage={alleTage} hoehe={62} /></div>
           </div>
         ) : null}
         {reicht && reiter === 'wind' ? (
           <div className="wx-raster wx-raster--2">
-            <div className="wx-zelle"><h4>Wind<span>Pfeile: wohin der Wind weht</span></h4><WindVerlauf stunden={h48} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} naechte={naechte} hoehe={112} /></div>
-            <div className="wx-zelle"><h4>Luftdruck & Luftfeuchte</h4><LuftVerlauf stunden={h48} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} naechte={naechte} hoehe={56} /></div>
+            <div className="wx-zelle"><h4>Wind<span>Pfeile: wohin der Wind weht</span></h4><WindVerlauf stunden={h48} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} tage={alleTage} hoehe={118} /></div>
+            <div className="wx-zelle"><h4>Luftdruck & Luftfeuchte</h4><LuftVerlauf stunden={h48} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} tage={alleTage} hoehe={49} /></div>
           </div>
         ) : null}
         {reicht && reiter === 'tage' ? (
@@ -196,25 +205,24 @@ export function Wetter() {
         ) : null}
         {reicht && reiter === 'sonne' && solar ? (
           <div className="wx-raster wx-raster--21">
-            <div className="wx-zelle"><h4>Solarstrom<span>Schätzung · {zahl(settings.pvKwp, settings.pvKwp % 1 ? 1 : 0)} kWp × Einstrahlung / 1000 × 0,82</span></h4><SolarVerlauf stunden={dreiTage} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} kwp={settings.pvKwp} fenster={fenster} hoehe={128} /></div>
-            <div className="wx-zelle"><h4>UV-Index heute{today?.uvMax !== undefined ? <span>höchstens {zahl(today.uvMax, 1)} · {uvLabel(today.uvMax)}</span> : null}</h4><UvVerlauf stunden={heuteStunden} jetzt={jetzt} aktiv={wahl2} onAktiv={setWahl2} hoehe={142} /></div>
+            <div className="wx-zelle"><h4>Solarstrom<span>Schätzung · {zahl(settings.pvKwp, settings.pvKwp % 1 ? 1 : 0)} kWp × Einstrahlung / 1000 × 0,82</span></h4><SolarVerlauf stunden={dreiTage} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} kwp={settings.pvKwp} fenster={fenster} tage={alleTage} hoehe={118} /></div>
+            <div className="wx-zelle"><h4>UV-Index heute{today?.uvMax !== undefined ? <span>höchstens {zahl(today.uvMax, 1)} · {uvLabel(today.uvMax)}</span> : null}</h4><UvVerlauf stunden={heuteStunden} jetzt={jetzt} aktiv={wahl2} onAktiv={setWahl2} tage={alleTage} hoehe={132} /></div>
           </div>
         ) : null}
         {reicht && reiter === 'sonne' && !solar ? (
           // without a solar plant this view is the sun itself: its way over the day, large, beside the UV index
           <div className="wx-raster wx-raster--2">
             <div className="wx-zelle"><h4>Sonnenbogen{today && morgen ? <span>{(() => { const diff = Math.round((morgen.daylightSec - today.daylightSec) / 60); return diff === 0 ? 'morgen gleich lang hell' : `morgen ${fmtDuration(Math.abs(diff))} ${diff > 0 ? 'länger' : 'kürzer'} hell`; })()}</span> : null}</h4><Sonnenbogen tag={today} lat={settings.location.lat} jetzt={jetzt} hoehe={104} /></div>
-            <div className="wx-zelle"><h4>UV-Index heute{today?.uvMax !== undefined ? <span>höchstens {zahl(today.uvMax, 1)} · {uvLabel(today.uvMax)}</span> : null}</h4><UvVerlauf stunden={heuteStunden} jetzt={jetzt} aktiv={wahl2} onAktiv={setWahl2} hoehe={142} /></div>
+            <div className="wx-zelle"><h4>UV-Index heute{today?.uvMax !== undefined ? <span>höchstens {zahl(today.uvMax, 1)} · {uvLabel(today.uvMax)}</span> : null}</h4><UvVerlauf stunden={heuteStunden} jetzt={jetzt} aktiv={wahl2} onAktiv={setWahl2} tage={alleTage} hoehe={132} /></div>
           </div>
         ) : null}
       </Panel>
 
       <PanelColumn side="right" top="38%" bottom="2.5%" width="24%">
-      <Panel title="7 Tage" icon={<ICal />} delay={140}>
-        {!tage.length ? <p className="muted small">{d?.daily.length ? 'Die gespeicherte Vorhersage reicht nicht mehr bis heute.' : laedt ? 'Wird geladen …' : 'Keine Vorhersage: Der Wetterdienst ist nicht erreichbar.'}</p> : null}
-        <div className="days days--spanne">
-          {tage.map((day) => <div key={day.date}><span className="muted">{day.date === heute ? 'Heute' : fmtDayShort(day.date)}</span><WeatherIcon code={day.code} size={18} /><span className="xs muted ellipsis">{wmo(day.code).label}</span><span className="muted wx-grad">{zahl(day.tmin)}°</span><Spanne tmin={day.tmin} tmax={day.tmax} lo={spLo} hi={spHi} jetzt={day.date === heute ? cur?.temp : undefined} /><b className="wx-grad">{zahl(day.tmax)}°</b><span className="xs muted" style={{ textAlign: 'right' }}>{fmtNum(day.precipSum, 1)} mm</span></div>)}
-        </div>
+      {/* the answers stand first and stay in every view; the panel under them is the week, or the solar plan where the sun is the topic */}
+      <Panel title="Für die Werkstatt" icon={<IWrench />} className="wx-fragen" delay={140} right={fragen.length ? <span className="xs faint" title={FAUSTREGELN}>Faustregeln</span> : undefined}>
+        {reicht ? <Werkstattfragen antworten={fragen} onZeige={zuAntwort} /> : <p className="small muted">{!d?.hourly.length && laedt ? 'Wird geladen …' : 'Antworten kommen mit der nächsten Vorhersage.'}</p>}
+        {alerts.slice(1).map((al) => <button type="button" key={al.kind} className={`wx-warnzeile wx-warnzeile--${al.level}`} onClick={() => zuHinweis(al)} title={`${al.title}: ${al.detail}. Einfache Regel aus der Vorhersage, kein amtlicher Warndienst.`}><HinweisZeichen level={al.level} size={14} /><span className="ellipsis"><b>{al.title}</b> {al.detail}</span></button>)}
       </Panel>
 
       {solar && reiter === 'sonne' && reicht ? (
@@ -222,18 +230,11 @@ export function Wetter() {
           <Solarplan plan={plan} />
         </Panel>
       ) : (
-      <Panel title={solar ? 'Sonne nutzen & Zeitfenster' : 'Zeitfenster & Hinweise'} icon={<IEnergy />} className="wx-fenster-panel" delay={200} right={alerts.length ? <span className="xs faint" title="Einfache Regeln aus der Vorhersage, kein amtlicher Warndienst.">kein Warndienst</span> : undefined}>
-        {!reicht ? <p className="small muted">{!d?.hourly.length && laedt ? 'Wird geladen …' : 'Zeitfenster und Hinweise kommen mit der nächsten Vorhersage.'}</p> : (
-          <>
-            {solar ? <div className="solarplan__zeile">
-              <span className="xs wx-druckfenster">{plan.result.best ? <><b>{solarQuelle(!!plan.custom, plan.preset)}</b> · {solarZeit(plan.result.best.start, plan.result.best.end, plan.now).replace(/^Heute/, 'heute')} · {share(plan.result.best.usableWh, plan.result.best.demandWh)} Sonne</> : plan.result.problem}</span>
-              <button type="button" className="btn btn--sm" onClick={() => zeige('sonne')}>Solarfenster planen</button>
-            </div> : null}
-            {!solar ? null : spannen.length ? <div className="wx-spannen">{spannen.slice(0, 3).map((sp) => <span key={sp.start} className={`pill xs ${sp.q === 'sehr gut' ? 'pill--ok' : sp.q === 'gut' ? 'pill--acc' : ''}`} title={`Solarstrom ${sp.q} (Schätzung: kWp × Einstrahlung / 1000 × 0,82)`}>{spanneText(sp, jetzt)}</span>)}</div> : <p className="small muted">In den nächsten 48 Stunden bringt die Sonne keine Stunde mit mindestens 0,5 kW ohne Regen.</p>}
-            {dry ? <p className="small wx-draussen" title={`Mindestens 3 Stunden bei Tageslicht: kein Regen, ab ${DRAUSSEN.temp} °C, höchstens ${DRAUSSEN.humidity} % Luftfeuchte, Wind unter ${DRAUSSEN.wind} km/h`}><b>Draußen arbeiten:</b> {tagWort(dry.start, jetzt)} {new Date(dry.start).getHours()}–{new Date(dry.end).getHours() + 1} Uhr trocken, mild und ruhig</p> : <p className="small muted wx-draussen">Draußen arbeiten: kein trockenes, mildes und ruhiges Fenster in Sicht.</p>}
-            {alerts.map((al) => <button type="button" key={al.kind} className={`alert ${al.level} wx-hinweis`} onClick={() => zuHinweis(al)}><HinweisZeichen level={al.level} /><span className="col" style={{ gap: 0 }}><b className="small">{al.title}</b><span className="xs muted">{al.detail}</span></span></button>)}
-          </>
-        )}
+      <Panel title="7 Tage" icon={<ICal />} delay={140}>
+        {!tage.length ? <p className="muted small">{d?.daily.length ? 'Die gespeicherte Vorhersage reicht nicht mehr bis heute.' : laedt ? 'Wird geladen …' : 'Keine Vorhersage: Der Wetterdienst ist nicht erreichbar.'}</p> : null}
+        <div className="days days--spanne">
+          {tage.map((day) => <div key={day.date}><span className="muted">{day.date === heute ? 'Heute' : fmtDayShort(day.date)}</span><WeatherIcon code={day.code} size={18} /><span className="xs muted ellipsis">{wmo(day.code).label}</span><span className="muted wx-grad">{zahl(day.tmin)}°</span><Spanne tmin={day.tmin} tmax={day.tmax} lo={spLo} hi={spHi} jetzt={day.date === heute ? cur?.temp : undefined} /><b className="wx-grad">{zahl(day.tmax)}°</b><span className="xs muted" style={{ textAlign: 'right' }}>{fmtNum(day.precipSum, 1)} mm</span></div>)}
+        </div>
       </Panel>
       )}
       </PanelColumn>

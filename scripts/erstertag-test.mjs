@@ -54,10 +54,14 @@ ok('a task added later counts as work on its project', ersterDruckProjekt(zwei, 
 ok('a task without a project or a date changes nothing', ersterDruckProjekt(zwei, [{ createdAt: '2026-12-12T08:00:00.000Z' }, { projectId: 'alt' }])?.id === 'neu');
 ok('without a change its beginning counts; equal ones keep the order of the store', ersterDruckProjekt([pr('x', undefined), pr('y', undefined)])?.id === 'x');
 
-// ---- the end of the card: one word about the first booked result, for a day ----
-const JETZT = Date.parse('2026-12-30T12:00:00Z'), g = (finishedAt, more = {}) => ({ status: 'fertig', booked: true, finishedAt, ...more });
-ok('the first result, an hour ago: said', ersterDruckFrisch([g('2026-12-30T11:00:00Z'), { status: 'wartend' }], JETZT));
-ok('two days ago, without a date, or not booked: not said', !ersterDruckFrisch([g('2026-12-28T11:00:00Z')], JETZT) && !ersterDruckFrisch([g(undefined)], JETZT) && !ersterDruckFrisch([g('2026-12-30T11:00:00Z', { booked: false })], JETZT));
-ok('a workshop with several results never meets it; one taken over from Bambu does not count', !ersterDruckFrisch([g('2026-12-30T11:00:00Z'), g('2026-11-30T11:00:00Z')], JETZT) && ersterDruckFrisch([g('2026-12-30T11:00:00Z'), g('2026-12-29T11:00:00Z', { imported: true })], JETZT));
+// ---- the small feast: the first booked result, for the rest of the day on which it was entered ----
+const am = (t, h, m = 0) => new Date(2026, 11, t, h, m).getTime(), iso = (...a) => new Date(am(...a)).toISOString(), g = (finishedAt, more = {}) => ({ status: 'fertig', booked: true, finishedAt, ...more });
+const JETZT = am(30, 12);
+ok('booked an hour ago: said, and still at eleven at night and at four', [am(30, 12), am(30, 23), am(31, 4)].every((t) => ersterDruckFrisch([g(iso(30, 11)), { status: 'wartend' }], t)));
+ok('at five the next morning the place is free', !ersterDruckFrisch([g(iso(30, 11))], am(31, 5)));
+ok('ended last night, booked this morning: the feast is today', ersterDruckFrisch([g(iso(29, 22), { bookedAt: iso(30, 8) })], JETZT) && !ersterDruckFrisch([g(iso(29, 22))], JETZT));
+ok('booked at two in the night: until five', ersterDruckFrisch([g(iso(30, 1), { bookedAt: iso(30, 2) })], am(30, 4)) && !ersterDruckFrisch([g(iso(30, 1), { bookedAt: iso(30, 2) })], am(30, 5)));
+ok('without a date, with a broken one, or not booked: not said', !ersterDruckFrisch([g(undefined)], JETZT) && !ersterDruckFrisch([g(iso(30, 11), { bookedAt: 'x' })], JETZT) && !ersterDruckFrisch([g(iso(30, 11), { booked: false })], JETZT));
+ok('several results: never; one taken over from Bambu does not count', !ersterDruckFrisch([g(iso(30, 11)), g(iso(1, 11))], JETZT) && ersterDruckFrisch([g(iso(30, 11)), g(iso(29, 11), { imported: true })], JETZT));
 
 console.log(bad ? `\n${bad} FAIL` : '\nall cases OK'); process.exit(bad ? 1 : 0);

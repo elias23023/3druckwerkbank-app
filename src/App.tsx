@@ -25,12 +25,13 @@ import { useWasser } from './wasser/wasser'; // brings every stylesheet in the o
 import { Inseluhr } from './ui/Inseluhr';
 import { LATERNEN } from './scene/Lebenszeichen';
 import { lebenszeichen, type Zeicheninsel } from './lib/tagwerk';
+import { ersterDruckFrisch } from './lib/erstertag';
 import { inselschild, inselstand } from './lib/inselstand';
 import { hauptdruck } from './lib/druckplan';
 import { filterAn, passt, projektZustand } from './lib/projektreihe';
 import { useProjektFilter } from './lib/projektfilter';
 import { useBambu } from './lib/bambu';
-import { useAuth, useCloudBoot, startSync, stopSync, confirmEmail } from './lib/cloud';
+import { useAuth, useCloudBoot, startSync, stopSync } from './lib/cloud';
 import { resolveSeason } from './lib/season';
 import { einladungZeigen } from './ui/Einladung';
 import { WORLDS, type LibraryIsland, type WorldId } from './types';
@@ -118,11 +119,7 @@ export function App() {
     const handle = () => {
       const h = window.location.hash; const st = useStore.getState(); let m: RegExpExecArray | null;
       if ((m = /^#\/konto\/reset\/([A-Za-z0-9]+)/.exec(h))) { window.location.hash = '#/start'; st.openSheet({ kind: 'konto', resetToken: m[1] }); return; }
-      if ((m = /^#\/konto\/bestaetigen\/([a-f0-9]{64})/.exec(h))) {
-        window.location.hash = '#/start';
-        confirmEmail(m[1]).then((email) => { st.toast('Adresse bestätigt. Dein Konto ist angelegt, bitte melde dich jetzt an.'); st.openSheet({ kind: 'konto', email }); }).catch((e: Error) => { st.toast(e.message || 'Der Link ist ungültig oder abgelaufen.'); st.openSheet({ kind: 'konto' }); });
-        return;
-      }
+      if ((m = /^#\/konto\/bestaetigen\/([a-f0-9]{64})/.exec(h))) { window.location.hash = '#/start'; st.openSheet({ kind: 'konto', bestaetigen: m[1] }); return; }
       // Nothing is accepted here any more: the sheet first says which workshop it is, who invites and which account is signed in
       // (src/ui/Einladung.tsx). A broken link gets its sentence too, so every `#/einladung/…` is taken, not only a well-formed one.
       // The entry with the token is replaced, not followed by a new one: left in the tab's history, „Zurück“ led onto the link
@@ -247,14 +244,14 @@ export function App() {
     if (pl.world) {
       const w = pl.world; const isStart = route.world === 'start'; const isActive = !isStart && pl.depth === 0;
       const hideMobile = mobile && !isActive && !isStart;
-      const zi = w === 'druck' || w === 'material' ? (w as Zeicheninsel) : undefined; const sch = inselschild(w, lz, stand);
+      const li = w === 'druck' || w === 'material' || w === 'heute' ? (w as Zeicheninsel | 'heute') : undefined; const sch = inselschild(w, lz, stand);
       // (round 3, druck) in the print world the island with the amber sign „Ergebnis buchen“ opens the booking sheet of the print that is due
       const buchen = isActive && w === 'druck' && lz.schild.druck?.anlass === 'ergebnis';
       const name = buchen ? 'Druck öffnen' : isStart && pl.sub ? `${pl.label}: ${pl.sub}` : `Zur Welt ${pl.label ?? w}`;
       return (
         <Island key={pl.key} image={WORLD_IMAGE[w]} x={pl.x} y={pl.y} size={hideMobile ? 0 : mobile ? Math.min(pl.size, 44) : pl.size} depth={pl.depth} active={isActive} opacity={hideMobile ? 0 : pl.opacity}
           label={isActive ? undefined : pl.label} sub={isStart ? pl.sub : undefined} labelSize={pl.labelSize ?? 'big'} tafel={LABELS[w][0]} eager={isActive || isStart} title={sch ? `${name}${/[.!?]$/.test(name) ? '' : '.'} ${sch.text}` : name} filter={w === 'projekte' ? 'hue-rotate(-8deg)' : undefined}
-          status={sch ? { text: sch.text, color: sch.color ?? 'rgba(255,255,255,.55)', zeichen: true } : undefined} licht={!!zi && lz.licht[zi]} luft={w === 'druck' && lz.luft && !motionReduced} laterne={LATERNEN.indexOf(w)}
+          status={sch ? { text: sch.text, color: sch.color ?? 'rgba(255,255,255,.55)', zeichen: true } : undefined} licht={(!!li && lz.licht[li]) || (w === 'druck' && ersterDruckFrisch(prints, now.getTime()))} luft={w === 'druck' && lz.luft && !motionReduced} laterne={LATERNEN.indexOf(w)}
           onClick={isActive ? (buchen ? () => { const p = hauptdruck(prints.filter((x) => x.status === 'läuft' && x.resultDue), settings.defaultPrinterId); if (p) useStore.getState().openSheet({ kind: 'druck', printId: p.id }); } : undefined) : () => navigate({ world: w })}>{w === 'heute' && (isActive || isStart || pl.size >= 12) ? <Inseluhr /> : null}</Island>
       );
     }

@@ -92,6 +92,8 @@ export interface PrintJob {
   resultDue?: boolean;
   /** (Runde 3, Material) what the print keeps of a spool that was deleted afterwards (deleteSpool): its material and price per kg */
   material?: string; eurPerKg?: number;
+  /** (Runde 3c) when the result was entered, kept for the first booked print of a workshop only: its small feast lasts for the rest of that day (ersterDruckFrisch, src/lib/erstertag.ts) */
+  bookedAt?: ISODate;
 }
 export interface FileRef { id: Id; name: string; kind: 'foto' | 'skizze' | 'stl' | '3mf' | 'zeitraffer' | 'sonstiges'; createdAt: ISODate; /** Bild: eingebettete Bilddaten oder Adresse einer Datei auf dem Server */ dataUrl?: string; /** Datei auf dem Server zum Herunterladen */ url?: string; size?: number }
 export type HistoryType = 'angelegt' | 'meilenstein' | 'version' | 'druck' | 'entscheidung' | 'fehler' | 'erfahrung' | 'material' | 'abgeschlossen' | 'notiz';
@@ -142,6 +144,8 @@ export interface Spool {
   bambuUid?: string;
   /** used up and put away: out of lists, selects and sums, kept for the history of its prints (retireSpool, src/store.ts) */
   emptiedAt?: ISODate;
+  /** (Runde 3c) what was booked by hand, for the life line of the spool (bookConsumption; src/lib/rollenleben.ts) */
+  handBookings?: { id: Id; at: ISODate; grams: number; note?: string }[];
 }
 
 export interface ArchiveReport {

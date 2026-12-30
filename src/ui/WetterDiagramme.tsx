@@ -2,7 +2,8 @@ import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardE
 import type { WeatherDay, WeatherHour } from '../types';
 import { fmtDayShort, fmtTime } from '../lib/format';
 import { compass, pvKw, sunElevation, wmo } from '../lib/weather';
-import { mindestSpanne, stundeUnter } from '../lib/wetterlage';
+import { mindestSpanne, nass, stundeUnter } from '../lib/wetterlage';
+import { himmel, himmelFarbe, nasseStunden } from '../lib/werkstattwetter';
 import { WeatherIcon } from './WeatherIcon';
 
 /**
@@ -24,6 +25,8 @@ import { WeatherIcon } from './WeatherIcon';
  *   line between two days stands at the 00:00 point.
  *   In a diagram of such hour values alone (rain, solar power) the pointer reads the hour whose bar it is on, and the
  *   reading line of a chosen hour stands in the middle of that hour (stundeUnter, lib/wetterlage.ts).
+ * - Under the fields of every hourly diagram lies the band of the sky (Himmel): the colour of each hour from sunrise,
+ *   sunset and cloud cover, with rain or snow falling from it in the wet hours. The time axis and the hour tiles hang on it.
  * - Missing values (an older stored forecast, a field the service left out) leave their series or field away; a diagram
  *   with nothing to draw says so in words.
  * - Motion: lines draw in once, bars grow once. Nothing loops; nothing moves with reduced motion.
@@ -170,8 +173,10 @@ interface VerlaufProps {
   felder: Feld[];
   /** the chosen hour (index into `stunden`), null: the running hour */
   aktiv: number | null; onAktiv: (i: number | null) => void;
-  /** nights as [from, to] in ms: a quiet shade behind the fields */
-  naechte?: [number, number][];
+  /** the days of the forecast: their sunrise and sunset colour the band of the sky under the fields; left out: no band */
+  tage?: WeatherDay[];
+  /** no hours written under the band: something with its own hours stands right below it (the hour tiles of the desktop) */
+  ohneAchse?: boolean;
   /** where the wind comes from, per hour in degrees: a row of arrows under the fields */
   pfeile?: (number | undefined)[];
   /** a span of hours to point out (the best window for solar power): a bracket over the first field, with its words */
@@ -182,11 +187,43 @@ interface VerlaufProps {
   links?: number;
 }
 
+/* ================================================================== the band of the sky under an hourly diagram */
+const BAND = 8, TROPFEN = 9;   // its height, and the room of the rain that falls from it (px)
+/**
+ * The band of the sky from x0 to x1 at the height y: one gradient, no motion. `lage` gives the x of a time. Rain falls
+ * from it as short slanted strokes in every wet hour (longer = more), snow as dots: slanted, so they never read as the ticks of an axis. `jetzt`: a bead at the running time.
+ */
+function Himmel({ stunden, tage, lage, x0, x1, y, jetzt }: { stunden: WeatherHour[]; tage: WeatherDay[]; lage: (ms: number) => number; x0: number; x1: number; y: number; jetzt?: number }) {
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const punkte = useMemo(() => himmel(stunden, tage), [stunden, tage]); const nasse = useMemo(() => nasseStunden(stunden), [stunden]);
+  if (!punkte.length) return null;
+  // the gradient runs over all points (some lie just outside the band), so a twilight cut by the edge keeps its slope
+  const ga = Math.min(x0, lage(punkte[0].t)), gb = Math.max(x1, lage(punkte[punkte.length - 1].t));
+  return (
+    <g className="wx-himmel">
+      <defs><linearGradient id={`${uid}-h`} gradientUnits="userSpaceOnUse" x1={r1(ga)} x2={r1(gb)} y1={0} y2={0}>{punkte.map((p) => <stop key={p.t} offset={((lage(p.t) - ga) / (gb - ga)).toFixed(4)} style={{ stopColor: himmelFarbe(p) }} />)}</linearGradient></defs>
+      <rect className="wx-himmel__band" x={r1(x0)} y={y} width={r1(x1 - x0)} height={BAND} rx={BAND / 2} fill={`url(#${uid}-h)`} />
+      {nasse.flatMap((h) => {
+        const mitte = lage(h.t), je = Math.abs(lage(h.t + 3600_000) - mitte); const oben = y + BAND + 2, lang = clamp(2.5 + h.mm * 1.2, 2.5, TROPFEN - 3);
+        return (je >= 18 ? [-je / 4, je / 4] : [0]).map((dx, k) => { const x = mitte + dx; if (x < x0 + 3 || x > x1 - 3) return null;
+          return h.schnee ? <circle key={h.t + k} className="wx-schnee" cx={r1(x)} cy={oben + 2 + (k ? 2.5 : 0)} r={1.7} /> : <line key={h.t + k} className="wx-regen" x1={r1(x + lang * 0.3)} x2={r1(x - lang * 0.3)} y1={oben} y2={r1(oben + lang)} />; });
+      })}
+      {jetzt !== undefined ? <circle className="wx-himmel__jetzt" cx={r1(jetzt)} cy={y + BAND / 2} r={4.5} /> : null}
+    </g>
+  );
+}
+/** The same band on its own, `breite` px wide for a row of equal hour tiles (tile i in the middle of its share): the phone's „Stunde für Stunde“. */
+export const HimmelStreifen = memo(function HimmelStreifen({ stunden, tage, breite }: { stunden: WeatherHour[]; tage: WeatherDay[]; breite: number }) {
+  if (!stunden.length) return null;
+  const t0 = new Date(stunden[0].time).getTime(); const je = breite / stunden.length;
+  return <svg className="wx-himmelstreifen" width={breite} height={BAND + TROPFEN} viewBox={`0 0 ${breite} ${BAND + TROPFEN}`} aria-hidden><Himmel stunden={stunden} tage={tage} lage={(ms) => ((ms - t0) / 3600_000 + 0.5) * je} x0={0} x1={breite} y={0} /></svg>;
+});
+
 interface Lauf { von: number; pts: P[]; segs: Seg[] }
 interface GReihe { r: Reihe; laeufe: Lauf[]; y: (v: number) => number }
 interface GFeld { f: Feld; top: number; bottom: number; lo: number; hi: number; ticks: number[]; stellen: number; reihen: GReihe[]; ruhig: boolean }
 
-function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfeile, marke, leer, links: linksFest }: VerlaufProps) {
+function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, tage, ohneAchse, pfeile, marke, leer, links: linksFest }: VerlaufProps) {
   const [ref, W] = useBreite(); const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const n = stunden.length;
   const wahl = useWahl(aktiv, onAktiv, (a, b) => Math.abs(a - b) * ((W || 320) / Math.max(1, n)) <= 14);   // (a tap within 14 px of the chosen hour lets go)
@@ -232,8 +269,9 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
     return { f: g.f, top, bottom, lo: g.lo, hi: g.hi, ticks: g.ticks, stellen: g.stellen, reihen, ruhig: g.ruhig };
   });
   const oben = gf[0].top, unten = gf[gf.length - 1].bottom;
-  const pfeilY = pfeile && pfeile.some(da) ? unten + 15 : 0;
-  const achseY = (pfeilY || unten) + 16; const H = achseY + 6;
+  const bandY = tage ? unten + 5 : 0; const nassDa = !!tage && stunden.some(nass); const fuss = bandY ? bandY + BAND + (nassDa ? TROPFEN - 1 : 0) : unten;   // the sky, and the rain under it where it rains
+  const pfeilY = pfeile && pfeile.some(da) ? fuss + 15 : 0;
+  const achseY = (pfeilY || fuss) + 15; const H = ohneAchse ? fuss + 3 : achseY + 6; const strichEnde = bandY || unten;
 
   // ---- time: the running hour, the chosen hour
   const lage = (ms: number) => { if (ms <= zeiten[0]) return (ms - zeiten[0]) / 3600_000; for (let i = 0; i < n - 1; i++) if (ms < zeiten[i + 1]) return i + (ms - zeiten[i]) / (zeiten[i + 1] - zeiten[i]); return n - 1 + (ms - zeiten[n - 1]) / 3600_000; };
@@ -284,7 +322,6 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
         <svg className="wx-plot" width="100%" viewBox={`0 0 ${W} ${H}`} role="group" aria-roledescription="Diagramm" tabIndex={0}
           aria-label={`${titel}: Verlauf über ${n} Stunden. Mit den Pfeiltasten eine Stunde wählen.`}
           {...wahl.props} onKeyDown={taste}>
-          {(naechte ?? []).map(([a, b], k) => { const xa = clamp(links + band * (lage(a) + 0.5), links, links + pw), xb = clamp(links + band * (lage(b) + 0.5), links, links + pw); return xb - xa > 1 ? <rect key={k} className="wx-nacht" x={r1(xa)} y={oben} width={r1(xb - xa)} height={unten - oben} /> : null; })}
           {gf.map((g, k) => (
             <g key={k}>
               {g.f.titel ? <text className="wx-feldtitel" x={links} y={g.top - 5}>{g.f.titel}</text> : null}
@@ -293,7 +330,8 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
               <line className="wx-gitter wx-gitter--fuss" x1={links} x2={links + pw} y1={g.bottom + 0.5} y2={g.bottom + 0.5} />
             </g>
           ))}
-          {mitternacht.map((i) => <line key={i} className="wx-tag" x1={r1(x(i))} x2={r1(x(i))} y1={oben} y2={unten} />)}
+          {mitternacht.map((i) => <line key={i} className="wx-tag" x1={r1(x(i))} x2={r1(x(i))} y1={oben} y2={strichEnde} />)}
+          {tage ? <Himmel stunden={stunden} tage={tage} lage={(ms) => links + band * (lage(ms) + 0.5)} x0={links} x1={links + pw} y={bandY} jetzt={jetztDa ? jetztX : undefined} /> : null}
           {gf.map((g, k) => (
             <g key={k}>
               {g.reihen.map((gr, ri) => {
@@ -318,7 +356,7 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
                         const nah = (up: boolean) => g.reihen.some((o) => { if (o === gr) return false; const w = o.r.werte[i]; if (!da(w)) return false; const d = o.y(w) - py; return up ? d < -3 && d > -24 : d > 3 && d < 24; });
                         const up = up0 ? !(nah(true) && !nah(false)) : nah(false) && !nah(true);
                         if (gewaehlt && aktiv === i) return null;   // the reading line stands here: the value is in the line above the diagram
-                        return <g key={up0 ? 'h' : 't'} className="wx-spaet"><circle className={`wx-punkt ${ton}`} cx={r1(xr(r, i))} cy={r1(py)} r={3.5} /><text className="wx-marke" x={r1(tx)} y={r1(clamp(py + (up ? -8 : 16), g.top + 9, g.bottom - 3))} textAnchor="middle">{zahl(v, r.stellen ?? 0)}{g.f.nach ?? ''}</text></g>;
+                        return <g key={up0 ? 'h' : 't'} className="wx-spaet"><circle className={`wx-punkt ${ton}`} cx={r1(xr(r, i))} cy={r1(py)} r={3.5} /><text className="wx-marke" x={r1(tx)} y={r1(clamp(py + (up ? -8 : 16), jetztDa && Math.abs(tx - jetztX) < 34 ? g.top + 9 : g.top + 1, g.bottom - 3))} textAnchor="middle">{zahl(v, r.stellen ?? 0)}{g.f.nach ?? ''}</text></g>;
                       };
                       return <>{lab(hi, true)}{lab(lo, false)}</>;
                     })() : null}
@@ -337,12 +375,12 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
             return <g className="wx-spaet"><rect className="wx-fenster" x={r1(xa)} y={y} width={r1(xb - xa)} height={gf[0].bottom - y} /><path className="wx-klammer" d={`M${r1(xa)},${y + 4}V${y}H${r1(xb)}V${y + 4}`} /><text className="wx-marke" x={r1(tx)} y={y - 5} textAnchor="middle">{marke.text}</text></g>;
           })() : null}
           {pfeilY ? stunden.map((_, i) => { const d = pfeile![i]; const jede = Math.max(1, Math.ceil(22 / band)); return da(d) && (i % jede === 0) ? <path key={i} className={`wx-pfeil${zeige === i ? ' on' : ''}`} d="M0,-5.5L3.6,4.5L0,2.3L-3.6,4.5Z" transform={`translate(${r1(x(i))} ${pfeilY - 3}) rotate(${Math.round(d + 180)})`} /> : null; }) : null}
-          {zeitMarken.map(({ i, d, h }) => { const tag = d.getHours() === 0; const tx = tag ? clamp(x(i) + 3, links, links + pw - 16) : clamp(x(i), links + 14, links + pw - 14); return <text key={i} className={`wx-achse${tag ? ' wx-achse--tag' : ''}`} x={r1(tx)} y={achseY} textAnchor={tag ? 'start' : 'middle'}>{tag ? tagKurz(h.time) : `${d.getHours()} Uhr`}</text>; })}
-          {jetztDa ? <line className="wx-jetzt" x1={r1(jetztX)} x2={r1(jetztX)} y1={oben - 2} y2={unten} /> : null}
+          {ohneAchse ? null : zeitMarken.map(({ i, d, h }) => { const tag = d.getHours() === 0; const tx = tag ? clamp(x(i) + 3, links, links + pw - 16) : clamp(x(i), links + 14, links + pw - 14); return <text key={i} className={`wx-achse${tag ? ' wx-achse--tag' : ''}`} x={r1(tx)} y={achseY} textAnchor={tag ? 'start' : 'middle'}>{tag ? tagKurz(h.time) : `${d.getHours()} Uhr`}</text>; })}
+          {jetztDa ? <line className="wx-jetzt" x1={r1(jetztX)} x2={r1(jetztX)} y1={oben - 2} y2={strichEnde} /> : null}
           {jetztLabel ? <text className="wx-zeit wx-zeit--jetzt" x={r1(clamp(jetztX, links + 13, links + pw - 13))} y={10} textAnchor="middle">jetzt</text> : null}
           {kreuzL !== null ? (
             <g className="wx-kreuz">
-              {gewaehlt ? <><line className="wx-kreuzlinie" x1={r1(kreuzX)} x2={r1(kreuzX)} y1={oben - 2} y2={unten} /><text className="wx-zeit" x={r1(clamp(kreuzX, links + zeitW / 2, links + pw - zeitW / 2))} y={10} textAnchor="middle">{zeitText}</text></> : null}
+              {gewaehlt ? <><line className="wx-kreuzlinie" x1={r1(kreuzX)} x2={r1(kreuzX)} y1={oben - 2} y2={fuss} /><text className="wx-zeit" x={r1(clamp(kreuzX, links + zeitW / 2, links + pw - zeitW / 2))} y={10} textAnchor="middle">{zeitText}</text></> : null}
               {gf.flatMap((g) => g.reihen).map((gr, k) => { if (gr.r.art === 'balken') return null; const y = punktY(gr, kreuzL); return y === null ? null : <circle key={k} className={`wx-kreuzpunkt wx-t-${gr.r.ton}`} cx={r1(kreuzX)} cy={r1(y)} r={gr.r.art === 'duenn' ? 4 : 4.5} />; })}
             </g>
           ) : null}
@@ -353,22 +391,11 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
 }
 export const Verlauf = memo(Verlauf_);
 
-/** The nights of a forecast as [from, to] in ms (sunset to the next sunrise, and the hours before the first sunrise). */
-export function naechteAus(daily: WeatherDay[]): [number, number][] {
-  const out: [number, number][] = []; const ms = (s?: string) => { const t = s ? new Date(s).getTime() : NaN; return Number.isFinite(t) ? t : undefined; };
-  daily.forEach((d, i) => {
-    const rise = ms(d.sunrise), set = ms(d.sunset); if (rise === undefined || set === undefined) return;
-    if (i === 0) out.push([new Date(d.date + 'T00:00').getTime(), rise]);
-    const next = ms(daily[i + 1]?.sunrise); out.push([set, next ?? new Date(d.date + 'T00:00').getTime() + 86400_000]);
-  });
-  return out;
-}
-
-interface Gemeinsam { stunden: WeatherHour[]; jetzt: Date; aktiv: number | null; onAktiv: (i: number | null) => void; naechte?: [number, number][]; hoehe?: number }
+interface Gemeinsam { stunden: WeatherHour[]; jetzt: Date; aktiv: number | null; onAktiv: (i: number | null) => void; tage?: WeatherDay[]; hoehe?: number }
 const summe = (a: (number | undefined)[]) => a.reduce<number>((s, v) => s + (da(v) ? v : 0), 0);
 
 /** Temperature with the felt temperature; the highest and the lowest value are written at the line, 0 °C is marked (frost). */
-export function TemperaturVerlauf({ stunden, hoehe = 124, ...rest }: Gemeinsam & { links?: number }) {
+export function TemperaturVerlauf({ stunden, hoehe = 124, ...rest }: Gemeinsam & { links?: number; ohneAchse?: boolean }) {
   const felder = useMemo<Feld[]>(() => [{ hoehe, nach: '°', frost: true, minSpanne: 4, reihen: [
     { name: 'Temperatur', werte: stunden.map((h) => h.temp), art: 'linie', ton: 'warm', flaeche: true, einheit: '°C', stellen: 1, enden: true },
     { name: 'gefühlt', werte: stunden.map((h) => h.feels), art: 'duenn', ton: 'luft', einheit: '°C', stellen: 1 },

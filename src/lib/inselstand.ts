@@ -10,7 +10,7 @@ import { mehr } from './format';
 import { heuteErledigt } from './heuteplan';
 import { projekteStand } from './projektreihe';
 import { rollenschild } from './rollensuche';
-import type { Lebenszeichen } from './tagwerk';
+import { tagGeschafft, type Lebenszeichen } from './tagwerk';
 import { hasPlace, wmo } from './weather';
 import { jetztWerte } from './wetterlage';
 
@@ -24,8 +24,8 @@ export function inselstand(w: Inselwerkstatt, now: Date): Partial<Record<WorldId
   const fertig = w.projects.filter((p) => p.archivedAt && !p.deletedAt).length;
   const c = hasPlace(w.location) ? jetztWerte(w.wetter, now) : undefined;   // (never a stored value as the present: lib/wetterlage.ts)
   return {
-    // once something is ticked today the sign counts the progress of the day; the panel beside it names what is open
-    heute: offen ? (getan ? `${getan} von ${getan + offen} erledigt` : `${mehr(offen, 'Aufgabe', 'Aufgaben')} offen`) : w.tasks.length ? 'Alles erledigt' : undefined,
+    // once something is ticked today the sign counts the progress of the day; the panel beside it names what is open. Once nothing of today is left it says so, and the hut has its lights on
+    heute: offen ? (tagGeschafft(aufgaben, now) ? 'Für heute erledigt' : getan ? `${getan} von ${getan + offen} erledigt` : `${mehr(offen, 'Aufgabe', 'Aufgaben')} offen`) : w.tasks.length ? 'Alles erledigt' : undefined,
     projekte: projekteStand(w.projects.filter((p) => !weg.has(p.id))),   // ("2 Ideen", "3 Projekte, 1 in Arbeit": an idea does not "run")
     druck: drucker ? (wartend ? mehr(wartend, 'Druck wartet', 'Drucke warten') : drucker === 1 ? 'Drucker bereit' : `${drucker} Drucker bereit`) : undefined,
     material: rollenschild(w.spools),   // the spools in the shelf: one put away as used up is not counted

@@ -15,9 +15,6 @@
 .wx-warnzeile > .ellipsis { flex: 1 1 auto; min-width: 0; }
 .wx-warnzeile:focus-visible, .wx-hinweis:focus-visible, .wx-zurueck:focus-visible, .m-wx-warn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 button.wx-hinweis { width: 100%; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.wx-fenster-panel .alert { padding: 5px 9px; }
-.wx-spannen { display: flex; flex-wrap: wrap; gap: 6px; }
-.wx-druckfenster { min-width: 0; line-height: 1.35; }
 .wx-kopf .feld-kopf__sub { text-wrap: pretty; }
 
 /* -- the refresh sign turns while a request runs (it rests with the water and with reduced motion: the line beside it says the same in words) */
@@ -49,5 +46,31 @@ button.wx-hinweis { width: 100%; margin: 0; font: inherit; color: inherit; text-
 .wx-standzeile .wx-neu { flex: none; }
 /* -- room in the side columns at 1920x1080: the tips of the season stand closer, the right panel scrolls before it cuts */
 .wx-tipps { gap: 3px; }
-.wx-draussen { margin: 0; }
-.wx-fenster-panel .panel__body { overflow-y: auto; scrollbar-width: thin; }
+
+/* -- Werkstattfragen (src/ui/Werkstattfragen.tsx): three answers, one row each: sign, question with its answer and reason,
+      and the number that carries it. The whole row leads to its diagram. A hair line between them, no boxes. */
+.wf-liste { display: flex; flex-direction: column; }
+.wf { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; width: 100%; margin: 0; padding: 7px 0; border: 0; border-radius: 10px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.wf + .wf { border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: 0 0 10px 10px; }
+.wf:first-child { padding-top: 4px; } .wf:last-child { padding-bottom: 2px; }
+.wf:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: 10px; }
+.wf__zeichen { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: var(--text-2); background: color-mix(in srgb, currentColor 13%, transparent); }
+.wf[data-stand="gut"] .wf__zeichen { color: var(--sym-ok, #4ccf7a); }
+.wf[data-stand="achtung"] .wf__zeichen { color: var(--wx-blitz, #ffb547); }
+.wf__text { display: flex; flex-direction: column; min-width: 0; }
+.wf__frage { font-size: 12px; line-height: 1.3; color: var(--text-2); }
+.wf__antwort { font-size: 15px; font-weight: 650; line-height: 1.3; }
+.wf__detail { font-size: 12px; line-height: 1.35; color: var(--text-2); }
+.wf__zahl { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.wf__zahl b { font-family: var(--display); font-size: 19px; font-weight: 600; line-height: 1.1; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+.wf__zahl small { font-size: 11px; line-height: 1.25; color: var(--text-2); white-space: nowrap; }
+.m-card .wf { padding: 10px 0; }
+.m-card .wf__antwort { font-size: 16px; }
+.m-card .wf :is(.wf__frage, .wf__detail) { font-size: 12.5px; }
+.m-card .wf small { font-size: 12px; }
+.days--spanne > div > span:last-child { white-space: nowrap; }
+
+/* -- the band of the sky over the phone's hour tiles: it lies in the row and rolls with it */
+.m-hours.wx-kacheln { position: relative; padding-top: 18px; }
+.wx-himmelstreifen { position: absolute; left: 0; top: 0; display: block; overflow: visible; }
+.hour .wx-tagname { font-size: inherit; line-height: inherit; color: var(--text); }

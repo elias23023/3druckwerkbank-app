@@ -61,12 +61,12 @@ ok('an account without a password has nothing to type', kannLoeschen({ hatPasswo
 
 // ---- the server still speaks the contract this file was written for ----
 const server = fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8');
-const route = server.slice(server.indexOf("api.post('/auth/delete'"), server.indexOf("api.use((_req, _res, next) => next(new ApiError(404"));
+const route = server.slice(server.indexOf('async function reauth('), server.indexOf("api.use((_req, _res, next) => next(new ApiError(404"));
 ok('the route is there', route.length > 200);
 ok('server: 403 credentials', /fail\(403, 'Das Passwort stimmt nicht\.', 'credentials'\)/.test(route));
 ok('server: 403 fresh', /fail\(403, [^)]*'fresh'\)/.test(route));
 ok('server: 409 owner, in the wording `werkstattAus` reads', route.includes("fail(409, `Dir gehört noch eine Werkstatt mit anderen Mitgliedern: „${shared[0]}“${shared.length > 1 ? ` und ${shared.length - 1} weitere` : ''}. Entferne zuerst die Mitglieder oder lösche die Werkstatt.`, 'owner')"));
-ok('server: 401 auth, 429 through throttle and guess', /fail\(401, 'Nicht angemeldet\.', 'auth'\)/.test(route) && /throttle\(req, 'accdel'/.test(route) && /guess\(failKey, 10,/.test(route));
+ok('server: 401 auth, 429 through throttle and guess', /fail\(401, 'Nicht angemeldet\.', 'auth'\)/.test(route) && /throttle\(req, 'accdel'/.test(route) && /guess\(keyOf\('accdelfail', u\.id\), 10,/.test(route) && /await reauth\(req, u, /.test(route));
 ok('server: the answer names `private`', /res\.json\(\{ ok: true, private: PRIVATE\.on \}\)/.test(route));
 ok('server: the window of the limits is 15 minutes', /const LIMIT_WINDOW = 'INTERVAL 15 MINUTE'/.test(server));
 

@@ -90,15 +90,7 @@
 @media (max-width: 600px), (pointer: coarse) {
   .rollenetikett__inhalt .btn { min-height: 44px; }
   .rollenetikett__inhalt > div { text-align: center; }
-  /* Keep the note beside the weight. The action gets its own row, even on a narrow phone. */
-  .rollenetikett ~ .row:has(> input[type="number"]),
-  .rollenetikett ~ .row:has(> select) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .rollenetikett ~ .row:has(> input[type="number"]) { grid-template-columns: 90px minmax(0, 1fr); }
-  .rollenetikett ~ .row:has(> input[type="number"]) > button,
-  .rollenetikett ~ .row:has(> select) > :is(select, span) { grid-column: 1 / -1; }
+  /* (the rows "Verbrauch buchen" and "Trocknung" of the sheet: .rollenzeile, runde/material.css) */
   .sheet__body:has(.rollendetail) :is(.select, .btn, input[type="color"]) { min-height: 44px; }
   .sheet__body:has(.rollendetail) input[type="color"] { min-width: 44px; }
 }

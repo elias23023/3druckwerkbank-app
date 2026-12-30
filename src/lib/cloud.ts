@@ -8,13 +8,14 @@
  * chosen at build time with VITE_API. The variable switches nothing any more; the git history has the old way.)
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { storeWriteFailed, useStore } from '../store';
+import { setAnderesFenster, storeWriteFailed, useStore } from '../store';
 import type { PersistedState } from '../types';
 import { isDemo, storageName } from './workspace';
 import { istGrafikwahl } from './geraetegrafik';
 import { clearFileCache, keepFileCacheFor } from './pwa';
 import { makeEmptySeed } from '../seed';
 import { NETZ, eintraege, fremdeKopie, istAblehnung, serverWeg, type Eintraege, type Reach } from './verbindung';
+import type { Zugang } from './geraete';
 
 export interface CloudUser { id: number; email: string; name?: string | null; avatar?: string | null; provider: 'google' | 'email'; /** Node server: false for an account made with Google alone (deleting it asks for a fresh sign-in instead of the password) */ hasPassword?: boolean }
 export interface CloudHealth { configured: boolean; google: boolean; googleClientId?: string | null; user: CloudUser | null; private?: boolean; /** Node server: it can send mail (confirmation, new password, invitations) */ mail?: boolean; /** one line of the operator: whom to ask (not sent by today's server) */ contact?: unknown }
@@ -38,7 +39,7 @@ async function call<T = Record<string, unknown>>(path: string, init?: RequestIni
   if (!r.ok || j.ok === false) {
     if ([502, 503, 504].includes(r.status) && j.kind !== 'not_configured') lost();
     throw Object.assign(new Error(String(j.error ?? `Fehler ${r.status}`)), {
-      kind: String(j.kind ?? ''), status: r.status, coll: j.coll, id: j.id,
+      kind: String(j.kind ?? ''), status: r.status, coll: j.coll, id: j.id, ticket: j.ticket, // (ticket: the password was right, a code is still missing)
     });
   }
   if (path !== '/health') found();
@@ -192,9 +193,21 @@ export const accountPending = () => !auth.user && !!auth.last && (!auth.ready ||
 export async function signInWithEmail(email: string, password: string) { const r = await call<{ user: CloudUser }>('/auth/login', { json: { email, password } }); setAuth({ user: r.user }); return r.user; }
 /** Registrieren. Kann der Server Mails senden, kommt statt des Kontos `null` zurück: dann wartet das Konto auf den Link aus der Bestätigungs-Mail. */
 export async function signUpWithEmail(email: string, password: string): Promise<CloudUser | null> { const r = await call<{ user?: CloudUser; pending?: boolean }>('/auth/register', { json: { email, password } }); if (!r.user) return null; setAuth({ user: r.user }); return r.user; }
-/** Link aus der Bestätigungs-Mail einlösen: legt das Konto an und meldet an. */
-/** The link of the confirmation mail makes the account; it signs nobody in (server: /auth/confirm). Answers the address, for the sign-in form. */
-export async function confirmEmail(token: string) { return (await call<{ email: string }>('/auth/confirm', { json: { token } })).email; }
+/** The link of the confirmation mail and the password chosen at the registration make the account; it signs nobody in (server: /auth/confirm). Answers the address, for the sign-in that follows. */
+export async function confirmEmail(token: string, password: string) { return (await call<{ email: string }>('/auth/confirm', { json: { token, password } })).email; }
+/** For whom a link of the confirmation mail is. */
+export async function confirmWho(token: string) { return (await call<{ email: string }>('/auth/confirm-who', { json: { token } })).email; }
+/** The second step: the ticket from the error of `signInWithEmail`, `resetPassword` or Google (kind `second`), and a code. `codesLeft` only after a recovery code. */
+export async function signInWithCode(ticket: string, code: string): Promise<number | null> { const r = await call<{ user: CloudUser; codesLeft?: number }>('/auth/second', { json: { ticket, code } }); setAuth({ user: r.user }); return r.codesLeft ?? null; }
+
+// ---- „Sicherheit“: devices and the second step (server/zugang.js) ----
+/** A 401 without a session behind it (ended from another device meanwhile) goes the way of every ended session. A wrong code is a 401 as well, and is none. */
+const mine = async <T,>(p: Promise<T>): Promise<T> => { try { return await p; } catch (e) { const f = e as { status?: number; kind?: string }; if (f.status === 401 && f.kind !== 'code') sessionEnded(); throw e; } };
+export const ladeZugang = () => mine(call<Zugang>('/auth/access'));
+export const geraetAbmelden = (id: string) => mine(call('/auth/access/end', { json: { id } }));
+export const schrittBeginnen = (password: string) => mine(call<{ key: string; uri: string }>('/auth/second/start', { json: { password } }));
+export const schrittEinschalten = async (code: string) => (await mine(call<{ codes: string[] }>('/auth/second/on', { json: { code } }))).codes;
+export const schrittAusschalten = (password: string, code: string) => mine(call('/auth/second/off', { json: { password, code } }));
 /** Whose password a link from a mail is about. */
 export async function resetWho(token: string) { return (await call<{ email: string }>('/auth/reset-who', { json: { token } })).email; }
 export async function signInWithGoogleCredential(credential: string) { const r = await call<{ user: CloudUser }>('/auth/google', { json: { credential } }); setAuth({ user: r.user }); return r.user; }
@@ -505,8 +518,10 @@ export async function flushSync() { if (liveLoaded) { try { await (await liveMod
 // (Mit Konto läuft der Abgleich über den Server, sobald der Tab wieder sichtbar wird.)
 if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
   if (e.key !== storageName || e.newValue === null || currentUser !== null) return; // angemeldet läuft der Abgleich über den Server
-  void useStore.persist.rehydrate();
+  void useStore.persist.rehydrate(); // (what was changed here and still waits to be written goes over it: src/lib/speicher.ts)
 });
+// The same when this window finds the other one's text before it heard of it.
+setAnderesFenster(() => { if (currentUser !== null) return false; void useStore.persist.rehydrate(); return true; });
 
 export function stopSync() {
   livePending = undefined;

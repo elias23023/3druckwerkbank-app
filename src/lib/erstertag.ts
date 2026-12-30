@@ -69,11 +69,15 @@ export function ersterDruckProjekt<T extends { id: string; updatedAt?: string; c
 }
 
 /**
- * (Runde 3) The first result was just booked: the card „Erste Schritte“ says so once more before it goes. Only while it is the
- * one result of the workshop and at most a day old, so a workshop that has long been printing never meets it.
+ * The small feast of the first print (Runde 3c): the first result was just booked. For the rest of that day the card „Erste
+ * Schritte“ is one line and the Druck island keeps its light; at five the next morning the place is free. Only while it is
+ * the one result of the workshop, so a workshop that has long been printing never meets it. The day is the one on which the
+ * result was entered (`bookedAt`): a print that ended last night and is booked in the morning has its feast today. An older
+ * entry without it counts from its end.
  */
-export function ersterDruckFrisch(prints: readonly { booked?: boolean; imported?: boolean; status: string; finishedAt?: string }[], now: number): boolean {
-  const g = prints.filter((p) => p.status === 'fertig' && p.booked && !p.imported);
-  const alter = g.length === 1 ? now - Date.parse(g[0].finishedAt ?? '') : NaN;
-  return alter >= -60_000 && alter <= 24 * 3600_000;
+export function ersterDruckFrisch(prints: readonly { booked?: boolean; imported?: boolean; status: string; finishedAt?: string; bookedAt?: string }[], now: number): boolean {
+  const g = prints.filter((p) => p.status === 'fertig' && p.booked && !p.imported); if (g.length !== 1) return false;
+  const at = Date.parse(g[0].bookedAt ?? g[0].finishedAt ?? ''); if (!Number.isFinite(at)) return false;
+  const d = new Date(at), ende = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (d.getHours() < 5 ? 0 : 1), 5).getTime();
+  return now >= at - 60_000 && now < ende;
 }

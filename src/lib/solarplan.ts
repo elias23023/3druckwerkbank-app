@@ -1,5 +1,6 @@
 import type { Device, EnergyEntry, PrintJob, Settings, Spool, WeatherHour } from '../types';
 import { druckplan } from './druckplan';
+import type { Lauf } from './tagwerk';
 import { pvKw } from './weather';
 
 const minute = 60_000;
@@ -10,6 +11,8 @@ const ceilMinute = (ms: number) => Math.ceil(ms / minute) * minute;
 
 type Werkstatt = {
   devices: Device[]; prints: PrintJob[]; spools: Spool[];
+  /** what runs now, with the end the printer reports (laeufe, src/lib/tagwerk.ts) */
+  laeufe?: readonly Lauf[];
   settings: Pick<Settings, 'defaultPrinterId' | 'printerWatts'>;
 };
 

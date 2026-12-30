@@ -75,6 +75,12 @@ try {
   n.run();
   ok('store: a second tap on a hint that was still on the screen does nothing', !!rolle('rest').emptiedAt && currentNotice() === null);
 
+  // what was booked by hand is kept for the life line (Spool.handBookings): what was really taken, and foreign data is cleaned
+  frisch(); st().bookConsumption('rest', 50, 'Probe'); st().bookConsumption('rest', 40);
+  ok('store: bookings by hand are kept with day, grams really taken and reason', J(rolle('rest').handBookings.map((b) => [b.grams, b.note ?? ''])) === J([[50, 'Probe'], [39.5, '']]) && rolle('rest').handBookings.every((b) => b.id && Number.isFinite(Date.parse(b.at))), J(rolle('rest').handBookings));
+  { const n2 = normalizeState({ spools: [{ ...neu('x', 5), handBookings: [{ id: 'a', at: WEG, grams: 5, note: 7, fremd: 1 }, null, { id: 'b', at: 3, grams: 5 }, { id: 'c', at: WEG, grams: -2 }] }, neu('y', 5)] }).spools;
+    ok('store: foreign bookings are cleaned, a spool without any gets no field', J(n2[0].handBookings) === J([{ id: 'a', at: WEG, grams: 5 }]) && !('handBookings' in n2[1]), J(n2)); }
+
   // the booking is taken back, or the spool is put away in its sheet: the offer goes by itself
   frisch(); st().bookConsumption('rest', 90); n = currentNotice();
   useStore.setState({ spools: st().spools.map((x) => (x.id === 'rest' ? { ...x, remainingGrams: 89.5 } : x)) });   // what "Rückgängig" does

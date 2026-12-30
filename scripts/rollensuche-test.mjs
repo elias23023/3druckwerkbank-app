@@ -1,6 +1,6 @@
 // node scripts/rollensuche-test.mjs   finding a spool among many (src/lib/rollensuche.ts): search, marks, colours, order,
 // the groups of the wall, the short list of low spools, the state of a drying. Without a browser.
-const { rollenleben, rollensuche, suchtext, rollenzustand, nachMarken, farbtoepfe, rollenordnung, wandgruppen, knappe, trockenstand, materialfarbe, imRegal, aufgebraucht, freiGramm, waehlbar, rollenwahlname } = await import('../src/lib/rollensuche.ts');
+const { rollensuche, suchtext, rollenzustand, nachMarken, farbtoepfe, rollenordnung, wandgruppen, knappe, trockenstand, materialfarbe, imRegal, aufgebraucht, freiGramm, waehlbar, rollenwahlname } = await import('../src/lib/rollensuche.ts');
 const { farbwort } = await import('../src/lib/rollenform.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
@@ -66,21 +66,6 @@ const mix = [{ id: 1 }, { id: 2, emptiedAt: '2026-12-01T00:00:00Z' }];
 ok('used-up spools leave the shelf and stand in their own list', imRegal(mix).length === 1 && imRegal(mix)[0].id === 1 && aufgebraucht(mix)[0].id === 2);
 ok('a rest below half a gram is an empty spool, as its sheet says', rollenzustand({ remainingGrams: 0.4, reservedGrams: 0 }, 100) === 'leer' && rollenzustand({ remainingGrams: 0.5, reservedGrams: 0 }, 100) === 'wenig' && rollenzustand({ remainingGrams: 0, reservedGrams: 0 }, 100) === 'leer');
 ok('a select offers no used-up spool, but keeps the one already chosen and marks it', J(waehlbar(mix).map((x) => x.id)) === '[1]' && J(waehlbar(mix, 2).map((x) => x.id)) === '[1,2]' && J(waehlbar(mix, 1).map((x) => x.id)) === '[1]' && rollenwahlname({ label: 'PLA Weiß', emptiedAt: 'x' }) === 'PLA Weiß (aufgebraucht)' && rollenwahlname({ label: 'PLA Weiß' }) === 'PLA Weiß');
-
-const PR = [
-  { id: '1', spoolId: 'a', name: 'alt', status: 'fertig', result: 'erfolg', gramsUsed: 40, gramsPlanned: 40, finishedAt: '2026-12-01T10:00:00Z' },
-  { id: '2', spoolId: 'a', name: 'neu', status: 'fertig', result: 'fehldruck', gramsUsed: 12, gramsPlanned: 60, finishedAt: '2026-12-20T10:00:00Z' },
-  { id: '3', spoolId: 'a', name: 'mitte', status: 'fertig', result: 'nacharbeit', gramsUsed: 100, gramsPlanned: 90, finishedAt: '2026-12-10T10:00:00Z' },
-  { id: '4', spoolId: 'a', name: 'wartet', status: 'wartend', gramsPlanned: 50 },
-  { id: '5', spoolId: 'b', name: 'fremd', status: 'fertig', result: 'erfolg', gramsUsed: 70, gramsPlanned: 70, finishedAt: '2026-12-21T10:00:00Z' },
-  { id: '6', spoolId: 'a', name: 'abgebrochen', status: 'abgebrochen', gramsUsed: 5, gramsPlanned: 30, finishedAt: '2026-12-22T10:00:00Z' },
-];
-const L = rollenleben({ id: 'a', remainingGrams: 800, reservedGrams: 50 }, PR);
-ok('life of a spool: its booked prints, the newest first; waiting and foreign ones are left out', ids(L.drucke) === '6231', ids(L.drucke));
-ok('life: what they took together', L.summe === 157);
-ok('life: the last GOOD print is the measure (not the failed or cancelled one); free rest 750 g lasts 7 times', L.letzter === 100 && L.reicht === 7, J([L.letzter, L.reicht]));
-ok('life: no print, no forecast', J(rollenleben({ id: 'z', remainingGrams: 100, reservedGrams: 0 }, PR)) === J({ drucke: [], summe: 0 }));
-ok('life: the rest is too small for one more', rollenleben({ id: 'a', remainingGrams: 60, reservedGrams: 0 }, PR).reicht === 0);
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);

@@ -22,8 +22,9 @@ let weg = false;
  * column .start-neben of src/worlds/Start.tsx; phone: the card right under the card of the day).
  * Four lines that tick themselves from what is there: a place for the weather, a printer, a spool, a project (an archived one
  * counts). After all four the card goes on with the first print, three lines again: plan it, enter its start, book its
- *  * world). When the first result is booked the card says so for a day (or until it is put away) and then goes for good (the planning sheet in the project, the print's sheet in the 3D-Druck
- * world). Only when the first result is booked the card goes for good (where it stands: schritteStand, src/lib/erstertag.ts).
+ * result (the planning sheet in the project, the print's sheet in the 3D-Druck world; where it stands: schritteStand,
+ * src/lib/erstertag.ts). When the first result is booked the card becomes one line in the same place for the rest of that day
+ * (`fest`, or until it is put away), and then it goes for good.
  * The account is no step: where the Node server answers, one quiet line at the foot offers it (or says that the workshop is
  * kept in the account). It counts for nothing, the workshop works without.
  * „Ausblenden“ puts the card away (settings.firstStepsHidden, kept with the workshop of this member); the settings bring it
@@ -44,6 +45,7 @@ function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
   const planWo = useStore((s) => { if (!st.all || st.printed) return undefined; const running = activeProjects(s.projects); return running.length > 1 ? ersterDruckProjekt(running, s.tasks)?.name : undefined; });
   const now = useNow('minute').getTime();
   const frisch = useStore((s) => st.fertig && ersterDruckFrisch(s.prints, now));
+  const gelungen = useStore((s) => s.prints.some((p) => p.booked && !p.imported && p.result === 'erfolg'));
   const [fort, setFort] = useState(weg);
   const steps: Step[] = [
     { key: 'ort', label: 'Ort für das Wetter wählen', done: st.place, go: openPlace },
@@ -53,7 +55,7 @@ function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
   ];
   const show = !isDemo && !hidden;
   // past the first booked result the card has done its work: it is put away for good (also when the workshop is emptied later)
-  // (Runde 3) but not without a word: for the day after it the card stays with three ticks and says that the start is made
+  // (Runde 3c) but not without a word: for the rest of that day it is one line (`fest`)
   const over = show && st.fertig && !frisch;
   // The card writes its setting only while no undo is on offer: writing the settings would make the booked result (or
   // whatever was just deleted) impossible to take back, and a new notice would take the offer away. Until then the card is
@@ -78,7 +80,14 @@ function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
   const done = liste.filter((s) => s.done).length;
   // „Ausblenden“: at once, with the way back in the notice. While an undo is on offer the card only goes out of sight
   // (the effect above writes later, without a notice that would come out of nowhere; the button's title names the way back).
-  const hide = () => { if (undoOffen) { weg = true; setFort(true); return; } setSettings({ firstStepsHidden: true }); toast('Erste Schritte ausgeblendet. Zurück holst du sie in den Einstellungen.'); };
+  const hide = () => { if (undoOffen) { weg = true; setFort(true); return; } setSettings({ firstStepsHidden: true }); if (!frisch) toast('Erste Schritte ausgeblendet. Zurück holst du sie in den Einstellungen.'); };
+  // the small feast: one line, a way to the page that keeps it (the year book tells of prints that worked out), and the way to put it away
+  if (frisch) return (
+    <section className={`glass ${variant === 'desktop' ? 'panel' : 'm-card'} es es--fest`} aria-label="Dein erster Druck">
+      <p className="es-fest"><span className="es-haken" aria-hidden><ICheck width={11} height={11} /></span><span>{gelungen ? 'Dein erster Druck ist gebucht.' : 'Dein erstes Ergebnis ist gebucht.'} Die Werkstatt läuft.</span></p>
+      <div className="es-fest__wege">{gelungen ? <button className="link" onClick={() => navigate({ world: 'archiv' })}>Im Jahrbuch ansehen</button> : <span />}<button className="es-weg" onClick={hide}>Weglegen</button></div>
+    </section>
+  );
   const zumKonto = () => openSheet({ kind: 'konto' });
   const WOZU = 'Freiwillig. Mit Konto hast du dieselbe Werkstatt auf jedem Gerät und kannst sie mit anderen teilen.';
   // the rows are the shell's own rows (desktop .item, phone .m-row), so the look draws them like every other row
@@ -86,8 +95,8 @@ function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
   const zeilen = liste.map((s) => (s.done
       ? <div key={s.key} className={`${row} es-zeile--fertig`} aria-label={`${s.label}: erledigt`}><span className="es-haken" aria-hidden><ICheck width={11} height={11} /></span><span className="grow">{s.label}</span></div>
       : <button key={s.key} className={`${row}${tap}`} onClick={s.go} aria-label={`${s.label}${s.wo ? ` ${s.wo}` : ''}: offen`} title={s.wo ? `${s.label} ${s.wo}` : undefined}><span className="es-haken" aria-hidden /><span className="grow">{s.label}{s.wo && variant === 'mobil' ? <small>{s.wo}</small> : null}</span><IChevR width={14} height={14} aria-hidden /></button>));
-  const sub = <span className="es-stand">{frisch ? 'Dein erster Druck ist gebucht.' : `${st.all ? 'Der erste Druck: ' : ''}${done} von ${liste.length} erledigt`}</span>;
-  const away = <button className="es-weg" onClick={hide} title="Die Karte ausblenden. In den Einstellungen holst du sie zurück.">{frisch ? 'Weglegen' : 'Ausblenden'}</button>;
+  const sub = <span className="es-stand">{`${st.all ? 'Der erste Druck: ' : ''}${done} von ${liste.length} erledigt`}</span>;
+  const away = <button className="es-weg" onClick={hide} title="Die Karte ausblenden. In den Einstellungen holst du sie zurück.">Ausblenden</button>;
   const gespeichert = <span className="es-dabei"><ICheck width={11} height={11} aria-hidden />Wird im Konto gespeichert</span>;
   // Desktop: the column beside the card of the day ends above the Material island, four rows fill it. The tour and the account
   // are two quiet links at the foot (as a row and a button they made the list roll inside the card, the tour out of sight).

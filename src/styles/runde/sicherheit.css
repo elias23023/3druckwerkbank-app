@@ -1,0 +1,30 @@
+/* ---- Runde 3c: „Sicherheit“ in the account sheet (src/ui/KontoSicherheit.tsx) ---- */
+/* Sizes and layout of the app (never the look). */
+/* the row in the account sheet that leads here: like the one to the workshop (`.konto-zeile`, zugang.css), under a name of its own,
+   because the test tools know the way to the workshop by that class */
+.sicher-zeile { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; text-align: left; font-size: 13px; }
+.sicher-zeile > .grow { min-width: 0; overflow-wrap: anywhere; }
+.m-shell .sicher-zeile { min-height: 48px; }
+.geraete-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.geraete-liste > li { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 5px 0; }
+.geraete-liste > li + li { border-top: 1px solid var(--glass-border); }
+.geraete-liste > li > .grow { min-width: 0; display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; line-height: 1.35; }
+.geraete-liste > li > :is(.btn, .pill) { flex: none; }
+.geraete-mehr { align-self: flex-start; }
+.m-shell .geraete-liste .btn { min-height: 40px; }
+.m-shell .geraete-mehr { min-height: 40px; }
+/* a code: digits of one width, a little apart */
+.input.konto-code { letter-spacing: .16em; font-variant-numeric: tabular-nums; }
+/* the key: the picture and beside it the text; under each other where both do not fit */
+.zwei-schluessel { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.zwei-schluessel > .col { flex: 1 1 190px; min-width: 0; gap: 6px; }
+.zwei-qr { flex: none; width: 172px; height: 172px; border-radius: 10px; }
+.zwei-key { font-size: 14px; line-height: 1.6; letter-spacing: .04em; overflow-wrap: break-word; user-select: all; }
+.zwei-codes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.zwei-codes code { font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; user-select: all; }
+/* the two buttons of a question on the phone are wide: their word stands in the middle */
+.m-shell .konto-frage > .btn { justify-content: center; }
+/* Every sheet: the ring of light of a pressed button reaches 60 px past the edge, and `hidden` cuts it off but can still be rolled there.
+   After a question in the foot (`.sheet__frage`) the focus did just that on the phone: the whole content stood 18 px too far left
+   until the sheet was closed. `clip` cannot be rolled at all. */
+.stage .sheet, .m-shell .sheet { overflow: clip; }

@@ -22,13 +22,14 @@
   .stage .bottom-row--innen > .panel:nth-child(2) { grid-area: 1 / 3 / 2 / 5; }
   .stage .bottom-row--innen > .panel:nth-child(3) { grid-area: 2 / 3; }
   .stage .bottom-row--innen > .panel:nth-child(4) { grid-area: 2 / 4; }
-  .stage .bottom-row--innen:has(> .falt:not(.falt--zu)) > .panel:nth-child(2) { display: none; }
-  .stage .bottom-row--innen:has(> .falt:not(.falt--zu)) > .falt { grid-column: 3 / 5; }
+  /* (innen-auf, innen-beide: set by the component. Not :has(> .falt:not(.falt--zu)): with :not() inside :has() every new element anywhere restyled the whole page, see kern.css, "Was ein neues Element kostet") */
+  .stage .bottom-row--innen.innen-auf > .panel:nth-child(2) { display: none; }
+  .stage .bottom-row--innen.innen-auf > .falt { grid-column: 3 / 5; }
   .stage .bottom-row--innen > .falt:not(.falt--zu) { grid-row: 1 / 2; }
-  .stage .bottom-row--innen:has(> .falt:not(.falt--zu) ~ .falt:not(.falt--zu)) > .falt { grid-row: 1 / 3; }
-  .stage .bottom-row--innen:has(> .falt:not(.falt--zu) ~ .falt:not(.falt--zu)) > .panel:nth-child(3) { grid-column: 3 / 4; }
-  .stage .bottom-row--innen:has(> .falt:not(.falt--zu) ~ .falt:not(.falt--zu)) > .panel:nth-child(4) { grid-column: 4 / 5; }
-  .stage .bottom-row--innen:has(> .falt:not(.falt--zu) ~ .falt:not(.falt--zu)) > .falt .falt__zahl { display: none; }   /* (half the width: the arrow needs the room) */
+  .stage .bottom-row--innen.innen-beide > .falt { grid-row: 1 / 3; }
+  .stage .bottom-row--innen.innen-beide > .panel:nth-child(3) { grid-column: 3 / 4; }
+  .stage .bottom-row--innen.innen-beide > .panel:nth-child(4) { grid-column: 4 / 5; }
+  .stage .bottom-row--innen.innen-beide > .falt .falt__zahl { display: none; }   /* (half the width: the arrow needs the room) */
   /* A full side column (a long head above it, "Versionen" or "Dateien" opened): the opened folding panel gives way first and
      rolls, down to one row; only then the panel under it. (By the rule of all columns the last panel gave everything and
      "Material" shrank to its header line.) */

@@ -71,7 +71,7 @@ export function zeichen(l: Lage): Zeichen {
 }
 
 // ---- what a failed call says ----
-export interface Fehler { status?: number; kind?: string; message?: string }
+export interface Fehler { status?: number; kind?: string; message?: string; /** the password was right, a code is still missing (server/zugang.js) */ ticket?: unknown }
 /** What the browser says when no answer came at all (Chromium, Firefox, Safari). Never shown. */
 const ROH = /^(Failed to fetch|NetworkError|Load failed|The network connection was lost|fetch failed)/i;
 export const NETZ = 'Keine Verbindung zum Server.';

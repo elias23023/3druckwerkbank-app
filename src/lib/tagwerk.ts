@@ -15,11 +15,12 @@
  * The two thresholds are the ones of the notes (src/ui/Hinweise.tsx): a spool is "fast leer" below 100 g that are free
  * (rest minus reserved), maintenance is "überfällig" when it is not done and its date has passed. Keep them the same there.
  */
-import type { Device, MaintenanceItem, PrintJob, Spool, Task } from '../types';
+import type { Device, MaintenanceItem, PrintJob, Project, Spool, Task } from '../types';
+import type { Bilanz } from './buchung';
 
 /** What a Bambu printer reports, as far as this file needs it (a `BambuDevice` of src/lib/bambu.ts fits). */
-export interface Meldung { id: string; live?: { /** when the printer said it (ms) */ at?: number; state?: string; percent?: number; remainingMin?: number; ams?: { dryMin?: number }[] } | null }
-export interface Werkstatt { prints: PrintJob[]; devices: Device[]; spools: Spool[]; /** the tasks that count (store: currentTasks); only the dryings are read. Without them no sign speaks of a dryer. */ tasks?: readonly Task[] }
+export interface Meldung { id: string; live?: { /** when the printer said it (ms) */ at?: number; state?: string; percent?: number; remainingMin?: number; /** the file it prints */ file?: string; ams?: { dryMin?: number }[] } | null }
+export interface Werkstatt { prints: PrintJob[]; devices: Device[]; spools: Spool[]; /** the tasks that count (store: currentTasks): the dryings speak on the Material island, and once those of the day are done the hut has its lights on. */ tasks?: readonly Task[] }
 
 export const FAST_LEER_G = 100;
 export const fastLeer = (sp: Pick<Spool, 'remainingGrams' | 'reservedGrams' | 'emptiedAt'>) => !sp.emptiedAt && Math.max(0, sp.remainingGrams - sp.reservedGrams) < FAST_LEER_G;   // (Runde 3, Material) a spool put away as used up is no longer "fast leer"
@@ -58,20 +59,21 @@ export function wartungsTermine(devices: readonly Device[], now: Date, hours: nu
 }
 
 /** A print that is running now. `ende`: when it is done (ms), unknown while the printer pauses or prepares. */
-export interface Lauf { name: string; printerId?: string; anteil: number; restMin?: number; ende?: number; zustand: 'druckt' | 'pause' | 'beginnt' }
+export interface Lauf { name: string; /** the print of the workshop behind it (a print only the Bambu cloud knows has none) */ printId?: string; printerId?: string; /** the file, where only the printer knows the print */ datei?: string; anteil: number; restMin?: number; ende?: number; zustand: 'druckt' | 'pause' | 'beginnt' }
 
 const BUSY = new Set(['RUNNING', 'PAUSE', 'PREPARE', 'SLICING']);
 /** A printer that has said nothing for so long is switched off or out of reach: what it said last no longer counts as "now" (one that pauses may wait the whole night). */
 const STUMM_MS = 15 * 60_000, STUMM_PAUSE_MS = 12 * 3600_000;
 /**
  * The prints that run now: the started prints of the workshop whose time is not up (by their estimate), and the printers the
- * Bambu cloud reports at work. A printer that is known both ways counts once, with the numbers it reports itself.
+ * Bambu cloud reports at work. A printer that is known both ways counts once, with the numbers it reports itself. A print whose
+ * estimate is over while its printer still works on it is one of them (the printer's word); a printer that only prepares has a new one.
  */
 export function laeufe(w: Pick<Werkstatt, 'prints' | 'devices'>, now: number, meldungen: Meldung[] = []): Lauf[] {
   const out: Lauf[] = w.prints.filter((p) => p.status === 'läuft' && !p.resultDue).map((p) => {
     const start = ms(p.startedAt), est = Math.max(1, p.estimatedMinutes) * 60_000;
     const anteil = start === undefined ? 0 : Math.min(1, Math.max(0, (now - start) / est));
-    return { name: p.name, printerId: p.printerId, anteil, restMin: (est * (1 - anteil)) / 60_000, ende: (start ?? now) + est, zustand: 'druckt' as const };
+    return { name: p.name, printId: p.id, printerId: p.printerId, anteil, restMin: (est * (1 - anteil)) / 60_000, ende: (start ?? now) + est, zustand: 'druckt' as const };
   });
   for (const m of meldungen) {
     const l = m.live; if (!l || !l.state || !BUSY.has(l.state)) continue;
@@ -81,12 +83,33 @@ export function laeufe(w: Pick<Werkstatt, 'prints' | 'devices'>, now: number, me
     const rest = zustand === 'druckt' && typeof l.remainingMin === 'number' && l.remainingMin >= 0 ? Math.max(0, l.remainingMin - seit / 60_000) : undefined;   // (counted from when it was said)
     const anteil = typeof l.percent === 'number' ? Math.min(1, Math.max(0, l.percent / 100)) : undefined;
     const i = dev ? out.findIndex((x) => x.printerId === dev.id) : -1; const alt = i >= 0 ? out[i] : undefined;
+    const druck: Pick<Lauf, 'name' | 'printId'> | undefined = alt ?? (dev && zustand !== 'beginnt' ? w.prints.filter((p) => p.status === 'läuft' && p.resultDue && p.printerId === dev.id).map((p) => ({ name: p.name, printId: p.id }))[0] : undefined);
     // (a printer that reports no rest keeps the estimate of its print; one that pauses or prepares has no end)
-    const neu: Lauf = { name: alt?.name ?? dev?.name ?? 'Drucker', printerId: dev?.id, anteil: anteil ?? alt?.anteil ?? 0, zustand,
+    const neu: Lauf = { name: druck?.name ?? dev?.name ?? 'Drucker', ...(druck?.printId ? { printId: druck.printId } : l.file ? { datei: l.file } : {}), printerId: dev?.id, anteil: anteil ?? alt?.anteil ?? 0, zustand,
       restMin: zustand === 'druckt' ? rest ?? alt?.restMin : undefined, ende: zustand === 'druckt' ? (rest === undefined ? alt?.ende : now + rest * 60_000) : undefined };
     if (i >= 0) out[i] = neu; else out.push(neu);
   }
   return out;
+}
+
+/** What a running print does right now, in words: "noch 3 h 20", "pausiert", "bereitet vor". */
+export const laufWort = (l: Lauf): string => (l.zustand === 'pause' ? 'pausiert' : l.zustand === 'beginnt' ? 'bereitet vor' : l.restMin === undefined ? 'druckt' : `noch ${kurzeDauer(l.restMin)}`);
+
+/** One row of "Aktive Drucke" on Heute (both shells). */
+export interface Druckzeile { key: string; name: string; /** the print of the workshop, missing when only the printer knows it */ print?: PrintJob; printerId?: string; /** 0 to 100 */ pct: number; stand: string }
+/**
+ * Every print that runs or waits for its result, with the numbers of `laeufe`: so the rows say what the band of the day and the
+ * signs of the islands say. A print only the printer knows stands behind the ones of the workshop, under the name of its file.
+ */
+export function druckzeilen(w: Pick<Werkstatt, 'prints' | 'devices'>, now: number, meldungen: Meldung[] = []): Druckzeile[] {
+  const lauf = laeufe(w, now, meldungen);
+  return [
+    ...w.prints.filter((p) => p.status === 'läuft').map((p): Druckzeile => {
+      const l = lauf.find((x) => x.printId === p.id);
+      return { key: p.id, name: p.name, print: p, printerId: p.printerId, pct: l ? l.anteil * 100 : 100, stand: !l ? 'Ergebnis buchen' : p.resultDue ? `${laufWort(l)} · Ergebnis offen` : laufWort(l) };
+    }),
+    ...lauf.filter((l) => !l.printId).map((l, i): Druckzeile => ({ key: `d:${l.printerId ?? i}`, name: l.datei || l.name, printerId: l.printerId, pct: l.anteil * 100, stand: laufWort(l) })),
+  ];
 }
 
 export type Anlass = 'ergebnis' | 'druck' | 'wartung' | 'rolle' | 'trockner';
@@ -98,12 +121,23 @@ export interface Lebenszeichen {
   schilder: Schild[];
   schild: Partial<Record<Zeicheninsel, Schild>>;
   /** the island has its lights on */
-  licht: Record<Zeicheninsel, boolean>;
+  licht: Record<Zeicheninsel | 'heute', boolean>;
   /** warm air rises above the workshop of the Druck island */
   luft: boolean;
 }
 export const HOECHSTENS = 2;
 const BLAU = '#7cc6ff', BERNSTEIN = '#ffbd6b', GELB = '#ffb547';
+
+/**
+ * The tasks of the day are done: nothing overdue and nothing due today is open, and something was ticked TODAY that was due by
+ * tonight (or everything there is is ticked, whatever its date). True until midnight; never on a day that had no task.
+ */
+export function tagGeschafft(tasks: readonly Pick<Task, 'done' | 'skipped' | 'due' | 'doneAt'>[], now: Date): boolean {
+  const ab = tagBeginn(now).getTime(), ende = new Date(ab); ende.setDate(ende.getDate() + 1); const bis = ende.getTime();
+  const faelligBis = (t: { due?: string }) => (ms(t.due) ?? Infinity) < bis; const offen = tasks.filter((t) => !t.done && !t.skipped);
+  if (offen.some(faelligBis)) return false;
+  return tasks.some((t) => { const at = ms(t.doneAt); return t.done && at !== undefined && at >= ab && at < bis && (faelligBis(t) || !offen.length); });
+}
 
 export function lebenszeichen(w: Werkstatt, now: number, meldungen: Meldung[] = []): Lebenszeichen {
   const lauf = laeufe(w, now, meldungen);
@@ -130,7 +164,7 @@ export function lebenszeichen(w: Werkstatt, now: number, meldungen: Meldung[] = 
   const schild: Lebenszeichen['schild'] = {}; const schilder: Schild[] = [];
   for (const s of alle) { if (schilder.length >= HOECHSTENS || schild[s.insel]) continue; schild[s.insel] = s; schilder.push(s); }
   const trocknet = w.devices.some((d) => d.kind === 'trockner' && d.status === 'trocknet') || meldungen.some((m) => !!m.live?.ams?.some((u) => (u.dryMin ?? 0) > 0)) || trockner.some((e) => e > now);
-  return { schilder, schild, licht: { druck: lauf.length > 0 || faellig.length > 0, material: trocknet }, luft: lauf.some((l) => l.zustand === 'druckt') };
+  return { schilder, schild, licht: { druck: lauf.length > 0 || faellig.length > 0, material: trocknet, heute: tagGeschafft(w.tasks ?? [], new Date(now)) }, luft: lauf.some((l) => l.zustand === 'druckt') };
 }
 
 export interface Tagwerk {
@@ -175,4 +209,36 @@ export function tagwerk(w: Pick<Werkstatt, 'prints' | 'devices'>, now: Date, o: 
   if (n && min >= 1) fakten.push(`${dauer(min)} Druckzeit`);
   if (wartung && (n || m)) fakten.push(`${zahl.format(wartung)} ${wartung === 1 ? 'Wartung' : 'Wartungen'} erledigt`);
   return { leer: !satz, satz, fakten, fertig: n, laeuft: m, gramm: g, minuten: Math.round(min), wartung, bis };
+}
+
+export interface Woche {
+  /** "Drei Drucke, 543 g, 12 h." */
+  satz: string;
+  /** "Ein Fehldruck · etwa 11,50 €" */
+  fakten: string[];
+  /** what was closed: "Fertig: Regal", "Fertig: Regal und 2 weitere" */
+  abgeschlossen?: string;
+}
+/** The week that is told right now: from Sunday 18:00 the one that ends, on Monday until noon the one that ended; else none. Monday to Sunday, local days. */
+export function erzaehlteWoche(now: Date): { von: number; bis: number } | undefined {
+  const tag = now.getDay(), h = now.getHours(); if (!(tag === 0 && h >= 18) && !(tag === 1 && h < 12)) return undefined;
+  const montag = tagBeginn(now); montag.setDate(montag.getDate() - (tag === 0 ? 6 : 7)); const ende = new Date(montag); ende.setDate(ende.getDate() + 7);
+  return { von: montag.getTime(), bis: ende.getTime() };
+}
+/**
+ * The week in one sentence, from Sunday evening to Monday noon, reckoned like everywhere (`rechne`: bilanz() of
+ * src/lib/buchung.ts with the spools, devices and prices of the workshop). A week in which no print ended has none: the
+ * sheet stays as on any other evening.
+ */
+export function wochenblatt(w: { prints: readonly PrintJob[]; projects: readonly Pick<Project, 'name' | 'archivedAt' | 'deletedAt'>[] }, now: Date, rechne: (prints: PrintJob[]) => Pick<Bilanz, 'prints' | 'failed' | 'cancelled' | 'grams' | 'hours' | 'costEur'>): Woche | undefined {
+  const z = erzaehlteWoche(now); if (!z) return undefined;
+  const darin = (iso?: string) => { const x = ms(iso); return x !== undefined && x >= z.von && x < z.bis && x <= now.getTime(); };
+  const b = rechne(w.prints.filter((p) => darin(p.finishedAt))); if (!b.prints) return undefined;
+  const h = b.hours >= 10 ? `${zahl.format(b.hours)} h` : dauer(b.hours * 60);
+  const satz = [`${wort(b.prints)} ${b.prints === 1 ? 'Druck' : 'Drucke'}`, b.grams > 0 ? gramm(b.grams) : '', b.hours * 60 >= 1 ? h : ''].filter(Boolean).join(', ');
+  const fakten = [b.failed ? `${b.failed === 1 ? 'ein Fehldruck' : `${klein(wort(b.failed))} Fehldrucke`}` : '', b.cancelled ? `${b.cancelled === 1 ? 'ein Abbruch' : `${klein(wort(b.cancelled))} Abbrüche`}` : ''].filter(Boolean);
+  // ("etwa": the sum rests on prices per spool and on the wattage; ten cents are as exact as it gets)
+  if (b.costEur >= 0.1) fakten.push(`etwa ${zahl2.format(Math.round(b.costEur * 10) / 10)} €`);
+  const zu = w.projects.filter((p) => !p.deletedAt && darin(p.archivedAt)).sort((x, y) => (ms(y.archivedAt) ?? 0) - (ms(x.archivedAt) ?? 0));
+  return { satz: `${satz}.`, fakten: fakten.map((x, i) => (i ? x : x.charAt(0).toUpperCase() + x.slice(1))), abgeschlossen: zu.length ? `Fertig: ${zu[0].name}${zu.length > 1 ? ` und ${zahl.format(zu.length - 1)} ${zu.length === 2 ? 'weiteres' : 'weitere'}` : ''}` : undefined };
 }

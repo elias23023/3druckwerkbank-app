@@ -8,14 +8,14 @@
  * `projektTermine` the dates a person gave a project (Geplanter Start, Endtermin). They are whole days: the form stores the
  *                  day as UTC midnight, so the day is read from the text, not from the local clock.
  * `ansteht`        one list of what comes up: appointments, project dates, maintenance. Overdue first, then by time.
- * `naechstesEreignis` the next thing with an hour (the strip under the island): a result that waits, the end of a running
- *                  print, a task or an appointment with an hour today.
  * `tagessatz`      one sentence for the greeting: the next thing to do, in the evening what the day brought.
  * `alsNaechstes`   the card "Als Nächstes" of the phone's Start: what has a date within a week, of every kind.
  * `hake`, `aufMorgen`, `hakenHinweis`, `wartungHinweis`  what the task actions of the store do (toggleTask, postponeTask and
  *                  the words of their hints), reckoned here so the rules can be checked: a drying is not moved to tomorrow,
  *                  and a tick taken back gives the spool its earlier date.
- * `spaetWort`, `trockenfenster`  words of the surface that follow a rule.
+ * `spaetWort`      words of the surface that follow a rule.
+ *
+ * What has an hour stands on the band of the day (src/lib/tagesband.ts).
  */
 import type { Appointment, PrintJob, Project, Spool, Task, TaskKind } from '../types';
 import type { wartungsTermine } from './tagwerk';   // (type only: the callers hand the list in, so this file runs without a bundler)
@@ -102,26 +102,13 @@ export function ansteht(w: { appointments: readonly Appointment[]; projects: rea
   return [...termine, ...projekt, ...wartung].sort((a, b) => Number(b.late) - Number(a.late) || a.at - b.at);
 }
 
-export interface Ereignis { art: 'ergebnis' | 'druck' | 'aufgabe' | 'termin'; at?: number; text: string }
-/** The next thing with an hour before the day ends (a print may end after midnight: it still counts while it runs). */
-export function naechstesEreignis(w: { prints: readonly PrintJob[]; tasks: readonly Task[]; appointments: readonly Appointment[] }, now: Date): Ereignis | undefined {
-  const t0 = now.getTime(), morgen = mitternacht(now, 1);
-  const wartet = w.prints.filter((p) => p.status === 'läuft' && p.resultDue);
-  if (wartet.length) return { art: 'ergebnis', text: wartet.length === 1 ? 'Ergebnis buchen' : `${wartet.length} Ergebnisse buchen` };
-  const alle: Ereignis[] = [];
-  for (const p of w.prints) { if (p.status !== 'läuft') continue; const a = ms(p.startedAt); if (a === undefined) continue; const ende = a + Math.max(1, p.estimatedMinutes) * 60_000; if (ende > t0) alle.push({ art: 'druck', at: ende, text: `Druck fertig ${ende >= morgen ? 'morgen ' : ''}${uhr.format(ende)}` }); }
-  for (const t of w.tasks) { const at = ms(t.due); if (!t.done && !t.skipped && at !== undefined && at > t0 && at < morgen) alle.push({ art: 'aufgabe', at, text: `Aufgabe ${uhr.format(at)}` }); }
-  for (const a of w.appointments) { const at = ms(a.at); if (at !== undefined && at > t0 && at < morgen) alle.push({ art: 'termin', at, text: `Termin ${uhr.format(at)}` }); }
-  return alle.sort((a, b) => (a.at ?? 0) - (b.at ?? 0))[0];
-}
-
 /**
  * One sentence for the greeting. `abend`: what the Tagwerk says about the day (src/lib/tagwerk.ts, `tagwerk().satz`), handed in
  * from 18:00 on; it speaks when nothing is overdue and nothing is due any more today.
  */
-export function tagessatz(w: { tasks: readonly Task[]; prints: readonly PrintJob[] }, now: Date, o: { abend?: string } = {}): string {
+export function tagessatz(w: { tasks: readonly Task[]; prints: readonly PrintJob[] }, now: Date, o: { abend?: string; /** prints their printer still works on (`laeufe`, src/lib/tagwerk.ts): not finished, whatever the estimate says */ amWerk?: ReadonlySet<string> } = {}): string {
   const std = now.getHours();
-  const wartet = w.prints.find((p) => p.status === 'läuft' && p.resultDue);
+  const wartet = w.prints.find((p) => p.status === 'läuft' && p.resultDue && !o.amWerk?.has(p.id));
   if (wartet) return `„${wartet.name}“ ist fertig gedruckt und wartet auf sein Ergebnis.`;
   const a = tagesAufgaben(w.tasks, now), erste = a.zeilen[0];
   if (erste?.lage === 'ueber') return `Überfällig ${erste.wann}: ${erste.t.title}.`;
@@ -190,17 +177,3 @@ export const wartungHinweis = (title?: string): string => (title?.trim() ? `„$
 
 /** "überfällig seit 3 Tagen": the words of `ansteht().wann` behind "überfällig" (only the first letter goes down, nouns keep theirs). */
 export const spaetWort = (wann: string): string => `überfällig ${wann.charAt(0).toLowerCase()}${wann.slice(1)}`;
-
-const wochentag = new Intl.DateTimeFormat('de-AT', { weekday: 'long' });
-/**
- * The field "Druckfenster" of a workshop without solar: the next dry, mild and calm hours of daylight (dryWindow in
- * src/lib/weather.ts: no rain, from 8 °C, at most 85 % humidity, little wind; it looks through the whole forecast).
- * Without such hours the reason names all of it, not only rain and wind (a clear winter day at 3 °C has neither).
- * The same words as the weather world.
- */
-export function trockenfenster(start: string | undefined, now: Date): { titel: string; zeile: string } {
-  const at = ms(start);
-  if (at === undefined) return { titel: 'Kein trockenes, mildes Fenster in Sicht', zeile: 'zu kalt, zu feucht, Regen oder Wind' };
-  const tag = at < mitternacht(now, 1) ? 'Heute' : at < mitternacht(now, 2) ? 'Morgen' : wochentag.format(at);
-  return { titel: `${tag} trocken, mild und ruhig`, zeile: `ab ${uhr.format(at)} Uhr, für Arbeiten draußen und zum Lüften` };
-}

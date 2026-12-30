@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist, type PersistStorage } from 'zustand/middleware';
 import { STAGES } from './types';
 import type { ArchiveReport, Device, DeviceKind, EnergyEntry, HistoryEvent, HistoryType, Milestone, PersistedState, PrintJob, Project, Settings, ShoppingItem, Spool, Task, Version, VersionStatus, WeatherCache, MaintenanceItem } from './types';
 import { makeSeed, makeEmptySeed, DEFAULT_SETTINGS, NO_PLACE } from './seed';
@@ -12,6 +12,8 @@ import { genannt, merke, nachSatz, unterschied, zurueck, type Schritt } from './
 import { offer, dropNotice, currentNotice } from './lib/notice';
 import { rolleLeer, druckFilament } from './lib/rollenform';
 import { aufStand } from './lib/weather';
+import { werkstattSpeicher } from './lib/speicher';
+import { merge3 } from './lib/zusammenfuehren';
 import { bogenNurZumSchreiben, leserJetzt, leserSatz } from './lib/lesen';
 
 export const taskDraftKey = (projectId: string) => 'aufgabe:' + projectId;
@@ -26,14 +28,14 @@ export type SheetKind =
   | { kind: 'geraete'; tab?: 'geraete' | 'werkzeuge' }
   | { kind: 'druck'; printId: string; /** open with this result chosen (the cancel buttons: 'abgebrochen') */ wahl?: 'abgebrochen' }
   | { kind: 'bericht'; reportId: string }
-  | { kind: 'einstellungen'; /** open at the field of the place (src/ui/Ort.tsx) */ focus?: 'ort' }
+  | { kind: 'einstellungen'; /** open at the field of the place (src/ui/Ort.tsx) */ focus?: 'ort' | /** at the storage of this browser (src/ui/Speicherstand.tsx) */ 'speicher' }
   | { kind: 'ueber' }
   | { kind: 'neuerDruck'; projectId: string; /** plan this print again: its fields are the start (src/lib/buchung.ts, nochmal) */ vorlage?: string; /** change this waiting print instead of planning a new one */ aendern?: string }
   | { kind: 'version'; projectId: string; versionId?: string }
   | { kind: 'abschliessen'; projectId: string }
   | { kind: 'projektDetail'; projectId: string; tab: 'meilensteine' | 'aufgaben' | 'versionen' | 'drucke' | 'dateien' | 'material' | 'werkzeuge' | 'notizen' | 'historie' }
   | { kind: 'hinweise' }
-  | { kind: 'konto'; resetToken?: string; neu?: boolean; email?: string }   // neu: open on „Neues Konto“ (unless an account is remembered here)
+  | { kind: 'konto'; resetToken?: string; neu?: boolean; bestaetigen?: string }   // neu: open on „Neues Konto“ (unless an account is remembered here)
   | { kind: 'bereich' }
   | { kind: 'menue' }
   /** the place alone: search, own position, closes after the choice (src/ui/OrtBogen.tsx) */
@@ -136,7 +138,8 @@ export function normalizeState(j: Partial<PersistedState> | null | undefined): O
     beforeArchive: p.beforeArchive && typeof p.beforeArchive === 'object' && STAGES.includes(p.beforeArchive.stage) && p.beforeArchive.stage !== 'Abgeschlossen' ? { stage: p.beforeArchive.stage, progress: clamp(num(p.beforeArchive.progress), 0, 100) } : undefined,
   }));
   const devices = arr<Device>(o.devices).filter((d) => okId(d.id)).map((d) => ({ ...d, name: str(d.name, 'Gerät'), model: str(d.model), location: str(d.location), kind: (['drucker', 'ams', 'trockner', 'werkzeug'].includes(d.kind) ? d.kind : 'werkzeug') as DeviceKind, status: (DEVICE_STATES.includes(d.status) ? d.status : ['drucker', 'ams', 'trockner'].includes(d.kind) ? 'bereit' : 'verfügbar') as Device['status'], nozzle: opt(d.nozzle), notes: opt(d.notes), parentId: opt(d.parentId), bambuId: opt(d.bambuId), wattage: typeof d.wattage === 'number' && Number.isFinite(d.wattage) && d.wattage >= 0 ? d.wattage : undefined, hoursTotal: Math.max(0, num(d.hoursTotal)), maintenance: arr<Device['maintenance'][number]>(d.maintenance).filter((m) => typeof m.id === 'string').map((m) => ({ ...m, title: str(m.title, 'Wartung'), due: typeof m.due === 'string' ? m.due : new Date().toISOString(), done: !!m.done, note: typeof m.note === 'string' ? m.note.slice(0, 200) : undefined, url: httpUrl(m.url), everyDays: typeof m.everyDays === 'number' && m.everyDays > 0 && m.everyDays < 3660 ? Math.round(m.everyDays) : undefined })), maintenanceUrl: httpUrl(d.maintenanceUrl), slots: Array.isArray(d.slots) ? arr<{ index: number; spoolId?: string }>(d.slots) : undefined }));
-  const spools = arr<Spool>(o.spools).filter((x) => okId(x.id)).map((x) => ({ ...x, label: str(x.label, 'Rolle'), material: str(x.material, 'PLA'), brand: str(x.brand), colorName: str(x.colorName), colorHex: hexColor(x.colorHex, '#888888'), location: str(x.location), initialGrams: Math.max(1, num(x.initialGrams, 1000)), remainingGrams: Math.max(0, num(x.remainingGrams)), reservedGrams: Math.max(0, num(x.reservedGrams)), emptiedAt: typeof x.emptiedAt === 'string' ? x.emptiedAt : undefined }));
+  const spools = arr<Spool>(o.spools).filter((x) => okId(x.id)).map((x) => ({ ...x, label: str(x.label, 'Rolle'), material: str(x.material, 'PLA'), brand: str(x.brand), colorName: str(x.colorName), colorHex: hexColor(x.colorHex, '#888888'), location: str(x.location), initialGrams: Math.max(1, num(x.initialGrams, 1000)), remainingGrams: Math.max(0, num(x.remainingGrams)), reservedGrams: Math.max(0, num(x.reservedGrams)), emptiedAt: typeof x.emptiedAt === 'string' ? x.emptiedAt : undefined,
+    ...(x.handBookings === undefined ? {} : { handBookings: arr<NonNullable<Spool['handBookings']>[number]>(x.handBookings).filter((b) => b && okId(b.id) && typeof b.at === 'string' && num(b.grams) > 0).map((b) => ({ id: b.id, at: b.at, grams: b.grams, ...(typeof b.note === 'string' && b.note ? { note: b.note } : {}) })) }) }));
   const prints = arr<PrintJob>(o.prints).filter((x) => okId(x.id)).map((x) => ({ ...x, name: str(x.name, 'Druck'), estimatedMinutes: Math.max(1, num(x.estimatedMinutes, 60)), gramsPlanned: Math.max(0, num(x.gramsPlanned)), queueOrder: num(x.queueOrder), result: x.result && ['erfolg', 'fehldruck', 'nacharbeit'].includes(x.result) ? x.result : undefined, material: typeof x.material === 'string' && x.material ? x.material.slice(0, 60) : undefined, eurPerKg: typeof x.eurPerKg === 'number' && Number.isFinite(x.eurPerKg) && x.eurPerKg >= 0 ? x.eurPerKg : undefined }));
   return {
     version: 1, seededAt: typeof o.seededAt === 'string' ? o.seededAt : undefined, projects, devices, spools, prints,
@@ -147,25 +150,60 @@ export function normalizeState(j: Partial<PersistedState> | null | undefined): O
   };
 }
 
+/**
+ * The same as `normalizeState`, for a state that is mostly made of entries the store holds already (a change of another member: one
+ * entry of thousands). Those went through here before and stay the same OBJECTS, and a list without any change stays the same list:
+ * nothing is checked, drawn, reckoned or compared again for them. After six years that is the difference between 3 MB and one entry.
+ */
+const LISTEN = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'energy'] as const;
+export function normalizeOver(j: PersistedState, cur: PersistedState): PersistedState {
+  type E = { id: string }; const alt = {} as Record<string, Set<unknown>>; const neu: Record<string, unknown> = { ...j };
+  for (const k of LISTEN) { alt[k] = new Set<unknown>((cur[k] ?? []) as unknown[]); const l = j[k] as unknown; if (Array.isArray(l)) neu[k] = l.filter((x) => !alt[k].has(x)); }
+  const n = normalizeState(neu); const out = n as unknown as Record<string, unknown>;
+  for (const k of LISTEN) {
+    const l = j[k] as unknown; if (!Array.isArray(l)) continue;
+    const fresh = n[k] as unknown as E[]; const have = cur[k] as unknown as E[] | undefined;
+    const byId = new Map(fresh.map((x) => [x.id, x])); const list: E[] = [];
+    for (const x of l) { if (alt[k].has(x)) list.push(x as E); else { const y = byId.get((x as E | null)?.id ?? ''); if (y) list.push(y); } }
+    out[k] = have && have.length === list.length && list.every((x, i) => x === have[i]) ? have : list;
+  }
+  if (j.settings && j.settings === cur.settings) out.settings = cur.settings;
+  return n;
+}
+
 export function suggestedProgress(p: Project): number {
   const ms = p.milestones.filter((m) => !m.skipped);
   if (ms.length === 0) return p.progress;
   return Math.round((ms.filter((m) => m.done).length / ms.length) * 100);
 }
 
-/** localStorage, das bei vollem Speicher nicht die laufende Aktion abbricht, sondern einmal deutlich warnt. */
+// ---- the workshop in the browser's storage (src/lib/speicher.ts: written only when something stored changed, a large workshop not with every letter) ----
 let quotaWarned = 0;
 /** The last write of the store did not reach the browser's storage (full). src/lib/live.ts then keeps no record of what is synced: an old stored copy next to a fresh record would be sent as own changes at the next start. */
 export let storeWriteFailed = false;
-const safeStorage = {
-  getItem: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
-  setItem: (k: string, v: string) => {
-    try { localStorage.setItem(k, v); storeWriteFailed = false; }
-    catch { storeWriteFailed = true; if (Date.now() - quotaWarned > 60_000) { quotaWarned = Date.now(); setTimeout(() => useStore.getState().toast('Speicher des Browsers ist voll: Änderungen werden nicht mehr gesichert. Bitte Fotos entfernen oder Daten exportieren.'), 0); } }
+const speicher = werkstattSpeicher({
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => localStorage.setItem(k, v),
+  remove: (k) => { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+  has: (k) => { try { return Object.hasOwn(localStorage, k); } catch { return false; } },
+  later: (fn, ms) => (typeof document !== 'undefined' && document.visibilityState === 'hidden' ? fn() : setTimeout(fn, ms)),   // (a hidden tab does not let a change wait: its clock hardly runs)
+  now: () => performance.now(),
+  // a full storage never stops the action that runs: it is said, with the way to what helps (Einstellungen, „Speicher“)
+  result: (ok) => {
+    storeWriteFailed = !ok; if (ok || Date.now() - quotaWarned <= 60_000) return; quotaWarned = Date.now();
+    setTimeout(() => { const n = offer('Speicher des Browsers ist voll: Neues geht beim Schließen verloren.', 'Was tun?', () => { dropNotice(n); useStore.getState().openSheet({ kind: 'einstellungen', focus: 'speicher' }); }); }, 0);
   },
-  removeItem: (k: string) => { try { localStorage.removeItem(k); } catch { /* ignore */ } },
-};
+  eintrag: (base, mine, theirs) => merge3(base, mine, theirs).value,
+  fremd: () => anderesFenster(),
+});
+/** Another window wrote the shared text: read it if no account keeps the windows in step (src/lib/cloud.ts knows, and sets this). */
+let anderesFenster: () => boolean = () => false;
+export const setAnderesFenster = (fn: () => boolean) => { anderesFenster = fn; };
+/** Writes now what still waits (before the storage is read elsewhere, before the sync keeps its record). `nochmal`: try again after space was made. */
+export const flushStore = (nochmal = false) => speicher.flush(nochmal);
+if (typeof window !== 'undefined' && typeof document !== 'undefined') { window.addEventListener('pagehide', () => flushStore(true)); window.addEventListener('wb:sichern', () => flushStore()); /* src/ui/ErrorBoundary.tsx */ document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushStore(true); }); }
 
+let gewandelt = false; // what was read is not what stands in the storage (the islands below): the next change writes it, whatever it is
 export const useStore = create<Store>()(
   persist(
     (set, get) => {
@@ -256,8 +294,8 @@ export const useStore = create<Store>()(
           return JSON.stringify({ ...data, bereich: isDemo ? 'beispiel' : 'meine-werkstatt' }, null, 2);
         },
         // Live-Abgleich: Daten ersetzen, die Oberfläche (offene Panels, Entwürfe) bleibt unberührt
-        applyLive: (j, andere) => { if (andere) forgetSteps(); set(() => ({ ...normalizeState(j) })); },
-        applyCloudState: (j) => { forgetSteps(); set((s) => ({ ...normalizeState(j), ui: { ...s.ui, sheet: s.ui.sheet && ['konto', 'einstellungen', 'bereich', 'ueber'].includes(s.ui.sheet.kind) ? s.ui.sheet : undefined } })); },
+        applyLive: (j, andere) => { if (andere) forgetSteps(); set((s) => normalizeOver(j, s)); if (andere) flushStore(); /* (another workshop: its predecessor does not stay in the storage a moment longer) */ },   // (entries that did not change stay the same objects: src/lib/live.ts hands in the whole workshop for one foreign change)
+        applyCloudState: (j) => { forgetSteps(); set((s) => ({ ...normalizeState(j), ui: { ...s.ui, sheet: s.ui.sheet && ['konto', 'einstellungen', 'bereich', 'ueber'].includes(s.ui.sheet.kind) ? s.ui.sheet : undefined } })); flushStore(); },
         importJson: (text, mode = 'ersetzen') => {
           try {
             const j = JSON.parse(text);
@@ -456,7 +494,7 @@ export const useStore = create<Store>()(
           const used = Number.isFinite(gramsUsed) && (gramsUsed as number) >= 0 ? (gramsUsed as number) : p.gramsPlanned;
           // the end is when the estimated time ran out, not when the result is booked (often the next morning); the printer worked until then, a failed print booked early only until now
           const end = druckEnde(p, Date.now());
-          set((s) => ({ prints: s.prints.map((x) => (x.id === prid ? { ...x, status: 'fertig', result, finishedAt: end.finishedAt, gramsUsed: used, booked: true } : x)), devices: s.devices.map((d) => (d.id === p.printerId ? { ...d, status: 'bereit', hoursTotal: d.hoursTotal + end.hours } : d)) }));
+          set((s) => ({ prints: s.prints.map((x) => (x.id === prid ? { ...x, status: 'fertig', result, finishedAt: end.finishedAt, gramsUsed: used, booked: true, ...(s.prints.some((o) => o.booked) ? {} : { bookedAt: nowIso() }) } : x)), devices: s.devices.map((d) => (d.id === p.printerId ? { ...d, status: 'bereit', hoursTotal: d.hoursTotal + end.hours } : d)) }));
           if (p.spoolId) updSpool(p.spoolId, (sp) => ({ ...sp, remainingGrams: Math.max(0, sp.remainingGrams - used), reservedGrams: Math.max(0, sp.reservedGrams - p.gramsPlanned) }));
           if (p.projectId) {
             const label = result === 'erfolg' ? 'erfolgreich' : result === 'fehldruck' ? 'Fehldruck' : 'mit Nacharbeit';
@@ -477,7 +515,7 @@ export const useStore = create<Store>()(
 
         upsertSpool: (sp) => set((s) => ({ spools: s.spools.some((x) => x.id === sp.id) ? s.spools.map((x) => (x.id === sp.id ? sp : x)) : [...s.spools, sp] })),
         deleteSpool: (sid) => set((s) => ({ spools: s.spools.filter((x) => x.id !== sid), devices: s.devices.map((d) => (d.slots?.some((sl) => sl.spoolId === sid) ? { ...d, slots: d.slots.map((sl) => (sl.spoolId === sid ? { index: sl.index } : sl)) } : d)), projects: s.projects.map((p) => (p.requiredSpools.some((r) => r.spoolId === sid) ? { ...p, requiredSpools: p.requiredSpools.filter((r) => r.spoolId !== sid) } : p)), prints: s.prints.map((p) => { if (p.spoolId !== sid) return p; const sp = s.spools.find((x) => x.id === sid); return { ...p, spoolId: undefined, ...(sp ? druckFilament(sp) : {}) }; }) })),   // (Runde 3: material) its prints keep material and price per kg
-        bookConsumption: (sid, grams, note) => { if (!(grams > 0)) return; updSpool(sid, (sp) => ({ ...sp, remainingGrams: Math.max(0, sp.remainingGrams - grams), notes: note ? `${sp.notes ? sp.notes + '\n' : ''}${new Date().toLocaleDateString('de-AT')}: ${grams} g gebucht – ${note}` : sp.notes })); },
+        bookConsumption: (sid, grams, note) => { if (!(grams > 0)) return; updSpool(sid, (sp) => ({ ...sp, remainingGrams: Math.max(0, sp.remainingGrams - grams), ...(sp.remainingGrams > 0 ? { handBookings: [...(sp.handBookings ?? []), { id: id('hb'), at: nowIso(), grams: Math.min(grams, sp.remainingGrams), ...(note ? { note } : {}) }].slice(-200) } : {}), notes: note ? `${sp.notes ? sp.notes + '\n' : ''}${new Date().toLocaleDateString('de-AT')}: ${grams} g gebucht – ${note}` : sp.notes })); },
         markDried: (sid) => updSpool(sid, (sp) => ({ ...sp, lastDriedAt: nowIso() })),
         // ---- Runde 3: material ----
         startDrying: (sid, profile) => { const sp = get().spools.find((x) => x.id === sid); if (!sp) return;
@@ -585,7 +623,7 @@ export const useStore = create<Store>()(
     {
       name: storageName,
       version: 1,
-      storage: createJSONStorage(() => safeStorage),
+      storage: speicher as unknown as PersistStorage<Store>,
       partialize: (s) => ({ version: s.version, seededAt: s.seededAt, projects: s.projects, devices: s.devices, spools: s.spools, tasks: s.tasks, prints: s.prints, reports: s.reports, appointments: s.appointments, shopping: s.shopping, settings: s.settings, weather: s.weather, energy: s.energy, ui: { drafts: s.ui.drafts, recent: s.ui.recent } }) as unknown as Store,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Store>;
@@ -597,7 +635,7 @@ export const useStore = create<Store>()(
         };
         // once per browser: afterwards an island the visitor picks himself stays, also when it is one an older seed had
         let moved = true; if (isDemo) try { moved = localStorage.getItem('3druckwerkbank:inseln') === '2'; if (!moved) localStorage.setItem('3druckwerkbank:inseln', '2'); } catch { /* no storage: nothing was stored either */ }
-        if (isDemo && !moved && Array.isArray(p.projects)) p.projects = p.projects.map((pr) => { const m = DEMO_ISLANDS[pr?.id]; return m && pr.island?.kind === 'bibliothek' && m[0].includes(pr.island.libraryId) ? { ...pr, island: { ...pr.island, libraryId: m[1] } } : pr; });
+        if (isDemo && !moved && Array.isArray(p.projects)) gewandelt = true, p.projects = p.projects.map((pr) => { const m = DEMO_ISLANDS[pr?.id]; return m && pr.island?.kind === 'bibliothek' && m[0].includes(pr.island.libraryId) ? { ...pr, island: { ...pr.island, libraryId: m[1] } } : pr; });
         if (!p.projects && !p.devices && !p.spools) return { ...current, ui: { ...current.ui, drafts: p.ui?.drafts ?? {}, recent: Array.isArray(p.ui?.recent) ? p.ui.recent : [] } };
         return { ...current, ...normalizeState(p), weather: p.weather && p.weather.data && Array.isArray(p.weather.data.hourly) ? aufStand(p.weather) : undefined,   // (a forecast stored with an older reading is converted or dropped, never shown as it was: lib/weather.ts)
           ui: { ...current.ui, drafts: p.ui?.drafts && typeof p.ui.drafts === 'object' ? p.ui.drafts : {}, recent: Array.isArray(p.ui?.recent) ? p.ui.recent : [] } };
@@ -605,6 +643,16 @@ export const useStore = create<Store>()(
     },
   ),
 );
+
+// (what was just read stands in the storage already: the first hint after the start does not write it all again)
+const gelesen = () => { const o = useStore.persist.getOptions(); speicher.gelesen({ state: o.partialize?.(useStore.getState()), version: o.version }); };
+if (!gewandelt) gelesen();
+useStore.persist.onFinishHydration(gelesen); // (read again because another window wrote: what waited here was laid over it and is written now)
+// The record of the sync speaks of the workshop that stands beside it. Without that workshop (reset in another window, unreadable) it
+// says "everything was deleted here", and the next sync would delete it all in the account, for every member: such a record goes.
+if (!isDemo && !speicher.gefunden) try { localStorage.removeItem('3druckwerkbank:live'); } catch { /* no storage */ }
+/** Stands the workshop in the browser's storage? (src/lib/live.ts keeps no record beside a missing one) */
+export const storeStands = () => { try { return Object.hasOwn(localStorage, storageName); } catch { return false; } };
 
 // Until 12/2026 every import left a second full copy of the workshop here that nothing ever read (undo runs over `wrap('importJson')`).
 try { localStorage.removeItem(`${storageName}:vor-import`); } catch { /* no storage */ }

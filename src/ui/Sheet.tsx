@@ -41,8 +41,12 @@ const writes = (a: Element | null) => a instanceof HTMLTextAreaElement || (a ins
  * else AND was typed into. Saving and the form's own „Abbrechen“ close through the store and never ask. A field that an action
  * emptied again („Verbrauch buchen“, a line added with Enter) holds what it held before and does not count; neither does a field
  * the form itself rewrote (the rest of a spool after a booking).
+ *
+ * `haelt`: the sheet shows something that is gone for good once it closes, and its `onClose` asks about that itself (the recovery codes,
+ * src/ui/KontoSicherheit.tsx). Leaving then only starts that question: it answers false, so the back button keeps its entry, the search
+ * and „Ansehen“ stop, and the browser warns before a reload.
  */
-export function Sheet({ title, onClose, children, foot, icon, sofort }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; icon?: ReactNode; sofort?: boolean }) {
+export function Sheet({ title, onClose, children, foot, icon, sofort, haelt }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; icon?: ReactNode; sofort?: boolean; haelt?: boolean }) {
   const ref = useRef<HTMLElement>(null);
   const close = useRef(onClose); close.current = onClose;
   // A member who only reads the open workshop, in a sheet that would edit it (src/lib/lesen.ts): a line at the top says so, the
@@ -63,7 +67,8 @@ export function Sheet({ title, onClose, children, foot, icon, sofort }: { title:
   };
   // (a changed field that is not on the page any more - another step, another tab - still counts: its input lives on in the form)
   const unsaved = () => !direct.current && [...seen.current].some(([el, s]) => s.typed && (el.isConnected ? valueOf(el) !== s.was : s.changed));
-  const leave = useCallback(() => { if (unsaved()) { setAsk(true); return false; } close.current(); return true; }, []);
+  const holds = useRef(false); holds.current = !!haelt;
+  const leave = useCallback(() => { if (unsaved()) { setAsk(true); return false; } const held = holds.current; close.current(); return !held; }, []);
   const stay = () => { setAsk(false); const f = lastField.current; if (f && f.isConnected) f.focus(); else ref.current?.focus(); };
   // soft leaving (Wasser-Look): the sheet and its scrim stay as a picture for the look's leaving time (src/ui/gehen.ts)
   const setRef = useCallback((el: HTMLElement | null) => { ref.current = el; return gehtBogen(el); }, []);
@@ -128,7 +133,7 @@ export function Sheet({ title, onClose, children, foot, icon, sofort }: { title:
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
     const warn = (event: BeforeUnloadEvent) => {
-      if (!unsaved()) return;
+      if (!unsaved() && !holds.current) return;
       event.preventDefault();
       event.returnValue = true;
     };

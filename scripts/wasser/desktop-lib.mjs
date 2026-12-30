@@ -27,7 +27,7 @@
 // Worlds: start heute projekte druck material wetter archiv; a project's inner world: project().
 // Sheets: einstellungen konto hinweise bereich projekt projektBearbeiten geraet geraetForm geraete rolle druck
 import fs from 'fs';
-import { pw, APP, abs, ZEITEN, zeitOf, lookBefore, lookAfter, setTheme, tonOf, wetterRoute } from './lib.mjs';
+import { pw, APP, abs, alleTropfen, ZEITEN, zeitOf, lookBefore, lookAfter, setTheme, tonOf, wetterRoute } from './lib.mjs';
 export { ZEITEN };
 
 export const FORMATE = { '2000': [2000, 993], '1920': [1920, 1080] };
@@ -37,6 +37,7 @@ export async function openDesktop({ look = 'auto', format = '2000', ton = '', ze
   const t0 = zeitOf(zeit); ton = ton || 'dunkel';
   const own = !browser; const b = browser || await pw[engine].launch();
   const c = await b.newContext({ serviceWorkers: 'block', viewport: { width: w, height: h }, deviceScaleFactor: scale, timezoneId: 'Europe/Vienna', locale: 'de-AT', reducedMotion: reduced ? 'reduce' : 'no-preference', ...(video ? { recordVideo: { dir: video, size: { width: w, height: h } } } : {}) });
+  await alleTropfen(c);
   await c.addInitScript(() => { try { if (localStorage.getItem('3druckwerkbank:willkommen') === null) localStorage.setItem('3druckwerkbank:willkommen', '1'); } catch { /* private mode */ } });   // (not a first visit: the welcome window would lie over the scene)
   if (uhr !== 'steht') await c.addInitScript((t) => { const R = Date, off = t - R.now(); class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } } window.Date = D; }, t0);
   const page = await c.newPage(); const errors = [];
@@ -87,7 +88,7 @@ export async function openDesktop({ look = 'auto', format = '2000', ton = '', ze
     if (name === 'geraetForm') return at('druck', page.locator('.panel [aria-label="Gerät hinzufügen"]'));
     if (name === 'geraete') return at('druck', page.locator('.panel__head .btn', { hasText: 'verwalten' }));                  // list with tabs
     if (name === 'rolle') return at('material', page.locator('.panel .item--click'));                                         // a filament roll (form)
-    if (name === 'druck') return at('heute', page.locator('.panel-col--left .item--click'));                                  // a running print
+    if (name === 'druck') return at('heute', page.locator('.heute-druck'));                                  // a running print
     throw new Error('unknown sheet ' + name + ' (desktop: einstellungen konto hinweise bereich projekt projektBearbeiten geraet geraetForm geraete rolle druck)');
   };
   const search = async (text = '') => { await page.keyboard.press('Control+k'); await page.waitForSelector('.cmd', { timeout: 20000 }); if (text) await page.keyboard.type(text, { delay: 40 }); await page.waitForTimeout(500); };

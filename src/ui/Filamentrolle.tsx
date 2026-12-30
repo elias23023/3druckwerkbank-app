@@ -5,6 +5,8 @@ import { FAST_LEER_G } from '../lib/tagwerk';
 import { rollenzustand } from '../lib/rollensuche';
 import { availableGrams } from '../store';
 import type { Spool } from '../types';
+import type { Lebenslinie } from '../lib/rollenleben';
+import { Lebenslinienbild, type Druckwort } from './Rollenleben';
 import { IChevR, IDownload } from './Icons';
 
 type Stand = Pick<Spool, 'initialGrams' | 'remainingGrams' | 'colorHex'>;
@@ -241,20 +243,39 @@ function Etikett({ id }: { id: string }) {
   </div>;
 }
 
-export function Rollendetail({ spool }: { spool: Spool }) {
+/** The QR label of a spool, folded: it is made when somebody opens it. */
+export function Rollenqr({ id }: { id: string }) {
   const [expanded, setExpanded] = useState(false);
-  return <>
-    <div className="rollendetail">
-      <Filamentrolle spool={spool} />
-      <div className="rolleninfo">
+  return <details className="rollenetikett" onToggle={e => setExpanded(e.currentTarget.open)}>
+    <summary>QR-Etikett für die Rolle</summary>
+    {expanded ? <Etikett key={id} id={id} /> : null}
+  </details>;
+}
+
+/** What the head of the sheet needs for the life line (src/ui/Rollenleben.tsx); without it the head only says what is on the spool. */
+export interface Leben { linie: Lebenslinie; jetzt: number; wort: Druckwort; onDruck?: (printId: string) => void }
+
+/** The head of a spool's sheet: the drawn spool, what is on it, and the line of its life. A station chosen on the line shows
+ *  the spool as it was then. Both texts lie in one place, so nothing jumps when the choice changes. */
+export function Rollendetail({ spool, leben, satz }: { spool: Spool; leben?: Leben; /** how long the rest lasts; without it, what was used */ satz?: string }) {
+  const [wahl, setWahl] = useState(-1);
+  const l = leben?.linie, i = l && wahl < l.stationen.length ? wahl : -1, st = l && i >= 0 ? l.stationen[i] : undefined;
+  const damals = st ? { ...spool, remainingGrams: st.rest } : spool;
+  return <div className={'rollendetail' + (l ? ' rollendetail--leben' : '')} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setWahl(-1); }}>
+    <Filamentrolle spool={damals} />
+    <div className="rl-stand">
+      <div className="rolleninfo" data-weg={st ? '' : undefined}>
         <b>{fmtGrams(spool.remainingGrams)} von {fmtGrams(spool.initialGrams)} übrig</b>
         <Reserve spool={spool} detail />
-        <span className="muted">{fmtGrams(Math.max(0, spool.initialGrams - spool.remainingGrams))} verbraucht</span>
+        <span className="muted">{satz ?? fmtGrams(Math.max(0, spool.initialGrams - spool.remainingGrams)) + ' verbraucht'}</span>
       </div>
+      {st ? <div className="rolleninfo">
+        <b>{st.etwa ? 'etwa ' : ''}{fmtGrams(st.rest)} von {fmtGrams(spool.initialGrams)}</b>
+        <span className="rollenstand" aria-hidden="true"><i style={{ width: fraction(damals) * 100 + '%' }} /></span>
+        <span>{st.t > 0 ? 'Stand am ' + fmtDate(new Date(st.t).toISOString()) : 'Stand ohne Datum'}</span>
+        <button type="button" className="link rl-heute" onClick={() => setWahl(-1)}>Zurück zu heute</button>
+      </div> : null}
     </div>
-    <details className="rollenetikett" onToggle={e => setExpanded(e.currentTarget.open)}>
-      <summary>QR-Etikett für die Rolle</summary>
-      {expanded ? <Etikett key={spool.id} id={spool.id} /> : null}
-    </details>
-  </>;
+    {leben && l ? <Lebenslinienbild l={l} farbe={color(spool)} wahl={i} onWahl={setWahl} jetzt={leben.jetzt} wort={leben.wort} onDruck={leben.onDruck} /> : null}
+  </div>;
 }

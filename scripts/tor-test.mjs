@@ -66,24 +66,24 @@ t('Störungsseite: fragt von selbst wieder, ohne Skript und ohne Symbol der App'
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
 const later = () => { let go; const p = new Promise((r) => { go = r; }); return { p, go }; };
 const stage = async ({ hash = '', health = [], post = async () => ({ status: 200, body: { ok: true } }) } = {}) => {
-  const els = new Map(); const posts = [];
+  const els = new Map(); const posts = [], bodies = []; const body = {};
   const el = (id) => {
     if (id === 'i' || id === 's') return null; // no island, no late notice
-    if (!els.has(id)) { const attrs = {}; const on = {}; els.set(id, { value: '', textContent: '', className: '', type: id === 'p' ? 'password' : '', on, classList: { add() {}, remove() {} }, setAttribute(k, v) { attrs[k] = String(v); }, getAttribute: (k) => attrs[k] ?? null, addEventListener(ev, fn) { on[ev] = fn; }, focus() {}, select() {}, remove() {} }); }
+    if (!els.has(id)) { const attrs = {}; const on = {}; els.set(id, { value: '', style: {}, textContent: '', className: '', type: id === 'p' ? 'password' : '', on, classList: { add() {}, remove() {} }, setAttribute(k, v) { attrs[k] = String(v); }, getAttribute: (k) => attrs[k] ?? null, addEventListener(ev, fn) { on[ev] = fn; }, focus() {}, select() {}, remove() {} }); }
     return els.get(id);
   };
   const location = { hash, pathname: '/', search: '', reload() {} };
-  const answer = (status, body) => ({ status, ok: status >= 200 && status < 300, headers: { get: () => null }, json: async () => body });
-  const fetch = async (url) => {
-    if (url !== '/api/health') { posts.push(url); const r = await post(url); return answer(r.status, r.body); }
+  const answer = (status, body, wait = null) => ({ status, ok: status >= 200 && status < 300, headers: { get: (h) => (h === 'Retry-After' ? wait : null) }, json: async () => body });
+  const fetch = async (url, o = {}) => {
+    if (url !== '/api/health') { posts.push(url); bodies.push(o.body ? JSON.parse(o.body) : {}); const r = await post(url); return answer(r.status, r.body, r.wait); }
     const next = await health.shift(); if (typeof next !== 'boolean') throw new Error('kein Netz');
     return answer(200, { configured: true, private: true, mail: next });
   };
   const store = { getItem: () => null, setItem() {}, removeItem() {} };
-  vm.runInNewContext(js.body, { document: { getElementById: el, querySelector: () => null, body: {}, title: '' }, window: { addEventListener() {} }, navigator: {}, location, history: { replaceState(_a, _b, to) { location.hash = to.includes('#') ? to.slice(to.indexOf('#')) : ''; } }, sessionStorage: store, localStorage: store, matchMedia: () => ({ matches: false }), setTimeout: () => 0, fetch, Blob });
+  vm.runInNewContext(js.body, { document: { getElementById: el, querySelector: () => null, body, title: '' }, window: { addEventListener() {} }, navigator: {}, location, history: { replaceState(_a, _b, to) { location.hash = to.includes('#') ? to.slice(to.indexOf('#')) : ''; } }, sessionStorage: store, localStorage: store, matchMedia: () => ({ matches: false }), setTimeout: () => 0, fetch, Blob });
   await flush();
   const m = el('m'); const b = el('b');
-  return { m, e: el('e'), location, posts, locked: () => b.getAttribute('aria-disabled') === 'true', other: async () => { el('v').on.click(); await flush(); }, submit: async () => { el('f').on.submit({ preventDefault() {} }); await flush(); } };
+  return { m, b, e: el('e'), p: el('p'), c: el('c'), body, bodies, location, posts, locked: () => b.getAttribute('aria-disabled') === 'true', other: async () => { el('v').on.click(); await flush(); }, submit: async () => { el('f').on.submit({ preventDefault() {} }); await flush(); } };
 };
 const NO_MAIL = /^Dieser Server kann gerade keine E-Mails senden\./;
 let s = await stage();
@@ -122,6 +122,29 @@ s = await stage({ hash: '#/konto/reset/abc', health: [false] });
 t('gekürzter Link, Mail nicht bereit: beides gesagt, kein Angebot', /^Der Link ist unvollständig\. Dieser Server kann gerade keine E-Mails senden\./.test(s.m.textContent) && !/Fordere/.test(s.m.textContent) && s.locked(), s.m.textContent);
 s = await stage({ hash: '#/konto/reset/' + 'b'.repeat(64), health: [true], post: async () => ({ status: 200, body: { ok: true, alive: false } }) });
 t('toter Link: Satz bleibt stehen, wenn die Mail-Antwort kommt', s.m.textContent === 'Der Link ist abgelaufen oder wurde schon benutzt. Fordere hier einen neuen an.' && !s.locked(), s.m.textContent);
+
+// ---- the second step: the fourth state of the same form
+t('Feld für den Code: steht da, gesperrt und unsichtbar, bis er gefragt ist', /<input id="c" type="text" name="code" autocomplete="one-time-code" inputmode="numeric"[^>]* disabled>/.test(page.body) && /#lc,\.modus-code #le\{display:none\}/.test(css.body) && /<label for="c">/.test(page.body));
+t('die Seite selbst sagt nicht, ob jemand den zweiten Schritt hat', !/zweite[rn]? Schritt/i.test(page.body));
+const TICKET = 'c'.repeat(64); const antworten = (...list) => async () => list.shift(); const noetig = { status: 401, body: { ok: false, kind: 'second', error: 'Code nötig.', ticket: TICKET } };
+s = await stage({ post: antworten(noetig, { status: 401, body: { ok: false, kind: 'code' } }, { status: 200, body: { ok: true } }) }); s.e.value = 'a@b.at'; s.p.value = 'geheim12'; await s.submit();
+t('Passwort stimmt, Code nötig: das Feld kommt, das Passwort ist aus dem Formular, kein Fehler', s.body.className === 'modus-code' && s.p.value === '' && s.p.disabled && s.e.disabled && !s.c.disabled && s.m.textContent === '' && !s.locked(), s.m.textContent);
+s.c.value = '12345'; await s.submit(); t('ein halber Code wird nicht gesendet', s.posts.length === 1 && /6 Ziffern/.test(s.m.textContent));
+s.c.value = '000 000'; await s.submit(); t('falscher Code: ein eigener Satz, das Feld bleibt', s.posts[1] === '/api/auth/second' && s.bodies[1].ticket === TICKET && !('password' in s.bodies[1]) && /^Der Code stimmt nicht/.test(s.m.textContent) && s.body.className === 'modus-code', s.m.textContent);
+s.c.value = '1234 5678 9012'; await s.submit(); t('ein Wiederherstellungscode geht im selben Feld, dann öffnet sich die Werkstatt', s.posts[2] === '/api/auth/second' && s.bodies[2].code === '1234 5678 9012' && s.locked());
+for (const [wait, want, zu] of [['68400', /^Für heute .*Nimm bitte einen Wiederherstellungscode/, false], ['600', /warte 10 Minuten/, true]]) {
+  s = await stage({ post: antworten(noetig, { status: 429, wait, body: { ok: false, kind: 'rate' } }) }); s.e.value = 'a@b.at'; s.p.value = 'geheim12'; await s.submit(); s.c.value = '123456'; await s.submit();
+  t(`zu viele Codes, Wartezeit ${wait} s: ein wahrer Satz, der Knopf ${zu ? 'ruht' : 'bleibt für den Wiederherstellungscode frei'}`, want.test(s.m.textContent) && s.locked() === zu, `${s.m.textContent} ${s.locked()}`);
+}
+for (const [left, want] of [[0, /^Kein Wiederherstellungscode mehr/], [1, /^Noch ein /], [2, /^Noch 2 /]]) {
+  s = await stage({ post: antworten(noetig, { status: 200, body: { ok: true, codesLeft: left } }) }); s.e.value = 'a@b.at'; s.p.value = 'geheim12'; await s.submit(); s.c.value = '123456789012'; await s.submit();
+  const da = want.test(s.m.textContent) && !s.locked() && s.b.textContent === 'Weiter zur Werkstatt' && s.c.value === ''; await s.submit(); const doppelt = s.b.textContent === 'Weiter zur Werkstatt'; await new Promise((r) => setTimeout(r, 850)); await s.submit();
+  t(`noch ${left} Wiederherstellungscodes: es steht da, bevor die Werkstatt aufgeht, und ein Doppelklick geht nicht darüber hinweg`, da && doppelt && s.b.textContent === 'Die Werkstatt öffnet sich …' && s.posts.filter((x) => x.startsWith('/api/auth/')).length === 2, `${da} ${doppelt} ${s.m.textContent} ${s.b.textContent}`);
+}
+s = await stage({ post: antworten(noetig, { status: 200, body: { ok: true, codesLeft: 3 } }) }); s.e.value = 'a@b.at'; s.p.value = 'geheim12'; await s.submit(); s.c.value = '123456789012'; await s.submit(); t('noch genug Codes: die Werkstatt geht gleich auf', s.locked() && s.m.textContent === '');
+s = await stage({ post: antworten(noetig, { status: 400, body: { ok: false, kind: 'ticket' } }) }); s.e.value = 'a@b.at'; s.p.value = 'geheim12'; await s.submit(); s.c.value = '123456'; await s.submit(); t('zu lange gewartet: zurück zum Passwort, mit Grund', s.body.className === 'modus-an' && /zu lange gedauert/.test(s.m.textContent) && s.c.disabled && s.c.value === '', s.m.textContent);
+s = await stage({ post: antworten(noetig, { status: 401, body: { ok: false } }) }); s.e.value = 'a@b.at'; s.p.value = 'geheim12'; await s.submit(); await s.other(); t('zurück zum Anmelden: Code und Ticket sind weg', s.body.className === 'modus-an' && s.c.disabled && !s.e.disabled); s.p.value = 'x'; await s.submit(); t('und das nächste Anmelden geht wieder mit Adresse und Passwort', s.posts[1] === '/api/auth/login' && !('ticket' in s.bodies[1]) && s.m.textContent === 'E-Mail oder Passwort stimmen nicht.');
+s = await stage({ hash: '#/konto/reset/' + 'b'.repeat(64), post: antworten({ status: 200, body: { ok: true, alive: true } }, noetig) }); s.p.value = 'neues-passwort'; await s.submit(); t('neues Passwort bei zweitem Schritt: gespeichert, der Code fehlt noch, der Link ist aus der Adresse', s.body.className === 'modus-code' && /^Dein neues Passwort gilt\./.test(s.m.textContent) && s.m.className === 'meldung meldung--gut' && s.location.hash === '', s.m.textContent);
 
 // a server without the built app: the page does without pictures and fonts
 const leer = fs.mkdtempSync(path.join(os.tmpdir(), 'tor-leer-')); const kahl = makeGate({ pub: leer });

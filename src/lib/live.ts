@@ -10,7 +10,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { loadBambu, setLeseRolle } from './bambu';
-import { useStore, storeWriteFailed, suggestedProgress } from '../store';
+import { useStore, flushStore, storeStands, storeWriteFailed, suggestedProgress } from '../store';
 import type { PersistedState, Project } from '../types';
 import { basesOff, keepRecord } from './abgleichBasis';
 import { internals as c } from './cloud';
@@ -102,9 +102,10 @@ const count = (m: Values) => { const n = (p: string) => [...m.keys()].filter((k)
 /** Stand in den Store legen; danach gilt alles außer `keep` als abgeglichen. */
 function apply(m: Values, keep: Set<string> = new Set(), andere = false) {
   applying = true; basesOff(true); try { useStore.getState().applyLive(toState(m), andere); } finally { applying = false; basesOff(armed); }
-  const cur = items(); lastObj = new Map();
+  const cur = items(); const seen = lastObj; lastObj = new Map();
   for (const k of [...synced.keys()]) if (!keep.has(k) && !cur.has(k)) synced.delete(k);
-  for (const [k, v] of cur) if (!keep.has(k)) synced.set(k, JSON.stringify(v));
+  // (an entry that is still the same object was compared before and is not written out again: the store keeps unchanged entries, `normalizeOver`)
+  for (const [k, v] of cur) if (!keep.has(k)) { if (!(seen.get(k) === v && synced.has(k))) synced.set(k, JSON.stringify(v)); lastObj.set(k, v); }
 }
 const refused = new Refusals();
 const rounds = new Rounds(); // entries the server did not store because somebody else wrote them meanwhile: how often in a row
@@ -115,11 +116,18 @@ function diff(all = false): Op[] {
   for (const k of synced.keys()) if (!cur.has(k)) ops.push({ key: k, value: null });
   return ops;
 }
+/** The checksum of what is agreed on an entry, reckoned once per content: `saveMeta` runs after every push, over every entry of the workshop. */
+const sums = new Map<string, [text: string, sum: string]>();
+const sumOf = (k: string, text: string) => { const had = sums.get(k); if (had && had[0] === text) return had[1]; const sum = c.hash(text); sums.set(k, [text, sum]); return sum; };
 function saveMeta() {
+  flushStore(true); // a large workshop is written a moment later than it changes: the record below must not be newer than the workshop it speaks of
   // the store itself could not be written (storage full): without this record the next start takes the safe way (ask, or take the server's state)
   // instead of sending the old stored copy as own changes and deletions
-  if (storeWriteFailed) { try { localStorage.removeItem(META_KEY); } catch { /* ignore */ } return; }
-  const hashes: Record<string, string> = {}; for (const [k, v] of synced) hashes[k] = c.hash(v);
+  // (the room the record took may be what the workshop needed: tried once more). The same when the workshop is no longer there (another window took
+  // it out): a record beside nothing says "all of it was deleted here", and the next start would delete it in the account.
+  if (storeWriteFailed || !storeStands()) { try { localStorage.removeItem(META_KEY); } catch { /* ignore */ } basesFor = ''; if (!storeWriteFailed) return; flushStore(true); if (storeWriteFailed || !storeStands()) return; }
+  if (sums.size > synced.size + 500) sums.clear(); // (entries of a workshop that was open before)
+  const hashes: Record<string, string> = {}; for (const [k, v] of synced) hashes[k] = sumOf(k, v);
   const bases = basesNow(); basesFor = bases ? Object.keys(bases).join('\n') : '';
   const record = (b?: Record<string, string>) => JSON.stringify({ userId, wid, rev, hashes, ...(shut ? { shut } : {}), ...(b ? { bases: b } : {}) } satisfies Meta);
   // (full storage: once more without the bases, see `keepRecord`; the record is then asked for again when the list of waiting entries changes)
@@ -342,6 +350,7 @@ async function sendOnce(g: number) {
           else { synced.set(o.key, o.text!); lastObj.set(o.key, o.value); }
         }
         if (part.length > clash.size) sent = true;
+        if (part.some((o) => o.value === null && !clash.has(o.key)) && refused.roomMade()) again = true;
         // kept: the server kept an entry of its own instead of ours (a booked print over our older copy, or an entry that already
         // equals what we sent, written in a revision we have not loaded): load. It says nothing about a booking, and no hint goes by it.
         const gap = r.rev !== newRev + 1 || !!r.kept || clash.size > 0;
@@ -410,7 +419,8 @@ async function pull(g: number, quiet = false) {
       news.add(others);
     }
     rev = Math.max(rev, r.rev); saveMeta(); revive(g);
-    if (merged.length) { sayMerged(merged); resend(); }
+    if (merged.length) sayMerged(merged);
+    if ((r.items.some((it) => it.value === null) && refused.roomMade()) || merged.length) resend();
     if (!quiet && c.getSync().status === 'fehler' && !diff().length) c.setSync({ status: 'bereit', error: undefined });
   } catch (e) { if (g !== gen) return; const err = e as { status?: number }; if (err.status === 401) ended(); else if (err.status === 404) { dropPictures(); void start(userId); } }
 }

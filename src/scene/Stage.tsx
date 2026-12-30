@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Landscape } from './Landscape';
 import { LOOK_META, NIGHT_LOOKS, type Look } from './looks';
 import { NachtContext } from './nacht';
 import { setRahmen } from './rahmen';
+import { FLUG_MS, KAMERA, flug, unterwegs, type Ort } from './kamera';
 import { Clouds } from './Clouds';
 import { WeatherFx } from './WeatherFx';
 import { SeasonFx } from './SeasonFx';
@@ -19,6 +20,29 @@ const TINTS: Record<WorldId | 'start', string> = {
   wetter: 'radial-gradient(70% 60% at 50% 60%, rgba(120,190,255,.6), transparent 70%)',
   archiv: 'radial-gradient(70% 60% at 50% 60%, rgba(220,180,110,.55), transparent 70%)',
 };
+
+/** PROTOTYPE, off (KAMERA in ./kamera.ts): after every render, an island whose place or width has changed flies there with transform only. */
+function useKamera(ref: RefObject<HTMLDivElement | null>, an: boolean) {
+  const orte = useRef(new Map<HTMLElement, { von: Ort; nach: Ort; seit: number; lauf: Animation[] }>());
+  useLayoutEffect(() => {
+    const f = an ? ref.current?.querySelector<HTMLElement>('.islands') : null; if (!f) return;
+    ref.current!.toggleAttribute('data-kamera', true);
+    const m = orte.current, now = performance.now(); let mass: { w: number; h: number } | null = null;
+    for (const el of m.keys()) if (!el.isConnected) m.delete(el);
+    for (const el of f.querySelectorAll<HTMLElement>(':scope > .island')) {
+      // (places are kept in percent of the frame, as the inline style names them: comparing them costs no layout)
+      const neu = { x: parseFloat(el.style.left), y: parseFloat(el.style.top), w: parseFloat(el.style.width) }, alt = m.get(el);
+      if (alt && alt.nach.x === neu.x && alt.nach.y === neu.y && alt.nach.w === neu.w) continue;
+      if (!alt) { m.set(el, { von: neu, nach: neu, seit: -1e9, lauf: [] }); continue; }
+      const von = unterwegs(alt.von, alt.nach, (now - alt.seit) / FLUG_MS); alt.lauf.forEach((a) => a.cancel());   // (a second change on the way: on from where it is)
+      mass ??= { w: f.clientWidth, h: f.clientHeight };
+      const px = (o: Ort): Ort => ({ x: o.x / 100 * mass!.w, y: o.y / 100 * mass!.h, w: o.w / 100 * mass!.w });
+      const bild = flug(px(von), px(neu), el.offsetHeight), opt = { duration: FLUG_MS, easing: 'linear' };
+      const lauf = [el.animate(bild.insel, opt)]; const schild = el.querySelector('.island__label'); if (schild) lauf.push(schild.animate(bild.schild, opt));
+      m.set(el, { von, nach: neu, seit: now, lauf });
+    }
+  });
+}
 
 /** Who moves with the mouse: exactly the elements whose transform reads --px/--py in global.css. */
 const MOVED = '.land img, .clouds, .sun-glow, .island';
@@ -58,6 +82,7 @@ export function Stage({ phase, look, world, parallax, islands, children, weather
     const ro = new ResizeObserver(() => setRahmen(f.clientWidth)); ro.observe(f);
     return () => { ro.disconnect(); setRahmen(0); };
   }, []);
+  useKamera(ref, !still && KAMERA);
   useEffect(() => { if (ref.current) ref.current.scrollTop = 0; }, [world]);
   return (
     <div className="stage" data-world={world} data-wasser="desktop" ref={ref} data-scene-ready={ready ? 'true' : 'false'} data-phase={phase} data-look={look} data-night={night ? 'true' : 'false'} data-season={season} style={{ ['--sx' as string]: m.sx, ['--sy' as string]: m.sy, ['--season-filter' as string]: SEASON_META[season].islandFilter }}>

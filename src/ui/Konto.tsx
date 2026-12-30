@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { Field, Seg } from './Glass';
 import { IUser, IRefresh, IChevR } from './Icons';
-import { useAuth, useSyncState, signInWithEmail, signUpWithEmail, signInWithGoogleCredential, sendPasswordReset, resetPassword, resetWho, signOut, signOutEverywhere, syncNow, takeRemote, renderGoogleButton, readBackup, restoreBackup, backupFits, conflictSides, askHealth, forgetAccount, internals, type SyncCounts, type AuthState, type SyncState } from '../lib/cloud';
+import { useAuth, useSyncState, signInWithEmail, signUpWithEmail, signInWithGoogleCredential, sendPasswordReset, resetPassword, resetWho, confirmEmail, confirmWho, signInWithCode, signOut, signOutEverywhere, syncNow, takeRemote, renderGoogleButton, readBackup, restoreBackup, backupFits, conflictSides, askHealth, forgetAccount, internals, type SyncCounts, type AuthState, type SyncState } from '../lib/cloud';
 import { fmtTime, fmtDate, mehr } from '../lib/format';
 import { isDemo, switchWorkspace } from '../lib/workspace';
 import { sicherungName } from '../lib/sicherung';
@@ -14,6 +14,8 @@ import { fehlerSatz, abgleichSatz, zeichen, vergleich, unterschiedSatz, folgeSat
 import { entryTarget } from '../lib/eintragZiel';
 import { KontoZeichenBild } from './KontoZeichen';
 import { werkstattName } from './Bereich';
+import { useSicherheit, sicherTitel, SicherheitInhalt, SicherheitFuss } from './KontoSicherheit';
+import { codeGanz, restSatz } from '../lib/geraete';
 import { navigate, parseHash } from '../router';
 
 /**
@@ -41,7 +43,7 @@ function useFrage(): { frage: OffeneFrage | null; fragen: Fragen } {
   const fragen = useRef<Fragen>((f) => new Promise<boolean>((resolve) => {
     offen.current?.antwort(false); // a question that still stood: not confirmed
     const von = document.activeElement instanceof HTMLElement ? document.activeElement : null; // the button that asked gets the focus back
-    const q: OffeneFrage = { ...f, antwort: (ja) => { if (offen.current !== q) return; offen.current = null; setFrage(null); resolve(ja); if (von?.isConnected) setTimeout(() => { if (von.isConnected && !von.matches(':disabled')) von.focus({ preventScroll: true }); }, 0); } };
+    const q: OffeneFrage = { ...f, antwort: (ja) => { if (offen.current !== q) return; offen.current = null; setFrage(null); resolve(ja); if (von?.isConnected) setTimeout(() => { if (!offen.current && von.isConnected && !von.matches(':disabled')) von.focus({ preventScroll: true }); }, 0); } };
     offen.current = q; setFrage(q);
   }));
   useEffect(() => () => { offen.current?.antwort(false); }, []); // the sheet closed under the question: nothing was confirmed
@@ -74,15 +76,19 @@ function Wer({ name, email, avatar, weg }: { name?: string | null; email: string
 }
 
 // ---- the forms ----
-type Modus = 'anmelden' | 'registrieren' | 'passwort' | 'neuesPasswort';
-const TITEL: Record<Modus, string> = { anmelden: 'Anmelden', registrieren: 'Neues Konto', passwort: 'Passwort vergessen', neuesPasswort: 'Neues Passwort' };
-const TAT: Record<Modus, string> = { anmelden: 'Anmelden', registrieren: 'Konto anlegen', passwort: 'Link senden', neuesPasswort: 'Passwort setzen' };
-const WARTET: Record<Modus, string> = { anmelden: 'Melde an …', registrieren: 'Lege Konto an …', passwort: 'Sende …', neuesPasswort: 'Setze Passwort …' };
+// `bestaetigen`: the link of the confirmation mail, which needs the password chosen at the registration. `code`: the password was right
+// and the account has the second step; nobody comes to this form before that.
+type Modus = 'anmelden' | 'registrieren' | 'passwort' | 'neuesPasswort' | 'bestaetigen' | 'code';
+const TITEL: Record<Modus, string> = { anmelden: 'Anmelden', registrieren: 'Neues Konto', passwort: 'Passwort vergessen', neuesPasswort: 'Neues Passwort', bestaetigen: 'Konto bestätigen', code: 'Code eingeben' };
+const TAT: Record<Modus, string> = { anmelden: 'Anmelden', registrieren: 'Konto anlegen', passwort: 'Link senden', neuesPasswort: 'Passwort setzen', bestaetigen: 'Konto anlegen', code: 'Anmelden' };
+const WARTET: Record<Modus, string> = { anmelden: 'Melde an …', registrieren: 'Lege Konto an …', passwort: 'Sende …', neuesPasswort: 'Setze Passwort …', bestaetigen: 'Lege Konto an …', code: 'Melde an …' };
 const SATZ: Record<Modus, string> = {
   anmelden: 'Melde dich an, dann ist deine Werkstatt auf jedem Gerät da, auf dem du dich anmeldest.',
   registrieren: 'Lege ein Konto an. „Meine Werkstatt“ aus diesem Browser zieht mit um.',
   passwort: 'Gib deine E-Mail-Adresse ein. Du bekommst einen Link für ein neues Passwort.',
   neuesPasswort: 'Wähle ein neues Passwort für dein Konto.',
+  bestaetigen: 'Gib das Passwort ein, das du beim Registrieren gewählt hast. Dann ist dein Konto angelegt.',
+  code: 'Öffne deine Authenticator-App und gib den Code ein, der dort für 3Druckwerkbank steht.',
 };
 /** What the sheet shows right after a form did its work, until it is closed: a short „Geschafft“ instead of the management view. */
 type Geschafft = 'neu' | 'angemeldet' | 'passwort';
@@ -91,24 +97,30 @@ const GESCHAFFT: Record<Geschafft, { titel: string; kopf: string; weiter: string
   angemeldet: { titel: 'Angemeldet', kopf: 'Du bist angemeldet.', weiter: 'Fertig' },
   passwort: { titel: 'Geschafft', kopf: 'Dein neues Passwort gilt.', weiter: 'Fertig' },
 };
-interface FormStand { mode: Modus; email: string; password: string; zeigen: boolean; busy: boolean; err: string }
+interface FormStand { mode: Modus; email: string; password: string; zeigen: boolean; busy: boolean; err: string; code: string; ticket: string; /** the code belongs to a new password that already holds */ nachReset: boolean }
+const LEER = { password: '', zeigen: false, err: '', code: '', ticket: '', nachReset: false };
 function Formular({ id, s, auth, gref, mailRef, pwRef, set, wechsel, submit }: {
   id: string; s: FormStand; auth: AuthState; gref: RefObject<HTMLDivElement | null>; mailRef: RefObject<HTMLInputElement | null>; pwRef: RefObject<HTMLInputElement | null>;
   set: (p: Partial<FormStand>) => void; wechsel: (m: Modus) => void; submit: (e: FormEvent) => void;
 }) {
-  const hid = useId(); const { mode } = s; const neu = mode !== 'anmelden';
+  const hid = useId(); const { mode } = s; const neu = mode === 'registrieren' || mode === 'neuesPasswort'; const selbst = mode === 'anmelden' || mode === 'registrieren';
   return (
     <>
-      {mode === 'anmelden' || mode === 'registrieren' ? <div className="konto-wahl" role="group" aria-label="Anmelden oder neues Konto"><Seg value={mode} options={[{ v: 'anmelden', l: 'Anmelden' }, { v: 'registrieren', l: 'Neues Konto' }]} onChange={wechsel} /></div> : null}
-      <p className="small">{mode === 'neuesPasswort' && s.email ? <>Wähle ein neues Passwort für <b>{s.email}</b>.</> : SATZ[mode]}</p>
-      {mode !== 'neuesPasswort' && mode !== 'passwort' && auth.google ? <><div ref={gref} className="konto-google-slot" /><div className="konto-oder"><span>oder mit E-Mail</span></div></> : null}
+      {selbst ? <div className="konto-wahl" role="group" aria-label="Anmelden oder neues Konto"><Seg value={mode} options={[{ v: 'anmelden', l: 'Anmelden' }, { v: 'registrieren', l: 'Neues Konto' }]} onChange={wechsel} /></div> : null}
+      <p className="small">{mode === 'neuesPasswort' && s.email ? <>Wähle ein neues Passwort für <b>{s.email}</b>.</> : mode === 'bestaetigen' && s.email ? <>Gib das Passwort ein, das du beim Registrieren gewählt hast. Dann ist das Konto <b>{s.email}</b> angelegt.</> : mode === 'code' && s.nachReset ? <><b>Dein neues Passwort gilt.</b> Zum Anmelden fehlt noch der Code aus deiner Authenticator-App.</> : SATZ[mode]}</p>
+      {selbst && auth.google ? <><div ref={gref} className="konto-google-slot" /><div className="konto-oder"><span>oder mit E-Mail</span></div></> : null}
       {/* (key: another form is another set of fields, so the first one takes the focus again) */}
       <form id={id} key={mode} onSubmit={submit} className="col konto-form" aria-busy={s.busy || undefined}>
-        {mode !== 'neuesPasswort' ? <Field label="E-Mail-Adresse"><input ref={mailRef} className="input" type="email" inputMode="email" autoComplete="email" required autoFocus={!s.email || mode === 'passwort'} readOnly={s.busy} value={s.email} onChange={(e) => set({ email: e.target.value, err: '' })} /></Field> : null}
-        {mode !== 'passwort' ? (
+        {selbst || mode === 'passwort' ? <Field label="E-Mail-Adresse"><input ref={mailRef} className="input" type="email" inputMode="email" autoComplete="email" required autoFocus={!s.email || mode === 'passwort'} readOnly={s.busy} value={s.email} onChange={(e) => set({ email: e.target.value, err: '' })} /></Field> : null}
+        {mode === 'code' ? (
+          <Field label="Code">
+            <input ref={pwRef} className="input konto-code" type="text" name="code" inputMode="numeric" autoComplete="one-time-code" autoCorrect="off" spellCheck={false} placeholder="123456" maxLength={20} required autoFocus aria-describedby={hid} readOnly={s.busy} value={s.code} onChange={(e) => set({ code: e.target.value, err: '' })} />
+            <span className="xs muted" id={hid}>Oder ein Wiederherstellungscode.</span>
+          </Field>
+        ) : mode !== 'passwort' ? (
           <Field label={mode === 'neuesPasswort' ? 'Neues Passwort' : 'Passwort'}>
             <div className="konto-pw">
-              <input ref={pwRef} className="input" type={s.zeigen ? 'text' : 'password'} autoComplete={neu ? 'new-password' : 'current-password'} required minLength={neu ? 8 : 1} maxLength={1000} autoFocus={mode === 'neuesPasswort' || !!s.email} aria-describedby={neu ? hid : undefined} readOnly={s.busy} value={s.password} onChange={(e) => set({ password: e.target.value, err: '' })} />
+              <input ref={pwRef} className="input" type={s.zeigen ? 'text' : 'password'} autoComplete={neu ? 'new-password' : 'current-password'} required minLength={neu ? 8 : 1} maxLength={1000} autoFocus={mode === 'neuesPasswort' || mode === 'bestaetigen' || !!s.email} aria-describedby={neu ? hid : undefined} readOnly={s.busy} value={s.password} onChange={(e) => set({ password: e.target.value, err: '' })} />
               <button className="btn btn--sm btn--ghost konto-pw__zeigen" type="button" aria-label={s.zeigen ? 'Passwort verbergen' : 'Passwort zeigen'} onClick={() => set({ zeigen: !s.zeigen })}>{s.zeigen ? 'Verbergen' : 'Zeigen'}</button>
             </div>
             {neu ? <span className="xs muted" id={hid}>Mindestens 8 Zeichen.</span> : null}
@@ -116,23 +128,24 @@ function Formular({ id, s, auth, gref, mailRef, pwRef, set, wechsel, submit }: {
         ) : null}
         <Meldung text={s.err} />
         <div className="konto-wege">
-          {mode === 'anmelden' ? <button className="btn btn--ghost" type="button" onClick={() => wechsel('passwort')}>Passwort vergessen?</button> : null}
-          {mode === 'passwort' || mode === 'neuesPasswort' ? <button className="btn btn--ghost" type="button" onClick={() => wechsel('anmelden')}>Zurück zur Anmeldung</button> : null}
+          {mode === 'anmelden' ? <button className="btn btn--ghost" type="button" disabled={s.busy} onClick={() => wechsel('passwort')}>Passwort vergessen?</button> : null}
+          {selbst ? null : <button className="btn btn--ghost" type="button" disabled={s.busy} onClick={() => wechsel('anmelden')}>Zurück zur Anmeldung</button>}
           {/* a link that ran out or was used: the next step is a new one */}
-          {mode === 'neuesPasswort' && s.err ? <button className="btn btn--ghost" type="button" onClick={() => wechsel('passwort')}>Neuen Link anfordern</button> : null}
+          {mode === 'neuesPasswort' && s.err ? <button className="btn btn--ghost" type="button" disabled={s.busy} onClick={() => wechsel('passwort')}>Neuen Link anfordern</button> : null}
+          {mode === 'bestaetigen' && s.err ? <button className="btn btn--ghost" type="button" disabled={s.busy} onClick={() => wechsel('registrieren')}>Noch einmal registrieren</button> : null}
         </div>
       </form>
     </>
   );
 }
 
-export function KontoSheet({ resetToken, neu, email }: { resetToken?: string; neu?: boolean; /** the address just confirmed */ email?: string }) {
+export function KontoSheet({ resetToken, neu, bestaetigen }: { resetToken?: string; neu?: boolean; /** the token of a confirmation mail */ bestaetigen?: string }) {
   const close = useStore((s) => s.closeSheet);
   const toast = useStore((s) => s.toast);
   const open = useStore((s) => s.openSheet);
   const auth = useAuth();
   const sync = useSyncState();
-  const [form, setForm] = useState<FormStand>(() => ({ mode: resetToken ? 'neuesPasswort' : neu && !auth.last ? 'registrieren' : 'anmelden', email: resetToken ? '' : email ?? (auth.user ? '' : auth.last?.email ?? ''), password: '', zeigen: false, busy: false, err: '' }));
+  const [form, setForm] = useState<FormStand>(() => ({ ...LEER, mode: resetToken ? 'neuesPasswort' : bestaetigen ? 'bestaetigen' : neu && !auth.last ? 'registrieren' : 'anmelden', email: resetToken || bestaetigen || auth.user ? '' : auth.last?.email ?? '', busy: false }));
   const set = (p: Partial<FormStand>) => setForm((f) => ({ ...f, ...p }));
   const [post, setPost] = useState<{ art: 'bestaetigen' | 'reset'; email: string } | null>(null);
   const [geschafft, setGeschafft] = useState<Geschafft | null>(null);
@@ -142,6 +155,10 @@ export function KontoSheet({ resetToken, neu, email }: { resetToken?: string; ne
   const fid = useId();
   const { frage, fragen } = useFrage();
   const weg = useKontoLoeschen(auth.user, fragen);
+  const sich = useSicherheit(auth.user, fragen);
+  const [reste, setReste] = useState<number | null>(null);   // recovery codes left, after one was used to sign in
+  const wartend = useRef(bestaetigen);                        // the link of a new account that is not used yet
+  const [link, setLink] = useState<{ email?: string } | null>(null); // what the server says about it while somebody is signed in (no address: it is dead)
   const { mode, busy } = form;
 
   // Whoever signs in or out, by whatever way (the form, Google, „Abmelden“, a session that ended): the password leaves the form.
@@ -149,35 +166,51 @@ export function KontoSheet({ resetToken, neu, email }: { resetToken?: string; ne
   const uid = auth.user?.id; const letzte = auth.last?.email ?? ''; const war = useRef(uid);
   useLayoutEffect(() => {
     if (war.current === uid) return; war.current = uid;
-    setPost(null); setMeldung(''); setGeht(false);
-    if (uid === undefined) { setGeschafft(null); setForm({ mode: 'anmelden', email: letzte, password: '', zeigen: false, busy: false, err: '' }); }
-    else set({ password: '', zeigen: false, err: '' });
+    setPost(null); setMeldung(''); setGeht(false); setLink(null);
+    if (uid === undefined) { setGeschafft(null); setReste(null); setForm({ ...LEER, mode: wartend.current ? 'bestaetigen' : 'anmelden', email: wartend.current ? '' : letzte, busy: false }); }
+    else set(LEER);
   }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // (`auth.reach` and `post` among what it follows: „Keine Verbindung“ and „Schau in dein Postfach“ take the form away with its
   // slot; when it comes back with the same mode the slot is a new, empty element and the button has to be drawn into it again)
   useEffect(() => {
-    if (auth.user || !auth.google || !auth.googleClientId || !gref.current || mode === 'neuesPasswort' || mode === 'passwort') return;
-    return renderGoogleButton(gref.current, auth.googleClientId, async (credential) => { set({ err: '', busy: true }); setGeschafft('angemeldet'); try { await signInWithGoogleCredential(credential); } catch (e) { setGeschafft(null); set({ err: fehlerSatz(e as Fehler) }); } finally { set({ busy: false }); } });
+    if (auth.user || !auth.google || !auth.googleClientId || !gref.current || (mode !== 'anmelden' && mode !== 'registrieren')) return;
+    return renderGoogleButton(gref.current, auth.googleClientId, async (credential) => { set({ err: '', busy: true }); setGeschafft('angemeldet'); try { await signInWithGoogleCredential(credential); } catch (e) { setGeschafft(null); if (!codeNoetig(e as Fehler, false)) set({ err: fehlerSatz(e as Fehler) }); } finally { set({ busy: false }); } });
   }, [auth.user, auth.google, auth.googleClientId, mode, auth.reach, post]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the form for a new password says for which account: the link may have been passed on by somebody else
   useEffect(() => { if (!resetToken) return; let da = true; resetWho(resetToken).then((e) => { if (da) setForm((f) => (f.mode === 'neuesPasswort' && !f.email ? { ...f, email: e } : f)); }).catch((e) => { if (da) setForm((f) => (f.mode === 'neuesPasswort' && !f.err ? { ...f, err: fehlerSatz(e as Fehler) } : f)); }); return () => { da = false; }; }, [resetToken]);
-  const wechsel = (m: Modus) => setForm((f) => ({ ...f, mode: m, password: '', zeigen: false, err: '' })); // the address stays, the password never moves to another form
+  // the same for the link of a new account. Asked while somebody is signed in, too: only a link that lives is worth signing out for
+  useEffect(() => {
+    if (!bestaetigen || !auth.ready || !wartend.current) return; let da = true; const drin = uid !== undefined;
+    confirmWho(bestaetigen).then((e) => { if (!da) return; if (drin) setLink({ email: e }); else setForm((f) => (f.mode === 'bestaetigen' && !f.email ? { ...f, email: e } : f)); })
+      .catch((e) => { if (!da) return; const tot = (e as Fehler).kind === 'link'; if (tot) wartend.current = undefined; if (drin) { if (tot) setLink({}); } else setForm((f) => (f.mode === 'bestaetigen' && !f.err ? { ...f, err: fehlerSatz(e as Fehler) } : f)); });
+    return () => { da = false; };
+  }, [bestaetigen, uid, auth.ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The password (or Google) was right, and the account asks for a code: the form for it takes over, the password leaves. */
+  const codeNoetig = (e: Fehler, nachReset: boolean): boolean => { if (e.kind !== 'second' || typeof e.ticket !== 'string') return false; const ticket = e.ticket; setForm((f) => ({ ...f, ...LEER, mode: 'code', ticket, nachReset, busy: false })); return true; };
+  const wechsel = (m: Modus) => { if (!busy) setForm((f) => ({ ...f, ...LEER, mode: m })); }; // not while a form is on its way (its answer would land in the other one); the address stays, the password never moves to another form
   const submit = async (e: FormEvent) => {
     e.preventDefault(); if (busy) return;
+    if (mode === 'code' && !codeGanz(form.code)) { set({ err: 'Der Code hat 6 Ziffern, ein Wiederherstellungscode 12.' }); pwRef.current?.focus(); return; }
     const adr = form.email.trim(); const pw = form.password;
-    set({ err: '', busy: true });
+    set({ err: '', busy: true }); let angelegt = false;
     // (set before the call: the account arrives in the middle of it, and the sheet must not show the management view in between)
-    setGeschafft(mode === 'anmelden' ? 'angemeldet' : mode === 'registrieren' ? 'neu' : mode === 'neuesPasswort' ? 'passwort' : null);
+    setGeschafft(mode === 'anmelden' ? 'angemeldet' : mode === 'code' ? (form.nachReset ? 'passwort' : 'angemeldet') : mode === 'registrieren' || mode === 'bestaetigen' ? 'neu' : mode === 'neuesPasswort' ? 'passwort' : null);
     try {
       if (mode === 'anmelden') await signInWithEmail(adr, pw);
       else if (mode === 'registrieren') { const u = await signUpWithEmail(adr, pw); if (!u) { setGeschafft(null); setPost({ art: 'bestaetigen', email: adr }); } }
       else if (mode === 'passwort') { await sendPasswordReset(adr); setPost({ art: 'reset', email: adr }); }
+      else if (mode === 'code') setReste(await signInWithCode(form.ticket, form.code));
+      else if (mode === 'bestaetigen') { if (bestaetigen) { const wer = await confirmEmail(bestaetigen, pw); wartend.current = undefined; angelegt = true; await signInWithEmail(wer, pw); } }
       else if (resetToken) await resetPassword(resetToken, pw);
-      set({ password: '', zeigen: false, busy: false });
+      set({ ...LEER, busy: false });
     } catch (e2) {
-      setGeschafft(null); set({ err: fehlerSatz(e2 as Fehler), busy: false });
+      const f2 = e2 as Fehler; setGeschafft(null);
+      if (codeNoetig(f2, mode === 'neuesPasswort')) return;
+      if (f2.kind === 'ticket' || (mode === 'bestaetigen' && (f2.kind === 'exists' || angelegt))) { wartend.current = undefined; setForm((f) => ({ ...f, ...LEER, mode: 'anmelden', busy: false, err: fehlerSatz(f2) })); return; }
+      if (f2.kind === 'link') wartend.current = undefined;
+      set({ err: fehlerSatz(f2), busy: false });
       // the field to correct has the focus again (the button that was pressed is in the foot, far from the message)
       setTimeout(() => { const f = mode === 'passwort' ? mailRef.current : pwRef.current; f?.focus(); f?.select(); }, 0);
     }
@@ -194,6 +227,8 @@ export function KontoSheet({ resetToken, neu, email }: { resetToken?: string; ne
 
   if (weg.zeigt) return <Sheet title={weg.stand === 'fertig' ? 'Konto gelöscht' : 'Konto löschen'} icon={<IUser />} onClose={close} sofort foot={<LoeschFuss weg={weg} close={close} />}><LoeschInhalt weg={weg} /><Frage f={frage} /></Sheet>;
 
+  if (auth.user && sich.ansicht !== 'zu') return <Sheet title={sicherTitel(sich)} icon={<IUser />} onClose={() => { void sich.schliessen(close); }} sofort haelt={sich.haelt} foot={<SicherheitFuss s={sich} />}><SicherheitInhalt s={sich} /><Frage f={frage} /></Sheet>;
+
   if (!auth.ready) return <Sheet title="Konto" icon={<IUser />} onClose={close} sofort><p className="small muted" role="status">Verbinde …</p></Sheet>;
 
   const datenschutz = <button className="link" type="button" onClick={() => open({ kind: 'datenschutz' })}>Datenschutz</button>;
@@ -205,6 +240,7 @@ export function KontoSheet({ resetToken, neu, email }: { resetToken?: string; ne
       return (
         <Sheet title={g.titel} icon={<IUser />} onClose={close} sofort foot={<button className="btn btn--primary konto-haupt" onClick={close}>{g.weiter}</button>}>
           <GeschafftInhalt art={geschafft} user={u} sync={sync} auth={auth} />
+          {reste !== null ? <p className="small">{restSatz(reste)}</p> : null}
           <div className="row xs konto-leise"><button className="link" type="button" onClick={() => setGeschafft(null)}>Konto ansehen</button>{datenschutz}</div>
         </Sheet>
       );
@@ -212,7 +248,10 @@ export function KontoSheet({ resetToken, neu, email }: { resetToken?: string; ne
     return (
       <Sheet title="Konto" icon={<IUser />} onClose={close} sofort foot={<button className="btn konto-haupt" disabled={geht} aria-busy={geht || undefined} onClick={() => { void abmelden(false); }}>{geht ? 'Melde ab …' : 'Abmelden'}</button>}>
         <Wer name={u.name} email={u.email} avatar={u.avatar} weg={u.provider === 'google' ? 'Google' : 'E-Mail'} />
-        <Angemeldet auth={auth} sync={sync} fragen={fragen} melde={setMeldung} />
+        {link ? <p className="small" role="status">{link.email ? <>Dein Link gehört zum neuen Konto <b>{link.email}</b>. Melde dich hier zuerst ab, dann geht es damit weiter.</> : 'Dieser Link wurde schon benutzt oder ist abgelaufen.'}</p> : null}
+        {/* (two stands wait for a choice, so „Geschafft“ with this sentence did not come) */}
+        {geschafft && reste !== null ? <p className="small" role="status">{restSatz(reste)}</p> : null}
+        <Angemeldet auth={auth} sync={sync} fragen={fragen} melde={setMeldung} zeile={<button className="item sicher-zeile" type="button" aria-busy={sich.laeuft || undefined} onClick={() => { void sich.oeffnen(); }}><span className="grow">Sicherheit: <b>Geräte und zweiter Schritt</b></span><IChevR className="muted" aria-hidden /></button>} />
         <Meldung text={meldung} />
         <div className="row xs konto-leise">
           {datenschutz}
@@ -254,7 +293,7 @@ export function KontoSheet({ resetToken, neu, email }: { resetToken?: string; ne
     return (
       <Sheet title={post.art === 'bestaetigen' ? 'Fast fertig' : 'Passwort vergessen'} icon={<IUser />} onClose={close} sofort foot={<button className="btn konto-haupt" onClick={() => { setPost(null); wechsel('anmelden'); }}>Zurück zur Anmeldung</button>}>
         <p className="small" role="status">{post.art === 'bestaetigen'
-          ? <><b>Schau in dein Postfach.</b> Der Link an {post.email} gilt eine Stunde. Erst mit ihm wird dein Konto angelegt.</>
+          ? <><b>Schau in dein Postfach.</b> Der Link an {post.email} gilt eine Stunde. Erst mit ihm und deinem Passwort wird dein Konto angelegt.</>
           : <><b>Schau in dein Postfach.</b> Wenn es ein Konto mit {post.email} gibt, ist ein Link für ein neues Passwort unterwegs. Er gilt eine Stunde.</>}</p>
         <p className="small muted">Nichts gekommen? Sieh im Spam-Ordner nach.</p>
         <div className="konto-wege"><button className="btn btn--ghost" type="button" onClick={() => { setPost(null); wechsel(post.art === 'bestaetigen' ? 'registrieren' : 'passwort'); }}>Andere Adresse verwenden</button></div>
@@ -300,7 +339,7 @@ function GeschafftInhalt({ art, user, sync, auth }: { art: Geschafft; user: Clou
 }
 
 /** Signed in: the state of the sync in one line, the workshop, the choice between two stands, the backup copy. */
-function Angemeldet({ auth, sync, fragen, melde }: { auth: AuthState; sync: SyncState; fragen: Fragen; melde: (text: string) => void }) {
+function Angemeldet({ auth, sync, fragen, melde, zeile: sicherheit }: { auth: AuthState; sync: SyncState; fragen: Fragen; melde: (text: string) => void; /** the row that leads to „Sicherheit“ */ zeile: ReactNode }) {
   const open = useStore((s) => s.openSheet); const close = useStore((s) => s.closeSheet);
   const live = useLive();
   // (read carefully: `rejected` is younger than this sheet)
@@ -308,7 +347,7 @@ function Angemeldet({ auth, sync, fragen, melde }: { auth: AuthState; sync: Sync
   const [laeuft, setLaeuft] = useState(false); const [abgeglichen, setAbgeglichen] = useState('');
   const status = sync.status;
   useEffect(() => { if (status !== 'bereit') setAbgeglichen(''); }, [status]); // „Abgeglichen um …“ holds only until something happens again
-  if (isDemo) return <Field label="Abgleich"><span className="small">Die Beispiel-Werkstatt wird nicht im Konto gespeichert. In „Meine Werkstatt“ landen deine echten Daten im Konto.</span><button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => switchWorkspace('echt')}>Zu „Meine Werkstatt“ wechseln</button></Field>;
+  if (isDemo) return <><Field label="Abgleich"><span className="small">Die Beispiel-Werkstatt wird nicht im Konto gespeichert. In „Meine Werkstatt“ landen deine echten Daten im Konto.</span><button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => switchWorkspace('echt')}>Zu „Meine Werkstatt“ wechseln</button></Field>{sicherheit}</>;
 
   const z = zeichen({ ready: true, reach: auth.reach, user: true, known: true, demo: false, status, error: sync.error, refused: rejected.length });
   const stockt = status === 'fehler' || auth.reach === 'weg';
@@ -336,6 +375,7 @@ function Angemeldet({ auth, sync, fragen, melde }: { auth: AuthState; sync: Sync
         </div>
       )}
       {werkstatt ? <button className="item konto-zeile" type="button" onClick={() => open({ kind: 'werkstatt' })}><span className="grow">Werkstatt: <b>{werkstattName(werkstatt)}</b> <span className="muted">· verwalten</span></span><IChevR className="muted" aria-hidden /></button> : null}
+      {sicherheit}
       {status === 'konflikt' ? null : <Sicherung fragen={fragen} melde={melde} />}
       <span className="xs muted">Jede Änderung wird sofort gespeichert und erscheint bei allen Mitgliedern der Werkstatt. Auf einem anderen Gerät genügt die Anmeldung.</span>
     </>

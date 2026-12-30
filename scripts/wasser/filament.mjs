@@ -81,7 +81,7 @@ async function check(width, height) {
     assert.equal(decodeURIComponent(href.slice(href.indexOf(',') + 1)), label.svg);
     assert.equal(await link.getAttribute('download'), 'Rolle-' + label.code.slice(0, 8) + '.svg');
     if (width <= 390) {
-      const actions = sheet.locator('.rollenetikett :is(summary, a), .rollenetikett ~ .row :is(button, select, input)');
+      const actions = sheet.locator('.rollenetikett :is(summary, a), .rollenzeile :is(button, select, input)');
       const small = await actions.evaluateAll(nodes => nodes.filter(el => {
         const bounds = el.getBoundingClientRect();
         return bounds.left < 0 || bounds.right > innerWidth || bounds.height < 44 || bounds.width < 44;

@@ -15,6 +15,7 @@ try {
   ok('tasks of archived projects rest, skipped ones do not count', s.heute === '1 Aufgabe offen', s.heute);
   ok('projects: only the running ones; archive: only the finished ones not in the bin', s.projekte === '1 Projekt in Arbeit' && s.archiv === '1 abgeschlossen', s);
   s = inselstand({ ...leer, tasks: [t('1'), t('2', { done: true, doneAt: '2026-12-30T09:00:00+01:00' })] }, NOW); ok('ticked today: the progress of the day', s.heute === '1 von 2 erledigt', s.heute);
+  s = inselstand({ ...leer, tasks: [t('1'), t('2', { done: true, due: '2026-12-30T08:00:00+01:00', doneAt: '2026-12-30T09:00:00+01:00' })] }, NOW); ok('all of today ticked, one without a date still open', s.heute === 'Für heute erledigt', s.heute);
   s = inselstand({ ...leer, tasks: [t('2', { done: true, doneAt: '2026-12-20T09:00:00+01:00' })] }, NOW); ok('everything done', s.heute === 'Alles erledigt', s.heute);
   const dr = (id) => ({ id, name: id, kind: 'drucker', status: 'bereit', maintenance: [] });
   ok('printers', inselstand({ ...leer, devices: [dr('x')] }, NOW).druck === 'Drucker bereit' && inselstand({ ...leer, devices: [dr('x'), dr('y')] }, NOW).druck === '2 Drucker bereit' && inselstand({ ...leer, devices: [dr('x')], prints: [{ id: 'q', status: 'wartend' }] }, NOW).druck === '1 Druck wartet');

@@ -1,5 +1,5 @@
 import { fuell } from './lichtspur';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { NurLesen } from './Lesen';
@@ -11,26 +11,23 @@ import { fmtDate, fmtNum, sourceLabel } from '../lib/format';
 import { OrtSuche } from './OrtBogen';
 import { Sprungleiste } from './Sprungleiste';
 import { Dateipaket } from './Dateipaket';
+import { Speicherstand } from './Speicherstand';
 import { aktuellerTagebuchSchluessel } from './useProjektEntwurf';
 import { Designstudio } from './Designstudio';
 import { ReiseStart } from './Entdeckungsreise';
 import { stationen } from '../lib/entdeckungsreise';
 import { Hinweiszeiten } from './Hinweiszeiten';
-import { workspace, WORKSPACE_META, isDemo, storageName } from '../lib/workspace';
+import { workspace, WORKSPACE_META, isDemo } from '../lib/workspace';
 import { schritteStand } from '../lib/erstertag';
 import { hasPlace } from '../lib/weather';
 import { sicherungName, sicherungText, sicherungFehler, inhalt, inhaltSatz, warnung, type Inhalt } from '../lib/sicherung';
 
 /** The state of this build stands in the page itself (vite.config.ts writes it as <meta>), not in the scripts. */
 const standMeta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? '';
-function storageBytes(): { total: number; photos: number } {
-  try { const raw = localStorage.getItem(storageName) ?? ''; const photos = (raw.match(/data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+/g) ?? []).reduce((a, m) => a + m.length, 0); return { total: raw.length, photos }; } catch { return { total: 0, photos: 0 }; }
-}
-
 /** The four sections of the settings, in the order of the sheet: the jump bar at its top rolls to their headings. */
 const ABSCHNITTE = [{ id: 'ein-ansicht', name: 'Ansicht' }, { id: 'ein-werkstatt', name: 'Werkstatt' }, { id: 'ein-ort', name: 'Ort & Energie' }, { id: 'ein-daten', name: 'Daten & Konto' }];
 
-export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
+export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
   const s = useStore();
   const st = s.settings;
   const glas = kartenglas.useWahl();
@@ -42,6 +39,7 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
   const [frage, setFrage] = useState<{ art: 'leeren' } | { art: 'endgueltig'; id: string } | null>(null);
   // a question that appears below the fold of the sheet is rolled into view once (a stable ref: it runs when the box mounts, not at every render)
   const zeig = useCallback((el: HTMLElement | null) => { el?.scrollIntoView?.({ block: 'nearest' }); }, []);
+  const zeigMitte = useCallback((el: HTMLElement | null) => { if (el) requestAnimationFrame(() => el.scrollIntoView?.({ block: 'center' })); }, []);
   const waehle = (f: File) => { setErr(''); setVorschau(null); setFrage(null); f.arrayBuffer().then((b) => sicherungText(new Uint8Array(b))).then((t) => { const bad = sicherungFehler(t); if (bad) setErr(bad); else setVorschau({ text: t, name: f.name, datei: inhalt(JSON.parse(t)) }); }).catch((e) => setErr(e instanceof Error && e.message ? e.message : 'Die Datei konnte nicht gelesen werden.')); };
   const tagKurz = (iso: string) => fmtDate(iso).slice(0, 6);
   const [en, setEn] = useState({ wh: '', projectId: '', source: 'messung' as 'messung' | 'schaetzung', note: '' });
@@ -49,8 +47,6 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
   const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = sicherungName(isDemo ? 'demo' : 'echt', new Date()); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Download angefordert für ${a.download}`); };
   // what a chosen file is, before anything is asked or replaced
   const trash = s.projects.filter((p) => p.deletedAt);
-  // the scan reads the whole stored state: only when the data changed, not on every keystroke in this sheet
-  const bytes = useMemo(storageBytes, [s.projects, s.spools, s.prints, s.devices, s.tasks, s.reports, s.energy]);
   const energy = s.energy ?? [];
   const mats = [...new Set(s.spools.map((x) => x.material))];
   return (
@@ -163,7 +159,7 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
           </div>
         ) : null}
         <Dateipaket />
-        <span className="xs muted">Speicher: {fmtNum(bytes.total / 1024)} KB von ≈ 5 MB belegt, davon {fmtNum(bytes.photos / 1024)} KB Fotos. {isDemo ? 'Die Beispiel-Werkstatt liegt nur in diesem Browser.' : 'Die Daten liegen in diesem Browser. Bist du angemeldet, zusätzlich in deinem Konto.'}{bytes.total > 4_000_000 ? ' Der Speicher ist fast voll: Fotos entfernen oder exportieren.' : ''}</span>
+        <Speicherstand takt={`${s.prints.length}|${s.tasks.length}|${s.projects.length}`} sichern={exportJson} zeig={focus === 'speicher' ? zeigMitte : undefined} />
       </Field>
       <Field label={`Papierkorb (${trash.length})`}>
         {trash.length === 0 ? <span className="xs muted">Leer.</span> : trash.map((p) => <div key={p.id} className="row small" data-lesen="zu"><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.deletedAt)}</span><button className="btn btn--sm" onClick={() => { s.restoreProject(p.id); s.toast(`„${p.name}“ wiederhergestellt`); }}>Wiederherstellen</button><button className="btn btn--sm btn--ghost btn--danger" aria-expanded={frage?.art === 'endgueltig' && frage.id === p.id} onClick={() => setFrage(frage?.art === 'endgueltig' && frage.id === p.id ? null : { art: 'endgueltig', id: p.id })}>Endgültig</button></div>)}

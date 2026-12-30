@@ -1,7 +1,7 @@
 import type { Device, PrintJob, Spool, Task } from '../types';
 import { fmtGrams, fmtTime } from './format';
 import { druckStunden } from './buchung';
-import { ueberfaellig } from './tagwerk';
+import { ueberfaellig, type Lauf } from './tagwerk';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -14,6 +14,8 @@ interface Werkstatt {
   devices: readonly Device[];
   prints: readonly PrintJob[];
   spools: readonly Spool[];
+  /** what runs now (laeufe, src/lib/tagwerk.ts): the end a printer reports counts before the estimate */
+  laeufe?: readonly Lauf[];
 }
 interface Window { start: number; end: number }
 export interface Druckfenster {
@@ -45,7 +47,7 @@ export const WARTUNG_UEBER = 'Wartung überfällig';
 
 /** Project the stored queue, in its existing priority order. Never move a job or book material here.
  *  A printer has one lane and each physical spool can feed just one lane at a time. */
-export function druckplan({ devices, prints, spools }: Werkstatt, now: number): Druckfolge {
+export function druckplan({ devices, prints, spools, laeufe }: Werkstatt, now: number): Druckfolge {
   const printers = new Map(devices.filter(d => d.kind === 'drucker').map(d => [d.id, d]));
   const active = prints.filter(p => p.status === 'läuft');
   const waiting = prints.filter(p => p.status === 'wartend').sort((a, b) => a.queueOrder - b.queueOrder);
@@ -65,7 +67,8 @@ export function druckplan({ devices, prints, spools }: Werkstatt, now: number): 
   }));
   const running = active.map((job): Druckfenster => {
     const start = millis(job.startedAt);
-    const end = start + duration(job);
+    const gemeldet = job.resultDue ? undefined : laeufe?.find(l => l.printId === job.id)?.ende;
+    const end = gemeldet === undefined ? start + duration(job) : Math.max(gemeldet, now + MINUTE);   // ("0 min left" is not done yet)
     const known = start <= now && end > start && validTime(end);
     const window = known ? { start, end } : undefined;
     const reason = active.some(p => p !== job && p.printerId === job.printerId) ? 'Zwei Drucke auf einem Drucker'

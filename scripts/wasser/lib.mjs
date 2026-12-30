@@ -45,6 +45,10 @@ export const SZENEN = ['start', 'heute', 'projekte', 'material', 'druck', 'wette
 export const APP = process.env.WASSER_APP || 'http://localhost:4173';
 // 13 Nov 2026 in Vienna: sunrise 06:57, sunset 16:18 (what the made-up weather says as well)
 export const ZEITEN = { morgen: '2026-11-13T08:40:00+01:00', tag: '2026-11-13T12:40:00+01:00', abend: '2026-11-13T15:50:00+01:00', nacht: '2026-11-13T21:30:00+01:00' };
+// The look computes and draws only the drops whose picture it shows (wasser.js, "A drop nobody sees") - today almost none, the
+// buttons are clear glass. The checks of the water itself read the canvases, so they ask for ALL drops. WASSER_TROPFEN=gezeigt:
+// the page exactly as a visitor has it (the checks that read a canvas then fail, everything else must stay green).
+export const alleTropfen = (context) => (process.env.WASSER_TROPFEN === 'gezeigt' ? null : context.addInitScript(() => { window.WASSER_ALLE = true; }));
 export const zeitOf = (z) => { const t = +new Date(ZEITEN[z] ?? z); if (!(t > 0)) throw new Error(`zeit: "${z}" is neither ${Object.keys(ZEITEN).join(' | ')} nor an ISO time`); return t; };
 export const ENGINES = ['chromium', 'webkit', 'firefox'], TOENE = ['dunkel', 'klar'];
 export const pw = (() => { try { return require('/opt/node-tools/node_modules/playwright/index.js'); } catch { return require('playwright'); } })();
@@ -103,6 +107,7 @@ const dropBoxes = (page, scale, { pad = 0, all = false, clip = null } = {}) => p
 export async function openHarness(browser, base, engine, { look = 'vorlage', ton = '', scene = 'start', nah = false, reduced = false, scale = 2, touch = false, query = '', viewport = null, video = null, settle = 1500 } = {}) {
   viewport = viewport || (nah ? { width: 900, height: 620 } : PHONE);
   const context = await browser.newContext({ serviceWorkers: 'block', viewport, deviceScaleFactor: scale, reducedMotion: reduced ? 'reduce' : 'no-preference', ...(touch ? { hasTouch: true, isMobile: engine !== 'firefox' } : {}), ...(touch && engine === 'webkit' ? { userAgent: IPHONE } : {}), ...(video ? { recordVideo: { dir: video, size: viewport } } : {}) });   // (a recording has the size of the page in CSS px, whatever the scale)
+  await alleTropfen(context);
   const page = await context.newPage(); const errors = listen(page);
   const url = `${base}/scripts/wasser/mobil.html?scene=${scene}${ton && ton !== 'dunkel' ? '&ton=' + ton : ''}${nah ? '&nah=1' : ''}${lookQuery(look)}${query ? '&' + query : ''}`;
   await page.goto(url, { waitUntil: 'load' }); await page.waitForFunction(() => window.__ready === true, null, { timeout: 20000 }); if (settle) await page.waitForTimeout(settle);
@@ -203,20 +208,20 @@ export function wetterJson(now, kind) {
   const loc = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna', dateStyle: 'short', timeStyle: 'short' }).format(now);
   const [d0, hm] = loc.split(' '); const [Y, M, D] = d0.split('-').map(Number); const hNow = Number(hm.slice(0, 2));
   const day = (i) => new Date(Date.UTC(Y, M - 1, D + i)).toISOString().slice(0, 10);
-  const code = CODE[kind] ?? 1, grey = kind !== 'klar', wet = kind === 'regen' || kind === 'schnee';
-  const H = { time: [], temperature_2m: [], precipitation_probability: [], precipitation: [], weather_code: [], cloud_cover: [], shortwave_radiation: [], is_day: [], wind_speed_10m: [], wind_gusts_10m: [], surface_pressure: [], uv_index: [] };
+  const code = CODE[kind] ?? 1, grey = kind !== 'klar', wet = kind === 'regen' || kind === 'schnee', feucht = wet ? 91 : kind === 'nebel' ? 98 : 68;
+  const H = { time: [], temperature_2m: [], relative_humidity_2m: [], precipitation_probability: [], precipitation: [], weather_code: [], cloud_cover: [], shortwave_radiation: [], is_day: [], wind_speed_10m: [], wind_gusts_10m: [], surface_pressure: [], uv_index: [] };
   for (let i = 0; i < 7; i++) for (let h = 0; h < 24; h++) {
     const isDay = h >= 7 && h <= 16, sun = isDay ? Math.sin(Math.PI * (h - 6.95) / 9.35) : 0;
     H.time.push(`${day(i)}T${String(h).padStart(2, '0')}:00`);
     H.temperature_2m.push(Math.round((6 + 4.5 * Math.sin((h - 9) / 24 * 2 * Math.PI) - i * .4 + (kind === 'schnee' ? -7 : 0)) * 10) / 10);
-    H.precipitation_probability.push(wet ? 85 : grey ? 25 : 5); H.precipitation.push(wet ? .6 : 0);
+    H.relative_humidity_2m.push(feucht); H.precipitation_probability.push(wet ? 85 : grey ? 25 : 5); H.precipitation.push(wet ? .6 : 0);
     H.weather_code.push(i === 0 ? code : [code, 2, 3, 61, 1, 2][i - 1]); H.cloud_cover.push(grey ? 96 : 14);
     H.shortwave_radiation.push(Math.round(Math.max(0, sun) * (grey ? 110 : 430))); H.is_day.push(isDay ? 1 : 0);
     H.wind_speed_10m.push(9 + (h % 5)); H.wind_gusts_10m.push(21 + (h % 7)); H.surface_pressure.push(1016 - i); H.uv_index.push(Math.round(Math.max(0, sun) * (grey ? .6 : 1.9) * 10) / 10);
   }
   const days = [0, 1, 2, 3, 4, 5, 6];
   return {
-    current: { time: `${d0}T${hm.slice(0, 2)}:${String(Math.floor(Number(hm.slice(3)) / 15) * 15).padStart(2, '0')}`, temperature_2m: H.temperature_2m[hNow], relative_humidity_2m: wet ? 91 : 68, apparent_temperature: H.temperature_2m[hNow] - 2, is_day: H.is_day[hNow], precipitation: wet ? .6 : 0, weather_code: code, cloud_cover: grey ? 96 : 14, wind_speed_10m: 11, surface_pressure: 1016 },
+    current: { time: `${d0}T${hm.slice(0, 2)}:${String(Math.floor(Number(hm.slice(3)) / 15) * 15).padStart(2, '0')}`, temperature_2m: H.temperature_2m[hNow], relative_humidity_2m: feucht, apparent_temperature: H.temperature_2m[hNow] - 2, is_day: H.is_day[hNow], precipitation: wet ? .6 : 0, weather_code: code, cloud_cover: grey ? 96 : 14, wind_speed_10m: 11, surface_pressure: 1016 },
     hourly: H,
     daily: { time: days.map(day), weather_code: days.map((i) => (i === 0 ? code : [code, 2, 3, 61, 1, 2][i - 1])), temperature_2m_max: days.map((i) => 10.5 - i * .4), temperature_2m_min: days.map((i) => 1.5 - i * .4), sunrise: days.map((i) => `${day(i)}T06:57`), sunset: days.map((i) => `${day(i)}T16:18`), daylight_duration: days.map(() => 33660), precipitation_sum: days.map((i) => (wet && i === 0 ? 7.2 : i === 4 ? 3.1 : 0)), shortwave_radiation_sum: days.map(() => (grey ? 1.9 : 6.8)), wind_gusts_10m_max: days.map((i) => 27 + i), uv_index_max: days.map(() => (grey ? .6 : 1.9)) },
   };
@@ -239,6 +244,7 @@ export async function wetterRoute(page, kind, t0) {
 //          app (another address than WASSER_APP / :4173)
 export async function openApp(browser, engine, { look = 'auto', ton = '', reduced = false, scale = 2, video = null, zeit = null, wetter = null, start = {}, app = APP } = {}) {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: PHONE, deviceScaleFactor: scale, isMobile: engine !== 'firefox', hasTouch: true, timezoneId: 'Europe/Vienna', locale: 'de-AT', reducedMotion: reduced ? 'reduce' : 'no-preference', ...(engine === 'webkit' ? { userAgent: IPHONE } : {}), ...(video ? { recordVideo: { dir: video, size: PHONE } } : {}) });
+  await alleTropfen(context);
   const page = await context.newPage(); const errors = listen(page); ton = ton || 'dunkel';
   if (zeit) await page.clock.setFixedTime(new Date(zeitOf(zeit)));     // only the clock stands still, timers and animations run
   if (zeit || wetter) await wetterRoute(page, wetter || 'aus', zeit ? zeitOf(zeit) : Date.now());   // (real weather comes on one run and not on the next)

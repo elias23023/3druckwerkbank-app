@@ -320,11 +320,12 @@ const shopRow = pm.locator('.m-main .m-shop', { hasText: 'Testfilament Rot' });
 const added = await shopRow.count();
 await shopRow.locator('.check').click(); await pm.waitForTimeout(200);
 const ticked = await pm.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:v1')).state.shopping.find((x) => x.title === 'Testfilament Rot')?.done);
+await pm.waitForTimeout(600); const gefaltet = await shopRow.count(); await pm.locator('.m-main [data-einkauf-erledigt]').click(); await pm.waitForTimeout(250);   // (a ticked entry leaves the open ones and waits behind "Erledigt (n)")
 await shopRow.locator('button[aria-label$="von der Liste entfernen"]').click(); await pm.waitForTimeout(250);
 const removed = await pm.locator('.m-main .m-shop:not(.wa-geht)', { hasText: 'Testfilament Rot' }).count();   // (the leaving picture of the row does not count, see above)
 await pm.locator('.toast__undo').click(); await pm.waitForTimeout(250);
 const back = await pm.locator('.m-main .m-shop', { hasText: 'Testfilament Rot' }).count();
-check('Mobile: shopping list add, tick, remove, undo', added === 1 && ticked === true && removed === 0 && back === 1, `${added} ${ticked} ${removed} ${back}`);
+check('Mobile: shopping list add, tick, remove, undo', added === 1 && ticked === true && gefaltet === 0 && removed === 0 && back === 1, `${added} ${ticked} ${gefaltet} ${removed} ${back}`);
 await ctxM.close();
 // installable app (PWA): manifest, icons, service worker, start without network, nothing of /api/ in a cache (docs/PWA.md)
 {

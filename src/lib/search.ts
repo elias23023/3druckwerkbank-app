@@ -9,6 +9,7 @@ export interface Hit { group: string; id: string; title: string; subtitle?: stri
   /** how much its kind counts (see GEWICHT); without it 1 */ gewicht?: number; /** the key that does the same without the search (worlds) */ taste?: string;
   /** after the action the keyboard goes to this field (a selector; only where the desktop has it) */ fokus?: string;
   /** longer text about the thing (a description): found only as a weak hit, never above the thing that carries the word in its name */ text?: string;
+  /** the texts as they are compared, kept from the first question on (`punkte`) */ gelesen?: Gelesen;
   /** a row of "Jetzt" that only points at a thing: with a question the thing itself is found, the row stays out */ zeiger?: boolean }
 
 /**
@@ -49,11 +50,12 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now())
   out.push({ group: 'Welten', id: 'w-start', title: 'Gehe zu Start', subtitle: 'Alle Inseln der Werkstatt', keywords: 'start startseite übersicht anfang home welt inseln', gewicht: GEWICHT.welt, taste: '0', action: () => nav('#/start') });
   for (const w of WORLDS) out.push({ group: 'Welten', id: `w-${w.id}`, title: `Gehe zu ${w.label}`, subtitle: w.sub, keywords: `${w.label} welt ${w.sub} ${INHALT[w.id] ?? ''}`, gewicht: GEWICHT.welt, taste: w.key, action: () => nav(`#/${w.id}`) });
   const projects = s.projects.filter((p) => !p.deletedAt);
+  const byId = new Map(projects.map((p) => [p.id, p])); const projekt = (pid?: string) => (pid ? byId.get(pid) : undefined);   // (each print looked through all projects: 1200 prints, 150 projects)
   for (const p of projects) out.push({ group: p.archivedAt ? 'Archiv' : 'Projekte', id: p.id, title: p.name, subtitle: `${p.type} · ${p.stage} · ${p.progress} %`, keywords: `${p.name} ${p.type} ${p.areas.join(' ')} ${p.tags.join(' ')} ${p.versions.map((v) => v.label + ' ' + v.status).join(' ')} projekt`, text: p.description, gewicht: p.archivedAt ? GEWICHT.archiv : GEWICHT.ding, action: () => nav(page(p.id)) });
   // (the fixed words "beste aktuell final" are gone: every version was found for "final", a discarded one for "beste". The status is a keyword of its own.)
   for (const p of projects) for (const v of p.versions) out.push({ group: 'Versionen', id: v.id, title: `${p.name} · ${v.label}`, subtitle: `${v.status} · ${v.changes.join(', ')}`, keywords: `${p.name} ${v.label} ${v.status} version ${v.changes.join(' ')}`, gewicht: GEWICHT.version, action: imProjekt(p.id, 'versionen') });
-  for (const t of s.tasks.filter((t) => !t.done && !t.skipped)) { const p = projects.find((x) => x.id === t.projectId); if (t.projectId && (!p || p.archivedAt)) continue; out.push({ group: 'Aufgaben', id: t.id, title: t.title, subtitle: p?.name ?? t.kind, keywords: `${t.title} ${t.kind} aufgabe ${p?.name ?? ''}`, gewicht: GEWICHT.aufgabe, action: p ? imProjekt(p.id, 'aufgaben') : () => nav('#/heute') }); }
-  for (const pr of s.prints) { const p = projects.find((x) => x.id === pr.projectId); const lebt = pr.status === 'läuft' || pr.status === 'wartend' || pr.status === 'geplant'; out.push({ group: 'Drucke', id: pr.id, title: pr.name, subtitle: `${pr.status}${pr.result ? ' · ' + resultLabel(pr.result) : ''}`, keywords: `${pr.name} druck ${pr.status} ${pr.result ?? ''} ${p?.name ?? ''}`, gewicht: lebt ? GEWICHT.ding : GEWICHT.alt, action: () => { nav('#/druck'); s.openSheet({ kind: 'druck', printId: pr.id }); } }); }
+  for (const t of s.tasks.filter((t) => !t.done && !t.skipped)) { const p = projekt(t.projectId); if (t.projectId && (!p || p.archivedAt)) continue; out.push({ group: 'Aufgaben', id: t.id, title: t.title, subtitle: p?.name ?? t.kind, keywords: `${t.title} ${t.kind} aufgabe ${p?.name ?? ''}`, gewicht: GEWICHT.aufgabe, action: p ? imProjekt(p.id, 'aufgaben') : () => nav('#/heute') }); }
+  for (const pr of s.prints) { const p = projekt(pr.projectId); const lebt = pr.status === 'läuft' || pr.status === 'wartend' || pr.status === 'geplant'; out.push({ group: 'Drucke', id: pr.id, title: pr.name, subtitle: `${pr.status}${pr.result ? ' · ' + resultLabel(pr.result) : ''}`, keywords: `${pr.name} druck ${pr.status} ${pr.result ?? ''} ${p?.name ?? ''}`, gewicht: lebt ? GEWICHT.ding : GEWICHT.alt, action: () => { nav('#/druck'); s.openSheet({ kind: 'druck', printId: pr.id }); } }); }
   // a spool put away as used up is found when asked for, says so, and stands behind the ones on the shelf
   for (const sp of s.spools) out.push({ group: 'Rollen', id: sp.id, title: rollenwahlname(sp), subtitle: [sp.material, sp.brand, sp.emptiedAt ? 'aufgebraucht' : sp.location].filter(Boolean).join(' · '), keywords: `${sp.label} ${sp.material} ${sp.brand} ${sp.colorName} ${sp.emptiedAt ? 'aufgebraucht abgelegt leer' : sp.location} rolle filament spule`, gewicht: sp.emptiedAt ? GEWICHT.abgelegt : GEWICHT.ding, action: () => { nav('#/material'); s.openSheet({ kind: 'spule', spoolId: sp.id }); } });
   for (const d of s.devices) out.push({ group: d.kind === 'werkzeug' ? 'Werkzeuge' : 'Geräte', id: d.id, title: d.name, subtitle: [d.model, d.status].filter(Boolean).join(' · '), keywords: `${d.name} ${d.model} ${d.kind} ${d.kind === 'werkzeug' ? 'werkzeug' : 'drucker gerät'} ${d.location}`, gewicht: GEWICHT.ding, action: () => { if (d.kind === 'werkzeug') s.openSheet({ kind: 'geraetForm', deviceId: d.id, returnTo: 'werkzeuge' }); else { nav('#/druck'); s.openSheet({ kind: 'geraet', deviceId: d.id }); } } });
@@ -83,7 +85,7 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now())
 /** The words of a text: what stands between spaces, and what follows a hyphen, a bracket or a slash ("ESP32-Wettergehäuse", "(ASA)"). */
 const wordsOf = (text: string) => [...text.split(/\s+/), ...text.split(/[^\p{L}\p{N}]+/u)].filter(Boolean);
 /** What the search compares: folded like everywhere (ä = ae, ß = ss), and "×12" is found as "x12". */
-const norm = (text: string) => fold(text).replace(/×/g, 'x');
+const norm = (text: string) => { const klein = text.toLowerCase(); return /[äöüß×]/.test(klein) ? fold(klein).replace(/×/g, 'x') : klein; };
 
 /** At most one edit between the two (a letter missing, too many, another one, two swapped). */
 export function fastGleich(a: string, b: string): boolean {
@@ -110,15 +112,29 @@ const imStamm = (st: string, list: string[]) => list.some((x) => x.startsWith(st
  */
 export function score(h: Hit, q: string, nachsichtig = false): number {
   const f = norm(q).trim(); if (!f) return 1;
-  const t = norm(h.title), k = norm(h.keywords);
-  const words = f.split(/\s+/), tw = wordsOf(t), kw = wordsOf(k);
-  const x = h.text ? norm(h.text) : '';
-  const genau = (w: string) => (t.startsWith(w) ? 3 : tw.some((y) => y.startsWith(w)) ? 2 : kw.some((y) => y.startsWith(w)) ? 1.5 : k.includes(w) ? 1 : x.includes(w) ? 0.6 : 0);
+  return punkte(gelesen(h), f.split(/\s+/), nachsichtig);
+}
+/**
+ * The texts of a hit as the search compares them, made once per hit. (Every letter typed folded and split the texts of every
+ * print, task and line of the history anew: 5000 of them after three years, a quarter of a second per letter.) The words are only
+ * cut when the text holds the question at all.
+ */
+interface Gelesen { t: string; k: string; x: string; tw?: string[]; kw?: string[] }
+const gelesen = (h: Hit): Gelesen => (h.gelesen ??= { t: norm(h.title), k: norm(h.keywords), x: h.text ? norm(h.text) : '' });
+const nurWort = (w: string) => !/[^\p{L}\p{N}]/u.test(w);
+/** Does a word of the text (`wordsOf`) begin with `w`? The same answer without cutting the text into words. */
+function wortAnfang(text: string, w: string, wort: boolean): boolean {
+  for (let i = text.indexOf(w); i >= 0; i = text.indexOf(w, i + 1)) { if (i === 0) return true; const vor = text[i - 1]; if (/\s/.test(vor) || (wort && !/[\p{L}\p{N}]/u.test(vor))) return true; }
+  return false;
+}
+function punkte(g: Gelesen, words: readonly string[], nachsichtig: boolean): number {
+  const { t, k, x } = g; const tw = () => (g.tw ??= wordsOf(t)), kw = () => (g.kw ??= wordsOf(k));
+  const genau = (w: string) => { const wort = nurWort(w); return t.startsWith(w) ? 3 : wortAnfang(t, w, wort) ? 2 : wortAnfang(k, w, wort) ? 1.5 : k.includes(w) ? 1 : x.includes(w) ? 0.6 : 0; };
   let total = 0;
   for (const w of words) {
     let n = genau(w);
-    if (!n) { const st = stamm(w); if (st !== w) n = (imStamm(st, tw) ? 2 : imStamm(st, kw) ? 1.5 : 0) * 0.9; }
-    if (!n && nachsichtig) n = tippfehler(w, tw) ? 1.2 : tippfehler(w, kw) ? 0.8 : 0;
+    if (!n) { const st = stamm(w); if (st !== w) n = (t.includes(st) && imStamm(st, tw()) ? 2 : k.includes(st) && imStamm(st, kw()) ? 1.5 : 0) * 0.9; }
+    if (!n && nachsichtig) n = tippfehler(w, tw()) ? 1.2 : tippfehler(w, kw()) ? 0.8 : 0;
     if (!n) return 0;
     total += n;
   }
@@ -152,7 +168,8 @@ export function liste(index: readonly Hit[], q: string, recent: readonly string[
   const seen = new Set<string>();
   // the rows of "Jetzt" with a question: a command ("Ergebnis buchen: …") stands with the commands, a pointer stays out
   const pool = index.filter((h) => !(h.group === 'Jetzt' && h.zeiger)).map((h) => (h.group === 'Jetzt' ? { ...h, group: 'Aktionen' } : h));
-  const reihe = (nachsichtig: boolean) => pool.map((h) => ({ h, r: rang(h, q, nachsichtig) * (1 + (recent.includes(h.id) ? 0.25 : 0) + (favs.has(h.id) ? 0.15 : 0)) })).filter((x) => x.r > 0).sort((a, b) => b.r - a.r);
+  const words = norm(q).trim().split(/\s+/);
+  const reihe = (nachsichtig: boolean) => { const out: { h: Hit; r: number }[] = []; for (const h of pool) { const n = punkte(gelesen(h), words, nachsichtig); if (n > 0) out.push({ h, r: n * (h.gewicht ?? 1) * (1 + (recent.includes(h.id) ? 0.25 : 0) + (favs.has(h.id) ? 0.15 : 0)) }); } return out.sort((a, b) => b.r - a.r); };
   let ranked = reihe(false); if (!ranked.length) ranked = reihe(true);   // a typo is forgiven only when nothing fits as typed
   const best = ranked[0]?.r ?? 0;
   const good = ranked.filter((x) => x.r >= best * SCHWELLE);

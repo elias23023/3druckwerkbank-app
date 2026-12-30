@@ -134,8 +134,8 @@ async function film(out) {
     for (let i = 0; i < k; i++) { const b = await row.nth(i).boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 }); await p.waitForTimeout(420); await shot(`über Knopf ${i + 1}`, clip); }
     await make('Zeiger über einer Reihe von Knöpfen', 'Der Tropfen unter dem Zeiger gibt einen Hauch nach und wird heller, sonst bewegt sich nichts. (Freie Tropfen: sie brechen die Landschaft.)', { cols: 3, scale: 1.25 });
     begin('zeiger-panel'); await d.go('heute', 3000); await d.park(); const pc = await box('.panel-col--left', 12); await shot('Zeiger weg', pc);
-    const it = await p.locator('.panel-col--left .item').nth(1).boundingBox(); await p.mouse.move(it.x + it.width * 0.4, it.y + it.height / 2, { steps: 5 }); await p.waitForTimeout(900); await shot('über einer Zeile, 0,9 s', pc);
-    const ck = await p.locator('.panel-col--left .item--click').first().boundingBox(); await p.mouse.move(ck.x + ck.width * 0.5, ck.y + ck.height / 2, { steps: 5 }); await p.waitForTimeout(700); await shot('über einer klickbaren Zeile', pc);
+    const it = await p.locator('.panel-col--left .heute-zeile').nth(1).boundingBox(); await p.mouse.move(it.x + it.width * 0.4, it.y + it.height / 2, { steps: 5 }); await p.waitForTimeout(900); await shot('über einer Zeile, 0,9 s', pc);
+    const ck = await p.locator('.panel-col--left .heute-zeile').nth(2).boundingBox(); await p.mouse.move(ck.x + ck.width * 0.5, ck.y + ck.height / 2, { steps: 5 }); await p.waitForTimeout(700); await shot('über einer klickbaren Zeile', pc);
     await make('Zeiger über einem Panel', 'In Ruhe trägt ein Panel sein Randlicht nur gedämpft; unter dem Zeiger wird es voll, und eine klickbare Zeile hellt auf.', { scale: 0.95 });
   }
   if (only('bogen')) {

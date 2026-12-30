@@ -49,7 +49,7 @@
 // The work machine draws WebGL in software and is shared: compare two apps measured in one run, never absolute numbers with
 // a phone. Exit code 0 (a measurement, not a check) - except landschaft with a VOID run (above).
 import fs from 'fs'; import path from 'path'; import http from 'http';
-import { pw, args, fail, lookArg, lookBefore, lookAfter, abs, APP } from './lib.mjs';
+import { alleTropfen, pw, args, fail, lookArg, lookBefore, lookAfter, abs, APP } from './lib.mjs';
 
 const a = args({ app: '', drossel: '1,4', laeufe: '3', netz: '', format: '2000,1920', look: '', json: '' }, { flags: ['ohne', 'gestoppt'], choices: { netz: ['langsam'], format: ['2000', '1920'] } });
 const WAS = ['handy', 'desktop', 'landschaft', 'profil']; const was = a._[0]; if (!WAS.includes(was) || a._.length > 1) fail(`usage: node scripts/wasser/reiter.mjs ${WAS.join('|')} [options]  (see the head of this file)`);
@@ -110,6 +110,7 @@ const browser = await pw.chromium.launch({ args: ['--host-resolver-rules=MAP api
 async function open(url, { kind, lk, format = '2000', netz = '', zeit = 0, stopped = false }) {
   const [w, h] = kind === 'handy' ? [390, 844] : format === '1920' ? [1920, 1080] : [2000, 993];
   const ctx = await browser.newContext({ serviceWorkers: 'block', ...(kind === 'handy' ? { viewport: { width: w, height: h }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, ...VIENNA } : { viewport: { width: w, height: h }, deviceScaleFactor: 1, ...VIENNA }) });
+  await alleTropfen(ctx);
   if (zeit) await ctx.addInitScript((t) => { const R = Date, off = t - R.now(); class D extends R { constructor(...x) { if (x.length) super(...x); else super(R.now() + off); } static now() { return R.now() + off; } } window.Date = D; }, zeit);
   await ctx.addInitScript(() => { const f = window.fetch; window.fetch = function (u, o) { if (/open-meteo\.com/.test(String(u && u.url || u))) return Promise.reject(new TypeError('weather blocked by reiter.mjs')); return f.call(this, u, o); }; });
   const page = await ctx.newPage(); const cdp = await ctx.newCDPSession(page); const errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));

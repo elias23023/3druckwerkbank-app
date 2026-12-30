@@ -16,6 +16,8 @@ import { fokusNach } from './fokusNach';
 import { weich } from './gehen';
 import { useRuhezeit } from './Hinweiszeiten';
 import { useBlatt } from './Tagwerk';
+import { geheZumSpeicher, mb, useSpeicherlage } from './Speicherstand';
+import { speicherHinweis, SCHRITT_WORT } from '../lib/speicher';
 
 export interface Hint { id: string; level: 'warn' | 'bad' | 'info'; title: string; detail: string; go: () => void; /** one word: where the row leads */ wohin: string; /** a step that can be done right here */ tun?: { label: string; run: () => void }; /** it needs you now: it cannot be put off */ fest?: boolean; /** only for notes the user may put away */ dismiss?: () => void }
 
@@ -50,7 +52,7 @@ function useHints(clock: Date): Hint[] {
   const minute = Math.floor(clock.getTime() / 60_000);
   const { devices, spools, projects, prints, tasks } = useStore(useShallow((s) => ({ devices: s.devices, spools: s.spools, projects: s.projects, prints: s.prints, tasks: s.tasks })));
   const openSheet = useStore((s) => s.openSheet); const addTask = useStore((s) => s.addTask); const toast = useStore((s) => s.toast);
-  const bambu = useBambu(); const weg = useEnde();
+  const bambu = useBambu(); const weg = useEnde(); const speicher = useSpeicherlage(minute);
   // a printer at work again: its put away note is forgotten
   useEffect(() => { const busy = bambu.devices.filter((d) => isBusy(d.live) && ende[mark(d.id)]); if (busy.length) { const next = { ...ende }; busy.forEach((d) => { delete next[mark(d.id)]; }); setEnde(next); } }, [bambu.devices]);
   return useMemo(() => {
@@ -69,8 +71,10 @@ function useHints(clock: Date): Hint[] {
       const name = devices.find((x) => x.bambuId === d.id || `demo:${x.id}` === d.id)?.name ?? (d.name || d.model || 'Drucker');
       out.unshift({ id: `bambu-${d.id}`, level: end === 'fertig' ? 'info' : 'warn', title: `${end === 'fertig' ? 'Druck fertig' : 'Druck abgebrochen'}: ${name}`, detail: d.live?.file ?? d.job?.title ?? 'Meldung des Druckers', wohin: '3D-Druck', go: () => navigate({ world: 'druck' }), dismiss: () => setEnde({ ...ende, [mark(d.id)]: endeMark(d) }) });
     });
+    const eng = speicherHinweis(speicher.b, speicher.voll, speicher.schritt, mb);
+    if (eng) out.unshift({ id: 'speicher', level: speicher.voll ? 'bad' : 'warn', title: eng.title, detail: eng.detail, wohin: SCHRITT_WORT[speicher.schritt], fest: speicher.voll, go: () => geheZumSpeicher(speicher.schritt) });
     return sortiert(out);
-  }, [minute, devices, spools, projects, prints, tasks, openSheet, addTask, toast, bambu.devices, weg]);
+  }, [minute, speicher, devices, spools, projects, prints, tasks, openSheet, addTask, toast, bambu.devices, weg]);
 }
 
 export function HinweisKnopf({ now, mobil }: { now: Date; mobil?: boolean }) {
@@ -125,7 +129,7 @@ export function HinweiseSheet() {
       {hints.length === 0 ? <p className="muted small">{weggelegt ? 'Nichts Offenes. Was auf später gelegt ist, ruht noch.' : 'Alles in Ordnung. Keine Konflikte, nichts überfällig.'}</p> : hints.map((h) => (
         <div key={h.id} {...weich('hw-' + h.id)} className="item item--click hinweis" data-stufe={h.level}>
           <button type="button" className="hinweis__ziel" onClick={() => { s.closeSheet(); h.go(); }}>
-            <span className={`pill xs ${col[h.level]}`}>{h.level === 'bad' ? 'Konflikt' : h.level === 'warn' ? 'Achtung' : 'Hinweis'}</span>
+            <span className={`pill xs ${col[h.level]}`}>{h.level === 'bad' ? (h.id === 'speicher' ? 'Dringend' : 'Konflikt') : h.level === 'warn' ? 'Achtung' : 'Hinweis'}</span>
             <span className="col grow" style={{ gap: 0 }}><b className="small">{h.title}{neuIds.has(h.id) && neuIds.size < hints.length ? <span className="hinweis__neu"> · neu</span> : null}</b><span className="xs muted">{h.detail}</span></span>
             <span className="xs muted hinweis__wohin"><span className="hinweis__wort">{h.wohin}</span><IChevR width={13} height={13} aria-hidden /></span>
           </button>
@@ -137,7 +141,7 @@ export function HinweiseSheet() {
         </div>
       ))}
       {weggelegt ? <button type="button" className="link xs hinweis__zurueck" onClick={() => merkeNotiz({ spaeter: {} })}>{weggelegt === 1 ? '1 Hinweis ist auf später gelegt: wieder zeigen' : `${weggelegt} Hinweise sind auf später gelegt: wieder zeigen`}</button> : null}
-      <p className="xs faint">Hinweise entstehen aus Wartung, Materialbedarf, Fehldrucken, Rollenbestand, dem Eingang und den Meldungen der Drucker.</p>
+      <p className="xs faint">Hinweise entstehen aus Wartung, Materialbedarf, Fehldrucken, Rollenbestand, dem Eingang, den Meldungen der Drucker und dem Speicher des Browsers.</p>
     </Sheet>
   );
 }

@@ -41,7 +41,7 @@ export function IslandNav({ look }: { look: Look }) {
       const pixels = (world === ziel ? 152 : 132) * window.devicePixelRatio;
       const fein = qualitaet === 'fein' || (qualitaet === 'auto' && pixels > 288);
       const schild = inselschild(world, lz, stand);
-      const licht = !night && (world === 'druck' || world === 'material') && lz.licht[world];
+      const licht = !night && (world === 'druck' || world === 'material' || world === 'heute') && lz.licht[world];
       return <button key={world} data-insel={world} aria-label={schild ? `${LABELS[world][0]}: ${schild.text}` : LABELS[world][0]} onClick={() => navigate({ world })}
         onKeyDown={e => {
           if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;

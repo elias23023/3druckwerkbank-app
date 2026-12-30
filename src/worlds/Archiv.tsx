@@ -49,6 +49,7 @@ function ImWerden({ running, vorlageWie }: { running: Project[]; /** no template
   );
 }
 
+const LEHREN = 12;
 export function Archiv() {
   const { projects, savedReports, spools, prints, devices } = useStore(useShallow((s) => ({ projects: s.projects, savedReports: s.reports, spools: s.spools, prints: s.prints, devices: s.devices })));
   const openSheet = useStore((s) => s.openSheet); const toggleFavorite = useStore((s) => s.toggleFavorite); const projectFromTemplate = useStore((s) => s.projectFromTemplate);
@@ -75,7 +76,9 @@ export function Archiv() {
     (!q.trim() || findet(heu.get(p.id) ?? '', q))
   ).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')),
   [all, q, fav, tag, monat, f, von, heu]);
-  const lessons = reports.flatMap((r) => r.lessons.map((l) => ({ l, p: projects.find((p) => p.id === r.projectId)?.name })));
+  // the newest first, and the first dozen until all are asked for: after three years the panel drew 128 of them, 4900 px in a window of 290
+  const lessons = useMemo(() => [...all].sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')).flatMap((p) => (byProject.get(p.id)?.lessons ?? []).map((l) => ({ l, p: p.name }))), [all, byProject]);
+  const [alleLehren, setAlleLehren] = useState(false); const lehren = alleLehren ? lessons : lessons.slice(0, LEHREN);
   const totals = { prints: reports.reduce((a, r) => a + r.printsTotal, 0), g: reports.reduce((a, r) => a + r.gramsUsed, 0), h: reports.reduce((a, r) => a + r.hours, 0) };
   const tags = useMemo(() => { const m = new Map<string, number>(); all.forEach((p) => p.tags.forEach((t) => m.set(t, (m.get(t) ?? 0) + 1))); return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8); }, [all]);
   const tagKey = `${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`;
@@ -183,7 +186,8 @@ export function Archiv() {
       </Panel>}
 
       {lessons.length === 0 ? null : <Panel title="Erfahrungen" icon={<ISparkle />} delay={200}>
-        {lessons.map((x, i) => <div key={i} className="col" style={{ gap: 0 }}><span className="small">{x.l}</span><span className="xs faint">{x.p}</span></div>)}
+        {lehren.map((x, i) => <div key={i} className="col" style={{ gap: 0 }}><span className="small">{x.l}</span><span className="xs faint">{x.p}</span></div>)}
+        {lessons.length > LEHREN ? <button type="button" className="link small" style={{ alignSelf: 'flex-start' }} onClick={() => setAlleLehren(!alleLehren)}>{alleLehren ? 'Weniger zeigen' : `Alle ${fmtNum(lessons.length)} zeigen`}</button> : null}
       </Panel>}
       </PanelColumn>}
       <Spruchfeld />

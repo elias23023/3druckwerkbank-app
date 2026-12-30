@@ -89,6 +89,51 @@
 button.rollenleben__zeile { cursor: pointer; }
 button.rollenleben__zeile:is(:hover, :focus-visible) { background: color-mix(in srgb, currentColor 8%, transparent); }
 .rollenleben__g { text-align: right; font-weight: 600; }
-.rollenleben__reicht { margin: 8px 0 4px; font-size: 12.5px; }
 .m-shell .rollenleben__zeile { grid-template-columns: 70px minmax(0, 1fr) auto; min-height: 40px; align-items: center; }
 .m-shell .rollenleben__erg { display: none; }
+
+/* ---- Lebenslinie ---- (src/ui/Rollenleben.tsx) the head of the sheet: the drawn spool, what is on it, below both the line
+   of its life. The two texts (today, the chosen day) lie in one cell, so nothing jumps. The colours of the marks come from
+   the look by name (bogenglas.css, block "Runde 3c: rollenleben"); the filament keeps its own. */
+.rollendetail--leben { flex-wrap: wrap; row-gap: 8px; }
+.rl-stand { flex: 1 1 0; min-width: 0; display: grid; }
+.rl-stand > .rolleninfo { grid-area: 1 / 1; }
+.rl-stand > .rolleninfo[data-weg] { visibility: hidden; }
+.rollendetail--leben > .filamentrolle { width: min(28%, 104px); }
+.rl { flex: 1 0 100%; min-width: 0; }
+.rl-feld { position: relative; height: 66px; margin: 0 4px; cursor: pointer; touch-action: pan-y; border-radius: 6px; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.rl-feld:focus-visible { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); outline-offset: 4px; }
+.rl-bild { position: absolute; inset: 1px 0 auto; width: 100%; height: 50px; display: block; overflow: visible; }
+.rl-flaeche { opacity: .82; }
+.rl-flaeche--ohne { opacity: .3; }
+.rl-licht { fill: currentColor; opacity: .1; }   /* (a black filament on dark glass, a white one on light glass) */
+.rl-linie { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-opacity: .7; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.rl-linie--ohne { stroke-dasharray: 4 3; stroke-opacity: .6; }
+.rl-zeichen { --rl-g: 7px; box-sizing: border-box; flex: none; width: var(--rl-g); height: var(--rl-g); border-radius: 50%; background: var(--rl-gut, #4ccf7a); }
+.rl-zeichen--nacharbeit { background: none; border: 2px solid var(--rl-nach, #ffb547); }
+.rl-zeichen--fehl { border-radius: 1px; background: linear-gradient(45deg, transparent 38%, var(--rl-fehl, #ff6b6b) 38% 62%, transparent 62%), linear-gradient(-45deg, transparent 38%, var(--rl-fehl, #ff6b6b) 38% 62%, transparent 62%); }
+.rl-zeichen--abbruch { background: none; border: 1.5px solid currentColor; opacity: .7; }
+.rl-zeichen--hand, .rl-zeichen--offen { background: currentColor; opacity: .7; }
+.rl-zeichen--hand { border-radius: 1px; }
+.rl-zeichen--trocken { background: var(--rl-trocken, #ffbd6b); border-radius: 0 50% 50% 50%; transform: rotate(45deg); }
+.rl-feld > .rl-zeichen { position: absolute; bottom: 2px; margin-left: calc(var(--rl-g) / -2); }
+.rl-feld > .rl-zeichen--wahl { outline: 2px solid currentColor; outline-offset: 1.5px; }
+.rl-faden { position: absolute; top: -2px; height: 56px; width: 2px; margin-left: -1px; border-radius: 2px; background: currentColor; pointer-events: none; }
+.rl-achse { display: flex; justify-content: space-between; gap: 8px; margin: 1px 4px 0; font-size: 11px; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rl-achse__mitte { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* (between two growing gaps, near its place on the line: it never meets the words beside it) */
+.rl-zeile { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; margin-top: 4px; padding: 3px 4px; font-size: 12.5px; text-align: left; box-sizing: border-box; }
+.rl-zeile > .rl-zeichen { --rl-g: 10px; }
+.rl-zeile > svg { flex: none; width: 16px; height: 16px; }
+.rl-worte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rl-worte > b { font-weight: 600; font-size: 13px; }
+.m-shell .rl-zeile { display: flex; min-height: 44px; font-size: 13px; }
+.m-shell .rl-worte > b { font-size: 14px; }
+.link.rl-heute { align-self: flex-start; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.m-shell .link.rl-heute { min-height: 40px; margin-block: -6px; }
+
+/* ---- the two rows of the sheet (book, dry) on the phone ---- the note beside the weight, each action on a row of its own */
+@media (max-width: 600px), (pointer: coarse) {
+  .rollenzeile { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rollenzeile:has(> input[type="number"]) { grid-template-columns: 90px minmax(0, 1fr); }
+  .rollenzeile:has(> input[type="number"]) > button, .rollenzeile:has(> select) > :is(select, span) { grid-column: 1 / -1; }
+}

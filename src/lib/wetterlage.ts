@@ -1,6 +1,6 @@
 import type { WeatherCache, WeatherData, WeatherHour } from '../types';
 import { fmtDayShort, fmtDuration, fmtNum, fmtTime } from './format';
-import { hourQuality, pvKw, rund, stundeWort, tagWort, todayDaily, weatherAlerts } from './weather';
+import { rund, stundeWort, todayDaily, weatherAlerts } from './weather';
 
 /**
  * What the weather page says in words and as "right now" (pure, no store, no React; scripts/wetter-test.mjs).
@@ -48,30 +48,26 @@ export const standZeile = (w: WeatherCache | undefined, now: Date, laeuft = fals
   return w.error ? `${stand ? `${stand} · ` : ''}Wetterdienst nicht erreichbar` : stand;
 };
 
-export interface Sonnenspanne { start: string; ende: number; kw: number; q: 'sehr gut' | 'gut' | 'geeignet' }
-/** The suitable hours for solar power of the next 48 hours (hourQuality), joined into spans per day, in order of time. `ende`: the hour the span ends at (14 = until 14:00). */
-export function besteSpannen(hourly: WeatherHour[], kwp: number, now: Date): Sonnenspanne[] {
-  const t0 = Math.floor(now.getTime() / HOUR) * HOUR; const out: Sonnenspanne[] = []; let last = -Infinity;
-  const rang = { 'sehr gut': 3, gut: 2, geeignet: 1 } as const;
-  for (const h of hourly) {
-    const t = new Date(h.time).getTime(); if (t < t0 || t >= t0 + 48 * HOUR) continue;
-    const q = hourQuality(h, kwp); if (!q) continue;
-    const kw = pvKw(h.ghi, kwp); const cur = out[out.length - 1];
-    if (cur && t - last === HOUR && cur.start.slice(0, 10) === h.time.slice(0, 10)) { cur.ende = new Date(t).getHours() + 1; cur.kw = Math.max(cur.kw, kw); if (rang[q] > rang[cur.q]) cur.q = q; }
-    else out.push({ start: h.time, ende: new Date(t).getHours() + 1, kw, q });
-    last = t;
-  }
-  return out;
-}
-const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** "Heute 12–14 Uhr · bis 1,7 kW" */
-export const spanneText = (s: Sonnenspanne, now: Date) => `${gross(tagWort(s.start, now))} ${new Date(s.start).getHours()}–${s.ende} Uhr · bis ${fmtNum(s.kw, 1)} kW`;
-
 const SCHNEE = new Set([71, 73, 75, 77, 85, 86]);
+export const schneit = (h: Pick<WeatherHour, 'code'>) => SCHNEE.has(h.code);
 /** An hour counts as wet from 0,1 mm with a risk of at least 30 %. */
 export const nass = (h: WeatherHour) => h.precip >= 0.1 && h.precipProb >= 30;
 /** The next wet hour from the running one on, or undefined: the forecast stays dry as far as it reaches. */
 export const naechsterRegen = (hourly: WeatherHour[], now: Date): WeatherHour | undefined => { const t0 = Math.floor(now.getTime() / HOUR) * HOUR; return hourly.find((h) => new Date(h.time).getTime() >= t0 && nass(h)); };
+/**
+ * The next six hours in a few words, for the small weather field: "Regen ab 13:00 (80 %)", "vorerst trocken". The same wet hours
+ * and the same word as the band of the day below it (src/lib/tagesband.ts): a wet piece in which it snows is snow. `code`: the
+ * weather of right now; when that is wet already, its own name says it ('').
+ */
+export function regenAussicht(hourly: WeatherHour[], now: Date, code?: number): string {
+  const lauf = laufendeStunde(hourly, now); if (!lauf) return '';
+  const ab = hourly.indexOf(lauf), i = hourly.findIndex((h, k) => k >= ab && k < ab + 6 && nass(h)), esRegnet = code !== undefined && code >= 51;
+  if (i < 0) return esRegnet ? '' : 'vorerst trocken';
+  if (i === ab && esRegnet) return '';
+  let ende = i; while (ende + 1 < hourly.length && nass(hourly[ende + 1])) ende++;
+  const wort = hourly.slice(i, ende + 1).some(schneit) ? 'Schnee' : 'Regen';
+  return `${wort} ${i === ab ? 'jederzeit' : `ab ${fmtTime(hourly[i].time)}`} (${hourly[i].precipProb}\u00a0%)`;
+}
 /**
  * One sentence of the day from the forecast: the highest value still to come (by night the lowest), whether and when it
  * rains, how long it stays light, and the strongest warning (left out with `ohneWarnung`). Null when the forecast does not reach now.

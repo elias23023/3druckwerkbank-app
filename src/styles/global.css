@@ -38,6 +38,9 @@ p { margin: 0; }
 
 /* (Runde 3: the parallax moves islands sideways and a little up, never down: with the pointer on the dock they slid 20 px behind it) */
 .island { position: absolute; transform: translate(-50%, -50%) translate(calc(var(--px, 0) * var(--par, 0px)), calc(min(0, var(--py, 0)) * .35 * var(--par, 0px))) scale(var(--s, 1)); transition: left var(--t-slow) var(--ease), top var(--t-slow) var(--ease), width var(--t-slow) var(--ease), opacity 600ms var(--ease), filter 600ms var(--ease), transform 600ms var(--ease); will-change: transform, opacity; cursor: pointer; text-align: center; }
+/* (Runde 3c, prototype, off: KAMERA in src/scene/kamera.ts) the islands stand at their new place at once, src/scene/Stage.tsx flies them there; the sign under an island is scaled from the point it hangs on */
+.stage[data-kamera] .island { transition: opacity 600ms var(--ease), filter 600ms var(--ease), transform 600ms var(--ease); }
+.stage[data-kamera] .island__label { transform-origin: 0 0; }
 .island--active { cursor: default; }
 .island__body { animation: float 7s ease-in-out infinite; filter: var(--season-filter, none); transition: filter 1.2s var(--ease); }
 /* --kraft (2.12.): the day pictures a little stronger in colour, the owner found the islands pale */
@@ -771,8 +774,12 @@ p { margin: 0; }
 .wx-gitter--fuss { stroke: rgba(255,255,255,.22); }
 .wx-gitter--frost { stroke: rgba(124,198,255,.6); }
 .wx-gitter--horizont { stroke: rgba(255,255,255,.34); }
-.wx-tag { stroke: rgba(255,255,255,.18); stroke-width: 1; shape-rendering: crispEdges; }
-.wx-nacht { fill: rgba(3,7,16,.15); }
+.wx-tag { stroke: currentColor; opacity: .28; stroke-width: 1; shape-rendering: crispEdges; }
+/* the band of the sky under every hourly diagram (Himmel in WetterDiagramme.tsx; its colours --hb-* live in the look): what falls from it in a wet hour, and the bead at the running time */
+.wx-regen { stroke: var(--wx-wasser, var(--wx-regen, #7cc6ff)); stroke-width: 1.6; stroke-linecap: round; }
+.wx-schnee { fill: var(--wx-wasser, var(--wx-regen, #7cc6ff)); }
+.wx-himmel__band { stroke: var(--hb-rand, rgba(255,255,255,.4)); stroke-width: .8; }
+.wx-himmel__jetzt { fill: #fff; stroke: var(--hb-perle, #12203a); stroke-width: 1.6; }
 .wx-achse, .wx-feldtitel { font-size: 10.5px; fill: var(--text-2); }
 .wx-achse--tag { fill: var(--text); font-weight: 600; }
 .wx-ruhig { font-size: 11.5px; fill: var(--text-2); }
@@ -792,7 +799,7 @@ p { margin: 0; }
 .wx-balken--blass { opacity: .34; }
 .wx-punkt, .wx-kreuzpunkt { fill: var(--wx-ton); stroke: var(--wx-grund); stroke-width: 2; }
 .wx-kreuzlinie { stroke: rgba(255,255,255,.6); stroke-width: 1; shape-rendering: crispEdges; }
-.wx-jetzt { stroke: rgba(255,255,255,.34); stroke-width: 1; shape-rendering: crispEdges; }
+.wx-jetzt { stroke: currentColor; opacity: .5; stroke-width: 1; shape-rendering: crispEdges; }
 .wx-pfeil { fill: var(--text-2); } .wx-pfeil.on { fill: var(--text); }
 .wx-windpfeil { fill: currentColor; flex: none; }
 .wx-fenster { fill: var(--wx-gut); opacity: .13; }
