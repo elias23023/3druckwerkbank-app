@@ -120,7 +120,7 @@ export function App() {
       if ((m = /^#\/konto\/reset\/([A-Za-z0-9]+)/.exec(h))) { window.location.hash = '#/start'; st.openSheet({ kind: 'konto', resetToken: m[1] }); return; }
       if ((m = /^#\/konto\/bestaetigen\/([a-f0-9]{64})/.exec(h))) {
         window.location.hash = '#/start';
-        confirmEmail(m[1]).then(() => { st.toast('Adresse bestätigt. Dein Konto ist angelegt.'); st.openSheet({ kind: 'konto' }); }).catch((e: Error) => { st.toast(e.message || 'Der Link ist ungültig oder abgelaufen.'); st.openSheet({ kind: 'konto' }); });
+        confirmEmail(m[1]).then((email) => { st.toast('Adresse bestätigt. Dein Konto ist angelegt, bitte melde dich jetzt an.'); st.openSheet({ kind: 'konto', email }); }).catch((e: Error) => { st.toast(e.message || 'Der Link ist ungültig oder abgelaufen.'); st.openSheet({ kind: 'konto' }); });
         return;
       }
       // Nothing is accepted here any more: the sheet first says which workshop it is, who invites and which account is signed in

@@ -29,7 +29,7 @@ export function SheetHost({ sheet }: { sheet: SheetKind }) {
     case 'ueber': return <UeberSheet />;
     case 'projektDetail': return <ProjektDetailSheet key={sheet.projectId + sheet.tab} projectId={sheet.projectId} tab={sheet.tab} />;
     case 'hinweise': return <HinweiseSheet />;
-    case 'konto': return <KontoSheet resetToken={sheet.resetToken} neu={sheet.neu} />;
+    case 'konto': return <KontoSheet resetToken={sheet.resetToken} neu={sheet.neu} email={sheet.email} />;
     case 'bereich': return <BereichSheet />;
     case 'menue': return <MenueSheet />;
     case 'ort': return <OrtSheet />;

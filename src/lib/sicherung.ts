@@ -46,6 +46,8 @@ export function sicherungFehler(text: string): string {
 }
 
 const istZip = (b: Uint8Array) => b.length > 3 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
+/** A backup unpacks to a few MB at most (pictures are files of their own); this is far above. */
+const MAX_UNPACKED = 64 * 1024 * 1024;
 /**
  * The text of a chosen file: a JSON file as it is, a ZIP of the app as its `werkstatt.json`.
  * Throws an Error with a sentence for the user when the ZIP holds no werkstatt.json or cannot be read.
@@ -70,7 +72,9 @@ export async function sicherungText(bytes: Uint8Array): Promise<string> {
     if (method === 0) return new TextDecoder().decode(data);
     if (method === 8 && typeof DecompressionStream === 'function') {
       const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-      return await new Response(stream).text();
+      // read in pieces with a limit: a file of a few hundred kB can unpack to gigabytes
+      const reader = stream.getReader(), dec = new TextDecoder(); let text = '', n = 0;
+      for (;;) { const { done, value } = await reader.read(); if (done) return text + dec.decode(); n += value.length; if (n > MAX_UNPACKED) { void reader.cancel(); throw new Error('Diese Sicherung ist zu groß.'); } text += dec.decode(value, { stream: true }); }
     }
     throw new Error('Dieses ZIP ist anders gepackt, als die Werkbank es schreibt. Bitte die werkstatt.json daraus wählen.');
   }

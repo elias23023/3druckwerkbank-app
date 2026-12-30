@@ -351,8 +351,9 @@ app.set('trust proxy', Number(env.TRUST_PROXY ?? 1)); // number of proxies in fr
 app.set('query parser', 'simple');
 app.disable('x-powered-by');
 // Content-Security-Policy as a second line of defence: only our own scripts plus the one of Google sign-in (that file, not the host, and only where Google is set up); styles need 'unsafe-inline' (React inline styles)
-const CSP = ["default-src 'self'", `script-src 'self'${env.GOOGLE_CLIENT_ID ? ' https://accounts.google.com/gsi/client' : ''}`, "style-src 'self' 'unsafe-inline' https://accounts.google.com", "img-src 'self' data: blob: https:", "font-src 'self' data:",
-  "connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://accounts.google.com", "frame-src https://accounts.google.com", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');
+const G = (part) => (env.GOOGLE_CLIENT_ID ? ` https://accounts.google.com/gsi/${part}` : ''); // (the paths as Google's guide names them; try the button once when a client id is set)
+const CSP = ["default-src 'self'", `script-src 'self'${G('client')}`, `style-src 'self' 'unsafe-inline'${G('style')}`, "img-src 'self' data: blob: https:", "font-src 'self' data:",
+  "connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com" + G(''), `frame-src ${G('').trim() || "'none'"}`, "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');
 app.use((req, res, next) => { req.wbAt = Date.now(); res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Strict-Transport-Security': 'max-age=15552000', 'Content-Security-Policy': CSP,
   'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=(), usb=()', 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups' }); next(); });
 // www.<domain> is the same site, but for a browser another origin (own storage, own session): send it to the bare domain. Only our own
@@ -503,9 +504,11 @@ api.get('/health', wrap(async (req, res) => {
   res.json(PRIVATE.on && !u ? { ok: true, db: true, ...shut, user: null } : { ok: true, db: true, ...state, user: u ? userOut(u) : null });
 }));
 api.get('/auth/me', wrap(async (req, res) => { const u = await currentUser(req); res.json({ ok: true, user: u ? userOut(u) : null }); }));
-api.post('/auth/logout', wrap(async (req, res) => { await clearSession(req, res); res.json({ ok: true, private: PRIVATE.on }); }));
+// signing out also empties the browser's own cache: private pictures and files are kept there for a year (immutable), readable without a session
+const forgetCache = (res) => res.set('Clear-Site-Data', '"cache"');
+api.post('/auth/logout', wrap(async (req, res) => { await clearSession(req, res); forgetCache(res); res.json({ ok: true, private: PRIVATE.on }); }));
 // ends every session of the account on all devices
-api.post('/auth/logout-all', wrap(async (req, res) => { const u = await requireUser(req); await q('DELETE FROM sessions WHERE user_id = ?', [u.id]); ws.hangUpUser(u.id); res.clearCookie(cookieName(req), cookieOpts(req)); res.json({ ok: true, private: PRIVATE.on }); }));
+api.post('/auth/logout-all', wrap(async (req, res) => { const u = await requireUser(req); await q('DELETE FROM sessions WHERE user_id = ?', [u.id]); ws.hangUpUser(u.id); forgetCache(res); res.clearCookie(cookieName(req), cookieOpts(req)); res.json({ ok: true, private: PRIVATE.on }); }));
 
 api.post('/auth/register', wrap(async (req, res) => {
   const email = str(req.body?.email).trim().toLowerCase(); const pw = str(req.body?.password, 1000);
@@ -541,7 +544,9 @@ api.post('/auth/register', wrap(async (req, res) => {
   } catch (e) { logError('register-mail', e); }
 }));
 
-// the link from the confirmation mail: creates the account (address confirmed) and signs in
+// the link from the confirmation mail: creates the account (address confirmed). It signs nobody in: whoever opens the link may be somebody
+// else (a stranger's link, passed on), and the app would send that person's own workshop into the stranger's account. The owner knows the
+// password chosen a moment ago.
 api.post('/auth/confirm', wrap(async (req, res) => {
   await throttle(req, 'confirm', 20);
   const token = str(req.body?.token, 200);
@@ -550,8 +555,7 @@ api.post('/auth/confirm', wrap(async (req, res) => {
   await q('DELETE FROM pending WHERE email = ?', [p.email]);
   if (await one('SELECT id FROM users WHERE email = ?', [p.email])) fail(409, 'Für diese E-Mail gibt es schon ein Konto. Bitte anmelden.', 'exists');
   const r = await q('INSERT INTO users (email, password_hash, name, email_verified) VALUES (?, ?, ?, 1)', [p.email, p.password_hash, p.email.split('@')[0].slice(0, 120)]);
-  await setSession(req, res, r.insertId);
-  res.json({ ok: true, user: userOut(await userById(r.insertId)) });
+  res.json({ ok: true, email: p.email });
 }));
 
 api.post('/auth/login', wrap(async (req, res) => {
@@ -616,6 +620,14 @@ api.post('/auth/reset-request', wrap(async (req, res) => {
   } catch (e) { logError('reset-mail', e); }
 }));
 
+// whose password a link is about, for the form that asks for the new one: a link passed on by somebody else must not look like one's own
+api.post('/auth/reset-who', wrap(async (req, res) => {
+  await throttle(req, 'reset', 20); const token = str(req.body?.token, 200);
+  const r = /^[a-f0-9]{64}$/.test(token) ? await one('SELECT u.email FROM resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > NOW()', [sha256(token)]) : null;
+  if (!r || !allowed(r.email)) fail(400, 'Der Link ist ungültig oder abgelaufen.');
+  res.json({ ok: true, email: r.email });
+}));
+
 api.post('/auth/reset', wrap(async (req, res) => {
   await throttle(req, 'reset', 20);
   const token = str(req.body?.token, 200); const pw = str(req.body?.password, 1000);
@@ -663,7 +675,7 @@ api.post('/auth/delete', wrap(async (req, res) => {
   await q('DELETE FROM pending WHERE email = ? AND BINARY email = ?', [row.email, row.email]);
   for (const a of PRIVATE.accounts) if (a.email === row.email.toLowerCase()) await q('INSERT IGNORE INTO dropped (hash) VALUES (?)', [listedHash(a)]); // an account of privat.json: not made again at the next start
   await q('DELETE FROM users WHERE id = ?', [u.id]); // sessions, password links and the old single-document state go with the row
-  ws.hangUpUser(u.id);
+  ws.hangUpUser(u.id); forgetCache(res);
   res.clearCookie(cookieName(req), cookieOpts(req)); res.clearCookie(deviceName(req), cookieOpts(req));
   res.json({ ok: true, private: PRIVATE.on });
 }));
@@ -697,7 +709,8 @@ const GATE = !PRIVATE.on ? null : makeGate({ pub, retry: RETRY_S, linkAlive: asy
 if (PRIVATE.on) app.use((req, res, next) => {
   if (req.path === '/api' || req.path.startsWith('/api/')) return next();
   if (GATE.open(req, res)) return; // stylesheet, script, sky, island, fonts of the sign-in page: the same for everybody, no session is looked up
-  const gate = () => GATE.answer(req, res, next);
+  // a page asked for with a cookie whose session is over (ended on another device, run out): this browser was signed in once, so its cache goes too
+  const gate = () => { if (cookieOf(req) && req.accepts('html') && !/\.[a-z0-9]+$/i.test(req.path) && (req.method === 'GET')) { forgetCache(res); res.clearCookie(cookieName(req), cookieOpts(req)); } GATE.answer(req, res, next); };
   if (!configured) return gate();
   // The session cannot be looked up (database away for a moment): 503 for every path, /sw.js included. The sign-in page and the
   // guard worker here told the installed app "signed out": it emptied its stores and reloaded into the sign-in page. With 5xx the

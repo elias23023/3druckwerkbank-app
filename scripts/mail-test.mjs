@@ -81,9 +81,9 @@ ok('the readable sender is the workshop', /^From: "?3Druckwerkbank"? <no-reply@w
 const t1 = link(m, 'konto/bestaetigen'); ok('it carries the confirmation link of this site', !!t1, m?.text);
 ok('no account before the link was opened', sql("SELECT COUNT(*) FROM users WHERE email='elias@example.com'") === '0' && (await A('/api/auth/login', { email: 'elias@example.com', password: PW })).s === 401);
 ok('the token lies only as a hash in the database', sql(`SELECT COUNT(*) FROM pending WHERE token_hash='${t1}'`) === '0' && sql('SELECT COUNT(*) FROM pending') === '1');
-r = await A('/api/auth/confirm', { token: t1 }); ok('the link makes the account and signs in', r.s === 200 && r.j.user?.email === 'elias@example.com' && !!r.cookie, r.t); const alt = r.cookie;
+r = await A('/api/auth/confirm', { token: t1 }); ok('the link makes the account and signs nobody in (it may have been passed on)', r.s === 200 && r.j.email === 'elias@example.com' && !r.cookie && !r.j.user, r.t);
 r = await A('/api/auth/confirm', { token: t1 }); ok('the link works once', r.s === 400, r.s);
-ok('signing in with the password works', (await A('/api/auth/login', { email: 'elias@example.com', password: PW })).s === 200);
+r = await A('/api/auth/login', { email: 'elias@example.com', password: PW }); const alt = r.cookie; ok('signing in with the password works', r.s === 200);
 
 // ---- registering an address that has an account ----
 k = box.length; r = await A('/api/auth/register', { email: 'elias@example.com', password: PW2 });
@@ -103,6 +103,7 @@ frei(); k = box.length; ok('a forged host without its own origin is refused', (a
 const unbekannt = await A('/api/auth/reset-request', { email: 'niemand@example.com' }); const bekannt = await A('/api/auth/reset-request', { email: 'elias@example.com' }, { kopf: { 'X-Forwarded-Host': 'boese.example', Origin: 'http://boese.example' } }); m = await post(k); await wait(300);
 ok('known and unknown address get the same answer, only the known one a mail', unbekannt.t === bekannt.t && unbekannt.s === bekannt.s && box.length === k + 1 && m?.rcpt.join() === 'elias@example.com', box.length - k);
 const t2 = link(m, 'konto/reset'); ok('the link points to the site, whatever host the request named', !!t2 && !/boese/.test(m.raw), m?.text);
+r = await A('/api/auth/reset-who', { token: t2 }); ok('the form can say for whom the link is; a made-up link says nothing', r.j.email === 'elias@example.com' && (await A('/api/auth/reset-who', { token: 'a'.repeat(64) })).s === 400);
 ok('a short password is refused and does not use the link up', (await A('/api/auth/reset', { token: t2, password: 'kurz' })).s === 400);
 r = await A('/api/auth/reset', { token: t2, password: PW2 }); ok('the link sets the new password and signs in', r.s === 200 && !!r.cookie, r.t); const neu = r.cookie;
 ok('the session from before is over, the new one lives', !(await A('/api/health', undefined, { cookie: alt })).j.user && !!(await A('/api/health', undefined, { cookie: neu })).j.user);
@@ -115,7 +116,7 @@ frei(); r = await A('/api/workshops', { name: 'Verein\r\nBcc: x@example.com' }, 
 r = await A(`/api/workshops/${wid}/invites`, { email: 'mara@example.com', role: 'reader' }, { cookie: neu }); m = await post(k); const t4 = link(m, 'einladung');
 ok('the invitation goes to the invited person only, with a link', r.s === 200 && m?.rcpt.join() === 'mara@example.com' && !!t4 && !/^Bcc:/mi.test(m.kopf), r.t + (m?.kopf ?? ''));
 r = await A('/api/invites/accept', { token: t4 }, { cookie: neu }); ok('another account cannot take it', r.s >= 400, r.s);
-frei(); k = box.length; await A('/api/auth/register', { email: 'mara@example.com', password: PW }); r = await A('/api/auth/confirm', { token: link(await post(k), 'konto/bestaetigen') }); const mara = r.cookie;
+frei(); k = box.length; await A('/api/auth/register', { email: 'mara@example.com', password: PW }); await A('/api/auth/confirm', { token: link(await post(k), 'konto/bestaetigen') }); const mara = (await A('/api/auth/login', { email: 'mara@example.com', password: PW })).cookie;
 r = await A('/api/invites/accept', { token: t4 }, { cookie: mara }); ok('the invited account can, as a reader', r.s === 200 && (await A('/api/workshops', undefined, { cookie: mara })).j.workshops?.some((w) => w.id === wid && w.role === 'reader'), r.t);
 ok('and only once', (await A('/api/invites/accept', { token: t4 }, { cookie: mara })).s >= 400);
 
@@ -180,14 +181,35 @@ const gz = (weg, b, kopf) => fetch(`http://localhost:${PORT}${weg}`, { method: '
 ok('packed bodies are refused unread', (await gz(`/api/workshops/${w2}/ops`, eintrag('t-gz') + '}', json)) === 415 && (await gz(`/api/workshops/${w2}/files`, Buffer.alloc(1e6), { 'X-File-Name': 'a.bin' })) === 415);
 const offen = []; for (let i = 0; i < 7; i++) offen.push(await halb(`/api/workshops/${w2}/ops`, eintrag('t-' + i), '}', json)); const letzte = await Promise.race([offen[6].antwort, wait(1500).then(() => ({ s: -1 }))]); for (const x of offen.slice(0, 6)) x.weg(); await wait(200);
 ok('at most six large bodies of one account at a time, and room again afterwards', letzte.s === 429 && (await (await halb(`/api/workshops/${w2}/ops`, eintrag('t-danach'), '}', json)).fertig()).s === 200, letzte.s);
+const up = await fetch(`http://localhost:${PORT}/api/workshops/${w2}/files`, { method: 'POST', headers: { Origin: `http://localhost:${PORT}`, Cookie: mara2, 'X-File-Name': 'a.txt' }, body: 'geheim' }).then((x) => x.json()); ok('a private file is not kept by the browser', (await fetch(`http://localhost:${PORT}${up.url}`, { headers: { Cookie: mara2 } })).headers.get('cache-control') === 'private, no-store');
 const viele = []; for (let i = 0; i < 12; i++) viele.push(await (async () => { const c = new AbortController(); const x = await fetch(`http://localhost:${PORT}/api/workshops/${w2}/events`, { headers: { Cookie: mara2 }, signal: c.signal }); const s = { zu: false, stop: () => c.abort() }; (async () => { try { for await (const _ of x.body); } catch { /* cut */ } s.zu = true; })(); return s; })()); await wait(300);
 ok('one account keeps ten live channels, the oldest gives way', viele.filter((x) => !x.zu).length === 10 && viele[0].zu && viele[1].zu && !viele[11].zu, viele.map((x) => +x.zu).join('')); for (const x of viele) x.stop();
+
+// ---- what stays in a browser ----
+{ const kopf = async (weg, cookie) => (await fetch(`http://localhost:${PORT}${weg}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${PORT}`, Cookie: cookie }, body: '{}' })).headers.get('clear-site-data'); frei();
+  ok('signing out empties the cache of the browser', (await kopf('/api/auth/logout', await an())) === '"cache"' && (await kopf('/api/auth/logout-all', await an())) === '"cache"');
+  const tot = (await P('/api/auth/login', { email: 'mara@example.com', password: PW3 })).cookie; await P('/api/auth/logout-all', {}, { cookie: tot }); const g = (cookie) => fetch(`http://localhost:${PORT + 1}/`, { headers: { Accept: 'text/html', ...(cookie ? { Cookie: cookie } : {}) } });
+  const g1 = await g(tot), g2 = await g(''); ok('the gate does the same for a device whose session is over, and only for it', g1.headers.get('clear-site-data') === '"cache"' && /wb_session=;/.test(g1.headers.getSetCookie().join()) && g2.headers.get('clear-site-data') === null, g1.headers.get('clear-site-data')); }
+if (BROWSER) {
+  const { chromium } = createRequire(import.meta.url)('/opt/node-tools/node_modules/playwright'); const b = await chromium.launch(); const c = await b.newContext({ serviceWorkers: 'block', locale: 'de-AT' }); frei(); const o = `http://localhost:${PORT + 1}`;
+  const x = await c.request.post(o + '/api/auth/login', { headers: { Origin: o }, data: { email: 'mara@example.com', password: PW3 } }); let p = await c.newPage(); await p.addInitScript(() => localStorage.setItem('3druckwerkbank:bereich', 'echt')); await p.goto(o + '/', { waitUntil: 'networkidle' });
+  await p.evaluate(() => { localStorage.setItem('3druckwerkbank:echt:v1', '{"state":{"projects":[{"id":"g","name":"GEHEIM"}]}}'); localStorage.setItem('3druckwerkbank:kartenglas', '"x"'); }); const vorher = await p.waitForFunction(() => localStorage.getItem('3druckwerkbank:konto') !== null, null, { timeout: 20000 }).then(() => true, () => false); await p.close();
+  const cook = (await c.cookies()).map((q) => `${q.name}=${q.value}`).join('; '); await P('/api/auth/logout-all', {}, { cookie: cook }); p = await c.newPage(); await p.route('**/api/health', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"ok":false,"db":false,"user":null}' })); await p.goto(o + '/', { waitUntil: 'networkidle' });
+  ok('while the server is only half up the gate takes nothing away', await p.evaluate(() => /GEHEIM/.test(localStorage.getItem('3druckwerkbank:echt:v1') ?? ''))); await p.close(); p = await c.newPage(); await p.goto(o + '/', { waitUntil: 'networkidle' }); await p.waitForFunction(() => localStorage.getItem('3druckwerkbank:konto') === null, null, { timeout: 10000 }).catch(() => {});
+  const rest = await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('3druckwerkbank:')).sort().join()); ok('a lost device whose app was closed: the gate takes the workshop out of the browser and says so', x.ok() && vorher && !/echt|konto|live|cloud/.test(rest) && /kartenglas/.test(rest) && /von diesem Gerät entfernt/.test(await p.textContent('body')), `${rest} | signed in ${x.status()} | account remembered ${vorher} | ${(await p.textContent('main').catch(() => '-') ?? '').replace(/\s+/g, ' ').slice(0, 160)}`);
+  // „Bereich zurücksetzen“ on the crash page (src/ui/ErrorBoundary.tsx): the same removals in the same order, then a new start. The account must keep everything.
+  frei(); const o2 = `http://localhost:${PORT}`, c3 = await b.newContext({ serviceWorkers: 'block', locale: 'de-AT' }); await c3.request.post(o2 + '/api/auth/login', { headers: { Origin: o2 }, data: { email: E, password: PWE } });
+  const ck = (await c3.cookies()).map((q) => `${q.name}=${q.value}`).join('; '); const eigen = (await A('/api/workshops', undefined, { cookie: ck })).j.workshops.find((x) => x.personal).id; await A(`/api/workshops/${eigen}/ops`, { ops: [{ coll: 'projects', id: 'p-bleibt', value: { id: 'p-bleibt', name: 'Bleibt' } }], client: 't' }, { cookie: ck });
+  p = await c3.newPage(); await p.addInitScript(() => { localStorage.setItem('3druckwerkbank:bereich', 'echt'); localStorage.setItem('3druckwerkbank:willkommen', '1'); }); await p.goto(o2 + '/', { waitUntil: 'networkidle' }); const da3 = () => p.waitForFunction(() => /p-bleibt/.test(localStorage.getItem('3druckwerkbank:echt:v1') ?? '') && !!localStorage.getItem('3druckwerkbank:live'), null, { timeout: 20000 }).then(() => true, () => false);
+  const v3 = await da3(); await p.evaluate(() => { for (const k of ['3druckwerkbank:live', '3druckwerkbank:cloud', '3druckwerkbank:echt:v1']) localStorage.removeItem(k); Storage.prototype.setItem = () => {}; }); await p.reload({ waitUntil: 'networkidle' }); const n3 = await da3(); await wait(1500);
+  ok('resetting this browser leaves the workshop in the account and loads it again', v3 && n3 && sql(`SELECT deleted FROM items WHERE workshop_id=${eigen} AND id='p-bleibt'`) === '0', [v3, n3].join()); await b.close();
+}
 
 // ---- hosts, policy ----
 const roh = (host, weg) => fetch(`http://localhost:${PORT}${weg}`, { redirect: 'manual', headers: { 'X-Forwarded-Host': host } });
 let w = await roh('www.boese.example', '/assets/x.js'); ok('a made-up www host is not redirected to', w.status !== 301 && !(w.headers.get('location') ?? '').includes('boese'), w.status + ' ' + w.headers.get('location'));
 w = await roh('www.werkbank.example', '/?a=1'); ok('the own www name leads to the site and is not stored', w.status === 301 && w.headers.get('location') === `${SITE}/?a=1` && w.headers.get('cache-control') === 'no-store', w.headers.get('location'));
-ok('scripts only from the site itself while Google is not set up', /script-src 'self';/.test(w.headers.get('content-security-policy') ?? ''), w.headers.get('content-security-policy'));
+ok('nothing of Google is allowed while Google is not set up', /script-src 'self';/.test(w.headers.get('content-security-policy') ?? '') && !/google/.test(w.headers.get('content-security-policy') ?? 'google'), w.headers.get('content-security-policy'));
 
 // ---- the mail server is away; a listed account that was deleted ----
 const zugeklappt = { SMTP_PORT: '9' }; const da = async (port) => { for (let i = 0; i < 60; i++) { try { const h = await (await fetch(`http://localhost:${port}/api/health`)).json(); if (h.db) return; } catch { /* not yet */ } await wait(200); } };

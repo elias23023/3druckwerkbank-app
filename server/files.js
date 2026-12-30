@@ -122,7 +122,7 @@ export function mountFiles(api, d) {
     const f = /^[a-f0-9]{32}$/.test(fid) ? await one('SELECT f.id, f.workshop_id, f.name, f.mime, f.size FROM files f JOIN members m ON m.workshop_id = f.workshop_id AND m.user_id = ? WHERE f.id = ?', [u.id, fid]) : null;
     if (!f || !dir || !fs.existsSync(fileOf(f.workshop_id, f.id))) fail(404, 'Datei nicht gefunden.');
     const image = String(f.mime).startsWith('image/');
-    res.set({ 'Content-Type': f.mime, 'Content-Length': String(f.size), 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox", 'X-Content-Type-Options': 'nosniff',
+    res.set({ 'Content-Type': f.mime, 'Content-Length': String(f.size), 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox", 'X-Content-Type-Options': 'nosniff',
       'Content-Disposition': `${image ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}` });
     fs.createReadStream(fileOf(f.workshop_id, f.id)).on('error', () => res.destroy()).pipe(res);
   }));

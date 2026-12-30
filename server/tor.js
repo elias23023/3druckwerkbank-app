@@ -298,6 +298,7 @@ function page() {
   // The app leaves one word in the address before it reloads into this page. The address is the only way: by then it has
   // emptied its storage and switched writing off. "#abgemeldet": signed out here by hand. "#sitzung": the session ended
   // without that (ended on another device, a new password, run out), and the app removed the workshop all the same.
+  const ENDED = 'Deine Anmeldung wurde beendet. Die Werkstatt ist von diesem Gerät entfernt. Was noch nicht gesendet war, fehlt im Konto. Bitte melde dich wieder an.';
   let mark = '';
   if (location.hash === '#abgemeldet' || location.hash === '#sitzung') { mark = location.hash.slice(1); cleanHash(); }
   const hash = location.hash;
@@ -311,7 +312,18 @@ function page() {
     send('/tor/link', {}, { 'X-Tor-Link': asked }).then((r) => { if (r.ok && r.j.alive === false && mode === 'neu' && tok === asked && !busy && !done) { go('weg', fine()); linkSay(LINK_DEAD); } });
   } else if (mark === 'abgemeldet') say('gut', 'Du bist abgemeldet. Von deiner Werkstatt ist auf diesem Gerät nichts geblieben.');
   // not the green check: a change that was not sent yet is gone with the copy, and the person should read that
-  else if (mark === 'sitzung') say('fehler', 'Deine Anmeldung wurde beendet. Die Werkstatt ist von diesem Gerät entfernt. Was noch nicht gesendet war, fehlt im Konto. Bitte melde dich wieder an.');
+  else if (mark === 'sitzung') say('fehler', ENDED);
+  // The session ended while no window of the app was open (a lost device, „Überall abmelden“, run out): nobody took the workshop out of
+  // this browser yet. The server is asked first, and only its clear "nobody is signed in here" empties the browser: this page also shows
+  // while the server is only half up, and then a change that was not sent yet must stay. Same keys as wipePrivate in src/lib/cloud.ts,
+  // and the same decision (KEEP_AFTER_ENDED there: if it ever becomes true, this block goes as well).
+  const APP = '3druckwerkbank:', STAYS = /^(v1|bereich|inseln|kartenglas|inselbilder|lichtsaum|blattseite|lieblingsinsel|designprofil:.*)$/;
+  let copy = false; try { copy = localStorage.getItem(APP + 'konto') !== null || localStorage.getItem(APP + 'live') !== null; } catch (_) { /* no storage */ }
+  if (copy) fetch('/api/health', { cache: 'no-store', credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((h) => {
+    if (!h || h.db !== true || h.configured !== true || h.user !== null) return;
+    try { Object.keys(localStorage).forEach((k) => { if (k.indexOf(APP) === 0 && !STAYS.test(k.slice(APP.length))) localStorage.removeItem(k); }); } catch (_) { return; }
+    if (mode === 'an' && !mark && !busy && !done && !p.value) say('fehler', ENDED);
+  }).catch(() => { /* no answer: everything stays */ });
   window.addEventListener('hashchange', () => { if (location.hash.indexOf(PRE) === 0) location.reload(); }); // a reset link pasted into the open page
   // a picture that does not arrive: the sky falls back to the gradient, the island goes with its sign but keeps its room (the card must not jump when a picture fails late)
   const isl = $('i'); if (isl) { const pic = isl.querySelector('img'); const gone = () => { isl.classList.add('insel--fort'); }; pic.addEventListener('error', gone); if (pic.complete && !pic.naturalWidth) gone(); }

@@ -1,6 +1,9 @@
 import { Component, type ReactNode } from 'react';
 import { storageName } from '../lib/workspace';
 
+/** What belongs to the sync of a workspace and must go before its store does (only „Meine Werkstatt“ is synced). */
+export const recordsOf = (store: string): string[] => (store === '3druckwerkbank:echt:v1' ? ['3druckwerkbank:live', '3druckwerkbank:cloud'] : []);
+
 /** Fängt Darstellungsfehler ab, damit nie nur eine leere Seite bleibt: Daten sichern, neu laden oder den Bereich zurücksetzen. */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { error?: Error }> {
   state: { error?: Error } = {};
@@ -15,9 +18,12 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error?: 
     } catch { alert('Die Daten konnten nicht gelesen werden.'); }
   };
   reset = () => {
-    if (!confirm('Diesen Bereich in diesem Browser wirklich zurücksetzen? Vorher am besten die Daten sichern.')) return;
+    if (!confirm('Die Kopie in diesem Browser wirklich entfernen? Was im Konto liegt, bleibt dort und wird neu geladen. Ohne Konto ist danach alles weg: vorher die Daten sichern.')) return;
     try { localStorage.setItem(`${storageName}:defekt`, localStorage.getItem(storageName) ?? ''); } catch { /* voller Speicher: dann ohne Kopie */ }
-    try { localStorage.removeItem(storageName); } catch { /* ignore */ }
+    // The record of the sync goes FIRST: with it still there, an empty workshop looks like "everything was deleted here", and the next start
+    // sent these deletions to the account, for every member. Without it this browser starts like a new one and loads what the account has.
+    try { for (const k of recordsOf(storageName)) localStorage.removeItem(k); if (recordsOf(storageName).some((k) => localStorage.getItem(k) !== null)) return; localStorage.removeItem(storageName); } catch { return; /* never the workshop without its record */ }
+    Storage.prototype.setItem = () => { /* leaving: the store and the sync still run behind this page and would write their copy back before it is gone */ };
     location.hash = '#/start'; location.reload();
   };
   render() {

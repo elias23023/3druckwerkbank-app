@@ -193,7 +193,10 @@ export async function signInWithEmail(email: string, password: string) { const r
 /** Registrieren. Kann der Server Mails senden, kommt statt des Kontos `null` zurück: dann wartet das Konto auf den Link aus der Bestätigungs-Mail. */
 export async function signUpWithEmail(email: string, password: string): Promise<CloudUser | null> { const r = await call<{ user?: CloudUser; pending?: boolean }>('/auth/register', { json: { email, password } }); if (!r.user) return null; setAuth({ user: r.user }); return r.user; }
 /** Link aus der Bestätigungs-Mail einlösen: legt das Konto an und meldet an. */
-export async function confirmEmail(token: string) { const r = await call<{ user: CloudUser }>('/auth/confirm', { json: { token } }); setAuth({ user: r.user }); return r.user; }
+/** The link of the confirmation mail makes the account; it signs nobody in (server: /auth/confirm). Answers the address, for the sign-in form. */
+export async function confirmEmail(token: string) { return (await call<{ email: string }>('/auth/confirm', { json: { token } })).email; }
+/** Whose password a link from a mail is about. */
+export async function resetWho(token: string) { return (await call<{ email: string }>('/auth/reset-who', { json: { token } })).email; }
 export async function signInWithGoogleCredential(credential: string) { const r = await call<{ user: CloudUser }>('/auth/google', { json: { credential } }); setAuth({ user: r.user }); return r.user; }
 export async function sendPasswordReset(email: string) { await call('/auth/reset-request', { json: { email } }); }
 export async function resetPassword(token: string, password: string) { const r = await call<{ user: CloudUser }>('/auth/reset', { json: { token, password } }); setAuth({ user: r.user }); return r.user; }
@@ -223,6 +226,7 @@ function leavePrivate(mark: 'abgemeldet' | 'sitzung' = 'abgemeldet') {
   void forgetFiles().finally(() => { try { history.replaceState(null, '', '/#' + mark); } catch { /* no history: a plain reload */ } location.reload(); });
 }
 /**
+ * (server/tor.js does the same for a device whose app was closed when the session ended: change both together.)
  * The owner's call, not decided yet (29.12.): what happens to the workshop in this browser when a session of the PRIVATE site ends
  * without „Abmelden“ here. false (as it always was): it is removed, also what was not sent yet; „Überall abmelden“ from another
  * device empties a lost device. true: it stays until somebody signs in (another account removes it first), so an unsent change

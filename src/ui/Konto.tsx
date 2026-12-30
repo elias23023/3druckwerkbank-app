@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { Field, Seg } from './Glass';
 import { IUser, IRefresh, IChevR } from './Icons';
-import { useAuth, useSyncState, signInWithEmail, signUpWithEmail, signInWithGoogleCredential, sendPasswordReset, resetPassword, signOut, signOutEverywhere, syncNow, takeRemote, renderGoogleButton, readBackup, restoreBackup, backupFits, conflictSides, askHealth, forgetAccount, internals, type SyncCounts, type AuthState, type SyncState } from '../lib/cloud';
+import { useAuth, useSyncState, signInWithEmail, signUpWithEmail, signInWithGoogleCredential, sendPasswordReset, resetPassword, resetWho, signOut, signOutEverywhere, syncNow, takeRemote, renderGoogleButton, readBackup, restoreBackup, backupFits, conflictSides, askHealth, forgetAccount, internals, type SyncCounts, type AuthState, type SyncState } from '../lib/cloud';
 import { fmtTime, fmtDate, mehr } from '../lib/format';
 import { isDemo, switchWorkspace } from '../lib/workspace';
 import { sicherungName } from '../lib/sicherung';
@@ -100,7 +100,7 @@ function Formular({ id, s, auth, gref, mailRef, pwRef, set, wechsel, submit }: {
   return (
     <>
       {mode === 'anmelden' || mode === 'registrieren' ? <div className="konto-wahl" role="group" aria-label="Anmelden oder neues Konto"><Seg value={mode} options={[{ v: 'anmelden', l: 'Anmelden' }, { v: 'registrieren', l: 'Neues Konto' }]} onChange={wechsel} /></div> : null}
-      <p className="small">{SATZ[mode]}</p>
+      <p className="small">{mode === 'neuesPasswort' && s.email ? <>Wähle ein neues Passwort für <b>{s.email}</b>.</> : SATZ[mode]}</p>
       {mode !== 'neuesPasswort' && mode !== 'passwort' && auth.google ? <><div ref={gref} className="konto-google-slot" /><div className="konto-oder"><span>oder mit E-Mail</span></div></> : null}
       {/* (key: another form is another set of fields, so the first one takes the focus again) */}
       <form id={id} key={mode} onSubmit={submit} className="col konto-form" aria-busy={s.busy || undefined}>
@@ -126,13 +126,13 @@ function Formular({ id, s, auth, gref, mailRef, pwRef, set, wechsel, submit }: {
   );
 }
 
-export function KontoSheet({ resetToken, neu }: { resetToken?: string; neu?: boolean }) {
+export function KontoSheet({ resetToken, neu, email }: { resetToken?: string; neu?: boolean; /** the address just confirmed */ email?: string }) {
   const close = useStore((s) => s.closeSheet);
   const toast = useStore((s) => s.toast);
   const open = useStore((s) => s.openSheet);
   const auth = useAuth();
   const sync = useSyncState();
-  const [form, setForm] = useState<FormStand>(() => ({ mode: resetToken ? 'neuesPasswort' : neu && !auth.last ? 'registrieren' : 'anmelden', email: auth.user ? '' : auth.last?.email ?? '', password: '', zeigen: false, busy: false, err: '' }));
+  const [form, setForm] = useState<FormStand>(() => ({ mode: resetToken ? 'neuesPasswort' : neu && !auth.last ? 'registrieren' : 'anmelden', email: resetToken ? '' : email ?? (auth.user ? '' : auth.last?.email ?? ''), password: '', zeigen: false, busy: false, err: '' }));
   const set = (p: Partial<FormStand>) => setForm((f) => ({ ...f, ...p }));
   const [post, setPost] = useState<{ art: 'bestaetigen' | 'reset'; email: string } | null>(null);
   const [geschafft, setGeschafft] = useState<Geschafft | null>(null);
@@ -161,6 +161,8 @@ export function KontoSheet({ resetToken, neu }: { resetToken?: string; neu?: boo
     return renderGoogleButton(gref.current, auth.googleClientId, async (credential) => { set({ err: '', busy: true }); setGeschafft('angemeldet'); try { await signInWithGoogleCredential(credential); } catch (e) { setGeschafft(null); set({ err: fehlerSatz(e as Fehler) }); } finally { set({ busy: false }); } });
   }, [auth.user, auth.google, auth.googleClientId, mode, auth.reach, post]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // the form for a new password says for which account: the link may have been passed on by somebody else
+  useEffect(() => { if (!resetToken) return; let da = true; resetWho(resetToken).then((e) => { if (da) setForm((f) => (f.mode === 'neuesPasswort' && !f.email ? { ...f, email: e } : f)); }).catch((e) => { if (da) setForm((f) => (f.mode === 'neuesPasswort' && !f.err ? { ...f, err: fehlerSatz(e as Fehler) } : f)); }); return () => { da = false; }; }, [resetToken]);
   const wechsel = (m: Modus) => setForm((f) => ({ ...f, mode: m, password: '', zeigen: false, err: '' })); // the address stays, the password never moves to another form
   const submit = async (e: FormEvent) => {
     e.preventDefault(); if (busy) return;
