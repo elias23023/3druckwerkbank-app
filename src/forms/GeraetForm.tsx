@@ -31,7 +31,7 @@ const PLACEHOLDER: Record<DeviceKind, [string, string, string]> = {
 export function GeraetForm({ deviceId, deviceKind, projectId, returnTo }: { deviceId?: string; deviceKind?: DeviceKind; projectId?: string; returnTo?: 'geraete' | 'werkzeuge' }) {
   const s = useStore();
   const existing = deviceId ? s.devices.find((x) => x.id === deviceId) : undefined;
-  const [d, setD] = useState<Device>(() => existing ?? blank(deviceKind ?? 'drucker'));
+  const [d, setD] = useState<Device>(() => existing ?? blank(deviceKind ?? 'drucker')); const [stunden] = useState(existing?.hoursTotal);
   const printers = s.devices.filter((x) => x.kind === 'drucker' && x.id !== d.id);
   const bambu = useBambu();
   const [isDefault, setIsDefault] = useState(existing ? s.settings.defaultPrinterId === existing.id : s.devices.every((x) => x.kind !== 'drucker'));
@@ -45,8 +45,9 @@ export function GeraetForm({ deviceId, deviceKind, projectId, returnTo }: { devi
     const hours = Number.isFinite(d.hoursTotal) && d.hoursTotal >= 0 ? d.hoursTotal : 0;
     // der Speicher kann sich geändert haben, während das Formular offen war: Belegung, Wartung und Druckstatus kommen frisch aus dem Store
     const fresh = useStore.getState().devices.find((x) => x.id === d.id);
+    const hoursTotal = fresh && hours === stunden ? fresh.hoursTotal : hours;   // (not typed here: a print booked while the form was open keeps its hours)
     const slots = d.kind === 'ams' ? (d.slots ?? []).map((sl) => ({ index: sl.index, spoolId: fresh?.slots?.find((x) => x.index === sl.index)?.spoolId })) : undefined;
-    s.upsertDevice({ ...d, maintenanceUrl: ((u) => (!u ? undefined : /^https?:\/\//i.test(u) ? u : `https://${u}`))(d.maintenanceUrl?.trim()), name, model: d.model.trim(), location: d.location.trim(), hoursTotal: hours, slots, maintenance: fresh?.maintenance ?? d.maintenance, status: fresh?.status === 'druckt' ? 'druckt' : d.status === 'druckt' ? (fresh?.status ?? 'bereit') : d.status, notes: d.notes?.trim() || undefined, parentId: d.kind === 'ams' ? d.parentId || undefined : undefined });
+    s.upsertDevice({ ...d, maintenanceUrl: ((u) => (!u ? undefined : /^https?:\/\//i.test(u) ? u : `https://${u}`))(d.maintenanceUrl?.trim()), name, model: d.model.trim(), location: d.location.trim(), hoursTotal, slots, maintenance: fresh?.maintenance ?? d.maintenance, status: fresh?.status === 'druckt' ? 'druckt' : d.status === 'druckt' ? (fresh?.status ?? 'bereit') : d.status, notes: d.notes?.trim() || undefined, parentId: d.kind === 'ams' ? d.parentId || undefined : undefined });
     if (d.kind === 'drucker') { if (isDefault) s.setSettings({ defaultPrinterId: d.id }); else if (s.settings.defaultPrinterId === d.id) s.setSettings({ defaultPrinterId: undefined }); }
     if (!existing && projectId && d.kind === 'werkzeug') { const pr = useStore.getState().projects.find((x) => x.id === projectId); if (pr) s.setProjectTools(projectId, [...(pr.toolIds ?? []), d.id]); }
     s.toast(existing ? `„${name}“ gespeichert` : `${KIND_LABEL[d.kind].split(' ')[0]} „${name}“ angelegt`);

@@ -2,6 +2,7 @@
   --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --hand: "Caveat", "Segoe Script", "Bradley Hand", cursive;
   --display: "Fraunces", "Iowan Old Style", Georgia, serif;   /* large figures with character: the clock and the temperature of the card of the day */
+  --g-12: 12px; --g-13: 13px;   /* the two small steps of the type scale; .stage and .m-shell set their own values (src/styles/runde/groessen.css) */
   --ink: #0d1726;
   --ink-2: #33415a;
   --ink-3: #5f6d86;

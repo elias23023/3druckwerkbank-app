@@ -59,9 +59,9 @@ p { margin: 0; }
 .island__props { position: absolute; inset: 0; pointer-events: none; }
 .island__label { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: -2%; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; white-space: nowrap; color: #f4f6fb; text-shadow: 0 2px 14px rgba(0,0,0,.6), 0 0 2px rgba(0,0,0,.5); pointer-events: none; }
 .island__label--big b { font-size: clamp(15px, 1.75cqw, 28px); font-weight: 700; letter-spacing: -.01em; line-height: 1.1; }
-.island__label--big span { font-size: clamp(11px, .95cqw, 15px); color: rgba(244,246,251,.85); }
+.island__label--big span { font-size: clamp(12px, .95cqw, 15px); color: rgba(244,246,251,.85); }
 .island__label--small b { font-size: clamp(12px, 1.1cqw, 17px); font-weight: 600; }
-.island__label--small span { font-size: clamp(10px, .8cqw, 12px); color: rgba(244,246,251,.8); }
+.island__label--small span { font-size: 12px; color: rgba(244,246,251,.8); }
 .island__status { display: inline-flex; align-items: center; gap: 6px; }
 .island__cta { pointer-events: auto; margin-top: 6px; background: var(--glass-bg); border-color: var(--glass-border); backdrop-filter: blur(10px); text-shadow: none; }
 .island--click .island__cta:hover { background: rgba(255,255,255,.2); }
@@ -85,8 +85,8 @@ p { margin: 0; }
 .panel__foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: auto; }   /* (auto: in a panel of fixed height the foot stays at the foot - the filter under the roll list jumped up by up to 140 px when the list got shorter) */
 .muted { color: var(--text-2); }
 .faint { color: var(--text-3); }
-.small { font-size: 12px; }
-.xs { font-size: 11px; }
+.small { font-size: var(--g-13); }
+.xs { font-size: var(--g-12); }
 
 .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: rgba(255,255,255,.1); border: 1px solid var(--glass-border); font-size: 13px; font-weight: 500; transition: background var(--t-fast), transform var(--t-fast); white-space: nowrap; }
 .btn:hover { background: rgba(255,255,255,.18); }
@@ -94,11 +94,11 @@ p { margin: 0; }
 .btn--primary { background: linear-gradient(135deg, #ffcf8a, #ff9d5c); color: #2a1606; border-color: transparent; font-weight: 600; }
 .btn--primary:hover { background: linear-gradient(135deg, #ffd9a0, #ffad70); }
 .btn--ghost { background: transparent; border-color: transparent; }
-.btn--sm { padding: 4px 9px; font-size: 12px; }
+.btn--sm { padding: 4px 9px; font-size: var(--g-12); }
 .btn--icon { padding: 6px; width: 32px; height: 32px; justify-content: center; }
 .btn--danger { color: #ffd0d0; border-color: rgba(255,107,107,.4); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
-.pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 12px; background: rgba(255,255,255,.1); border: 1px solid transparent; white-space: nowrap; }
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: var(--g-12); background: rgba(255,255,255,.1); border: 1px solid transparent; white-space: nowrap; }
 .pill--on { background: rgba(124,198,255,.22); border-color: rgba(124,198,255,.5); }
 .pill--ok { background: rgba(76,207,122,.18); color: #bff2d0; }
 .pill--warn { background: rgba(255,181,71,.2); color: #ffe2b0; }
@@ -128,13 +128,13 @@ p { margin: 0; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .stat { display: flex; flex-direction: column; gap: 2px; }
 .stat b { font-size: 20px; font-weight: 600; line-height: 1.1; }
-.stat span { font-size: 11px; color: var(--text-2); }
+.stat span { font-size: var(--g-12); color: var(--text-2); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .feld-breit { grid-column: 1 / -1; }   /* a field that needs the whole width of its grid (five seasons in one line) */
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); box-shadow: inset 0 0 0 3px rgba(0,0,0,.35); flex: none; }
 .tabs { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(0,0,0,.25); }
-.tabs button { padding: 5px 11px; border-radius: 999px; font-size: 12px; color: var(--text-2); }
+.tabs button { padding: 5px 11px; border-radius: 999px; font-size: var(--g-12); color: var(--text-2); }
 .tabs button.on { background: rgba(255,255,255,.14); color: var(--text); }
 /* many tabs (the nine of a project's detail sheet): an even grid instead of a ragged wrap */
 .tabs--raster { display: grid; grid-template-columns: repeat(5, auto); border-radius: 18px; }   /* (auto: a column is as wide as its longest label, the rest of the row is shared out) */
@@ -144,14 +144,14 @@ p { margin: 0; }
 
 /* fields */
 .field { display: flex; flex-direction: column; gap: 4px; }
-.field > label { font-size: 12px; color: var(--text-2); }
+.field > label { font-size: var(--g-12); color: var(--text-2); }
 .input, .select, .textarea { width: 100%; padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,.28); border: 1px solid var(--glass-border); color: var(--text); }
 .input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--accent-2); }
 .select option { color: #000; }
 .textarea { min-height: 70px; resize: vertical; }
 .range { width: 100%; accent-color: var(--accent); }
 .seg { display: flex; gap: 4px; flex-wrap: wrap; }
-.seg button { padding: 5px 10px; border-radius: 8px; font-size: 12px; background: rgba(255,255,255,.08); border: 1px solid transparent; }
+.seg button { padding: 5px 10px; border-radius: 8px; font-size: var(--g-12); background: rgba(255,255,255,.08); border: 1px solid transparent; }
 .seg button.on { background: rgba(255,189,107,.22); border-color: rgba(255,189,107,.55); }
 
 /* top bar + dock */
@@ -159,11 +159,11 @@ p { margin: 0; }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand__logo { width: 36px; height: 36px; display: block; flex: none; }
 .brand b { font-size: 15px; display: block; line-height: 1.1; }
-.brand span { font-size: 11px; color: var(--text-2); }
+.brand span { font-size: var(--g-12); color: var(--text-2); }
 .chip { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; }
 .chip .ico { width: 20px; height: 20px; }
 .dock { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 2px; padding: 6px; border-radius: 999px; }
-.dock button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 16px; border-radius: 999px; font-size: 11px; color: var(--text-2); transition: background var(--t-fast), color var(--t-fast); min-width: 78px; }
+.dock button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 16px; border-radius: 999px; font-size: var(--g-12); color: var(--text-2); transition: background var(--t-fast), color var(--t-fast); min-width: 78px; }
 .dock button .ico { width: 20px; height: 20px; }
 .dock button:hover { background: rgba(255,255,255,.08); color: var(--text); }
 .dock button.on { background: rgba(124,198,255,.18); color: #cfeaff; }
@@ -185,7 +185,7 @@ p { margin: 0; }
 .cmd__input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--glass-border); }
 .cmd__input input { flex: 1; background: none; border: 0; outline: none; font-size: 16px; }
 .cmd__list { overflow: auto; padding: 8px; }
-.cmd__group { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .08em; padding: 8px 10px 4px; }
+.cmd__group { font-size: var(--g-12); color: var(--text-3); text-transform: uppercase; letter-spacing: .08em; padding: 8px 10px 4px; }
 .cmd__item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; cursor: pointer; }
 .cmd__item.on { background: rgba(124,198,255,.18); }
 .cmd__item small { color: var(--text-2); }
@@ -205,6 +205,7 @@ p { margin: 0; }
 :root[data-motion="reduziert"] { --t-slow: 1ms; --t-mid: 1ms; --t-fast: 1ms; }
 :root[data-motion="reduziert"] .island__body { animation: none !important; }
 :root[data-motion="reduziert"] .island { --par: 0px !important; }
+:root[data-motion="reduziert"] .stage .island { transition: opacity 160ms linear; }   /* (30.12.: the way of 600 ms from world to world was left: the islands stand where they belong, only a short fade stays) */
 :root[data-motion="reduziert"] .cloudbank { animation: none !important; }
 /* ---- Die Szene ruht mit dem Wasser ---- the look sets --wa-lauf to paused after about 30 s without input: clouds, falling leaves or
    snow, the floating islands and the scroll hint then stand still like everything else, and go on where they stopped with the next touch */
@@ -221,7 +222,7 @@ p { margin: 0; }
 .project-card { position: absolute; left: 33%; bottom: 11%; width: 34%; }
 .project-card h2 { font-size: 20px; }
 .island-lib { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }   /* (minmax(0, …): with plain 1fr a long name made its column wider than the sheet) */
-.island-lib :is(button, label) { position: relative; border-radius: 12px; padding: 6px; background: rgba(255,255,255,.06); border: 1px solid transparent; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; min-width: 0; text-align: center; overflow-wrap: anywhere; }
+.island-lib :is(button, label) { position: relative; border-radius: 12px; padding: 6px; background: rgba(255,255,255,.06); border: 1px solid transparent; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--g-12); min-width: 0; text-align: center; overflow-wrap: anywhere; }
 /* a file input inside a label that can be chosen: not shown, but the keyboard reaches it (hidden, Tab skipped it) */
 .datei-leise { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 :is(.island-lib label, label.btn):focus-within:has(.datei-leise:focus-visible) { outline: 2px solid rgba(255,206,136,.96); outline-offset: 1px; }
@@ -234,7 +235,7 @@ p { margin: 0; }
 .timeline .tl-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; flex: none; }
 .timeline .tl-line { width: 2px; flex: 1; background: rgba(255,255,255,.12); margin: 2px auto 0; }
 .milestone-path { display: flex; align-items: flex-start; gap: 0; overflow: auto; padding: 4px 0; }
-.ms { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 78px; font-size: 11px; text-align: center; color: var(--text-2); position: relative; }
+.ms { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 78px; font-size: var(--g-12); text-align: center; color: var(--text-2); position: relative; }
 .ms i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); background: transparent; }
 .ms.done i { background: var(--ok); border-color: var(--ok); }
 .ms.skip i { border-style: dashed; }
@@ -250,7 +251,7 @@ p { margin: 0; }
 .spool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .donut { display: flex; align-items: center; gap: 12px; }
 .hours { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
-.hour { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 46px; padding: 6px 4px; border-radius: 10px; background: rgba(255,255,255,.06); font-size: 11px; }
+.hour { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 46px; padding: 6px 4px; border-radius: 10px; background: rgba(255,255,255,.06); font-size: var(--g-12); }
 .hour.now { background: rgba(124,198,255,.18); }
 .hour b { font-size: 13px; }
 .pvbar { width: 22px; height: 26px; border-radius: 4px; background: rgba(255,255,255,.08); position: relative; overflow: hidden; }
@@ -307,7 +308,7 @@ p { margin: 0; }
 .bottom-row { position: absolute; left: 3.2%; right: 3.2%; bottom: 10.5%; max-height: 15%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .bottom-row .panel { position: relative; max-height: 100%; overflow: hidden; }
 .hours-mini { display: flex; gap: 4px; }
-.hours-mini > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; padding: 5px 2px; border-radius: 8px; background: rgba(255,255,255,.06); }
+.hours-mini > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: var(--g-12); padding: 5px 2px; border-radius: 8px; background: rgba(255,255,255,.06); }
 .hours-mini b { font-size: 13px; }
 .thumb--part { width: 56px; height: 56px; border-radius: 12px; background: linear-gradient(145deg, rgba(255,255,255,.14), rgba(255,255,255,.04)); display: flex; align-items: center; justify-content: center; flex: none; }
 /* Projekte hero under the island */
@@ -317,7 +318,7 @@ p { margin: 0; }
 .project-hero .status-row { display: flex; align-items: center; gap: 10px; }
 .project-hero .status-row .progress { width: 140px; height: 8px; background: rgba(0,0,0,.35); }
 .project-hero .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
-.project-hero .chip { padding: 5px 10px; font-size: 12px; text-shadow: none; }
+.project-hero .chip { padding: 5px 10px; font-size: var(--g-12); text-shadow: none; }
 .project-hero .btn { text-shadow: none; }
 .project-hero .btn--primary { padding: 10px 18px; font-size: 14px; }
 .side-panel-l { position: absolute; left: 3.2%; bottom: 10.5%; width: 21%; }
@@ -358,24 +359,24 @@ p { margin: 0; }
 .tile { padding: 12px 10px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid transparent; text-align: left; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
 .tile:hover { background: rgba(255,255,255,.12); }
 .tile.on { border-color: var(--accent); background: rgba(255,189,107,.15); }
-.tile small { color: var(--text-2); font-size: 11px; }
+.tile small { color: var(--text-2); font-size: var(--g-12); }
 /* weather chips around the island */
-.wchip { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 12px; border-radius: 14px; font-size: 12px; min-width: 86px; animation: rise var(--t-mid) var(--ease) both; animation-delay: var(--delay, 0ms); }
+.wchip { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 12px; border-radius: 14px; font-size: var(--g-12); min-width: 86px; animation: rise var(--t-mid) var(--ease) both; animation-delay: var(--delay, 0ms); }
 .wchip b { font-size: 16px; }
 .wchip .ico { width: 18px; height: 18px; color: var(--accent-2); }
 .wchip::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 26px; background: linear-gradient(to bottom, rgba(255,255,255,.5), transparent); }
 .alert { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border-radius: 10px; background: rgba(255,181,71,.14); border: 1px solid rgba(255,181,71,.35); }
 .alert.info { background: rgba(124,198,255,.12); border-color: rgba(124,198,255,.3); }
 .bars { display: flex; align-items: flex-end; gap: 3px; height: 54px; }
-.bars > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 9px; color: var(--text-2); }
+.bars > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: var(--g-12); color: var(--text-2); }
 .bars i { width: 100%; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #ffd77a, #c58a3a); min-height: 2px; }
 .ams { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.ams > div { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 10px; background: rgba(255,255,255,.06); font-size: 11px; }
+.ams > div { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 10px; background: rgba(255,255,255,.06); font-size: var(--g-12); }
 .ams .spoolsvg { width: 40px; height: 40px; }
-.tbl { width: 100%; border-collapse: collapse; font-size: 11px; }
+.tbl { width: 100%; border-collapse: collapse; font-size: var(--g-12); }
 .tbl th, .tbl td { text-align: left; padding: 3px 5px; border-bottom: 1px solid rgba(255,255,255,.08); white-space: nowrap; }
 .tbl th { color: var(--text-2); font-weight: 500; }
-.badge { position: absolute; top: -3px; right: -3px; min-width: 17px; height: 17px; border-radius: 999px; background: #c62f2c; color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 4px; border: 2px solid rgba(12,19,33,.9); }
+.badge { position: absolute; top: -3px; right: -3px; min-width: 17px; height: 17px; border-radius: 999px; background: #c62f2c; color: #fff; font-size: var(--g-12); font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 4px; border: 2px solid rgba(12,19,33,.9); }
 .topbar .brand { text-align: left; }
 .topbar__search { margin-left: auto; margin-right: auto; width: min(520px, 32vw); justify-content: flex-start; }
 /* Start: clock, date, greeting and weather stand in the card of the day, so the bar is short on the right - the search is centred on the screen there, not between the two groups (the other worlds keep their bar as it is) */
@@ -426,7 +427,7 @@ p { margin: 0; }
 .panel-col > .panel > .panel__foot, .panel-col > .panel > .panel__head { flex: none; }
 /* wird es eng, gibt zuerst das letzte Panel der Spalte nach (es scrollt), die oberen bleiben vollständig */
 .panel-col > .panel:last-child:not(:first-child) { flex-shrink: 1000; }   /* (1000, not 30: with 30 the upper panels still gave 2 to 4 px - their bodies scrolled by that much, and the tabs in the head of the last panel hopped 3 px when its content changed) */
-.filter-select { width: auto; max-width: 48%; padding: 5px 10px; font-size: 12px; border-radius: 999px; text-overflow: ellipsis; }
+.filter-select { width: auto; max-width: 48%; padding: 5px 10px; font-size: var(--g-12); border-radius: 999px; text-overflow: ellipsis; }
 .filter-select.on { border-color: rgba(124,198,255,.6); background: rgba(124,198,255,.2); }
 .druck-stats { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--glass-border); }
 .druck-stats__row { display: grid; grid-template-columns: repeat(4, auto) minmax(140px, 1fr); gap: 8px 22px; align-items: end; }
@@ -446,7 +447,7 @@ p { margin: 0; }
 .crash__box h1 { font-size: 24px; }
 .crash__row { display: flex; gap: 8px; flex-wrap: wrap; }
 .crash__row button { padding: 9px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.1); color: inherit; font: inherit; cursor: pointer; }
-.crash__box pre { font-size: 11px; color: rgba(244,246,251,.55); white-space: pre-wrap; word-break: break-word; }
+.crash__box pre { font-size: var(--g-12); color: rgba(244,246,251,.55); white-space: pre-wrap; word-break: break-word; }
 
 
 /* ---- Inseluhr: the clock of the Heute island (src/ui/Inseluhr.tsx), a matte anthracite dial with numbers laid into the brass bezel painted in the picture ---- */
@@ -456,21 +457,21 @@ p { margin: 0; }
 
 /* ---- Konto ---- */
 .topbar__konto img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
-.topbar__initial { display: inline-flex; width: 24px; height: 24px; border-radius: 50%; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; background: linear-gradient(135deg, #ffd27a, #f0a540); color: #3a2208; }
+.topbar__initial { display: inline-flex; width: 24px; height: 24px; border-radius: 50%; align-items: center; justify-content: center; font-size: var(--g-12); font-weight: 700; background: linear-gradient(135deg, #ffd27a, #f0a540); color: #3a2208; }
 .konto-google-slot { display: flex; justify-content: center; min-height: 44px; }
-.konto-oder { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--text-2); font-size: 12px; }
+.konto-oder { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--text-2); font-size: var(--g-12); }
 .konto-oder::before, .konto-oder::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,.18); }
 .konto-user { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .konto-user img, .konto-avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
 .konto-avatar { display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; background: linear-gradient(135deg, #ffd27a, #f0a540); color: #3a2208; }
-.link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+.link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: var(--g-12); text-decoration: underline; text-underline-offset: 2px; }
 
 /* ---- Bereich (Beispiel / Meine Werkstatt) ---- */
-.ws-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: pointer; white-space: nowrap; }
+.ws-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; font-size: var(--g-12); font-weight: 600; letter-spacing: .01em; cursor: pointer; white-space: nowrap; }
 .ws-chip .dot { width: 8px; height: 8px; box-shadow: 0 0 8px currentColor; }
 .ws-chip--demo { color: #ffd59a; } .ws-chip--demo .dot { background: #ffb547; }
 .ws-chip--echt { color: #bff3cf; } .ws-chip--echt .dot { background: #4ccf7a; }
-.ws-chip--mini { padding: 1px 0 0; font-size: 10px; background: none; }
+.ws-chip--mini { padding: 1px 0 0; font-size: var(--g-12); background: none; }
 .bereich-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--radius-sm); background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); margin-bottom: 10px; }
 .bereich-card--on { border-color: var(--c); box-shadow: inset 3px 0 0 var(--c); }
 .bereich-card b { font-size: 14px; }
@@ -499,13 +500,13 @@ p { margin: 0; }
 .tk-day__track { position: relative; height: 6px; border-radius: 3px; background: rgba(255,255,255,.14); }
 .tk-day__light { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, #ff9a5c 0%, #ffd77a 22%, #fff3c4 50%, #ffd77a 78%, #ff9a5c 100%); }
 .tk-day__now { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.28), 0 2px 8px rgba(0,0,0,.5); }
-.tk-day__lbl { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tk-day__lbl { position: absolute; transform: translateX(-50%); font-size: var(--g-12); color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tk-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
 .tk-fact { min-width: 0; }
 .tk-fact > .ico { width: 18px; height: 18px; color: var(--accent); flex: none; }
 .tk-fact > div { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .tk-fact b { font-size: 13px; font-weight: 600; }
-.tk-fact span { font-size: 11px; color: var(--text-2); }
+.tk-fact span { font-size: var(--g-12); color: var(--text-2); }
 /* ---- Wetterbild ---- (src/ui/WetterBild.tsx: the small living picture of the weather in the card of the day and on the phone's weather page) */
 .wb { flex: none; display: block; overflow: visible; filter: drop-shadow(0 4px 8px rgba(0,0,0,.35)); }
 .wb * { animation-play-state: var(--wa-lauf, running) !important; }   /* (!important: the shorthand `animation:` of the rules below would set it back to running) */
@@ -558,19 +559,19 @@ p { margin: 0; }
 .tk__clock { font-family: var(--display); font-weight: 600; font-size: clamp(50px, 16.5vw, 66px); letter-spacing: -.035em; font-variant-numeric: lining-nums tabular-nums; margin: 2px 0 7px -1px; }
 .tk__clock i { top: -.09em; margin: 0 3px; }
 .tk__date { align-items: baseline; }
-.tk__date b { font-size: 11.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #ffd9a8; }
+.tk__date b { font-size: var(--g-12); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #ffd9a8; }
 .tk__temp b { font-family: var(--display); font-weight: 500; font-size: 34px; letter-spacing: -.03em; font-variant-numeric: lining-nums; }
 .tk__wx > .small { font-weight: 600; font-size: 13.5px; }
-.tk__wx > .xs { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+.tk__wx > .xs { font-size: var(--g-12); letter-spacing: .1em; text-transform: uppercase; }
 .tk-day__lbl { font-weight: 600; letter-spacing: .02em; }
 .tk-day__turn { font-family: var(--display); font-weight: 500; font-size: 14px; letter-spacing: .005em; }
 .tk-day__sun { font-weight: 600; }
 .tk-fact b { font-size: 13.5px; letter-spacing: .01em; }
-.tk-fact span { font-size: 10.5px; letter-spacing: .03em; }
+.tk-fact span { font-size: var(--g-12); letter-spacing: .03em; }
 .tk.tk--desk .tk__hello { font-size: 21px; line-height: 1.05; overflow: hidden; padding-block: 4px; margin-block: -4px -3px; }   /* hidden, so a long name ends in "…" (the rule below); the padding is room for the handwriting above and below the line and takes no place (the margin below was 1px) */
 .tk.tk--desk .tk__clock { font-size: 49px; margin: 0 0 3px; }
 .tk.tk--desk .tk__temp b { font-size: 25px; }
-.tk--desk .tk__wx > .xs { font-size: 9.5px; letter-spacing: .08em; }
+.tk--desk .tk__wx > .xs { font-size: var(--g-12); letter-spacing: .08em; }
 .tk--desk .tk-day__turn { font-size: 13px; }
 /* the day as a curve (Tagesbogen, Tageskarte.tsx) */
 .tb { display: block; width: 100%; height: auto; overflow: visible; margin-top: -6px; filter: saturate(1.25); }
@@ -610,18 +611,18 @@ p { margin: 0; }
 .tk--desk .tk__time { display: contents; }
 .tk--desk .tk__hello { grid-area: hello; font-size: 13px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tk--desk .tk__clock { grid-area: clock; margin: 2px 0 4px; }
-.tk--desk .tk__date { grid-area: date; font-size: 12.5px; line-height: 1.3; }
+.tk--desk .tk__date { grid-area: date; font-size: var(--g-12); line-height: 1.3; }
 .tk--desk .tk__wx { grid-area: wx; gap: 1px; padding-top: 2px; }
 .tk--desk .tk__wx > span { max-width: 100%; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tk--desk .tk__temp { margin-bottom: 1px; }
-.tk--desk .tk__motto { margin: 3px 0 0; font-size: 11px; line-height: 1.3; color: var(--text); text-wrap: balance; }
+.tk--desk .tk__motto { margin: 3px 0 0; font-size: var(--g-12); line-height: 1.3; color: var(--text); text-wrap: balance; width: max-content; max-width: 236px; }
 .tk--desk .tk-day { margin: 0 9px; padding-bottom: 16px; }   /* side room for the mark of "now" at midnight: the body of a panel in a column clips */
 .tk--desk .tk-day__lbl { line-height: 1; }
 .tk--desk .tk-fact { gap: 8px; }
 
 .tk-day--turn { padding-bottom: 0; }   /* the line below the track takes the room the labels need */
-.tk-day__turn { display: block; padding-top: 26px; text-align: center; font-size: 12.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tk--desk .tk-day__turn { padding-top: 21px; font-size: 12px; }
+.tk-day__turn { display: block; padding-top: 26px; text-align: center; font-size: var(--g-12); font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk--desk .tk-day__turn { padding-top: 21px; font-size: var(--g-12); }
 
 /* ---- Felder ---- */
 /* Desktop: what stood loose on the landscape now stands on ground (src/ui/Felder.tsx, the worlds, Island.tsx, TopBar.tsx).
@@ -649,7 +650,7 @@ p { margin: 0; }
 .feld-spruch__marke, .tk__quote-marke { font-family: var(--display); font-weight: 600; font-size: 54px; line-height: .8; height: 24px; color: rgba(255, 196, 120, .92); text-shadow: 0 1px 10px rgba(255, 170, 80, .35); pointer-events: none; user-select: none; }
 .feld-spruch__marke { display: block; margin-left: -3px; }
 .feld-spruch__text { margin: 0; font-family: var(--hand); font-size: 25px; line-height: 1.1; color: #fff; text-wrap: balance; text-shadow: 0 1px 8px rgba(0, 10, 30, .35); }
-.feld-spruch__fuss, .tk__quote-fuss { display: flex; align-items: center; gap: 8px; margin-top: 9px; font-family: var(--font); font-size: 10px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: rgba(255, 255, 255, .62); text-shadow: none; white-space: nowrap; }
+.feld-spruch__fuss, .tk__quote-fuss { display: flex; align-items: center; gap: 8px; margin-top: 9px; font-family: var(--font); font-size: var(--g-12); font-weight: 600; color: rgba(255, 255, 255, .62); text-shadow: none; white-space: nowrap; }
 .feld-spruch__fuss::before, .tk__quote-fuss::before { content: ""; flex: 0 0 18px; height: 1px; background: rgba(255, 196, 120, .8); }
 .tk__quote-marke { display: block; margin: 2px 0 0 -2px; font-size: 46px; height: 20px; }
 /* (27.11.: rounder than the look's small pill - on fields this tall its corners read as edges; a soft, slightly uneven pebble) */
@@ -680,10 +681,10 @@ p { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .scroll-hint.feld-etikett .ico { animation: none; } }
 .topbar .topbar__clock.chip { margin-left: 0; gap: 9px; padding: 5px 13px; align-self: flex-start; margin-top: 4px; text-align: left; white-space: nowrap; }   /* 30 px high and up at the top edge of the buttons, not 40: the small island right of the search field reaches up to y 51 (2000 x 993) */
 .topbar .topbar__clock.chip b { display: inline; font-size: 16px; font-weight: 600; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; }   /* the chip keeps its width when the minute changes */
-.topbar .topbar__clock.chip span { font-size: 12.5px; line-height: 18px; color: rgba(244,246,251,.86); }
+.topbar .topbar__clock.chip span { font-size: var(--g-12); line-height: 18px; color: rgba(244,246,251,.86); }
 .topbar .topbar__clock.chip .topbar__wx { display: inline-flex; align-items: center; gap: 5px; padding-left: 10px; border-left: 1px solid rgba(255,255,255,.22); color: #f4f6fb; font-weight: 600; font-variant-numeric: tabular-nums; }
 .topbar .topbar__clock.chip .topbar__wx .ico { width: 16px; height: 16px; }
-.topbar .topbar__clock.chip .topbar__wx--aus { font-weight: 400; font-size: 12px; color: rgba(244,246,251,.8); }
+.topbar .topbar__clock.chip .topbar__wx--aus { font-weight: 400; font-size: var(--g-12); color: rgba(244,246,251,.8); }
 .feld-sonne { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; }
 .feld-sonne .ico { color: #ffd77a; flex: none; }
 .archiv-filter { gap: 6px; flex: none; }
@@ -708,9 +709,9 @@ p { margin: 0; }
 .island__label--big span { letter-spacing: .01em; }
 .panel__head h3 { font-family: var(--display); font-weight: 600; font-size: 15.5px; letter-spacing: .002em; }
 .stat b, .druck-stats .stat b { font-family: var(--display); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: lining-nums tabular-nums; }
-.stat span { font-size: 10px; letter-spacing: .09em; text-transform: uppercase; }
+.stat span { font-size: var(--g-12); }
 .brand b { font-family: var(--display); font-weight: 600; font-size: 16.5px; letter-spacing: -.005em; }
-.topbar .brand.feld-etikett span { font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; }
+.topbar .brand.feld-etikett span { font-size: var(--g-12); letter-spacing: .1em; text-transform: uppercase; }
 .gcard b, .project-hero .desc { letter-spacing: .003em; }
 .cmd__input, .cmd input { letter-spacing: .005em; }
 
@@ -721,23 +722,23 @@ p { margin: 0; }
 .bl__ring img { position: absolute; inset: 14%; width: 72%; height: 72%; border-radius: 50%; object-fit: cover; background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
 .bl__text { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
 .bl__titel { font-size: 18px; line-height: 1.2; }
-.bl__fil { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 12px; }
+.bl__fil { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: var(--g-12); }
 .bl__fil i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }
 .bl__hinweis.pill { white-space: normal; max-width: 100%; text-align: left; }
 .bl-wert--aktiv { box-shadow: inset 0 0 0 1px rgba(255,214,150,.5), inset 0 1px 0 rgba(255,255,255,.12); }
 .bl--kompakt { gap: 12px; } .bl--kompakt .bl__ring { width: 84px; height: 84px; } .bl--kompakt .bl__titel { font-size: 16px; }
 .bl-werte { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 8px; }
 .bl-wert { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 7px 10px; border-radius: 12px; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 0 rgba(255,255,255,.12); }
-.bl-wert span { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
+.bl-wert span { font-size: var(--g-12); color: var(--text-2); }
 .bl-wert b { font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bl-wert small { font-size: 10.5px; color: var(--text-2); white-space: nowrap; }
+.bl-wert small { font-size: var(--g-12); color: var(--text-2); white-space: nowrap; }
 .bl-wert i { display: block; height: 3px; margin-top: 3px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
 .bl-wert u { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffd08a, #f59642); transition: width 1s linear; }
 .bl-ams { display: flex; flex-direction: column; gap: 8px; }
 .bl-ams .ams > div { min-width: 0; text-align: center; transition: box-shadow var(--t-fast), background var(--t-fast); }
 .bl-ams .ams > div.on { background: rgba(255,196,120,.13); box-shadow: inset 0 0 0 1.5px rgba(255,214,150,.9), 0 0 14px -2px rgba(255,186,104,.5); }
 .bl-ams--aussen { grid-template-columns: minmax(0, 25%); }
-.bl-tray__btn { font-size: 10px; padding: 2px 7px; cursor: pointer; }
+.bl-tray__btn { font-size: var(--g-12); padding: 2px 7px; cursor: pointer; }
 .bl-job { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .bl-job img, .bl-job__ph { flex: none; width: 42px; height: 42px; border-radius: 10px; object-fit: cover; background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
 :root[data-theme="hell"] .bl-wert { background: rgba(0,0,0,.05); box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
@@ -746,7 +747,7 @@ p { margin: 0; }
 /* ---- Wartung ---- the checklist of a device (src/ui/Wartung.tsx): a point, below it what it was done with */
 .wartung__punkt { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; box-shadow: inset 0 -1px 0 rgba(255,255,255,.08); }
 .wartung__punkt:last-of-type { box-shadow: none; }
-.wartung__womit.input { margin-left: 28px; width: calc(100% - 28px); padding: 5px 9px; font-size: 12px; }
+.wartung__womit.input { margin-left: 28px; width: calc(100% - 28px); padding: 5px 9px; font-size: var(--g-12); }
 .m-shell .wartung__womit.input { font-size: 16px; padding: 8px 10px; }
 /* ---- Wetter-Diagramme ---- */
 /* The diagrams of the weather page (src/ui/WetterDiagramme.tsx; phone: src/mobile/MWetter.tsx, desktop: src/worlds/Wetter.tsx).
@@ -757,7 +758,7 @@ p { margin: 0; }
 .wx { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .wx-t-warm { --wx-ton: var(--wx-warm); } .wx-t-wasser { --wx-ton: var(--wx-wasser); } .wx-t-luft { --wx-ton: var(--wx-luft); }
 /* the line of values over a diagram: the running hour, or the hour chosen by touch, mouse or keys */
-.wx-lese { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-height: 17px; font-size: 12px; line-height: 1.4; }
+.wx-lese { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-height: 17px; font-size: var(--g-12); line-height: 1.4; }
 .wx-wert { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; color: var(--text-2); }
 .wx-wert b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .wx-key { display: inline-block; flex: none; align-self: center; background: var(--wx-ton); }
@@ -765,7 +766,7 @@ p { margin: 0; }
 .wx-key--duenn { width: 14px; height: 2px; border-radius: 1px; opacity: .6; }
 .wx-key--balken { width: 8px; height: 8px; border-radius: 2px; }
 .wx-key--blass { opacity: .34; }
-.wx-leer { margin: 0; padding: 4px 0; font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
+.wx-leer { margin: 0; padding: 4px 0; font-size: var(--g-12); line-height: 1.4; color: var(--text-2); }
 .wx-plot { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; outline: none; }
 .wx-plot:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; border-radius: 8px; }
 .wx-plot text { font-family: var(--font); font-variant-numeric: tabular-nums; }
@@ -780,12 +781,12 @@ p { margin: 0; }
 .wx-schnee { fill: var(--wx-wasser, var(--wx-regen, #7cc6ff)); }
 .wx-himmel__band { stroke: var(--hb-rand, rgba(255,255,255,.4)); stroke-width: .8; }
 .wx-himmel__jetzt { fill: #fff; stroke: var(--hb-perle, #12203a); stroke-width: 1.6; }
-.wx-achse, .wx-feldtitel { font-size: 10.5px; fill: var(--text-2); }
+.wx-achse, .wx-feldtitel { font-size: var(--g-12); fill: var(--text-2); }
 .wx-achse--tag { fill: var(--text); font-weight: 600; }
-.wx-ruhig { font-size: 11.5px; fill: var(--text-2); }
-.wx-zeit { font-size: 10.5px; font-weight: 600; fill: var(--text); }
+.wx-ruhig { font-size: var(--g-12); fill: var(--text-2); }
+.wx-zeit { font-size: var(--g-12); font-weight: 600; fill: var(--text); }
 .wx-zeit--jetzt { font-weight: 500; fill: var(--text-2); }
-.wx-marke { font-size: 11px; font-weight: 600; fill: var(--text); paint-order: stroke; stroke: var(--wx-grund); stroke-width: 3px; stroke-linejoin: round; }
+.wx-marke { font-size: var(--g-12); font-weight: 600; fill: var(--text); paint-order: stroke; stroke: var(--wx-grund); stroke-width: 3px; stroke-linejoin: round; }
 /* marks */
 .wx-linie { fill: none; stroke: var(--wx-ton); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: wx-zeichnen 1s var(--ease) both; }
 .wx-linie--duenn { stroke-width: 1.5; opacity: .6; }
@@ -835,7 +836,7 @@ p { margin: 0; }
 .wx-raster--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .wx-raster--21 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .wx-zelle { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.wx-zelle h4 { margin: 0; display: flex; align-items: baseline; gap: 8px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; }
+.wx-zelle h4 { margin: 0; display: flex; align-items: baseline; gap: 8px; font-size: var(--g-12); font-weight: 600; color: var(--text-2); white-space: nowrap; }
 .wx-zelle h4 span { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; overflow: hidden; text-overflow: ellipsis; }
 .wx-raster--3 .wx-lese { min-height: 36px; align-content: flex-start; }   /* two lines of values in a narrow column: the three diagrams keep one base line */
 .wx-zelle--stunden { position: relative; flex: none; }
@@ -853,7 +854,7 @@ p { margin: 0; }
 .island__label--schild { margin-top: -11%; gap: 0; }
 .island__label--schild > .island__name { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: .32em 1.05em .42em; border-radius: 7px 9px 8px 6px / 8px 6px 9px 7px; transform: rotate(-1.2deg);
   background: radial-gradient(circle at 9px 50%, rgba(40,22,8,.75) 0 1.6px, rgba(40,22,8,0) 2.4px), radial-gradient(circle at calc(100% - 9px) 50%, rgba(40,22,8,.75) 0 1.6px, rgba(40,22,8,0) 2.4px),
-    repeating-linear-gradient(92deg, rgba(60,32,10,0) 0 9px, rgba(60,32,10,.13) 9px 10px, rgba(255,224,176,.06) 10px 17px), linear-gradient(180deg, #b07a42 0%, #93612f 46%, #744822 100%);
+    repeating-linear-gradient(92deg, rgba(60,32,10,0) 0 9px, rgba(60,32,10,.13) 9px 10px, rgba(255,224,176,.06) 10px 17px), linear-gradient(180deg, #855829 0%, #6d451f 46%, #543214 100%);   /* (30.12.: darker, the name read 3.5 to 1 on the light wood) */
   box-shadow: inset 0 1px 0 rgba(255,228,184,.6), inset 0 -2px 0 rgba(40,20,5,.45), inset 0 0 0 1px rgba(50,26,8,.45), 0 10px 18px -8px rgba(20,10,0,.7), 0 2px 3px rgba(20,10,0,.35); }
 .island__label--schild.island__label--big b { font-size: clamp(14px, 1.3cqw, 22px); color: #fff3dc; text-shadow: 0 -1px 0 rgba(40,20,5,.75), 0 1px 0 rgba(255,222,170,.28); letter-spacing: .01em; }
 .island--click:hover .island__label--schild > .island__name { filter: brightness(1.1); }
@@ -870,8 +871,8 @@ p { margin: 0; }
 /* the small signs of the neighbour islands and of the projects beside the open one (a state line below the name) */
 .island__label--schild.island__label--small { margin-top: -9%; }
 .island__label--schild.island__label--small > .island__name { padding: .22em .8em .3em; border-radius: 5px 6px 6px 4px / 6px 4px 6px 5px; }
-.island__label--schild.island__label--small b { font-size: clamp(11px, .92cqw, 15px); color: #fff3dc; text-shadow: 0 -1px 0 rgba(40,20,5,.75), 0 1px 0 rgba(255,222,170,.28); }
-.island__label--schild .island__status { font-size: clamp(9.5px, .68cqw, 11.5px); color: rgba(255,240,214,.94); text-shadow: 0 1px 1px rgba(40,20,5,.7); }
+.island__label--schild.island__label--small b { font-size: clamp(12.5px, .92cqw, 15px); color: #fff3dc; text-shadow: 0 -1px 0 rgba(40,20,5,.75), 0 1px 0 rgba(255,222,170,.28); }
+.island__label--schild .island__status { font-size: clamp(12px, .68cqw, 12.5px); color: #fff0d6; text-shadow: 0 1px 1px rgba(40,20,5,.7); }
 
 /* ---- Wichtige Zahlen ---- (11.12., design check: "percent, remaining time, temperature too small") */
 .zahl-gross { font-family: var(--display); font-size: 19px; font-weight: 600; letter-spacing: -.02em; line-height: 1; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
@@ -882,7 +883,7 @@ p { margin: 0; }
    screen), so 30 px here are about 27.5 px there. Inline sizes of single buttons (22 px arrows) lose against min-*.
    Sizes are the app's business, not the look's: these rules must not name data-wasser (desktop.mjs "Nichts ist verrückt"
    compares the app with and without the look, and the look has to come last in the stylesheet). .stage = desktop only. */
-.stage :is(.panel, .sheet) .btn--sm { min-height: 30px; padding-inline: 12px; font-size: 12.5px; }
+.stage :is(.panel, .sheet) .btn--sm { min-height: 30px; padding-inline: 12px; font-size: var(--g-12); }
 .stage :is(.panel, .sheet) .btn--icon { min-width: 28px; min-height: 28px; }
 .stage :is(.panel, .sheet) :is(button.pill, .tabs button, .seg button) { min-height: 29px; }
 .stage :is(.panel, .sheet) :is(select.xs, select.select--sm) { min-height: 27px; }
@@ -900,7 +901,7 @@ p { margin: 0; }
 .falt > .panel__head { position: relative; }
 .falt__kopf { display: inline-flex; align-items: center; gap: 9px; font: inherit; letter-spacing: inherit; text-align: left; }
 .falt__kopf::after { content: ""; position: absolute; inset: -8px -10px; }   /* the whole header line takes the click */
-.falt__zahl { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.12); font-family: var(--font); font-size: 11.5px; font-weight: 600; line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.falt__zahl { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.12); font-family: var(--font); font-size: var(--g-12); font-weight: 600; line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .falt__pfeil { flex: none; color: var(--text-2); pointer-events: none; transition: transform var(--t-fast); }
 .falt:not(.falt--zu) .falt__pfeil { transform: rotate(90deg); }
 .falt > .panel__head > .btn { position: relative; z-index: 1; }
@@ -957,7 +958,7 @@ p { margin: 0; }
 :root[data-motion="reduziert"] .lz-luft { display: none; }
 /* the small sign under the name panel of a main island: darker wood than the name signs, one sentence, two cords up to the panel */
 .lz-schild { position: absolute; transform: translateX(-50%) rotate(-.9deg); transform-origin: 50% -6px; display: inline-flex; align-items: center; gap: .5em; max-width: calc(var(--u) * 64); padding: .26em .72em .32em; border-radius: 5px 6px 6px 4px / 6px 4px 6px 5px; white-space: nowrap;
-  font: 600 max(11px, calc(var(--u) * 2.9)) / 1.15 var(--font); letter-spacing: .01em; font-variant-numeric: tabular-nums; color: #fff3dc; text-shadow: 0 -1px 0 rgba(40, 20, 5, .8);
+  font: 600 max(12px, calc(var(--u) * 2.9)) / 1.15 var(--font); letter-spacing: .01em; font-variant-numeric: tabular-nums; color: #fff3dc; text-shadow: 0 -1px 0 rgba(40, 20, 5, .8);
   background: repeating-linear-gradient(92deg, rgba(60, 32, 10, 0) 0 9px, rgba(60, 32, 10, .14) 9px 10px, rgba(255, 224, 176, .05) 10px 17px), linear-gradient(180deg, #7d5126 0%, #673e18 46%, #502e0e 100%);
   box-shadow: inset 0 1px 0 rgba(255, 228, 184, .5), inset 0 -2px 0 rgba(40, 20, 5, .45), inset 0 0 0 1px rgba(50, 26, 8, .5), 0 8px 14px -7px rgba(20, 10, 0, .75), 0 2px 3px rgba(20, 10, 0, .4); }
 .lz-schild::before, .lz-schild::after { content: ""; position: absolute; bottom: 100%; width: 1.2px; height: calc(var(--u) * 1.7 - 1px); background: linear-gradient(180deg, rgba(60, 36, 14, .9), rgba(120, 84, 44, .95)); }
@@ -966,15 +967,15 @@ p { margin: 0; }
 .lz-schild span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .stage[data-night="true"] .lz-schild { box-shadow: inset 0 1px 0 rgba(255, 228, 184, .5), inset 0 -2px 0 rgba(40, 20, 5, .45), inset 0 0 0 1px rgba(50, 26, 8, .5), 0 8px 14px -7px rgba(20, 10, 0, .75), 0 0 14px -2px rgba(255, 190, 110, .4); }
 /* the same sentence on the wooden sign of a neighbour island (the line .island__status): a little larger and semibold, cream on the wood */
-.island__label--schild .island__status.island__status--zeichen { margin-top: 1px; font-size: clamp(11px, .8cqw, 13.5px); font-weight: 600; font-variant-numeric: tabular-nums; color: #fff3dc; text-shadow: 0 -1px 0 rgba(40, 20, 5, .8); }
+.island__label--schild .island__status.island__status--zeichen { margin-top: 1px; font-size: clamp(12px, .8cqw, 13.5px); font-weight: 600; font-variant-numeric: tabular-nums; color: #fff3dc; text-shadow: 0 -1px 0 rgba(40, 20, 5, .8); }
 
 /* ---- Tagwerk ---- (13.12., src/ui/Tagwerk.tsx) the quote sheet turned over in the evening: what was done today, in the same hand.
    Same field, same mark height, same foot. With something on the other side the foot is the button that turns the sheet;
    its hit area is the whole sheet. */
 .tw-sonne { display: block; width: 34px; height: 24px; margin-left: -1px; filter: drop-shadow(0 1px 8px rgba(255, 170, 80, .4)); }
 .tk__quote-marke.tw-sonne { width: 30px; height: 20px; margin: 2px 0 0 -1px; }
-.tw-fakten { display: block; margin-top: 6px; font: 500 11px / 1.25 var(--font); letter-spacing: .01em; color: rgba(255, 255, 255, .86); font-variant-numeric: tabular-nums; text-shadow: none; text-wrap: balance; }
-.tk__quote .tw-fakten { font-size: 12.5px; line-height: 1.3; margin-top: 8px; }
+.tw-fakten { display: block; margin-top: 6px; font: 500 var(--g-12) / 1.25 var(--font); letter-spacing: .01em; color: rgba(255, 255, 255, .86); font-variant-numeric: tabular-nums; text-shadow: none; text-wrap: balance; }
+.tk__quote .tw-fakten { font-size: var(--g-12); line-height: 1.3; margin-top: 8px; }
 /* Desktop: the Tagwerk must not be taller than the quote, or the field covers the small island below it (17 px of room in both
    formats). So its caption stands beside the sun in the row of the mark, and the facts take the place of the foot. */
 .panel-col > .feld-spruch--tw { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 9px; }
@@ -1010,7 +1011,7 @@ p { margin: 0; }
 .ort-knopf { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 42%, transparent); text-underline-offset: 2px; }
 .ort-knopf:hover { text-decoration-color: currentColor; }
 .ort-knopf:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: 4px; }
-.panel__head > .ort-knopf { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-2); }
+.panel__head > .ort-knopf { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--g-12); color: var(--text-2); }
 .tk__wx .kein-ort { align-items: flex-end; text-align: right; }
 .tk--desk .tk__wx .kein-ort { gap: 6px; }
 .tk.tk--desk .tk__wx:has(.kein-ort) { max-width: 46%; }   /* (a narrow window: the sentence breaks instead of pushing into the clock) */
@@ -1028,11 +1029,11 @@ p { margin: 0; }
 .es-haken { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--text-3); display: inline-flex; align-items: center; justify-content: center; }
 .es-zeile--fertig .es-haken { background: var(--ok); border-color: var(--ok); color: #06301a; }
 .es-zeile--weiter { font-weight: 600; }
-.es-stand { margin-left: auto; font-family: var(--font); font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--text-2); white-space: nowrap; }
-.es-weg { flex: none; background: none; border: 0; padding: 2px 0 2px 4px; font-family: var(--font); font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
+.es-stand { margin-left: auto; font-family: var(--font); font-size: var(--g-12); font-weight: 400; letter-spacing: 0; color: var(--text-2); white-space: nowrap; }
+.es-weg { flex: none; background: none; border: 0; padding: 2px 0 2px 4px; font-family: var(--font); font-size: var(--g-12); font-weight: 400; letter-spacing: 0; color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
 .es-weg:focus-visible, button.es-zeile:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 .stage .es > .es-stand { margin: -2px 0 0; }
-.stage .es .es-zeile { padding: 5px 9px; gap: 8px; font-size: 12.5px; }
+.stage .es .es-zeile { padding: 5px 9px; gap: 8px; font-size: var(--g-12); }
 .stage .es .es-haken { width: 16px; height: 16px; }
 
 /* ---- Erster Start ---- (13.12., src/ui/Erststart.tsx) the very first start lands in the example workshop: one sentence and the
@@ -1097,6 +1098,6 @@ p { margin: 0; }
   .stage .ui .carousel-nav { top: -230px; }
   .stage .ui .tk--desk .tk__date b { display: inline; }
   .stage .island__label--small.island__label--schild > .island__name { padding-inline: .5em; }
-  .stage .island__label--small.island__label--schild .island__status { font-size: 11px; }
+  .stage .island__label--small.island__label--schild .island__status { font-size: var(--g-12); }
   .stage .ui .feld-spruch { justify-content: center; }
 }

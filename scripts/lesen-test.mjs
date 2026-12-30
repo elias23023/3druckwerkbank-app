@@ -29,7 +29,7 @@ ok('the record of the sync has the name and the fields this reads', /META_KEY = 
 // ---- which sheets edit ----
 const store = read('src/store.ts');
 const kinds = [...store.slice(store.indexOf('export type SheetKind'), store.indexOf('interface UiState')).matchAll(/kind: '([a-zA-Z]+)'/g)].map((m) => m[1]);
-const OWN = ['einstellungen', 'ueber', 'hinweise', 'konto', 'bereich', 'menue', 'ort', 'inseln', 'datenschutz', 'werkstatt'];   // a reader's own, or only a way somewhere
+const OWN = ['einstellungen', 'ueber', 'hinweise', 'konto', 'bereich', 'menue', 'ort', 'inseln', 'jahrbuch', 'materialrat', 'datenschutz', 'werkstatt'];   // a reader's own, or only a way somewhere
 ok('the sheet kinds are read from the store', kinds.length >= 20 && kinds.includes('projektForm') && kinds.includes('werkstatt'), kinds);
 ok('every sheet kind is decided: it edits the workshop, or it is a reader\'s own', kinds.every((k) => BEARBEITEN.has(k) !== OWN.includes(k)), kinds.filter((k) => BEARBEITEN.has(k) === OWN.includes(k)));
 ok('no kind is named that the store does not know', [...BEARBEITEN, ...OWN].every((k) => kinds.includes(k)), [...BEARBEITEN, ...OWN].filter((k) => !kinds.includes(k)));

@@ -19,7 +19,9 @@ ok('an empty project (no milestone, no task, no print): plan a print', art(s) ==
 s = naechsterSchritt(projekt(), [], []);
 ok('0 %, three open milestones, nothing else: plan a print', art(s) === 'planen' && s.titel === 'Druck planen', J(s));
 s = naechsterSchritt(projekt(), [aufgabe('t1', 0)], []);
-ok('0 % with an open task: still "Druck planen" first', art(s) === 'planen', J(s));
+ok('an idea with an open task: the task comes before planning a print', art(s) === 'aufgabe' && s.taskId === 't1', J(s));
+s = naechsterSchritt(projekt({ stage: 'Vorbereitung' }), [aufgabe('t1', 0)], []);
+ok('from "Vorbereitung" on, no print yet and an open task: "Druck planen" first', art(s) === 'planen', J(s));
 s = naechsterSchritt(projekt(), [], [druck('x', { projectId: 'p2' }), druck('a', { status: 'abgebrochen' }), druck('b', { status: 'fertig', ignored: true })]);
 ok('prints of other projects, cancelled and ignored prints count as not there', art(s) === 'planen', J(s));
 ok('every step has a title and a hint', !!s.titel && !!s.hinweis);

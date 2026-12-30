@@ -21,7 +21,7 @@ ok('Blockiert asks the rule handed in', J(liste.filter((p) => passt(p, { status:
 ok('kind and area narrow further', J(liste.filter((p) => passt(p, { status: 'alle', bereich: 'Garten' }, nie)).map((p) => p.id)) === '["c","d"]' && J(liste.filter((p) => passt(p, { status: 'fav', bereich: 'Garten' }, nie)).map((p) => p.id)) === '["d"]' && filterAn({ status: 'alle', typ: 'Deko' }));
 
 // ---- the controls of the filter (PA-G1) ----
-ok('few projects, no filter: no controls; from FILTER_AB on: controls', !filterZeigen(FILTER_AB - 1, KEIN_FILTER) && filterZeigen(FILTER_AB, KEIN_FILTER) && FILTER_AB === 4);
+ok('few projects, no filter: no controls; from FILTER_AB on: controls', !filterZeigen(FILTER_AB - 1, KEIN_FILTER) && filterZeigen(FILTER_AB, KEIN_FILTER) && FILTER_AB === 8);
 ok('a filter that is on keeps its controls, however few projects are left', filterZeigen(3, { status: 'fav' }) && filterZeigen(1, { status: 'alle', typ: 'Deko' }) && filterZeigen(0, { status: 'alle', bereich: 'Garten' }));
 ok('a select needs two values, but a chosen value keeps its select', !wahlZeigen(1, undefined) && !wahlZeigen(0, undefined) && wahlZeigen(2, undefined) && wahlZeigen(1, 'Deko') && wahlZeigen(0, 'Garten'));
 ok('a filter from another shared workshop does not carry over; signed out or unknown is no other workshop', andereWerkstatt(3, 5) && !andereWerkstatt(3, 3) && !andereWerkstatt(undefined, 5) && !andereWerkstatt(null, 5) && !andereWerkstatt(3, null));
@@ -40,6 +40,13 @@ let z = projektZustand(P('a', { stage: 'Nacharbeit' }), [druck('x', 'a')], false
 ok('a running print wins over the station: "druckt · noch 1 h 40" / "Wird gedruckt"', z.art === 'druckt' && z.schild === 'druckt · noch 1 h 40' && z.wort === 'Wird gedruckt' && Math.round(z.restMin) === 100, J(z));
 z = projektZustand(P('a'), [druck('x', 'a', { resultDue: true })], true, now);
 ok('a result that is due comes first, even when blocked', z.art === 'ergebnis' && z.schild === 'Ergebnis buchen', J(z));
+// what the printer reports counts before the estimate (laeufe, src/lib/tagwerk.ts)
+z = projektZustand(P('a'), [druck('x', 'a')], false, now, [{ printId: 'x', zustand: 'druckt', restMin: 25 }]);
+ok('the rest the printer reports, not the estimate', z.restMin === 25 && z.schild === 'druckt · noch 25 min', z);
+z = projektZustand(P('a'), [druck('x', 'a', { resultDue: true })], false, now, [{ printId: 'x', zustand: 'druckt', restMin: 12 }]);
+ok('the estimate is up but the printer still prints: no result to book yet', z.art === 'druckt' && z.restMin === 12, z);
+z = projektZustand(P('a'), [druck('x', 'a')], false, now, [{ printId: 'x', zustand: 'pause' }]);
+ok('a paused print says so and has no rest', z.art === 'druckt' && z.schild === 'Druck pausiert' && z.restMin === undefined, z);
 z = projektZustand(P('a', { stage: 'Druck' }), [druck('x', 'other')], true, now);
 ok('blocked wins over the station; prints of other projects do not count', z.art === 'blockiert' && z.schild === 'Blockiert', J(z));
 z = projektZustand(P('a', { stage: 'Konstruktion' }), [druck('x', 'a', { status: 'wartend' })], false, now);

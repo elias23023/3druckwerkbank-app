@@ -5,13 +5,13 @@
 .wx-haupt .hours.wx-kacheln { display: grid; gap: 0; overflow: visible; }
 .wx-haupt .wx-kacheln .hour { margin: 0 2px; padding: 5px 0; }
 .hour .wx-risiko { white-space: nowrap; }
-.wx-haupt .wx-kacheln .wx-risiko { font-size: 10px; letter-spacing: -.02em; }
+.wx-haupt .wx-kacheln .wx-risiko { font-size: var(--g-12); letter-spacing: -.02em; }
 .hour .wx-risiko[data-nass] { color: var(--wx-regen, #9fd4ff); }
 
 /* -- panel "Aktuell": what the air carries, the first hint, when the data is from */
 .wx-aktuell .wx-luft, .wx-aktuell .wx-stand { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wx-stand--weg { color: var(--text); font-weight: 600; }
-.wx-warnzeile { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 26px; margin: 0; padding: 3px 8px; border: 0; border-radius: 9px; font: inherit; font-size: 12px; line-height: 1.3; color: inherit; text-align: left; cursor: pointer; background: var(--wx-warn-grund, rgba(255,181,71,.16)); }   /* (the tint of .alert; per tone in the look, bogenglas.css) */
+.wx-warnzeile { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 26px; margin: 0; padding: 3px 8px; border: 0; border-radius: 9px; font: inherit; font-size: var(--g-12); line-height: 1.3; color: inherit; text-align: left; cursor: pointer; background: var(--wx-warn-grund, rgba(255,181,71,.16)); }   /* (the tint of .alert; per tone in the look, bogenglas.css) */
 .wx-warnzeile > .ellipsis { flex: 1 1 auto; min-width: 0; }
 .wx-warnzeile:focus-visible, .wx-hinweis:focus-visible, .wx-zurueck:focus-visible, .m-wx-warn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 button.wx-hinweis { width: 100%; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
@@ -25,7 +25,7 @@ button.wx-hinweis { width: 100%; margin: 0; font: inherit; color: inherit; text-
 
 /* -- back to "jetzt" while an hour is chosen: at the end of the reading line, 40 px to hit. With a mouse the choice follows the pointer and lets go by itself. */
 .wx-lese { position: relative; }
-.wx-zurueck { position: absolute; right: 0; top: 50%; transform: translateY(-50%); height: 24px; margin: 0; padding: 0 10px; border-radius: 12px; border: 1px solid color-mix(in srgb, currentColor 32%, transparent); background: color-mix(in srgb, currentColor 9%, transparent); color: var(--text); font: inherit; font-size: 11.5px; font-weight: 600; line-height: 1; cursor: pointer; }
+.wx-zurueck { position: absolute; right: 0; top: 50%; transform: translateY(-50%); height: 24px; margin: 0; padding: 0 10px; border-radius: 12px; border: 1px solid color-mix(in srgb, currentColor 32%, transparent); background: color-mix(in srgb, currentColor 9%, transparent); color: var(--text); font: inherit; font-size: var(--g-12); font-weight: 600; line-height: 1; cursor: pointer; }
 .wx-zurueck::before { content: ""; position: absolute; inset: -8px -6px; }
 @media (hover: hover) and (pointer: fine) { .stage .wx-zurueck { display: none; } }
 .m-main .wx-lese:not(.wx-lese--tage) { padding-right: 62px; }   /* (the place is kept free, so the line never breaks when the button comes) */
@@ -58,16 +58,16 @@ button.wx-hinweis { width: 100%; margin: 0; font: inherit; color: inherit; text-
 .wf[data-stand="gut"] .wf__zeichen { color: var(--sym-ok, #4ccf7a); }
 .wf[data-stand="achtung"] .wf__zeichen { color: var(--wx-blitz, #ffb547); }
 .wf__text { display: flex; flex-direction: column; min-width: 0; }
-.wf__frage { font-size: 12px; line-height: 1.3; color: var(--text-2); }
+.wf__frage { font-size: var(--g-12); line-height: 1.3; color: var(--text-2); }
 .wf__antwort { font-size: 15px; font-weight: 650; line-height: 1.3; }
-.wf__detail { font-size: 12px; line-height: 1.35; color: var(--text-2); }
+.wf__detail { font-size: var(--g-12); line-height: 1.35; color: var(--text-2); }
 .wf__zahl { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .wf__zahl b { font-family: var(--display); font-size: 19px; font-weight: 600; line-height: 1.1; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
-.wf__zahl small { font-size: 11px; line-height: 1.25; color: var(--text-2); white-space: nowrap; }
+.wf__zahl small { font-size: var(--g-12); line-height: 1.25; color: var(--text-2); white-space: nowrap; }
 .m-card .wf { padding: 10px 0; }
 .m-card .wf__antwort { font-size: 16px; }
-.m-card .wf :is(.wf__frage, .wf__detail) { font-size: 12.5px; }
-.m-card .wf small { font-size: 12px; }
+.m-card .wf :is(.wf__frage, .wf__detail) { font-size: var(--g-12); }
+.m-card .wf small { font-size: var(--g-12); }
 .days--spanne > div > span:last-child { white-space: nowrap; }
 
 /* -- the band of the sky over the phone's hour tiles: it lies in the row and rolls with it */

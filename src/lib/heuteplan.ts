@@ -7,6 +7,7 @@
  * `heuteErledigt`  the tasks ticked today (a tick carries its time since 30.12.; older ticks are not listed).
  * `projektTermine` the dates a person gave a project (Geplanter Start, Endtermin). They are whole days: the form stores the
  *                  day as UTC midnight, so the day is read from the text, not from the local clock.
+ * `terminLage`     where an appointment or a reminder stands now, and when it stops saying anything.
  * `ansteht`        one list of what comes up: appointments, project dates, maintenance. Overdue first, then by time.
  * `tagessatz`      one sentence for the greeting: the next thing to do, in the evening what the day brought.
  * `alsNaechstes`   the card "Als Nächstes" of the phone's Start: what has a date within a week, of every kind.
@@ -89,14 +90,23 @@ export function projektTermine(projects: readonly Projektkern[], now: Date, tage
   return out.sort((a, b) => a.at - b.at);
 }
 
-export interface Anstehend { key: string; art: 'termin' | 'projekt' | 'wartung'; at: number; late: boolean; wann: string; text: string; projectId?: string; deviceId?: string; wartungId?: string }
-/** What comes up, as one list. Maintenance as handed in (Heute: within three days, as before), project dates within two weeks, appointments from an hour ago on. */
+/** A reminder nobody ticked stands under „Außerdem“ for so many days after its time (a hobbyist may open the app only at the weekend), then it goes by itself. */
+export const ERINNERT_TAGE = 7;
+/**
+ * Where an appointment stands now; undefined: it says nothing any more. An appointment is over an hour after it began (one for
+ * the whole day with its day), nobody has to tidy it up. A reminder stays, as late, until it is ticked or ERINNERT_TAGE are over.
+ */
+export function terminLage(a: Pick<Appointment, 'at' | 'kind' | 'allDay' | 'doneAt'>, now: Date): { at: number; late: boolean; wann: string } | undefined {
+  const t0 = now.getTime(), heute = mitternacht(now), morgen = mitternacht(now, 1), ueberm = mitternacht(now, 2), bleibt = a.kind === 'erinnerung';
+  const at = a.allDay ? tagVon(a.at) : ms(a.at); if (at === undefined || a.doneAt) return undefined;
+  if (at < (a.allDay ? heute : bleibt ? t0 : t0 - 3600_000)) return bleibt && at >= mitternacht(now, -ERINNERT_TAGE) ? { at, late: true, wann: a.allDay ? tagAbstand(at, now) : abstand(at, t0) } : undefined;
+  return { at, late: false, wann: at < morgen ? (a.allDay ? 'Heute' : uhr.format(at)) : at < ueberm ? (a.allDay ? 'Morgen' : `Morgen ${uhr.format(at)}`) : datum.format(at) };
+}
+
+export interface Anstehend { key: string; art: 'termin' | 'projekt' | 'wartung'; at: number; late: boolean; wann: string; text: string; projectId?: string; deviceId?: string; wartungId?: string; terminId?: string; /** a reminder: it has a tick */ hakbar?: boolean }
+/** What comes up, as one list. Maintenance as handed in (Heute: within three days, as before), project dates within two weeks, every appointment that is still to come. */
 export function ansteht(w: { appointments: readonly Appointment[]; projects: readonly Projektkern[]; wartung: Wartungsliste }, now: Date): Anstehend[] {
-  const t0 = now.getTime(), morgen = mitternacht(now, 1), ueberm = mitternacht(now, 2);
-  const termine: Anstehend[] = w.appointments.flatMap((a) => {
-    const at = ms(a.at); if (at === undefined || at <= t0 - 3600_000) return [];
-    return [{ key: `a:${a.id}`, art: 'termin' as const, at, late: false, wann: at < morgen ? uhr.format(at) : at < ueberm ? `Morgen ${uhr.format(at)}` : datum.format(at), text: a.title }];
-  });
+  const termine: Anstehend[] = w.appointments.flatMap((a) => { const l = terminLage(a, now); return l ? [{ key: `a:${a.id}`, art: 'termin' as const, ...l, text: a.title, terminId: a.id, hakbar: a.kind === 'erinnerung' || undefined }] : []; });
   const projekt: Anstehend[] = projektTermine(w.projects, now).map((p) => ({ key: `p:${p.key}`, art: 'projekt' as const, at: p.at, late: p.late, wann: p.wann.charAt(0).toUpperCase() + p.wann.slice(1), text: p.text, projectId: p.projectId }));
   const wartung: Anstehend[] = w.wartung.map(({ d, m, at, late, tag }) => ({ key: `w:${m.id}`, art: 'wartung' as const, at, late, wann: late ? 'überfällig' : tag === 'Heute' ? uhr.format(at) : tag === 'Morgen' ? `Morgen ${uhr.format(at)}` : tag, text: `${d.name}: ${m.title}`, deviceId: d.id, wartungId: m.id }));
   return [...termine, ...projekt, ...wartung].sort((a, b) => Number(b.late) - Number(a.late) || a.at - b.at);
@@ -106,12 +116,15 @@ export function ansteht(w: { appointments: readonly Appointment[]; projects: rea
  * One sentence for the greeting. `abend`: what the Tagwerk says about the day (src/lib/tagwerk.ts, `tagwerk().satz`), handed in
  * from 18:00 on; it speaks when nothing is overdue and nothing is due any more today.
  */
-export function tagessatz(w: { tasks: readonly Task[]; prints: readonly PrintJob[] }, now: Date, o: { abend?: string; /** prints their printer still works on (`laeufe`, src/lib/tagwerk.ts): not finished, whatever the estimate says */ amWerk?: ReadonlySet<string> } = {}): string {
+export function tagessatz(w: { tasks: readonly Task[]; prints: readonly PrintJob[]; appointments?: readonly Appointment[] }, now: Date, o: { abend?: string; /** prints their printer still works on (`laeufe`, src/lib/tagwerk.ts): not finished, whatever the estimate says */ amWerk?: ReadonlySet<string> } = {}): string {
   const std = now.getHours();
   const wartet = w.prints.find((p) => p.status === 'läuft' && p.resultDue && !o.amWerk?.has(p.id));
   if (wartet) return `„${wartet.name}“ ist fertig gedruckt und wartet auf sein Ergebnis.`;
   const a = tagesAufgaben(w.tasks, now), erste = a.zeilen[0];
   if (erste?.lage === 'ueber') return `Überfällig ${erste.wann}: ${erste.t.title}.`;
+  // (an appointment with an hour today that comes before the next task is what comes next)
+  const termin = (w.appointments ?? []).flatMap((x) => { const l = terminLage(x, now); return l && !l.late && !x.allDay && l.at > now.getTime() && l.at < mitternacht(now, 1) ? [{ titel: x.title, at: l.at }] : []; }).sort((x, y) => x.at - y.at)[0];
+  if (termin && !(erste?.lage === 'heute' && (erste.at ?? 0) <= termin.at)) return `Als Nächstes: ${termin.titel} (${abstand(termin.at, now.getTime())}).`;
   if (erste?.lage === 'heute') return `Als Nächstes: ${erste.t.title} (${abstand(erste.at ?? 0, now.getTime())}).`;
   if (std >= 18 && o.abend) return o.abend;
   if (erste && std >= 5 && std < 21) return `Als Nächstes: ${erste.t.title}.`;
@@ -130,7 +143,7 @@ export function alsNaechstes(w: { prints: readonly PrintJob[]; appointments: rea
   const wann = (at: number) => (at < t0 ? 'Jetzt' : at < morgen ? uhr.format(at) : at < ueberm ? 'Morgen' : datum.format(at));
   const out: Naechstes[] = [];
   for (const p of w.prints) { const a = ms(p.startedAt); if (p.status !== 'läuft' || a === undefined) continue; const ende = a + Math.max(1, p.estimatedMinutes) * 60_000; out.push({ key: `d:${p.id}`, art: 'druck', at: ende, t: p.resultDue ? 'Jetzt' : wann(Math.max(ende, t0)), text: p.resultDue ? `Ergebnis buchen: ${p.name}` : `Druck fertig: ${p.name}` }); }
-  for (const a of w.appointments) { const at = ms(a.at); if (at !== undefined && at > t0 - 3600_000 && at < bis) out.push({ key: `a:${a.id}`, art: 'termin', at, t: wann(Math.max(at, t0)), text: a.title }); }
+  for (const a of w.appointments) { const l = terminLage(a, now); if (l && l.at < bis) out.push({ key: `a:${a.id}`, art: 'termin', at: l.at, t: l.late ? 'Jetzt' : a.allDay && l.at < morgen ? 'Heute' : wann(Math.max(l.at, t0)), text: a.title }); }
   for (const { d, m, at, late } of w.wartung) out.push({ key: `w:${m.id}`, art: 'wartung', at, t: wann(at), text: `${late ? 'Überfällig · ' : ''}${d.name}: ${m.title}` });
   for (const t of w.tasks) { const at = ms(t.due); if (!t.done && !t.skipped && at !== undefined && at < bis) out.push({ key: `t:${t.id}`, art: 'aufgabe', at, t: wann(at), text: `${at < t0 ? 'Überfällig · ' : ''}${t.title}` }); }
   for (const p of projektTermine(w.projects, now, tage)) out.push({ key: `p:${p.key}`, art: 'projekt', at: p.at, t: p.late ? 'Jetzt' : p.at < morgen ? 'Heute' : wann(p.at), text: `${p.late ? 'Überfällig · ' : ''}${p.text}` });

@@ -181,3 +181,45 @@
    sky, the ink on both, and what waits for you. Light tone: a deeper amber for the thin poles and points. */
 :root [data-wasser] { --tb-fenster: #f3b64a; --tb-regen: rgba(38, 78, 134, .92); --tb-dunkel: #2c1c00; --tb-hell: #f4f8ff; --tb-warn: #ffb547; }
 :root[data-wa-ton="klar"] [data-wasser] :is(.panel, .m-card) { --tb-warn: #b8620a; }
+
+/* ---- Runde 3d: projekt ---- */
+/* The opened project (src/worlds/ProjektInnen.tsx, MProjekt; sizes in src/styles/runde/projekt.css and projektteile.css, which ask
+   for these names): the pane of the next step, the bar of a need (printed, planned), the ground of the menu "Mehr". */
+:root [data-wasser] { --innen-schritt: var(--wg-mulde); --pb-grund: #ffffff2b; --pb-gedruckt: #7fc4ca; --pb-geplant: #f0b35a; --menue-grund: rgb(var(--wg-grund)); --menue-wahl: #ffffff1c; }
+:root[data-wa-ton="klar"] [data-wasser] { --pb-grund: #31516830; --pb-gedruckt: #2c666f; --pb-geplant: #c98633; --menue-wahl: #2c666f1f; --pd-rand: #31516880; }
+:root [data-wasser] .innen-haupt .innen-schritt { box-shadow: inset 0 0 0 1px var(--wg-linie); }
+:root [data-wasser] .innen-station option { color: var(--day-ink); background: rgb(var(--wg-grund)); }
+:root [data-wasser] .pzahlen .ico { color: var(--wg-metall); }
+/* the way back stands alone over the sky: the glass of the arrows beside an island (werkglas.css) */
+:root [data-wasser] .btn.innen-zurueck.innen-zurueck.innen-zurueck {
+  background: var(--wg-schimmer), rgba(var(--wg-grund), var(--k-feld)) !important; color: var(--day-ink) !important; text-shadow: var(--day-shade) !important;
+  border-color: transparent !important; box-shadow: var(--wg-rand) !important; -webkit-backdrop-filter: var(--k-filter) !important; backdrop-filter: var(--k-filter) !important;
+}
+
+/* ---- Runde 3d: material-projekte ---- */
+/* The spool shelf (src/ui/Regal.tsx; sizes in src/styles/runde/material.css, which asks for these names): boards of the same wood
+   as the signs of the islands, the names burnt in light; and how strongly a spool lights up the glass behind it in its colour. */
+:root [data-wasser] {
+  --rg-holz: repeating-linear-gradient(91deg, rgba(60, 32, 10, 0) 0 21px, rgba(60, 32, 10, .1) 21px 22px, rgba(255, 224, 176, .05) 22px 47px), linear-gradient(180deg, #7b4f27 0%, #6a4220 55%, #4c2d14 100%);
+  --rg-holz-licht: inset 0 1px 0 rgba(255, 220, 170, .45), inset 0 -2px 0 rgba(30, 14, 3, .5), 0 12px 16px -9px rgba(4, 8, 18, .75);
+  --rg-schrift: #fff3dc; --rg-schrift-tief: rgba(32, 16, 4, .8); --rg-schein: .5;
+}
+:root[data-wa-ton="klar"] [data-wasser] {
+  --rg-holz: repeating-linear-gradient(91deg, rgba(60, 32, 10, 0) 0 21px, rgba(60, 32, 10, .1) 21px 22px, rgba(255, 224, 176, .07) 22px 47px), linear-gradient(180deg, #8f5f31 0%, #7b4d25 50%, #683f1d 100%);
+  --rg-holz-licht: inset 0 1px 0 rgba(255, 228, 184, .7), inset 0 -2px 0 rgba(40, 20, 5, .4), 0 12px 16px -9px rgba(30, 24, 20, .6);
+  --rg-schein: .34;
+}
+
+/* ---- Runde 3d: start-archiv ---- */
+/* The sentence under the weekday of the start page (src/ui/Startsatz.tsx, sizes in src/styles/runde/start.css): written on the
+   sky like the weekday, with the same soft light behind it, so it reads over a cloud as well as over blue. */
+:root [data-wasser="desktop"] .start-satz { --satz-schein: rgb(255 249 235 / .8); color: #0d2436; text-shadow: 0 1px 2px #fff9; isolation: isolate; }
+:root [data-wasser="desktop"]:is([data-night="true"], [data-look="blau"], [data-look="daemmerung"]) .start-satz { --satz-schein: rgb(10 19 39 / .6); color: #fff6e4; text-shadow: 0 1px 4px #101426b3; }
+:root [data-wasser="desktop"] .start-satz::before { content: ""; position: absolute; z-index: -1; inset: -.1em -3.2em -.6em; pointer-events: none; background: radial-gradient(ellipse closest-side, var(--satz-schein) 45%, transparent); }
+
+/* ---- Runde 3d: lesbarkeit ---- */
+/* Measured with scripts/wasser/lesbar.mjs: three texts that stood below 4.5 to 1. */
+/* a quiet button that lies on the page itself, not on a card (phone): the photograph behind it is bright and dark at once */
+[data-wasser="mobil"] .m-main > .btn.btn.btn.btn--ghost:not(.btn--icon) { background: rgba(var(--day-base), .82) !important; color: var(--day-ink) !important; text-shadow: none !important; }
+/* sunrise and sunset stand where the band of the day changes its colour: their own small ground, the same in both tones */
+[data-wasser] .tb-sonne.tb-sonne { padding: 0 6px; border-radius: 999px; background: rgba(20, 30, 66, .82); color: #fff; text-shadow: none; }

@@ -13,7 +13,8 @@ export const START_POS: Record<WorldId, [number, number, number, number]> = {
   // Heute in the middle, the five others small on an ellipse around it (pentagon, point down)
   // 2.12.: the six closer in size (owner: "Heute ist riesig, Wetter winzig")
   // since the new islands (2.12., round 2) a little larger, so the names on their panels stay readable (about 11 px and more)
-  heute: [50, 34, 32.5, 0], projekte: [27, 50.7, 21, 0.1], druck: [73, 50.7, 21, 0.1],
+  // (30.12., Runde 3d: Heute 1.2 % lower, the sentence of the workshop stands between the weekday and the roof)
+  heute: [50, 35.2, 32.5, 0], projekte: [27, 50.7, 21, 0.1], druck: [73, 50.7, 21, 0.1],
   // (30.12.: Wetter 2.5 % higher. With the pointer on the dock the parallax pushed it 22 px behind the dock at 2000x993, 14 px at 1920x1080)
   material: [17.6, 77.5, 21, 0.2], wetter: [50, 75.5, 21, 0.15], archiv: [82.4, 77.5, 21, 0.2],
 };
@@ -76,10 +77,13 @@ export function projectCarousel(projects: Project[], activeIndex: number, shown?
   return out;
 }
 
-export function projectInner(project: Project, others: Project[]): Placement[] {
+/** `ratio`: height by width of the island's picture. The opened project shows its island as large as the room between the top bar and
+ *  the main field allows (11 to 58 % of the frame): wide ones 38 % of the width, tall ones less, so none is ever covered. */
+export function projectInner(project: Project, others: Project[], ratio = 0.7): Placement[] {
   const out: Placement[] = [];
   ORDER.forEach((w, i) => { const [x, y, size, depth] = FAR[i]; out.push({ key: `w-${w}`, x, y, size, depth, world: w, opacity: 0 }); });
-  out.push({ key: `p-${project.id}`, x: 50, y: 55, size: 26, depth: 0, projectId: project.id });
+  const size = Math.min(38, 26 / ratio), y = 58 - (size * ratio) / 0.5625 / 2;
+  out.push({ key: `p-${project.id}`, x: 50, y: +y.toFixed(2), size: +size.toFixed(2), depth: 0, projectId: project.id });
   others.slice(0, 4).forEach((p, i) => out.push({ key: `p-${p.id}`, x: [6, 94, 18, 82][i], y: [42, 44, 24, 26][i], size: 7, depth: 0.9, projectId: p.id, opacity: 0 }));
   return out;
 }

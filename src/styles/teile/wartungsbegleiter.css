@@ -54,7 +54,7 @@
   background: radial-gradient(circle at 32% 21%, white, transparent 37%), linear-gradient(#ffc16f, #bd7333 65%, #ffddb3);
 }
 .pflegeplan :is(.pflegeplan__termine span, .pflegeplan__ort, .pflegeplan__name span) {
-  font-size: 12px;
+  font-size: var(--g-12);
   color: var(--day-soft, inherit);
 }
 .pflegeplan :is(.pflegeplan__termine li[data-faellig="true"] span, summary, .pflegeplan__teil strong, .link) {

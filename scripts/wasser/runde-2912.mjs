@@ -30,7 +30,7 @@
 //                button "Fertig" at the foot that closes them
 //   ort          the empty real workshop: "Ort wählen" opens a sheet called "Ort" (not the settings), a search result sets the
 //                place and the sheet closes (the search is answered by this script)
-//   naechstes    phone: the opened project shows a line beginning with "Als Nächstes" in the first 844 px, and a card "Bilder"
+//   naechstes    phone: the opened project shows a line beginning with "Als Nächstes" in the first 844 px, and a card "Bilder" (or, without a picture, the button "Foto")
 //   hauptknopf   a fresh project (0 %, nothing done): its main button is not "Abschließen", desktop and phone
 //
 // A check whose thing is missing (no opener, no sheet, no dock) FAILS and says what was not found; it never passes empty.
@@ -87,7 +87,7 @@ async function auf({ w, h, ton = 'klar', leer = false, scale = 1, patch = null }
     page, errors, pid, frisch,
     // (a world is a part of its own that is fetched when first shown: wait for its content, not for a time)
     geh: async (hash, wait = 500) => { await page.evaluate((x) => { location.hash = x; }, hash); await page.waitForTimeout(300); await page.waitForSelector(INHALT, { timeout: 20000 }).catch(() => {}); await ruhe(page, INHALT); await page.waitForTimeout(wait); },
-    projekt: async (id = pid, wait = 900) => { await s.geh('#/projekte/' + encodeURIComponent(id), 300); await page.waitForSelector('.stage .ui .feld-kopf--projekt, .stage .ui .project-hero, .m-main .m-insel', { timeout: 20000 }).catch(() => { throw new Error(`the project ${id} does not open`); }); await page.waitForTimeout(wait); },
+    projekt: async (id = pid, wait = 900) => { await s.geh('#/projekte/' + encodeURIComponent(id), 300); await page.waitForSelector('.stage .ui .innen-haupt, .stage .ui .project-hero, .m-main .m-insel', { timeout: 20000 }).catch(() => { throw new Error(`the project ${id} does not open`); }); await page.waitForTimeout(wait); },
     /** the open sheet: its name, or '' */
     bogen: () => page.evaluate(() => { const b = [...document.querySelectorAll('.sheet:not(.wa-geht)')].pop(); return b ? b.getAttribute('aria-label') || '(sheet without a name)' : ''; }),
     /** wait for a sheet (after a click), give its name; a clear error when none came */
@@ -206,10 +206,10 @@ const HANDYBOEGEN = {
   'Projekt · Meilensteine': (s) => reiter(s, 'Meilensteine'),
   'Projekt · Aufgaben': (s) => reiter(s, 'Aufgaben'),
   'Projekt · Dateien': (s) => reiter(s, 'Dateien'),
-  'Rolle': async (s) => { await s.geh('#/material'); await klick(s.page.locator('.m-main .m-row--click'), 'a spool row in Material'); },
+  'Rolle': async (s) => { await s.geh('#/material'); await klick(s.page.locator('.m-main .regal__rolle'), 'a spool on the shelf in Material'); },
   'Gerät': async (s) => { await s.geh('#/druck'); await klick(s.page.locator('.m-main .btn', { hasText: 'Gerät hinzufügen' }), '"Gerät hinzufügen" behind "Mehr"'); },
   'Einstellungen': (s) => menue(s, 'Einstellungen'),
-  'Druck planen': async (s) => { await s.projekt(); await klick(s.page.locator('.m-main button', { hasText: 'Druck planen' }), '"Druck planen" in the opened project'); },
+  'Druck planen': async (s) => { await s.projekt(); await klick(s.page.locator('.m-projekt .mehrmenue > .btn'), 'menu "Mehr" of the opened project'); await klick(s.page.locator('.m-projekt [role="menuitem"]', { hasText: 'Druck planen' }), '"Druck planen" in the opened project'); },
   'Hinweise': (s) => klick(s.page.locator('.m-head [aria-label^="Hinweise"]'), 'the drop "Hinweise" in the head of the phone'),
 };
 // Runs in the page. Every control of the open sheet is rolled to the middle, then asked at its centre and at the four corners
@@ -469,12 +469,12 @@ async function naechstes(t) {
       const zeilen = [...main.querySelectorAll('*')].filter((e) => /^Als Nächstes/.test(e.textContent.trim()) && e.getClientRects().length && ![...e.children].some((c) => /^Als Nächstes/.test(c.textContent.trim()) && c.textContent.trim().length > 'Als Nächstes'.length));
       // (a heading that says only "Als Nächstes" over a list is not a line that says what is due)
       const z = zeilen.map((e) => ({ text: e.textContent.trim().replace(/\s+/g, ' '), r: e.getBoundingClientRect() })).filter((x) => x.text.length > 'Als Nächstes'.length + 2)[0];
-      const leiste = document.querySelector('.m-tabbar, .m-nav, nav.m-leiste, .m-shell > nav'); const bilder = [...main.querySelectorAll('h2, h3, h4')].find((x) => /^Bilder/.test(x.textContent.trim()));
+      const leiste = document.querySelector('.m-tabbar, .m-nav, nav.m-leiste, .m-shell > nav'); const bilder = [...main.querySelectorAll('h2, h3, h4')].find((x) => /^Bilder/.test(x.textContent.trim())) ?? main.querySelector('.leerreihe .m-bilder__neu');   // (without a picture there is no card: the camera waits in the row of empty things)
       return { zeile: z ? { text: z.text.slice(0, 70), top: Math.round(z.r.top), bottom: Math.round(z.r.bottom) } : null, leiste: leiste ? Math.round(leiste.getBoundingClientRect().top) : -1, bilder: bilder ? { text: bilder.textContent.trim().replace(/(\D)(\d+)$/, '$1 ($2)').slice(0, 30), top: Math.round(bilder.getBoundingClientRect().top + (main.scrollTop || scrollY)) } : null, karten: [...main.querySelectorAll('h3')].map((x) => x.textContent.trim().replace(/(\D)(\d+)$/, '$1 ($2)').slice(0, 18)) };
     });
     await s.bild('naechstes');
     t('line "Als Nächstes"', !!m.zeile && m.zeile.top >= 0 && m.zeile.bottom <= HANDY[1], m.zeile ? `"${m.zeile.text}" at y ${m.zeile.top} to ${m.zeile.bottom} of ${HANDY[1]} px${m.leiste > 0 ? ` (the bar at the foot begins at ${m.leiste}: ${m.zeile.bottom <= m.leiste ? 'free' : 'the line lies under it'})` : ''}` : 'no line beginning with "Als Nächstes" in the opened project');
-    t('card "Bilder"', !!m.bilder, m.bilder ? `card "${m.bilder.text}" at y ${m.bilder.top} of the page` : `no card with the heading "Bilder" (cards: ${m.karten.join(', ') || 'none'})`);
+    t('card "Bilder"', !!m.bilder, m.bilder ? `card "${m.bilder.text}" at y ${m.bilder.top} of the page` : `no card with the heading "Bilder" and no button "Foto" (cards: ${m.karten.join(', ') || 'none'})`);
   } catch (e) { t('opened project', false, String(e.message ?? e).split('\n')[0]); } finally { await s.close(); }
 }
 

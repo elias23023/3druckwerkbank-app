@@ -42,6 +42,6 @@ ok('how many recovery codes are left', /letzter/.test(restSatz(0)) && /noch eine
 
 // ---- one door: nothing in the server makes a session past the second step ----
 const src = fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'); const calls = [...src.matchAll(/await setSession\(/g)].length;
-ok('in index.js only the direct registration makes a session itself; password, Google and reset go through signIn', calls === 1 && /INSERT INTO users[^\n]*\n\s*await setSession\(req, res, r\.insertId\)/.test(src) && [...src.matchAll(/await access\.signIn\(/g)].length === 3, `${calls}`);
+ok('in index.js only the direct registration makes a session itself; password, Google, reset and first link go through signIn', calls === 1 && /INSERT INTO users[^\n]*\n\s*await setSession\(req, res, r\.insertId\)/.test(src) && [...src.matchAll(/await access\.signIn\(/g)].length === 4, `${calls}`);
 ok('and only setSession writes one', [src, fs.readFileSync(new URL('../server/zugang.js', import.meta.url), 'utf8'), fs.readFileSync(new URL('../server/workshops.js', import.meta.url), 'utf8')].join('\n').match(/INSERT INTO sessions/g).length === 1);
 console.log(bad ? `\n${bad} FAILED` : '\nall passed'); process.exit(bad ? 1 : 0);

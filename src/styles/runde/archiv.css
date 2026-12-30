@@ -1,0 +1,115 @@
+/* ---- Archiv as a shelf (Runde 3d, src/worlds/Archiv.tsx, src/ui/Werkschau.tsx, src/ui/Jahrbuch.tsx) ---- sizes and layout.
+   The colours are the ones of the look, asked for by name with their old value. */
+
+/* the shelf: the whole width under the island, never scrolls */
+.stage .ui > .panel--werkschau { left: 3.2%; right: 3.2%; top: 57.5%; bottom: 10.6%; }
+.panel--werkschau > .panel__head > h3 { flex: none; }
+.panel--werkschau > .panel__body { overflow: hidden; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.archiv-kopf { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; margin-left: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.archiv-kopf__zahl { font-size: 13px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.archiv-suche { width: 210px; padding: 5px 10px; font-size: 13px; }
+.archiv-filter { display: flex; align-items: center; gap: 6px; }
+.archiv-filter .filter-select { max-width: 124px; font-size: 13px; }
+.archiv-fav { flex: none; }
+
+.werkschau { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; }
+.werkschau__brett { display: grid; grid-template-columns: repeat(var(--plaetze, 4), minmax(0, 1fr)); gap: 12px; flex: 1 1 auto; min-height: 0; }
+.werkschau__nichts { flex: 1 1 auto; display: grid; place-items: center; font-size: 15px; }
+
+/* one piece: its picture as high as the shelf, the words beside it */
+.werk { position: relative; display: grid; grid-template-columns: minmax(0, 42%) minmax(0, 1fr); align-items: center; gap: 14px; min-width: 0; min-height: 0; padding: 8px 14px 8px 8px; border: 0; border-radius: 16px; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
+.werk__bild { display: block; position: relative; align-self: stretch; min-height: 0; }
+.werk__bild > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.werk__bild--foto > img { object-fit: cover; border-radius: 11px; }
+.werk__text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.werk__name { font: 600 19px/1.16 var(--display); overflow-wrap: anywhere; hyphens: auto; padding-right: 22px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.werk__wann { font-size: 13px; color: var(--text-2); }
+.werk__satz { font-size: 14px; line-height: 1.36; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.werk__lehre { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 7px; font-size: 13px; line-height: 1.34; }
+.werk__lehre > svg { margin-top: 2px; color: var(--wx-sonne, #ffd77a); }
+.werk__lehre > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.werk .werk__stern { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; }
+.werk:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+/* few pieces: more room for each */
+.werkschau__brett[data-wenige] .werk__name { font-size: 23px; }
+.werkschau__brett[data-wenige] .werk__satz { font-size: 15px; -webkit-line-clamp: 3; line-clamp: 3; }
+.werkschau__brett[data-wenige] .werk__lehre { font-size: 14px; }
+/* the next free place */
+.werk--bald .werk__bild > img { opacity: .62; }
+.werk__weit { align-self: stretch; height: 5px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, currentColor 18%, transparent); margin-top: 3px; }
+.werk__weit > i { display: block; height: 100%; border-radius: 3px; background: var(--wx-sonne, #ffd77a); }
+.werk__weiter { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; margin-top: 4px; }
+
+/* the line of the year: arrows, the years, twelve months, a dot for every piece */
+.jahrgang { display: flex; align-items: center; gap: 12px; flex: none; min-height: 40px; }
+.jahrgang > .btn--icon { width: 36px; height: 36px; padding: 0; flex: none; }
+.jahrgang__jahr { font: 600 21px/1 var(--display); }
+.jahrgang__jahre { flex: none; }
+.jahrgang__linie { position: relative; flex: 1 1 auto; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); height: 40px; }
+.jahrgang__linie > button { position: relative; z-index: 1; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; padding: 19px 0 0; cursor: pointer; border-radius: 8px; }
+.jahrgang__linie > button:disabled { color: var(--text-2); opacity: .72; cursor: default; }
+.jahrgang__linie > button:not(:disabled) { font-weight: 600; }
+.jahrgang__linie > button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -1px; }
+.jahrgang__weg { position: absolute; left: 0; right: 0; top: 9px; height: 2px; border-radius: 1px; background: color-mix(in srgb, currentColor 30%, transparent); }
+.jahrgang__blick { position: absolute; top: 7px; height: 6px; margin: 0 -7px; box-sizing: content-box; padding: 0 7px; border-radius: 3px; background: var(--wx-sonne, #ffd77a); opacity: .5; transition: left var(--t-mid) var(--ease), width var(--t-mid) var(--ease); }
+.jahrgang__punkt { position: absolute; top: 5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: color-mix(in srgb, currentColor 62%, transparent); transition: background var(--t-mid); }
+.jahrgang__punkt.on { background: var(--wx-sonne, #ffd77a); box-shadow: 0 0 0 2px rgba(10, 16, 28, .35); }
+@media (prefers-reduced-motion: reduce) { .jahrgang__blick, .jahrgang__punkt { transition: none; } }
+:root[data-motion="reduziert"] .jahrgang :is(.jahrgang__blick, .jahrgang__punkt) { transition: none; }
+
+/* the year in a few numbers */
+.jahresfeld { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.jahresfeld__zahlen { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 10px 14px; align-self: stretch; }
+.jahresfeld__zahlen > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.jahresfeld__zahlen b { font: 600 27px/1.05 var(--display); font-variant-numeric: lining-nums; }
+.jahresfeld__zahlen small { font-size: 13px; white-space: nowrap; color: var(--text-2); }
+
+/* one piece to meet again */
+.archiv-fund__stueck { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; min-height: 104px; padding: 6px 10px 6px 6px; border: 0; border-radius: 14px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.archiv-fund__stueck .werk__name { font-size: 17px; padding-right: 0; }
+
+/* nothing finished yet */
+.stage .ui > .panel--werkschau-leer { top: 66%; bottom: auto; left: 31%; right: 31%; }
+.archiv-leer { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.archiv-leer > p { margin: 0; font-size: 15px; line-height: 1.45; max-width: 74ch; }
+.archiv-leer__reihe { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; align-self: stretch; }
+.werk--klein { grid-template-columns: 84px minmax(0, 1fr); min-height: 84px; }
+.werk--klein .werk__name { font-size: 16px; padding-right: 0; }
+.werk--klein .werk__text { align-self: center; width: 100%; }
+
+/* the picture of the year in its sheet: whole, never scrolled for */
+.jahresbild { display: grid; justify-items: center; gap: 12px; }
+.jahresbild > canvas { display: block; width: auto; max-width: 100%; height: min(62vh, 640px); aspect-ratio: 4 / 5; border-radius: 14px; background: rgba(86, 104, 138, .5); }
+.jahresbild__taten { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 10px; }
+.jahresbild__taten > p { flex: 1 0 100%; margin: 0; text-align: center; font-size: 13px; }
+
+/* the flowing page (below the fixed stage): the shelf takes the height its pieces need */
+@media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
+  .stage .ui > .panel--werkschau .werkschau__brett { flex: none; grid-auto-rows: 196px; }
+  /* the selects always have a line of their own here: the head keeps its height when a filter brings „Alle zeigen“ */
+  .panel--werkschau > .panel__head { align-items: flex-start; }
+  .archiv-filter { order: 9; flex: 1 0 100%; justify-content: flex-end; }
+  .stage .ui > .panel--werkschau-leer { grid-column: 1 / -1; }
+  .stage .ui > .panel--werkschau { left: auto; right: auto; top: auto; bottom: auto; }
+}
+
+/* ---- the same shelf on the phone (src/mobile/MArchiv.tsx) ---- one piece under the other, the picture large */
+.m-regal { display: flex; flex-direction: column; gap: 10px; }
+.m-regal > p { margin: 0; font-size: 15px; line-height: 1.45; }
+.m-regal__suche { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.m-regal__suche > .input { flex: 1 1 170px; min-width: 0; min-height: 44px; font-size: 16px; }
+.m-regal__jahr { margin: 6px 0 8px; font: 600 22px/1 var(--display); }
+.m-regal__fach:first-of-type .m-regal__jahr { margin-top: 0; }
+.m-shell .m-werk { grid-template-columns: 132px minmax(0, 1fr); gap: 13px; min-height: 132px; padding: 8px 12px 8px 6px; }
+.m-shell .m-werk .werk__bild { min-height: 116px; }
+.m-shell .m-werk .werk__name { font-size: 18px; padding-right: 18px; }
+.m-shell .m-werk .werk__satz { font-size: 14px; }
+.m-shell .m-werk .werk__lehre { font-size: 13px; }
+.m-werk__stern { position: absolute; top: 12px; right: 12px; color: var(--wx-sonne, #ffd77a); }
+.m-shell .jahresfeld__auf { min-height: 44px; }
+@media (max-width: 480px) { .m-shell .jahresfeld__zahlen { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; } }
+.m-shell .m-werk .werk__lehre > span { display: block; }
+@media (min-width: 380px) and (max-width: 900px) { .m-shell .sheet .jahrbuch__kopf { flex-wrap: nowrap; } .m-shell .sheet .jahrbuch__kopf .select { width: 88px; padding-inline: 12px 24px; } }
+/* the picture is taller than the sheet of a phone: the way to save it stands above it */
+@media (max-width: 900px) { .jahresbild > canvas { height: auto; width: min(100%, 520px); } .jahresbild__taten { order: -1; } }
+.stage .sheet .jahrbuch__aktionen { padding-inline: 10px; }

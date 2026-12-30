@@ -2082,7 +2082,7 @@
 }
 [data-wasser] .tk.tk--desk .tk-day--turn .tk-day__turn { font-size: 13px; padding-top: 14px; margin-inline: -8px; }
 [data-wasser] .tk .tk-day__event strong { font-weight: 700; font-variant-numeric: tabular-nums; }
-[data-wasser] .tk .tk-day__sun { font-family: var(--font); font-size: 11px; display: inline-flex; gap: 3px; align-items: center; }
+[data-wasser] .tk .tk-day__sun { font-family: var(--font); font-size: var(--g-12); display: inline-flex; gap: 3px; align-items: center; }
 [data-wasser] .tk .tk-day__sun svg { width: 14px; height: 14px; }
 [data-wasser] .tk.tk .tk-facts .tk-fact.tk-fact {
   border-radius: 14px !important;
@@ -2099,7 +2099,7 @@
 }
 :root [data-wasser] .tk.tk .tk__quote { --rim-radius: 17px; min-height: 146px; border-radius: 20px !important; padding: 17px 14px 19px 18px; }
 [data-wasser] :is(.feld-spruch__marke, .tk__quote-marke) { grid-area: 1 / 1; margin: 0; }
-[data-wasser] :is(.feld-spruch__fuss, .tk__quote-fuss) { grid-area: 1 / 2; justify-self: start; margin: 0; font-size: 10px; letter-spacing: .13em; }
+[data-wasser] :is(.feld-spruch__fuss, .tk__quote-fuss) { grid-area: 1 / 2; justify-self: start; margin: 0; font-size: var(--g-12); letter-spacing: 0; }
 [data-wasser] :is(.feld-spruch__fuss, .tk__quote-fuss)::before { display: none; }
 [data-wasser] :is(.feld-spruch__text, .tk__quote-text) {
   grid-area: 2 / 1 / 3 / -1; padding-inline-end: 30%;

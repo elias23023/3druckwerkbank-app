@@ -5,6 +5,7 @@
  */
 import crypto from 'node:crypto';
 import { FILE_URL } from './files.js'; // a file stored by files.js
+import { oneLine } from './text.js';
 
 export const COLLECTIONS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'energy', 'settings'];
 const ROLES = ['owner', 'editor', 'reader'];
@@ -15,19 +16,21 @@ const MAX_OPS = 2000;
 // 5 300 entries and 3 MB after six years; every browser of every member keeps all of it in at most 5 MB. So no workshop anybody
 // works in gets near these numbers, and an account can no longer fill the database (before: 60 x 2000 entries a minute, no end).
 // Deleted entries stay as empty rows (the other devices learn of the deletion from them) and have their own, higher limit.
-export const LIMITS = { entries: Number(process.env.WB_MAX_ENTRIES) || 50_000, rows: 200_000, bytes: 40 * 1024 * 1024 };
+export const LIMITS = { entries: Number(process.env.WB_MAX_ENTRIES) || 50_000, rows: Number(process.env.WB_MAX_ROWS) || 200_000, bytes: 40 * 1024 * 1024 };
+const DELETED_DAYS = 180; // an empty row stays this long; at the limit of rows the oldest go earlier, down to a quarter of it
+const STREAM_BYTES = 64 * 1024; // what may wait for a slow live channel (a line is about 60 bytes)
+const MAX_LOADS = 8; // answers with a whole workshop under way per account
 const READER_BYTES = 64 * 1024; // the whole request of a reader: one settings entry is a few hundred bytes
 const SAME_ID = new Intl.Collator('en', { sensitivity: 'base' }); // roughly how the column `id` compares: without case and accents
 
 export async function migrateWorkshops(q) {
   await q(`CREATE TABLE IF NOT EXISTS workshops (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, owner_id INT UNSIGNED NOT NULL, name VARCHAR(80) NOT NULL, rev BIGINT UNSIGNED NOT NULL DEFAULT 0, personal TINYINT(1) NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (owner_id), FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  // the newest revision among the deleted entries whose empty rows are gone (see `tidyDeleted`)
+  if (!(await q("SELECT 1 AS x FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'workshops' AND COLUMN_NAME = 'tidied_rev'")).length) await q('ALTER TABLE workshops WAIT 5 ADD COLUMN IF NOT EXISTS tidied_rev BIGINT UNSIGNED NOT NULL DEFAULT 0');
   await q(`CREATE TABLE IF NOT EXISTS members (workshop_id INT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL, role VARCHAR(10) NOT NULL, joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (workshop_id, user_id), INDEX (user_id), FOREIGN KEY (workshop_id) REFERENCES workshops(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   await q(`CREATE TABLE IF NOT EXISTS invites (token_hash CHAR(64) PRIMARY KEY, workshop_id INT UNSIGNED NOT NULL, email VARCHAR(190) NOT NULL, role VARCHAR(10) NOT NULL, invited_by INT UNSIGNED NOT NULL, expires_at DATETIME NOT NULL, INDEX (workshop_id), INDEX (email), FOREIGN KEY (workshop_id) REFERENCES workshops(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   await q(`CREATE TABLE IF NOT EXISTS items (workshop_id INT UNSIGNED NOT NULL, coll VARCHAR(20) NOT NULL, id VARCHAR(80) NOT NULL, json MEDIUMTEXT NULL, rev BIGINT UNSIGNED NOT NULL, deleted TINYINT(1) NOT NULL DEFAULT 0, updated_by INT UNSIGNED NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (workshop_id, coll, id), INDEX (workshop_id, rev), FOREIGN KEY (workshop_id) REFERENCES workshops(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
 }
-
-/** A name as one line: control characters and line breaks become spaces. */
-const oneLine = (t) => String(t).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** One stored entry must be a plain object of its collection; pictures only as inline image data, links only http(s). */
 export function checkItem(coll, id, value, fail) {
@@ -103,7 +106,12 @@ export function mountWorkshops(api, d) {
   const { q, one, pool, requireUser, fail, wrap, sha256, cookieOf, str, validEmail, throttle, mayMail, sendMail, mailReady, BASE_URL, bigBody, oneMoreBody, writeLimit } = d;
   const logError = d.logError ?? ((what, e) => console.error(what, e?.code ?? e?.name ?? 'error'));
   const listeners = new Map(); // workshop id -> Set of open event streams
-  const tell = (wid, payload) => { for (const res of listeners.get(wid) ?? []) res.write(`data: ${JSON.stringify(payload)}\n\n`); };
+  /**
+   * One line into a live channel. A browser that does not read (asleep, or on purpose) makes the server keep every line for it: over
+   * STREAM_BYTES the channel is cut. The browser opens it again by itself and then asks for everything since its last revision.
+   */
+  const line = (res, text) => { if (res.writableLength > STREAM_BYTES) { res.wbStop(); res.destroy(); } else res.write(text); };
+  const tell = (wid, payload) => { const text = `data: ${JSON.stringify(payload)}\n\n`; for (const res of [...(listeners.get(wid) ?? [])]) line(res, text); };
   /** Ends every open live channel of a workshop (it was deleted). */
   const hangUpAll = (workshopId) => { for (const res of [...(listeners.get(workshopId) ?? [])]) { res.wbStop(); res.end(); } };
   /** Ends the open live channels of one member of one workshop (removed, or left): they are told nothing more about changes there. */
@@ -129,6 +137,7 @@ export function mountWorkshops(api, d) {
     if (!h || near()) {
       const [[r]] = await conn.query('SELECT COUNT(*) AS n, COALESCE(SUM(deleted = 0), 0) AS e, COALESCE(SUM(LENGTH(json)), 0) AS b FROM items WHERE workshop_id = ?', [id]);
       h = { entries: Number(r.e), rows: Number(r.n), bytes: Number(r.b) }; if (held.size > 5000) held.clear(); held.set(id, h);
+      if (h.rows + add.n > LIMITS.rows) { h.rows -= await makeRoom(conn, id); held.set(id, h); }
       if (near()) {
         const sizes = new Map();
         for (const coll of new Set(list.map((o) => o.coll))) {
@@ -142,6 +151,32 @@ export function mountWorkshops(api, d) {
       }
     }
     held.set(id, { entries: h.entries + add.n, rows: h.rows + add.n, bytes: h.bytes + add.bytes });
+  }
+
+  /**
+   * Empty rows of deleted entries come to an end. They are only there for a browser that has the workshop open and missed the deletion;
+   * it asks with its last revision. `tidied_rev` remembers up to which revision rows are gone: whoever asks from before that is told to
+   * load the workshop anew (`/items`), and a full load is how every start of the app begins anyway. It finds what is no longer there
+   * and drops it, so nothing deleted comes back. `which`: the condition on the rows. Needs the row of the workshop locked.
+   */
+  async function dropEmpty(conn, id, which, params = []) {
+    const [[r]] = await conn.query(`SELECT MAX(rev) AS rev, COUNT(*) AS n FROM items WHERE workshop_id = ? AND deleted = 1 AND ${which}`, [id, ...params]);
+    if (!Number(r.n)) return 0;
+    await conn.query(`DELETE FROM items WHERE workshop_id = ? AND deleted = 1 AND ${which}`, [id, ...params]);
+    await conn.execute('UPDATE workshops SET tidied_rev = GREATEST(tidied_rev, ?) WHERE id = ?', [r.rev, id]); held.delete(id);
+    return Number(r.n);
+  }
+  /** Once a day: the rows of everything deleted more than DELETED_DAYS ago. Numbers only in the log. */
+  async function tidyDeleted(days = DELETED_DAYS) {
+    let n = 0; const old = `updated_at < NOW() - INTERVAL ${Number(days)} DAY`;
+    for (const w of await q(`SELECT DISTINCT workshop_id AS id FROM items WHERE deleted = 1 AND ${old}`)) n += await inTx(async (conn) => { await conn.execute('SELECT rev FROM workshops WHERE id = ? FOR UPDATE', [w.id]); return dropEmpty(conn, w.id, old); });
+    if (n) console.log(`${new Date().toISOString()} deleted entries: ${n} empty rows removed`);
+    return n;
+  }
+  /** Too many rows: the oldest empty ones go until a quarter of the limit is left of them. An account that makes and deletes entries on purpose could otherwise keep everybody in the workshop from adding one. */
+  async function makeRoom(conn, id) {
+    const [[r]] = await conn.query(`SELECT rev FROM items WHERE workshop_id = ? AND deleted = 1 ORDER BY rev DESC LIMIT 1 OFFSET ${Math.floor(LIMITS.rows / 4)}`, [id]);
+    return r ? dropEmpty(conn, id, 'rev <= ?', [r.rev]) : 0;
   }
 
   /** Applies entries inside an open transaction and returns the new revision. */
@@ -235,9 +270,14 @@ export function mountWorkshops(api, d) {
   // entries changed since a revision (0 = everything that exists)
   api.get('/workshops/:id/items', wrap(async (req, res) => {
     const { u, id, role } = await access(req);
+    // The answer can be 40 MB and stays in memory until the browser has taken it: fourteen that nobody read took 850 MB.
+    oneMoreBody(req, res, `laden:${u.id}`, MAX_LOADS);
     const since = Math.max(0, Number(req.query.since) || 0);
     // the revision first: a change committed between the two reads is then delivered again with the next pull instead of being skipped
-    const rev = Number((await one('SELECT rev FROM workshops WHERE id = ?', [id])).rev);
+    const { rev, tidied } = await one('SELECT rev, tidied_rev AS tidied FROM workshops WHERE id = ?', [id]).then((r) => ({ rev: Number(r.rev), tidied: Number(r.tidied) }));
+    // Deletions after `since` whose rows are gone (see dropEmpty): this browser has to load everything. 404 because that is the answer
+    // every version of the app takes as "start over": it asks for its workshops again and loads with since=0.
+    if (since > 0 && since < tidied) fail(404, 'Dieser Stand ist zu alt. Die Werkstatt wird neu geladen.', 'reload');
     const rows = await q(`SELECT coll, id, json, rev, deleted, updated_by FROM items WHERE workshop_id = ? AND rev > ? ${since === 0 ? 'AND deleted = 0' : ''} ORDER BY rev`, [id, since]);
     // settings are personal: every member only sees and writes the own entry
     // `by`: the account that wrote the entry last (null if unknown), so the app can say who changed something
@@ -347,6 +387,8 @@ export function mountWorkshops(api, d) {
     const set = listeners.get(id) ?? new Set(); listeners.set(id, set);
     // one account keeps at most forty channels here (windows and devices; a browser comes back by itself, so a low number makes them push each other out for ever) (the oldest gives way), so nobody can take the 200 of the workshop alone
     const mine = [...set].filter((x) => x.wbUser === Number(u.id)); for (const x of mine.slice(0, Math.max(0, mine.length - 39))) { x.wbStop(); x.end(); }
+    // and at most eighty in all its workshops together: every channel is an open connection
+    const all = [...listeners.values()].flatMap((x) => [...x]).filter((x) => x.wbUser === Number(u.id)); for (const x of all.slice(0, Math.max(0, all.length - 79))) { x.wbStop(); x.end(); }
     if (set.size >= 200) { res.end(); return; }
     // registered before anything is awaited: a stream that closes (or is ended by hangUp) in the meantime must not stay in the list
     let beat = null; set.add(res); res.wbUser = Number(u.id); res.wbSession = sha256(cookieOf(req));
@@ -358,7 +400,7 @@ export function mountWorkshops(api, d) {
     if (!row) { res.wbStop(); res.end(); return; }
     const rev = Number(row.rev);
     res.write(`data: ${JSON.stringify({ hello: true, rev })}\n\n`);
-    beat = setInterval(() => res.write(': ping\n\n'), 25_000);
+    beat = setInterval(() => line(res, ': ping\n\n'), 25_000);
   }));
 
   api.get('/workshops/:id/members', wrap(async (req, res) => {
@@ -429,5 +471,6 @@ export function mountWorkshops(api, d) {
     if ((await roleOf(uid, id)) === 'owner') fail(400, 'Die Eigentümerin oder der Eigentümer kann die Werkstatt nicht verlassen.');
     await q('DELETE FROM members WHERE workshop_id = ? AND user_id = ?', [id, uid]); tell(id, { members: true, removed: uid }); hangUp(id, uid); res.json({ ok: true });
   }));
-  return { access, tell, removeWorkshop, sharedOwned, removeAccount, closeAll, hangUpUser, hangUpSession };
+  const startTidy = () => { const run = () => void tidyDeleted().catch((e) => logError('deleted-entries', e)); setTimeout(() => { run(); setInterval(run, 24 * 60 * 60_000).unref(); }, 40 * 60_000).unref(); };
+  return { access, tell, startTidy, tidyDeleted, removeWorkshop, sharedOwned, removeAccount, closeAll, hangUpUser, hangUpSession };
 }

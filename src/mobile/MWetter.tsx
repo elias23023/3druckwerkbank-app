@@ -14,7 +14,7 @@ import { KeinOrt, OrtKnopf } from '../ui/Ort';
 import { sunTurn } from '../lib/sun';
 import { WeatherIcon } from '../ui/WeatherIcon';
 import { WetterBild } from '../ui/WetterBild';
-import { HimmelStreifen, LuftVerlauf, NiederschlagVerlauf, Saeulen, SolarVerlauf, Sonnenbogen, TageZeilen, TemperaturVerlauf, UvVerlauf, WindPfeil, WindVerlauf, niederschlagSumme, tagesReihen, windAus, zahl } from '../ui/WetterDiagramme';
+import { HimmelStreifen, LuftVerlauf, NiederschlagVerlauf, Saeulen, SolarVerlauf, Sonnenbogen, TageZeilen, TemperaturVerlauf, UvVerlauf, WindPfeil, WindVerlauf, niederschlagSumme, stundeSatz, tagesReihen, windAus, zahl } from '../ui/WetterDiagramme';
 import { IBolt, ICal, IClock, IDrop, IEnergy, IInfo, IRefresh, ISun, IThermo, IWind, IWrench } from '../ui/Icons';
 
 /**
@@ -31,7 +31,7 @@ const ANSICHT_IDS = ANSICHTEN.map((a) => a.id);
 let gemerkt: Ansicht = '24';   // the view stays while the app is open (the page is built anew on every change of tab)
 
 function Karte({ title, icon, right, children, id }: { title: string; icon?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; id?: string }) {
-  return <section className="glass m-card" id={id}><h3>{icon}{title}{right ? <span className="m-wx-rechts">{right}</span> : null}</h3>{children}</section>;
+  return <section className="glass m-card" id={id}><h3 aria-level={2}>{icon}{title}{right ? <span className="m-wx-rechts">{right}</span> : null}</h3>{children}</section>;
 }
 /** The sign of a hint: a bolt for a warning, an "i" for a note. Colours come from the look (light and dark tone). */
 function HinweisZeichen({ level, size = 18 }: { level: WeatherAlert['level']; size?: number }) {
@@ -83,7 +83,7 @@ export function MWetter({ now }: { now: Date }) {
   const sumMm = niederschlagSumme(strip);
   const stand = standZeile(weather, now, laeuft);
   // a hint or an answer leads to its hour: the view that holds it, the hour chosen in its diagrams, the diagram scrolled into sight
-  const rolle = (id: string) => window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60);
+  const rolle = (id: string) => window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'center', behavior: document.documentElement.dataset.motion === 'reduziert' ? 'auto' : 'smooth' }), 60);
   const zuStunde = (at: string | undefined, ziel: string) => {
     const t = at ? new Date(at).getTime() : NaN; const h = (t - hour * 3600_000) / 3600_000;
     if (!at || !(h >= -1 && h < 48)) { waehle('tage'); return; }
@@ -146,7 +146,7 @@ export function MWetter({ now }: { now: Date }) {
           <Karte id="wx-karte-temperatur" title="Temperatur" icon={<IThermo />} right={lang ? '48 Stunden' : '24 Stunden'}><TemperaturVerlauf key={ansicht} {...gemeinsam} /></Karte>
           {!lang ? (
             <Karte title="Stunde für Stunde" icon={<IClock />}>
-              <div className="m-hours hours wx-kacheln"><HimmelStreifen stunden={strip} tage={alleTage} breite={strip.length * KACHEL} />{strip.map((h, i) => <div key={h.time} className={`hour${i === 0 ? ' now' : ''}${wahl !== null && stunden[wahl]?.time === h.time ? ' wx-gewaehlt' : ''}`} {...tipp(() => { const k = stunden.findIndex((x) => x.time === h.time); setWahl(k >= 0 && k !== wahl ? k : null); })}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><span className="muted wx-risiko" data-nass={h.precipProb >= 50 || undefined}>{h.precipProb}{'\u202f'}%</span>{solar ? <div className="pvbar"><i style={{ height: `${(pvKw(h.ghi, settings.pvKwp) / maxPv) * 100}%` }} /></div> : null}</div>)}</div>
+              <div className="m-hours hours wx-kacheln"><HimmelStreifen stunden={strip} tage={alleTage} breite={strip.length * KACHEL} />{strip.map((h, i) => <div key={h.time} aria-label={stundeSatz(h, i === 0)} aria-pressed={wahl !== null && stunden[wahl]?.time === h.time} className={`hour${i === 0 ? ' now' : ''}${wahl !== null && stunden[wahl]?.time === h.time ? ' wx-gewaehlt' : ''}`} {...tipp(() => { const k = stunden.findIndex((x) => x.time === h.time); setWahl(k >= 0 && k !== wahl ? k : null); })}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><span className="muted wx-risiko" data-nass={h.precipProb >= 50 || undefined}>{h.precipProb}{'\u202f'}%</span>{solar ? <div className="pvbar"><i style={{ height: `${(pvKw(h.ghi, settings.pvKwp) / maxPv) * 100}%` }} /></div> : null}</div>)}</div>
               <span className="xs faint">{solar ? 'Prozent: Regenrisiko der Stunde · Balken: Solarstrom-Schätzung' : 'Prozent: Regenrisiko der Stunde'}</span>
             </Karte>
           ) : null}

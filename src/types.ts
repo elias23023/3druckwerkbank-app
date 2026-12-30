@@ -87,6 +87,8 @@ export interface PrintJob {
   id: Id; projectId?: Id; versionId?: Id; printerId: Id; spoolId?: Id; name: string; kind: 'test' | 'final';
   status: PrintStatus; result?: 'erfolg' | 'fehldruck' | 'nacharbeit';
   estimatedMinutes: number; startedAt?: ISODate; finishedAt?: ISODate;
+  /** the wattage of its printer, kept when the printer is deleted (deleteDevice): the energy of past prints stays what it was */
+  watts?: number;
   gramsPlanned: number; gramsUsed?: number; booked?: boolean; notes?: string; queueOrder: number; imported?: boolean; ignored?: boolean; waitReason?: string;
   /** geschätzte Druckzeit ist um, das Ergebnis ist noch nicht gebucht */
   resultDue?: boolean;
@@ -130,6 +132,8 @@ export interface Device {
   id: Id; name: string; model: string; kind: DeviceKind; status: 'bereit' | 'druckt' | 'wartung' | 'offline' | 'trocknet' | 'verfügbar' | 'im Einsatz' | 'fehlt';
   location: string; nozzle?: string; slots?: { index: number; spoolId?: Id }[]; hoursTotal: number;
   maintenance: MaintenanceItem[]; notes?: string; parentId?: Id; wattage?: number;
+  /** when `hoursTotal` was last typed in by hand (else prints add to it): src/lib/zusammenfuehren.ts, AMOUNTS */
+  hoursSetAt?: ISODate;
   /** Seriennummer des verknüpften Bambu-Druckers (Live-Status über die Bambu-Cloud) */
   bambuId?: string;
   /** Wartungsseite des Herstellers (http/https); leer = die bekannte Seite zum Modell, siehe src/lib/wartung.ts */
@@ -144,6 +148,8 @@ export interface Spool {
   bambuUid?: string;
   /** used up and put away: out of lists, selects and sums, kept for the history of its prints (retireSpool, src/store.ts) */
   emptiedAt?: ISODate;
+  /** when the rest was last SET (scales, printer) and when grams were last taken off or given back by a booking: two people's bookings add up, a weighing is a statement (src/lib/zusammenfuehren.ts, AMOUNTS); `heldAt`: grams were last held back or released for a print */
+  weighedAt?: ISODate; drawnAt?: ISODate; heldAt?: ISODate;
   /** (Runde 3c) what was booked by hand, for the life line of the spool (bookConsumption; src/lib/rollenleben.ts) */
   handBookings?: { id: Id; at: ISODate; grams: number; note?: string }[];
 }
@@ -153,11 +159,12 @@ export interface ArchiveReport {
   printsTotal: number; printsFailed: number; gramsUsed: number; hours: number; costEur: number; lessons: string[];
 }
 
-export interface Appointment { id: Id; title: string; at: ISODate; kind: 'termin' | 'erinnerung' }
+/** `at`: the moment, or with `allDay` the day alone (UTC midnight of that day, read from the text like the dates of a project). `doneAt`: a reminder that was ticked. */
+export interface Appointment { id: Id; title: string; at: ISODate; kind: 'termin' | 'erinnerung'; allDay?: boolean; projectId?: Id; doneAt?: ISODate }
 
 export interface EnergyEntry { id: Id; at: ISODate; projectId?: Id; wh: number; pricePerKwh: number; source: 'messung' | 'schaetzung'; note?: string }
 
-export interface ShoppingItem { id: Id; title: string; qty: string; price?: number; url?: string; projectId?: Id; done: boolean; auto?: boolean; /** the spool this entry re-orders (Material: „Neue Rolle wie diese“) */ spoolId?: Id }
+export interface ShoppingItem { id: Id; title: string; qty: string; price?: number; url?: string; projectId?: Id; done: boolean; /** when it was ticked: what was just bought is not suggested again (src/lib/einkauf.ts) */ doneAt?: ISODate; auto?: boolean; /** the spool this entry re-orders (Material: „Neue Rolle wie diese“) */ spoolId?: Id }
 
 export interface Settings {
   theme: 'auto' | 'hell' | 'dunkel'; motion: 'auto' | 'reduziert' | 'voll'; showQuote: boolean;

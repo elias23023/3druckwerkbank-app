@@ -1,8 +1,6 @@
-import { Fragment, memo, useEffect, useId, useState } from 'react';
+import { memo, useEffect, useId, useState } from 'react';
 import { etikett } from '../lib/etikett';
 import { fmtDate, fmtDuration, fmtGrams } from '../lib/format';
-import { FAST_LEER_G } from '../lib/tagwerk';
-import { rollenzustand } from '../lib/rollensuche';
 import { availableGrams } from '../store';
 import type { Spool } from '../types';
 import type { Lebenslinie } from '../lib/rollenleben';
@@ -58,19 +56,19 @@ export const Filamentrolle = memo(function Filamentrolle({ spool }: { spool: Sta
         <stop offset="1" stopColor="#54606b" />
       </linearGradient>
       <linearGradient id={uid + 'satin'} x2="0" y2="1">
-        <stop stopColor="#241d26" stopOpacity=".28" />
+        <stop stopColor="#241d26" stopOpacity=".16" />
         <stop offset=".14" stopColor="#fff7df" stopOpacity=".06" />
         <stop offset=".23" stopColor="#fffdf3" stopOpacity=".52" />
         <stop offset=".31" stopColor="#fff7ea" stopOpacity=".1" />
         <stop offset=".46" stopColor="#ffffff" stopOpacity="0" />
-        <stop offset=".79" stopColor="#10111e" stopOpacity=".46" />
-        <stop offset=".94" stopColor="#0c0c14" stopOpacity=".63" />
+        <stop offset=".79" stopColor="#10111e" stopOpacity=".26" />
+        <stop offset=".94" stopColor="#0c0c14" stopOpacity=".42" />
         <stop offset="1" stopColor="#e5f5ff" stopOpacity=".12" />
       </linearGradient>
       <radialGradient id={uid + 'face'} cx=".34" cy=".25" r=".75">
         <stop stopColor="#ffffff" stopOpacity=".27" />
         <stop offset=".56" stopColor="#ffffff" stopOpacity="0" />
-        <stop offset="1" stopColor="#171625" stopOpacity=".36" />
+        <stop offset="1" stopColor="#171625" stopOpacity=".2" />
       </radialGradient>
     </defs>
     <ellipse cx="79" cy="134" rx="66" ry="9" fill={paint('shadow')} />
@@ -135,7 +133,8 @@ function Reserve({ spool, detail = false }: { spool: Spool; detail?: boolean }) 
 /** A drying that runs: how far it has come (0..1) and the minutes left (trockenstand, src/lib/rollensuche.ts). */
 export interface Trocknung { anteil: number; restMin: number }
 
-function Karteninhalt({ spool, mobil, trocknet }: { spool: Spool; mobil?: boolean; trocknet?: Trocknung }) {
+/** The spool with its name, place, rest and drying: the inside of a card. */
+export function Karteninhalt({ spool, mobil, trocknet }: { spool: Spool; mobil?: boolean; trocknet?: Trocknung }) {
   return <>
     <Filamentrolle spool={spool} />
     <span className="rolleninfo">
@@ -168,8 +167,7 @@ export function Rollenkarte({ spool, mobil, onOpen, trocknet }: { spool: Spool; 
   </button>;
 }
 
-// ---- Rollenwand (Runde 3): every spool as its front face, true in colour and true by area ----
-const WAND_DICHT = 56;   // more spools than this: smaller faces, so that about 60 stand in the panel without scrolling
+// ---- the front face of a spool, true in colour and true by area (the shelf with many spools, src/ui/Regal.tsx) ----
 const WK = 7, WV = 18.5;   // core and full radius of the small face (viewBox 44)
 const bogen = (r: number, anteil: number) => {
   if (anteil >= 0.999) return 'M22 ' + (22 - r) + 'a' + r + ' ' + r + ' 0 1 1 0 ' + (2 * r) + 'a' + r + ' ' + r + ' 0 1 1 0 ' + (-2 * r);
@@ -196,30 +194,9 @@ export const Rollenfront = memo(function Rollenfront({ spool }: { spool: Pick<Sp
   </svg>;
 });
 
-const ansage = (s: Spool, t?: Trocknung) => [s.label, s.material, !(s.remainingGrams >= 0.5) ? 'leer' : fmtGrams(availableGrams(s)) + ' frei',
+/** What a spool on the shelf says to a screen reader. */
+export const ansage = (s: Spool, t?: Trocknung) => [s.label, s.material, !(s.remainingGrams >= 0.5) ? 'leer' : fmtGrams(availableGrams(s)) + ' frei',
   s.reservedGrams > 0 ? fmtGrams(s.reservedGrams) + ' reserviert' : '', t ? 'trocknet' : '', s.location].filter(Boolean).join(', ');
-
-/** The wall: all spools as faces, grouped under a small material mark. The card of a spool shows under the pointer and the
- *  keyboard focus, on the half of the panel where the pointer is not. */
-export function Rollenwand({ gruppen, trocknet, onOpen }: { gruppen: { name: string; rollen: Spool[] }[]; trocknet?: ReadonlyMap<string, Trocknung>; onOpen: (id: string) => void }) {
-  const [zeige, setZeige] = useState<{ id: string; rechts: boolean } | null>(null);
-  const spool = zeige ? gruppen.flatMap((g) => g.rollen).find((x) => x.id === zeige.id) : undefined;
-  const hin = (id: string, el: HTMLElement) => { const wand = el.parentElement; const mitte = wand ? wand.clientWidth / 2 : 0; setZeige({ id, rechts: el.offsetLeft + el.offsetWidth / 2 < mitte }); };
-  const weg = (id: string) => setZeige((z) => (z && z.id === id ? null : z));
-  return <>
-    <div className={'rollenwand' + (gruppen.reduce((n, g) => n + g.rollen.length, 0) > WAND_DICHT ? ' rollenwand--dicht' : '')}>
-      {gruppen.map((g) => <Fragment key={g.name || 'alle'}>
-        {g.name ? <span className="rollenwand__kopf" title={g.name}><b>{g.name}</b><i>{g.rollen.length}</i></span> : null}
-        {g.rollen.map((s) => { const z = rollenzustand(s, FAST_LEER_G), t = trocknet?.get(s.id);
-          return <button key={s.id} type="button" className={'rollenwand__rolle rollenwand__rolle--' + z + (t ? ' rollenwand__rolle--trocknet' : '')} aria-label={ansage(s, t)}
-            onClick={() => onOpen(s.id)} onPointerEnter={(e) => hin(s.id, e.currentTarget)} onPointerLeave={() => weg(s.id)} onFocus={(e) => hin(s.id, e.currentTarget)} onBlur={() => weg(s.id)}>
-            <Rollenfront spool={s} />
-          </button>; })}
-      </Fragment>)}
-    </div>
-    {spool ? <div className={'rollenwand__karte rollenkarte' + (zeige?.rechts ? ' rollenwand__karte--rechts' : '')} aria-hidden="true"><Karteninhalt spool={spool} trocknet={trocknet?.get(spool.id)} /></div> : null}
-  </>;
-}
 
 function Etikett({ id }: { id: string }) {
   const [label, setLabel] = useState<{ href: string; short: string } | null>();

@@ -38,7 +38,7 @@
   align-items: center;
   gap: 5px;
 }
-[data-wasser] .reise__kopf { font-size: 12px; line-height: 1.25; }
+[data-wasser] .reise__kopf { font-size: var(--g-12); line-height: 1.25; }
 [data-wasser] .reise__kopf > span { font-weight: 650; color: var(--day-warm); }
 [data-wasser] .reise__kopf button {
   color: inherit;

@@ -101,7 +101,7 @@
   min-height: 48px;
   padding: 8px 12px;
 }
-[data-wasser="mobil"] .cmd .cmd__item small { font-size: 12px; max-width: 100% !important; }
+[data-wasser="mobil"] .cmd .cmd__item small { font-size: var(--g-12); max-width: 100% !important; }
 [data-wasser="mobil"] .cmd .cmd__input { padding-inline: 14px; gap: 8px; }
 [data-wasser] .sheet .field > label { font-weight: 570; }
 [data-wasser] .panel .tbl :is(td,th), [data-wasser] .stat b { font-variant-numeric: tabular-nums; }

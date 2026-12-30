@@ -17,10 +17,11 @@ import { IPrinter, IGit, IArchive } from '../ui/Icons';
 import { DeviceIcon } from './GeraetForm';
 import { Zahlfeld } from '../ui/Zahlfeld';
 import { zahl, ganz } from '../lib/zahl';
-import { verbrauchVorschlag, rolleLeerSatz, druckStunden, druckKwh, druckMaterialEur, nochmal, druckStatusWort, type Ausgang } from '../lib/buchung';
+import { verbrauchVorschlag, rolleLeerSatz, druckStunden, druckKwh, druckerVon, druckMaterialEur, nochmal, druckStatusWort, type Ausgang } from '../lib/buchung';
 import { projektBedarf, druckVorschlag } from '../lib/bedarf';
-import { druckplan } from '../lib/druckplan';
+import { druckplan, rolleWaehlen } from '../lib/druckplan';
 import { bieteMeilenstein } from '../ui/fortschritt';
+import { Materialfalte } from '../ui/Materialrat';
 
 type GeraetTab = 'stand' | 'wartung' | 'verlauf';
 const GERAET_TABS: { v: GeraetTab; l: string }[] = [{ v: 'stand', l: 'Stand' }, { v: 'wartung', l: 'Wartung' }, { v: 'verlauf', l: 'Verlauf' }];
@@ -81,7 +82,7 @@ export function GeraetSheet({ deviceId }: { deviceId: string }) {
       {tab === 'verlauf' ? <>
         {verlauf.rows.length === 0 ? <p className="small muted">Noch kein Druck auf diesem Drucker gebucht. Sobald du ein Ergebnis buchst, steht er hier.</p> : <>
           <div className="grid3"><Stat value={gedruckt} label={gedruckt === 1 ? 'Druck' : 'Drucke'} /><Stat value={fmtDuration(verlauf.minutes)} label="Druckzeit (Soll)" /><Stat value={verlauf.success !== undefined ? `${verlauf.success} %` : '–'} label="gelungen" /></div>
-          {zuletzt ? <p className="small muted">Seit der letzten Wartung am {fmtDate(new Date(zuletzt).toISOString())}: {seit.length ? `${fmtDuration(seit.reduce((n, r) => n + (r.job.estimatedMinutes > 0 ? r.job.estimatedMinutes : 0), 0))} · ${fmtGrams(seit.reduce((n, r) => n + Math.max(0, r.job.gramsUsed ?? r.job.gramsPlanned ?? 0), 0))} · ${seitGut} von ${fmtNum(seit.length)} gelungen` : 'noch nichts gedruckt'}</p> : null}
+          {zuletzt ? <p className="small muted">Seit der letzten Wartung am {fmtDate(new Date(zuletzt).toISOString())}: {seit.length ? `${fmtDuration(seit.reduce((n, r) => n + druckStunden(r.job) * 60, 0))} · ${fmtGrams(seit.reduce((n, r) => n + Math.max(0, r.job.gramsUsed ?? (r.result === 'abgebrochen' ? 0 : r.job.gramsPlanned) ?? 0), 0))} · ${seitGut} von ${fmtNum(seit.length)} gelungen` : 'noch nichts gedruckt'}</p> : null}
           <Druckertagebuch d={d} prints={s.prints} now={t} />
           <Field label="Letzte Drucke">{verlauf.rows.slice(0, 8).map(({ job: p, result }) => <div key={p.id} className="row small"><span className={`pill xs ${result === 'erfolg' ? 'pill--ok' : result === 'fehldruck' ? 'pill--bad' : 'pill--warn'}`}>{result === 'abgebrochen' ? 'Abbruch' : result === 'offen' ? 'ohne Ergebnis' : resultLabel(result)}</span><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.finishedAt)}</span></div>)}{verlauf.rows.length > 8 ? <span className="xs muted">Alle {fmtNum(verlauf.rows.length)} stehen im Druckplan unter „Historie“.</span> : null}</Field>
         </>}
@@ -115,7 +116,7 @@ export function DruckSheet({ printId, wahl: zuerst }: { printId: string; wahl?: 
   const sperre = slot?.ready ? undefined : slot?.reason ?? 'Noch nicht an der Reihe';
   const leerSatz = wahl ? rolleLeerSatz(used, sp, fmtGrams) : undefined;
   const hours = p.status === 'fertig' || p.status === 'abgebrochen' ? druckStunden(p) : p.estimatedMinutes / 60;
-  const kwh = druckKwh(hours, dev, s.settings); const matEur = sp || p.eurPerKg !== undefined ? druckMaterialEur(p.gramsUsed ?? (p.status === 'abgebrochen' ? 0 : p.gramsPlanned), p, sp) : 0;   // (a deleted spool: the price per kg the print kept)
+  const kwh = druckKwh(hours, druckerVon(p, s.devices), s.settings); const matEur = sp || p.eurPerKg !== undefined ? druckMaterialEur(p.gramsUsed ?? (p.status === 'abgebrochen' ? 0 : p.gramsPlanned), p, sp) : 0;   // (a deleted spool: the price per kg the print kept)
   const wieder = pr && !pr.archivedAt && !pr.deletedAt && (p.status === 'abgebrochen' || (p.status === 'fertig' && p.result === 'fehldruck'));
   const buche = () => {
     if (!wahl) return;
@@ -129,8 +130,10 @@ export function DruckSheet({ printId, wahl: zuerst }: { printId: string; wahl?: 
         <button className="btn btn--ghost" onClick={s.closeSheet}>Abbrechen</button>
         {!wahl ? <span className="xs muted grund" role="status">Ergebnis wählen</span> : null}
       </> : p.status === 'wartend' ? <>
-        {dev ? <button className="btn btn--primary" disabled={!!sperre} onClick={() => { s.startNextPrint(p.printerId); s.closeSheet(); }}>Start eintragen</button> : null}
-        {pr && !pr.archivedAt ? <button className="btn" onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: pr.id, aendern: p.id })}>Ändern</button> : null}
+        {/* (another spool solves it: that is the one step here, not a locked start) */}
+        {pr && !pr.archivedAt && rolleWaehlen(sperre) ? <button className="btn btn--primary" onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: pr.id, aendern: p.id })}>Andere Rolle wählen</button> : <>
+          {dev ? <button className="btn btn--primary" disabled={!!sperre} onClick={() => { s.startNextPrint(p.printerId); s.closeSheet(); }}>Start eintragen</button> : null}
+          {pr && !pr.archivedAt ? <button className="btn" onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: pr.id, aendern: p.id })}>Ändern</button> : null}</>}
         <button className="btn btn--ghost" onClick={s.closeSheet}>Abbrechen</button>
         {dev && sperre ? <span className="xs muted grund" role="status">{sperre}</span> : null}
       </> : wieder ? <>
@@ -150,7 +153,7 @@ export function DruckSheet({ printId, wahl: zuerst }: { printId: string; wahl?: 
       <div className="col small" style={{ gap: 4 }}>
         <span>{p.kind === 'test' ? 'Testdruck' : 'Finaldruck'} auf <b>{dev?.name ?? 'gelöschtem Drucker'}</b></span>
         {pr ? <span>Projekt: <button className="btn btn--sm" data-lesen="frei" onClick={() => { s.closeSheet(); navigate({ world: 'projekte', projectId: pr.id }); }}>{pr.name}</button> {p.versionId ? `· ${pr.versions.find((v) => v.id === p.versionId)?.label ?? ''}` : ''}</span> : null}
-        {sp ? <span className="row" style={{ gap: 6 }}><span className="swatch" style={{ background: sp.colorHex, width: 14, height: 14 }} />{sp.label}</span> : null}
+        {sp ? <span className="row" style={{ gap: 6 }}><span className="swatch" style={{ background: sp.colorHex, width: 14, height: 14 }} />{rollenwahlname(sp)}</span> : null}
         {p.notes ? <span className="muted">{p.notes}</span> : null}
         <span className="muted">≈ {fmtNum(kwh, 2)} kWh · {fmtEur(kwh * s.settings.pricePerKwh)} Strom{sp || p.eurPerKg !== undefined ? ` · ≈ ${fmtEur(matEur)} Material` : ''} (Schätzung)</span>
       </div>
@@ -182,7 +185,7 @@ function NeuerDruckInner({ p, vorlage, aendern }: { p: Project; vorlage?: string
   const short = sp && d.grams !== undefined ? frei(sp) < d.grams : false;
   const printerId = printers.some((x) => x.id === d.printerId) ? d.printerId : printers[0]?.id ?? '';
   const minutes = ganz(d.minutes, 1), grams = ganz(d.grams, 0);
-  const grund = !d.name.trim() ? 'Bezeichnung fehlt' : !printerId ? 'Drucker fehlt' : minutes === undefined || (d.minutes ?? 0) < 1 ? 'Dauer in Minuten fehlt' : grams === undefined || (d.grams ?? 0) < 0 ? 'Material in Gramm fehlt' : '';
+  const grund = !d.name.trim() ? 'Bezeichnung fehlt' : !printerId ? 'Drucker fehlt' : minutes === undefined || (d.minutes ?? 0) < 1 ? 'Dauer in Minuten fehlt' : grams === undefined || (d.grams ?? 0) < 0 ? 'Material in Gramm fehlt' : sp?.emptiedAt ? 'Rolle wählen' : '';
   if (printers.length === 0) return (
     <Sheet title="Druck planen" icon={<IPrinter />} onClose={s.closeSheet} foot={<><button className="btn btn--primary" onClick={() => s.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}>Drucker anlegen</button><button className="btn btn--ghost" onClick={s.closeSheet}>Später</button></>}>
       <p className="small">Für einen Druck brauchst du zuerst einen Drucker. Leg deinen Drucker mit Name und Modell an, danach kannst du Drucke planen und in die Warteschlange legen.</p>
@@ -205,8 +208,9 @@ function NeuerDruckInner({ p, vorlage, aendern }: { p: Project; vorlage?: string
         <Field label="Dauer (min)"><Zahlfeld min={1} value={d.minutes} onChange={(n) => setD({ ...d, minutes: n })} /></Field>
         <Field label="Material (g)"><Zahlfeld min={0} value={d.grams} onChange={(n) => setD({ ...d, grams: n })} /></Field>
       </div>
-      <Field label="Rolle"><select className="select" value={sp?.id ?? ''} onChange={(e) => setD({ ...d, spoolId: e.target.value || undefined })}><option value="">ohne Rolle</option>{waehlbar(s.spools, d.spoolId).map((x) => <option key={x.id} value={x.id}>{rollenwahlname(x)} · {fmtGrams(frei(x))} frei</option>)}</select></Field>
-      {!sp ? <span className="xs muted">Ohne Rolle wird kein Material reserviert oder gebucht.</span> : short ? <span className="pill pill--bad xs hinweis-lang">Nur {fmtGrams(frei(sp))} verfügbar. Alternative: {s.spools.find((x) => !x.emptiedAt && x.material === sp.material && x.id !== sp.id && frei(x) >= (d.grams ?? 0))?.label ?? 'keine passende Rolle'}</span> : <span className="xs muted">{grams === undefined ? 'Reserviert wird, was bei „Material (g)“ steht' : `${grams} g werden reserviert`}, verbraucht wird erst beim Abschluss des Drucks.</span>}
+      <Field label="Rolle"><select className="select" value={sp?.id ?? ''} onChange={(e) => setD({ ...d, spoolId: e.target.value || undefined })}><option value="">ohne Rolle</option>{waehlbar(s.spools, d.spoolId).map((x) => <option key={x.id} value={x.id}>{rollenwahlname(x)}{x.emptiedAt ? '' : ` · ${fmtGrams(frei(x))} frei`}</option>)}</select></Field>
+      {!sp ? <span className="xs muted">Ohne Rolle wird kein Material reserviert oder gebucht.</span> : sp.emptiedAt ? <span className="pill pill--bad xs hinweis-lang">{sp.label} ist aufgebraucht. Wähl eine andere Rolle.</span> : short ? <span className="pill pill--bad xs hinweis-lang">Nur {fmtGrams(frei(sp))} verfügbar. Alternative: {s.spools.find((x) => !x.emptiedAt && x.material === sp.material && x.id !== sp.id && frei(x) >= (d.grams ?? 0))?.label ?? 'keine passende Rolle'}</span> : <span className="xs muted">{grams === undefined ? 'Reserviert wird, was bei „Material (g)“ steht' : `${grams} g werden reserviert`}, verbraucht wird erst beim Abschluss des Drucks.</span>}
+      <Materialfalte projekt={p} material={sp?.material} onRolle={(id) => setD({ ...d, spoolId: id })} />
       <p className="xs faint">Der Fortschritt läuft nach der geschätzten Dauer mit. Das Ergebnis buchst du selbst.</p>
     </Sheet>
   );

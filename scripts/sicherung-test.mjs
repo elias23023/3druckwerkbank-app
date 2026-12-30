@@ -1,8 +1,9 @@
 // node scripts/sicherung-test.mjs   what a backup file holds before it replaces the workshop (src/lib/sicherung.ts): the name of
-// an export, the counts, the warning, and reading werkstatt.json out of the ZIP the app itself writes (src/lib/werkstattpaket.ts).
+// an export, the counts, the warning, and reading a ZIP back. The archive is made by the server's own writer
+// (server/zip.js, server/sicherung.js), so both sides of "Alles herunterladen" are held together here, without a server.
 import { deflateRawSync } from 'node:zlib';
 process.env.TZ = 'Europe/Vienna';
-const { sicherungName, inhalt, inhaltSatz, warnung, sicherungFehler, sicherungText } = await import('../src/lib/sicherung.ts');
+const { sicherungName, inhalt, inhaltSatz, warnung, sicherungFehler, sicherungText, oeffneSicherung, sicherungStand, genannteDateien, mitNeuenAdressen } = await import('../src/lib/sicherung.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const tag = (iso) => new Date(iso).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' });
@@ -24,12 +25,33 @@ ok('what is no backup', sicherungFehler('{') === 'Die Datei ist kein gültiges J
 // ---- the ZIP ----
 const enc = new TextEncoder();
 ok('a JSON file is read as it is', await sicherungText(enc.encode(J(datei))) === J(datei));
-// the archive the app itself writes (no network: the workshop has no server files)
-const { werkstattpaket } = await import('../src/lib/werkstattpaket.ts');
-const json = JSON.stringify({ ...datei, projects: [{ id: 'a', name: 'Größe „ä“', files: [] }] }, null, 2);
-const paket = await werkstattpaket(json, new AbortController().signal, () => true, () => {});
-const bytes = new Uint8Array(await paket.blob.arrayBuffer());
-ok('the ZIP of the app: werkstatt.json comes back byte for byte', await sicherungText(bytes) === json);
+// the archive the server writes
+const { zipWriter, packer } = await import('../server/zip.js'); const { safeName, pathMaker } = await import('../server/sicherung.js'); const { overviewPage } = await import('../server/sicherungsseite.js');
+const { Writable } = await import('node:stream'); const { writeFileSync, mkdtempSync, rmSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+const id1 = 'a'.repeat(32), id2 = 'b'.repeat(32), id3 = 'c'.repeat(32), dir = mkdtempSync(join(tmpdir(), 'wb-zip-'));
+const json = JSON.stringify({ ...datei, projects: [{ id: 'a', name: 'Größe „ä“', notes: 'x'.repeat(300_000), files: [{ dataUrl: `/api/files/${id1}` }, { url: `/api/files/${id2}` }, { url: `/api/files/${id1}` }, { url: `/api/files/${id3}` }] }] });
+const got = []; const slow = new Writable({ highWaterMark: 1000, write: (c, _e, done) => { got.push(Buffer.from(c)); setImmediate(done); } });
+const w = zipWriter(slow, new Date(2026, 11, 30, 12, 0)); const p1 = packer(); for (let k = 0; k < json.length; k += 9999) await p1.add(json.slice(k, k + 9999));
+writeFileSync(join(dir, 'x'), Buffer.alloc(200_001, 7)); await w.packed('werkstatt.json', await p1.done()); await w.file('Bilder und Dateien/Größe/Foto.jpg', join(dir, 'x')); await w.buffer('Bilder und Dateien/Größe/Teil.stl', Buffer.from('solid'));
+await w.buffer('zuordnung.json', Buffer.from(J({ zuordnung: [{ id: id1, file: 'Bilder und Dateien/Größe/Foto.jpg', name: 'Foto.jpg' }, { id: id2, file: 'Bilder und Dateien/Größe/Teil.stl', name: 'Teil.stl' }, { id: id3, file: 'fehlt.stl' }, { id: '../x', file: 'werkstatt.json' }, null] })));
+const total = await w.end(); await new Promise((r) => { slow.end(r); }); const bytes = new Uint8Array(Buffer.concat(got)); writeFileSync(join(dir, 'z.zip'), bytes);
+const d = await oeffneSicherung(new Blob([bytes])); const foto = await d.dateien.get(id1)?.lies();
+ok('the ZIP of the server: the entries come back byte for byte', d.text === json && total === bytes.length);
+ok('its files are found by their number, a broken row of the list is left out', d.dateien.size === 2 && foto?.size === 200_001 && await (await d.dateien.get(id2).lies()).text() === 'solid' && d.dateien.get(id2).name === 'Teil.stl');
+{ // another program has to be able to open it: python's checks every checksum
+  const { spawnSync } = await import('node:child_process'); const r = spawnSync('python3', ['-I', '-c', 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);print(z.testzip(),len(z.namelist()))', join(dir, 'z.zip')], { encoding: 'utf8' });
+  if (r.error) console.log('NOTE no python3 here: the archive was not opened by another program'); else ok('another program opens it and every checksum is right', r.stdout.trim() === 'None 4', r.stdout + r.stderr);
+}
+rmSync(dir, { recursive: true });
+ok('files a backup names, each once; new addresses go in everywhere', J(genannteDateien(json)) === J([id1, id2, id3]) && mitNeuenAdressen(json, new Map([[id1, '/api/files/neu']])).split('/api/files/neu"').length === 3 && mitNeuenAdressen(json, new Map([[id1, '/api/files/neu']])).includes(id2));
+ok('an archive of before 12/2026 (files named by their number) gives its files as well', (await oeffneSicherung(new Blob([zip([['werkstatt.json', json], [`Dateien/${id1}.jpg`, 'bild'], ['zuordnung.json', J({ zuordnung: [{ file: `Dateien/${id1}.jpg`, project: 'x', name: 'alt.jpg' }] })]], 0)]))).dateien.get(id1)?.name === 'alt.jpg');
+ok('names every system takes', safeName('../../etc/passwd') === '_.._etc_passwd' && safeName('con') === '_con' && safeName('CON.txt') === '_CON.txt' && safeName('a. . ') === 'a' && safeName('') === 'Datei' && safeName('x'.repeat(300)).length === 80 && safeName('a\u202egpj.exe') === 'agpj.exe' && !/[\\/:*?"<>|]/.test(safeName('a\\b/c:d*e?f"g<h>i|j')), safeName('../../etc/passwd'));
+{ const m = pathMaker(); const a = [m('P', 'Foto.jpg', 'image/jpeg'), m('P', 'foto.JPG', 'image/jpeg'), m('P', 'Foto.png', 'image/jpeg'), m('P', 'seite.html', 'text/html'), m('P', 'lauf.exe', 'application/octet-stream'), m('P', 'Teil.STL', 'application/octet-stream'), m('P', 'ohne', 'image/webp')];
+  ok('every path once, pictures by their content, nothing a double click runs', J(a) === J(['P/Foto.jpg', 'P/foto (2).JPG', 'P/Foto (3).jpg', 'P/seite.html.bin', 'P/lauf.exe.bin', 'P/Teil.STL', 'P/ohne.webp']), J(a)); }
+{ const x = '<img src=x onerror=alert(1)>"\''; const page = overviewPage({ name: x, at: new Date(), missing: 0, spools: [{ label: x, colorHex: 'red;}', material: x, remainingGrams: 5 }], projects: [{ name: x, description: x, notes: x, stage: x, type: x, milestones: [{ title: x }, null], experiences: [x, 3], cover: 'Bilder und Dateien/a"b/#?.jpg', pictures: [{ name: x, file: 'a.jpg' }], attached: [{ name: x, file: null }] }, { name: 5, pictures: [], attached: [] }] });
+  ok('the page in the archive carries no markup of anybody', !page.includes('<img src=x') && !/<script/i.test(page) && page.includes('a%22b/%23%3F.jpg') && page.includes("default-src 'none'") && !page.includes('red;}')); }
+{ const now = Date.parse('2026-12-30T12:00:00Z'); const f = (at, leer = false) => sicherungStand(at, leer, now, tag);
+  ok('when everything was last saved', J(f(null)) === J({ satz: 'Noch keine vollständige Sicherung', faellig: true }) && !f(null, true).faellig && f('2026-12-30T08:00:00Z').satz.endsWith('heute') && f('2026-12-29T08:00:00Z').satz.endsWith('gestern') && !f('2026-11-30T12:00:00Z').faellig && f('2026-11-29T11:00:00Z').faellig && f('2026-11-29T11:00:00Z').satz.endsWith('vor 31 Tagen') && f('2026-01-05T11:00:00Z').satz.endsWith('am 05.01.') && !f('2026-11-01T11:00:00Z', true).faellig); }
 // a hand-made archive, entry deflated (packed again by another tool)
 function zip(entries, method) {
   const parts = [], central = []; let off = 0;
@@ -50,12 +72,16 @@ const wirft = async (b) => { try { await sicherungText(b); return ''; } catch (e
 ok('a ZIP without werkstatt.json says so', await wirft(zip([['anderes.txt', 'x']], 0)) === 'In diesem ZIP liegt keine werkstatt.json.');
 ok('a cut-off ZIP says so', (await wirft(zip([['werkstatt.json', json]], 0).subarray(0, 60))) === 'Das ZIP ist unvollständig.');
 
+ok('a list that points outside of the file says so', await wirft((() => { const z = zip([['werkstatt.json', json]], 0); new DataView(z.buffer).setUint32(z.length - 6, 0xfffffff0, true); return z; })()) === 'Das ZIP ist unvollständig.');
+ok('a small archive that unpacks to more than 64 MB is refused', await wirft(zip([['werkstatt.json', ' '.repeat(65 * 1024 * 1024)]], 8)) === 'Diese Sicherung ist zu groß.');
+ok('a file of 100 MB that is no backup is refused before it is read', await (async () => { let gelesen = 0; const gross = { size: 100 * 1024 * 1024, slice: () => new Blob(['{"ve']), text: () => { gelesen += 1; return ''; } }; try { await oeffneSicherung(gross); return false; } catch (e) { return e.message === 'Diese Sicherung ist zu groß.' && gelesen === 0; } })());
+
 // (review of round 3, buchung-5) every export of the app is named by sicherungName: no place writes a name of its own
 {
   const { readFileSync } = await import('node:fs');
   const lies = (f) => readFileSync(new URL('../src/ui/' + f, import.meta.url), 'utf8');
-  const stellen = ['About.tsx', 'Konto.tsx', 'Dateipaket.tsx'].map((f) => ({ f, t: lies(f) }));
-  ok('settings, account sheet and file package name their download with sicherungName', stellen.every(({ t }) => /\.download = sicherungName\(isDemo \? 'demo' : 'echt', new Date\(\)/.test(t)), stellen.filter(({ t }) => !/\.download = sicherungName\(/.test(t)).map((x) => x.f).join(', '));
+  const stellen = ['About.tsx', 'Konto.tsx'].map((f) => ({ f, t: lies(f) }));
+  ok('settings and account sheet name their download with sicherungName', stellen.every(({ t }) => /\.download = sicherungName\(isDemo \? 'demo' : 'echt', new Date\(\)/.test(t)), stellen.filter(({ t }) => !/\.download = sicherungName\(/.test(t)).map((x) => x.f).join(', '));
   ok('no export is still called "3druckwerkbank-export-…"', stellen.every(({ t }) => !t.includes('3druckwerkbank-export')), stellen.filter(({ t }) => t.includes('3druckwerkbank-export')).map((x) => x.f).join(', '));
 }
 

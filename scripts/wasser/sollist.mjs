@@ -111,7 +111,7 @@ const DESKTOP = [
   ['bogen-einstellungen', async (d) => { await d.go('heute'); await d.sheet('einstellungen'); }], ['bogen-konto', async (d) => { await d.go('heute'); await d.sheet('konto'); }], ['bogen-hinweise', async (d) => { await d.go('heute'); await d.sheet('hinweise'); }],
   ['bogen-projekt', (d) => d.sheet('projekt')], ['bogen-bearbeiten', (d) => d.sheet('projektBearbeiten')], ['bogen-rolle', (d) => d.sheet('rolle')], ['bogen-geraet', (d) => d.sheet('geraet')], ['bogen-geraete', (d) => d.sheet('geraete')],
   ['bogen-geraetform', (d) => d.sheet('geraetForm')], ['bogen-druck', (d) => d.sheet('druck')], ['bogen-bereich', async (d) => { await d.go('heute'); await d.sheet('bereich'); }],
-  ['bogen-versionen', async (d) => { await d.project(); await d.click(d.page.locator('.panel .btn', { hasText: 'Versionen vergleichen' })); await d.page.waitForSelector('.sheet', { timeout: 4000 }); }],
+  ['bogen-versionen', async (d) => { await d.project(); await d.click(d.page.locator('.mappe__zeile[data-fach="versionen"]')); await d.page.waitForSelector('.sheet', { timeout: 4000 }); }],
   ['suche', async (d) => { await d.go('heute'); await d.search('sens'); }], ['hinweis', (d) => d.toast()],
 ];
 const DESKTOP_LEER = ['start', 'heute', 'projekte', 'druck', 'material'].map((w) => ['leer-' + w, (d) => d.go(w)]);

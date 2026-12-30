@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { kartenglas } from './lib/geraetegrafik';
+import { kartenglas, schriftgrad } from './lib/geraetegrafik';
+import { schriftGross } from './lib/schriftgroesse';
 import { Stage } from './scene/Stage';
 import { sceneLook, DARK_LOOKS } from './scene/looks';
-import { uiScale } from './lib/groesse';
+import { setMotion, setUiScale, wenigerBewegung } from './lib/wurzel';
 import { tastenschilder } from './lib/tastenschilder';
-import { Island } from './scene/Island';
+import { Island, ISLAND_META, knownIsland } from './scene/Island';
 import { projectCarousel, projectInner, worldIslands, startIslands, LABELS, type Placement } from './scene/worldLayouts';
 import { Start } from './worlds/Start';
 import { navigate, useRoute } from './router';
@@ -24,7 +25,7 @@ import { Heute, Projekte, ProjektInnen, Druck, Material, Wetter, Archiv, Mobile,
 import { useWasser } from './wasser/wasser'; // brings every stylesheet in the order app -> look (the parts above carry none)
 import { Inseluhr } from './ui/Inseluhr';
 import { LATERNEN } from './scene/Lebenszeichen';
-import { lebenszeichen, type Zeicheninsel } from './lib/tagwerk';
+import { lebenszeichen, type Zeicheninsel, laeufe } from './lib/tagwerk';
 import { ersterDruckFrisch } from './lib/erstertag';
 import { inselschild, inselstand } from './lib/inselstand';
 import { hauptdruck } from './lib/druckplan';
@@ -92,17 +93,23 @@ export function App() {
 
   const reducedPref = useMedia('(prefers-reduced-motion: reduce)');
   const reducedTransparency = useMedia('(prefers-reduced-transparency: reduce)');
+  const moreContrast = useMedia('(prefers-contrast: more)');
   const glas = kartenglas.useWahl();
   useLayoutEffect(() => {
-    const stark = glas === 'kontrast' || (glas === 'system' && reducedTransparency);
-    document.documentElement.toggleAttribute('data-karten-kontrast', stark);
-  }, [glas, reducedTransparency]);
+    // „Mehr Kontrast“, chosen or asked for by the system: closed panes, lines around everything, stronger ink (look: kontrast.css).
+    // A system that only wants less transparency gets the closed panes alone.
+    const mehr = glas === 'kontrast' || (glas === 'system' && moreContrast);
+    document.documentElement.toggleAttribute('data-mehr-kontrast', mehr);
+    document.documentElement.toggleAttribute('data-karten-kontrast', mehr || (glas === 'system' && reducedTransparency));
+  }, [glas, reducedTransparency, moreContrast]);
+  const schrift = schriftgrad.useWahl();
+  useLayoutEffect(() => schriftGross(schrift === 'gross'), [schrift]);
   const coarse = useMedia('(pointer: coarse)');
   const mobile = useHeld(useMedia(MOBILE_QUERY), !!sheet);
-  const motionReduced = settings.motion === 'reduziert' || (settings.motion === 'auto' && reducedPref);
-  useEffect(() => { document.documentElement.dataset.motion = motionReduced ? 'reduziert' : 'voll'; }, [motionReduced]);
+  const motionReduced = wenigerBewegung(settings.motion, reducedPref);
+  useEffect(() => setMotion(motionReduced), [motionReduced]);
   // Panels sind für 1920×1080 gesetzt: auf flacheren oder kleineren Bildschirmen werden sie als Ganzes kleiner, statt Inhalte abzuschneiden
-  useEffect(() => { const on = () => document.documentElement.style.setProperty('--ui-scale', uiScale(window.innerWidth, window.innerHeight).toFixed(3)); on(); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
+  useEffect(() => { window.addEventListener('resize', setUiScale); return () => window.removeEventListener('resize', setUiScale); }, []);
   // Wasser-Look am Desktop: Die Bühne (Stage) trägt data-wasser="desktop", das Skript läuft hier genau einmal mit den Desktop-Optionen.
   // In der mobilen Ansicht ruht dieser Aufruf; dort startet Mobile() den Look. Es gibt immer nur eine Instanz.
   useWasser(window.Wasser.DESKTOP, !mobile);
@@ -129,7 +136,7 @@ export function App() {
     };
     handle(); window.addEventListener('hashchange', handle); return () => window.removeEventListener('hashchange', handle);
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {   // (before the picture: as an effect the first picture stood in the dark tone and the whole page was styled twice)
     // Der Wasser-Look steuert Glas und Schrift über waTon. Das frühere helle Thema bleibt aus.
     // Die Einstellung „Erscheinungsbild“ wählt den Ton des Looks: Dunkel = kein Attribut, Hell = „klar“, Automatisch = nach der Tageszeit
     document.documentElement.dataset.theme = 'dunkel';
@@ -204,6 +211,7 @@ export function App() {
   // which has its lights on, whether warm air rises. Percent and rest of a print move slowly: every ten seconds is enough.
   const bambu = useBambu();
   const zehntel = Math.floor(now.getTime() / 10_000);
+  const lauf = useMemo(() => laeufe({ prints, devices }, zehntel * 10_000, bambu.devices), [prints, devices, bambu.devices, zehntel]);   // (what the printers report counts on the project signs, too)
   const lz = useMemo(() => lebenszeichen({ prints, devices, spools, tasks: currentTasks(tasks, projects) }, zehntel * 10_000, bambu.devices), [prints, devices, spools, tasks, projects, bambu.devices, zehntel]);   // (tasks: a running dryer speaks on the Material island)
   // Every main island carries a small sign (13.12., owner: on all islands, not only where something is going on). Druck and
   // Material say what is going on when something is; otherwise, and on the other four, a quiet sentence about their stand.
@@ -228,7 +236,7 @@ export function App() {
   // (a new project goes to the front of the list: from any other place the row slipped to the left neighbour instead)
   useEffect(() => { if (!spot) return; const i = active.findIndex((p) => p.id === spot.projectId); if (i < 0) return; setCarousel(i); if (shown && !shown.has(spot.projectId)) useProjektFilter.getState().reset(); }, [spot?.projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   const placements: Placement[] = useMemo(() => {
-    if (route.world === 'projekte' && current) return projectInner(current, active.filter((p) => p.id !== current.id));
+    if (route.world === 'projekte' && current) { const m = ISLAND_META[knownIsland(current.island.libraryId)]; return projectInner(current, active.filter((p) => p.id !== current.id), m.h / m.w); }
     if (route.world === 'projekte') return projectCarousel(active, carousel, shown);
     if (route.world === 'start') return startIslands();
     return worldIslands(route.world, mobile ? [50, 50, 70] : undefined);
@@ -257,7 +265,7 @@ export function App() {
     }
     const p = projects.find((x) => x.id === pl.projectId); if (!p) return null;
     const isActive = pl.depth === 0;
-    const zu = projektZustand(p, prints, blocked(p.id), now.getTime());   // (Runde 3) one answer for the wooden sign and the name sign: Ergebnis buchen > druckt > Blockiert > station
+    const zu = projektZustand(p, prints, blocked(p.id), now.getTime(), lauf);   // (Runde 3) one answer for the wooden sign and the name sign: Ergebnis buchen > druckt > Blockiert > station
     return (
       <Island key={pl.key} image={p.island.libraryId} x={pl.x} y={pl.y} size={mobile && !isActive ? 0 : pl.size} depth={pl.depth} active={isActive && !!current} opacity={mobile && !isActive ? 0 : pl.opacity} label={current || isActive ? undefined : pl.label} labelSize="small" status={current || isActive || !pl.label ? undefined : { weit: p.progress, text: zu.schild, color: zu.art === 'blockiert' ? '#ff6b6b' : zu.art === 'druckt' ? '#4ccf7a' : zu.art === 'ergebnis' ? '#ffb547' : STAGE_COLOR[p.stage] ?? '#8a8f96' }} eager={isActive} halo={zu.art === 'blockiert' ? 'rgba(255,107,107,.55)' : zu.art === 'druckt' || zu.art === 'ergebnis' ? 'rgba(255,196,110,.5)' : undefined} spotlight={spot?.projectId === p.id && spot.until > Date.now()}
         title={p.name} onClick={current ? undefined : isActive ? () => navigate({ world: 'projekte', projectId: p.id }) : () => setCarousel(active.findIndex((x) => x.id === p.id))}>
@@ -274,7 +282,7 @@ export function App() {
         <TopBar />
         {/* (Runde 3) right behind the head: the ways to the worlds come before their content, not as the last stops of the Tab key */}
         <Dock active={current?.archivedAt ? 'archiv' : route.world} />
-        {route.world === 'start' ? <Start /> : null}
+        {route.world === 'start' ? <><h1 className="m-nur-sr">Start</h1><Start /></> : null}
         {route.world === 'heute' ? <Heute phase={phase} /> : null}
         {route.world === 'projekte' && !current ? <Projekte index={carousel} setIndex={setCarousel} projects={active} /> : null}
         {route.world === 'projekte' && current ? <ProjektInnen project={current} /> : null}

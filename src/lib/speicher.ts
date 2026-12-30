@@ -26,10 +26,11 @@ export interface Traeger {
   /** is the key there? (without copying its value) */ has: (k: string) => boolean;
   later: (fn: () => void, ms: number) => unknown; now: () => number;
   /** a write failed (the storage is full) or worked again */ result: (ok: boolean) => void;
-  /** one entry changed here (`mine`) laid together with what another window wrote; null: there is none (src/lib/zusammenfuehren.ts) */ eintrag: (base: Obj | null, mine: Obj | null, theirs: Obj | null) => Obj | null;
+  /** one entry changed here (`mine`) laid together with what another window wrote; null: there is none (src/lib/zusammenfuehren.ts). `coll`: the list it is in; `prints`: what both windows made of each print, so that a print ended in both does not take its grams twice */ eintrag: (base: Obj | null, mine: Obj | null, theirs: Obj | null, coll?: string, prints?: readonly Druckfassung[]) => Obj | null;
   /** another window wrote since this one last read or wrote: read it now (`getItem`, `gelesen`) and answer true, or false where each window writes for itself (with an account the server lays them together) */ fremd: () => boolean;
 }
 type Obj = Record<string, unknown>;
+export interface Druckfassung { base: unknown; mine: unknown; theirs: unknown; merged: unknown }
 type Stand = { state: unknown; version?: number };
 const flach = (a: unknown, b: unknown, tief: number): boolean => {
   if (Object.is(a, b)) return true;
@@ -46,8 +47,8 @@ const obj = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.isA
  * (`theirs`): each entry of a list, each setting and each draft on its own; the forecast and the like as a whole.
  */
 export function drueber(base: Stand, mine: Stand, theirs: Stand, eintrag: Traeger['eintrag']): Stand {
-  const b = base.state as Obj, m = mine.state as Obj, t = theirs.state as Obj; const out: Obj = { ...t };
-  for (const k of Object.keys(m)) {
+  const b = base.state as Obj, m = mine.state as Obj, t = theirs.state as Obj; const out: Obj = { ...t }; const drucke: Druckfassung[] = [];
+  for (const k of Object.keys(m).sort((x, y) => Number(y === 'prints') - Number(x === 'prints'))) {   // (the prints first: the grams of the spools are reckoned with them)
     const [vb, vm, vt] = [b[k], m[k], t[k]]; if (vm === vb) continue;
     if (k === 'ui' && obj(vb) && obj(vm) && obj(vt)) out.ui = { ...vt, drafts: eintrag(vb.drafts as Obj ?? {}, vm.drafts as Obj ?? {}, vt.drafts as Obj ?? {}), recent: vm.recent === vb.recent ? vt.recent : vm.recent };
     else if (k === 'settings' && obj(vb) && obj(vm) && obj(vt)) out[k] = eintrag(vb, vm, vt);
@@ -55,7 +56,7 @@ export function drueber(base: Stand, mine: Stand, theirs: Stand, eintrag: Traege
     else {
       const je = (l: unknown) => new Map((Array.isArray(l) ? l as Obj[] : []).map((x) => [x?.id, x])); const hb = je(vb), hm = je(vm), ht = je(vt); const list: Obj[] = [];
       // my order, then what is new over there; an entry nobody touched here is theirs (or gone, when they deleted it)
-      for (const id of new Set([...hm.keys(), ...ht.keys()])) { const x = hm.get(id) ?? null, y = ht.get(id) ?? null, z = hb.get(id) ?? null; const e = x === z ? y : eintrag(z, x, y); if (e) list.push(e); }
+      for (const id of new Set([...hm.keys(), ...ht.keys()])) { const x = hm.get(id) ?? null, y = ht.get(id) ?? null, z = hb.get(id) ?? null; const e = x === z ? y : eintrag(z, x, y, k, drucke); if (e) list.push(e); if (k === 'prints' && x !== z) drucke.push({ base: z, mine: x, theirs: y, merged: e }); }
       out[k] = list;
     }
   }

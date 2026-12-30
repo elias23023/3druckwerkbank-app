@@ -1,17 +1,20 @@
 import { type CSSProperties, useEffect, useMemo, useRef } from 'react';
 import type { Project } from '../types';
 import { projektBedarf } from '../lib/bedarf';
-import { useStore, availableGrams, archivedProjects, printProgress, printRemainingMin, STAGE_COLOR, isProjectBlocked } from '../store';
+import { useStore, archivedProjects, STAGE_COLOR, isProjectBlocked } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { navigate } from '../router';
 import { Panel, ProgressDial } from '../ui/Glass';
 import { Glaskante, spiegelung } from '../ui/Glaskante';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
-import { ICube, IEdit, IChevL, IChevR, IPlus, IStar, IArrowR, ICopy, IPrinter, ISpool, IClock, IGit, ICheck, ISun, IBolt, IArchive, IImage } from '../ui/Icons';
+import { IEdit, IChevL, IChevR, IPlus, IStar, IArrowR, ICopy, ISpool, IGit, IArchive, IImage } from '../ui/Icons';
 import { islandSrc } from '../scene/Island';
 import { useNow } from '../lib/time';
-import { fmtDuration, fmtGrams } from '../lib/format';
-import { bestPvWindow } from '../lib/weather';
+import { fmtDuration, fmtGrams, fmtTime } from '../lib/format';
+import { useBambu } from '../lib/bambu';
+import { naechsterSchritt, ohneSchritt } from '../lib/naechsterSchritt';
+import { useStartSperre } from '../lib/startsperre';
+import { laeufe } from '../lib/tagwerk';
 import { KEIN_FILTER, STATUS_WORT, andereWerkstatt, filterAn, filterZeigen, geplant, passt, platz, projektZustand, wahlZeigen, type ProjektFilter, type StatusF } from '../lib/projektreihe';
 import { useProjektFilter } from '../lib/projektfilter';
 import { useLive } from '../lib/live';
@@ -28,7 +31,8 @@ function Reihenmarken({ ids, at, onPick }: { ids: string[]; at: number; onPick: 
 
 export function Projekte({ index, setIndex, projects }: { index: number; setIndex: (i: number) => void; projects: Project[] }) {
   const now = useNow(10_000);   // (Runde 3, T9) percent and rest time of a print move every ten seconds (the full minute is one of the steps); it was every second
-  const { tasks, prints, spools, devices, settings, weather } = useStore(useShallow((s) => ({ tasks: s.tasks, prints: s.prints, spools: s.spools, devices: s.devices, settings: s.settings, weather: s.weather })));
+  const { tasks, prints, spools, devices } = useStore(useShallow((s) => ({ tasks: s.tasks, prints: s.prints, spools: s.spools, devices: s.devices })));
+  const gemeldet = useBambu().devices, sperre = useStartSperre();
   const toggleFavorite = useStore((s) => s.toggleFavorite); const openSheet = useStore((s) => s.openSheet); const duplicateProject = useStore((s) => s.duplicateProject);
   const archived = useStore((s) => archivedProjects(s.projects).length);   // (the list handed in holds the running projects only)
   const filter = useProjektFilter((s) => s.filter);   // (kept outside: the islands and the overview sheet follow the same choice)
@@ -88,16 +92,18 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
     else if (mid && mid.id !== q.kopie) quelle.current = undefined;
   }, [projects, mid?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = { alle: projects.length, aktiv: projects.filter((x) => !isPlanned(x)).length, geplant: projects.filter(isPlanned).length, blockiert: projects.filter(isBlocked).length, fav: projects.filter((x) => x.favorite).length };
-  const job = p ? prints.find((pr) => pr.projectId === p.id && (pr.status === 'läuft' || pr.status === 'wartend')) : undefined;
-  const nextTask = p ? tasks.find((t) => t.projectId === p.id && !t.done && !t.skipped) : undefined;
+  const lauf = laeufe({ prints, devices }, now.getTime(), gemeldet);   // what the printers report counts before the estimate
+  const zu = p ? projektZustand(p, prints, isBlocked(p), now.getTime(), lauf) : undefined;   // the same answer as the wooden sign of a neighbour
   const curVersion = p?.versions.find((v) => v.status === 'aktuell') ?? p?.versions.find((v) => v.status === 'beste') ?? p?.versions[0];
   const needSpool = p?.requiredSpools[0] ? spools.find((s) => s.id === p.requiredSpools[0].spoolId) : undefined;
-  // (Runde 3, buchung) the one reckoning of the material need (src/lib/bedarf.ts); the line names the spool that is short, not the first need
+  // the one line under the name: what runs, or the one next step (src/lib/naechsterSchritt.ts), and what is missing for it
+  const laeuft = p && zu?.art === 'druckt' ? lauf.find((l) => prints.some((x) => x.id === l.printId && x.projectId === p.id)) : undefined;
+  const schritt = p && !laeuft ? naechsterSchritt(p, tasks, prints, sperre) : undefined, ruhe = p && !laeuft && !schritt ? ohneSchritt(p, tasks, prints) : undefined;
   const knapp = p ? projektBedarf(p.id, projects, spools, prints).filter((b) => b.missing > 0) : [];
-  const shortage = knapp.length ? { sp: knapp[0].sp, free: knapp[0].free, missing: knapp.reduce((a, b) => a + b.missing, 0), mehr: knapp.length - 1 } : null;
-  const pv = weather?.data.hourly.length ? bestPvWindow(weather.data.hourly, settings.pvKwp, Math.max(2, Math.ceil((job?.estimatedMinutes ?? 120) / 60)), now) : null;
-  const similar = p ? projects.filter((x) => x.id !== p.id && (x.type === p.type || x.areas.some((a) => p.areas.includes(a)))).slice(0, 3) : [];
-  const zu = p ? projektZustand(p, prints, isBlocked(p), now.getTime()) : undefined;   // the same answer as the wooden sign of a neighbour
+  const tun = () => {
+    if (!p) return; const pid = laeuft?.printId ?? schritt?.printId;
+    if (pid && schritt?.art !== 'planen') openSheet({ kind: 'druck', printId: pid }); else if (schritt?.art === 'planen') openSheet({ kind: 'neuerDruck', projectId: p.id, ...(schritt.printId ? { vorlage: schritt.printId } : {}) }); else navigate({ world: 'projekte', projectId: p.id });
+  };
   const pillOn = (s: StatusF) => filter.status === s ? ' pill--on' : '';
 
   return (
@@ -140,12 +146,15 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
                   </div>
                   <ProgressDial value={p.progress} />
                 </div>
+                {/* one line: what runs or the next step (a button, it leads there), the material with what is missing, the version */}
                 <div className="chips">
-                  {job && <span className="chip"><IPrinter />{devices.find(d => d.id === job.printerId)?.name}</span>}
-                  {needSpool && <span className="chip"><ISpool />{needSpool.material}</span>}
-                  {job && <span className="chip"><IClock />{job.status === 'läuft' ? `noch ${fmtDuration(printRemainingMin(job, now.getTime()))}` : fmtDuration(job.estimatedMinutes)}</span>}
-                  {curVersion && <span className="chip"><IGit />{curVersion.label}</span>}
-                  <span className="chip"><ICube />{p.type}</span>
+                  {laeuft || schritt || ruhe ? <button type="button" className="hero-schritt" onClick={tun}>
+                    {laeuft ? <><span>Auf {devices.find((d) => d.id === laeuft.printerId)?.name ?? 'dem Drucker'}</span> <b>{Math.round(laeuft.anteil * 100)} %{laeuft.ende ? `, fertig ${fmtTime(new Date(laeuft.ende))}` : ''}</b></>
+                      : schritt ? <><span>Als Nächstes</span> <b title={schritt.gesperrt}>{schritt.titel}</b></> : <b>{ruhe}</b>}
+                    <IChevR aria-hidden />
+                  </button> : null}
+                  {needSpool || knapp.length ? <span className={`chip${knapp.length ? ' chip--fehlt' : ''}`} title={knapp.map((b) => `${b.sp.label}: ${fmtGrams(b.missing)} fehlen`).join('\n') || undefined}><ISpool />{(knapp[0]?.sp ?? needSpool)?.material}{knapp.length ? `, ${fmtGrams(knapp.reduce((a, b) => a + b.missing, 0))} fehlen` : ''}</span> : null}
+                  {curVersion ? <span className="chip"><IGit />{curVersion.label}</span> : null}
                 </div>
               </div>
             </div>
@@ -168,19 +177,6 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
             </div>
             <Reihenmarken ids={row.map((x) => x.id)} at={at} onPick={turnTo} />
           </div>
-
-          <Panel title="Aktuelles im Projekt" icon={<IBolt />} className="side-panel-l reihe-ruhe" delay={120}>
-            {job ? <div className="row small"><span className="thumb" style={{ width: 32, height: 32, background: 'rgba(76,207,122,.2)', color: 'var(--sym-ok, #4ccf7a)' }}><IPrinter width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>{job.status === 'läuft' ? `Druck läuft auf ${devices.find((d) => d.id === job.printerId)?.name}` : `Druck geplant: ${job.name}`}</b><span className="xs muted">{job.status === 'läuft' ? `${Math.round(printProgress(job, now.getTime()) * 100)} % – noch ${fmtDuration(printRemainingMin(job, now.getTime()))}` : fmtDuration(job.estimatedMinutes)}</span></div></div> : null}
-            {nextTask ? <div className="row small"><span className="thumb thumb--naechstes" style={{ width: 32, height: 32 }}><ICheck width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>Nächstes: {nextTask.title}</b><span className="xs muted">{nextTask.kind}</span></div></div> : null}
-            {needSpool ? <div className="row small"><span className="thumb" style={{ width: 32, height: 32, background: shortage ? 'rgba(255,107,107,.2)' : 'rgba(197,155,255,.2)', color: shortage ? 'var(--sym-fehlt, #ff6b6b)' : 'var(--sym-material, #c59bff)' }}><ISpool width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>{shortage ? `Material fehlt: ${fmtGrams(shortage.missing)}` : 'Material ausreichend'}</b><span className="xs muted">{shortage ? `${shortage.sp.label}${shortage.mehr ? ` und ${shortage.mehr === 1 ? '1 weitere' : `${shortage.mehr} weitere`}` : ''} – ${fmtGrams(shortage.free)} auf der Rolle frei` : `${needSpool.label} – ${fmtGrams(availableGrams(needSpool))} verfügbar`}</span></div></div> : null}
-            {settings.pvKwp > 0 && weather?.data.hourly.length ? <div className="row small"><span className="thumb" style={{ width: 32, height: 32, background: 'rgba(255,215,122,.2)', color: 'var(--wx-sonne, #ffd77a)' }}><ISun width={16} height={16} /></span><div className="col" style={{ gap: 0 }}><b>{pv ? 'Wetter passt' : 'Kein Solarfenster'}</b><span className="xs muted">{pv ? `Ideales Druckfenster ab ${new Date(pv.start).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })} Uhr` : 'Druck über Netzstrom möglich'}</span></div></div> : null}
-            {!job && !nextTask && !needSpool && !(settings.pvKwp > 0 && weather?.data.hourly.length) ? <p className="muted small">Noch nichts geplant: kein Druck, keine offene Aufgabe, kein Materialbedarf.</p> : null}
-          </Panel>
-
-          {/* (no panel that only says "Keine ähnlichen Projekte") */}
-          {similar.length === 0 ? null : <Panel title="Ähnliche Projekte" icon={<IStar />} className="side-panel-r reihe-ruhe reihe-ruhe--3" delay={160}>
-            {similar.map((x) => <div key={x.id} className="sim-item" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); turnTo(x.id); } }} onClick={() => turnTo(x.id)}><img src={islandSrc(x.island.libraryId, 256)} alt="" /><div className="col grow" style={{ gap: 0 }}><b className="small ellipsis">{x.name}</b><span className="xs muted">{x.areas[0] ?? x.type} · {x.stage}</span></div><IChevR width={14} height={14} className="muted" /></div>)}
-          </Panel>}
         </>
       ) : total > 0 ? (
         /* the filter leaves no island: say so where the name sign stands, with the way out */

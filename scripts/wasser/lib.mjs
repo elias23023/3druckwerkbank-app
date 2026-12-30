@@ -287,7 +287,7 @@ export async function openApp(browser, engine, { look = 'auto', ton = '', reduce
     if (name === 'hinweise') return tap(null, page.locator('.m-head [aria-label^="Hinweise"]'));
     if (name === 'suche') return tap(null, page.locator('.m-head [aria-label="Suche"]'));
     if (name === 'projekt') return tap('#/projekte', page.locator('.m-main .btn', { hasText: 'Neues Projekt' }));       // form: text fields, selects, pills
-    if (name === 'rolle') return tap('#/material', page.locator('.m-main .m-row--click'));                                   // detail of a filament roll
+    if (name === 'rolle') return tap('#/material', page.locator('.m-main .regal__rolle'));                                   // detail of a filament roll
     if (name === 'neuerolle') return tap('#/material', page.locator('.m-main .btn', { hasText: 'Neue Rolle' }));           // form
     if (name === 'geraet') return tap('#/druck', page.locator('.m-main .btn', { hasText: 'Gerät hinzufügen' }));           // form
     if (name === 'haken') return tap('#/heute', page.locator('.m-main .check'));                                             // ticks a task (the row goes, a ring runs; the app shows no toast here)

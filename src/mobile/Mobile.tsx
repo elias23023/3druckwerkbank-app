@@ -1,66 +1,72 @@
 import { Projektaufgabe } from '../ui/Projektaufgabe';
-import { druckzeilen, FAST_LEER_G, ueberfaellig, wartungsTermine } from '../lib/tagwerk';
-import { alsNaechstes, kindWort, projektTermine, tagesAufgaben } from '../lib/heuteplan';
+import { druckzeilen, FAST_LEER_G, ueberfaellig, wartungsTermine, laeufe } from '../lib/tagwerk';
+import { projektZustand } from '../lib/projektreihe';
+import { useStartSperre } from '../lib/startsperre';
+import { alsNaechstes, ansteht, kindWort, tagesAufgaben } from '../lib/heuteplan';
 import { tipp } from '../ui/tipp';
 import { useBambu, isBusy } from '../lib/bambu';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import './mobile.css';
 import { useWasser } from '../wasser/wasser'; // nach mobile.css: die Stylesheets des Looks kommen zuletzt
-import { projektBedarf } from '../lib/bedarf';
-import { useStore, availableGrams, activeProjects, archivedProjects, currentTasks, printProgress, printRemainingMin, STAGE_COLOR, isProjectBlocked } from '../store';
+import { useStore, availableGrams, activeProjects, archivedProjects, currentTasks, STAGE_COLOR, isProjectBlocked } from '../store';
 import { useMaterialbestand, useTrocknung } from '../lib/material';
-import { knappe, rollenschild, type Marke } from '../lib/rollensuche';
+import { knappe, rollenschild, wandgruppen, type Marke } from '../lib/rollensuche';
 import { useShallow } from 'zustand/react/shallow';
 import { navigate, routeHash, useRoute } from '../router';
 import { kamZurueck, merkeRollstand, rollstand, startZurueck, zurueckZu } from '../lib/zurueck';
 import { JetztStreifen } from './JetztStreifen';
-import { useNow, sameDay } from '../lib/time';
-import { fmtTime, fmtNum, fmtGrams, fmtDuration, relTime, fmtDate, fmtDayShort, resultLabel } from '../lib/format';
+import { useNow } from '../lib/time';
+import { fmtNum, fmtGrams, relTime, fmtDate } from '../lib/format';
 import { STATUS_COLOR } from '../forms/GeraetForm';
-import { bestPvWindow, hasPlace, todayDaily } from '../lib/weather';
+import { hasPlace, todayDaily } from '../lib/weather';
 import { jetztCode } from '../lib/wetterlage';
 import { IslandNav } from './IslandNav';
-import { MProjektBilder, MProjektEnde, MProjektSchritt, ProjektInselBild, useProjektSchritt } from './MProjektBilder';
+import { FotoKnopf, MProjektBilder, ProjektInselBild } from './MProjektBilder';
+import type { DetailTab } from '../forms/ProjektDetail';
+import { bilderVon } from '../lib/projektmappe';
+import { endMarke } from '../lib/projektreihe';
+import { DruckeUndMaterial, useProjektdrucke } from '../ui/Projektdrucke';
+import { Leerreihe, Mappenzeilen } from '../ui/Projektmappe';
+import { Mehrmenue } from '../ui/Mehrmenue';
+import { Fortschritt, Projektzahlen, useProjekttaten } from '../ui/Projektkopf';
+import { useProjektschritt } from '../ui/Projektschritt';
+import { Projektweg } from '../ui/Projektweg';
 import { NIGHT_LOOKS, sceneLook, type Look } from '../scene/looks';
 import type { Route } from '../router';
 import { islandSrc, islandNightSrc, ASSET_VERSION } from '../scene/Island';
 import { HeaderTools, WorkshopMark } from '../ui/TopBar';
-import { Check, Progress, ProgressDial, Stack } from '../ui/Glass';
-import { Jahrbuch } from '../ui/Jahrbuch';
-import { archiveReports } from '../lib/jahrbuch';
-import { Rollenkarte, Aufgebrauchte } from '../ui/Filamentrolle';
+import { Check, Progress } from '../ui/Glass';
+import { Jahresfeld } from '../ui/Jahrbuch';
+import { MArchiv } from './MArchiv';
+import { Aufgebrauchte } from '../ui/Filamentrolle';
 import { Druckplan } from '../ui/Druckplan';
 import { Druckprobe } from '../ui/Druckprobe';
 import { Tageskarte } from '../ui/Tageskarte';
+import { Startsatz } from '../ui/Startsatz';
 import { Tagesstrich, useTagesband } from '../ui/Tagesband';
 import { ErsteSchritte } from '../ui/ErsteSchritte';
 import { Erststart } from '../ui/Erststart';
 // parts that come as their own files: sheets, weather page, notes, Bambu cards (src/ui/Lazy.tsx)
-import { SheetHost, MWetter, NotesField, BambuKarte, BambuWerte, BambuAmsFeld, BambuNeu, BambuBibliothek } from '../ui/Lazy';
+import { SheetHost, MWetter, BambuKarte, BambuWerte, BambuAmsFeld, BambuNeu, BambuBibliothek } from '../ui/Lazy';
 import { CommandBar } from '../ui/CommandBar';
-import { leseGrund, useNurLesen } from '../ui/Lesen';
 import { Toast } from '../ui/Toast';
 import { weich, leer } from '../ui/gehen';
-import { Einkaufszeilen, hakeEinkauf } from '../ui/Einkaufszeilen';
+import { Einkaufsfeld, useEinkauf } from '../ui/Einkaufszeilen';
+import { Regal } from '../ui/Regal';
 import { STAGES, type Device, type Project, type Task, type WorldId } from '../types';
 import type { SheetKind } from '../store';
-import { IEdit, IHome, IClock, IFlag, ILayers, IList, IBolt, IGear, IPrinter, ISun, IArchive, IArrowL, IChevR, IPlus, ISkip, IPlay, ISpool, IWrench, ICal, ICart, ITrash } from '../ui/Icons';
+import { IEdit, IHome, IClock, IFlag, ILayers, IList, IGear, IPrinter, ISun, IArchive, IArrowL, IChevR, IPlus, ISkip, IPlay, ISpool, IWrench, ICal, ICart } from '../ui/Icons';
 
 startZurueck();   // the way back of the chips and the scroll position of a page reached with back (src/lib/zurueck.ts)
 
 type Tab = 'start' | 'heute' | 'projekte' | 'wetter' | 'mehr';   // the weather has its own tab (owner, 1.12.: more important than the material, which is behind "Mehr" now)
-/** Uhrzeit für heute, „Morgen“ für den Folgetag, sonst Wochentag und Datum. */
-function dayLabel(iso: string, now: Date): string {
-  const d = new Date(iso); if (sameDay(d, now)) return fmtTime(iso);
-  return sameDay(d, new Date(now.getTime() + 86400_000)) ? 'Morgen' : `${fmtDayShort(iso)} ${d.getDate()}.${d.getMonth() + 1}.`;
-}
 
 /** A card of the phone. `onMore`: the whole head opens everything (the button at its end reaches over the head: runde/handy.css,
  *  .m-kopf; sign, title and count stay direct children of the h3, the look draws them there).
  *  `onAdd`: a round "+" in the head, beside the count, so that adding is not at the end of a long list (its name is `addLabel`,
  *  also as text for tools that look for the button by its words). */
 function Card({ title, icon, count, children, onMore, onAdd, addLabel }: { title?: string; icon?: React.ReactNode; count?: number | string; children: React.ReactNode; onMore?: () => void; onAdd?: () => void; addLabel?: string }) {
-  return <section className="glass m-card">{title ? <h3 className={onMore ? 'm-kopfzeile' : undefined}>
+  return <section className="glass m-card">{title ? <h3 aria-level={2} className={onMore ? 'm-kopfzeile' : undefined}>
     {icon}<span className="m-kopf__titel">{title}</span>{count !== undefined ? <span className="cnt pill xs">{count}</span> : null}
     {onAdd ? <button className="btn btn--icon btn--ghost m-plus" onClick={onAdd} title={addLabel}><IPlus aria-hidden /><span className="m-nur-sr">{addLabel}</span></button> : null}
     {onMore ? <button className="m-kopf" onClick={onMore} aria-label={`${title}: alles anzeigen`}><IChevR aria-hidden /></button> : null}
@@ -76,6 +82,7 @@ function naechstesZiel(key: string, w: { tasks: Task[]; devices: Device[]; proje
   if (key.startsWith('w:')) { const d = w.devices.find((x) => x.maintenance.some((m) => m.id === id)); return d ? () => openSheet({ kind: 'geraet', deviceId: d.id }) : heute; }
   if (key.startsWith('t:')) { const t = w.tasks.find((x) => x.id === id); const d = t?.deviceId && w.devices.some((x) => x.id === t.deviceId) ? t.deviceId : undefined; return projekt(t?.projectId) ?? (d ? () => openSheet({ kind: 'geraet', deviceId: d }) : heute); }
   if (key.startsWith('p:')) return projekt(id.replace(/:(start|ende)$/, '')) ?? heute;
+  if (key.startsWith('a:')) return () => openSheet({ kind: 'termin', terminId: id });
   return heute;
 }
 
@@ -248,8 +255,10 @@ export function Mobile() {
         <WorkshopMark mobile />
         <HeaderTools now={now} mobile />
       </header>
+      {/* the name of the page as its first heading (seen it stands in the bar of tabs) */}
+      <h1 className="m-nur-sr">{project ? 'Projekt' : scene === 'material' ? 'Material' : scene === 'archiv' ? 'Archiv' : TABS.find((t) => t.id === tab)?.label}</h1>
       <main className="m-main" ref={main} data-seite={scene} key={scene + (project?.id ?? '')} onScroll={(e) => merkeRollstand(hash, e.currentTarget.scrollTop)}>
-        {scene === 'wetter' && !(hasPlace(s.settings.location) && s.weather?.data) ? null : <Seiteninsel key={`${scene}${NIGHT_LOOKS.has(look)}`} scene={scene} night={NIGHT_LOOKS.has(look)} />}
+        {scene === 'wetter' && !(hasPlace(s.settings.location) && s.weather?.data?.hourly.length) ? null : <Seiteninsel key={`${scene}${NIGHT_LOOKS.has(look)}`} scene={scene} night={NIGHT_LOOKS.has(look)} />}
         {tab === 'start' ? <MStart now={now} look={look} /> : tab === 'heute' ? <MHeute now={now} /> : tab === 'projekte' ? (project ? <MProjekt p={project} now={now} /> : <MProjekte />) : tab === 'wetter' ? <MWetter now={now} /> : route.world === 'material' ? <><button className="m-back" onClick={() => zurueckZu(routeHash({ world: 'druck' }))}><IArrowL width={16} height={16} /> Mehr</button><MMaterial /></> : <MMehr now={now} world={route.world} night={NIGHT_LOOKS.has(look)} />}
       </main>
       {/* the running print above the bar of tabs (JetztStreifen.tsx); on Start the card „Läuft gerade“ says it */}
@@ -265,10 +274,9 @@ export function Mobile() {
 }
 
 function MStart({ now, look }: { now: Date; look: Look }) {
-  const { settings, weather, prints, devices, appointments, tasks, projects } = useStore(useShallow((st) => ({ settings: st.settings, weather: st.weather, prints: st.prints, devices: st.devices, appointments: st.appointments, tasks: st.tasks, projects: st.projects })));
+  const { prints, devices, appointments, tasks, projects } = useStore(useShallow((st) => ({ prints: st.prints, devices: st.devices, appointments: st.appointments, tasks: st.tasks, projects: st.projects })));
   const openSheet = useStore((st) => st.openSheet);
   const running = druckzeilen({ prints, devices }, now.getTime(), useBambu().devices);   // (the same rows and numbers as on Heute)
-  const pv = weather?.data.hourly.length ? bestPvWindow(weather.data.hourly, settings.pvKwp, 3, now) : null;
   // (30.12.) what has a date within a week, of every kind: dated tasks, project dates and maintenance were missing here (src/lib/heuteplan.ts)
   const FARBE = { druck: '#7cc6ff', termin: '#c59bff', wartung: '#ffb547', aufgabe: '#4ccf7a', projekt: '#7cc6ff' } as const;
   const events = alsNaechstes({ prints, appointments, wartung: wartungsTermine(devices, now, 7 * 24), tasks: currentTasks(tasks, projects), projects }, now).slice(0, 3).map((e) => ({ ...e, color: FARBE[e.art] }));
@@ -290,7 +298,7 @@ function MStart({ now, look }: { now: Date; look: Look }) {
     <>
       {/* the very first start: one sentence about the example workshop */}
       <Erststart variant="mobil" />
-      <Tageskarte now={now} pvStart={pv?.start} variant="mobil" danach={vorn ? <>{laeuft}<ErsteSchritte variant="mobil" /><IslandNav look={look} /></> : undefined} />
+      <Tageskarte now={now} variant="mobil" satz={<Startsatz now={now} className="m-row tk-fact tk-satz" ohneDruck />} danach={vorn ? <>{laeuft}<ErsteSchritte variant="mobil" /><IslandNav look={look} /></> : undefined} />
       {/* the way into an empty workshop of one's own (never in the example) */}
       {vorn ? null : <><ErsteSchritte variant="mobil" /><IslandNav look={look} />{laeuft}</>}
       <Card title="Als Nächstes" icon={<ICal />} onMore={() => navigate({ world: 'heute' })}>
@@ -312,13 +320,13 @@ function Aufgabenziel({ t, projects, devices, now }: { t: Task; projects: Projec
 
 function MHeute({ now }: { now: Date }) {
   const { tasks, appointments, devices, projects, prints } = useStore(useShallow((st) => ({ tasks: st.tasks, appointments: st.appointments, devices: st.devices, projects: st.projects, prints: st.prints })));
-  const a = useStore(useShallow((st) => ({ toggleTask: st.toggleTask, skipTask: st.skipTask, toggleMaintenance: st.toggleMaintenance, startNextPrint: st.startNextPrint, openSheet: st.openSheet })));
+  const a = useStore(useShallow((st) => ({ toggleTask: st.toggleTask, skipTask: st.skipTask, toggleMaintenance: st.toggleMaintenance, tickTermin: st.tickTermin, startNextPrint: st.startNextPrint, openSheet: st.openSheet })));
   const mine = currentTasks(tasks, projects);   // tasks of archived or deleted projects rest with their project
   const open = tagesAufgaben(mine, now).zeilen.map((z) => z.t);   // (30.12.) in the order of the day: overdue, today, without a date, later
   const done = mine.filter((t) => t.done).length;
-  const due = wartungsTermine(devices, now, 72);
-  const dates = projektTermine(projects, now);   // (30.12.) the dates a person gave a project
-  const upcoming = appointments.filter((x) => new Date(x.at).getTime() > now.getTime() - 3600_000).sort((x, y) => x.at.localeCompare(y.at)).slice(0, 3);
+  const termine = ansteht({ appointments, projects, wartung: wartungsTermine(devices, now, 72) }, now);
+  const [alleTermine, setAlleTermine] = useState(false);
+  const neuerTermin = () => a.openSheet({ kind: 'termin' }), sperre = useStartSperre();
   const queued = prints.filter((p) => p.status === 'wartend');
   const printers = devices.filter((d) => d.kind === 'drucker');
   const [alle, setAlle] = useState(false);
@@ -336,22 +344,17 @@ function MHeute({ now }: { now: Date }) {
       </Card>
       <Card title="Drucker" icon={<IPrinter />}>
         {printers.length === 0 ? <div className="col" style={{ gap: 8 }}><span className="muted small">Noch kein Drucker angelegt.</span><button className="btn btn--primary" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /> Drucker anlegen</button></div> : null}
-        {printers.map((d) => { const z = zeilen.find((x) => x.printerId === d.id), job = z?.print; return <div key={d.id} className="m-row m-row--click" {...tipp(() => a.openSheet(job ? { kind: 'druck', printId: job.id } : { kind: 'geraet', deviceId: d.id }))}><i className="dot" style={{ background: z ? '#7cc6ff' : STATUS_COLOR[d.status] ?? '#4ccf7a' }} /><div className="col grow" style={{ gap: 1 }}><b className="small">{d.name}</b><span className="xs muted">{z ? [z.name === d.name ? '' : z.name, z.stand === 'Ergebnis buchen' ? '' : `${fmtNum(z.pct)} %`, z.stand].filter(Boolean).join(' · ') : d.status}</span></div>{!job && d.status === 'bereit' && queued.some((q) => q.printerId === d.id) ? <button className="btn btn--sm btn--primary" onClick={(e) => { e.stopPropagation(); a.startNextPrint(d.id); }}><IPlay width={12} height={12} /> Start</button> : null}<IChevR className="muted m-row__pfeil" aria-hidden /></div>; })}
+        {printers.map((d) => { const z = zeilen.find((x) => x.printerId === d.id), job = z?.print; return <div key={d.id} className="m-row m-row--click" {...tipp(() => a.openSheet(job ? { kind: 'druck', printId: job.id } : { kind: 'geraet', deviceId: d.id }))}><i className="dot" style={{ background: z ? '#7cc6ff' : STATUS_COLOR[d.status] ?? '#4ccf7a' }} /><div className="col grow" style={{ gap: 1 }}><b className="small">{d.name}</b><span className="xs muted">{z ? [z.name === d.name ? '' : z.name, z.stand === 'Ergebnis buchen' ? '' : `${fmtNum(z.pct)} %`, z.stand].filter(Boolean).join(' · ') : d.status}</span></div>{!job && d.status === 'bereit' && ((q) => !!q && !sperre(q))(queued.filter((q) => q.printerId === d.id).sort((x, y) => x.queueOrder - y.queueOrder)[0]) ? <button className="btn btn--sm btn--primary" onClick={(e) => { e.stopPropagation(); a.startNextPrint(d.id); }}><IPlay width={12} height={12} /> Start</button> : null}<IChevR className="muted m-row__pfeil" aria-hidden /></div>; })}
         {zeilen.filter((z) => !z.print && !z.printerId).map((z) => <div key={z.key} className="m-row m-row--click" {...tipp(() => navigate({ world: 'druck' }))}><i className="dot" style={{ background: '#7cc6ff' }} /><div className="col grow" style={{ gap: 1 }}><b className="small">{z.name}</b><span className="xs muted">{fmtNum(z.pct)} % · {z.stand}</span></div><IChevR className="muted m-row__pfeil" aria-hidden /></div>)}
       </Card>
-      <Card title="Termine & Wartung" icon={<ICal />}>
-        {upcoming.map((x) => <div key={x.id} className="m-row"><i className="dot" style={{ background: '#c59bff' }} /><span className="muted" style={{ width: 62 }}>{dayLabel(x.at, now)}</span><span className="grow m-zwei">{x.title}</span></div>)}
-        {dates.map((x) => <div key={x.key} className="m-row m-row--click" {...tipp(() => navigate({ world: 'projekte', projectId: x.projectId }))}><i className="dot" style={{ background: x.late ? '#ffb547' : '#7cc6ff' }} /><span className="muted" style={{ width: 62 }}>{x.late ? 'Überfällig' : x.wann.charAt(0).toUpperCase() + x.wann.slice(1)}</span><span className="grow m-zwei">{x.text}</span><IChevR className="muted m-row__pfeil" aria-hidden /></div>)}
-        {due.map(({ d, m, wann }) => (
-          <div key={m.id} {...weich(m.id)} className="m-row">
-            <Check on={m.done} label={`${d.name}: ${m.title}: als erledigt markieren`} onClick={() => a.toggleMaintenance(d.id, m.id)} />
-            <div className="col grow" style={{ gap: 1 }}>
-              <span>{d.name}: {m.title}</span>
-              <span className="xs muted">{wann}</span>
-            </div>
-          </div>
-        ))}
-        {upcoming.length + due.length + dates.length === 0 ? <span {...leer()} className="muted small">Nichts anstehend.</span> : null}
+      <Card title="Termine & Wartung" icon={<ICal />} addLabel="Termin eintragen" onAdd={termine.length ? neuerTermin : undefined}>
+        {(alleTermine || termine.length < 7 ? termine : termine.slice(0, 5)).map((x) => (   // (30.12., wave D) one list as on the desktop: what is overdue first, then by time
+          <div key={x.key} {...weich(x.key, () => { const st = useStore.getState(); return x.terminId ? !st.appointments.some((y) => y.id === x.terminId && !y.doneAt) : !!x.wartungId && !st.devices.some((y) => y.maintenance.some((m) => m.id === x.wartungId && !m.done)); })} className="m-row m-row--click m-termin" {...tipp(() => (x.terminId ? a.openSheet({ kind: 'termin', terminId: x.terminId }) : x.deviceId ? a.openSheet({ kind: 'geraet', deviceId: x.deviceId }) : navigate({ world: 'projekte', projectId: x.projectId })))}>
+            {x.hakbar || x.wartungId ? <Check on={false} label={`${x.text}: als erledigt markieren`} onClick={() => (x.terminId ? a.tickTermin(x.terminId) : a.toggleMaintenance(x.deviceId as string, x.wartungId as string))} /> : <i className="dot" style={{ background: x.projectId ? 'var(--sym-druck, #7cc6ff)' : 'var(--sym-material, #c59bff)' }} />}
+            <span className="grow m-zwei">{x.text}</span><span className={x.late ? 'pill pill--warn xs' : 'small muted'} style={{ flex: 'none', whiteSpace: 'nowrap' }}>{x.wann.charAt(0).toUpperCase() + x.wann.slice(1)}</span><IChevR className="muted m-row__pfeil" aria-hidden />
+          </div>))}
+        {termine.length > 6 && !alleTermine ? <button className="btn btn--ghost" onClick={() => setAlleTermine(true)}>{termine.length - 5} weitere zeigen</button> : null}
+        {termine.length ? null : <><span {...leer()} className="muted small">Nichts anstehend.</span><button className="btn" onClick={neuerTermin}><IPlus width={14} height={14} aria-hidden /> Termin eintragen</button></>}
       </Card>
     </>
   );
@@ -361,11 +364,12 @@ function MProjekte() {
   const projects = useStore((st) => st.projects); const spools = useStore((st) => st.spools); const prints = useStore((st) => st.prints); const devices = useStore((st) => st.devices); const openSheet = useStore((st) => st.openSheet);
   const list = activeProjects(projects); const arch = archivedProjects(projects).length;
   const blocked = (p: Project) => isProjectBlocked(p, { spools, prints, devices }, Date.now());   // the one rule of the store, as on the desktop
+  const now = useNow(10_000).getTime(), lauf = laeufe({ prints, devices }, now, useBambu().devices);   // (what the printer reports counts before the estimate)
   return (
     <Card title="Projekte" icon={<IFlag />} count={list.length} onAdd={list.length ? () => openSheet({ kind: 'projektForm' }) : undefined} addLabel="Neues Projekt">
       {list.length === 0 ? <span className="muted small">{arch ? `Kein laufendes Projekt. ${arch === 1 ? '1 Projekt liegt' : `${arch} Projekte liegen`} im Archiv.` : 'Noch kein Projekt. Leg dein erstes Projekt an: eine Idee und ein Name reichen für den Anfang.'}</span> : null}
       {list.map(p => {
-        const stopped = blocked(p);
+        const zu = projektZustand(p, prints, blocked(p), now, lauf), stopped = zu.art === 'blockiert';   // the same answer as the signs of the desktop
         return (
           <div key={p.id} className="m-row m-row--click project-preview" {...tipp(() => navigate({ world: 'projekte', projectId: p.id }))}>
             <InselMini p={p} />
@@ -376,8 +380,8 @@ function MProjekte() {
               </div>
               <Progress value={p.progress} />
               <span className={stopped ? 'xs project-blocked' : 'xs muted'}>
-                <i className="dot" style={{ background: stopped ? '#ff6b6b' : STAGE_COLOR[p.stage] }} />
-                {stopped ? 'Blockiert' : p.stage} · {p.progress} %
+                <i className="dot" style={{ background: stopped ? '#ff6b6b' : zu.art === 'druckt' ? '#4ccf7a' : zu.art === 'ergebnis' ? '#ffb547' : STAGE_COLOR[p.stage] }} />
+                {zu.art === 'druckt' ? zu.schild : `${zu.wort} · ${p.progress} %`}
               </span>
             </div>
             <IChevR className="muted" />
@@ -390,130 +394,107 @@ function MProjekte() {
   );
 }
 
+/** open tasks and prints that stand on the page of a project; the rest is in its sheet */
+const PROJEKT_ZEILEN = 5;
+
+/** The opened project: the island, ONE card that says what it is, how far it is and what comes next, then what is to be done, what
+ *  was printed from which spool, the pictures and the folder. The same parts as on the desktop (src/ui/Projekt*.tsx). */
 function MProjekt({ p, now }: { p: Project; now: Date }) {
-  const st = useStore();
-  const tasks = st.tasks.filter((t) => t.projectId === p.id).sort((a, b) => a.order - b.order);
-  const prints = st.prints.filter((pr) => pr.projectId === p.id).sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
-  const ms = [...p.milestones].sort((a, b) => a.order - b.order);
-  const schritt = useProjektSchritt(p);   // the main button follows the next step (src/lib/naechsterSchritt.ts); „Abschließen“ stays as a quiet button
+  const st = useStore(useShallow((s) => ({ tasks: s.tasks, openSheet: s.openSheet, setStage: s.setStage, toggleTask: s.toggleTask })));
+  const drucke = useProjektdrucke(p.id, now), schritt = useProjektschritt(p, drucke, now), ende = endMarke(p, now);
+  const taten = useProjekttaten(p, schritt?.knopf?.text === 'Projekt abschließen'), bilder = bilderVon(p).length;
+  const offen = st.tasks.filter((t) => t.projectId === p.id && !t.done && !t.skipped).sort((a, b) => a.order - b.order);
+  const zeigen = offen.slice(0, offen.length === PROJEKT_ZEILEN + 1 ? PROJEKT_ZEILEN + 1 : PROJEKT_ZEILEN), rest = offen.length - zeigen.length;
+  const wann = new Map(tagesAufgaben(offen, now).zeilen.map((z) => [z.t.id, z]));
+  const alles = (tab: DetailTab) => () => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab });
+  const foto = p.island.kind === 'eigenes' ? p.island.photoDataUrl : undefined;
   return (
     <>
       <button className="m-back" onClick={() => zurueckZu(routeHash({ world: 'projekte' }))}><IArrowL width={16} height={16} /> Projekte</button>
-      <div className={`m-insel${p.island.kind === 'eigenes' && p.island.photoDataUrl ? ' m-insel--foto' : ''}`} aria-hidden>{p.island.kind === 'eigenes' && p.island.photoDataUrl ? <img src={p.island.photoDataUrl} alt="" /> : <ProjektInselBild id={p.island.libraryId} w={640} />}</div>
-      <Card>
+      <div className={`m-insel${foto ? ' m-insel--foto' : ''}`} aria-hidden>{foto ? <img src={foto} alt="" /> : <ProjektInselBild id={p.island.libraryId} w={640} />}</div>
+      <section className="glass m-card m-projekt">
         <div className="m-hero project-summary">
-          <div className="col grow">
-            <h2>{p.name}</h2>
-            {p.description && <span className="small muted">{p.description}</span>}
+          <div className="col grow" style={{ gap: 3 }}>
+            <h2 className={p.name.length > 32 ? 'm-projekt__lang' : undefined}>{p.name}</h2>
+            {p.description ? <span className="m-projekt__satz">{p.description}</span> : null}
           </div>
-          <ProgressDial value={p.progress} />
+          <Fortschritt p={p} />
         </div>
-        {/* an archived project rests: its station stays „Abgeschlossen“ and no print is planned until it is opened again */}
-        {p.archivedAt ? <span className="pill pill--acc xs" style={{ alignSelf: 'flex-start' }}>Archiviert {fmtDate(p.archivedAt)}</span> : null}
-        <MProjektSchritt p={p} />
-        <div className="row project-stage">
-          <select className="select" style={{ flex: 1 }} value={p.stage} disabled={!!p.archivedAt}
-            aria-label="Entwicklungsstation" title={p.archivedAt ? 'Archiviert: zum Ändern das Projekt wieder öffnen' : undefined}
-            onChange={(e) => st.setStage(p.id, e.target.value as Project['stage'])}>
-            {STAGES.map(x => <option key={x}>{x}</option>)}
-          </select>
-          <MProjektEnde p={p} now={now} />
+        <div className="m-projekt__lage">
+          <span className="innen-station" style={{ '--etikett-punkt': STAGE_COLOR[p.stage] ?? '#8a8f96' } as CSSProperties}>
+            {p.archivedAt ? <b>Archiv</b> : <select value={p.stage} aria-label="Entwicklungsstation" onChange={(e) => st.setStage(p.id, e.target.value as Project['stage'])}>{STAGES.map((x) => <option key={x}>{x}</option>)}</select>}
+          </span>
+          {ende ? <span className={`innen-ziel${ende.late ? ' innen-ziel--spaet' : ''}`} title={`Endtermin: ${fmtDate(p.plannedEnd)}`}><IFlag aria-hidden />{ende.text}</span> : null}
         </div>
-        <div className="project-actions">
-          <button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'projektForm', projectId: p.id })}>
-            <IEdit width={15} height={15} /> Bearbeiten
-          </button>
-          {!p.archivedAt && schritt?.art !== 'planen' ? <button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'neuerDruck', projectId: p.id })}>
-            <IPrinter width={13} height={13} /> Druck planen
-          </button> : null}
-          {!p.archivedAt ? (schritt?.art === 'abschliessen' ? null : <button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'abschliessen', projectId: p.id })}>
-            <IArchive width={13} height={13} /> Abschließen
-          </button>) : <button className="btn btn--sm btn--primary" onClick={() => st.reopenProject(p.id)}>
-            Wieder öffnen
-          </button>}
-        </div>
-      </Card>
-      <button className="btn" type="button" onClick={() => st.openSheet({ kind: 'projektDetail', projectId:p.id, tab:'dateien' })}>
-        <ILayers width={16} height={16} /> Dateien &amp; 3D-Ansicht
-      </button>
-      <MProjektBilder p={p} />
-      <Card title="Meilensteine" icon={<IFlag />} onMore={() => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'meilensteine' })}>
-        <div className="m-ms">{ms.map((m) => <div key={m.id} className="m-row"><Check on={m.done} skip={m.skipped} onClick={() => st.setMilestone(p.id, m.id, { done: !m.done, skipped: false })} /><span className={m.done || m.skipped ? 'grow muted' : 'grow'} style={{ textDecoration: m.skipped ? 'line-through' : undefined }}>{m.title}</span></div>)}</div>
-      </Card>
-      <Card title="Aufgaben" icon={<IClock />} count={tasks.filter((t) => !t.done && !t.skipped).length} onMore={() => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'aufgaben' })}>
-        <Projektaufgabe key={p.id} projectId={p.id} />
-        {tasks.filter((t) => !t.done && !t.skipped).map((t) => <div key={t.id} {...weich(t.id)} className="m-row"><Check on={t.done} onClick={() => st.toggleTask(t.id)} /><span className="grow">{t.title}</span></div>)}
-      </Card>
-      <Card title="Drucke" icon={<IPrinter />} count={prints.length} onMore={() => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'drucke' })}>
-        {prints.length === 0 ? <span className="muted small">Noch kein Druck.</span> : prints.slice(0, 4).map((pr) => <div key={pr.id} className="m-row m-row--click" {...tipp(() => st.openSheet({ kind: 'druck', printId: pr.id }))}><i className="dot" style={{ background: pr.status === 'läuft' ? '#7cc6ff' : pr.result === 'erfolg' ? '#4ccf7a' : pr.result === 'fehldruck' ? '#ff6b6b' : pr.result === 'nacharbeit' ? '#ffb547' : '#8a8f96' }} /><div className="col grow" style={{ gap: 1 }}><span className="small">{pr.name}</span><span className="xs muted">{pr.status === 'läuft' ? `${Math.round(printProgress(pr, now.getTime()) * 100)} % · noch ${fmtDuration(printRemainingMin(pr, now.getTime()))}` : pr.status === 'fertig' ? `${resultLabel(pr.result) || 'fertig'} · ${fmtDate(pr.finishedAt)}` : pr.status}</span></div><IChevR className="muted m-row__pfeil" aria-hidden /></div>)}
-      </Card>
-      <Card title="Material" icon={<ILayers />} onMore={() => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'material' })}>
-        {p.requiredSpools.length === 0 ? <span className="muted small">Kein Bedarf hinterlegt.</span> : projektBedarf(p.id, st.projects, st.spools, st.prints).map((b) => { const sp = b.sp; const avail = availableGrams(sp); return <div key={sp.id} className="m-row"><span className="swatch" style={{ background: sp.colorHex }} /><div className="col grow" style={{ gap: 3 }}><div className="row row--between small"><span>{sp.label}</span><b>{b.printed > 0 ? `${fmtGrams(b.printed)} von ${fmtGrams(b.need)}` : fmtGrams(b.need)}</b></div><Stack parts={[{ value: avail, color: '#4ccf7a' }, { value: sp.reservedGrams, color: '#ffb547' }, { value: sp.initialGrams - sp.remainingGrams, color: 'rgba(255,255,255,.15)' }]} /><span className={`xs ${b.missing > 0 ? 'pill pill--bad' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{b.missing > 0 ? `fehlen ${fmtGrams(b.missing)}` : b.open <= 0 ? 'gedruckt' : `${fmtGrams(b.free)} auf der Rolle frei`}</span></div></div>; })}
-      </Card>
-      <Card title="Notizen" icon={<IList />} onMore={() => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'notizen' })}>
-        <NotesField p={p} key={p.id} />
+        <Projektweg p={p} platz={4} />
+        {schritt ? <div className="m-schritt">
+          <p className="m-schritt__zeile"><span>{schritt.marke}{schritt.neben ? <em className={schritt.warn ? 'warn' : undefined}> · {schritt.neben}</em> : null}</span> <b>{schritt.satz}</b></p>
+          {schritt.knopf ? <button type="button" className={`btn m-schritt__knopf${schritt.knopf.haupt ? ' btn--primary' : ''}`} onClick={schritt.knopf.tun}>{schritt.knopf.zeichen}<span>{schritt.knopf.text}</span></button> : null}
+        </div> : null}
+        <Projektzahlen p={p} />
+        <div className="m-projekt__taten"><button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'projektForm', projectId: p.id })}><IEdit aria-hidden /> Bearbeiten</button><Mehrmenue punkte={taten} /></div>
+      </section>
+      {offen.length || !p.archivedAt ? <Card title="Aufgaben" icon={<IClock />} count={offen.length || undefined} onMore={alles('aufgaben')}>
+        {zeigen.map((t) => { const z = wann.get(t.id); return <div key={t.id} {...weich(t.id)} className="m-row"><Check on={t.done} label={`„${t.title}“ erledigt`} onClick={() => st.toggleTask(t.id)} /><span className="grow">{t.title}</span>{z && z.lage !== 'ohne' ? <span className={`innen-aufgabe__wann${z.lage === 'ueber' ? ' innen-aufgabe__wann--spaet' : ''}`}>{z.wann}</span> : null}</div>; })}
+        {rest > 0 ? <button className="link pmehr" onClick={alles('aufgaben')}>{rest} weitere</button> : null}
+        {p.archivedAt ? null : <Projektaufgabe key={p.id} projectId={p.id} />}
+      </Card> : null}
+      {drucke.length || p.requiredSpools.length ? <Card title={drucke.length ? 'Drucke & Material' : 'Material'} icon={drucke.length ? <IPrinter /> : <ILayers />} onMore={alles(drucke.length ? 'drucke' : 'material')}>
+        <DruckeUndMaterial p={p} liste={drucke} drucke={4} rollen={2} />
+      </Card> : null}
+      {bilder ? <MProjektBilder p={p} /> : null}
+      <Card title="Mappe" icon={<ILayers />}>
+        <Mappenzeilen p={p} />
+        <Leerreihe p={p} bild={bilder ? undefined : <FotoKnopf p={p} />} />
       </Card>
     </>
   );
 }
 
 /** From this many spools on the phone offers the search over them (fewer are seen at a glance). */
-const SUCHE_AB = 6;
+const SUCHE_AB = 12;
 
 function MMaterial() {
-  const { spools, projects, shopping } = useStore(useShallow((st) => ({ spools: st.spools, projects: st.projects, shopping: st.shopping })));
-  const openSheet = useStore((st) => st.openSheet);
-  const sh = useStore(useShallow((st) => ({ add: st.addShopping, remove: st.deleteShopping })));
-  const [buy, setBuy] = useState('');
-  const addBuy = () => { if (!buy.trim()) return; sh.add({ title: buy.trim(), qty: '1' }); setBuy(''); };
-  const openItems = shopping.filter((x) => !x.done).length;
-  const trocknet = useTrocknung();   // (Runde 3) a drying spool says so on its card
+  const { spools, projects, preferred } = useStore(useShallow((st) => ({ spools: st.spools, projects: st.projects, preferred: st.settings.preferredMaterials })));
+  const openSheet = useStore((st) => st.openSheet); const open = (id: string) => openSheet({ kind: 'spule', spoolId: id });
+  const trocknet = useTrocknung();   // (Runde 3) a drying spool says so on the shelf
   // (Runde 3) search and the marks "Wenig"/"Leer", by the rules of the desktop (src/lib/rollensuche.ts)
   const [q, setQ] = useState(''); const [marken, setMarken] = useState<Marke[]>([]);
   const trockenIds = useMemo(() => new Set(trocknet.keys()), [trocknet]);
-  const { mats, mat: wahl, setMat, list, shortages, spools: imRegal } = useMaterialbestand(spools, projects, 'material', q, { marken, trocknet: trockenIds });   // (Runde 3) imRegal: without the spools put away as used up
-  const knapp = useMemo(() => knappe(imRegal, FAST_LEER_G, 0), [imRegal]);
+  const { mats, mat: wahl, setMat, list, spools: imRegal } = useMaterialbestand(spools, projects, 'material', q, { marken, trocknet: trockenIds });   // (Runde 3) imRegal: without the spools put away as used up
+  const knapp = useMemo(() => knappe(imRegal, FAST_LEER_G, 0), [imRegal]); const gruppen = useMemo(() => wandgruppen(list, 'material'), [list]);
   const marke = (m: Marke, text: string, n: number) => (n || marken.includes(m) ? <button aria-pressed={marken.includes(m)} className={`pill${marken.includes(m) ? ' pill--on' : ''}`} onClick={() => setMarken((x) => (x.includes(m) ? x.filter((y) => y !== m) : [...x, m]))}>{text} · {n}</button> : null);
-  const nurLesen = useNurLesen();   // (a member who only reads: the shopping list says so before anything is typed)
+  const { vorschlaege, offen } = useEinkauf(); const kaufen = vorschlaege.length + offen, einkauf = useRef<HTMLDivElement>(null);
   return (
     <>
-      <div className="m-grid2"><div className="glass m-stat"><b>{imRegal.length}</b><span>{imRegal.length === 1 ? 'Rolle' : 'Rollen'}</span></div><div className="glass m-stat"><b>{fmtGrams(imRegal.reduce((a, x) => a + availableGrams(x), 0))}</b><span>verfügbar</span></div></div>
-      {shortages.length ? <Card title="Fehlmengen" icon={<IBolt />}>{shortages.map((x, i) => { const title = `${x.sp.label} nachkaufen`; const listed = shopping.some((it) => !it.done && it.title === title); return <div key={i} className="m-row"><div className="col grow" style={{ gap: 1 }}><span className="small material-fehlmenge">{x.sp.label}: fehlen {fmtGrams(x.missing)}</span><span className="xs muted">{x.p.name}</span></div><button className="btn btn--sm" disabled={listed} onClick={() => sh.add({ title, qty: '1', price: x.sp.price, projectId: x.p.id, url: x.sp.reorderUrl, spoolId: x.sp.id })}>{listed ? 'Auf der Liste' : '+ Liste'}</button></div>; })}</Card> : null}
-      <Card title="Rollen" icon={<ISpool />} onAdd={imRegal.length ? () => openSheet({ kind: 'spule' }) : undefined} addLabel="Neue Rolle">
+      <div className="m-grid2"><div className="glass m-stat"><b>{fmtGrams(imRegal.reduce((a, x) => a + availableGrams(x), 0))}</b><span>{imRegal.length === 1 ? 'auf 1 Rolle' : `auf ${imRegal.length} Rollen`}</span></div>
+        <button type="button" className="glass m-stat m-stat--weg" onClick={() => einkauf.current?.scrollIntoView({ block: 'start', behavior: 'auto' })}><b>{kaufen}</b><span>Einkauf</span></button></div>
+      <Card title="Regal" icon={<ISpool />} onAdd={imRegal.length ? () => openSheet({ kind: 'spule' }) : undefined} addLabel="Neue Rolle">
         {imRegal.length >= SUCHE_AB || q ? <input className="input m-rollensuche" type="search" enterKeyHint="search" placeholder="Suchen: Material, Farbe, Ort …" aria-label="Rollen durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} /> : null}
         {mats.length > 1 ? <div className="pills"><button aria-pressed={wahl === 'alle'} className={`pill${wahl === 'alle' ? ' pill--on' : ''}`} onClick={() => setMat('alle')}>Alle</button>{mats.map((m) => <button key={m} aria-pressed={wahl === m} className={`pill${wahl === m ? ' pill--on' : ''}`} onClick={() => setMat(m)}>{m}</button>)}</div> : null}
-        {imRegal.length === 0 ? <span className="muted small">{spools.length === 0 ? 'Noch keine Rolle angelegt. Mit deinen Rollen behältst du Bestand und Verbrauch im Blick.' : 'Alle Rollen sind aufgebraucht. Lege eine neue an oder sieh unter „Aufgebraucht“ nach.'}</span> : null}
-        {knapp.weitere + knapp.leer > 0 || marken.length ? <div className="pills pills--frei" role="group" aria-label="Nur zeigen">{marke('wenig', 'Wenig', knapp.weitere)}{marke('leer', 'Leer', knapp.leer)}</div> : null}
+        {imRegal.length === 0 ? <span className="muted small">{spools.length === 0 ? 'Noch keine Rolle im Regal. Mit deinen Rollen siehst du, was da ist und was knapp wird.' : 'Alle Rollen sind aufgebraucht. Lege eine neue an oder sieh unter „Aufgebraucht“ nach.'}</span> : null}
+        {imRegal.length >= SUCHE_AB && (knapp.weitere + knapp.leer > 0 || marken.length) ? <div className="pills pills--frei" role="group" aria-label="Nur zeigen">{marke('wenig', 'Wenig', knapp.weitere)}{marke('leer', 'Leer', knapp.leer)}</div> : null}
         {imRegal.length > 0 && list.length === 0 ? <div {...leer()} className="row small" style={{ gap: 8, flexWrap: 'wrap' }}><span className="muted grow">Keine Rolle passt zu Suche und Filter.</span><button className="btn btn--sm btn--ghost" onClick={() => { setQ(''); setMarken([]); setMat('alle'); }}>Alle zeigen</button></div> : null}
-        {list.map(x => <Rollenkarte key={x.id} spool={x} mobil trocknet={trocknet.get(x.id)} onOpen={() => openSheet({kind:'spule', spoolId:x.id})} />)}
-        <Aufgebrauchte spools={spools} onOpen={(id) => openSheet({ kind: 'spule', spoolId: id })} />
+        {list.length ? <Regal gruppen={gruppen} je={imRegal.length < SUCHE_AB ? 3 : 4} trocknet={trocknet} bevorzugt={preferred} onOpen={open} /> : null}
+        <Aufgebrauchte spools={spools} onOpen={open} />
         {imRegal.length === 0 ? <button className="btn" onClick={() => openSheet({ kind: 'spule' })}><IPlus width={14} height={14} /> Neue Rolle</button> : null}
         <BambuBibliothek />
       </Card>
-      <Card title="Einkaufsliste" icon={<ICart />} count={openItems}>
-        {/* (Runde 3) the field stands first: at the end of the page the notice above the bar covered it, and a long list pushed it away */}
-        <div className="row" style={{ gap: 8 }}><input className="input grow" placeholder={nurLesen ? 'Nur lesen' : 'z. B. PETG Schwarz'} readOnly={nurLesen} {...leseGrund(nurLesen)} aria-label="Auf die Einkaufsliste" value={buy} maxLength={80} onChange={(e) => setBuy(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addBuy(); }} /><button className="btn" disabled={!buy.trim()} onClick={addBuy}><IPlus width={14} height={14} /> Dazu</button></div>
-        {openItems === 0 ? <span {...leer()} className="muted small">{shopping.length ? 'Alles besorgt.' : 'Noch nichts auf der Liste.'}</span> : null}
-        <Einkaufszeilen shopping={shopping} knopf="rollenfuss__weg rollenweg" zeile={(it) => <div key={it.id} {...weich(it.id)} className="m-row m-shop"><Check on={it.done} onClick={() => hakeEinkauf(it.id)} label={it.done ? `${it.title}: erledigt` : `${it.title}: offen`} /><div className="col grow" style={{ gap: 1, minWidth: 0 }}><span className={it.done ? 'ellipsis muted' : 'ellipsis'} style={{ textDecoration: it.done ? 'line-through' : undefined }}>{it.title}</span><span className="xs muted">{[it.qty && it.qty !== '1' ? `× ${it.qty}` : '', it.price ? `${fmtNum(it.price, 2)} €` : '', projects.find((p) => p.id === it.projectId)?.name ?? ''].filter(Boolean).join(' · ') || 'ohne Angaben'}</span></div>{it.url && /^https?:\/\//i.test(it.url) ? <a className="btn btn--sm btn--ghost" href={it.url} target="_blank" rel="noreferrer noopener">Link</a> : null}<button className="btn btn--icon btn--ghost" aria-label={`${it.title} von der Liste entfernen`} onClick={() => sh.remove(it.id)}><ITrash width={18} height={18} /></button></div>} />
-        <span className="xs faint">Produktlinks lösen keine Bestellung aus.</span>
-      </Card>
+      <button type="button" className="btn m-materialrat" onClick={() => openSheet({ kind: 'materialrat' })}>Welches Material wofür?</button>
+      <div ref={einkauf} className="m-einkauf"><Card title="Einkauf" icon={<ICart />} count={kaufen || undefined}><Einkaufsfeld alles /></Card></div>
     </>
   );
 }
 
 function MMehr({ now, world, night }: { now: Date; world: Route['world']; night: boolean }) {
-  const { devices, projects, reports } = useStore(useShallow((st) => ({ devices: st.devices, projects: st.projects, reports: st.reports })));
+  const { devices, projects } = useStore(useShallow((st) => ({ devices: st.devices, projects: st.projects })));
   const openSheet = useStore((st) => st.openSheet); const rollen = useStore((st) => rollenschild(st.spools));   // (Runde 3) without the spools put away as used up
   const arch = archivedProjects(projects).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? ''));
-  const byProject = archiveReports({ projects: arch, reports });
   if (world === 'archiv') return (
     <>
       <button className="m-back" onClick={() => zurueckZu(routeHash({ world: 'druck' }))}><IArrowL width={16} height={16} /> Mehr</button>
-      <Card title="Werkstattjahrbuch" icon={<ICal />}><Jahrbuch /></Card>
-      <Card title="Archiv" icon={<IArchive />} count={arch.length}>
-        {arch.length === 0 ? <span className="muted small">Noch nichts abgeschlossen. Fertige Projekte landen mit Bericht hier.</span> : null}
-        {arch.map((p) => { const r = byProject.get(p.id); return <div key={p.id} className="m-row m-row--click" {...tipp(() => r ? openSheet({ kind: 'bericht', reportId: r.id }) : navigate({ world: 'projekte', projectId: p.id }))}><InselMini p={p} /><div className="col grow" style={{ gap: 1 }}><b className="small">{p.name}</b><span className="xs muted">{fmtDate(p.archivedAt)}{r ? ` · ${r.result}` : ''}</span></div><IChevR className="muted" /></div>; })}
-      </Card>
+      <Jahresfeld mobil />
+      <Card title="Archiv" icon={<IArchive />} count={arch.length || undefined}><MArchiv /></Card>
     </>
   );
   return (

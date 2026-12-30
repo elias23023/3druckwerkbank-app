@@ -193,7 +193,7 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
         {aufTafel && zeichen ? <Haengeschild text={zeichen.text} color={zeichen.color} style={unterTafel(SCHILD_BOX[image]!)} /> : null}
       </div>
       {label && !aufTafel ? (
-        <div className={`island__label island__label--${labelSize} island__label--schild`}>
+        <div className={`island__label island__label--${labelSize} island__label--schild${SCHILD_BOX[image] ? ' island__label--auf' : ''}`}>
           <div className="island__name">
             <b>{label}</b>
             {status ? <span className={`island__status${status.zeichen ? ' island__status--zeichen' : ''}`}><i className="dot" style={{ background: status.color }} />{status.text}</span> : null}

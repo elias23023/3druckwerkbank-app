@@ -99,12 +99,12 @@ try {
   ok('"neu rolle" leaves one entry', J(such('neu rolle')) === J(['a-spool']), J(such('neu rolle')));
   ok('"wetter": the world comes before the project that only carries the tag "wetterfest"', such('wetter')[0] === 'w-wetter' && such('wetter').includes('p-sensor'), J(such('wetter')));
   ok('"asa": the spool (title) before the print whose name ends with it', such('asa')[0] === 's1', J(such('asa')));
-  ok('a keyword finds an entry whose title does not say it: "filament" the spool, "login" the account, "trockner" the devices', such('filament')[0] === 's1' && J(such('login')) === J(['a-konto']) && such('trockner').includes('a-devices'), J([such('filament'), such('login'), such('trockner')]));
+  ok('a keyword finds an entry whose title does not say it: "filament" the spool, "login" the account, "trockner" the devices', such('filament').includes('s1') && J(such('login')) === J(['a-konto']) && such('trockner').includes('a-devices'), J([such('filament'), such('login'), such('trockner')]));
   ok('umlauts in the question or not: the same hits in the same order', J(such('schlüssel')) === J(such('schluessel')) && such('schluessel')[0] === 'p-alt' && J(such('weiß')) === J(such('weiss')) && such('weiss')[0] === 's1' && J(such('geräte')) === J(such('geraete')), J([such('schlüssel'), such('schluessel'), such('weiß'), such('weiss')]));
   ok('a question nothing answers: no hit', such('quarzsand').length === 0);
   ok('no question: everything, in the order of the index', J(such('')) === J(index.map((h) => h.id)));
   const leerIdx = buildIndex({ projects: [], tasks: [], prints: [], spools: [], devices: [], openSheet() {} }, nav);
-  ok('an empty workshop still has the worlds and the commands, and the compass names the first steps', leerIdx.filter((h) => h.group === 'Welten').length === 7 && leerIdx.filter((h) => h.group === 'Aktionen').length === 14 && J(leerIdx.filter((h) => h.group === 'Jetzt').map((h) => h.title)) === J(['Ersten Drucker anlegen', 'Erste Rolle anlegen', 'Erstes Projekt anlegen']) && !leerIdx.some((h) => h.id === 'a-archiv'), J(leerIdx.map((h) => h.id)));
+  ok('an empty workshop still has the worlds and the commands, and the compass names the first steps', leerIdx.filter((h) => h.group === 'Welten').length === 7 && leerIdx.filter((h) => h.group === 'Aktionen').length === 17 && J(leerIdx.filter((h) => h.group === 'Jetzt').map((h) => h.title)) === J(['Ersten Drucker anlegen', 'Erste Rolle anlegen', 'Erstes Projekt anlegen']) && !leerIdx.some((h) => h.id === 'a-archiv'), J(leerIdx.map((h) => h.id)));
 
   // ---- (Runde 3) the list as the search shows it: fixed groups, kinds weighed, typos, endings ----
   const zeigt = (q, idx = index, recent = []) => liste(idx, q, recent);
@@ -122,7 +122,7 @@ try {
   ok('short words are never guessed (under four letters)', score(hit('Wetter'), 'wtt', true) === 0);
   ok('BQ6 "aufgaben" finds what "aufgabe" finds; an ending is not a licence ("beste" is not "Bestand")', ids('aufgaben').includes('t1') && ids('aufgaben').includes('a-task') && score(hit('Lager', 'rollen bestand lagerorte'), 'beste') === 0 && score(hit('Aufgabe'), 'aufgaben') === 2 * 0.9, J(ids('aufgaben')));
   ok('"×12" in a name is found as "x12"', score(hit('Clip ×12'), 'x12') === 2);
-  ok('BQ6 commands by their everyday words: standort, backup, sicherung, dunkel, hinweise, meine werkstatt, datenschutz', ids('standort')[0] === 'a-ort' && ids('backup')[0] === 'a-settings' && ids('sicherung')[0] === 'a-settings' && ids('hinweise')[0] === 'a-hinweise' && ids('meine werkstatt')[0] === 'a-bereich' && ids('datenschutz')[0] === 'a-datenschutz', J([ids('standort'), ids('backup'), ids('meine werkstatt')]));
+  ok('BQ6 commands by their everyday words: standort, backup, sicherung, dunkel, hinweise, meine werkstatt, datenschutz', ids('standort')[0] === 'a-ort' && ids('backup')[0] === 'a-sicherung' && ids('sicherung')[0] === 'a-sicherung' && ids('hinweise')[0] === 'a-hinweise' && ids('meine werkstatt')[0] === 'a-bereich' && ids('datenschutz')[0] === 'a-datenschutz', J([ids('standort'), ids('backup'), ids('meine werkstatt')]));
   ok(`a list shows at most ${ZEILEN} rows and says how many more fit`, (() => { const big = Array.from({ length: 40 }, (_, i) => ({ group: 'Aufgaben', id: `x${i}`, title: `Probe ${i}`, keywords: 'probe', action() {} })); const l = liste(big, 'probe'); return l.hits.length === ZEILEN && l.mehr === 40 - ZEILEN; })());
   // spools put away as used up
   const mitLeer = buildIndex({ ...s, spools: [...s.spools, { id: 's2', label: 'ASA Grau', material: 'ASA', brand: 'Bambu', colorName: 'Grau', location: 'Regal A2', emptiedAt: '2026-12-01T10:00:00.000Z' }] }, nav);

@@ -5,10 +5,12 @@ import './styles/schrift.css';   // Inter, Fraunces and Caveat: only woff2, only
 import './styles/tokens.css';
 import './styles/global.css';
 import { App } from './App';
+import { setMotion, setUiScale, wenigerBewegung } from './lib/wurzel';
 import { useStore } from './store';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { registerServiceWorker } from './lib/pwa';
 import { startLichtspur } from './ui/lichtspur';
+import { startTastatur } from './lib/tastatur';
 import { firstParts, preloadParts } from './ui/Lazy';
 import { parseHash } from './router';
 import { startSheetHistory } from './lib/verlauf';
@@ -16,6 +18,8 @@ import { startBaseWatch } from './lib/abgleichBasisWacht';
 
 // The app comes in parts (src/ui/Lazy.tsx): the first picture waits for the part it shows (phone shell, or the world of the
 // address), so nothing comes in late; all other parts follow when the browser is idle.
+setUiScale();
+setMotion(wenigerBewegung(useStore.getState().settings.motion, matchMedia('(prefers-reduced-motion: reduce)').matches));
 startSheetHistory();   // an open sheet is an entry in the browser's history: "back" closes it (src/lib/verlauf.ts)
 const root = createRoot(document.getElementById('root')!);
 void firstParts(parseHash(location.hash)).then(() => {
@@ -36,4 +40,6 @@ window.addEventListener('unhandledrejection', (e) => unexpected(e.reason));
 // Installierbare App: Service Worker nur im gebauten Stand, nach dem ersten Bild (src/lib/pwa.ts)
 registerServiceWorker();
 startLichtspur();
+startTastatur();
+document.body.addEventListener('touchstart', () => {}, { passive: true }); // Safari on an iPhone shows :active (a pressed button) only if someone listens to touches
 startBaseWatch(); // entries changed while the live sync does not run keep what was agreed on them (src/lib/abgleichBasis.ts)

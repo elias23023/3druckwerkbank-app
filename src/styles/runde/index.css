@@ -5,6 +5,7 @@
 @import './einstellungen.css';
 @import './kleine.css';
 @import './projekt.css';
+@import './projektteile.css';
 @import './handy-projekt.css';
 @import './konto.css';
 @import './zugang.css';
@@ -12,6 +13,8 @@
 @import './erstertag.css';
 @import './heute.css';
 @import './projekte-archiv.css';
+@import './archiv.css';
+@import './start.css';
 @import './druck.css';
 @import './material.css';
 @import './wetter.css';
@@ -24,3 +27,4 @@
 @import './messing.css';
 @import './sicherheit.css';
 @import './speicher.css';
+@import './sicherung.css';

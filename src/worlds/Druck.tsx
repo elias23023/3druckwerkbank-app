@@ -170,7 +170,7 @@ export function Druck() {
       <Weltkopf title="3D-Druck" sub="Deine Drucker. Immer im Blick." />
 
       <PanelColumn side="left" top="36.5%" bottom="2.5%" width="22%">
-      <Panel title="Drucker & Geräte" className={printers.length > 3 ? 'druck-geraete--viele' : undefined} icon={<IPrinter />} delay={60} right={<><button className="btn btn--sm btn--ghost" style={{ fontSize: 12 }} onClick={() => a.openSheet({ kind: 'geraete' })}>verwalten</button><button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} aria-label="Gerät hinzufügen" title="Gerät hinzufügen" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /></button></>}>
+      <Panel title="Drucker & Geräte" className={printers.length > 3 ? 'druck-geraete--viele' : undefined} icon={<IPrinter />} delay={60} right={<><button className="btn btn--sm btn--ghost" onClick={() => a.openSheet({ kind: 'geraete' })}>verwalten</button><button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} aria-label="Gerät hinzufügen" title="Gerät hinzufügen" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /></button></>}>
         {printers.length === 0 && bambu.linked && bambu.devices.length ? <p className="muted small">Aus der Bambu-Cloud. Mit „Übernehmen“ wird daraus ein Gerät deiner Werkstatt (für Wartung, Warteschlange und Eingang).</p> : null}
         {/* (round 3) one call per world: the button stands in the main panel and on the island's sign */}
         {printers.length === 0 && !(bambu.linked && bambu.devices.length) ? <p className="muted small">Noch kein Drucker.</p> : null}
@@ -199,7 +199,7 @@ export function Druck() {
       {amsLive && hatFaecher(amsLive) ? (
         <Panel title={`AMS · ${amsLive.name}`} icon={<ILayers />} right={<span className="pill xs pill--ok" title="Gemeldet von der Bambu-Cloud">live</span>} delay={120}><BambuAmsFeld d={amsLive} /></Panel>
       ) : ams ? (
-        <Panel title={ams.name || 'AMS'} icon={<ILayers />} right={<button className="btn btn--sm btn--ghost" style={{ fontSize: 12 }} onClick={() => a.openSheet({ kind: 'geraet', deviceId: ams.id })}>verwalten</button>} delay={120}>
+        <Panel title={ams.name || 'AMS'} icon={<ILayers />} right={<button className="btn btn--sm btn--ghost" onClick={() => a.openSheet({ kind: 'geraet', deviceId: ams.id })}>verwalten</button>} delay={120}>
           <div className="ams">
             {(ams.slots ?? []).map((sl) => { const sp = spools.find((x) => x.id === sl.spoolId); const fill = sp ? Math.min(1, sp.remainingGrams / Math.max(1, sp.initialGrams)) : 0; return (
               <div key={sl.index}>

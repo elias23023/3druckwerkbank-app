@@ -193,8 +193,8 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
     s.upsertProject(p); s.clearDraft(key); close(); s.toast(existing ? 'Projekt gespeichert' : `Projekt „${p.name}“ angelegt`);
     if (!existing) { navigate({ world: 'projekte' }); s.spotlight(p.id); }
   };
-  // a tap on the button within 0,4 s of the step, or of an ignored tap before it, does nothing: a double or triple tap on "Weiter" creates no project
-  const create = () => { const t = performance.now(); if (t - stepAt.current < 400) { stepAt.current = t; return; } save(); };
+  // a tap on the button within half a second of the step, or of an ignored tap before it, does nothing: a double or triple tap on "Weiter" creates no project
+  const create = () => { const t = performance.now(); if (t - stepAt.current < 500) { stepAt.current = t; return; } save(); };
   const selectIsland = (libraryId: LibraryIsland) => {
     photos.cancel('island');
     upd({ weltSelbst: true, island: { ...d.island, kind: 'bibliothek', libraryId } });
@@ -215,7 +215,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
         <button className="btn btn--primary" onClick={save} disabled={!d.name.trim() || photos.reading}>Speichern</button>
         {photos.reading ? <span className="xs muted" role="status">Bild wird geladen …</span> : null}
         <button className="btn btn--ghost" onClick={close}>Abbrechen</button>
-        <button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} onClick={() => { if (confirm(`„${existing.name}“ in den Papierkorb verschieben?`)) { s.deleteProject(existing.id); close(); navigate({ world: 'projekte' }); } }}><ITrash width={13} height={13} /> Löschen</button>
+        <button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} onClick={() => { s.deleteProject(existing.id); close(); navigate({ world: 'projekte' }); }}><ITrash width={13} height={13} /> Löschen</button>
       </> : <>
         {/* the assistant: "Zurück" always on the left (kept as an empty place in step 1), "Weiter" always at the right edge, the reason beside it */}
         <button className="btn pf-zurueck" aria-label="Zurück" disabled={step === 1} onClick={() => setStep(step - 1)}><IArrowL width={14} height={14} /><span>Zurück</span></button>

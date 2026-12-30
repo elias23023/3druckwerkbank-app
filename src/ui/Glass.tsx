@@ -2,9 +2,10 @@ import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 're
 import { HAKEN_SVG } from './haken';
 
 export function Panel({ title, icon, children, style, foot, className, delay = 0, strong, right }: { title?: string; icon?: ReactNode; children: ReactNode; style?: CSSProperties; foot?: ReactNode; className?: string; delay?: number; strong?: boolean; right?: ReactNode }) {
+  const id = useId();   // (a titled panel is a named region with a heading right under the page's own: a screen reader jumps from field to field)
   return (
-    <section className={`glass panel${strong ? ' glass--strong' : ''}${className ? ' ' + className : ''}`} style={{ ...style, ['--delay' as string]: `${delay}ms` }}>
-      {title ? <div className="panel__head">{icon}<h3>{title}</h3>{right}</div> : null}
+    <section className={`glass panel${strong ? ' glass--strong' : ''}${className ? ' ' + className : ''}`} style={{ ...style, ['--delay' as string]: `${delay}ms` }} aria-labelledby={title ? id : undefined}>
+      {title ? <div className="panel__head">{icon}<h3 id={id} aria-level={2}>{title}</h3>{right}</div> : null}
       <div className="panel__body">{children}</div>
       {foot ? <div className="panel__foot">{foot}</div> : null}
     </section>
@@ -51,6 +52,7 @@ export function Field({ label, children, className }: { label: string; children:
     const el = box.current; const lab = el?.querySelector<HTMLLabelElement>(':scope > label'); if (!el || !lab) return;
     const c = el.querySelectorAll<HTMLElement>('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea');
     if (c.length === 1) { if (!c[0].id) c[0].id = `${id}-feld`; lab.htmlFor = c[0].id; } else lab.removeAttribute('for');
+    const regler = c.length ? [] : el.querySelectorAll<HTMLElement>('input[type="range"]'); if (regler.length === 1) regler[0].setAttribute('aria-labelledby', id);
   });
   return <div ref={box} className={`field${className ? ' ' + className : ''}`} role="group" aria-labelledby={id}><label id={id}>{label}</label>{children}</div>;
 }

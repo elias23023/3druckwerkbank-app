@@ -13,7 +13,7 @@ const put = (rel, text = rel) => fs.writeFileSync(path.join(pub, rel), text);
 for (const s of ['winter', 'fruehling', 'sommer', 'herbst']) for (const p of ['mittag', 'nacht', 'morgen']) for (const e of ['avif', 'webp']) put(`img/landschaft-wolken-${s}-${p}-1672.${e}`);
 for (const f of ['insel-heute-1254.webp', 'insel-heute-640.webp', 'insel-heute-nacht-1254.webp', 'insel-heute-nacht-640.webp', 'insel-heute-2048.webp', 'insel-projekte-1254.webp']) put('img/' + f);
 for (const f of ['fraunces-latin-600-normal-AAAA1111.woff2', 'inter-latin-400-normal-BBBB2222.woff2', 'inter-latin-600-normal-CCCC3333.woff2', 'caveat-latin-600-normal-DDDD4444.woff2', 'inter-latin-500-normal-EEEE5555.woff2', 'index-FFFF6666.js']) put('assets/' + f);
-const gate = makeGate({ pub, retry: '10', linkAlive: async (_req, token) => (token === 'a'.repeat(64) ? 'mara@example.com' : '') });
+const gate = makeGate({ pub, retry: '10', linkAlive: async (_req, token) => (token === 'a'.repeat(64) ? { email: 'mara@example.com', first: false } : token === 'e'.repeat(64) ? { email: 'neu@example.com', first: true } : null) });
 
 const ask = (method, url, o = {}) => new Promise((done) => {
   const u = new URL(url, 'http://x'); const out = { status: 200, head: {}, body: null, file: null, next: false, redirect: null };
@@ -83,8 +83,9 @@ const stage = async ({ hash = '', health = [], post = async () => ({ status: 200
   vm.runInNewContext(js.body, { document: { getElementById: el, querySelector: () => null, body, title: '' }, window: { addEventListener() {} }, navigator: {}, location, history: { replaceState(_a, _b, to) { location.hash = to.includes('#') ? to.slice(to.indexOf('#')) : ''; } }, sessionStorage: store, localStorage: store, matchMedia: () => ({ matches: false }), setTimeout: () => 0, fetch, Blob });
   await flush();
   const m = el('m'); const b = el('b');
-  return { m, b, e: el('e'), p: el('p'), c: el('c'), body, bodies, location, posts, locked: () => b.getAttribute('aria-disabled') === 'true', other: async () => { el('v').on.click(); await flush(); }, submit: async () => { el('f').on.submit({ preventDefault() {} }); await flush(); } };
+  return { m, b, e: el('e'), p: el('p'), c: el('c'), body, bodies, location, posts, locked: () => b.getAttribute('aria-disabled') === 'true', other: async () => { el('v').on.click(); await flush(); }, first: async () => { el('n').on.click(); await flush(); }, g: el('g'), t: el('t'), submit: async () => { el('f').on.submit({ preventDefault() {} }); await flush(); } };
 };
+const antwortet = (...list) => async () => list.shift();
 const NO_MAIL = /^Dieser Server kann gerade keine E-Mails senden\./;
 let s = await stage();
 t('Seite ohne Marke: kein Satz, Knopf frei', s.m.textContent === '' && !s.locked());
@@ -122,6 +123,16 @@ s = await stage({ hash: '#/konto/reset/abc', health: [false] });
 t('gekürzter Link, Mail nicht bereit: beides gesagt, kein Angebot', /^Der Link ist unvollständig\. Dieser Server kann gerade keine E-Mails senden\./.test(s.m.textContent) && !/Fordere/.test(s.m.textContent) && s.locked(), s.m.textContent);
 s = await stage({ hash: '#/konto/reset/' + 'b'.repeat(64), health: [true], post: async () => ({ status: 200, body: { ok: true, alive: false } }) });
 t('toter Link: Satz bleibt stehen, wenn die Mail-Antwort kommt', s.m.textContent === 'Der Link ist abgelaufen oder wurde schon benutzt. Fordere hier einen neuen an.' && !s.locked(), s.m.textContent);
+
+// ---- a listed person without an account
+t('„Erstes Mal hier?“ steht da und ist nur beim Anmelden zu sehen', /id="n">Erstes Mal hier\?<\/button>/.test(page.body) && /body:not\(\.modus-an\) #n\{display:none\}/.test(css.body));
+s = await stage({ health: [true] }); await s.first(); s.e.value = 'neu@example.com'; await s.submit();
+t('erstes Mal: dieselbe Adresse des Servers wie beim vergessenen Passwort, die Antwort verrät nichts', s.posts.join() === '/api/auth/reset-request' && /^Ist die Adresse freigegeben, ist eine E-Mail unterwegs\./.test(s.m.textContent) && s.p.disabled && s.body.className === 'modus-weg', s.m.textContent);
+await s.other(); t('zurück zum Anmelden', s.body.className === 'modus-an' && s.m.textContent === '');
+s = await stage({ health: [false] }); await s.first(); s.e.value = 'neu@example.com'; await s.submit(); t('erstes Mal ohne Mail: gesperrt mit Grund, nichts geht hinaus', s.locked() && NO_MAIL.test(s.m.textContent) && s.posts.length === 0);
+s = await stage({ hash: '#/konto/reset/' + 'e'.repeat(64), post: antwortet({ status: 200, body: { ok: true, alive: true, first: true, email: 'neu@example.com' } }, { status: 200, body: { ok: true } }) });
+t('der Link aus der Mail begrüßt und fragt nach einem Passwort', s.g.textContent === 'Willkommen' && /neues Konto/.test(s.t.textContent) && s.body.className === 'modus-neu'); s.p.value = 'mein-passwort'; await s.submit(); t('das Passwort geht hinaus, die Werkstatt öffnet sich', s.posts[1] === '/api/auth/reset' && s.bodies[1].password === 'mein-passwort' && s.locked());
+t('nur ein erster Link sagt, dass er einer ist', (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'e'.repeat(64) } })).json.first === true && (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'a'.repeat(64) } })).json.first === false);
 
 // ---- the second step: the fourth state of the same form
 t('Feld für den Code: steht da, gesperrt und unsichtbar, bis er gefragt ist', /<input id="c" type="text" name="code" autocomplete="one-time-code" inputmode="numeric"[^>]* disabled>/.test(page.body) && /#lc,\.modus-code #le\{display:none\}/.test(css.body) && /<label for="c">/.test(page.body));

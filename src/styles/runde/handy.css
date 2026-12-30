@@ -34,11 +34,11 @@
 .m-shell .m-main .m-back { min-height: 40px; padding: 0 10px 0 0; align-self: flex-start; }
 
 /* ---- Small type (H12) ---- nothing under 12 px on a page, the words under a figure 11 px */
-.m-shell .m-main .xs { font-size: 12px; }
-.m-shell .m-main .m-stat span { font-size: 11px; }
-.m-shell .m-main .m-wx-werte .m-stat small { font-size: 12px; }
-.m-shell .m-main .m-kachel > span { font-size: 12px; }
-.m-shell .m-main .tk__quote-fuss { font-size: 11px; }
+.m-shell .m-main .xs { font-size: var(--g-12); }
+.m-shell .m-main .m-stat span { font-size: var(--g-12); }
+.m-shell .m-main .m-wx-werte .m-stat small { font-size: var(--g-12); }
+.m-shell .m-main .m-kachel > span { font-size: var(--g-12); }
+.m-shell .m-main .tk__quote-fuss { font-size: var(--g-12); }
 
 /* ---- Cut text (H13) ---- the foot of the weather page and the names of the print plan wrap instead of ending in dots */
 .m-shell .m-main .m-wx-fuss { flex-wrap: wrap; row-gap: 0; }
@@ -59,7 +59,7 @@
 .m-shell .m-jetzt__zeichen { flex: none; width: 20px; height: 20px; }
 .m-shell .m-jetzt__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .m-shell .m-jetzt__text b { font-size: 13.5px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-shell .m-jetzt__text span { font-size: 12px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-shell .m-jetzt__text span { font-size: var(--g-12); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-shell .m-jetzt__stand { flex: none; font-family: var(--display); font-weight: 600; font-size: 16px; font-variant-numeric: lining-nums tabular-nums; }
 .m-shell .m-jetzt--due .m-jetzt__stand { font-family: var(--font); font-size: 13px; }
 .m-shell .m-jetzt__pfeil { flex: none; width: 16px; height: 16px; }
@@ -75,8 +75,8 @@
    never wraps and its sign keeps its shape; „Ausblenden“ takes a finger */
 .m-shell .m-card.es h3 { flex-wrap: nowrap; white-space: nowrap; }
 .m-shell .m-card.es h3 > svg { flex: none; }
-.m-shell .m-card.es h3 .es-weg { margin: -13px 0 -13px auto; padding: 13px 0 13px 12px; font-size: 12px; }
-.m-shell .m-card.es > .es-stand { margin: 0; font-size: 12px; }
+.m-shell .m-card.es h3 .es-weg { margin: -13px 0 -13px auto; padding: 13px 0 13px 12px; font-size: var(--g-12); }
+.m-shell .m-card.es > .es-stand { margin: 0; font-size: var(--g-12); }
 /* the strip's inks come from the look by name (bogenglas.css, block "Runde 3: handy"); the values here are the fallback */
 .m-shell .m-jetzt__text span, .m-shell .m-jetzt__pfeil { color: var(--text-2); }
 .m-shell .m-jetzt__zeichen { color: var(--jz-lauf, #7cc6ff); }
@@ -111,3 +111,18 @@
   .m-shell .m-today .tk__wx .xs { letter-spacing: 0; white-space: nowrap; }
   .m-shell .m-main .m-wx-werte .m-stat small { white-space: normal; overflow: visible; text-wrap: balance; }
 }
+
+/* ---- iPhone and iPad ---- what Safari does on its own and an app does not want */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%;   /* (turned to landscape, Safari enlarges single paragraphs) */
+  hyphenate-limit-chars: 10 5 5; -webkit-hyphenate-limit-before: 5; -webkit-hyphenate-limit-after: 5; }   /* where words may be divided: long ones only („Sensorhalter Gar-ten“ in Safari and Firefox) */
+@supports (-webkit-touch-callout: none) {   /* only an iPhone or iPad: its date fields are centred, and an empty one falls together */
+  input:is([type="date"], [type="time"], [type="datetime-local"]) { -webkit-appearance: none; appearance: none; min-width: 0; }
+  input::-webkit-date-and-time-value { text-align: left; min-height: 1.45em; }
+}
+.m-shell { touch-action: manipulation; }   /* two quick taps are two taps, not a zoom; two fingers still zoom */
+.m-shell :is(.sheet__body, .cmd__list) { overscroll-behavior: contain; }   /* pulling at the end of a sheet neither moves the page behind it nor reloads it */
+.m-shell .cmd { max-height: min(70vh, calc(100% - var(--tastatur, 0px) - 10px)); }   /* the last results stay above the keyboard (src/lib/tastatur.ts) */
+.m-shell .cmd .cmd__input input { align-self: stretch; margin-block: -8px; }   /* the whole height of the row takes the finger (25 px: a tap beside the words closed the keyboard) */
+.m-shell .toast { margin-bottom: max(0px, calc(var(--tastatur, 0px) - 70px)); }
+/* low power mode: the film of the sky does not start by itself. The poster stays, without Safari's big button over it. */
+.tk-himmel__weit::-webkit-media-controls-start-playback-button { display: none !important; -webkit-appearance: none; }

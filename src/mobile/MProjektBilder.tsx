@@ -1,19 +1,15 @@
-// Parts of the opened project on the phone (MProjekt in Mobile.tsx): the island by day and by night, the line „Als Nächstes“
-// with the main button, and the card „Bilder“. Sizes and layout: src/styles/runde/handy-projekt.css.
-import { useEffect, useState, type ReactNode } from 'react';
+// Parts of the opened project on the phone (MProjekt in Mobile.tsx): the island by day and by night, the camera button
+// and the card „Bilder“. Sizes and layout: src/styles/runde/handy-projekt.css.
+import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { useNow } from '../lib/time';
 import { todayDaily } from '../lib/weather';
 import { jetztCode } from '../lib/wetterlage';
 import { NIGHT_LOOKS, sceneLook } from '../scene/looks';
 import { islandSrc, islandNightSrc, knownIsland, ISLAND_META } from '../scene/Island';
-import { naechsterSchritt, ohneSchritt, type Schritt } from '../lib/naechsterSchritt';
-import { useStartSperre } from '../lib/startsperre';
-import { leer } from '../ui/gehen';
 import { haltLeser } from '../ui/Lesen';
-import { endMarke } from '../lib/projektreihe';
-import { fmtDate } from '../lib/format';
-import { IArchive, ICheck, IChevR, IClock, IImage, IPlay, IPrinter } from '../ui/Icons';
+import { bilderVon } from '../lib/projektmappe';
+import { IChevR, IImage } from '../ui/Icons';
 import type { LibraryIsland, Project } from '../types';
 
 /** Night on the phone as the islands of the start see it (IslandNav: the looks „blau“ and „nacht“), worked out as the shell does.
@@ -38,43 +34,6 @@ export function ProjektInselBild({ id, w }: { id: LibraryIsland; w: 640 | 256 })
   return <img src={zeigtNacht ? islandNightSrc(id, w) : islandSrc(id, w)} width={m.w} height={m.h} alt="" data-nachtbild={zeigtNacht ? '' : undefined} onError={zeigtNacht ? () => setOhne(true) : undefined} />;
 }
 
-const SCHRITT_ZEICHEN: Record<Schritt['art'], ReactNode> = {
-  planen: <IPrinter width={15} height={15} />, starten: <IPlay width={15} height={15} />, buchen: <ICheck width={15} height={15} />,
-  aufgabe: <IClock width={15} height={15} />, abschliessen: <IArchive width={15} height={15} />,
-};
-
-/** The step the main button of the opened project names (reckoned in src/lib/naechsterSchritt.ts); the store's lists as they are. */
-export function useProjektSchritt(p: Project): Schritt | undefined {
-  const tasks = useStore((st) => st.tasks); const prints = useStore((st) => st.prints); const sperre = useStartSperre();
-  return naechsterSchritt(p, tasks, prints, sperre);
-}
-
-/** „Als Nächstes“: one line that says what is due and the main button that opens the place where it is done. Without a step
- *  the line says why (a print runs, a milestone is open) and there is no main button. Nothing is started or booked from here. */
-export function MProjektSchritt({ p }: { p: Project }) {
-  const tasks = useStore((st) => st.tasks); const prints = useStore((st) => st.prints); const openSheet = useStore((st) => st.openSheet);
-  const sperre = useStartSperre();   // (a start the plan of the print world locks is named with its reason)
-  if (p.archivedAt) return null;
-  const s = naechsterSchritt(p, tasks, prints, sperre);
-  if (!s) {
-    const grund = ohneSchritt(p, tasks, prints);
-    return grund ? <p className="m-schritt__zeile"><b>Gerade nichts zu tun</b> {grund}</p> : null;
-  }
-  const oeffnen = () => {
-    if (s.art === 'planen') openSheet({ kind: 'neuerDruck', projectId: p.id, vorlage: s.printId });
-    else if (s.art === 'starten' && s.rolle && s.printId) openSheet({ kind: 'neuerDruck', projectId: p.id, aendern: s.printId });
-    else if ((s.art === 'buchen' || s.art === 'starten') && s.printId) openSheet({ kind: 'druck', printId: s.printId });
-    else if (s.art === 'abschliessen') openSheet({ kind: 'abschliessen', projectId: p.id });
-    else openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'aufgaben' });
-  };
-  return (
-    <div className="m-schritt" data-schritt={s.art}>
-      <p className="m-schritt__zeile"><b>Als Nächstes</b> {s.hinweis}</p>
-      <button type="button" className="btn btn--primary m-schritt__knopf" onClick={oeffnen}>{SCHRITT_ZEICHEN[s.art]}<span>{s.titel}</span></button>
-    </div>
-  );
-}
-
 // „Foto aufnehmen“ saves through the hook the desktop panel „Bilder“ and the files tab use (useAddPhoto: a file on the server
 // with an account, a small embedded picture without). It lives in the part with the project sheet, which the phone fetches for
 // the notes card of this page anyway, so it is taken from there instead of pulling that part into the phone shell.
@@ -88,12 +47,8 @@ function Aufnahme({ p, mit }: { p: Project; mit: Teil }) {
     onChange={(e) => { const f = e.target.files?.[0]; if (f) addPhoto(f); e.currentTarget.value = ''; }} />;
 }
 
-const MEHR_AB = 8;   // two rows of four; more pictures stand behind the last tile
-
-/** The card „Bilder“ of the opened project: the project's pictures as the desktop panel shows them (files with picture data or
- *  a file address, photos and sketches), newest first. A tap opens the files of the project; „Foto aufnehmen“ asks the camera. */
-export function MProjektBilder({ p }: { p: Project }) {
-  const openSheet = useStore((st) => st.openSheet);
+/** „Foto aufnehmen“: a label drawn as a button around the hidden file field, which asks the camera. */
+export function FotoKnopf({ p, text = 'Foto' }: { p: Project; text?: string }) {
   const [mit, setMit] = useState(teil);
   const [runde, setRunde] = useState(0);
   useEffect(() => {
@@ -102,32 +57,28 @@ export function MProjektBilder({ p }: { p: Project }) {
     holen().then((m) => { if (live) setMit(m); }, () => { /* no connection: the next tap on the button tries again */ });
     return () => { live = false; };
   }, [mit, runde]);
-  const bilder = p.files.filter((f) => f.dataUrl || f.kind === 'foto' || f.kind === 'skizze');
+  return <label className="btn btn--sm btn--ghost m-bilder__neu" onClick={mit ? undefined : () => setRunde((n) => n + 1)}><IImage width={14} height={14} aria-hidden /> {text}{mit ? <Aufnahme p={p} mit={mit} /> : null}</label>;
+}
+
+const KLEINE = 4;   // small pictures under the large one
+
+/** The card „Bilder“ of the opened project (only when there are some): the newest one large, the others small under it.
+ *  A tap opens the files of the project. */
+export function MProjektBilder({ p }: { p: Project }) {
+  const openSheet = useStore((st) => st.openSheet), bilder = bilderVon(p), [gross, ...weitere] = bilder;
   const zeigen = () => openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'dateien' });
-  const rest = bilder.length > MEHR_AB ? bilder.length - (MEHR_AB - 1) : 0;
+  const rest = weitere.length > KLEINE ? weitere.length - (KLEINE - 1) : 0;
+  const bild = (f: Project['files'][number], klasse: string) => <button key={f.id} type="button" className={`thumb m-bild${klasse}`} onClick={zeigen} aria-label={`Bild ${f.name} bei den Dateien zeigen`}><img src={f.dataUrl} alt="" loading="lazy" decoding="async" /></button>;
   return (
     <section className="glass m-card m-bilder-karte">
       {/* (Runde 3) the whole head is the button, as in every card of the phone (Card in Mobile.tsx; sizes: runde/handy.css) */}
-      <h3 className="m-kopfzeile"><IImage /><span className="m-kopf__titel">Bilder</span>{bilder.length ? <span className="cnt pill xs">{bilder.length}</span> : null}<button className="m-kopf" onClick={zeigen} aria-label="Bilder: alles anzeigen"><IChevR aria-hidden /></button></h3>
-      {bilder.length === 0 ? <span {...leer()} className="muted small">Noch kein Bild. Halte fest, wie das Teil aussieht.</span> : (
-        <div className="m-bilder">
-          {bilder.slice(0, rest ? MEHR_AB - 1 : MEHR_AB).map((f) => (
-            <button key={f.id} type="button" className="thumb m-bild" onClick={zeigen} aria-label={`Bild ${f.name} bei den Dateien zeigen`}>
-              {f.dataUrl ? <img src={f.dataUrl} alt="" loading="lazy" decoding="async" /> : <IImage width={20} height={20} className="muted" />}
-            </button>
-          ))}
-          {rest ? <button type="button" className="thumb m-bild m-bild--mehr" onClick={zeigen} aria-label={`${rest} weitere Bilder zeigen`}>+{rest}</button> : null}
-        </div>
-      )}
-      <label className="btn btn--sm m-bilder__neu" onClick={mit ? undefined : () => setRunde((n) => n + 1)}>
-        <IImage width={14} height={14} /> Foto aufnehmen{mit ? <Aufnahme p={p} mit={mit} /> : null}
-      </label>
+      <h3 className="m-kopfzeile"><IImage /><span className="m-kopf__titel">Bilder</span>{bilder.length > 1 ? <span className="cnt pill xs">{bilder.length}</span> : null}<button className="m-kopf" onClick={zeigen} aria-label="Bilder: alles anzeigen"><IChevR aria-hidden /></button></h3>
+      {gross ? bild(gross, ' m-bild--gross') : null}
+      {weitere.length ? <div className="m-bilder">
+        {weitere.slice(0, rest ? KLEINE - 1 : KLEINE).map((f) => bild(f, ''))}
+        {rest ? <button type="button" className="thumb m-bild m-bild--mehr" onClick={zeigen} aria-label={`${rest} weitere Bilder zeigen`}>+{rest}</button> : null}
+      </div> : null}
+      <FotoKnopf p={p} text="Foto aufnehmen" />
     </section>
   );
-}
-
-/** (LW-2) The end date the owner gave the project, as a flat mark beside the station: "bis 18.11.", overdue in the warn colour. */
-export function MProjektEnde({ p, now }: { p: Project; now: Date }) {
-  const ende = endMarke(p, now);
-  return ende ? <span className={`pill xs m-projekt-ende${ende.late ? ' pill--warn' : ''}`} title={`Endtermin: ${fmtDate(p.plannedEnd)}`}>{ende.text}</span> : null;
 }

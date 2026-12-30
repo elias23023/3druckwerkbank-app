@@ -6,12 +6,13 @@
  *   overview sheet all ask here, so that what is counted is what floats in the sky.
  * - `platz`: where the middle island stands in the row ("3 von 20", with a filter "2 von 5 Favoriten").
  * - `projektZustand`: ONE answer for the name sign of the middle island and the wooden sign of a neighbour:
- *   Ergebnis buchen > Wird gedruckt > Blockiert > station.
+ *   Ergebnis buchen > Wird gedruckt > Blockiert > station. With `lauf` (laeufe, src/lib/tagwerk.ts) what the printer reports counts before the estimate.
  * - `projekteStand`: the quiet sentence on the sign of the Projekte main island ("2 Ideen", "3 Projekte, 1 in Arbeit").
  * - `sortiere`: the orders of the overview sheet.
  * - `archivHeu`, `archivMonate`, `wiederentdeckt`: search, months and the daily find of the archive.
  */
 import type { ArchiveReport, PrintJob, Project, Stage } from '../types';
+import type { Lauf } from './tagwerk';
 
 export type StatusF = 'alle' | 'aktiv' | 'geplant' | 'blockiert' | 'fav';
 export interface ProjektFilter { status: StatusF; typ?: string; bereich?: string }
@@ -21,8 +22,8 @@ export const STATUS_WORT: Record<StatusF, string> = { alle: 'Alle', aktiv: 'Akti
 type Kurz = Pick<Project, 'stage' | 'favorite' | 'type' | 'areas'>;
 export const geplant = (p: Pick<Project, 'stage'>) => p.stage === 'Idee' || p.stage === 'Planung';
 export const filterAn = (f: ProjektFilter) => f.status !== 'alle' || !!f.typ || !!f.bereich;
-/** From this many projects on the row has filters (below, the filters counted "Alle 1 · Aktiv 1 · Geplant 0"). */
-export const FILTER_AB = 4;
+/** From this many projects on the row has filters: fewer are all in the sky at once, there the filters only cost calm. */
+export const FILTER_AB = 8;
 /**
  * Are the filter controls there? From FILTER_AB projects on, and ALWAYS while a filter is on: the filter outlives the list
  * (a project is archived or deleted, another workshop is opened), and a filter nobody can take away hides projects for good.
@@ -53,11 +54,20 @@ const restMin = (p: PrintJob, now: number) => { const t = p.startedAt ? new Date
 
 export type ZustandArt = 'ergebnis' | 'druckt' | 'blockiert' | 'station';
 export interface Zustand { art: ZustandArt; /** the short word of the name sign: "Wird gedruckt" */ wort: string; /** the line of a small wooden sign: "druckt · noch 1 h 40" */ schild: string; restMin?: number }
-/** What a project is doing right now. A print whose time is up waits for its result: that comes first, the owner must act. */
-export function projektZustand(p: Pick<Project, 'id' | 'stage'>, prints: readonly PrintJob[], blockiert: boolean, now: number): Zustand {
-  const laeuft = prints.filter((x) => x.projectId === p.id && x.status === 'läuft');
-  if (laeuft.some((x) => x.resultDue)) return { art: 'ergebnis', wort: 'Ergebnis buchen', schild: 'Ergebnis buchen' };
-  if (laeuft.length) { const rest = Math.min(...laeuft.map((x) => restMin(x, now))); return { art: 'druckt', wort: 'Wird gedruckt', schild: `druckt · noch ${kurz(rest)}`, restMin: rest }; }
+/**
+ * What a project is doing right now. A print whose time is up waits for its result: that comes first, the owner must act; only a
+ * printer that reports the print as still running says otherwise (the time was an estimate). `lauf`: the running prints as the
+ * printers report them; without it the rest is the estimate.
+ */
+export function projektZustand(p: Pick<Project, 'id' | 'stage'>, prints: readonly PrintJob[], blockiert: boolean, now: number, lauf: readonly Pick<Lauf, 'printId' | 'restMin' | 'zustand'>[] = []): Zustand {
+  const laeuft = prints.filter((x) => x.projectId === p.id && x.status === 'läuft'), sagt = (x: PrintJob) => lauf.find((l) => l.printId === x.id);
+  if (laeuft.some((x) => x.resultDue && !sagt(x))) return { art: 'ergebnis', wort: 'Ergebnis buchen', schild: 'Ergebnis buchen' };
+  if (laeuft.length) {
+    const alle = laeuft.map((x) => sagt(x) ?? { restMin: restMin(x, now), zustand: 'druckt' as const }), druckt = alle.filter((l) => l.zustand === 'druckt');
+    if (!druckt.length) return alle[0].zustand === 'pause' ? { art: 'druckt', wort: 'Druck pausiert', schild: 'Druck pausiert' } : { art: 'druckt', wort: 'Bereitet den Druck vor', schild: 'bereitet Druck vor' };
+    const reste = druckt.flatMap((l) => (l.restMin === undefined ? [] : [l.restMin])); if (!reste.length) return { art: 'druckt', wort: 'Wird gedruckt', schild: 'druckt' };
+    const rest = Math.min(...reste); return { art: 'druckt', wort: 'Wird gedruckt', schild: `druckt · noch ${kurz(rest)}`, restMin: rest };
+  }
   if (blockiert) return { art: 'blockiert', wort: 'Blockiert', schild: 'Blockiert' };
   return { art: 'station', wort: p.stage, schild: p.stage };
 }

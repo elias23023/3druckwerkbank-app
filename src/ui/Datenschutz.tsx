@@ -73,7 +73,7 @@ export function DatenschutzSheet() {
       </Field>
 
       <Field label="Daten mitnehmen">
-        <p className="small">„JSON exportieren“ lädt {isDemo ? 'die Beispiel-Werkstatt' : 'deine Werkstatt'} als Datei herunter; dieselbe Datei gibt es in den Einstellungen. Fotos, die als Datei auf dem Server liegen, stehen darin als Link, nicht als Bild.</p>
+        <p className="small">„JSON exportieren“ lädt {isDemo ? 'die Beispiel-Werkstatt' : 'deine Werkstatt'} als Datei herunter. Fotos, die als Datei auf dem Server liegen, stehen darin als Link, nicht als Bild. In den Einstellungen unter „Sicherung“ lädt der Eigentümer einer Werkstatt alles samt Bildern und Dateien in einem ZIP; der Server merkt sich davon nur Zeitpunkt, Größe und Zahl der Dateien.</p>
         <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={exportDatei}>JSON exportieren</button>
       </Field>
 

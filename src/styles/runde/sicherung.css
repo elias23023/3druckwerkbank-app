@@ -1,0 +1,11 @@
+/* ---- Runde 3d · Sicherung ---- (src/ui/Sicherung.tsx, in the settings) sizes and layout only */
+.sicherung { display: flex; flex-direction: column; gap: 8px; }
+.sicherung__alles { display: flex; align-items: center; gap: 14px; }
+.sicherung__alles > .col { gap: 2px; min-width: 0; }
+.sicherung__alles > .btn { flex: none; }
+.sicherung__reihe { gap: 8px; flex-wrap: wrap; }
+.sicherung .xs { font-size: 12px; }
+.m-shell .sicherung .xs { font-size: 13px; }
+.m-shell .sicherung__alles { flex-wrap: wrap; }
+.m-shell .sicherung__alles > .btn { width: 100%; justify-content: center; }
+.m-shell .sicherung .btn { min-height: 40px; }

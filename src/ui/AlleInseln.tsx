@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { Project } from '../types';
-import { useStore, activeProjects, archivedProjects, isProjectBlocked, STAGE_COLOR } from '../store';
+import { useStore, activeProjects, archivedProjects, isProjectBlocked, liveProjects, STAGE_COLOR } from '../store';
 import { Sheet } from './Sheet';
 import { Seg } from './Glass';
-import { IImage, IStar } from './Icons';
+import { ICopy, IImage, IStar } from './Icons';
 import { islandSrc } from '../scene/Island';
 import { navigate } from '../router';
 import { fmtDate, mehr } from '../lib/format';
@@ -84,6 +84,26 @@ export function AlleInselnSheet({ archiv }: { archiv?: boolean }) {
               );
             })}
           </div>}
+      </div>
+    </Sheet>
+  );
+}
+
+/** The templates of the workshop: a click begins a new project from one, with its milestones, tasks and material. */
+export function VorlagenSheet() {
+  const close = useStore((s) => s.closeSheet); const projects = useStore((s) => s.projects); const projectFromTemplate = useStore((s) => s.projectFromTemplate);
+  const list = useMemo(() => liveProjects(projects).filter((p) => p.isTemplate), [projects]);
+  const begin = (p: Project) => { const nid = projectFromTemplate(p.id); if (nid) navigate({ world: 'projekte', projectId: nid }); };   // (a reader: the store stops it and says why, the sheet stays)
+  return (
+    <Sheet title="Vorlagen" icon={<ICopy />} onClose={close} sofort>
+      <div className="inseln">
+        <p className="muted small" style={{ margin: 0 }}>{list.length ? 'Ein Klick beginnt ein neues Projekt daraus, mit Meilensteinen, Aufgaben und Material.' : 'Noch keine Vorlage.'}</p>
+        <div className="inseln__raster">
+          {list.map((p) => <button key={p.id} type="button" className="inseln__kachel" onClick={() => begin(p)} title={p.name}>
+            <img src={bild(p)} alt="" loading="lazy" /><b>{p.name}</b>
+            <span className="inseln__stand">{mehr(p.milestones.length, 'Meilenstein', 'Meilensteine')}</span>
+          </button>)}
+        </div>
       </div>
     </Sheet>
   );

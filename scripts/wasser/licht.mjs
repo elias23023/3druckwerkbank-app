@@ -81,7 +81,7 @@ async function checkGlass(page, mobile) {
     const color = getComputedStyle(el).backgroundColor;
     return color.startsWith('rgba(') ? parseFloat(color.split(',').pop()) : 1;
   }));
-  const choose = async (name, label = 'Glas für Tageskarte und Ideenfeld') => {
+  const choose = async (name, label = 'Glas und Kontrast') => {
     if (mobile) {
       await page.getByRole('button', {name:'Konto und Einstellungen', exact:true}).tap();
       await page.locator('.sheet .menue-row', {hasText:'Einstellungen'}).tap();
@@ -147,7 +147,7 @@ async function checkIslands(page, mobile) {
     assert.equal(await buttons.count(), 6);
     await buttons.first().focus();
     for (let i = 1; i < 6; i++) await page.keyboard.press('ArrowRight');
-    await page.waitForFunction(() => document.querySelector('.m-islands').scrollLeft > 0);
+    assert(await page.locator('.m-islands').evaluate(n => n.scrollWidth <= n.clientWidth + 1), 'alle sechs Inseln stehen ohne Wischen da');
     assert(await buttons.last().evaluate(b => b === document.activeElement));
     for (const [i, world] of worlds.entries()) {
       await buttons.nth(i).tap();

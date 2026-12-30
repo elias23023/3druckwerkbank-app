@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore, currentTasks } from '../store';
 import { navigate } from '../router';
@@ -7,10 +7,11 @@ import { bestPvWindow, dryWindow, hasPlace } from '../lib/weather';
 import { laufendeStunde, nass, schneit } from '../lib/wetterlage';
 import { laeufe, wartungsTermine } from '../lib/tagwerk';
 import { ansteht, spaetWort } from '../lib/heuteplan';
-import { druckplan } from '../lib/druckplan';
-import { tagesband, legeAus, type Bandpunkt, type Bandwetter, type Tagesband as Band } from '../lib/tagesband';
+import { druckplan, rolleWaehlen } from '../lib/druckplan';
+import { bandzeit, tagesband, legeAus, type Bandpunkt, type Bandwetter, type Tagesband as Band } from '../lib/tagesband';
+import { fmtTime } from '../lib/format';
 import { Panel, Check } from './Glass';
-import { ICal, IMoon, ISun, IChevR } from './Icons';
+import { ICal, IMoon, ISun, IChevR, IPlus } from './Icons';
 import { weich } from './gehen';
 
 /**
@@ -25,6 +26,7 @@ import { weich } from './gehen';
 const STUNDE = 3600_000;
 const SPURHOEHE = 21, LAUFHOEHE = 6, ZEITWEITE = 40, TAGWEITE = 92;
 
+/** `null`: nothing to draw, so there is no field. */
 export function useTagesband(now: Date): Band | null {
   const s = useStore(useShallow((st) => ({ tasks: st.tasks, prints: st.prints, projects: st.projects, devices: st.devices, appointments: st.appointments, location: st.settings.location, pvKwp: st.settings.pvKwp, daten: st.weather?.data })));
   const gemeldet = useBambu().devices; const minute = Math.floor(now.getTime() / 60_000);
@@ -50,14 +52,15 @@ export function useTagesband(now: Date): Band | null {
 /** Where an event leads: the print, the project's task list, the spool, the device. A task of its own: to its line in the list above. */
 function geheZu(p: Bandpunkt) {
   const { openSheet } = useStore.getState();
-  if (p.printId) openSheet({ kind: 'druck', printId: p.printId });
+  if (p.terminId) openSheet({ kind: 'termin', terminId: p.terminId });
+  else if (p.printId) openSheet({ kind: 'druck', printId: p.printId });
   else if (p.art === 'druck') navigate({ world: 'druck' });
   else if (p.projectId) openSheet({ kind: 'projektDetail', projectId: p.projectId, tab: 'aufgaben' });
   else if (p.spoolId) openSheet({ kind: 'spule', spoolId: p.spoolId });
   else if (p.deviceId) openSheet({ kind: 'geraet', deviceId: p.deviceId });
   else if (p.taskId) { const z = document.querySelector<HTMLElement>(`[data-aufgabe="${CSS.escape(p.taskId)}"]`); z?.scrollIntoView({ block: 'nearest' }); z?.querySelector<HTMLElement>('.check')?.focus(); }
 }
-const WOHIN: Record<Bandpunkt['art'], string> = { ergebnis: 'Druck öffnen', druck: 'Druck öffnen', aufgabe: 'Aufgabe zeigen', termin: '', wartung: 'Gerät öffnen' };
+const WOHIN: Record<Bandpunkt['art'], string> = { ergebnis: 'Druck öffnen', druck: 'Druck öffnen', aufgabe: 'Aufgabe zeigen', termin: 'Termin öffnen', wartung: 'Gerät öffnen' };
 
 function useBreite(): [RefObject<HTMLDivElement | null>, number] {
   const ref = useRef<HTMLDivElement | null>(null); const [w, setW] = useState(0);
@@ -136,21 +139,22 @@ export function Tagesstrich({ b }: { b: Band }) {
 /** What the line says, as one sentence for a screen reader (the phone draws it without words: its rows stand elsewhere). */
 export const bandSatz = (b: Band): string => (b.punkte.length ? b.punkte.map((p) => `${p.voll} ${p.text}`).join(', ') : 'Bis in die Nacht steht nichts mit Uhrzeit an');
 
-type Zusatz = { key: string; punkt: string; text: string; wann: string; warnt?: boolean; geh?: () => void; titel?: string; haken?: { d: string; m: string } };
+/** `haken`: the row has a tick; `offen` says whether it is still to be done (a row that left lingers softly, src/ui/gehen.ts) */
+type Zusatz = { key: string; punkt: string; text: string; wo?: string; wann: string; warnt?: boolean; geh: () => void; titel: string; haken?: { tu: () => void; offen: () => boolean } };
 const REIHEN = 4;
 
 /** Beside the band: what is overdue, what has no hour and what comes after it. Four lines; more are turned over, nothing rolls. */
 function Ausserdem({ zeilen }: { zeilen: Zusatz[] }) {
-  const toggleMaintenance = useStore((s) => s.toggleMaintenance); const [seite, setSeite] = useState(0);
+  const [seite, setSeite] = useState(0);
   const je = zeilen.length > REIHEN ? REIHEN - 1 : REIHEN, seiten = Math.max(1, Math.ceil(zeilen.length / je)), s = Math.min(seite, seiten - 1);
   const rest = zeilen.length - (s + 1) * je;
   return (
     <div className="tb-dazu" role="group" aria-label="Außerdem">
       <h4 className="tb-dazu__kopf">Außerdem</h4>
       {zeilen.slice(s * je, (s + 1) * je).map((z) => (
-        <div key={z.key} {...(z.haken ? weich(z.key, () => !useStore.getState().devices.some((x) => x.maintenance.some((y) => y.id === z.haken?.m && !y.done))) : {})} className="heute-termin">
-          {z.haken ? <Check on={false} label={`${z.text}: als erledigt markieren`} onClick={() => toggleMaintenance(z.haken?.d as string, z.haken?.m as string)} /> : <span className="heute-termin__punkt" data-art={z.punkt} aria-hidden />}
-          {z.geh ? <button type="button" className="heute-termin__text ellipsis" title={z.titel} onClick={z.geh}>{z.text}</button> : <span className="heute-termin__text ellipsis" title={z.text}>{z.text}</span>}
+        <div key={z.key} {...(z.haken ? weich(z.key, () => !z.haken?.offen()) : {})} className="heute-termin">
+          {z.haken ? <Check on={false} label={`${z.text}: als erledigt markieren`} onClick={z.haken.tu} /> : <span className="heute-termin__punkt" data-art={z.punkt} aria-hidden />}
+          <button type="button" className="heute-termin__text ellipsis" title={`${z.text} · ${z.titel}`} onClick={z.geh}>{z.text}{z.wo ? <span className="heute-termin__wo">{z.wo}</span> : null}</button>
           <span className={z.warnt ? 'pill pill--warn xs' : 'xs muted'}>{z.wann}</span>
         </div>
       ))}
@@ -159,29 +163,55 @@ function Ausserdem({ zeilen }: { zeilen: Zusatz[] }) {
   );
 }
 
+/**
+ * The band can be written on: the pointer carries a thin line with its quarter hour over the free part of the picture, a click
+ * there opens a new appointment at that hour. A help for the mouse only; the button „Termin“ in the head does the same for everyone.
+ * What stands on the band lies above it and keeps its own click.
+ */
+function Schreibflaeche({ b, w }: { b: Band; w: number }) {
+  const openSheet = useStore((s) => s.openSheet); const [x, setX] = useState<number | null>(null);
+  const wo = (e: PointerEvent<HTMLElement>) => { const r = e.currentTarget.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+  const at = x === null ? 0 : bandzeit(b, x), ort = x === null ? 0 : Math.min(1, (at - b.von) / (b.bis - b.von));
+  return (
+    <button type="button" className="tb-schreib" tabIndex={-1} aria-hidden onPointerMove={(e) => { if (e.pointerType === 'mouse') setX(wo(e)); }} onPointerLeave={() => setX(null)} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openSheet({ kind: 'termin', at: bandzeit(b, (e.clientX - r.left) / r.width) }); }}>
+      {x === null ? null : <span className="tb-schreib__stift" style={{ left: prozent(ort) }} data-rechts={(1 - ort) * w < 90 || undefined}><span>{fmtTime(new Date(at))}<IPlus width={11} height={11} /></span></span>}
+    </button>
+  );
+}
+
+/** The way to a new appointment, for the head of the field and for a day that has no field. */
+export function TerminKnopf({ className = '' }: { className?: string }) {
+  const openSheet = useStore((s) => s.openSheet);
+  return <button type="button" className={`btn btn--sm ${className}`} title="Termin oder Erinnerung eintragen" onClick={() => openSheet({ kind: 'termin' })}><IPlus width={12} height={12} aria-hidden /> Termin</button>;
+}
+
 export function Tagesfeld({ now, b }: { now: Date; b: Band }) {
-  const [ref, w] = useBreite(); const openSheet = useStore((s) => s.openSheet);
-  const { prints, devices, spools } = useStore(useShallow((s) => ({ prints: s.prints, devices: s.devices, spools: s.spools })));
+  const [ref, w] = useBreite(); const { openSheet, toggleMaintenance, tickTermin } = useStore(useShallow((s) => ({ openSheet: s.openSheet, toggleMaintenance: s.toggleMaintenance, tickTermin: s.tickTermin })));
+  const { prints, devices, spools, projects, appointments } = useStore(useShallow((s) => ({ prints: s.prints, devices: s.devices, spools: s.spools, projects: s.projects, appointments: s.appointments })));
   const minute = Math.floor(now.getTime() / 60_000);
   // the next print that cannot start because its spool is too short: a warning, so it stands beside the hours, and only then
-  const mangel = useMemo(() => druckplan({ prints, devices, spools }, minute * 60_000).queue.filter((q) => !!q.reason && / auf der Rolle$|^Rolle fehlt$/.test(q.reason)), [prints, devices, spools, minute]);
+  const mangel = useMemo(() => druckplan({ prints, devices, spools }, minute * 60_000).queue.filter((q) => rolleWaehlen(q.reason)), [prints, devices, spools, minute]);
   const a = useMemo(() => legeAus(b.punkte, w, (i) => wortweite(b.punkte[i])), [b, w]);
   const platz = new Map(a.plaetze.map((p) => [p.key, p])), ohne = b.punkte.filter((p) => a.ohne.includes(p.key));
+  const terminProjekt = (aid: string) => { const pid = appointments.find((x) => x.id === aid)?.projectId; return pid ? projects.find((p) => p.id === pid && !p.deletedAt)?.name : undefined; };
   const zeilen: Zusatz[] = [
     ...mangel.map(({ job, reason }): Zusatz => ({ key: `m:${job.id}`, punkt: 'warnt', text: job.name, wann: reason as string, warnt: true, titel: 'Druck öffnen', geh: () => openSheet({ kind: 'druck', printId: job.id }) })),
-    ...ohne.map((p): Zusatz => ({ key: p.key, punkt: p.art, text: p.text, wann: p.voll, titel: WOHIN[p.art], geh: p.art === 'termin' ? undefined : () => geheZu(p) })),
+    ...ohne.map((p): Zusatz => ({ key: p.key, punkt: p.art, text: p.text, wann: p.voll, titel: WOHIN[p.art], geh: () => geheZu(p) })),
     ...b.ausserdem.map((k): Zusatz => ({
       key: k.key, punkt: k.art, text: k.text, wann: k.late && k.art === 'projekt' ? spaetWort(k.wann) : k.wann, warnt: k.late,
-      ...(k.art === 'wartung' ? { haken: { d: k.deviceId as string, m: k.wartungId as string }, titel: 'Wartung des Geräts öffnen', geh: () => openSheet({ kind: 'geraet', deviceId: k.deviceId as string }) } : k.projectId ? { titel: 'Projekt öffnen', geh: () => navigate({ world: 'projekte', projectId: k.projectId }) } : {}),
+      ...(k.art === 'wartung' ? { haken: { tu: () => toggleMaintenance(k.deviceId as string, k.wartungId as string), offen: () => useStore.getState().devices.some((x) => x.maintenance.some((y) => y.id === k.wartungId && !y.done)) }, titel: 'Wartung des Geräts öffnen', geh: () => openSheet({ kind: 'geraet', deviceId: k.deviceId as string }) }
+        : k.terminId ? { wo: terminProjekt(k.terminId), titel: 'öffnen', geh: () => openSheet({ kind: 'termin', terminId: k.terminId }), haken: k.hakbar ? { tu: () => tickTermin(k.terminId as string), offen: () => useStore.getState().appointments.some((x) => x.id === k.terminId && !x.doneAt) } : undefined }
+        : { titel: 'Projekt öffnen', geh: () => navigate({ world: 'projekte', projectId: k.projectId }) }),
     })),
   ];
   zeilen.sort((x, y) => Number(!!y.warnt) - Number(!!x.warnt));   // (what waits for you first; the rest keeps its order)
   const zone = Math.max(12, b.laeufe.length * LAUFHOEHE + 8), spuren = b.punkte.length ? a.spuren : 1;
   return (
     <Panel className={`tagesfeld${zeilen.length ? '' : ' tagesfeld--allein'}`} title="Dein Tag" icon={<ICal />} delay={200}
-      right={b.spaeter ? <button type="button" className="tb-spaeter" title="Zur Wetterwelt" onClick={() => navigate({ world: 'wetter' })}><ISun width={14} height={14} aria-hidden />{b.spaeter}</button> : undefined}>
+      right={<span className="tb-kopf">{b.spaeter ? <button type="button" className="tb-spaeter" title="Zur Wetterwelt" onClick={() => navigate({ world: 'wetter' })}><ISun width={14} height={14} aria-hidden />{b.spaeter}</button> : null}<TerminKnopf /></span>}>
       <div className="tb-feld">
         <div className="tb-bild" ref={ref} role="group" aria-label="Von jetzt bis in die Nacht">
+          <Schreibflaeche b={b} w={w} />
           <div className="tb-worte" style={{ height: spuren * SPURHOEHE }}>
             {b.punkte.length ? null : <p className="tb-nichts">Bis in die Nacht steht nichts mit Uhrzeit an.</p>}
             {w ? b.punkte.map((p) => {
@@ -191,9 +221,7 @@ export function Tagesfeld({ now, b }: { now: Date; b: Band }) {
               const platzAn: CSSProperties = { left: l.links, width: l.breite, top: l.spur * SPURHOEHE };
               return [
                 <i key={`${p.key}|`} className="tb-pfahl" data-art={p.art} style={{ left: prozent(p.x), top: l.spur * SPURHOEHE + 3, bottom: -fuss }} />,
-                p.art === 'termin'   // (an appointment has no page of its own anywhere in the app: words, not a button that does nothing)
-                  ? <span key={p.key} className="tb-wort" data-rechts={l.rechts || undefined} title={`${p.voll} ${p.text}`} style={platzAn}>{inhalt}</span>
-                  : <button key={p.key} type="button" className="tb-wort" data-rechts={l.rechts || undefined} data-art={p.art} title={`${p.voll} ${p.text}`} aria-label={`${p.voll} ${p.text}: ${p.projectId ? 'Aufgaben im Projekt öffnen' : WOHIN[p.art]}`} style={platzAn} onClick={() => geheZu(p)}>{inhalt}</button>,
+                <button key={p.key} type="button" className="tb-wort" data-rechts={l.rechts || undefined} data-art={p.art} title={`${p.voll} ${p.text}`} aria-label={`${p.voll} ${p.text}: ${p.projectId ? 'Aufgaben im Projekt öffnen' : WOHIN[p.art]}`} style={platzAn} onClick={() => geheZu(p)}>{inhalt}</button>,
               ];
             }) : null}
           </div>

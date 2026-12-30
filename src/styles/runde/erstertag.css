@@ -36,7 +36,7 @@
 .stage .ui .start-neben .erststart .willkommen__weg p { font-size: 13.5px; text-wrap: pretty; }
 .stage .ui .start-neben .erststart.willkommen .btn { flex: 0 1 auto; white-space: nowrap; min-height: calc(40px / var(--ui-scale, 1)); padding-inline: 16px; font-size: 13.5px; }
 .stage .ui .start-neben .erststart.willkommen .btn--primary { flex: 1 1 auto; }
-.stage .ui .start-neben .erststart .willkommen__konto { font-size: 12.5px; text-wrap: pretty; }
+.stage .ui .start-neben .erststart .willkommen__konto { font-size: var(--g-12); text-wrap: pretty; }
 /* A narrow or low window: the desktop is a page that rolls and the welcome a card in its flow, over both columns (global.css,
    block "Narrow desktop"). Nothing is zoomed there, so the sizes are said as they are. */
 @media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
@@ -65,12 +65,12 @@
 
 /* ---- Erste Schritte: the foot ---- (src/ui/ErsteSchritte.tsx) the tour and the account are no steps: two quiet links under
    the four rows on the desktop, a row of its own and a line on the phone. */
-.es-dabei { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+.es-dabei { display: inline-flex; align-items: center; gap: 5px; font-size: var(--g-12); }
 .es-dabei svg { flex: none; }
 .stage .es .es-fuss { justify-content: space-between; gap: 6px 8px; margin-top: 0; }
-.stage .es .es-fuss .es-weg { font-size: 12px; padding: 3px 0; }
+.stage .es .es-fuss .es-weg { font-size: var(--g-12); padding: 3px 0; }
 /* the four rows fill the list and it never rolls: no room for a fading edge at its foot (a panel's body keeps 11 px for that) */
-.stage .panel-col > .es > .panel__body.es-liste { gap: 3px; padding-bottom: 3px; -webkit-mask-image: none; mask-image: none; }
+.stage .panel-col > .es > .panel__body.es-liste { gap: 1px; padding-bottom: 3px; -webkit-mask-image: none; mask-image: none; }
 .stage .es .es-fuss .es-weg:first-child { padding-left: 0; }
 /* The room of the card in the wide scene, where the look places its column (left 3.2 %, top 41 %, 17cqw wide, down to 60 %).
    The scene is a 16:9 frame fitted into the window, the islands stand at fixed places of it:
@@ -96,7 +96,7 @@
   .stage .ui .start-neben > .es .panel__head h3 { white-space: nowrap; }   /* (a title of two lines costs the list a row) */
 }
 /* phone: the optional row says in a second line what it is for; its ring is dashed (no duty) */
-.es-zeile small { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 400; line-height: 1.3; }
+.es-zeile small { display: block; margin-top: 1px; font-size: var(--g-12); font-weight: 400; line-height: 1.3; }
 .es-zeile--frei .es-haken { border-style: dashed; }
 .m-shell .es .es-dabei { font-size: 13px; padding: 2px 4px 0; }
 
@@ -107,6 +107,6 @@
 .es-fest__wege button { white-space: nowrap; }
 .stage .es--fest { flex: none; gap: 6px; padding: 13px 15px 11px; }
 .stage .es--fest .es-fest { font-size: 14px; }
-.stage .es--fest .es-fest__wege :is(.link, .es-weg) { padding: 2px 0; font-size: 12px; }
+.stage .es--fest .es-fest__wege :is(.link, .es-weg) { padding: 2px 0; font-size: var(--g-12); }
 .m-shell .es--fest { gap: 2px; }
 .m-shell .es--fest .es-fest__wege button { min-height: 40px; font-size: 14px; }

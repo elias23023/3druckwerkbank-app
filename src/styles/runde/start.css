@@ -1,0 +1,41 @@
+/* ---- Start: the sentence under the weekday (Runde 3d, src/ui/Startsatz.tsx) ---- sizes; its colours are the look's
+   (bogenglas.css, block "Runde 3d: start-archiv") */
+.start-satz { display: none; }
+@media (min-width: 1100px) and (min-height: 820px) {
+  .stage .ui > .start-satz {
+    position: absolute; z-index: 2; left: 50%; top: calc(30px + 6.2vh + min(1.4vw, 2.5vh) + 16px); transform: translate(-50%, -50%);
+    display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; padding: 5px 12px; border: 0; border-radius: 999px; background: none; color: inherit; cursor: pointer;
+    font: 500 clamp(16px, min(.95vw, 1.75vh), 21px) / 1.25 var(--font);
+  }
+  .stage .ui > .start-satz > .ico, .stage .ui > .start-satz > svg { flex: none; opacity: .7; }
+  .stage .ui > .start-satz:hover > span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+  .stage .ui > .start-satz:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+}
+/* below the fixed stage the sentence is the first line of the page */
+@media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
+  .stage .ui > .start-satz { position: relative; left: auto; top: auto; transform: none; grid-column: 1 / -1; order: -99; justify-self: center; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border: 0; border-radius: 999px; background: none; font: 500 17px/1.3 var(--font); cursor: pointer; }
+}
+
+/* ---- the same sentence in the card of the phone ---- */
+.m-shell .m-today .tk-facts--satz { display: block; }
+.m-shell .m-today .tk-satz { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 14px; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.m-shell .m-today .tk-satz > span { flex: 1 1 auto; font-size: 15px; font-weight: 550; line-height: 1.32; }
+.m-shell .m-today .tk-satz > svg { flex: none; width: 16px; height: 16px; opacity: .7; }
+
+.m-shell .m-today .tk__wx .xs { letter-spacing: 0; white-space: nowrap; }   /* place and source stay one line */
+
+/* ---- Phone: all six islands at a glance ---- two rows of three; the row that ran off the edge hid half of them */
+.m-shell .m-islands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 4px; overflow: visible; padding: 6px 0 10px; }
+.m-shell .m-islands button { min-width: 0; }
+.m-shell .m-islands img, .m-shell .m-insel-licht { height: 88px; }
+.m-shell .m-islands .island__label--schild { margin-top: -31px; }
+.m-shell .m-inselschild { max-width: 100%; box-sizing: border-box; padding-inline: 6px; gap: 4px; }
+@media (max-width: 379px) { .m-shell .m-inselschild { padding-inline: 4px; } .m-shell .m-inselschild > span { letter-spacing: -.015em; } }
+.m-shell .m-inselschild > span { white-space: normal; text-align: center; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+
+/* ---- Szene: a neighbour island carries its wooden sign over the glass plate in its rock ---- (the plate is too small for a
+   name there and stood empty above the sign) */
+.stage .island__label--auf.island__label--schild.island__label--small { margin-top: -23%; }
+
+/* the flowing page draws the islands small: the hanging sign may be as wide as its words, it is never cut */
+@media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) { .stage .island .lz-schild { width: max-content; max-width: none; } }

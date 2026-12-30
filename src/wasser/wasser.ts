@@ -28,6 +28,7 @@ import './weltglas.css';
 import './formglas.css';
 import './fachglas.css';
 import './bogenglas.css';   // sheets and forms: placeholders, focus ring, checks, symbol colours per tone (colour only)
+import './kontrast.css';    // „Mehr Kontrast“: closed panes, lines, stronger ink (only with data-mehr-kontrast on <html>)
 import './wasser-skript.js'; // Nebenwirkung: window.Wasser
 import { useEffect } from 'react';
 

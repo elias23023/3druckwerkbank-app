@@ -30,7 +30,9 @@ async function check(width, height, theme) {
     });
     await page.goto(origin.origin + '/#/archiv');
     const book = page.locator('.jahrbuch');
-    await book.waitFor();
+    const open = async () => { await page.locator('.jahresfeld__auf').click(); await book.waitFor(); };   // (30.12.: the book is a sheet, it opens at the picture of the year)
+    await open();
+    await page.locator('.jahresbild canvas[data-fertig]').waitFor({ timeout: 20_000 });
     await page.waitForFunction(() => !!localStorage.getItem('3druckwerkbank:v1'));
     const project = await page.evaluate(theme => {
       const key = '3druckwerkbank:v1';
@@ -50,6 +52,8 @@ async function check(width, height, theme) {
     const button = name => book.getByRole('button', { name, exact: true });
     const click = name => mobile ? button(name).tap() : button(name).press('Enter');
     const moment = book.locator('.jahrbuch__seite');
+    if (!(await page.locator('.sheet').count())) await open();
+    await button('Momente').click();
     await moment.waitFor();
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await tonOf(page), theme === 'hell' ? 'klar' : 'dunkel');
@@ -79,6 +83,7 @@ async function check(width, height, theme) {
     await page.locator('.sheet h2').filter({ hasText: project.name }).waitFor();
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !history.state?.wbBogen && !document.querySelector('.sheet'));
+    await open();
     await click('Statistik');
     await book.locator('.jahrbuch__statistik').waitFor();
     assert.equal(await book.locator('.jahrbuch__monate > div').count(), 12);
@@ -102,8 +107,8 @@ async function check(width, height, theme) {
     });
     await page.reload();
     await page.goto(origin.origin + '/#/archiv');
-    await page.locator('.jahrbuch--leer').waitFor();
-    assert.equal(await book.locator('button, select').count(), 0);
+    await page.locator(mobile ? '.m-regal' : '.archiv-leer').waitFor();
+    assert.equal(await page.locator('.jahresfeld').count(), 0);
     assert.deepEqual(errors, []);
     console.log('OK', width, theme, 'Jahrbuch, Berichte, Wechsel, Leerdaten, Kontrast ab', Math.min(...samples.map(s => s[1])));
   } finally { await page.close(); }

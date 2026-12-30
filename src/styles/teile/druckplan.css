@@ -14,7 +14,7 @@
   flex: none;
   min-width: 0;
   color: var(--day-ink, inherit);
-  font-size: 12px;
+  font-size: var(--g-12);
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
   --dp-line: color-mix(in srgb, currentColor 18%, transparent);

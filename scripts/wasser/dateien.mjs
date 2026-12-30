@@ -8,7 +8,7 @@
 // aside. A rule without it is a rule of the APP (layout, sizes) and belongs into the app's stylesheets, which come first
 // (the parts that once stood here without the root: src/styles/teile/). uebernehmen.mjs refuses to copy otherwise.
 // A new look file: add it here AND as an import in src/wasser/wasser.ts, at the same place.
-export const STYLES = ['kern.css', 'mobil.css', 'desktop.css', 'kristall.css', 'jahrbuch.css', 'modellansicht.css', 'designprofile.css', 'wartungsbegleiter.css', 'hinweise.css', 'projekttagebuch.css', 'entdeckungsreise.css', 'kopfleiste.css', 'werkglas.css', 'weltglas.css', 'formglas.css', 'fachglas.css', 'bogenglas.css'];
+export const STYLES = ['kern.css', 'mobil.css', 'desktop.css', 'kristall.css', 'jahrbuch.css', 'modellansicht.css', 'designprofile.css', 'wartungsbegleiter.css', 'hinweise.css', 'projekttagebuch.css', 'entdeckungsreise.css', 'kopfleiste.css', 'werkglas.css', 'weltglas.css', 'formglas.css', 'fachglas.css', 'bogenglas.css', 'kontrast.css'];
 export const SCRIPT = ['wasser.js', 'wasser-skript.js'];   // [name in the template, name of the copy]
 // the rules of a stylesheet that do NOT belong to the look (name neither [data-wasser nor data-wa-ton; @keyframes and
 // @property aside, @media and @supports looked into): their heads, shortened

@@ -1,0 +1,35 @@
+/** The sentence of the start page (src/lib/startsatz.ts): what it says in which state. No browser. */
+import assert from 'node:assert/strict';
+import { rueckblick, startsatz, umWann } from '../src/lib/startsatz.ts';
+const now = new Date(2026, 10, 13, 12, 40), h = (n) => now.getTime() + n * 3_600_000;
+const leer = { prints: [], laeufe: [], projects: [], heute: [], ueberfaellig: 0, geschafft: false };
+const sagt = (mehr, n = now, ohne) => startsatz({ ...leer, ...mehr }, n, ohne);
+const lauf = (name, ende, zustand = 'druckt') => ({ name, ende, zustand, anteil: .5, restMin: 60 });
+const druck = (id, name) => ({ id, name, status: 'läuft', resultDue: true, printerId: 'd' });
+assert.equal(sagt({}).text, 'Die Werkbank ist frei. Womit fängst du an?');
+assert.equal(sagt({ laeufe: [lauf('Clip', h(1.5))] }).text, '„Clip“ ist um 14:10 fertig.');
+assert.equal(sagt({ laeufe: [lauf('Clip', h(14)), lauf('Topf', h(40))] }).text, 'Zwei Drucke laufen, morgen um 02:40 ist der erste fertig.');
+assert.equal(sagt({ laeufe: [lauf('Clip', undefined, 'pause')] }).text, '„Clip“ macht gerade Pause.');
+assert.equal(sagt({ laeufe: [lauf('Clip', undefined)] }).text, '„Clip“ wird gerade gedruckt.');
+const due = sagt({ prints: [druck('a', 'Halter')], laeufe: [lauf('Clip', h(1))], geschafft: true });
+assert.equal(due.text, '„Halter“ müsste fertig sein. Wie ist der Druck geworden?', 'a result that waits comes first'); assert.deepEqual(due.ziel, { art: 'druck', printId: 'a' });
+assert(sagt({ prints: [druck('a', 'x'), druck('b', 'y')] }).text.startsWith('Zwei Drucke müssten fertig sein.'));
+assert.equal(sagt({ prints: [druck('a', 'Halter')], laeufe: [lauf('Clip', h(1))], heute: [{ title: 'Rolle trocknen' }] }, now, true).text, 'Heute steht nur eins an: „Rolle trocknen“.', 'the phone says the print below');
+assert.equal(sagt({ heute: [{ title: 'A' }, { title: 'B' }, { title: 'C' }], ueberfaellig: 1 }).text, 'Drei Aufgaben für heute, zuerst „A“.');
+assert.equal(sagt({ heute: [{ title: 'A' }, { title: 'B' }], ueberfaellig: 2 }).text, 'Zwei Aufgaben warten auf dich, zuerst „A“.');
+assert.equal(sagt({ geschafft: true }, new Date(2026, 10, 13, 19)).text, 'Alles für heute erledigt. Schönen Feierabend.');
+assert.equal(sagt({ jahrestag: { projectId: 'p', name: 'Topf', anlass: 'Heute vor einem Jahr' }, heute: [{ title: 'A' }] }).text, 'Heute vor einem Jahr wurde „Topf“ fertig.');
+assert.equal(sagt({ bereit: { name: 'Clip', projectId: 'p' } }).text, '„Clip“ kann in den Druck. Rolle und Drucker sind bereit.');
+const p = (name, progress, mehr = {}) => ({ id: name, name, progress, stage: 'Druck', ...mehr });
+assert.equal(sagt({ projects: [p('A', 30), p('B', 80), p('C', 99, { archivedAt: 'x' }), p('V', 90, { isTemplate: true })] }).text, '„B“ ist bei 80 %. Zeit zum Weiterbauen.');
+// the turn of the year
+const jahr = { year: 2026, archived: 12, prints: 340 };
+assert.equal(sagt({ jahr, laeufe: [lauf('Clip', h(1))] }, new Date(2026, 11, 31, 9)).ziel.art, 'jahrbuch', 'on New Year’s Eve before what runs');
+assert.equal(sagt({ jahr, laeufe: [lauf('Clip', h(1))] }, new Date(2026, 11, 29, 9)).ziel.art, 'welt'); assert.equal(sagt({ jahr }, new Date(2027, 0, 3)).ziel.art, 'jahrbuch');
+assert.notEqual(sagt({ jahr: { ...jahr, archived: 0, prints: 0 } }, new Date(2026, 11, 31)).ziel.art, 'jahrbuch', 'an empty year has no picture');
+assert.notEqual(sagt({ jahr }).ziel.art, 'jahrbuch'); assert.deepEqual(rueckblick(new Date(2027, 0, 6)), { year: 2026, wende: false }); assert.equal(rueckblick(new Date(2027, 0, 7)), undefined);
+assert.equal(umWann(undefined, 0), '');
+// one line, whatever the names are; no dash as punctuation, no exclamation mark
+const lang = 'Ein wirklich sehr langer Name für einen Druck mit vielen Teilen und Farben';
+for (const s of [sagt({ laeufe: [lauf(lang, h(200))] }), sagt({ prints: [druck('a', lang)] }), sagt({ heute: [{ title: lang }, { title: 'b' }] }), sagt({ projects: [p(lang, 70)] }), sagt({ jahr }, new Date(2026, 11, 31))]) { assert(s.text.length <= 96, s.text); assert(!/[!–—]/.test(s.text), s.text); }
+console.log('startsatz ok');

@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
+import { useRoute } from '../router';
+import { WORLDS } from '../types';
 import { flushSync, saveWarning } from '../lib/cloud';
 import { applyUpdate, useUpdateReady } from '../lib/pwa';
 import { dropNotice, spend, turnOf, useNotice } from '../lib/notice';
@@ -49,6 +51,21 @@ function UndoKey() { return MAC ? <kbd className="toast__taste" aria-hidden>⌘Z
  *  „Rückgängig“ is a small stack (src/lib/rueckgaengig.ts): the hint names how many steps it holds, the key takes them back one by one.
  *  Order: the store's hint first (a "Rückgängig" keeps its full time whatever else wants to speak), then a hint that offers a step
  *  (src/lib/notice.ts: an entry the account did not take, "Ansehen"), then the new version. */
+/**
+ * What a screen reader is told without asking: the hint (a print whose time is up, too: the store says it as a hint) and the page that was opened. The place for it is
+ * always there; only its words change. (The hint itself was the live region until 30.12. It came and went together with its
+ * words, and most readers say nothing then.)
+ */
+function Ansage({ text }: { text: string }) {
+  const route = useRoute(); const page = route.projectId ? useStore.getState().projects.find((p) => p.id === route.projectId)?.name : WORLDS.find((w) => w.id === route.world)?.label ?? 'Start';
+  const [ort, setOrt] = useState(''); const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } setOrt(page ?? ''); }, [page]);
+  return <>
+    <span className="m-nur-sr" role="status">{text}</span>
+    <span className="m-nur-sr" role="status">{ort}</span>
+  </>;
+}
+
 export function Toast() {
   const toast = useStore((s) => s.ui.toast); const undo = useStore((s) => s.undo);
   const update = useUpdateReady();
@@ -73,9 +90,10 @@ export function Toast() {
     });
     return () => { off(); if (timer !== undefined) { clearTimeout(timer); left = Math.max(0, left - (performance.now() - since)); } spend(step, left); };
   }, [step]);
-  if (!toast && !step && !update) return null;
-  return (
-    <div ref={notice} key={toast?.id ?? (step ? `step-${step.id}` : 'update')} className="glass glass--strong toast" role="status">
+  const text = toast ? `${toast.text}${toast.undo ? `${/[.!?]$/.test(toast.text) ? '' : '.'} Rückgängig ist möglich.` : ''}` : step ? `${step.text} ${step.label}.` : update ? 'Neue Version verfügbar' : '';
+  return (<>
+    <Ansage text={text} />
+    {!toast && !step && !update ? null : <div ref={notice} key={toast?.id ?? (step ? `step-${step.id}` : 'update')} className="glass glass--strong toast">
       <span>{toast?.text ?? step?.text ?? 'Neue Version verfügbar'}{toast?.steps ? <span className="toast__schritte"> · {toast.steps} Schritte</span> : null}</span>
       {step ? (
         <button className="btn btn--sm toast__undo" onClick={step.run}><span>{step.label}</span></button>
@@ -90,6 +108,6 @@ export function Toast() {
           <UndoKey />
         </>
       ) : null}
-    </div>
-  );
+    </div>}
+  </>);
 }

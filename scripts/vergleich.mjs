@@ -59,7 +59,7 @@ async function auf(browser, base, { format, ton = 'klar', zeit = 'tag', leer = f
   const s = {
     page, pid, handy: f.handy,
     geh: async (hash, wait = 600) => { await page.evaluate((x) => { location.hash = x; }, hash); await page.waitForTimeout(300); await page.waitForSelector(INHALT, { timeout: 20000 }).catch(() => {}); await ruhe(page, INHALT); await page.waitForTimeout(wait); },
-    projekt: async () => { await s.geh('#/projekte/' + encodeURIComponent(pid), 300); await page.waitForSelector('.stage .ui .feld-kopf--projekt, .stage .ui .project-hero, .m-main .m-insel', { timeout: 20000 }); await page.waitForTimeout(900); },
+    projekt: async () => { await s.geh('#/projekte/' + encodeURIComponent(pid), 300); await page.waitForSelector('.stage .ui .innen-haupt, .stage .ui .project-hero, .m-main .m-insel', { timeout: 20000 }); await page.waitForTimeout(900); },
     kommt: async (was) => { try { await page.waitForSelector('.sheet:not(.wa-geht)', { timeout: 10000 }); } catch { throw new Error(`${was}: no sheet opened`); } await ruhe(page, '.sheet:not(.wa-geht)'); await page.waitForTimeout(500); },
     klick: (sel, opt) => klick(typeof sel === 'string' ? (opt ? page.locator(sel, opt) : page.locator(sel)) : sel, typeof sel === 'string' ? sel + (opt?.hasText ? ` "${opt.hasText}"` : '') : 'a control'),
     menue: async (name) => { await s.klick('.m-head [aria-label="Konto und Einstellungen"]'); await s.kommt('the menu'); await klick(page.locator('.sheet:not(.wa-geht) button').filter({ has: page.locator('b', { hasText: new RegExp(`^\\s*${name}\\s*$`) }) }), `the row "${name}" of the menu`); await page.waitForTimeout(600); await s.kommt(name); },

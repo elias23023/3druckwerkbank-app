@@ -1,0 +1,156 @@
+/**
+ * "Alles herunterladen": one ZIP with everything of a workshop, for its owner. It is the copy outside of the host.
+ *   werkstatt.json          the entries, in the format of the app's own export (the settings are those of the owner)
+ *   Übersicht.html          the projects with their pictures, to look at without the app (sicherungsseite.js)
+ *   Bilder und Dateien/…    every stored file and every embedded picture, one folder per project, under readable names
+ *   zuordnung.json          which stored file lies under which name: with it the app brings the files back (src/lib/sicherungZip.ts)
+ * Two steps: POST checks and answers with an address that is good for a minute and once (so the page can show a refusal in its own
+ * words), GET sends the archive while it is made. One at a time per account, two at a time on the server, five a day per account.
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { oneLine } from './text.js';
+import { zipWriter, packer } from './zip.js';
+import { overviewPage } from './sicherungsseite.js';
+import { COLLECTIONS, IMAGE_DATA } from './workshops.js';
+
+const PER_DAY = 5; const AT_ONCE = 2; const TICKET_MS = 60_000; const STALL_MS = 60_000; const MAX_FILES = 60_000;
+export const FOLDER = 'Bilder und Dateien';
+const LISTS = COLLECTIONS.filter((c) => c !== 'settings');
+
+export async function migrateBackup(q) {
+  await q('CREATE TABLE IF NOT EXISTS backups (workshop_id INT UNSIGNED PRIMARY KEY, at DATETIME NOT NULL, bytes BIGINT UNSIGNED NOT NULL, files INT UNSIGNED NOT NULL, FOREIGN KEY (workshop_id) REFERENCES workshops(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=ascii');
+}
+
+const ENDING = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
+// Endings that stay as they are. Anything else (a page, a script, a program somebody uploaded) gets ".bin", so a double click in the unpacked folder runs nothing.
+const KEEP = /^(?:jpe?g|png|webp|avif|gif|svg|heic|stl|3mf|obj|step|stp|iges|igs|amf|f3d|f3z|fcstd|blend|scad|skp|dxf|dwg|lbrn2?|gcode|bgcode|pdf|mp4|mov|webm|txt|md|csv|json|xlsx|docx|odt|ods|zip)$/i;
+/** One part of a path that every system takes: no separators, no reserved names, no dot or space at its end, at most 80 characters. */
+export function safeName(text, instead = 'Datei') {
+  let s = oneLine(text).normalize('NFC').replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '').slice(0, 80).replace(/[. ]+$/, '').toWellFormed();
+  if (/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(s)) s = `_${s}`;
+  return s || instead;
+}
+/** Hands out paths, each once (also where capitals do not count): "Foto.jpg", "Foto (2).jpg". */
+export function pathMaker() {
+  const taken = new Set();
+  return (folder, name, mime) => {
+    const clean = safeName(name); const dot = clean.lastIndexOf('.'); const had = dot > 0 ? clean.slice(dot + 1) : '';
+    const ending = ENDING[mime] ? (had && ENDING[mime] === had.toLowerCase().replace('jpeg', 'jpg') ? had : ENDING[mime]) : had && KEEP.test(had) ? had : 'bin';
+    const stem = (had && (had === ending || (ENDING[mime] && /^(?:jpe?g|png|webp|gif|avif|heic)$/i.test(had))) ? clean.slice(0, dot) : clean) || 'Datei';
+    for (let n = 1; ; n++) { const p = `${folder}/${stem}${n > 1 ? ` (${n})` : ''}.${ending}`; const k = p.toLowerCase(); if (!taken.has(k)) { taken.add(k); return p; } }
+  };
+}
+
+export function mountBackup(api, d) {
+  const { q, one, pool, fail, wrap, access, count, keyOf, tooMany, freeIn, writeLimit, files, sha256, cookieOf } = d;
+  const logError = d.logError; const running = new Set(); const tickets = new Map(); // ticket -> { uid, wid, session, until }
+  const key = (uid) => keyOf('sicherung', uid);
+  const lastOf = async (wid) => { const r = await one('SELECT UNIX_TIMESTAMP(at) AS at, bytes, files FROM backups WHERE workshop_id = ?', [wid]); return r ? { at: new Date(Number(r.at) * 1000).toISOString(), bytes: Number(r.bytes), files: Number(r.files) } : null; };
+
+  api.get('/workshops/:id/backup', wrap(async (req, res) => {
+    const { u, id } = await access(req, 'owner');
+    const f = await one('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM files WHERE workshop_id = ?', [id]);
+    res.json({ ok: true, last: await lastOf(id), files: Number(f.n), bytes: Number(f.bytes), running: running.has(u.id) });
+  }));
+
+  api.post('/workshops/:id/backup', wrap(async (req, res) => {
+    const { u, id } = await access(req, 'owner'); writeLimit(u.id, 10, 'backup');
+    if (running.has(u.id)) fail(409, 'Es läuft schon eine Sicherung. Warte, bis sie fertig ist.', 'running');
+    if (running.size >= AT_ONCE) fail(429, 'Gerade laufen andere Sicherungen. Bitte in ein paar Minuten noch einmal.', 'rate', 60);
+    if (await count(key(u.id), 'INTERVAL 1 DAY') >= PER_DAY) tooMany(await freeIn(key(u.id), PER_DAY - 1, 'INTERVAL 1 DAY', 86_400), 'Mehr als fünf vollständige Sicherungen am Tag sind nicht möglich.');
+    if (Number((await one('SELECT COUNT(*) AS n FROM files WHERE workshop_id = ?', [id])).n) > MAX_FILES) fail(413, 'Die Werkstatt hat zu viele Dateien für ein Archiv.');
+    const now = Date.now(); for (const [t, x] of tickets) if (x.until < now || x.uid === u.id) tickets.delete(t);
+    const ticket = crypto.randomBytes(24).toString('hex'); tickets.set(ticket, { uid: u.id, wid: id, session: sha256(cookieOf(req)), until: now + TICKET_MS });
+    res.json({ ok: true, url: `/api/workshops/${id}/backup/${ticket}` });
+  }));
+
+  api.get('/workshops/:id/backup/:ticket', wrap(async (req, res) => {
+    const { u, id } = await access(req, 'owner'); const t = tickets.get(String(req.params.ticket));
+    if (!t || t.until < Date.now() || t.uid !== u.id || t.wid !== id || t.session !== sha256(cookieOf(req))) fail(404, 'Dieser Link gilt nicht mehr. Starte die Sicherung bitte noch einmal.');
+    tickets.delete(String(req.params.ticket)); // (nothing is awaited between here and `running.add`: of two at the same moment one goes on)
+    if (running.has(u.id) || running.size >= AT_ONCE) fail(429, 'Es läuft schon eine Sicherung.', 'rate', 60);
+    if (res.destroyed) return;
+    running.add(u.id);
+    try {
+      await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key(u.id)]);
+      const ws = await one('SELECT name FROM workshops WHERE id = ?', [id]); const at = new Date(); const day = at.toISOString().slice(0, 10);
+      const { json, projects, spools } = await entriesOf(id, u.id);
+      res.set({ 'Content-Type': 'application/zip', 'Cache-Control': 'private, no-store, no-transform', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${safeName(ws.name, 'Werkstatt')} ${day}.zip`)}` });
+      res.setTimeout(STALL_MS, () => res.destroy()); // nobody takes anything for a minute: the place is free again
+      const done = await send(res, { id, name: ws.name, at, json, projects, spools, still: () => access(req, 'owner') });
+      await new Promise((ok, bad) => { res.once('close', () => (res.writableFinished ? ok() : bad(Object.assign(new Error('closed'), { code: 'ZIP_CLOSED' })))); res.end(); });
+      await q('INSERT INTO backups (workshop_id, at, bytes, files) VALUES (?, NOW(), ?, ?) ON DUPLICATE KEY UPDATE at = NOW(), bytes = VALUES(bytes), files = VALUES(files)', [id, done.bytes, done.files]);
+    } catch (e) {
+      if (!res.headersSent) throw e;
+      if (e?.code !== 'ZIP_CLOSED' && !(e?.status < 500)) logError('backup', e, req, 500);
+      res.destroy(); // a broken-off download is shown as failed by the browser, never as a complete archive
+    } finally { running.delete(u.id); }
+  }));
+
+  /** The entries as one state (a snapshot of the database), packed; of the projects and spools what the page shows. Pictures inside the entries stay out of memory. */
+  async function entriesOf(wid, uid) {
+    const conn = await pool.getConnection(); const p = packer(); const projects = []; const spools = [];
+    try {
+      await conn.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY'); await p.add('{"version":1,"bereich":"meine-werkstatt"');
+      const [[own]] = await conn.execute("SELECT json FROM items WHERE workshop_id = ? AND coll = 'settings' AND id = ? AND deleted = 0", [wid, `u${uid}`]); if (own?.json) await p.add(`,"settings":${own.json}`);
+      for (const coll of LISTS) {
+        await p.add(`,"${coll}":[`); let after = null, first = true;
+        for (;;) { // ten at a time: an entry can be 3 MB
+          const [rows] = await conn.query(`SELECT id, json FROM items WHERE workshop_id = ? AND coll = ? AND deleted = 0 AND json IS NOT NULL${after === null ? '' : ' AND id > ?'} ORDER BY id LIMIT 10`, [wid, coll, ...(after === null ? [] : [after])]);
+          for (const r of rows) {
+            let v; try { v = JSON.parse(r.json); } catch { continue; } // unreadable: the app could not use it either
+            await p.add(`${first ? '' : ','}${r.json}`); first = false;
+            if (coll === 'projects') projects.push(light(v)); if (coll === 'spools') spools.push(v);
+          }
+          if (rows.length < 10) break; after = rows.at(-1).id;
+        }
+        await p.add(']');
+      }
+      await p.add('}'); return { json: await p.done(), projects, spools };
+    } finally { await conn.query('ROLLBACK').catch(() => {}); conn.release(); }
+  }
+  /** A project without its embedded pictures: each is replaced by a mark and read again when its turn comes. */
+  function light(p) {
+    const mark = (v) => (typeof v === 'string' && v.startsWith('data:') ? 'data:' : v); const files = Array.isArray(p.files) ? p.files.filter((f) => f && typeof f === 'object') : [];
+    return { ...p, island: { photoDataUrl: mark(p.island?.photoDataUrl) }, files: files.map((f) => ({ ...f, dataUrl: mark(f.dataUrl) })) };
+  }
+
+  async function send(res, { id, name, at, json, projects, spools, still }) {
+    const zip = zipWriter(res, at); const path = pathMaker(); let n = 0; let asked = Date.now();
+    /** The archive can take minutes: whoever is signed out or no longer the owner meanwhile gets no more of it. */
+    const check = async () => { if (Date.now() - asked > 10_000) { await still(); asked = Date.now(); } };
+    await zip.packed('werkstatt.json', json);
+    const rows = new Map((await q('SELECT id, name, mime, size FROM files WHERE workshop_id = ? ORDER BY created_at, id', [id])).map((r) => [String(r.id), r]));
+    const placed = new Map(); const map = []; const folders = new Set(); const shown = []; let missing = 0;
+    const store = async (row, folder, label, project) => {
+      if (placed.has(row.id)) return placed.get(row.id);
+      await check(); const from = files.pathOf(id, row.id); const file = path(`${FOLDER}/${folder}`, label || row.name, row.mime);
+      if (!from) { missing += 1; placed.set(row.id, null); return null; }
+      await zip.file(file, from); n += 1; placed.set(row.id, file); map.push({ id: row.id, file, project: project ?? null, name: row.name, mime: row.mime }); return file;
+    };
+    for (const p of projects) {
+      let folder = safeName(p.name, 'Projekt'); for (let i = 2; folders.has(folder.toLowerCase()); i++) folder = `${safeName(p.name, 'Projekt')} (${i})`; folders.add(folder.toLowerCase());
+      const out = { ...p, cover: null, pictures: [], attached: [] }; let full;
+      const take = async (value, label, pick) => {
+        const stored = typeof value === 'string' ? /^\/api\/files\/([a-f0-9]{32})$/.exec(value)?.[1] : null;
+        if (stored) return rows.has(stored) ? store(rows.get(stored), folder, label, p.id) : null;
+        if (value !== 'data:') return null;
+        if (full === undefined) { try { full = JSON.parse((await one("SELECT json FROM items WHERE workshop_id = ? AND coll = 'projects' AND id = ? AND deleted = 0", [id, p.id]))?.json ?? 'null'); } catch { full = null; } }
+        const data = full ? pick(full) : null; if (typeof data !== 'string' || !IMAGE_DATA.test(data)) return null; // changed since the snapshot: it still stands in werkstatt.json
+        await check(); const mime = data.slice(5, data.indexOf(';')); const file = path(`${FOLDER}/${folder}`, label, mime); await zip.buffer(file, Buffer.from(data.slice(data.indexOf(',') + 1), 'base64')); n += 1; return file;
+      };
+      out.cover = await take(p.island?.photoDataUrl, 'Inselbild', (x) => x.island?.photoDataUrl);
+      for (const f of p.files) {
+        const label = typeof f.name === 'string' && f.name ? f.name : 'Datei';
+        const picture = await take(f.dataUrl, label, (x) => (Array.isArray(x.files) ? x.files.find((y) => y?.id === f.id)?.dataUrl : null)); if (picture) out.pictures.push({ name: label, file: picture });
+        const file = f.url && f.url !== f.dataUrl ? await take(f.url, label, () => null) : null; if (file) out.attached.push({ name: label, file }); else if (!picture) out.attached.push({ name: label, file: null });
+      }
+      shown.push(out);
+    }
+    for (const row of rows.values()) if (!placed.has(row.id)) await store(row, 'Ohne Projekt', row.name, null); // removed from its project, still in the store (30 days)
+    await zip.buffer('zuordnung.json', Buffer.from(JSON.stringify({ zuordnung: map, fehlen: missing, hinweis: 'Welche Datei der Werkstatt unter welchem Namen liegt. Die App braucht das beim Einlesen.' }, null, 1)));
+    await zip.buffer('Übersicht.html', Buffer.from(overviewPage({ name, at, projects: shown, spools, missing })));
+    return { bytes: await zip.end(), files: n };
+  }
+}

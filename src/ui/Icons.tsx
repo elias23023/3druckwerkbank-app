@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 type P = SVGProps<SVGSVGElement>;
-const base = (props: P) => ({ width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, className: ['ico', props.className].filter(Boolean).join(' '), ...props });
+const base = (props: P) => ({ 'aria-hidden': props['aria-label'] ? undefined : true, width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, className: ['ico', props.className].filter(Boolean).join(' '), ...props });
 export const IHome = (p: P) => <svg {...base(p)}><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>;
 export const IFlag = (p: P) => <svg {...base(p)}><path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/></svg>;
 export const ICube = (p: P) => <svg {...base(p)}><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12 4 7.5M12 12l8-4.5M12 12v9"/></svg>;

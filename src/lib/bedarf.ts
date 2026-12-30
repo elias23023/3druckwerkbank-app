@@ -16,7 +16,10 @@
  *   own       what the project's own waiting or running prints have reserved on the spool (it is part of `reserved` of the spool).
  *   free      what the spool still holds for this project: remaining − reservations of prints that belong to no need on this
  *             spool − what projects earlier in the order still claim. The own reservation is NOT taken off: it is the need itself.
- *   missing   max(0, open − free).
+ *   ersatz    waiting or running prints of the project on ANOTHER spool of the same material and colour it has no need on (the
+ *             spool of the need ran out and the print was given a fresh one): their grams are held back there, so they are not
+ *             missing here. The same rule as for a good print from such a spool, one step earlier.
+ *   missing   max(0, open − free − ersatz).
  *
  * Order of the projects on one spool: a project that already has a print reserved on it comes first (it is under way), then the
  * older project before the younger (`createdAt`), then the order of the list. Each claims max(open, own).
@@ -61,13 +64,15 @@ export function werkstattBedarf<TP extends P, TS extends Sp>(projects: readonly 
 /** The reckoning itself, for the projects handed in (no filter, no memo). */
 function rechne<TP extends P, TS extends Sp>(active: readonly TP[], spools: readonly TS[], prints: readonly Pr[]): Bedarf<TP, TS>[] {
   const byId = new Map(spools.map((s) => [s.id, s]));
-  const rows: (Bedarf<TP, TS> & { i: number; t: number })[] = [];
+  const rows: (Bedarf<TP, TS> & { i: number; t: number; ersatz: number })[] = [];
   active.forEach((p, i) => {
     const mine = prints.filter((pr) => pr.projectId === p.id);
     const needIds = new Set(p.requiredSpools.map((r) => r.spoolId));
     // good prints from a spool the project has no need on: credit for an open need of the same material and colour
     const spare = new Map<string, number>();
     for (const pr of mine) if (gut(pr) && pr.spoolId && !needIds.has(pr.spoolId)) { const o = byId.get(pr.spoolId); if (o?.material) spare.set(sorte(o), (spare.get(sorte(o)) ?? 0) + grams(pr.gramsUsed)); }
+    const plan = new Map<string, number>();
+    for (const pr of mine) if (haelt(pr) && pr.spoolId && !needIds.has(pr.spoolId)) { const o = byId.get(pr.spoolId); if (o?.material && !o.emptiedAt) plan.set(sorte(o), (plan.get(sorte(o)) ?? 0) + grams(pr.gramsPlanned)); }
     const seen = new Set<string>();
     for (const r of p.requiredSpools) {
       const sp = byId.get(r.spoolId); if (!sp || seen.has(sp.id)) continue; seen.add(sp.id);
@@ -77,7 +82,8 @@ function rechne<TP extends P, TS extends Sp>(active: readonly TP[], spools: read
       if (extra > 0) { printed += extra; spare.set(sorte(sp), (spare.get(sorte(sp)) ?? 0) - extra); }
       const own = Math.min(grams(sp.reservedGrams), mine.reduce((a, pr) => a + (haelt(pr) && pr.spoolId === sp.id ? grams(pr.gramsPlanned) : 0), 0));
       const t = Date.parse(p.createdAt ?? '');
-      rows.push({ p, sp, need, printed, open: Math.max(0, need - printed), own, free: 0, missing: 0, i, t: Number.isFinite(t) ? t : Infinity });
+      const ersatz = Math.min(plan.get(sorte(sp)) ?? 0, Math.max(0, need - printed - (sp.emptiedAt ? 0 : own))); if (ersatz > 0) plan.set(sorte(sp), (plan.get(sorte(sp)) ?? 0) - ersatz);
+      rows.push({ p, sp, need, printed, open: Math.max(0, need - printed), own, free: 0, missing: 0, i, ersatz, t: Number.isFinite(t) ? t : Infinity });
     }
   });
   // per spool: the stock is handed out in order
@@ -90,11 +96,11 @@ function rechne<TP extends P, TS extends Sp>(active: readonly TP[], spools: read
     let pool = sp.emptiedAt ? 0 : Math.max(0, grams(sp.remainingGrams) - (grams(sp.reservedGrams) - ownAll));
     const order = [...list].sort((x, y) => (y.own > 0 ? 1 : 0) - (x.own > 0 ? 1 : 0) || x.t - y.t || x.i - y.i);
     for (const row of order) {
-      row.free = pool; row.missing = Math.max(0, row.open - pool);
-      pool = Math.max(0, pool - Math.max(row.open, row.own));
+      row.free = pool; row.missing = Math.max(0, row.open - pool - row.ersatz);
+      pool = Math.max(0, pool - Math.max(row.open - row.ersatz, row.own));
     }
   }
-  return rows.map(({ i: _i, t: _t, ...row }) => row as Bedarf<TP, TS>);
+  return rows.map(({ i: _i, t: _t, ersatz: _e, ...row }) => row as Bedarf<TP, TS>);
 }
 
 /** The needs of one project (in the order it lists them), reckoned with the whole workshop in view. */

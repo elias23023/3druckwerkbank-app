@@ -16,7 +16,7 @@
 }
 .rollenkarte {
   width: 100%;
-  font-size: 12px;
+  font-size: var(--g-12);
   text-align: left;
   line-height: 1.33;
   text-shadow: inherit;

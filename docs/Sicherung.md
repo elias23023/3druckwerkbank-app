@@ -13,7 +13,26 @@ Noch nie ausprobiert: ein Zurückspielen.
 
 Was damit **nicht** abgedeckt ist: ein Verlust des Hostinger-Kontos selbst (die Sicherungen liegen im selben Konto) und
 Änderungen seit der letzten Nacht. Das Skript unten hilft gegen das Zweite, wenn es öfter läuft; gegen das Erste hilft nur
-eine Kopie außerhalb, zum Beispiel „Sicherung herunterladen“ in den Einstellungen der App oder ein Download aus dem hPanel.
+eine Kopie außerhalb: „Alles herunterladen“ in den Einstellungen der App (nächster Abschnitt) oder ein Download aus dem hPanel.
+
+## „Alles herunterladen“: die Kopie außerhalb von Hostinger
+
+Einstellungen, „Daten & Konto“, „Sicherung“. Nur der Eigentümer einer Werkstatt sieht den Knopf. Er bekommt ein ZIP mit:
+
+- `werkstatt.json`: alle Einträge, dasselbe Format wie „JSON exportieren“ (die Einstellungen sind die des Eigentümers)
+- `Bilder und Dateien/<Projekt>/…`: alle Dateien der Werkstatt und die eingebetteten Bilder unter lesbaren Namen. Was beim Anklicken
+  etwas starten könnte (Seiten, Skripte, Programme), endet auf `.bin`
+- `Übersicht.html`: die Projekte mit Bildern, zum Ansehen ohne App, Server und Internet (zuerst das ganze ZIP entpacken)
+- `zuordnung.json`: welche Datei der Werkstatt unter welchem Namen liegt; die App braucht sie beim Einlesen
+
+Der Zeitpunkt der letzten vollständig angekommenen Sicherung steht in der Tabelle `backups`. Ist sie älter als 30 Tage, sagt die
+Zeile in den Einstellungen das. Grenzen: eine zugleich je Konto, zwei zugleich auf dem Server, fünf am Tag je Konto. Das ZIP
+entsteht beim Senden (`server/sicherung.js`, `server/zip.js`), auf dem Server bleibt keine Kopie.
+
+Zurück: in einer leeren Werkstatt anmelden, „Sicherung einlesen“, das ZIP wählen. Zuerst werden die Bilder und Dateien
+hochgeladen, die der Werkstatt fehlen (höchstens 60 in der Minute, bei vielen Bildern dauert es also), dann erst kommen die
+Einträge. Bricht es dazwischen ab, ist die Werkstatt unverändert. Nicht im ZIP: Konten, Mitglieder, der Bambu-Zugang und was nur
+in einem Browser liegt (Entwürfe, Ersatzteilbestand).
 
 Auf der Baustelle gibt es einen stündlichen Cron-Auftrag `baustelle-sichern.js`. Er gehört zu einem Stand von Codex, der
 nicht in diesem Repository liegt. Seit dem Einspielen vom 29.12. fehlt das Skript auf dem Server, der Auftrag läuft seither

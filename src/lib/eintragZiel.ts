@@ -7,7 +7,7 @@ import type { SheetKind } from '../store';
 import type { PersistedState } from '../types';
 
 export interface EntryTarget { hash?: string; sheet?: SheetKind }
-type Lists = Pick<PersistedState, 'projects' | 'devices' | 'spools' | 'tasks' | 'prints' | 'reports'>;
+type Lists = Pick<PersistedState, 'projects' | 'devices' | 'spools' | 'tasks' | 'prints' | 'reports'> & Partial<Pick<PersistedState, 'appointments'>>;
 
 /** `null`: the entry is not here any more (deleted meanwhile), there is nothing to look at. */
 export function entryTarget(coll: string, id: string, s: Lists): EntryTarget | null {
@@ -27,7 +27,7 @@ export function entryTarget(coll: string, id: string, s: Lists): EntryTarget | n
     }
     case 'reports': return s.reports.some((x) => x.id === id) ? { sheet: { kind: 'bericht', reportId: id } } : null;
     // lists without a sheet of their own: the world that shows them
-    case 'appointments': return { hash: '#/heute' };
+    case 'appointments': return { hash: '#/heute', ...(s.appointments?.some((x) => x.id === id) ? { sheet: { kind: 'termin' as const, terminId: id } } : {}) };
     case 'shopping': return { hash: '#/material' };
     case 'energy': return { hash: '#/wetter' };
     case 'settings': return { sheet: { kind: 'einstellungen' } };

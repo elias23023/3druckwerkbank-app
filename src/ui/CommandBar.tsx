@@ -1,14 +1,16 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
-import { aufgabeAus, buildIndex, liste, type Hit } from '../lib/search';
+import { aufgabeAus, buildIndex, fragen, liste, type Hit } from '../lib/search';
 import { IArchive, IBolt, ICheck, IFlag, IGit, IHistory, IHome, IPlus, IPrinter, ISearch, ISparkle, ISpool, IWrench, IX } from './Icons';
 import { leaveSheetForCommand } from '../lib/verlauf';
 import { navigate, parseHash } from '../router';
+import { useBambu } from '../lib/bambu';
+import { laeufe } from '../lib/tagwerk';
 import { gehtBogen } from './gehen';
 import { fokusNach } from './fokusNach';
 
 const groupIcons: Record<string, typeof ISearch> = {
-  Jetzt: IBolt, Zuletzt: IHistory, Neu: IPlus,
+  Antwort: IBolt, Jetzt: IBolt, Zuletzt: IHistory, Neu: IPlus,
   Welten: IHome, Projekte: IFlag, Archiv: IArchive, Versionen: IGit, Aufgaben: ICheck,
   Drucke: IPrinter, Rollen: ISpool, Geräte: IPrinter, Werkzeuge: IWrench, Historie: IHistory, Aktionen: ISparkle,
 };
@@ -28,17 +30,21 @@ export function CommandBar({ mobile = false }: { mobile?: boolean }) {
   const closeButton = useRef<HTMLButtonElement>(null);
   const close = () => s.setCommand(false);
   const undoOffered = !!s.ui.toast?.undo;
-  const index = useMemo(() => buildIndex(s, h => navigate(parseHash(h))).filter((h) => !(mobile && h.fokus)), [s.projects, s.tasks, s.spools, s.devices, s.prints, s.settings.theme, undoOffered, mobile]); // eslint-disable-line react-hooks/exhaustive-deps
+  const meldungen = useBambu().devices;
+  const amWerk = laeufe({ prints: s.prints, devices: s.devices }, Date.now(), meldungen).map((l) => l.printId ?? '').join('|');   // (a word, so that the index is only built anew when a print begins or ends)
+  const index = useMemo(() => buildIndex(s, h => navigate(parseHash(h)), Date.now(), new Set(amWerk.split('|'))).filter((h) => !(mobile && h.fokus)), [s.projects, s.tasks, s.spools, s.devices, s.prints, s.settings.theme, undoOffered, mobile, amWerk]); // eslint-disable-line react-hooks/exhaustive-deps
   const recent = s.ui.recent; const favs = useMemo(() => new Set(s.projects.filter((p) => p.favorite).map((p) => p.id)), [s.projects]);
   // The list in the order of the screen (src/lib/search.ts `liste`): the arrow keys walk it as it stands.
   const { hits, groups, mehr } = useMemo(() => {
-    const l = liste(index, q, recent, favs); const frage = aufgabeAus(q);
+    const treffer = liste(index, q, recent, favs), antwort = fragen(s, (h) => navigate(parseHash(h)), q, Date.now(), meldungen);   // (a question is answered in words, above everything that carries its words: src/lib/suchfragen.ts)
+    const l = antwort.length ? { hits: [...antwort, ...treffer.hits.slice(0, 8)], groups: ['Antwort', ...treffer.groups.filter((g) => treffer.hits.slice(0, 8).some((h) => h.group === g))], mehr: treffer.mehr + Math.max(0, treffer.hits.length - 8) } : treffer;
+    const frage = aufgabeAus(q);
     // what was typed can become a task at once: the last row, never in the way of a hit. Only where it reads like one: nothing
     // was found, or more than one word was typed (under every single word it was only noise).
-    if (frage.length < 3 || (l.hits.length > 0 && !/\s/.test(q.trim()))) return l;
+    if (antwort.length || frage.length < 3 || (l.hits.length > 0 && !/\s/.test(q.trim()))) return l;
     const neu: Hit = { group: 'Neu', id: 'a-task-neu', title: `Aufgabe anlegen: „${frage}“`, subtitle: 'Auf Heute', keywords: '', action: () => { const n = useStore.getState().tasks.length; s.addTask({ title: frage.slice(0, 160), kind: 'allgemein' }); if (useStore.getState().tasks.length > n) s.toast('Aufgabe angelegt: auf Heute'); } };   // (a reader's guard holds the change and says so itself)
     return { hits: [...l.hits, neu], groups: [...l.groups, 'Neu'], mehr: l.mehr };
-  }, [index, q, recent, favs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [index, q, recent, favs, meldungen]); // eslint-disable-line react-hooks/exhaustive-deps
   const found = hits.some((h) => h.group !== 'Neu');
   const listId = useId();
   // Nothing found: the row that makes a task of the words is not chosen by itself. Enter after a slip of the finger must not
@@ -60,7 +66,7 @@ export function CommandBar({ mobile = false }: { mobile?: boolean }) {
     if (!hit) return;
     close();
     if (!leaveSheetForCommand()) return;
-    if (hit.group !== 'Jetzt' && hit.group !== 'Neu') s.touchRecent(hit.id);
+    if (hit.group !== 'Jetzt' && hit.group !== 'Neu' && hit.group !== 'Antwort') s.touchRecent(hit.id);
     hit.action();
     if (hit.fokus) fokusNach(hit.fokus);
   };

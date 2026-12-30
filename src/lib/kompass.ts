@@ -11,7 +11,7 @@ export type Ziel =
   | { art: 'druck'; printId: string } | { art: 'aendern'; projectId: string; printId: string } | { art: 'projekt'; projectId: string; tab?: 'aufgaben' } | { art: 'geraet'; deviceId: string }
   | { art: 'rolle'; spoolId: string } | { art: 'heute' } | { art: 'neu'; was: 'drucker' | 'rolle' | 'projekt' };
 export interface Jetzt { id: string; title: string; subtitle?: string; ziel: Ziel; /** a step to take (found as a command when something is typed); without it the row only points at a thing */ befehl?: boolean }
-export interface Lage { projects: readonly Project[]; tasks: readonly Task[]; prints: readonly PrintJob[]; devices: readonly Device[]; spools: readonly Spool[]; /** why a waiting print cannot start (src/lib/startsperre.ts): then the row says that, not "Start eintragen" */ sperre?: Sperre }
+export interface Lage { projects: readonly Project[]; tasks: readonly Task[]; prints: readonly PrintJob[]; devices: readonly Device[]; spools: readonly Spool[]; /** why a waiting print cannot start (src/lib/startsperre.ts): then the row says that, not "Start eintragen" */ sperre?: Sperre; /** prints their printer still works on (`laeufe`, src/lib/tagwerk.ts): no result to book yet, whatever the estimate says */ amWerk?: ReadonlySet<string> }
 
 /** At most this many rows: the list is an answer, not a second inbox (that is the sheet "Hinweise"). */
 export const JETZT_MAX = 4;
@@ -22,7 +22,7 @@ export function jetzt(w: Lage, now: number): Jetzt[] {
   const out: Jetzt[] = [];
   const laufend = w.projects.filter((p) => !p.deletedAt && !p.archivedAt);
   // 1. a print whose time is up: only you can say how it went
-  const faellig = w.prints.filter((pr) => pr.status === 'läuft' && pr.resultDue);
+  const faellig = w.prints.filter((pr) => pr.status === 'läuft' && pr.resultDue && !w.amWerk?.has(pr.id));
   for (const pr of faellig) out.push({ id: `j-buchen-${pr.id}`, title: `Ergebnis buchen: ${pr.name}`, subtitle: 'Die Druckzeit ist um', befehl: true, ziel: { art: 'druck', printId: pr.id } });
   // 2. the next step of the running projects (without the bookings said above)
   const schritte = laufend.map((p) => ({ p, s: naechsterSchritt(p, w.tasks, w.prints, w.sperre) }))

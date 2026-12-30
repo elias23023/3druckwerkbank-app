@@ -4,6 +4,10 @@ import { WORLDS } from '../types';
 import { jetzt, type Ziel } from './kompass';
 import { rollenwahlname } from './rollensuche';
 import { startSperre } from './startsperre';
+import { ansteht } from './heuteplan';
+import { antworten, FRAGEWOERTER, type Antwortziel } from './suchfragen';
+import type { Meldung } from './tagwerk';
+import { currentTasks } from '../store';
 
 export interface Hit { group: string; id: string; title: string; subtitle?: string; keywords: string; action: () => void;
   /** how much its kind counts (see GEWICHT); without it 1 */ gewicht?: number; /** the key that does the same without the search (worlds) */ taste?: string;
@@ -14,20 +18,20 @@ export interface Hit { group: string; id: string; title: string; subtitle?: stri
 
 /**
  * (Runde 3) The groups stand in ONE order, whatever is typed (before, they came in the order of their best hit and changed
- * places with each letter): what leads somewhere first, then the things themselves, their history last.
+ * places with each letter): the answer to a question, what leads somewhere first, then the things themselves, their history last.
  */
-export const GRUPPEN = ['Jetzt', 'Zuletzt', 'Welten', 'Aktionen', 'Projekte', 'Archiv', 'Drucke', 'Aufgaben', 'Rollen', 'Geräte', 'Werkzeuge', 'Versionen', 'Historie'] as const;
+export const GRUPPEN = ['Antwort', 'Jetzt', 'Zuletzt', 'Welten', 'Aktionen', 'Projekte', 'Archiv', 'Drucke', 'Aufgaben', 'Rollen', 'Geräte', 'Werkzeuge', 'Versionen', 'Historie'] as const;
 /** The thing itself counts more than what was written about it: a world or a command 1.3, a project, spool, device, running print 1.2, a version 0.9, a line of the history 0.6. */
 export const GEWICHT = { welt: 1.3, aktion: 1.3, ding: 1.2, aufgabe: 1, version: 0.9, archiv: 0.9, alt: 0.7, historie: 0.6, abgelegt: 0.5 } as const;
 
 /** What stands in each world, by the names on its panels: "druckplan" or "solar" leads to the world that has it. */
 const INHALT: Record<string, string> = {
-  heute: 'aufgaben termine druckfenster tagesplan', projekte: 'inseln ideen vorlagen filter', druck: 'druckplan warteschlange eingang statistik wartung historie bambu',
-  material: 'rollen materialbestand einkauf einkaufsliste fehlmengen trocknung qr-etikett', wetter: 'solarplanung solarstrom solarfenster energie vorhersage regen tageslicht druckfenster', archiv: 'jahrbuch werkstattjahrbuch zeitreise erfahrungen berichte statistik',
+  heute: 'aufgaben termine erinnerungen kalender dein tag tagesband tagesplan druckfenster als nächstes', projekte: 'inseln ideen vorlagen filter termine meilensteine', druck: 'druckerbank druckplan warteschlange eingang statistik wartung historie bambu geräte',
+  material: 'regal rollen materialbestand einkauf einkaufsliste fehlmengen trocknung trocknen qr-etikett', wetter: 'lüften taupunkt luftfeuchte lackieren kleben werkstattwetter solarplanung solarstrom solarfenster energie vorhersage regen wind tageslicht sonne', archiv: 'jahrbuch werkstattjahrbuch jahresbild zeitreise erfahrungen berichte statistik',
 };
 
 /** Where a row of "Jetzt" leads (src/lib/kompass.ts). */
-function gehe(s: Store, nav: (h: string) => void, z: Ziel) {
+export function gehe(s: Store, nav: (h: string) => void, z: Ziel) {
   const page = (pid: string) => `#/projekte/${encodeURIComponent(pid)}`;
   switch (z.art) {
     case 'druck': nav('#/druck'); s.openSheet({ kind: 'druck', printId: z.printId }); break;
@@ -40,13 +44,13 @@ function gehe(s: Store, nav: (h: string) => void, z: Ziel) {
   }
 }
 
-export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now()): Hit[] {
+export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(), amWerk?: ReadonlySet<string>): Hit[] {
   const out: Hit[] = [];
   const page = (pid: string) => `#/projekte/${encodeURIComponent(pid)}`;
   // (Runde 3) a hit inside a project opens the project AND the sheet that shows it (before: the top of the project, nothing marked)
   const imProjekt = (pid: string, tab: 'aufgaben' | 'versionen' | 'historie') => () => { nav(page(pid)); s.openSheet({ kind: 'projektDetail', projectId: pid, tab }); };
   // "Jetzt": the compass (src/lib/kompass.ts). Shown without a question; with one, its rows are found like any other.
-  for (const j of jetzt({ projects: s.projects ?? [], tasks: s.tasks ?? [], prints: s.prints ?? [], devices: s.devices ?? [], spools: s.spools ?? [], sperre: startSperre({ devices: s.devices ?? [], prints: s.prints ?? [], spools: s.spools ?? [] }, now) }, now)) out.push({ group: 'Jetzt', id: j.id, title: j.title, subtitle: j.subtitle, keywords: '', gewicht: GEWICHT.aufgabe, zeiger: !j.befehl, action: () => gehe(s, nav, j.ziel) });
+  for (const j of jetzt({ projects: s.projects ?? [], tasks: s.tasks ?? [], prints: s.prints ?? [], devices: s.devices ?? [], spools: s.spools ?? [], sperre: startSperre({ devices: s.devices ?? [], prints: s.prints ?? [], spools: s.spools ?? [] }, now), amWerk }, now)) out.push({ group: 'Jetzt', id: j.id, title: j.title, subtitle: j.subtitle, keywords: '', gewicht: GEWICHT.aufgabe, zeiger: !j.befehl, action: () => gehe(s, nav, j.ziel) });
   out.push({ group: 'Welten', id: 'w-start', title: 'Gehe zu Start', subtitle: 'Alle Inseln der Werkstatt', keywords: 'start startseite übersicht anfang home welt inseln', gewicht: GEWICHT.welt, taste: '0', action: () => nav('#/start') });
   for (const w of WORLDS) out.push({ group: 'Welten', id: `w-${w.id}`, title: `Gehe zu ${w.label}`, subtitle: w.sub, keywords: `${w.label} welt ${w.sub} ${INHALT[w.id] ?? ''}`, gewicht: GEWICHT.welt, taste: w.key, action: () => nav(`#/${w.id}`) });
   const projects = s.projects.filter((p) => !p.deletedAt);
@@ -54,6 +58,7 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now())
   for (const p of projects) out.push({ group: p.archivedAt ? 'Archiv' : 'Projekte', id: p.id, title: p.name, subtitle: `${p.type} · ${p.stage} · ${p.progress} %`, keywords: `${p.name} ${p.type} ${p.areas.join(' ')} ${p.tags.join(' ')} ${p.versions.map((v) => v.label + ' ' + v.status).join(' ')} projekt`, text: p.description, gewicht: p.archivedAt ? GEWICHT.archiv : GEWICHT.ding, action: () => nav(page(p.id)) });
   // (the fixed words "beste aktuell final" are gone: every version was found for "final", a discarded one for "beste". The status is a keyword of its own.)
   for (const p of projects) for (const v of p.versions) out.push({ group: 'Versionen', id: v.id, title: `${p.name} · ${v.label}`, subtitle: `${v.status} · ${v.changes.join(', ')}`, keywords: `${p.name} ${v.label} ${v.status} version ${v.changes.join(' ')}`, gewicht: GEWICHT.version, action: imProjekt(p.id, 'versionen') });
+  for (const x of ansteht({ appointments: s.appointments ?? [], projects: [], wartung: [] }, new Date(now))) out.push({ group: 'Aufgaben', id: x.key, title: x.text, subtitle: `${x.hakbar ? 'Erinnerung' : 'Termin'} · ${x.wann}`, keywords: `${x.text} termin erinnerung kalender`, action: () => s.openSheet({ kind: 'termin', terminId: x.terminId }) });
   for (const t of s.tasks.filter((t) => !t.done && !t.skipped)) { const p = projekt(t.projectId); if (t.projectId && (!p || p.archivedAt)) continue; out.push({ group: 'Aufgaben', id: t.id, title: t.title, subtitle: p?.name ?? t.kind, keywords: `${t.title} ${t.kind} aufgabe ${p?.name ?? ''}`, gewicht: GEWICHT.aufgabe, action: p ? imProjekt(p.id, 'aufgaben') : () => nav('#/heute') }); }
   for (const pr of s.prints) { const p = projekt(pr.projectId); const lebt = pr.status === 'läuft' || pr.status === 'wartend' || pr.status === 'geplant'; out.push({ group: 'Drucke', id: pr.id, title: pr.name, subtitle: `${pr.status}${pr.result ? ' · ' + resultLabel(pr.result) : ''}`, keywords: `${pr.name} druck ${pr.status} ${pr.result ?? ''} ${p?.name ?? ''}`, gewicht: lebt ? GEWICHT.ding : GEWICHT.alt, action: () => { nav('#/druck'); s.openSheet({ kind: 'druck', printId: pr.id }); } }); }
   // a spool put away as used up is found when asked for, says so, and stands behind the ones on the shelf
@@ -65,21 +70,41 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now())
   if (s.ui?.toast?.undo) a('a-undo', 'Rückgängig', 'rückgängig zurücknehmen undo wiederherstellen', () => s.undo(), s.ui.toast.text);
   a('a-new', 'Neues Projekt anlegen', 'neu projekt anlegen erstellen idee festhalten', () => s.openSheet({ kind: 'projektForm' }));
   out.push({ group: 'Aktionen', id: 'a-task', title: 'Neue Aufgabe', subtitle: 'Auf Heute eintragen', keywords: 'neu aufgabe anlegen hinzufügen todo erledigen', gewicht: GEWICHT.aktion, fokus: 'input[aria-label="Neue Aufgabe"]', action: () => nav('#/heute') });
+  a('a-termin', 'Termin eintragen', 'neu termin erinnerung kalender eintragen anlegen merken', () => s.openSheet({ kind: 'termin' }), 'Oder eine Erinnerung');
   a('a-spool', 'Neue Rolle anlegen', 'neu rolle filament spule anlegen', () => s.openSheet({ kind: 'spule' }));
   a('a-printer', 'Drucker anlegen', 'neu drucker gerät anlegen hinzufügen', () => s.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' }));
   a('a-tool', 'Werkzeug anlegen', 'neu werkzeug anlegen hinzufügen', () => s.openSheet({ kind: 'geraetForm', deviceKind: 'werkzeug', returnTo: 'werkzeuge' }));
   a('a-inseln', 'Alle Inseln', 'alle inseln projekte übersicht raster', () => { nav('#/projekte'); s.openSheet({ kind: 'inseln' }); }, 'Jedes Projekt auf einen Blick');
   if (projects.some((p) => p.archivedAt)) a('a-archiv', 'Ganzes Archiv', 'ganzes archiv alle abgeschlossenen projekte übersicht', () => { nav('#/archiv'); s.openSheet({ kind: 'inseln', archiv: true }); }, 'Alle abgeschlossenen Projekte');
   a('a-hinweise', 'Hinweise ansehen', 'hinweise meldungen warnungen konflikte blitz', () => s.openSheet({ kind: 'hinweise' }));
+  a('a-materialrat', 'Welches Material wofür?', 'material filament welches wofür rat vergleich eigenschaften draußen wetterfest biegsam flexibel hitze stabil lebensmittel düse bett temperatur', () => s.openSheet({ kind: 'materialrat' }), 'Nach Zweck, mit deinen Rollen');
   a('a-ort', 'Ort wählen', `ort wählen ändern standort wetter stadt position ${s.settings?.location?.name ?? ''}`, () => s.openSheet({ kind: 'ort' }));
   a('a-bereich', 'Werkstatt wechseln', 'werkstatt wechseln bereich beispiel meine werkstatt demo mitglieder einladung', () => s.openSheet({ kind: 'bereich' }));
-  a('a-devices', 'Geräte & Werkzeuge verwalten', 'geräte werkzeuge drucker ams trockner verwalten bearbeiten löschen', () => s.openSheet({ kind: 'geraete' }));
-  a('a-konto', 'Konto & Synchronisation', 'konto anmelden login google sync synchronisation abmelden', () => s.openSheet({ kind: 'konto' }));
-  a('a-settings', 'Einstellungen öffnen', 'einstellungen thema bewegung export import daten sichern sicherung backup erscheinungsbild papierkorb leise zeit', () => s.openSheet({ kind: 'einstellungen' }));
+  a('a-devices', 'Geräte & Werkzeuge verwalten', 'geräte werkzeuge drucker ams trockner verwalten bearbeiten löschen wartung', () => s.openSheet({ kind: 'geraete' }));
+  a('a-konto', 'Konto & Synchronisation', 'konto anmelden login google sync synchronisation abmelden passwort zweiter schritt zwei-faktor code sicherheit angemeldete geräte konto löschen', () => s.openSheet({ kind: 'konto' }));
+  a('a-settings', 'Einstellungen öffnen', 'einstellungen thema bewegung strompreis solar leise zeit erscheinungsbild papierkorb', () => s.openSheet({ kind: 'einstellungen' }));
+  a('a-sicherung', 'Sicherung und Speicher', 'sicherung sichern backup export exportieren import importieren wiederherstellen daten speicher platz', () => s.openSheet({ kind: 'einstellungen', focus: 'speicher' }), 'Speichern als Datei, wieder einlesen');
   if (s.settings) for (const [theme, wort, mehr] of [['hell', 'Hell', 'heller modus licht tag'], ['dunkel', 'Dunkel', 'dunkler modus nacht dark'], ['auto', 'Automatisch', 'auto system tageszeit']] as const) a(`a-ton-${theme}`, `Erscheinungsbild: ${wort}`, `erscheinungsbild thema ton ${wort} ${mehr}`, () => s.setSettings({ theme }), s.settings.theme === theme ? 'ist eingestellt' : undefined);
   a('a-datenschutz', 'Datenschutz', 'datenschutz daten privat speicher löschen', () => s.openSheet({ kind: 'datenschutz' }));
   a('a-about', 'Über diesen Entwurf', 'über info entwurf funktioniert demo später hilfe tastatur', () => s.openSheet({ kind: 'ueber' }));
   return out;
+}
+
+/** The answers to a question (src/lib/suchfragen.ts) as hits. `meldungen`: what the printers report. */
+export function fragen(s: Store, nav: (h: string) => void, q: string, now = Date.now(), meldungen: Meldung[] = []): Hit[] {
+  const geh = (z: Antwortziel) => () => {
+    switch (z.art) {
+      case 'druck': nav('#/druck'); s.openSheet({ kind: 'druck', printId: z.printId }); break;
+      case 'rolle': nav('#/material'); s.openSheet({ kind: 'spule', spoolId: z.spoolId }); break;
+      case 'geraet': nav('#/druck'); s.openSheet({ kind: 'geraet', deviceId: z.deviceId }); break;
+      case 'projekt': nav(`#/projekte/${encodeURIComponent(z.projectId)}`); break;
+      case 'termin': s.openSheet({ kind: 'termin', terminId: z.terminId }); break;
+      case 'rat': s.openSheet({ kind: 'materialrat', zweck: z.zweck }); break;
+      case 'welt': nav(`#/${z.welt}`); break;
+    }
+  };
+  return antworten({ prints: s.prints, devices: s.devices, spools: s.spools, tasks: currentTasks(s.tasks, s.projects), projects: s.projects, shopping: s.shopping ?? [], appointments: s.appointments ?? [], wetter: s.weather?.data, meldungen }, q, now)
+    .map((a) => ({ group: 'Antwort', id: a.id, title: a.title, subtitle: a.subtitle, keywords: '', action: geh(a.ziel) }));
 }
 
 /** The words of a text: what stands between spaces, and what follows a hyphen, a bracket or a slash ("ESP32-Wettergehäuse", "(ASA)"). */
@@ -95,8 +120,19 @@ export function fastGleich(a: string, b: string): boolean {
   if (la === lb) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
   return la < lb ? a.slice(i) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i);
 }
-/** A typo: the word (4 letters or more) is one edit away from the beginning of a word of the text. */
-const tippfehler = (w: string, list: string[]) => w.length >= 4 && list.some((x) => [w.length - 1, w.length, w.length + 1].some((n) => n >= 3 && n <= x.length && fastGleich(w, x.slice(0, n))));
+/** At most `max` edits (two swapped letters count one) between long words: "wetergehause", "bewaserungsklip". */
+export function fastGleich2(a: string, b: string, max = 2): boolean {
+  if (Math.abs(a.length - b.length) > max) return false;
+  let v2: number[] = [], v1 = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    const v = [i]; for (let j = 1; j <= b.length; j += 1) { v[j] = Math.min(v1[j] + 1, v[j - 1] + 1, v1[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v[j] = Math.min(v[j], v2[j - 2] + 1); }
+    if (Math.min(...v) > max) return false; v2 = v1; v1 = v;
+  }
+  return v1[b.length] <= max;
+}
+/** A typo: the word (4 letters or more) is one edit away from the beginning of a word of the text; a long one (same first letter) two, from 12 letters on three ("ä" typed as "a" is one of them). */
+const weit = (w: string, x: string) => { const max = w.length >= 12 ? 3 : 2; if (x[0] !== w[0]) return false; for (let n = w.length - max; n <= Math.min(x.length, w.length + max); n += 1) if (fastGleich2(w, x.slice(0, n), max)) return true; return false; };
+const tippfehler = (w: string, list: string[]) => w.length >= 4 && list.some((x) => [w.length - 1, w.length, w.length + 1].some((n) => n >= 3 && n <= x.length && fastGleich(w, x.slice(0, n))) || (w.length >= 8 && weit(w, x)));
 /** "aufgaben" also asks for "aufgabe": a trailing en, n, e or s goes when four letters stay ... */
 const stamm = (w: string) => { const m = /^(.{4,}?)(?:en|n|e|s)$/.exec(w); return m ? m[1] : w; };
 /** ... and it fits a word that is this stem with an ending of its own ("aufgab": "aufgabe"; not "best": "bestand"). */
@@ -169,8 +205,12 @@ export function liste(index: readonly Hit[], q: string, recent: readonly string[
   // the rows of "Jetzt" with a question: a command ("Ergebnis buchen: …") stands with the commands, a pointer stays out
   const pool = index.filter((h) => !(h.group === 'Jetzt' && h.zeiger)).map((h) => (h.group === 'Jetzt' ? { ...h, group: 'Aktionen' } : h));
   const words = norm(q).trim().split(/\s+/);
-  const reihe = (nachsichtig: boolean) => { const out: { h: Hit; r: number }[] = []; for (const h of pool) { const n = punkte(gelesen(h), words, nachsichtig); if (n > 0) out.push({ h, r: n * (h.gewicht ?? 1) * (1 + (recent.includes(h.id) ? 0.25 : 0) + (favs.has(h.id) ? 0.15 : 0)) }); } return out.sort((a, b) => b.r - a.r); };
-  let ranked = reihe(false); if (!ranked.length) ranked = reihe(true);   // a typo is forgiven only when nothing fits as typed
+  const reihe = (words: readonly string[], nachsichtig: boolean) => { const out: { h: Hit; r: number }[] = []; for (const h of pool) { const n = punkte(gelesen(h), words, nachsichtig); if (n > 0) out.push({ h, r: n * (h.gewicht ?? 1) * (1 + (recent.includes(h.id) ? 0.25 : 0) + (favs.has(h.id) ? 0.15 : 0)) }); } return out.sort((a, b) => b.r - a.r); };
+  // as typed; then without the words that only make a question of it ("wo ist die spachtel"); only then a typo is forgiven
+  let ranked = reihe(words, false); const kern = words.filter((w) => !FRAGEWOERTER.has(w.replace(/[^\p{L}\p{N}]+$/u, ''))).map((w) => w.replace(/[?!.,]+$/, '')).filter(Boolean), anders = kern.length > 0 && kern.join(' ') !== words.join(' ');
+  if (!ranked.length && anders) ranked = reihe(kern, false);
+  if (!ranked.length) ranked = reihe(words, true);
+  if (!ranked.length && anders) ranked = reihe(kern, true);
   const best = ranked[0]?.r ?? 0;
   const good = ranked.filter((x) => x.r >= best * SCHWELLE);
   return { ...ord(good.slice(0, ZEILEN).map((x) => x.h).filter((h) => !seen.has(h.id) && !!seen.add(h.id))), mehr: Math.max(0, good.length - ZEILEN) };

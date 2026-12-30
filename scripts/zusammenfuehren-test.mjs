@@ -1,7 +1,7 @@
 // node scripts/zusammenfuehren-test.mjs
 // Two people, one entry: the rules of src/lib/zusammenfuehren.ts, without a browser and without a server.
 import assert from 'node:assert/strict';
-import { merge3, sameValue, fieldWords, entryWords, memberWords, mergeNotice, foreignNotice, foreignWhat, settleProject, settleSpool } from '../src/lib/zusammenfuehren.ts';
+import { merge3, sameValue, fieldWords, entryWords, memberWords, mergeNotice, foreignNotice, foreignWhat, settleProject, settleSpool, doubledBy, wokenPrints } from '../src/lib/zusammenfuehren.ts';
 
 let n = 0; const ok = (name) => { n += 1; console.log('OK ' + name); };
 const base = { id: 'p1', name: 'Gartenhaus', notes: '', stage: 'Idee', tags: ['holz'], island: { kind: 'bibliothek', libraryId: 'werkstatt' }, updatedAt: '2026-12-30T10:00:00.000Z',
@@ -268,5 +268,83 @@ ok('gleicher Inhalt, egal in welcher Reihenfolge der Schlüssel');
   assert.equal(fit.reservedGrams, 80);
   assert.equal(settleSpool({ id: 's1' }, []).reservedGrams, undefined); // nothing reserved, nothing to hold: untouched
   ok('Rolle, die bleibt oder wiederkommt: reserviert ist, was ihre wartenden und laufenden Drucke planen');
+}
+// ---- amounts: grams and hours of two people add up ----
+{
+  const T = (m) => new Date(Date.UTC(2026, 11, 30, 10, m)).toISOString();
+  const spool = { id: 's1', label: 'PETG', remainingGrams: 500, reservedGrams: 0 };
+  const book = (s, g, m) => ({ ...s, remainingGrams: Math.max(0, s.remainingGrams - g), drawnAt: T(m), handBookings: [...(s.handBookings ?? []), { id: `hb${m}`, at: T(m), grams: g }], notes: `${s.notes ? s.notes + '\n' : ''}30.12.2026: ${g} g gebucht – ${m}` });
+  const weigh = (s, g, m) => ({ ...s, remainingGrams: g, weighedAt: T(m) });
+  const M = (b, m, t, x) => merge3(b, m, t, { coll: 'spools', ...x });
+  let r = M(spool, book(spool, 40, 1), book(spool, 60, 2));
+  assert.equal(r.value.remainingGrams, 400); assert.deepEqual(r.value.handBookings.map((x) => x.grams).sort(), [40, 60]); assert.deepEqual(r.kept, []); assert.equal(r.same, false);
+  assert.equal(r.value.notes.split('\n').length, 2, 'both lines of the notes');
+  r = M(book(spool, 40, 1), book(book(spool, 40, 1), 10, 3), book(book(spool, 40, 1), 60, 2)); assert.equal(r.value.remainingGrams, 390); assert.equal(r.value.notes.split('\n').length, 3);
+  ok('Rolle: ich buche 40 g, sie bucht 60 g, von 500 bleiben 400, beide Buchungen stehen in der Liste');
+  r = M(spool, book(spool, 40, 1), { ...book(spool, 40, 2) }); assert.equal(r.value.remainingGrams, 420);
+  ok('... und zweimal dieselbe Menge sind zwei Buchungen');
+  assert.equal(M({ ...spool, remainingGrams: 50 }, book({ ...spool, remainingGrams: 50 }, 40, 1), book({ ...spool, remainingGrams: 50 }, 30, 2)).value.remainingGrams, 0);
+  assert.equal(M({ ...spool, remainingGrams: 100.1 }, book({ ...spool, remainingGrams: 100.1 }, 0.1, 1), book({ ...spool, remainingGrams: 100.1 }, 0.2, 2)).value.remainingGrams, 99.8);
+  ok('... nie unter 0, und ohne Rechenreste');
+  // the scales: a statement
+  r = M(spool, weigh(spool, 300, 5), book(spool, 60, 2)); assert.equal(r.value.remainingGrams, 300); assert.deepEqual(r.kept, ['remainingGrams']);
+  r = M(spool, book(spool, 60, 2), weigh(spool, 300, 5)); assert.equal(r.value.remainingGrams, 300); assert(!r.kept.includes('remainingGrams'));
+  ok('Rest genau eingegeben, die Buchung davor steckt schon darin: 300 bleibt 300, auf beiden Seiten');
+  r = M(spool, weigh(spool, 300, 5), book(spool, 60, 9)); assert.equal(r.value.remainingGrams, 240); assert.deepEqual(r.kept, []);
+  r = M(spool, book(spool, 60, 9), weigh(spool, 300, 5)); assert.equal(r.value.remainingGrams, 240);
+  ok('... was danach gebucht wurde, geht noch ab');
+  assert.equal(M(spool, weigh(spool, 300, 5), weigh(spool, 310, 7)).value.remainingGrams, 310); assert.equal(M(spool, weigh(spool, 310, 7), weigh(spool, 300, 5)).value.remainingGrams, 310);
+  ok('... zweimal gewogen: das spätere Gewicht gilt');
+  r = M(weigh(spool, 300, 5), spool, book(weigh(spool, 300, 5), 40, 9)); assert.equal(r.value.remainingGrams, 460);
+  ok('... das Wiegen hier zurückgenommen, dort 40 g gebucht: 500 weniger 40');
+  // old entries without stamps, and lists that have no amounts
+  assert.equal(M({ ...spool }, { ...spool, remainingGrams: 460 }, { ...spool, remainingGrams: 440 }).value.remainingGrams, 400);
+  r = merge3(spool, { ...spool, remainingGrams: 460 }, { ...spool, remainingGrams: 440 }); assert.equal(r.value.remainingGrams, 460); assert.deepEqual(r.kept, ['remainingGrams']);
+  assert.equal(merge3({ id: 'd', hoursTotal: 100 }, { id: 'd', hoursTotal: 102 }, { id: 'd', hoursTotal: 101.5 }, { coll: 'devices' }).value.hoursTotal, 103.5);
+  assert.equal(merge3({ id: 'd', hoursTotal: 100 }, { id: 'd', hoursTotal: 102 }, { id: 'd', hoursTotal: 40, hoursSetAt: T(3) }, { coll: 'devices' }).value.hoursTotal, 40);
+  ok('Druckstunden eines Druckers zählen zusammen, von Hand gesetzte gelten');
+
+  // one print, ended on both sides
+  const druck = { id: 'pr', spoolId: 's1', printerId: 'd', status: 'läuft', gramsPlanned: 50, startedAt: T(0) };
+  const fertig = (g) => ({ ...druck, status: 'fertig', booked: true, gramsUsed: g, finishedAt: new Date(Date.UTC(2026, 11, 30, 12)).toISOString() });
+  const b = { ...spool, reservedGrams: 50 }, geraet = { id: 'd', hoursTotal: 10 };
+  const nach = (g, m) => ({ ...b, remainingGrams: b.remainingGrams - g, reservedGrams: 0, drawnAt: T(m) });
+  const beide = (mg, tg) => { const mine = fertig(mg), theirs = fertig(tg), merged = merge3(druck, mine, theirs, { coll: 'prints' }).value; const p = [{ base: druck, mine, theirs, merged }];
+    return { merged, s: M(b, nach(mg, 1), nach(tg, 2), { doubled: doubledBy(p, 'spools', 's1', b) }).value, d: merge3(geraet, { ...geraet, hoursTotal: 12, status: 'bereit' }, { ...geraet, hoursTotal: 12 }, { coll: 'devices', doubled: doubledBy(p, 'devices', 'd', geraet) }).value }; };
+  let x = beide(50, 50); assert.equal(x.s.remainingGrams, 450); assert.equal(x.s.reservedGrams, 0); assert.equal(x.d.hoursTotal, 12);
+  x = beide(40, 60); assert.equal(x.merged.gramsUsed, 40); assert.equal(x.s.remainingGrams, 460);
+  ok('derselbe Druck auf zwei Geräten gebucht: seine Gramm und Stunden zählen einmal');
+  // cancelled here, booked there: the booked one stands, what I had taken off comes back
+  const ab = { ...druck, status: 'abgebrochen', gramsUsed: 20, finishedAt: T(30) }, th = fertig(50), m = merge3(druck, ab, th, { coll: 'prints' }); assert(m.booked);
+  assert.equal(M(b, nach(20, 1), nach(50, 2), { doubled: doubledBy([{ base: druck, mine: ab, theirs: th, merged: m.value }], 'spools', 's1', b) }).value.remainingGrams, 450);
+  ok('... hier abgebrochen, dort gebucht: es gilt die Buchung, einmal');
+
+  // chance: two sides, many steps, against one person who did it all in order
+  let z = 7; const rnd = (k) => { z = (z * 1103515245 + 12345) % 2147483648; return z % k; };
+  for (let run = 0; run < 3000; run++) {
+    const start = { sp: { id: 's1', remainingGrams: 20000, reservedGrams: 0 }, pr: new Map() }; for (let i = 0; i < 3; i++) { start.pr.set('b' + i, { id: 'b' + i, spoolId: 's1', status: 'läuft', gramsPlanned: 100 + i }); start.sp.reservedGrams += 100 + i; }
+    const seite = (wer) => { const s = { sp: start.sp, pr: new Map(start.pr) }; for (let i = 0; i < 1 + rnd(5); i++) { const g = 1 + rnd(90), what = rnd(4), k = 'b' + rnd(3), p = s.pr.get(k), at = T(rnd(500));
+      if (what === 0) s.sp = { ...s.sp, remainingGrams: s.sp.remainingGrams - g, drawnAt: at };
+      else if (what === 1 && p.status === 'läuft') { s.pr.set(k, { ...p, status: 'fertig', booked: true, gramsUsed: g }); s.sp = { ...s.sp, remainingGrams: s.sp.remainingGrams - g, reservedGrams: s.sp.reservedGrams - p.gramsPlanned, drawnAt: at }; }
+      else if (what === 2 && p.status === 'läuft') { s.pr.set(k, { ...p, status: 'abgebrochen', gramsUsed: g }); s.sp = { ...s.sp, remainingGrams: s.sp.remainingGrams - g, reservedGrams: s.sp.reservedGrams - p.gramsPlanned, drawnAt: at }; }
+      else if (what === 3) { const id = wer + i; s.pr.set(id, { id, spoolId: 's1', status: 'wartend', gramsPlanned: g }); s.sp = { ...s.sp, reservedGrams: s.sp.reservedGrams + g, heldAt: at }; } } return s; };
+    const A = seite('a'), B = seite('t'); const fassungen = [], alle = new Map(B.pr);
+    for (const [id, p] of A.pr) { const o = start.pr.get(id), t = B.pr.get(id); const v = p === o ? t : t === undefined || t === o ? p : merge3(o, p, t, { coll: 'prints' }).value; alle.set(id, v); if (o && p !== o) fassungen.push({ base: o, mine: p, theirs: t, merged: v }); }
+    const hand = (s) => start.sp.remainingGrams - s.sp.remainingGrams - [...s.pr.values()].reduce((a, p) => a + (p.gramsUsed ?? 0), 0);
+    const soll = start.sp.remainingGrams - hand(A) - hand(B) - [...alle.values()].reduce((a, p) => a + (p.gramsUsed ?? 0), 0), halt = [...alle.values()].filter((p) => ['läuft', 'wartend'].includes(p.status)).reduce((a, p) => a + p.gramsPlanned, 0);
+    if (A.sp === start.sp || B.sp === start.sp) continue;
+    const v = M(start.sp, A.sp, B.sp, { doubled: doubledBy(fassungen, 'spools', 's1', start.sp) }).value;
+    assert.equal(v.remainingGrams, soll, `run ${run}`); assert.equal(v.reservedGrams, halt, `run ${run} reserved`);
+  }
+  ok('3000 zufällige Paare: Rest und Reservierung sind, was ein Einzelner nacheinander gebucht hätte');
+}
+
+// ---- a project comes back from the trash: its waiting prints wait again ----
+{
+  const at = '2026-12-30T10:00:00.000Z', p = { id: 'p1', deletedAt: at }, pr = (x) => ({ id: 'a', projectId: 'p1', status: 'abgebrochen', finishedAt: '2026-12-30T10:00:00.040Z', gramsPlanned: 20, ...x });
+  const w = wokenPrints({ id: 'p1' }, p, [pr(), pr({ id: 'b', startedAt: at }), pr({ id: 'c', finishedAt: '2026-12-29T10:00:00.000Z' }), pr({ id: 'd', projectId: 'x' }), pr({ id: 'e', status: 'fertig', booked: true })]);
+  assert.deepEqual(w.map((x) => [x.id, x.status, 'finishedAt' in x]), [['a', 'wartend', false]]);
+  assert.equal(wokenPrints(p, { id: 'p1' }, [pr()]).length, 1); assert.equal(wokenPrints({ id: 'p1' }, { id: 'p1' }, [pr()]).length, 0);
+  ok('Projekt aus dem Papierkorb zurück: nur die Drucke, die das Löschen aus der Reihe nahm, warten wieder');
 }
 console.log(`${n} Gruppen bestanden`);

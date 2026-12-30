@@ -42,7 +42,7 @@ mariadb -uroot -e "DROP DATABASE IF EXISTS wb_lokal; CREATE DATABASE wb_lokal CH
   GRANT ALL ON wb_lokal.* TO 'wb_lokal'@'127.0.0.1'; GRANT ALL ON wb_lokal.* TO 'wb_lokal'@'localhost'; FLUSH PRIVILEGES;"
 
 # a small limit of entries per workshop, so ws-api.mjs can reach it (server/workshops.js, LIMITS; the real one is 50 000)
-if [ "$WAS" != server ]; then export WB_MAX_ENTRIES="${WB_MAX_ENTRIES:-300}"; fi
+if [ "$WAS" != server ]; then export WB_MAX_ENTRIES="${WB_MAX_ENTRIES:-300}" WB_MAX_ROWS="${WB_MAX_ROWS:-1200}"; fi
 
 # the test variant of the server (direct registration, invitation token in the answer, clean-up of files at once)
 bash scripts/ws-testvariante.sh "$T" >/dev/null

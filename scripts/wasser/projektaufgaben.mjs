@@ -62,7 +62,7 @@ async function check(width, height) {
     const more = mobile ? section.getByRole('button', { name: 'Aufgaben: alles anzeigen' }) : section.getByTitle('Alles anzeigen');
     const open = async project => {
       await page.goto(origin.origin + '/#/projekte/' + encodeURIComponent(project.id));
-      await page.locator(mobile ? '.m-hero h2' : '.feld-kopf--projekt h1').filter({ hasText: project.name }).waitFor();
+      await page.locator(mobile ? '.m-hero h2' : '.innen-haupt h1').filter({ hasText: project.name }).waitFor();
       await card.input.waitFor();
     };
     const restart = async expected => {

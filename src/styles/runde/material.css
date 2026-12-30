@@ -2,14 +2,14 @@
 
 /* ---- Rollen: the head and the foot of the panel ---- */
 .stage .rollenkopf { gap: 6px; flex-wrap: nowrap; min-width: 0; }
-.stage .rollenkopf .input { width: 118px; padding: 4px 8px; font-size: 12px; }
-.stage .rollenkopf .select { width: auto; padding: 4px 6px; font-size: 12px; }
+.stage .rollenkopf .input { width: 118px; padding: 4px 8px; font-size: var(--g-12); }
+.stage .rollenkopf .select { width: auto; padding: 4px 6px; font-size: var(--g-12); }
 .stage .rollenkopf .tabs { padding: 2px; flex: none; }
 .stage .rollenkopf .tabs button { padding: 2px 9px; }
 .stage .rollenkopf .btn { flex: none; white-space: nowrap; }
 .rollenoben { display: none; }
 .rollenfuss { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; width: 100%; min-width: 0; }
-.rollenfuss__weg { margin-left: auto; padding: 4px 2px; border: 0; background: none; color: inherit; font: inherit; font-size: 12px; opacity: .78; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rollenfuss__weg { margin-left: auto; padding: 4px 2px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--g-12); opacity: .78; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .rollenfuss__weg:is(:hover, :focus-visible, [aria-pressed="true"]) { opacity: 1; }
 .farbreihe { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
 .farbpunkt { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; cursor: pointer; }
@@ -17,41 +17,75 @@
 .farbpunkt[aria-pressed="true"] > i { width: 16px; height: 16px; outline: 2px solid var(--day-warm, #ffbd6b); outline-offset: 2px; }
 .farbpunkt:focus-visible { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); outline-offset: 1px; }
 
-/* ---- Rollenwand: every spool as its front face (44 px), grouped under a small material mark ---- */
-.rollenwand { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; }
-.rollenwand__kopf { flex: none; min-width: 44px; max-width: 96px; padding: 0 5px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 10.5px; line-height: 1.15; text-align: center; border-radius: 12px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); overflow: hidden; }
-.rollenwand__kopf b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
-.rollenwand__kopf i { font-style: normal; opacity: .72; font-variant-numeric: tabular-nums; }
-.rollenwand__rolle { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; display: block; cursor: pointer; }
-.rollenwand--dicht { gap: 5px; }
-.rollenwand--dicht :is(.rollenwand__rolle, .rollenwand__kopf) { height: 38px; }
-.rollenwand--dicht .rollenwand__rolle { width: 38px; }
-.rollenwand--dicht .rollenwand__kopf { min-width: 38px; font-size: 10px; border-radius: 10px; }
-.rollenfront { display: block; width: 100%; height: 100%; }
+/* ---- Regal: the spools on their boards (src/ui/Regal.tsx) ---- the board and its plates are wood and brass, inks by name from
+   the look (bogenglas.css, block "Runde 3d: material-projekte"). The boards share the height of the panel; a spool is as large as
+   its place allows, so nothing rolls. */
+.stage .rollenpanel > .panel__body { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; padding-bottom: 0; }
+.stage .rollenpanel:has(.spool-grid) > .panel__body { overflow: auto; }
+.regal { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; }
+.regal__brett { position: relative; display: flex; align-items: stretch; flex: 1 1 0; min-height: 0; padding: 0 8px; }
+.regal__brett::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--rg-kante); border-radius: 4px 5px 6px 5px; background: var(--rg-holz, linear-gradient(#b07a42, #744822)); box-shadow: var(--rg-holz-licht, 0 8px 14px -6px #0006); }
+.regal__gruppe { position: relative; display: flex; flex-direction: column; flex: var(--rg-n) 1 0; max-width: calc(var(--rg-n) * var(--rg-platz)); min-width: 0; }
+.regal__rollen { display: flex; flex: 1 1 auto; min-height: 0; padding-bottom: calc(var(--rg-kante) - 3px); }
+.regal__rolle { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0 2px; border: 0; border-radius: 12px; background: none; color: var(--day-ink, inherit); font: inherit; cursor: pointer; }
+/* the light a spool throws on the board and the wall behind it, in its own colour */
+.regal__rolle::before { content: ""; position: absolute; left: 4%; right: 4%; bottom: -4px; height: 74%; border-radius: 50%; background: radial-gradient(closest-side, var(--rg-farbe), transparent); opacity: var(--rg-schein, .3); pointer-events: none; }
+.regal__rolle > svg { position: relative; flex: 0 1 auto; min-height: 0; width: auto; max-width: 100%; height: var(--rg-hoch); }
+.regal__rolle:is(:hover, :focus-visible) > svg { transform: translateY(-3px); }
+.regal__rolle > svg { transition: transform var(--t-fast, .15s); }
+.regal__rolle:focus-visible { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); outline-offset: -1px; }
+.regal__rolle--leer > svg { opacity: .6; }
+.regal__rolle--trocknet::before { background: radial-gradient(closest-side, var(--day-warm, #ffb35c), transparent); opacity: .55; }
+.regal__text { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; padding-bottom: 5px; text-align: center; line-height: 1.22; }
+.regal__text > b { max-width: 100%; font: 580 15px/1.16 var(--display); text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.regal__rest { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.regal__lage { max-width: 100%; font-size: 12.7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.regal__lage--warm { color: var(--day-warm, #f0b35c); font-weight: 650; }
+.regal__schild { position: absolute; left: 6px; bottom: 0; height: var(--rg-kante); max-width: calc(100% - 8px); display: inline-flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 13px; white-space: nowrap; overflow: hidden; pointer-events: none; color: var(--rg-schrift, #fff3dc); text-shadow: 0 -1px 0 var(--rg-schrift-tief, #281405cc); }
+.regal__schild > b { font: 600 14px/1 var(--display); }
+.regal__schild > i { font-style: normal; font-variant-numeric: tabular-nums; }
+.regal__schild > svg { flex: none; }
+.regal--gross { --rg-kante: 25px; --rg-hoch: 164px; --rg-platz: 172px; }
+.regal--mittel { --rg-kante: 20px; --rg-hoch: 66px; --rg-platz: 190px; }
+.regal--mittel .regal__text { padding-bottom: 2px; }
+.regal--mittel .regal__text > b { display: block; font-size: 13.5px; white-space: nowrap; text-overflow: ellipsis; }
+.regal--mittel .regal__rest { font-size: 13px; }
+.regal--mittel .regal__lage { display: none; }   /* (the card beside the pointer has it) */
+.regal--klein { --rg-kante: 18px; --rg-hoch: 56px; --rg-platz: 74px; gap: 5px; }
+.regal--klein .regal__schild { font-size: 12.7px; gap: 4px; left: 3px; }
+.regal--klein .regal__schild > b { font-size: 13px; }
+.regal--klein .regal__rolle { padding: 0 1px; }
+.regal--klein .regal__rolle--wenig > svg { filter: drop-shadow(0 0 3px var(--sym-warn, #f0a93c)) drop-shadow(0 0 1px var(--sym-warn, #f0a93c)); }
+.regal--hand { --rg-kante: 24px; --rg-hoch: 84px; --rg-platz: calc(100% / var(--rg-je)); gap: 12px; }
+.regal--hand .regal__brett { flex: none; padding: 0 4px; }
+.regal--hand .regal__gruppe { flex: 0 0 calc(var(--rg-n) * var(--rg-platz)); }
+.regal--hand .regal__text > b { font-size: 14px; }
+.regal--hand .regal__lage { white-space: normal; text-wrap: balance; }
+.regal--hand :is(.regal__lage, .regal__schild) { font-size: 13px; }
+.regal__brett.regal-leer { align-items: center; justify-content: space-between; gap: 18px; padding-bottom: var(--rg-kante); }
+.regal-leer > p { margin: 0; }
+.rollenfront { display: block; }
 .rollenfront__scheibe { fill: color-mix(in srgb, var(--day-ink, #dfe9ee) 12%, transparent); stroke: color-mix(in srgb, var(--day-ink, #dfe9ee) 58%, transparent); stroke-width: 1; }
 .rollenfront__kern { stroke-width: .9; }   /* (the colours of the drawn spool stand in the drawing, as in the big one) */
 .rollenfront__reserviert { fill: none; stroke-width: 3; }
 .rollenfront__reserviert--hell { stroke-width: 2.2; stroke-dasharray: 1.7 1.7; }
-.rollenwand__rolle--wenig { box-shadow: 0 0 0 2px var(--sym-warn, var(--day-warm, #f0a93c)); }
-.rollenwand__rolle--leer .rollenfront__scheibe { stroke-dasharray: 3 2.4; }
-.rollenwand__rolle--leer { opacity: .72; }
-.rollenwand__rolle--trocknet { box-shadow: 0 0 0 2px var(--day-warm, #ffb35c), 0 0 11px 4px color-mix(in srgb, var(--day-warm, #ffb35c) 62%, transparent); }
-.rollenwand__rolle:is(:hover, :focus-visible) { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); outline-offset: 2px; }
 /* the card of the spool under the pointer: on the half of the panel where the pointer is not, it takes no click */
-.stage .rollenpanel .rollenwand__karte.rollenkarte { position: absolute; z-index: 3; top: 48px; left: 14px; right: auto; width: min(330px, 47%); padding: 8px 12px; border-radius: 16px; pointer-events: none;
+.stage .regal__karte.rollenkarte { position: absolute; z-index: 3; top: 48px; left: 14px; right: auto; width: min(340px, 47%); padding: 8px 14px; border-radius: 16px; pointer-events: none; font-size: 13px;
   background: rgb(var(--day-base, 23, 33, 44)); box-shadow: 0 10px 28px var(--rm-karte-schatten, #0000005c), 0 0 0 1px color-mix(in srgb, var(--day-ink, #dfe9ee) 26%, transparent); }
-.stage .rollenpanel .rollenwand__karte--rechts.rollenkarte { left: auto; right: 14px; }
-.stage .rollenpanel .rollenwand__karte .filamentrolle { width: 64px; }
+.stage .regal__karte--rechts.rollenkarte { left: auto; right: 14px; }
+.stage .regal__karte .filamentrolle { width: 72px; }
+@media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
+  .stage .regal__brett { flex: none; }   /* (the page flows: a board is as high as what stands on it) */
+}
 
-/* ---- Rollenkarten: three lower cards in a row on the desktop ---- */
-.stage .panel .spool-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 6px; }
-.stage .panel .spool-grid .rollenkarte { gap: 9px; padding-block: 3px; font-size: 11.5px; line-height: 1.28; }
+/* ---- Rollenkarten: the list, four low cards in a row on the desktop ---- */
+.stage .panel .spool-grid { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 4px 6px; }
+.stage .panel .spool-grid .rollenkarte { gap: 9px; padding-block: 3px; font-size: var(--g-12); line-height: 1.28; }
 .stage .panel .spool-grid .rolleninfo { gap: 2px; }
 .stage .panel .spool-grid .rollenkarte .rollentitel { font-size: 13.5px; line-height: 1.15; }
 .stage .panel .spool-grid .rollenstand { height: 5px; margin-block: 0; }
 .stage .panel .spool-grid .filamentrolle { width: 50px; }
 .stage .panel .spool-grid .rollengetrocknet { display: none; }   /* stands in the sheet of the spool */
-.stage .panel .spool-grid--dicht .filamentrolle { width: 46px; }
 /* a drying spool keeps the height of its row: the drying line stands where material and place stand (they are in the sheet and under the pointer) */
 .stage .panel .spool-grid .rollenkarte--trocknet .rollenmeta { display: none; }
 .stage .panel .spool-grid .rollenkarte--trocknet .rollentitel { order: -2; }
@@ -66,12 +100,60 @@
 .rollentrocknung > i { flex: 1 1 28px; min-width: 22px; max-width: 120px; height: 4px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, currentColor 26%, transparent); }
 .rollentrocknung > i > i { display: block; height: 100%; background: currentColor; }
 
-/* ---- Fehlmengen & Einkauf, Top Materialien ---- */
-.einkauf-plus { flex: none; font-size: 11px; padding: 1px 6px; }
-.einkauf-mehr { align-self: flex-start; font-size: 11.5px; padding: 1px 6px; }
-.einkauf-rolle { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.einkauf-rolle:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
-.top-material { flex: none; min-width: 44px; }
+/* ---- Einkauf (src/ui/Einkaufszeilen.tsx) ---- one row: tick or colour, what and why, price, button. The desktop's field stands on
+   the line of the shelf and grows upwards, so the line to write in keeps its place. */
+.stage .ui .panel-col > .panel.einkaufspanel { margin-top: auto; }
+.stage .ui .panel-col > .panel.einkaufspanel > .panel__body { min-height: 0; padding-bottom: 3px; -webkit-mask-image: none; mask-image: none; }
+.ek { display: flex; flex-direction: column; }
+.ek-zahl { font: 600 15px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.ek-zeile { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 3px 0; border-bottom: 1px solid color-mix(in srgb, currentColor 13%, transparent); font-size: 14px; }
+.ek-worte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.25; text-align: left; }
+.ek-worte > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ek-worte > b { font-weight: 600; }
+.ek-worte i { font-style: normal; font-weight: 400; opacity: .8; }
+.ek-worte > small { font-size: 12.7px; }
+button.ek-worte { cursor: pointer; }
+button.ek-worte:is(:hover, :focus-visible) > b { text-decoration: underline; text-underline-offset: 3px; }
+.ek-warm { color: var(--day-warm, #f0b35c); }
+.ek-farbe { flex: none; width: 22px; height: 22px; margin: 0 1px; border-radius: 50%; box-shadow: inset 0 1px 2px var(--rm-punkt-licht, #ffffff94), inset 0 -2px 3px var(--rm-punkt-schatten, #0003), 0 0 0 1px var(--rm-punkt-rand, #8ba7aa99); }
+.ek-preis, .ek-link { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ek-dazu { flex: none; white-space: nowrap; }
+.ek-weg.btn.btn--icon { flex: none; width: 26px; height: 26px; min-height: 0; padding: 0; }
+.ek-zeile--erledigt .ek-worte { text-decoration: line-through; opacity: .7; }
+.ek-falte { align-self: flex-start; min-height: 32px; padding: 4px 2px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; opacity: .8; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ek-falte:is(:hover, :focus-visible, [aria-expanded="true"]) { opacity: 1; }
+.ek-leer { margin: 4px 0 6px; }
+.ek-neu { display: flex; align-items: center; gap: 8px; padding-top: 10px; }
+.ek-neu > .input { flex: 1; min-width: 0; font-size: 13.5px; }
+.m-shell .m-stat--weg { align-items: flex-start; text-align: left; font: inherit; color: inherit; border: 0; cursor: pointer; }
+.m-shell .ek-zeile { min-height: 52px; font-size: 15px; }
+.m-shell .ek-worte > small { font-size: 13px; }
+.m-shell .ek-weg.btn.btn--icon { width: 40px; height: 40px; }
+.m-shell :is(.ek-falte, .ek-link) { min-height: 40px; display: inline-flex; align-items: center; }
+.m-shell .ek-neu > .input { font-size: 16px; }
+.m-shell .ek-dazu { min-height: 40px; }
+
+/* ---- Welches Material wofür? (src/ui/Materialrat.tsx) ---- the answer keeps the height of the longest one: nothing jumps with the choice */
+.material-rat { align-self: flex-start; margin-top: 3px; }
+.mr { display: flex; flex-direction: column; gap: 12px; }
+.mr-antwort { display: flex; flex-direction: column; min-height: 318px; }
+.mr-vorsicht { margin: 0 0 4px; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.45; background: color-mix(in srgb, var(--day-warm, #f0b35c) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--day-warm, #f0b35c) 45%, transparent); }
+.mr-zeile { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 3px 10px; padding: 10px 2px; border-bottom: 1px solid color-mix(in srgb, currentColor 13%, transparent); font-size: 14px; line-height: 1.4; }
+.mr-name { display: flex; align-items: center; gap: 7px; align-self: start; font: 600 16px/1.25 var(--display); }
+.mr-name > i { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.mr-zeile--erste .mr-name { font-size: 19px; line-height: 1.05; }
+.mr-regal { grid-column: 2; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-height: 34px; font-size: 13px; }
+.mr-regal > .muted { margin-left: 4px; }
+span.mr-regal.muted { margin: 0; }
+.mr-rolle { flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.mr-rolle > svg { width: 100%; height: 100%; }
+.mr-rolle:is(:hover, :focus-visible) { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); outline-offset: 1px; }
+.m-shell .mr-rolle { width: 40px; height: 40px; }
+.mr-nicht { margin: 10px 2px 0; font-size: 13.5px; line-height: 1.4; }
+.mr-tafel > summary { min-height: 36px; padding: 8px 2px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.mr-falte[open] > .mr { padding: 4px 0 6px; }
+.mr-roll { overflow-x: auto; scrollbar-width: thin; }
+.sheet .mr-roll .tbl { font-size: 12.5px; }
 
 /* ---- Bogen der Rolle ---- */
 .rollenfrage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, currentColor 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent); }
@@ -85,7 +167,7 @@
 
 /* ---- Rollenleben: the prints that drew from the spool ---- */
 .rollenleben ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 1px; max-height: 168px; overflow: auto; scrollbar-width: thin; }
-.rollenleben__zeile { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto 84px; gap: 8px; align-items: baseline; width: 100%; padding: 5px 4px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; font-variant-numeric: tabular-nums; }
+.rollenleben__zeile { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto 84px; gap: 8px; align-items: baseline; width: 100%; padding: 5px 4px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: var(--g-12); text-align: left; font-variant-numeric: tabular-nums; }
 button.rollenleben__zeile { cursor: pointer; }
 button.rollenleben__zeile:is(:hover, :focus-visible) { background: color-mix(in srgb, currentColor 8%, transparent); }
 .rollenleben__g { text-align: right; font-weight: 600; }
@@ -119,9 +201,9 @@ button.rollenleben__zeile:is(:hover, :focus-visible) { background: color-mix(in 
 .rl-feld > .rl-zeichen { position: absolute; bottom: 2px; margin-left: calc(var(--rl-g) / -2); }
 .rl-feld > .rl-zeichen--wahl { outline: 2px solid currentColor; outline-offset: 1.5px; }
 .rl-faden { position: absolute; top: -2px; height: 56px; width: 2px; margin-left: -1px; border-radius: 2px; background: currentColor; pointer-events: none; }
-.rl-achse { display: flex; justify-content: space-between; gap: 8px; margin: 1px 4px 0; font-size: 11px; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rl-achse { display: flex; justify-content: space-between; gap: 8px; margin: 1px 4px 0; font-size: var(--g-12); line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rl-achse__mitte { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* (between two growing gaps, near its place on the line: it never meets the words beside it) */
-.rl-zeile { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; margin-top: 4px; padding: 3px 4px; font-size: 12.5px; text-align: left; box-sizing: border-box; }
+.rl-zeile { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; margin-top: 4px; padding: 3px 4px; font-size: var(--g-12); text-align: left; box-sizing: border-box; }
 .rl-zeile > .rl-zeichen { --rl-g: 10px; }
 .rl-zeile > svg { flex: none; width: 16px; height: 16px; }
 .rl-worte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }

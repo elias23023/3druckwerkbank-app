@@ -1,6 +1,7 @@
 import { ueberfaellig } from './tagwerk';
 import type { MaintenanceItem, PrintJob } from '../types';
 import { fmtDuration, fmtGrams, fmtNum } from './format';
+import { druckStunden } from './buchung';
 
 export interface Ersatzteil { name: string; ort: string; anzahl: number; minimum: number }
 export interface Begleitung { punkte: string[]; uebersprungen: string[] }
@@ -106,12 +107,13 @@ export function seitWartung(m: MaintenanceItem, items: readonly MaintenanceItem[
   const seit = Number.isFinite(done) ? done : made > Date.UTC(2020, 0) && made <= now ? made : undefined;
   let minuten = 0, gramm = 0, drucke = 0;
   for (const p of prints) {
-    if (p.printerId !== printerId || (p.status !== 'fertig' && p.status !== 'fehlgeschlagen')) continue;
+    const ab = p.status === 'abgebrochen';   // (cancelled: no print that came out, but the printer ran and filament went through it)
+    if (p.printerId !== printerId || (p.status !== 'fertig' && p.status !== 'fehlgeschlagen' && !ab)) continue;
     const at = Date.parse(p.finishedAt ?? '');
     if (!Number.isFinite(at) || at > now || (seit !== undefined && at < seit)) continue;
-    drucke++;
-    minuten += Number.isFinite(p.estimatedMinutes) && p.estimatedMinutes > 0 ? p.estimatedMinutes : 0;
-    const g = p.gramsUsed ?? p.gramsPlanned;
+    if (!ab) drucke++;
+    minuten += Math.round(druckStunden(p) * 60);
+    const g = p.gramsUsed ?? (ab ? 0 : p.gramsPlanned);
     gramm += Number.isFinite(g) && g > 0 ? g : 0;
   }
   return { seit, bekannt: Number.isFinite(done), drucke, minuten, gramm, rollen: gramm / ROLLE_G };

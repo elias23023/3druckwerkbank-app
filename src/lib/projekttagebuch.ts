@@ -5,10 +5,11 @@ export type TagebuchFilter = 'alle' | 'notizen' | 'aufgaben' | 'drucke';
 export interface Verlaufspunkt {
   key: string;
   at?: string;
-  type: HistoryType | 'aufgabe';
+  type: HistoryType | 'aufgabe' | 'bild';
   label: string;
   title: string;
   detail?: string;
+  /** a picture of that day (the data or the address of a file) */ bild?: string;
   filter?: TagebuchFilter;
 }
 
@@ -78,6 +79,8 @@ export function projektverlauf(p: Project, tasks: readonly Task[], prints: reado
       detail: [status, grams, text(pr.notes)].filter(Boolean).join(' · '),
     });
   }
+  // the pictures stand on the day they were taken: with them the diary tells how the part came to be
+  for (const f of p.files ?? []) if (f.dataUrl) items.push({ key: 'f-' + f.id, at: datum(f.createdAt), type: 'bild', label: f.kind === 'skizze' ? 'Skizze' : 'Foto', title: f.name, bild: f.dataUrl });
   return items.sort((a, b) => zeit(b) - zeit(a));
 }
 

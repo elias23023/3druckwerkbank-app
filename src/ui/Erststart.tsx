@@ -12,7 +12,7 @@ const eigene = () => { close(); switchWorkspace('echt'); };
 // is a page that rolls, its panels one under the other (src/styles/global.css, block „Narrow desktop“, says the same the
 // other way round).
 const WEIT = '(min-width: 1600px) and (min-height: 906px)';
-const useWeit = () => useSyncExternalStore((l) => { const m = matchMedia(WEIT); m.addEventListener('change', l); return () => m.removeEventListener('change', l); }, () => matchMedia(WEIT).matches);
+const useWeit = () => useSyncExternalStore((l) => { const m = matchMedia(WEIT); m.addEventListener('change', l); return () => m.removeEventListener('change', l); }, () => matchMedia(WEIT).matches && !document.documentElement.hasAttribute('data-schrift-gross'));   // (large type: the page flows on a wide screen as well, src/lib/schriftgroesse.ts)
 
 /**
  * The first start in a fresh browser lands in the example workshop. The welcome says in one sentence what the app is, shows

@@ -6,11 +6,14 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import express from 'express';
+import { oneLine } from './text.js';
 
 const MAX_FILE = 25 * 1024 * 1024;
 const QUOTA = 500 * 1024 * 1024; // per workshop
 export const FILE_URL = /^\/api\/files\/[a-f0-9]{32}$/;
+const MAX_FILES = 20_000; // per workshop: the limit above alone lets in half a billion files of one byte
 const DAY = 24 * 60 * 60 * 1000;
 const SWEEP_DAYS = 30;      // an orphaned file stays this long ("Rückgängig", browsers that come back with unsent changes)
 const SWEEP_CAP = 200;      // files removed per workshop and run
@@ -85,8 +88,9 @@ export function mountFiles(api, d) {
       req.ws = await access(req, 'editor');
       const len = Number(req.headers['content-length'] ?? 0); if (len > MAX_FILE) fail(413, 'Die Datei ist zu groß (über 25 MB).');
       writeLimit(req.ws.u.id, 60, 'files');
-      const used = Number((await one('SELECT COALESCE(SUM(size), 0) AS n FROM files WHERE workshop_id = ?', [req.ws.id])).n);
-      if (used + len > QUOTA) fail(413, 'Der Speicher dieser Werkstatt ist voll (500 MB). Bitte Dateien entfernen.');
+      const { n: used, files } = await one('SELECT COALESCE(SUM(size), 0) AS n, COUNT(*) AS files FROM files WHERE workshop_id = ?', [req.ws.id]);
+      if (Number(files) >= MAX_FILES) fail(413, 'Mehr als 20.000 Dateien passen nicht in eine Werkstatt. Bitte Dateien entfernen.');
+      if (Number(used) + len > QUOTA) fail(413, 'Der Speicher dieser Werkstatt ist voll (500 MB). Bitte Dateien entfernen.');
       oneMoreBody(req, res, req.ws.u.id);
     } catch (e) { return next(e); }
     raw(req, res, next);
@@ -96,7 +100,7 @@ export function mountFiles(api, d) {
     if (!Buffer.isBuffer(body) || body.length < 1) fail(400, 'Die Datei ist leer.');
     await access(req, 'editor'); // once more: the role was read before the file arrived, and that can take minutes
     let name = 'Datei'; try { name = decodeURIComponent(String(req.headers['x-file-name'] ?? 'Datei')); } catch { /* keep */ }
-    name = name.replace(/[\u0000-\u001f\\/:*?"<>|]/g, '_').slice(0, 190) || 'Datei';
+    name = oneLine(name).replace(/[\\/:*?"<>|]/g, '_').slice(0, 190) || 'Datei';
     const id = crypto.randomBytes(16).toString('hex'); const mime = sniff(body);
     fs.mkdirSync(path.join(dir, String(wid)), { recursive: true, mode: 0o700 });
     fs.writeFileSync(fileOf(wid, id), body, { mode: 0o600 });
@@ -109,6 +113,12 @@ export function mountFiles(api, d) {
       fail(413, 'Der Speicher dieser Werkstatt ist voll (500 MB). Bitte Dateien entfernen.');
     }
     res.json({ ok: true, id, url: `/api/files/${id}`, mime, size: body.length, image: mime.startsWith('image/') });
+  }));
+
+  // the numbers of the files the workshop holds (reading a backup back in uploads only what is missing)
+  api.get('/workshops/:id/files/list', wrap(async (req, res) => {
+    const { u, id } = await access(req, 'editor'); writeLimit(u.id, 10, 'files-list');
+    res.json({ ok: true, ids: (await q('SELECT id FROM files WHERE workshop_id = ?', [id])).map((r) => String(r.id)).filter((x) => pathOf(id, x)) });
   }));
 
   // how full the store of the workshop is (every member): the sum of the rows, as the limit above counts it
@@ -124,7 +134,9 @@ export function mountFiles(api, d) {
     const image = String(f.mime).startsWith('image/');
     res.set({ 'Content-Type': f.mime, 'Content-Length': String(f.size), 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox", 'X-Content-Type-Options': 'nosniff',
       'Content-Disposition': `${image ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}` });
-    fs.createReadStream(fileOf(f.workshop_id, f.id)).on('error', () => res.destroy()).pipe(res);
+    // pipeline, not pipe: a download that is broken off has to close the file as well. With pipe every one of them left the file open,
+    // until the process could open none any more (no page, no database connection).
+    pipeline(fs.createReadStream(fileOf(f.workshop_id, f.id)), res, () => {});
   }));
 
   api.post('/files/:fid/delete', wrap(async (req, res) => {
@@ -189,5 +201,7 @@ export function mountFiles(api, d) {
   /** Once a day per process, the first time a while after the start; never part of a request. */
   const startSweep = () => { setTimeout(() => { void sweepAll(); setInterval(() => { void sweepAll(); }, DAY).unref(); }, (10 + Math.random() * 20) * 60_000).unref(); };
 
-  return { ready: !!dir, startSweep, lastSweep: () => lastSweep, removeWorkshop: (wid) => { if (dir) fs.rmSync(path.join(dir, String(wid)), { recursive: true, force: true }); } };
+  /** Where a stored file lies, or null when it is not there (sicherung.js). */
+  const pathOf = (wid, id) => { const p = dir && /^[a-f0-9]{32}$/.test(id) ? fileOf(wid, id) : null; return p && fs.existsSync(p) ? p : null; };
+  return { pathOf, ready: !!dir, startSweep, lastSweep: () => lastSweep, removeWorkshop: (wid) => { if (dir) fs.rmSync(path.join(dir, String(wid)), { recursive: true, force: true }); } };
 }

@@ -128,12 +128,12 @@
     linear-gradient(180deg, transparent 43%,rgba(var(--day-base),.71) 78%,rgba(var(--day-base),.32));
 }
 :root [data-wasser] .tk.tk--desk { padding: 18px 22px 16px; }
-:root [data-wasser] .tk.tk--desk .tk__fit { gap:9px; }
+:root [data-wasser] .tk.tk--desk .tk__fit { gap:5px; }   /* (nothing has to shrink at 2000x993: the small lines stay 12 px) */
 :root [data-wasser] .tk.tk--desk .tk__hello { font-size:34px; }
 :root [data-wasser] .tk.tk--desk .tk__clock { font-size:63px; font-weight:500; line-height:1.06; }
 :root [data-wasser] .tk.tk--desk .tk__temp b { font-size:32px; }
 :root [data-wasser] .tk.tk--desk .tk__wx { max-width:177px; }
-:root [data-wasser] .tk.tk--desk .tk__motto { font-size:12px; }
+:root [data-wasser] .tk.tk--desk .tk__motto { font-size: var(--g-12); }
 :root [data-wasser] .tk.tk--desk .tk__date { font-size:14px; }
 :root [data-wasser] .tk .tk-day::before {
   inset:-42px -8px 2px;
@@ -154,7 +154,7 @@
 }
 :root [data-wasser] .tk.tk .tk-facts .tk-fact .ico { width:21px;height:21px; }
 :root [data-wasser] .tk.tk .tk-facts .tk-fact b { font-size:14px; }
-:root [data-wasser] .tk.tk .tk-facts .tk-fact span { font-size:11.5px; }
+:root [data-wasser] .tk.tk .tk-facts .tk-fact span { font-size: var(--g-12); }
 
 /* The small workshop now owns the entire right half. The image and its
    lanterns have the same box, also while the island moves. */
@@ -213,7 +213,7 @@
 :root[data-motion="voll"] [data-wasser] .idee-merken { transition:transform .28s var(--ease); }
 :root[data-motion="voll"] [data-wasser] .idee-merken:active { transform:scale(.965); }
 :root [data-wasser] .idee-merken:focus-visible { outline:2px solid currentColor;outline-offset:3px; }
-:root [data-wasser] .m-main > .tk__quote .tk__quote-fuss { font:650 10px/1.3 var(--font); }
+:root [data-wasser] .m-main > .tk__quote .tk__quote-fuss { font:650 var(--g-12)/1.3 var(--font); }
 :root [data-wasser] .m-main .m-today.tk { padding:18px 17px 15px; gap:11px; }
 :root [data-wasser] .m-head .brand { border-radius: 30px; gap:7px; padding:4px 12px 4px 5px; }
 :root [data-wasser] .m-main .m-today .tk__luft { height:54px; }
@@ -262,7 +262,7 @@
 @media (max-width:370px) {
   :root [data-wasser] .m-main > .tk__quote { padding-inline:16px; }
   :root [data-wasser] .m-main .m-today .tk-facts .tk-fact { padding:6px; gap:4px; }
-  :root [data-wasser] .m-main .tk.tk .tk-facts .tk-fact span { font-size:11px; }
+  :root [data-wasser] .m-main .tk.tk .tk-facts .tk-fact span { font-size: var(--g-12); }
   :root [data-wasser] .m-main .tk.tk .tk-facts .tk-fact .ico { width:14px; }
 }
 @media (forced-colors: active) {

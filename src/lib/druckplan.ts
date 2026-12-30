@@ -44,6 +44,10 @@ function freeSlot(slots: Window[], start: number, length: number) {
 }
 
 export const WARTUNG_UEBER = 'Wartung überfällig';
+/** A spool that was put away as used up feeds no print any more: the print waits until another one is chosen (it keeps its place in the queue). */
+export const ROLLE_WEG = 'Rolle aufgebraucht';
+/** Is this a reason another spool solves? The surface then offers "Andere Rolle wählen" instead of a locked start. */
+export const rolleWaehlen = (reason?: string): boolean => !!reason && (reason === ROLLE_WEG || reason === 'Rolle fehlt' || reason.endsWith(' auf der Rolle'));
 
 /** Project the stored queue, in its existing priority order. Never move a job or book material here.
  *  A printer has one lane and each physical spool can feed just one lane at a time. */
@@ -53,7 +57,7 @@ export function druckplan({ devices, prints, spools, laeufe }: Werkstatt, now: n
   const waiting = prints.filter(p => p.status === 'wartend').sort((a, b) => a.queueOrder - b.queueOrder);
   const printerEnd = new Map<string, number>();
   const held = new Set<string>();
-  const blockedSpools = new Set<string>();
+  const blockedSpools = new Set<string>(); const weg = new Set(spools.filter(s => s.emptiedAt).map(s => s.id));
   const slots = new Map<string, Window[]>();
 
   // enqueuePrint already reserved these grams. Count them once, in queue order. Keep other reservations intact.
@@ -101,6 +105,7 @@ export function druckplan({ devices, prints, spools, laeufe }: Werkstatt, now: n
     if (printer.status === 'wartung') return block('Drucker in Wartung');
     if (held.has(printerId)) return block('Vorheriger Druck offen');
     if (printer.status === 'druckt' && !printerEnd.has(printerId)) return block('Drucker belegt · Ende offen');
+    if (spoolId && weg.has(spoolId)) return block(ROLLE_WEG);
     if (!duration(job)) return block('Dauer fehlt');
     if (spoolId && remaining === undefined) return block('Rolle fehlt');
     if (spoolId && blockedSpools.has(spoolId)) return block('Rolle belegt · Ende offen');
@@ -176,7 +181,7 @@ export function druckhistorie(prints: readonly PrintJob[], now: number, filter: 
 export function druckenergie(rows: readonly { job: PrintJob; result: Ergebnis }[], devices: readonly Device[], watts: number) {
   const power = new Map(devices.map(d => [d.id, d.wattage]));
   let wh = 0;
-  for (const { job } of rows) wh += druckStunden(job) * (positive(power.get(job.printerId)) || positive(watts));
+  for (const { job } of rows) wh += druckStunden(job) * (positive(power.has(job.printerId) ? power.get(job.printerId) : job.watts) || positive(watts));
   return wh / 1000;
 }
 

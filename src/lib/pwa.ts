@@ -84,7 +84,17 @@ export function keepFileCacheFor(userId: number) {
   })();
 }
 
+/**
+ * The workshop lies in this browser. Installed as an app, ask the browser not to clear it when the disk gets full: Chrome and
+ * Safari answer by themselves, without a question. In a tab nothing is asked (Firefox would show a dialog). See docs/PWA.md.
+ */
+function keepStorage() {
+  const installed = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  if (installed) void navigator.storage?.persist?.().catch(() => { /* not granted: as before */ });
+}
+
 export function registerServiceWorker() {
+  keepStorage();
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   const sw = navigator.serviceWorker;
   const start = async () => {

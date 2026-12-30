@@ -4,6 +4,8 @@ type Source = {
   projects: readonly Project[];
   prints: readonly PrintJob[];
   reports: readonly ArchiveReport[];
+  /** hours of a print as the workshop reckons them (druckStunden, src/lib/buchung.ts); handed in, so this file runs without a bundler */
+  stunden?: (print: PrintJob) => number;
 };
 
 interface Moment {
@@ -26,6 +28,7 @@ function chapter(year: number) {
     failures: 0,
     rework: 0,
     grams: 0,
+    hours: 0,
     weighed: 0,
     months: Array<number>(12).fill(0),
     moments: [] as Moment[],
@@ -130,6 +133,7 @@ export function yearbook(source: Source, now: Date): Chapter[] {
   for (const { at, print, project } of finished) {
     const book = getChapter(at);
     book.prints++;
+    book.hours += source.stunden?.(print) ?? 0;
     book.months[new Date(at).getMonth()]++;
     if (typeof print.gramsUsed === 'number' && print.gramsUsed >= 0 && Number.isFinite(print.gramsUsed)) {
       book.weighed++;

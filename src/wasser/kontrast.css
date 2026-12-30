@@ -1,0 +1,67 @@
+/* Kopie – nicht von Hand ändern. Quelle: docs/wasser-look/vorlage. Neu holen: node scripts/wasser/uebernehmen.mjs */
+/* Mehr Kontrast (30.12.): the look for eyes that need more, and for a screen in the sun.
+   On with the setting „Mehr Kontrast“ (Einstellungen, Ansicht) and by itself where the system asks for more contrast
+   (prefers-contrast: more; src/App.tsx sets data-mehr-kontrast on <html>). Last file of the look: only colour, lines and shadow,
+   no size. What it promises, and scripts/wasser/lesbar.mjs measures: every text at least 7 to 1, every field, button and
+   choice with a line around it of at least 3 to 1.
+   It works through the names the look already has: closed panes instead of glass, one line (--kn-linie) instead of light and
+   shade, ink without a halo. What is chosen carries a thick line AND a filled ground, never a tint alone.
+   With the system's own forced colours (Windows, high contrast) nothing here applies: those colours are the user's. */
+@media (forced-colors: none) {
+  :root[data-mehr-kontrast] [data-wasser] {
+    --kn-grund: 13, 19, 29; --kn-linie: #a9bdd3; --kn-fein: #7388a0; --kn-wahl: #ffe2b4; --kn-wahl-ink: #14100a;
+    --day-ink: #ffffff; --day-soft: #e6eef8; --day-warm: #ffd9a0; --day-danger: #ffc9c0; --day-gold: #ffdc95; --day-base: var(--kn-grund); --day-edge: var(--kn-linie); --day-shade: none;
+    --text: #ffffff; --text-2: #e6eef8; --text-3: #dbe5f1; --accent: #ffd9a0;
+    --wg-farbe: #cdeaf0; --wg-wasser: #ffe2b4;
+    --sym-druck: #a9d8ff; --sym-ok: #7ee6a2; --sym-material: #d9bcff; --sym-fehlt: #ff9d95; --sym-warn: #ffc772;
+    --wx-sonne: #ffe08f; --wx-regen: #b5dcff;
+    --bg-platzhalter: #ccd7e4;
+  }
+  :root[data-mehr-kontrast][data-wa-ton="klar"] [data-wasser],
+  :root[data-mehr-kontrast][data-wa-ton="klar"] [data-wasser] :is(.glass, .m-card, .sheet, .cmd, .feld-kopf) {
+    --kn-grund: 252, 254, 255; --kn-linie: #35536b; --kn-fein: #6f8699; --kn-wahl: #11465a; --kn-wahl-ink: #ffffff;
+    --day-ink: #04131f; --day-soft: #142c3e; --day-warm: #5c2f00; --day-danger: #7a1212; --day-gold: #6a3c06; --day-base: var(--kn-grund);
+    --text: #04131f; --text-2: #142c3e; --text-3: #1c3548; --accent: #6a3c06;
+    --wg-farbe: #0d4350; --wg-wasser: #11465a;
+    --sym-druck: #0d4a7d; --sym-ok: #0d5427; --sym-material: #4d2a9a; --sym-fehlt: #8f1d15; --sym-warn: #7a3e00;
+    --wx-sonne: #7a3e00; --wx-mond: #2a3a78; --wx-teils: #5d4508; --wx-regen: #0d4a7d; --wx-blitz: #7a3a00;
+    --bg-platzhalter: #3a4f60;
+  }
+  :root[data-mehr-kontrast] [data-wasser],
+  :root[data-mehr-kontrast][data-wa-ton="klar"] [data-wasser] {
+    --k-basis: var(--kn-grund); --k-wasser: var(--kn-grund); --k-filter: none; --k-deckung: 1; --k-feld: 1; --k-klar: 1;
+    --k-saum: inset 0 0 0 1.5px var(--kn-linie), 0 10px 24px -12px #000a;
+    --wg-nebel: var(--kn-grund); --wg-grund: var(--kn-grund); --wg-eis: var(--kn-grund); --wg-glas: 1;
+    --wg-linie: var(--kn-fein); --wg-flanke: transparent; --wg-mulde: transparent; --wg-schimmer: none;
+    --wg-spiegelung: linear-gradient(transparent, transparent);
+    --wg-platte: linear-gradient(rgba(var(--kn-grund), 1), rgba(var(--kn-grund), 1));
+    --wg-schale: inset 0 0 0 1.5px var(--kn-linie), 0 10px 24px -12px #000a;
+    --wg-innen: inset 0 0 0 1px var(--kn-fein); --wg-rand: inset 0 0 0 1.5px var(--kn-linie);
+    --wg-auswahl: inset 0 0 0 2.5px var(--kn-wahl);
+    --wa-focus: 3px solid var(--day-ink); --wa-focus-sitz: rgb(var(--kn-grund));
+    --gk-under: rgb(var(--kn-grund)); --gk-fill: none; --gk-ink: var(--day-ink); --gk-shade: none; --gk-blur: none;
+    --gk-fill-hover: linear-gradient(color-mix(in srgb, var(--day-ink) 12%, transparent), color-mix(in srgb, var(--day-ink) 12%, transparent));
+    --gk-fill-press: linear-gradient(color-mix(in srgb, var(--day-ink) 20%, transparent), color-mix(in srgb, var(--day-ink) 20%, transparent));
+    --gk-rim: inset 0 0 0 1.5px var(--kn-linie); --gk-rim-hover: inset 0 0 0 2px var(--day-ink); --gk-press: inset 0 0 0 2px var(--day-ink); --gk-drop: 0 0 0 0 transparent;
+  }
+
+  /* the bars and the free chips have grounds of their own */
+  :root[data-mehr-kontrast][data-mehr-kontrast][data-mehr-kontrast] [data-wasser] :is(.dock, .m-tabs, .workshop-mark, .topbar__search, .topbar .head-tools, .m-head .head-tools, .topbar .glass.chip:not(.head-tools *, .workshop-mark *), .scroll-hint) {
+    background: rgb(var(--kn-grund)) !important; box-shadow: inset 0 0 0 1.5px var(--kn-linie), 0 8px 20px -12px #000a !important; color: var(--day-ink) !important; text-shadow: none !important; opacity: 1;
+  }
+  /* What is chosen: filled, and nothing else is. A bubble of glass is light and shade, it does not say enough here. */
+  :root[data-mehr-kontrast] [data-wasser] {
+    --wa-wahl-on: linear-gradient(var(--kn-wahl), var(--kn-wahl)); --wa-wahl-on-ink: var(--kn-wahl-ink); --wa-wahl-on-shade: none; --wa-wahl-on-rim: inset 0 0 0 2px var(--kn-wahl);
+  }
+  :root[data-mehr-kontrast][data-mehr-kontrast][data-mehr-kontrast] [data-wasser] :is(.dock, .m-tabs) button.on { background: var(--kn-wahl) !important; color: var(--kn-wahl-ink) !important; text-shadow: none !important; border-radius: 999px; }
+  :root[data-mehr-kontrast][data-mehr-kontrast][data-mehr-kontrast] [data-wasser] :is(.tabs > button.on, .seg > button.on, .pills > button.pill--on) { color: var(--kn-wahl-ink) !important; text-shadow: none !important; }
+  /* boards of wood (islands, the shelf of spools): dark wood, white letters */
+  :root[data-mehr-kontrast] [data-wasser] :is(.island__label--schild > .island__name, .lz-schild, .m-inselschild) { background: #2c1808 !important; box-shadow: inset 0 0 0 1.5px #e0b98a !important; }
+  :root[data-mehr-kontrast] [data-wasser] .regal__schild { background: #2c1808; }
+  :root[data-mehr-kontrast] [data-wasser] :is(.island__label--schild > .island__name, .lz-schild, .m-inselschild, .regal__schild) :is(b, i, span) { color: #fff !important; text-shadow: none !important; opacity: 1; }
+  /* the one main action: filled like the chosen tab */
+  :root[data-mehr-kontrast][data-mehr-kontrast][data-mehr-kontrast] [data-wasser] .btn.btn.btn--primary:not(:disabled) { background: var(--kn-wahl) !important; color: var(--kn-wahl-ink) !important; text-shadow: none !important; box-shadow: inset 0 0 0 2px var(--kn-wahl), 0 0 0 1.5px rgb(var(--kn-grund)) !important; }
+  :root[data-mehr-kontrast][data-mehr-kontrast][data-mehr-kontrast] [data-wasser] .btn.btn.btn--primary:not(:disabled):is(:hover, :focus-visible) { background: color-mix(in srgb, var(--kn-wahl) 84%, var(--kn-wahl-ink)) !important; }
+  /* words that lie on the photograph itself (phone) */
+  :root[data-mehr-kontrast] [data-wasser="mobil"] .m-main > :is(p, .xs, .small) { background: rgb(var(--kn-grund)); border-radius: 12px; color: var(--day-ink); text-shadow: none; }
+}

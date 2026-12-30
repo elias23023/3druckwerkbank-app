@@ -66,11 +66,11 @@ export function druckStatusWort(p: Pick<PrintJob, 'status' | 'resultDue'>, ergeb
 
 // ---- what a project has cost so far ----
 export interface Bilanz {
-  /** booked prints (came out, needed rework or failed) */ prints: number; failed: number; /** cancelled prints that used filament */ cancelled: number;
+  /** booked prints (came out, needed rework or failed) */ prints: number; failed: number; /** cancelled prints that used filament or the printer's time */ cancelled: number;
   grams: number; /** of it lost to failed and cancelled prints */ gramsLost: number;
   hours: number; materialEur: number; kwh: number; energyEur: number; costEur: number;
 }
-type BPrint = Pick<PrintJob, 'projectId' | 'printerId' | 'spoolId' | 'status' | 'result' | 'estimatedMinutes' | 'startedAt' | 'finishedAt' | 'gramsUsed'> & Partial<Pick<PrintJob, 'eurPerKg'>>;
+type BPrint = Pick<PrintJob, 'projectId' | 'printerId' | 'spoolId' | 'status' | 'result' | 'estimatedMinutes' | 'startedAt' | 'finishedAt' | 'gramsUsed'> & Partial<Pick<PrintJob, 'eurPerKg' | 'watts'>>;
 /** The hours a booked print took: from start to end where both are known (never more than the estimate), else the estimate. */
 export function druckStunden(pr: Pick<PrintJob, 'estimatedMinutes' | 'startedAt' | 'finishedAt' | 'status'>): number {
   const est = pos(pr.estimatedMinutes) / 60, a = ms(pr.startedAt), b = ms(pr.finishedAt);
@@ -81,20 +81,23 @@ export function druckStunden(pr: Pick<PrintJob, 'estimatedMinutes' | 'startedAt'
 export const materialEur = (g: number, sp?: Pick<Spool, 'initialGrams' | 'price'>) => (pos(g) / (pos(sp?.initialGrams) || 1000)) * (sp?.price ?? 25);
 /** The same for a print: by its spool; the spool was deleted: by the price per kg the print kept of it (PrintJob.eurPerKg), else the estimate. */
 export const druckMaterialEur = (g: number, pr: Pick<PrintJob, 'eurPerKg'>, sp?: Pick<Spool, 'initialGrams' | 'price'>) => (sp || pr.eurPerKg === undefined ? materialEur(g, sp) : (pos(g) / 1000) * pos(pr.eurPerKg));
+/** The printer of a print for the energy; it was deleted: the wattage the print kept of it (PrintJob.watts), so that what a project cost does not change afterwards. */
+export const druckerVon = (pr: Pick<PrintJob, 'printerId' | 'watts'>, devices: readonly Pick<Device, 'id' | 'wattage'>[]): Pick<Device, 'wattage'> | undefined => devices.find((x) => x.id === pr.printerId) ?? (pr.watts !== undefined ? { wattage: pr.watts } : undefined);
 /** Energy of some hours at a printer: its own wattage, else the one of the settings. */
 export const druckKwh = (hours: number, dev: Pick<Device, 'wattage'> | undefined, settings: Pick<Settings, 'printerWatts'>) => (pos(hours) * (pos(dev?.wattage) || pos(settings.printerWatts))) / 1000;
 
 export function bilanz(prints: readonly BPrint[], spools: readonly Pick<Spool, 'id' | 'initialGrams' | 'price'>[], devices: readonly Pick<Device, 'id' | 'wattage'>[], settings: Pick<Settings, 'printerWatts' | 'pricePerKwh'>): Bilanz {
   const b: Bilanz = { prints: 0, failed: 0, cancelled: 0, grams: 0, gramsLost: 0, hours: 0, materialEur: 0, kwh: 0, energyEur: 0, costEur: 0 };
   for (const pr of prints) {
-    const done = pr.status === 'fertig', gone = pr.status === 'abgebrochen' && pos(pr.gramsUsed) > 0;
-    if (!done && !gone) continue;
     const g = pos(pr.gramsUsed), h = druckStunden(pr);
+    // (cancelled after two hours with „0 g“ typed in: the printer ran all the same, its hours and its power count; only a print that never started counts nothing)
+    const done = pr.status === 'fertig', gone = pr.status === 'abgebrochen' && (g > 0 || h * 60 >= 1);
+    if (!done && !gone) continue;
     if (done) { b.prints += 1; if (pr.result === 'fehldruck') b.failed += 1; } else b.cancelled += 1;
     b.grams += g; if (gone || pr.result === 'fehldruck') b.gramsLost += g;
     b.hours += h;
     b.materialEur += druckMaterialEur(g, pr, spools.find((x) => x.id === pr.spoolId));
-    b.kwh += druckKwh(h, devices.find((x) => x.id === pr.printerId), settings);
+    b.kwh += druckKwh(h, druckerVon(pr, devices), settings);
   }
   b.energyEur = b.kwh * pos(settings.pricePerKwh);
   b.costEur = Math.round((b.materialEur + b.energyEur) * 100) / 100;
@@ -136,12 +139,13 @@ export function stationBeimStart(p: Pick<Project, 'stage' | 'archivedAt'>): Fort
 type VPrint = Pick<PrintJob, 'name' | 'kind' | 'printerId' | 'versionId' | 'spoolId' | 'estimatedMinutes' | 'gramsPlanned'>;
 /**
  * The fields of a print that is planned again after a failed or cancelled one: everything as it was; if its spool no longer
- * holds the grams, the first other spool of the same material that does (free = remaining − reserved).
+ * holds the grams, another spool of the same material that does (free = remaining − reserved): of the same colour if there is one.
  */
-export function nochmal(v: VPrint, spools: readonly (Pick<Spool, 'id' | 'material' | 'remainingGrams' | 'reservedGrams'> & Partial<Pick<Spool, 'emptiedAt'>>)[], printerIds: readonly string[]): { name: string; kind: PrintJob['kind']; printerId?: string; versionId?: string; spoolId?: string; minutes: number; grams: number } {
+export function nochmal(v: VPrint, spools: readonly (Pick<Spool, 'id' | 'material' | 'remainingGrams' | 'reservedGrams'> & Partial<Pick<Spool, 'emptiedAt' | 'colorHex'>>)[], printerIds: readonly string[]): { name: string; kind: PrintJob['kind']; printerId?: string; versionId?: string; spoolId?: string; minutes: number; grams: number } {
   const frei = (s: Pick<Spool, 'remainingGrams' | 'reservedGrams'>) => Math.max(0, pos(s.remainingGrams) - pos(s.reservedGrams));
   const g = pos(v.gramsPlanned), old = spools.find((s) => s.id === v.spoolId);
   // (a spool put away as used up is never picked: neither the old one while another holds the grams, nor another one in its place)
-  const sp = old && !old.emptiedAt && frei(old) >= g ? old : (old ? spools.find((s) => s.id !== old.id && !s.emptiedAt && s.material === old.material && frei(s) >= g) : undefined) ?? old;
+  const andere = old ? spools.filter((s) => s.id !== old.id && !s.emptiedAt && s.material === old.material && frei(s) >= g) : [], farbe = (s?: { colorHex?: string }) => (s?.colorHex ?? '').trim().toLowerCase();
+  const sp = old && !old.emptiedAt && frei(old) >= g ? old : andere.find((s) => farbe(s) === farbe(old)) ?? andere[0] ?? old;
   return { name: v.name, kind: v.kind, printerId: printerIds.includes(v.printerId) ? v.printerId : undefined, versionId: v.versionId, spoolId: sp?.id, minutes: Math.max(1, Math.round(pos(v.estimatedMinutes)) || 1), grams: Math.round(g) };
 }

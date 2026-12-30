@@ -89,10 +89,8 @@
   gap: 9px;
   padding: 0;
   border: 0;
-  font-size: 11px;
-  letter-spacing: .14em;
+  font-size: var(--g-12);
   font-weight: 700;
-  text-transform: uppercase;
   color: var(--day-ink) !important;
   background: none !important;
   box-shadow: none !important;

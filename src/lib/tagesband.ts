@@ -32,7 +32,7 @@ export interface Bandpunkt {
   /** "14:20", "jetzt", "morgen 18:00" beyond the band: short, the axis says the day */ zeit: string;
   /** the same with its day where that is not today ("morgen 06:20"): for the title, a screen reader and where no axis helps */ voll: string; text: string;
   /** it lies beyond the end of the band (a print that runs longer) */ danach?: boolean;
-  printId?: string; printerId?: string; projectId?: string; taskId?: string; deviceId?: string; spoolId?: string;
+  printId?: string; printerId?: string; projectId?: string; taskId?: string; deviceId?: string; spoolId?: string; terminId?: string;
 }
 /** A running print as a line from now to its end; `offen`: it runs on beyond the band, or its end is not known. */
 export interface Bandlauf { key: string; name: string; bis: number; offen: boolean }
@@ -92,7 +92,7 @@ export function tagesband(q: Bandquelle, now: Date, ende = bandEnde(now.getTime(
     punkte.push({ key, art: 'druck', at, x: x(at), zeit: at === von || danach ? voll : uhr.format(at), voll, text: `${l.name} fertig`, danach: danach || undefined, ...wer });
   });
   for (const t of q.tasks) { const at = ms(t.due); if (!t.done && !t.skipped && drauf(at)) punkte.push({ key: `t:${t.id}`, art: 'aufgabe', at, x: x(at), zeit: uhr.format(at), voll: wann(at), text: t.title, taskId: t.id, projectId: t.projectId, deviceId: t.deviceId, spoolId: t.spoolId }); }
-  for (const a of q.appointments) { const at = ms(a.at); if (drauf(at)) punkte.push({ key: `a:${a.id}`, art: 'termin', at, x: x(at), zeit: uhr.format(at), voll: wann(at), text: a.title }); }
+  for (const a of q.appointments) { const at = a.allDay || a.doneAt ? undefined : ms(a.at); if (drauf(at)) punkte.push({ key: `a:${a.id}`, art: 'termin', at, x: x(at), zeit: uhr.format(at), voll: wann(at), text: a.title, terminId: a.id }); }
   for (const k of q.kommt) if (k.art === 'wartung' && !k.late && drauf(k.at)) punkte.push({ key: k.key, art: 'wartung', at: k.at, x: x(k.at), zeit: uhr.format(k.at), voll: wann(k.at), text: k.text, deviceId: k.deviceId });
   punkte.sort((a, b) => a.at - b.at || RANG[a.art] - RANG[b.art]);
   const da = new Set(punkte.map((p) => p.key));
@@ -131,6 +131,11 @@ export function tagesband(q: Bandquelle, now: Date, ende = bandEnde(now.getTime(
     else spaeter = f.art === 'solar' ? `Gutes Druckfenster ${tagVor(f.start, von)}ab ${uhr.format(f.start)}, ${kwh}` : f.start < mitternacht(von, 2) ? `${tagVor(f.start, von) ? 'Morgen' : 'Heute'} ab ${uhr.format(f.start)} trocken und mild` : undefined;
   }
   return { von, bis, punkte, laeufe, stunden: std, nacht, sonne: zeiten.filter((s) => s.at > von && s.at < bis).map((s) => ({ x: x(s.at), art: s.art, zeit: uhr.format(s.at) })), regen, fenster, spaeter, ausserdem, leer: !punkte.length && !laeufe.length && !w };
+}
+/** The moment a place on the band stands for, on the quarter hour (a click there writes an appointment); never one that is over. */
+export function bandzeit(b: Pick<Tagesband, 'von' | 'bis'>, x: number): number {
+  const V = 15 * 60_000, t = Math.round((b.von + Math.min(1, Math.max(0, x)) * (b.bis - b.von)) / V) * V;
+  return t <= b.von ? t + V : t;
 }
 const RANG: Record<Bandart, number> = { ergebnis: 0, druck: 1, aufgabe: 2, termin: 3, wartung: 4 };
 

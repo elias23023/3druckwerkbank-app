@@ -22,11 +22,13 @@ function geraetewahl<T extends string>(key: string, standard: T, werte: readonly
 }
 
 export const kartenglas = geraetewahl('3druckwerkbank:kartenglas', 'system', ['fluss', 'kontrast']);
+/** „Schrift: Groß“ (src/lib/schriftgroesse.ts). Per device on purpose: the screen across the room and the phone in the hand need different sizes. */
+export const schriftgrad = geraetewahl('3druckwerkbank:schrift', 'normal', ['gross']);
 export const inselbilder = geraetewahl('3druckwerkbank:inselbilder', 'auto', ['sparsam', 'fein']);
 export const lichtsaum = geraetewahl('3druckwerkbank:lichtsaum', 'natur', lichtfarben.slice(1));
 export const ersteBlattseite = geraetewahl('3druckwerkbank:blattseite', 'auto', blattseiten.slice(1));
 export const lieblingsinsel = geraetewahl('3druckwerkbank:lieblingsinsel', 'heute', ziele.slice(1));
-export const istGrafikwahl = (k: string) => kartenglas.behalten(k) || inselbilder.behalten(k) ||
+export const istGrafikwahl = (k: string) => kartenglas.behalten(k) || schriftgrad.behalten(k) || inselbilder.behalten(k) ||
   lichtsaum.behalten(k) || ersteBlattseite.behalten(k) || lieblingsinsel.behalten(k) || profilBehalten(k);
 
 const datensparen = window.matchMedia('(prefers-reduced-data: reduce)');

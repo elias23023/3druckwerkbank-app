@@ -4,7 +4,7 @@ import { Projekttagebuch } from '../ui/Projekttagebuch';
 import { fuell } from '../ui/lichtspur';
 import { useEffect, useRef, useState } from 'react';
 import { CHECKLISTS, type FileRef, type Project } from '../types';
-import { useStore, suggestedProgress, availableGrams, printProgress } from '../store';
+import { useStore, suggestedProgress, availableGrams } from '../store';
 import { weich, leer } from '../ui/gehen';
 import { Sheet } from '../ui/Sheet';
 import { Check, Progress, Stack } from '../ui/Glass';
@@ -13,6 +13,7 @@ import { fmtDate, fmtDuration, fmtGrams, relTime, id, nowIso, resultLabel } from
 import { tipp } from '../ui/tipp';
 import { useNow } from '../lib/time';
 import { projektBedarf, bedarfSatz } from '../lib/bedarf';
+import { useProjektdrucke } from '../ui/Projektdrucke';
 import { projektbilanz, bilanzZeile, druckStunden } from '../lib/buchung';
 import { BILANZ_FORMAT } from '../ui/Bilanz';
 import { leserJetzt, leserSatz } from '../lib/lesen';
@@ -123,18 +124,18 @@ export function VersionsFull({ p }: { p: Project }) {
 
 export function PrintsFull({ p }: { p: Project }) {
   const s = useStore(); const now = useNow(10_000); const t = Math.max(now.getTime(), Date.now());   // (the clock ticks every ten seconds: what was booked since then counts too)
-  const prints = s.prints.filter((pr) => pr.projectId === p.id).sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? '') || a.queueOrder - b.queueOrder);
+  const drucke = useProjektdrucke(p.id, now);   // (a running print with the numbers its printer reports, as on the page of the project)
   // what the project has cost so far: the same reckoning the report of the closing writes down (src/lib/buchung.ts)
   const kosten = bilanzZeile(projektbilanz(p.id, s.prints, s.spools, s.devices, s.settings), BILANZ_FORMAT);
   return (
     <>
       {kosten ? <p className="small projekt-bilanz" title="Gebuchte Drucke: Material nach dem Preis der Rolle, Strom nach Druckzeit und Leistung des Druckers (Schätzung)">{kosten}</p> : null}
       <div className="list">
-        {prints.length === 0 ? <p className="muted small">Noch kein Druck.</p> : prints.map((pr) => (
+        {drucke.length === 0 ? <p className="muted small">Noch kein Druck.</p> : drucke.map(({ pr, pct, stand }) => (
           <div key={pr.id} className="item item--click" style={{ padding: '6px 8px' }} {...tipp(() => s.openSheet({ kind: 'druck', printId: pr.id }))}>
             <div className="grow col" style={{ gap: 2 }}>
               <div className="row"><span className="small ellipsis grow">{pr.name}</span><span className={`pill xs ${pr.status === 'läuft' ? 'pill--acc' : pr.result === 'erfolg' ? 'pill--ok' : pr.result === 'fehldruck' ? 'pill--bad' : pr.result === 'nacharbeit' ? 'pill--warn' : ''}`}>{pr.status === 'fertig' ? resultLabel(pr.result) || 'fertig' : pr.status}</span></div>
-              {pr.status === 'läuft' ? <Progress value={printProgress(pr, t) * 100} /> : <span className="xs muted">{pr.kind === 'test' ? 'Testdruck' : 'Finaldruck'} · {s.devices.find((d) => d.id === pr.printerId)?.name ?? 'Drucker'} · {fmtDuration(pr.status === 'fertig' || pr.status === 'abgebrochen' ? druckStunden(pr) * 60 : pr.estimatedMinutes)} · {pr.gramsUsed ?? (pr.status === 'abgebrochen' ? 0 : pr.gramsPlanned)} g{pr.finishedAt ? ` · ${relTime(pr.finishedAt, t)}` : ''}{pr.notes ? ` · ${pr.notes}` : ''}</span>}
+              {pr.status === 'läuft' ? <><Progress value={pct ?? 0} /><span className="xs muted">{Math.round(pct ?? 0)} %{stand ? ` · ${stand}` : ''}</span></> : <span className="xs muted">{pr.kind === 'test' ? 'Testdruck' : 'Finaldruck'} · {s.devices.find((d) => d.id === pr.printerId)?.name ?? 'Drucker'} · {fmtDuration(pr.status === 'fertig' || pr.status === 'abgebrochen' ? druckStunden(pr) * 60 : pr.estimatedMinutes)} · {pr.gramsUsed ?? (pr.status === 'abgebrochen' ? 0 : pr.gramsPlanned)} g{pr.finishedAt ? ` · ${relTime(pr.finishedAt, t)}` : ''}{pr.notes ? ` · ${pr.notes}` : ''}</span>}
             </div>
           </div>
         ))}
@@ -258,18 +259,6 @@ function NotesEditor({ p, minHeight }: { p: Project; minHeight?: number }) {
   useEffect(() => save, [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!dirty.current) setNotes(p.notes); }, [p.notes]);   // follow the store while nothing is typed here
   return <textarea data-sofort className="textarea" value={notes} readOnly={nurLesen} placeholder={nurLesen ? 'Noch keine Notizen' : 'Notizen zum Projekt …'} onChange={(e) => { dirty.current = true; setNotes(e.target.value); }} onBlur={save} style={minHeight ? { minHeight } : undefined} />;
-}
-
-/** The mobile project card can open the same diary directly, next to the undated notes. */
-export function NotesField({ p }: { p: Project }) {
-  const open = useStore(s => s.openSheet);
-  return <>
-    <NotesEditor p={p} key={p.id} />
-    <button type="button" className="btn tagebuch-oeffnen"
-      onClick={() => open({ kind: 'projektDetail', projectId: p.id, tab: 'historie' })}>
-      <IHistory width={16} height={16} /> Tagebuch öffnen
-    </button>
-  </>;
 }
 
 export function NotesFull({ p }: { p: Project }) {

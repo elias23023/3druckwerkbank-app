@@ -1,7 +1,7 @@
 // node scripts/einkauf-test.mjs   the order of the shopping list (src/lib/einkauf.ts), and that both shells draw it that way. Without a browser.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { einkaufsreihen, nachbar } from '../src/lib/einkauf.ts';
+import { einkaufsbedarf, einkaufsreihen, eintragFuer, nachbar } from '../src/lib/einkauf.ts';
 
 const ids = (l) => l.map((x) => x.id).join('');
 const liste = [['a', 1], ['b', 0], ['c', 1], ['d', 0], ['e', 0]].map(([id, d]) => ({ id, done: !!d }));
@@ -14,7 +14,24 @@ assert.deepEqual([nachbar(liste, 'b')?.id, nachbar(liste, 'e')?.id, nachbar(list
 // 176 bought rows stood above the 4 open ones: no shell draws the raw list any more
 for (const f of ['src/worlds/Material.tsx', 'src/mobile/Mobile.tsx']) {
   const s = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
-  assert.match(s, /<Einkaufszeilen shopping=\{shopping\}/, f); assert.doesNotMatch(s, /shopping\](\.sort\([^\n]*)?\.map\(|\{shopping\.map\(/, f);
+  assert.match(s, /<Einkaufsfeld/, f); assert.doesNotMatch(s, /shopping\](\.sort\([^\n]*)?\.map\(|\{shopping\.map\(/, f);
 }
 assert.match(fs.readFileSync(new URL('../src/ui/Einkaufszeilen.tsx', import.meta.url), 'utf8'), /auf \? erledigt\.map\(zeile\) : \[\]/, 'the bought rows are built only while the fold is open');
+
+// what runs out: each spool once, and nothing twice in one field
+const R = (id, label) => ({ id, label }), P = (id, name) => ({ id, name });
+const E = (id, title, x = {}) => ({ id, title, done: false, ...x });
+assert.equal(eintragFuer(R('s1', 'ABS Grau'), [E('a', 'ABS Grau 1 kg')])?.id, 'a', 'a name written by hand is the spool');
+assert.equal(eintragFuer(R('s1', 'ABS Grau'), [E('a', 'ABS Graublau')]), undefined, 'another colour is not');
+assert.equal(eintragFuer(R('s1', 'PETG Schwarz'), [E('a', 'PETG Schwarz #2 nachkaufen')]), undefined, 'the second spool of a name is another one');
+assert.equal(eintragFuer(R('s1', 'ABS'), [E('a', 'ABS 1 kg', { spoolId: 's9' }), E('b', 'x', { spoolId: 's1' })])?.id, 'b', 'the id counts before the words');
+assert.equal(eintragFuer(R('s1', 'ABS'), [E('a', 'ABS', { done: true })]), undefined, 'bought: may be asked for again');
+{
+  const a = R('a', 'PLA Rot'), b = R('b', 'ABS Grau'), c = R('c', 'TPU');
+  const { vorschlaege, gruende } = einkaufsbedarf([{ sp: a, missing: 20, p: P('p1', 'Clip') }, { sp: a, missing: 30, p: P('p2', 'Halter') }], [{ rolle: a, frei: 5 }, { rolle: b, frei: 90 }, { rolle: c, frei: 40 }], [E('e', 'ABS Grau 1 kg')], 0);
+  assert.deepEqual(vorschlaege.map((x) => [x.rolle.id, x.art, x.gramm, x.projekte.length]), [['a', 'fehlt', 50, 2], ['c', 'wenig', 40, 0]]);
+  const kuerzlich = (d) => einkaufsbedarf([], [{ rolle: b, frei: 90 }], [E('x', 'ABS Grau 1 kg', { done: true, doneAt: new Date(0).toISOString() })], d * 86400_000).vorschlaege.length;
+  assert.deepEqual([kuerzlich(1), kuerzlich(30)], [0, 1], 'just bought: not suggested again; weeks later it may be');
+  assert.equal(gruende.get('e')?.gramm, 90, 'the reason stands at the entry');
+}
 console.log('einkauf-test: OK');

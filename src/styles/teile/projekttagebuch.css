@@ -1,7 +1,7 @@
 /* Bauteil „projekttagebuch“: Aufbau und Größen (App). Stand bis 30.12. in der Vorlage des Looks (docs/wasser-look/vorlage/projekttagebuch.css), ohne die
    Wurzel des Looks; seitdem hier, vor dem Look geladen (teile/index.css). Farben, die dem Look gehören, stehen weiter dort. */
 /* The existing Seg control supplies the moving water selection. The glass timeline itself stays still. */
-.tagebuch, .tagebuch-kurz {
+.tagebuch {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 9px;
@@ -13,10 +13,6 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-.tagebuch-kurz { text-align: left; width: 100%; gap: 4px; border-radius: 10px; }
-.tagebuch-kurz .row { min-width: 0; gap: 7px; }
-.tagebuch-kurz .row:last-child { color: var(--day-warm, inherit); font-weight: 650; }
-.tagebuch-kurz .xs { flex: none; }
 .tagebuch__eingabe {
   display: grid;
   gap: 6px;
@@ -31,11 +27,12 @@
 .tagebuch__eingabe .btn { flex: none; }
 .tagebuch__kopf { display: flex; align-items: baseline; gap: 8px; justify-content: space-between; }
 .tagebuch__kopf h3 { font-family: var(--display); font-size: 19px; color: var(--day-ink, inherit); }
-.tagebuch__eingabe .grow, .tagebuch__kopf { font-size: 12px; color: var(--day-soft, inherit); }
+.tagebuch__eingabe .grow, .tagebuch__kopf { font-size: var(--g-12); color: var(--day-soft, inherit); }
 .tagebuch .seg > button { flex: 1 1 auto; }
 .tagebuch__verlauf h4 {
-  margin: 6px 0 10px;
-  font-size: 13px;
+  margin: 12px 0 10px;
+  font-family: var(--display);
+  font-size: 16px;
   color: var(--day-warm, inherit);
 }
 .tagebuch__verlauf article {
@@ -46,7 +43,13 @@
 }
 .tagebuch__verlauf article:has(+ h4), .tagebuch__verlauf article:last-child { border-color: transparent; padding-bottom: 5px; }
 .tagebuch__verlauf :is(b, p) { white-space: pre-wrap; }
-.tagebuch__verlauf b { display: block; font-size: 14px; margin-block: 1px; }
+.tagebuch__verlauf b { display: block; font-size: 15px; margin-block: 1px; }
+/* the pictures of a day carry the story; a task that was only written down is one quiet line in it */
+.tagebuch__bild { display: block; width: 100%; max-height: 300px; margin-top: 5px; border-radius: 14px; object-fit: cover; }
+.tagebuch__verlauf article[data-art="aufgabe"] { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; font-size: 13px; }
+.tagebuch__verlauf article[data-art="aufgabe"] :is(b, p) { font-size: 13px; font-weight: 450; }
+.tagebuch__verlauf article[data-art="aufgabe"] > p { color: var(--day-soft, inherit); }
+.tagebuch__verlauf article[data-art="aufgabe"] time { display: none; }
 .tagebuch-tropfen {
   flex: none;
   width: 11px;

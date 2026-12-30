@@ -1,56 +1,66 @@
-/* ---- Runde 29.12. · projekt ---- */
-/* Sizes and layout of the app (never the look: no look selector here). Desktop only: root .stage; phone: root .m-shell. */
+/* ---- The opened project on the desktop (src/worlds/ProjektInnen.tsx) ----
+   Sizes and layout of the app (never the look: no look selector here). What both shells share: projektteile.css.
+   One main field under the island, left what is to be done and printed, right the pictures and the folder. The side columns stand
+   on the same line as the main field (10.5 % above the lower edge) and grow upwards; nothing in them rolls: every list has its
+   greatest number of rows in the component. Only the large picture gives way when the right column is full. */
 
-/* The opened project on the desktop (src/worlds/ProjektInnen.tsx).
-   The lower panels (Aufgaben, Bilder, Werkzeuge, Tagebuch) no longer lie in a row across the stage: they stand under the two
-   side columns, as wide as these (22 % of the stage), and the middle stays free. Reasons, both measured:
-   - the row had only a greatest height, so with three open tasks its panels grew 20 px under the dock;
-   - the island hangs into it: a tall island (the one a new project gets) reaches 60 to 110 px into a row across the stage.
-   The block has a fixed share of the height (20 %, standing 10.5 % above the lower edge like every .bottom-row), so nothing
-   grows towards the dock; a long list rolls in the body of its panel. 20 % is the room of three open tasks (the panel never
-   shows more) and of Bilder over one folded line.
-   Left: Aufgaben over the whole height. Right: Bilder, under it the two folded panels side by side. An opened one takes the
-   place of Bilder (the block has no room for both; folded again, Bilder is back) and the folded one lies under it; both
-   opened stand side by side.
-   The side columns stand on the block: their lower edge is 31.7 % (10.5 + 20 + the gap), set in ProjektInnen.tsx.
-   Only where the panels lie free over the scene; on a narrow or low window they flow as a page (global.css, same query). */
+.stage .innen-zurueck { position: absolute; z-index: 2; left: 3.2%; top: max(7.7%, 68px); min-height: 38px; padding: 7px 16px 7px 12px; font-size: 14px; }
+.stage .innen-zurueck .ico { width: 15px; height: 15px; }
+
 @media (min-width: 1600px) and (min-height: 906px) {
-  .stage .bottom-row--innen { height: 20%; max-height: none; pointer-events: none;
-    grid-template-columns: 23.504% minmax(0, 1fr) calc(11.752% - 6px) calc(11.752% - 6px); grid-template-rows: minmax(0, 1fr) auto; }
-  .stage .bottom-row--innen > .panel { min-height: 0; pointer-events: auto; }
-  .stage .bottom-row--innen > .panel:nth-child(1) { grid-area: 1 / 1 / 3 / 2; }
-  .stage .bottom-row--innen > .panel:nth-child(2) { grid-area: 1 / 3 / 2 / 5; }
-  .stage .bottom-row--innen > .panel:nth-child(3) { grid-area: 2 / 3; }
-  .stage .bottom-row--innen > .panel:nth-child(4) { grid-area: 2 / 4; }
-  /* (innen-auf, innen-beide: set by the component. Not :has(> .falt:not(.falt--zu)): with :not() inside :has() every new element anywhere restyled the whole page, see kern.css, "Was ein neues Element kostet") */
-  .stage .bottom-row--innen.innen-auf > .panel:nth-child(2) { display: none; }
-  .stage .bottom-row--innen.innen-auf > .falt { grid-column: 3 / 5; }
-  .stage .bottom-row--innen > .falt:not(.falt--zu) { grid-row: 1 / 2; }
-  .stage .bottom-row--innen.innen-beide > .falt { grid-row: 1 / 3; }
-  .stage .bottom-row--innen.innen-beide > .panel:nth-child(3) { grid-column: 3 / 4; }
-  .stage .bottom-row--innen.innen-beide > .panel:nth-child(4) { grid-column: 4 / 5; }
-  .stage .bottom-row--innen.innen-beide > .falt .falt__zahl { display: none; }   /* (half the width: the arrow needs the room) */
-  /* A full side column (a long head above it, "Versionen" or "Dateien" opened): the opened folding panel gives way first and
-     rolls, down to one row; only then the panel under it. (By the rule of all columns the last panel gave everything and
-     "Material" shrank to its header line.) */
-  .stage .innen-spalte > .falt:not(.falt--zu) { flex-shrink: 1000; min-height: 112px; }
-  .stage .innen-spalte > .panel:last-child:not(:first-child) { flex-shrink: 1; }
+  .stage .ui > .innen-haupt.innen-haupt { left: 27.4%; width: 45.2%; bottom: 10.5%; top: auto; }
 }
+.stage .innen-haupt { padding: 14px 22px 13px; gap: 9px; overflow: visible; }
 
-/* The head: a long name takes at most three lines and ends in "…" (the whole name is its title); the star stays beside it. */
-.stage .feld-kopf--projekt h1 { display: flex; align-items: baseline; }
-.stage .feld-kopf--projekt .innen-name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; padding-bottom: .1em; }
-.stage .feld-kopf--projekt .project-star { flex: none; }
+/* first line: station (a choice), what kind of thing it is, the two quiet buttons */
+.stage .innen-haupt__kopf { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.stage .innen-art { flex: 1 1 0; min-width: 0; font-size: 13px; color: var(--text-2); }
+.stage .innen-taten { display: flex; gap: 8px; flex: none; }
 
-/* The next step at the foot of the head (src/lib/naechsterSchritt.ts): one sentence, at most two lines, and the main button
-   over the whole width. The quiet buttons above it keep their two columns. */
-.stage .project-tools > :is(.innen-schritt__satz, .innen-schritt__knopf) { grid-column: 1 / -1; width: 100%; min-width: 0; }
-.stage .innen-schritt__satz { margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.stage .innen-schritt__marke { font-weight: 600; color: var(--text); }
-.stage .innen-schritt__knopf { justify-content: center; }
+/* name, sentence, and how far it is */
+.stage .innen-haupt__name { display: flex; align-items: center; gap: 22px; margin-top: -4px; }
+.stage .innen-haupt__name .progress-dial { --durchmesser: 82px; }
+.stage .innen-name { font-family: var(--display); font-weight: 570; font-size: clamp(28px, 1.8vw, 36px); line-height: 1.1; letter-spacing: -.012em; overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: .08em; }
+.stage .innen-name--lang { font-size: clamp(20px, 1.25vw, 25px); }
+.stage .innen-name .project-star { font-size: .6em; vertical-align: .2em; }
+.stage .innen-satz { font-size: 14.5px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-wrap: pretty; }
 
-/* An empty folded panel names its one action in its header line; the line keeps its height. */
-.stage .falt > .panel__head > .falt__tun { flex: none; margin-block: -4px; white-space: nowrap; }
+/* the way, and at its end the date */
+.stage .innen-weg { display: flex; align-items: flex-start; gap: 14px; }
+.stage .innen-weg .weg { flex: 1 1 0; }
 
-/* The tile "Foto hinzufügen": its file input is reachable by keyboard (class datei-leise), the tile shows the focus. */
-.stage .thumb--neu:has(.datei-leise:focus-visible) { outline: var(--wa-focus, 2px solid rgba(255, 206, 136, .96)); outline-offset: -2px; }
+/* the next step: one sentence and its button; the row keeps its height whatever it says */
+.stage .innen-schritt { display: flex; align-items: center; gap: 18px; min-height: 58px; padding: 8px 10px 8px 16px; border-radius: 18px; background: var(--innen-schritt, rgba(255, 255, 255, .08)); }
+.stage .innen-schritt__text { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: baseline; }
+.stage .innen-schritt__marke { grid-column: 1; font-size: var(--g-12); color: var(--text-2); }
+.stage .innen-schritt__neben { grid-column: 2; grid-row: 1; font-size: var(--g-12); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage .innen-schritt__neben--warn { color: var(--day-warm, #ffb547); font-weight: 600; }
+.stage .innen-schritt__text > b { grid-column: 1 / -1; font-size: 17px; font-weight: 620; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.stage .innen-schritt__knopf { flex: none; min-height: 42px; padding-inline: 20px; font-size: 14.5px; }
+.stage .innen-haupt .btn .ico { width: 14px; height: 14px; }
+
+/* the side fields */
+.stage .ui .panel-col > .panel:is(.innen-aufgaben, .innen-drucke, .innen-mappe, .innen-bilder) > .panel__body { min-height: 0; padding-bottom: 3px; -webkit-mask-image: none; mask-image: none; }
+.stage .innen-alle { width: 26px; height: 26px; }
+.stage .panel-col:has(> .innen-mappe), .stage .panel-col:has(> .innen-aufgaben), .stage .panel-col:has(> .innen-drucke) { justify-content: flex-end; }
+.stage .ui .panel-col > .panel:is(.innen-aufgaben, .innen-drucke, .innen-mappe) { flex: none; }
+.stage .innen-aufgabe { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 14px; line-height: 1.3; }
+.stage .innen-aufgabe > .grow { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* the pictures: one large (it gives way first when the column is full), the others small under it */
+.stage .ui .panel-col > .panel.innen-bilder { flex: 0 1 auto; min-height: 210px; }
+.stage .innen-bilder > .panel__body { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.stage .pbild { flex: 0 1 270px; min-height: 120px; width: 100%; padding: 0; border: 0; border-radius: 14px; overflow: hidden; cursor: pointer; background: none; }
+.stage .pbild img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.stage .pbilder { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+.stage .pbilder .thumb { width: 100%; height: 52px; padding: 0; border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 600; }
+.stage .pbilder .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.stage .pbilder .thumb.on { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+
+/* a laptop or a small window: the fields flow as a page (groessen.css); the way back stands in the strip with the island */
+@media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
+  /* the island stands in the middle of the strip, whole: 14 to 59 % of the frame (projectInner, src/scene/worldLayouts.ts) */
+  .stage.stage.stage:has(.innen-haupt) { --fh: calc(var(--streif) / .45); --cut: calc(var(--fh) * .14); --fl: calc((100vw - var(--fw)) / 2); }
+  .stage .innen-zurueck { position: relative; left: auto; top: auto; grid-area: 1 / 1 / 2 / 2; place-self: start; z-index: 1; }
+  .stage .ui .panel-col > .panel.innen-bilder .pbild { flex: none; height: 270px; }
+}

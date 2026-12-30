@@ -14,6 +14,15 @@ try {
     assert.ok([s.spools[0].label, s.spools[0].material, s.spools[0].colorHex, s.prints[0].name, s.prints[0].material, s.tasks[0].title, s.tasks[0].spoolId, s.projects[0].name, s.projects[0].notes, s.projects[0].stage, s.shopping[0].title, s.shopping[0].url].every(text));
   }
   ok('names, states and texts of the wrong type become the plain default');
+  // the parts inside an entry: an object as the title of a history step stopped the page of the project in every member's browser
+  for (const g of GIFT) {
+    const s = normalizeState({ projects: [{ id: 'x', name: 'n', milestones: [{ id: 'm', title: g, foo: g }], versions: [{ id: 'v', label: g, notes: g, dims: g, material: g, settings: g, status: g, changes: [g, 'gut'] }], files: [{ id: 'f', name: g, kind: g, createdAt: g }], history: [{ id: 'h', at: g, type: g, title: g, detail: g }], requiredSpools: [{ spoolId: g, grams: 5 }] }], reports: [{ id: 'r', projectId: 'x', result: g, completedAt: g, lessons: [g, 'gut'], versionsUsed: [g] }] });
+    const p = s.projects[0]; const flach = (o, texte) => texte.every((k) => text(o[k])) && Object.entries(o).every(([k, v]) => ['changes', 'lessons', 'versionsUsed'].includes(k) || v === null || typeof v !== 'object');
+    assert.ok(flach(p.milestones[0], ['title']) && flach(p.versions[0], ['label', 'notes', 'dims', 'material', 'settings', 'status']) && flach(p.files[0], ['name', 'kind']) && flach(p.history[0], ['title', 'detail', 'at', 'type']) && flach(p.requiredSpools[0], ['spoolId']) && flach(s.reports[0], ['result', 'completedAt']), JSON.stringify(s));
+    assert.deepEqual(p.versions[0].changes, ['gut']); assert.deepEqual(s.reports[0].lessons, ['gut']); assert.deepEqual(s.reports[0].versionsUsed, []);
+  }
+  { const h = { id: 'h', at, type: 'notiz', title: 't', detail: 'd' }, v = { id: 'v', label: 'v1', status: 'aktuell', createdAt: at, changes: ['a'], notes: 'n' }; const p = normalizeState({ projects: [{ id: 'x', name: 'n', history: [h], versions: [v] }] }).projects[0]; assert.deepEqual(p.history[0], h); assert.deepEqual(p.versions[0], v); }
+  ok('the parts of a project and a report too, and good ones keep what they say');
   const gut = { id: 'd', name: 'X1C', model: 'M', kind: 'drucker', status: 'im Einsatz', nozzle: '0,4 mm', notes: 'n', parentId: 'p', bambuId: 'b', location: 'l', hoursTotal: 3, maintenance: [] }; const e = normalizeState({ devices: [gut] }).devices[0];
   for (const k of ['name', 'status', 'nozzle', 'notes', 'parentId', 'bambuId']) assert.equal(e[k], gut[k]); ok('a good device keeps what it says');
   assert.equal(normalizeState({ appointments: [{ id: 'a', at, title: 'Kurs', kind: 'erinnerung' }] }).appointments[0].kind, 'erinnerung'); ok('a good appointment too');

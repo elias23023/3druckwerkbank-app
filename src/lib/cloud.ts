@@ -523,6 +523,22 @@ if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
 // The same when this window finds the other one's text before it heard of it.
 setAnderesFenster(() => { if (currentUser !== null) return false; void useStore.persist.rehydrate(); return true; });
 
+// ---- Vollständige Sicherung (server/sicherung.js) ----
+export interface SicherungStand { last: { at: string; bytes: number; files: number } | null; files: number; bytes: number; running: boolean }
+export const ladeSicherungStand = (wid: number) => mine(call<SicherungStand>(`/workshops/${wid}/backup`));
+/** Sends what still waits, then asks for the archive. The answer is an address that is good once and for a minute: the browser downloads it like any file. */
+export async function starteSicherung(wid: number): Promise<string> { await flushSync(); return (await mine(call<{ url: string }>(`/workshops/${wid}/backup`, { json: {} }))).url; }
+/** The files the workshop holds already (reading a backup back in uploads only the others). */
+export async function vorhandeneDateien(wid: number): Promise<Set<string>> { return new Set((await mine(call<{ ids: string[] }>(`/workshops/${wid}/files/list`))).ids); }
+/** Stores one file in this workshop, `null` when it is refused for now (too many in a minute: ask again). */
+export async function legeDateiAb(wid: number, file: Blob, name: string, signal: AbortSignal): Promise<string | null> {
+  const r = await fetch(`${API}/workshops/${wid}/files`, { method: 'POST', credentials: 'same-origin', signal, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(name.replace(/[\uD800-\uDFFF]/gu, '_')) }, body: file });
+  const j = await r.json().catch(() => null) as { ok?: boolean; url?: string; error?: string } | null;
+  if (r.status === 429) return null;
+  if (!r.ok || !j?.ok || !j.url) throw new Error(j?.error ?? 'Eine Datei konnte nicht hochgeladen werden.');
+  return j.url;
+}
+
 export function stopSync() {
   livePending = undefined;
   if (liveLoaded) void liveMod().then((m) => { if (currentUser === null) m.stop(); });

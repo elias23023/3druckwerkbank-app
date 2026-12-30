@@ -1,0 +1,76 @@
+/**
+ * The one sentence of the start page: what is worth knowing about YOUR workshop right now, in two seconds (Runde 3d). It
+ * reckons nothing new, it chooses: the first of these that is true. Pure, no store and no React (scripts/startsatz-test.mjs);
+ * drawn by src/ui/Startsatz.tsx on both shells.
+ */
+import type { PrintJob, Project, Task } from '../types';
+import type { Ziel } from './kompass';
+import type { Lauf } from './tagwerk';
+
+export type Satzziel = Ziel | { art: 'welt'; welt: 'druck' | 'heute' | 'archiv' } | { art: 'jahrbuch' } | { art: 'bericht'; projectId: string };
+export interface Startsatz { text: string; ziel: Satzziel }
+
+export interface Startlage {
+  prints: readonly Pick<PrintJob, 'id' | 'name' | 'status' | 'resultDue' | 'printerId'>[];
+  /** what runs, by the estimate or by the printer's own report (laeufe, src/lib/tagwerk.ts) */
+  laeufe: readonly Lauf[];
+  /** the projects as they are, archived ones too */
+  projects: readonly Pick<Project, 'id' | 'name' | 'progress' | 'stage' | 'archivedAt' | 'deletedAt' | 'isTemplate'>[];
+  /** open tasks of the day: overdue ones and all that are due today (tagesAufgaben, src/lib/heuteplan.ts) */
+  heute: readonly Pick<Task, 'title'>[]; ueberfaellig: number;
+  /** all tasks of the day are done (tagGeschafft) */
+  geschafft: boolean;
+  /** a waiting print that could start this minute */
+  bereit?: { name: string; projectId: string };
+  /** a piece of the archive that was finished on this day in an earlier year, and what to call the day ("Heute vor einem Jahr") */
+  jahrestag?: { projectId: string; name: string; anlass: string };
+  /** what the year of the picture holds */
+  jahr?: { year: number; archived: number; prints: number };
+}
+
+const WORT = ['Null', 'Ein', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs', 'Sieben', 'Acht', 'Neun', 'Zehn', 'Elf', 'Zwölf'];
+const wort = (n: number) => WORT[n] ?? String(n);
+const uhr = new Intl.DateTimeFormat('de-AT', { hour: '2-digit', minute: '2-digit' }), wochentag = new Intl.DateTimeFormat('de-AT', { weekday: 'long' });
+/** "um 14:20", "morgen um 02:20", "am Samstag um 09:00"; '' when the end is unknown. */
+export function umWann(ende: number | undefined, now: number): string {
+  if (ende === undefined || !Number.isFinite(ende)) return '';
+  const tag = (t: number) => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000; }, n = tag(ende) - tag(now);
+  return `${n <= 0 ? '' : n === 1 ? 'morgen ' : `am ${wochentag.format(ende)} `}um ${uhr.format(ende)}`;
+}
+/** A name inside the sentence: long ones are cut, so the sentence stays one line. */
+const kurz = (name: string, max = 34) => { const t = name.trim(); return `„${t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t}“`; };
+/** 27 December to 6 January: the days when one looks back. The picture is about the year that ends or has just ended. */
+export function rueckblick(now: Date): { year: number; wende: boolean } | undefined {
+  const m = now.getMonth(), d = now.getDate();
+  if (m === 11 && d >= 27) return { year: now.getFullYear(), wende: d === 31 };
+  if (m === 0 && d <= 6) return { year: now.getFullYear() - 1, wende: d === 1 };
+  return undefined;
+}
+
+/** `ohneDruck`: the running print is said right below already (the phone). */
+export function startsatz(w: Startlage, now: Date, ohneDruck = false): Startsatz {
+  const t = now.getTime(), blick = rueckblick(now), jahr = blick && w.jahr?.year === blick.year && w.jahr.archived + w.jahr.prints > 0 ? w.jahr : undefined;
+  const jahresbild = (): Startsatz => ({ text: jahr!.archived > 1 ? `${wort(jahr!.archived)} Projekte hast du ${jahr!.year} fertig gebaut. Dein Jahresbild ist da.` : `Dein Jahr ${jahr!.year} gibt es jetzt als Bild.`, ziel: { art: 'jahrbuch' } });
+  const faellig = w.prints.filter((p) => p.status === 'läuft' && p.resultDue);
+  if (!ohneDruck) {
+    if (faellig.length === 1) return { text: `${kurz(faellig[0].name)} müsste fertig sein. Wie ist der Druck geworden?`, ziel: { art: 'druck', printId: faellig[0].id } };
+    if (faellig.length > 1) return { text: `${wort(faellig.length)} Drucke müssten fertig sein. Wie sind sie geworden?`, ziel: { art: 'welt', welt: 'druck' } };
+  }
+  if (jahr && blick!.wende) return jahresbild();
+  if (!ohneDruck && w.laeufe.length) {
+    const reihe = [...w.laeufe].sort((a, b) => (a.ende ?? Infinity) - (b.ende ?? Infinity)), l = reihe[0], wann = umWann(l.ende, t), n = reihe.length;
+    const text = n > 1 ? `${wort(n)} Drucke laufen${wann ? `, ${wann} ist der erste fertig` : ''}.`
+      : l.zustand === 'pause' ? `${kurz(l.name)} macht gerade Pause.` : l.zustand === 'beginnt' ? `${kurz(l.name)} beginnt gerade.` : wann ? `${kurz(l.name)} ist ${wann} fertig.` : `${kurz(l.name)} wird gerade gedruckt.`;
+    return { text, ziel: { art: 'welt', welt: 'druck' } };
+  }
+  if (w.jahrestag) return { text: `${w.jahrestag.anlass} wurde ${kurz(w.jahrestag.name)} fertig.`, ziel: { art: 'bericht', projectId: w.jahrestag.projectId } };
+  if (w.geschafft) return { text: now.getHours() >= 16 ? 'Alles für heute erledigt. Schönen Feierabend.' : 'Alles für heute erledigt. Der Tag gehört dir.', ziel: { art: 'welt', welt: 'heute' } };
+  if (jahr) return jahresbild();
+  if (w.heute.length === 1) return { text: w.ueberfaellig ? `Eine Aufgabe wartet noch: ${kurz(w.heute[0].title)}.` : `Heute steht nur eins an: ${kurz(w.heute[0].title)}.`, ziel: { art: 'welt', welt: 'heute' } };
+  if (w.heute.length > 1) return { text: `${wort(w.heute.length)} Aufgaben ${w.ueberfaellig === w.heute.length ? 'warten auf dich' : 'für heute'}, zuerst ${kurz(w.heute[0].title, 28)}.`, ziel: { art: 'welt', welt: 'heute' } };
+  if (w.bereit) return { text: `${kurz(w.bereit.name)} kann in den Druck. Rolle und Drucker sind bereit.`, ziel: { art: 'projekt', projectId: w.bereit.projectId } };
+  const offen = w.projects.filter((p) => !p.deletedAt && !p.archivedAt && !p.isTemplate), vorn = [...offen].sort((a, b) => b.progress - a.progress)[0];
+  if (vorn && vorn.progress >= 50 && vorn.progress < 100) return { text: `${kurz(vorn.name)} ist bei ${Math.round(vorn.progress)} %. Zeit zum Weiterbauen.`, ziel: { art: 'projekt', projectId: vorn.id } };
+  if (vorn) return { text: `Alles ruhig. ${kurz(vorn.name)} wartet, bis du Lust hast.`, ziel: { art: 'projekt', projectId: vorn.id } };
+  return { text: w.projects.some((p) => !p.deletedAt) ? 'Die Werkbank ist frei. Was baust du als Nächstes?' : 'Die Werkbank ist frei. Womit fängst du an?', ziel: { art: 'neu', was: 'projekt' } };
+}

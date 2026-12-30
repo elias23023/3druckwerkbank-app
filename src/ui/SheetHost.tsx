@@ -11,7 +11,10 @@ import { BereichSheet, MenueSheet } from './Bereich';
 import { OrtSheet } from './OrtBogen';
 import { DatenschutzSheet } from './Datenschutz';
 import { WerkstattSheet } from './WerkstattBogen';
-import { AlleInselnSheet } from './AlleInseln';
+import { AlleInselnSheet, VorlagenSheet } from './AlleInseln';
+import { JahrbuchSheet } from './Jahrbuch';
+import { MaterialratSheet } from './Materialrat';
+import { TerminSheet } from '../forms/TerminForm';
 
 export function SheetHost({ sheet }: { sheet: SheetKind }) {
   switch (sheet.kind) {
@@ -35,6 +38,9 @@ export function SheetHost({ sheet }: { sheet: SheetKind }) {
     case 'ort': return <OrtSheet />;
     case 'datenschutz': return <DatenschutzSheet />;
     case 'werkstatt': return <WerkstattSheet />;
-    case 'inseln': return <AlleInselnSheet key={sheet.archiv ? 'archiv' : 'reihe'} archiv={sheet.archiv} />;
+    case 'termin': return <TerminSheet key={sheet.terminId ?? 'neu'} terminId={sheet.terminId} at={sheet.at} />;
+    case 'materialrat': return <MaterialratSheet key={sheet.zweck ?? ''} zweck={sheet.zweck} />;
+    case 'inseln': return sheet.vorlagen ? <VorlagenSheet /> : <AlleInselnSheet key={sheet.archiv ? 'archiv' : 'reihe'} archiv={sheet.archiv} />;
+    case 'jahrbuch': return <JahrbuchSheet />;
   }
 }

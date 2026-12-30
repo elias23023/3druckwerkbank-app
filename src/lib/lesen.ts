@@ -45,17 +45,18 @@ export const LESE_TITEL = 'Nur lesen: Ändern können Eigentümer und Bearbeiter
 /** Sheets whose fields and buttons change entries of the workshop. Everything else is a reader's own (settings, account, the
  *  workshop sheet, place, privacy, about, hints, the menu, the list of islands) and stays as it is. A sheet kind added later is
  *  free until it is named here; the store's guard still stops what it would write. */
-export const BEARBEITEN: ReadonlySet<string> = new Set(['projektForm', 'spule', 'geraet', 'geraetForm', 'geraete', 'druck', 'bericht', 'neuerDruck', 'version', 'abschliessen', 'projektDetail']);
+export const BEARBEITEN: ReadonlySet<string> = new Set(['projektForm', 'spule', 'geraet', 'geraetForm', 'geraete', 'druck', 'bericht', 'neuerDruck', 'version', 'abschliessen', 'projektDetail', 'termin']);
 export const bogenBearbeitet = (kind: string | undefined | null): boolean => !!kind && BEARBEITEN.has(kind);
 /** Sheets that are nothing but a way to write: an empty form for something new, planning a print, closing a project. There is
  *  nothing to read in them, so a reader does not get them locked and empty: the store answers the tap with its one sentence
  *  (src/store.ts, `openSheet` in the reader guard). A form of an entry that exists opens, read-only. */
-export function bogenNurZumSchreiben(s: { kind: string; projectId?: unknown; spoolId?: unknown; deviceId?: unknown; versionId?: unknown }): boolean {
+export function bogenNurZumSchreiben(s: { kind: string; projectId?: unknown; spoolId?: unknown; deviceId?: unknown; versionId?: unknown; terminId?: unknown }): boolean {
   switch (s.kind) {
     case 'projektForm': return !s.projectId;
     case 'spule': return !s.spoolId;
     case 'geraetForm': return !s.deviceId;
     case 'version': return !s.versionId;
+    case 'termin': return !s.terminId;
     case 'neuerDruck': case 'abschliessen': return true;
     default: return false;
   }

@@ -41,12 +41,8 @@ async function check(width, height) {
     const tab = name => page.locator('.sheet .tabs--raster').getByRole('button', { name, exact: true });
     const open = async project => {
       await page.goto(origin.origin + '/#/projekte/' + encodeURIComponent(project.id));
-      await page.locator(phone ? '.m-hero h2' : '.feld-kopf--projekt h1').filter({ hasText: project.name }).waitFor();
-      if (!phone) {
-        const toggle = page.locator('.falt__kopf').filter({ hasText: 'Tagebuch' });
-        if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
-      }
-      const launch = page.getByRole('button', { name: 'Tagebuch öffnen', exact: true });
+      await page.locator(phone ? '.m-hero h2' : '.innen-haupt h1').filter({ hasText: project.name }).waitFor();
+      const launch = page.locator('.mappe__zeile[data-fach="historie"]');
       if (phone) assert((await launch.boundingBox()).height >= 44);
       await launch.click();
       await field.waitFor();

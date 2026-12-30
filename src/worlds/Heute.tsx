@@ -15,9 +15,10 @@ import { IMoon, ICheck, IPlay, IPrinter, ISun, IWind, IDrop, IPlus, IChevR } fro
 import { navigate } from '../router';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { Abendsonne } from '../ui/Tagwerk';
-import { Tagesfeld, useTagesband } from '../ui/Tagesband';
+import { Tagesfeld, TerminKnopf, useTagesband } from '../ui/Tagesband';
 import { tipp } from '../ui/tipp';
 import { naechsterSchritt, type Schritt } from '../lib/naechsterSchritt';
+import { useStartSperre } from '../lib/startsperre';
 import { heuteErledigt, kindWort, tagesAufgaben, tagessatz, verschiebbar, type Aufgabenzeile } from '../lib/heuteplan';
 import { jetztWerte, regenAussicht, standText } from '../lib/wetterlage';
 import type { Project, Task } from '../types';
@@ -86,7 +87,8 @@ function Schrittzeile({ p, s, haupt }: { p: Project; s: Schritt; haupt: boolean 
 const ZEILEN = 6;
 export function Heute({ phase }: { phase: DayPhase }) {
   const now = useNow(10_000);   // (Runde 3, T9) percent and rest time of a print move every ten seconds (the full minute is one of the steps); it was every second
-  const { tasks, prints, projects, devices, settings, weather, spools } = useStore(useShallow((s) => ({ tasks: s.tasks, prints: s.prints, projects: s.projects, devices: s.devices, settings: s.settings, weather: s.weather, spools: s.spools })));
+  const { tasks, appointments, prints, projects, devices, settings, weather, spools } = useStore(useShallow((s) => ({ tasks: s.tasks, appointments: s.appointments, prints: s.prints, projects: s.projects, devices: s.devices, settings: s.settings, weather: s.weather, spools: s.spools })));
+  const sperre = useStartSperre();   // (the plan of the print world decides what can start, here too)
   const startNextPrint = useStore((s) => s.startNextPrint); const openSheet = useStore((s) => s.openSheet);
   const [zeigErledigt, setZeigErledigt] = useState(false);
   const minute = Math.floor(now.getTime() / 60_000);   // lists and windows move with the minute, not with every tick of the clock
@@ -106,9 +108,9 @@ export function Heute({ phase }: { phase: DayPhase }) {
   const pname = (id?: string) => projects.find((p) => p.id === id)?.name;
   const laufend = useMemo(() => activeProjects(projects).filter((p) => !p.isTemplate), [projects]);
   // nothing prints: what each running project waits for, the most pressing first, three at most
-  const schritte = useMemo(() => (zeilen.length ? [] : laufend.map((p) => ({ p, s: naechsterSchritt(p, mine, prints) })).filter((x): x is { p: Project; s: Schritt } => !!x.s).sort((a, b) => RANG[a.s.art] - RANG[b.s.art]).slice(0, 3)), [zeilen.length, laufend, mine, prints]);
+  const schritte = useMemo(() => (zeilen.length ? [] : laufend.map((p) => ({ p, s: naechsterSchritt(p, mine, prints, sperre) })).filter((x): x is { p: Project; s: Schritt } => !!x.s).sort((a, b) => RANG[a.s.art] - RANG[b.s.art]).slice(0, 3)), [zeilen.length, laufend, mine, prints, sperre]);
   // a printer that is free while its next print waits: one tap enters the start (the label names the print, not only the printer)
-  const startbar = printers.filter((d) => d.status === 'bereit' && !prints.some((p) => p.printerId === d.id && p.status === 'läuft')).map((d) => ({ d, p: queued.find((p) => p.printerId === d.id) })).filter((x) => !!x.p && !schritte.some((z) => z.s.art === 'starten' && z.s.printId === x.p?.id)).slice(0, 1);   // (not twice: a row of "Als Nächstes" may offer this start already)
+  const startbar = printers.filter((d) => d.status === 'bereit' && !prints.some((p) => p.printerId === d.id && p.status === 'läuft')).map((d) => ({ d, p: queued.find((p) => p.printerId === d.id) })).filter((x) => !!x.p && !sperre(x.p) && !schritte.some((z) => z.s.art === 'starten' && z.s.printId === x.p?.id)).slice(0, 1);   // (not twice: a row of "Als Nächstes" may offer this start already)
 
   // the weather right now: measured while fresh, else the running hour of the stored forecast (and the field says so), never an old value as the present
   const jetzt = useMemo(() => new Date(minute * 60_000), [minute]);
@@ -117,8 +119,8 @@ export function Heute({ phase }: { phase: DayPhase }) {
   // the day as one line at the foot: everything with an hour, day and night, rain, the solar window (src/ui/Tagesband.tsx)
   const band = useTagesband(now);
   // the greeting says the next thing; in the evening the Tagwerk speaks (what was done today)
-  const satz = useMemo(() => tagessatz({ tasks: mine, prints }, now, { abend: now.getHours() >= 18 ? tagwerk({ prints, devices }, now, { meldungen: gemeldet }).satz || undefined : undefined, amWerk: new Set(laeufe({ prints, devices }, now.getTime(), gemeldet).flatMap((l) => l.printId ?? [])) }), [mine, prints, devices, gemeldet, minute]); // eslint-disable-line react-hooks/exhaustive-deps
-  const jung = !printers.length && !laufend.length && !tasks.length;   // (a workshop with nothing in it yet: the greeting is the one calm sentence)
+  const satz = useMemo(() => tagessatz({ tasks: mine, prints, appointments }, now, { abend: now.getHours() >= 18 ? tagwerk({ prints, devices }, now, { meldungen: gemeldet }).satz || undefined : undefined, amWerk: new Set(laeufe({ prints, devices }, now.getTime(), gemeldet).flatMap((l) => l.printId ?? [])) }), [mine, prints, devices, appointments, gemeldet, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  const jung = !printers.length && !laufend.length && !tasks.length && !appointments.length;   // (a workshop with nothing in it yet: the greeting is the one calm sentence)
   const wo = (t: Task) => pname(t.projectId) ?? (t.deviceId ? devices.find((d) => d.id === t.deviceId)?.name : undefined) ?? kindWort(t.kind);
 
   return (
@@ -135,6 +137,7 @@ export function Heute({ phase }: { phase: DayPhase }) {
           </span>
           {band || jung ? null : <span>Heute steht nichts mit Uhrzeit an.</span>}
         </div>
+        {band ? null : <TerminKnopf className="heute-termin-neu" />}
       </div>
 
       {/* (30.12., wave C) the tasks have the left column to themselves: six rows and the line for a new one stand without rolling.

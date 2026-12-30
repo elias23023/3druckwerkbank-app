@@ -55,7 +55,7 @@ const quick = (page, sel, nth, i, j, at) => page.evaluate(async ({ sel, nth, i, 
 const judgeQuick = (name, r) => {
   if (!r || r.err) return say(false, name, r ? r.err : 'no answer');
   const d = Math.hypot(r.start.cx - r.mid.cx, r.start.cy - r.mid.cy), dw = Math.abs(r.start.w - r.mid.w);
-  say(d < 2 && dw < 2 && Math.abs(r.mid.cx - r.restI.cx) > 6, name, `${r.labels.join(' -> ')}: the bubble was at x ${r.mid.cx.toFixed(1)}, the new flow starts at x ${r.start.cx.toFixed(1)} (its label rests at ${r.restI.cx.toFixed(1)})`);
+  say(d < 2 && dw < 2 && Math.abs(r.mid.cx - r.restI.cx) > 6, name, `${r.labels.join(' -> ')}: the bubble was at x ${r.mid.cx.toFixed(1)}, the new flow starts at x ${r.start.cx.toFixed(1)}${dw < 2 ? '' : `, but ${dw.toFixed(1)} px wider or narrower`} (its label rests at ${r.restI.cx.toFixed(1)})`);
   say(Math.abs(r.end.cx - r.restJ.cx) < 1 && Math.abs(r.end.w - r.restJ.w) < 1.5 && r.running === 1 && r.chosen === 1, name + ': one bubble, at rest on the chosen label', '');
 };
 // one change inside a row: what answered (a flow, or a helper that shrinks and a bubble that wells up)
@@ -108,6 +108,9 @@ if (a.nur !== 'desktop') {
 if (a.nur !== 'handy') {
   const d = await openDesktop({ look: 'auto', zeit: 'tag', wetter: 'klar', scale: 1 }); const p = d.page;
   console.log('--- desktop');
+  // the filters of Projekte are there from 8 projects on (FILTER_AB), the example has 5: copies fill it up (archived ones do not count)
+  await p.evaluate(() => { const k = '3druckwerkbank:v1', j = JSON.parse(localStorage.getItem(k)), l = j.state.projects; for (let i = 0; l.length < 14; i++) l.push({ ...l[i], id: `kopie-${i}`, name: `${l[i].name} ${i + 2}` }); localStorage.setItem(k, JSON.stringify(j)); });
+  await p.reload(); await p.waitForTimeout(1500);
   await d.welt('projekte'); await d.park(); await p.waitForTimeout(800); await p.evaluate(HELP);
   const glass = await p.evaluate(() => [...document.querySelectorAll('.pills')].filter((g) => g.getClientRects().length && g.querySelector(':scope > button') && !g.classList.contains('pills--frei')).map((g) => __kids(g).filter((k) => { const b = getComputedStyle(k).backdropFilter; return b && b !== 'none'; }).length));
   say(glass.length > 0 && glass.every((x) => x === 0), 'Projekte: no label of a filter pool is a blurring glass of its own (the bubble would be hidden behind it)', glass.join(' '));
@@ -115,11 +118,12 @@ if (a.nur !== 'handy') {
   let c = await change(p, '.pills', 0, 'andere-zeile');
   if (c.err) console.log('     (status of Projekte stands on one line here: ' + c.err + ')'); else say(c.flows.length === 1 && c.ghosts === 1 && c.later === 0, 'another line: the old bubble shrinks away, the new one wells up, the helper is gone afterwards', `${c.lines} lines`);
   c = await change(p, '.pills', 0, 'gleiche-zeile'); say(!c.err && c.flows.length === 1 && c.ghosts === 0, 'one line: the bubble flows', c.err || `${c.flows[0]} ms`);
-  await d.welt('innen'); await d.park(); await p.waitForTimeout(900); await p.evaluate(HELP);
-  let ys = await stays(p, '.panel .tabs'); say(still(ys), 'inner world: the tabs of the picture panel stay where they are', ys.join(' '));
-  judgeQuick('quick taps, tabs of the inner world', await quick(p, '.panel .tabs', 0, 1, 2, 90));
+  await d.welt('wetter'); await d.park(); await p.waitForTimeout(900); await p.evaluate(HELP);
+  let ys = await stays(p, '.wx-tabs'); say(still(ys), 'Wetter: the tabs of the diagrams stay where they are', ys.join(' '));
+  judgeQuick('quick taps, tabs of Wetter', await quick(p, '.wx-tabs', 0, 1, 2, 90));
   await d.welt('material'); await d.park(); await p.waitForTimeout(900); await p.evaluate(HELP);
-  ys = await stays(p, '.panel--haupt .pills'); say(still(ys), 'Material: the filter under the roll list stays where it is', ys.join(' '));
+  await p.locator('.material-rat').click(); await p.waitForTimeout(900);   // (the shelf has filters from 11 spools on; the example has 9)
+  ys = await stays(p, '.mr .pills'); say(still(ys), 'Welches Material wofür: the row of purposes stays where it is', ys.join(' '));
   await d.close();
 }
 console.log(bad ? `\n${bad} of ${n} checks FAILED` : `\nall ${n} checks passed`); process.exit(bad ? 1 : 0);

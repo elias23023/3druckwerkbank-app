@@ -30,8 +30,8 @@ export function Weltkopf({ title, sub, children, width = '17.5%', className, bef
 }
 
 /**
- * The sentence of the day as a field of its own at the right edge, in the same place in every world (top right, under the
- * buttons of the top bar). It replaces the handwritten notes (.hand) the worlds used to carry. Only with „Spruch des Tages
+ * The sheet of the day as a field of its own at the right edge (top right, under the buttons of the top bar): on Start always,
+ * in the other worlds only when it tells of the workshop. It replaces the handwritten notes (.hand) the worlds used to carry. Only with „Spruch des Tages
  * anzeigen“ on; without it there is no field at all (never an empty one).
  * From the blue hour until the morning the sheet shows the Tagwerk instead (what was done today, src/ui/Tagwerk.tsx); on a day
  * without any event the quote stays. A click on the sheet turns it.
@@ -40,10 +40,12 @@ export function Spruchfeld({ start = false }: { start?: boolean }) {
   const show = useStore((s) => s.settings.showQuote);
   const now = useNow(10_000);   // (the sheet turns within seconds of the blue hour, after the lanterns have gone on)
   const blatt = useBlatt(now);
-  if (!show) return null;
+  // (Runde 3d) the quote itself stands on Start only: the same sentence on eight screens was wallpaper. In the other worlds the
+  // sheet comes when it has something to say about the workshop: in the evening what was done, on Sunday and Monday the week.
+  if (!show || (!start && !(blatt.wendbar && (blatt.abend || blatt.woche)))) return null;
   const tw = blatt.seite === 'tagwerk';
   return (
-    <PanelColumn side="right" top={start ? 'max(8%, calc(74px / var(--ui-scale, 1)))' : 'max(7.7%, calc(68px / var(--ui-scale, 1)))'} bottom="auto" width={start ? 'min(23.5cqw, 480px)' : '17cqw'}>
+    <PanelColumn side="right" top={start ? 'max(8%, calc(74px / var(--ui-scale, 1)))' : 'max(7.7%, calc(68px / var(--ui-scale, 1)))'} bottom="auto" width={start ? 'min(calc(23.5% * var(--ui-scale, 1)), 480px)' : 'calc(17% * var(--ui-scale, 1))'}>
       <aside className={`glass panel feld-spruch${tw ? ' feld-spruch--tw' : ''}${blatt.wendbar ? ' blatt--wendbar' : ''}`} data-turn={blatt.mal ? blatt.seite : undefined} aria-label={blattname(blatt)}
         onPointerMove={spiegelung} onPointerDown={spiegelung}>
         <Blattlandschaft abend={blatt.abend} />

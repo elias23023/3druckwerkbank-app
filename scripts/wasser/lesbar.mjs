@@ -1,0 +1,79 @@
+/**
+ * Can everything be read? Measures EVERY text of the app: its size on the glass and its contrast against the pixels behind it.
+ *
+ *   WASSER_APP=http://localhost:4173 node scripts/wasser/lesbar.mjs [--nur <word>] [--alles] [--bilder <folder>]
+ *
+ * Against a build, like all tools here, a good minute on a quiet machine, two under load; --nur takes a part. Exit 1 when something falls below what was agreed on 30.12.:
+ *   size       desktop 12 px, phone 13 px; on the phone 12 px for what is read at a glance and has no room (KLEIN_HANDY)
+ *   contrast   4.5 to 1, large letters (24 px, or 18.6 px bold) 3 to 1 (WCAG AA)
+ *   „Mehr Kontrast“   7 to 1 for every text (WCAG AAA); placeholders 4.5
+ *   „Schrift: Groß“   the smallest text a sixth larger than the agreed size
+ * The sizes come from the tokens --g-12 and --g-13 (src/styles/tokens.css, runde/groessen.css): a new rule uses them and no number.
+ * --nur takes the lines whose name holds the word (desktop, handy, hell, dunkel, kontrast, gross); --alles prints every page.
+ */
+import fs from 'node:fs';
+import { pw, openApp } from './lib.mjs';
+import { openDesktop } from './desktop-lib.mjs';
+import { lesen } from './lesbar-lib.mjs';
+
+const arg = (n) => { const i = process.argv.indexOf(n); return i < 0 ? undefined : process.argv[i + 1]; };
+const nur = arg('--nur'), bilder = arg('--bilder'), alles = process.argv.includes('--alles'); if (bilder) fs.mkdirSync(bilder, { recursive: true });
+
+/** phone, 12 px: axes and tiles of the diagrams, counters, the names under the tab bar, the workshop's name in the head */
+const KLEIN_HANDY = /wx-plot|wx-achse|wx-marke|wx-zeit|wx-feldtitel|wx-ruhig|m-tabs|nav\.glass|badge|brand|ws-chip|workshop|m-hours|\.hour|dband|\bcnt\b/;
+/** letters that are part of a picture: the dial of the island clock, the names on the glass in the rock, the unit in a brass instrument */
+const IM_BILD = /inseluhr|island__tafel|\bmi\b|mi-(einheit|wort|zahl|strich)|tk-day/;
+
+const WELTEN = ['start', 'heute', 'projekte', 'innen', 'druck', 'material', 'wetter', 'archiv'];
+const LAEUFE = [
+  { name: 'desktop hell Tag', format: '2000', ton: 'klar', zeit: 'tag', orte: [...WELTEN, 'bogen/einstellungen'] },
+  { name: 'desktop dunkel Nacht', format: '1920', ton: 'dunkel', zeit: 'nacht', orte: WELTEN },
+  { name: 'handy hell Tag', handy: true, ton: 'klar', zeit: 'tag', orte: [...WELTEN, 'bogen/einstellungen'] },
+  { name: 'handy dunkel Nacht', handy: true, ton: 'dunkel', zeit: 'nacht', orte: WELTEN },
+  { name: 'desktop hell Mehr Kontrast', format: '2000', ton: 'klar', zeit: 'tag', wahl: { kartenglas: 'kontrast' }, orte: ['heute', 'druck', 'material', 'wetter'] },
+  { name: 'desktop dunkel Mehr Kontrast', format: '1920', ton: 'dunkel', zeit: 'nacht', wahl: { kartenglas: 'kontrast' }, orte: ['heute', 'innen', 'archiv'] },
+  { name: 'handy hell Mehr Kontrast', handy: true, ton: 'klar', zeit: 'tag', wahl: { kartenglas: 'kontrast' }, orte: ['start', 'druck', 'wetter'] },
+  { name: 'desktop Schrift gross', format: '2000', ton: 'klar', zeit: 'tag', wahl: { schrift: 'gross' }, orte: ['heute', 'druck'] },
+  { name: 'handy Schrift gross', handy: true, ton: 'klar', zeit: 'tag', wahl: { schrift: 'gross' }, orte: ['heute', 'druck'] },
+].filter((l) => !nur || l.name.toLowerCase().includes(nur.toLowerCase()));
+if (!LAEUFE.length) { console.error(`--nur ${nur}: no line with this word`); process.exit(2); }
+
+const b = await pw.chromium.launch(); let fehler = 0, texte = 0; const beginn = Date.now();
+const messen = async (l) => {
+  const h = l.handy ? await openApp(b, 'chromium', { ton: l.ton, zeit: l.zeit, wetter: 'klar', reduced: true, scale: 1 })
+    : await openDesktop({ browser: b, format: l.format, ton: l.ton, zeit: l.zeit, wetter: 'klar', uhr: 'steht', reduced: true });
+  const { page } = h; const kontrast = l.wahl?.kartenglas === 'kontrast', gross = l.wahl?.schrift === 'gross';
+  if (l.wahl) {
+    await page.addInitScript((w) => { try { for (const [k, v] of Object.entries(w)) localStorage.setItem(`3druckwerkbank:${k}`, v); } catch { /* no storage */ } }, l.wahl);
+    await page.reload(); await page.waitForTimeout(2500);
+    const an = await page.evaluate(() => [document.documentElement.hasAttribute('data-mehr-kontrast'), document.documentElement.hasAttribute('data-schrift-gross')]);
+    if (an[0] !== kontrast || an[1] !== gross) { fehler++; console.log(`FAIL ${l.name}: the setting did not arrive`); }
+  }
+  let kleinste = 99, schwaechste = 99; const mangel = [];
+  for (const ort of l.orte) {
+    await h.closeSheet();
+    if (ort.startsWith('bogen/')) await h.sheet(ort.slice(6)); else if (ort === 'innen') await h.project(); else await h.go(l.handy ? `#/${ort}` : ort, 1000);
+    if (!l.handy) await h.park(); await page.waitForTimeout(500);
+    if (bilder) await page.screenshot({ path: `${bilder}/${l.name.replace(/ /g, '-')}-${ort.replace('/', '-')}.png` });
+    const rolle = ort.startsWith('bogen/') ? '.sheet .sheet__body' : l.handy ? '.m-main' : null; const gesehen = new Set(); let n = 0;
+    for (let seite = 0; seite < 8; seite++) {
+      for (const t of await lesen(page)) {
+        const key = t.wo + t.text + t.px; if (gesehen.has(key)) continue; gesehen.add(key); n++;
+        const boden = (l.handy ? (KLEIN_HANDY.test(t.wo) ? 12 : 13) : 12) * (gross ? 7 / 6 : 1);
+        if (!IM_BILD.test(t.wo) && !(gross && /tk__|island|lz-|inselschild|workshop|motto|ws-chip/.test(t.wo))) { kleinste = Math.min(kleinste, t.px); if (t.px < boden - 0.06) mangel.push(`${ort}: ${t.px} px, agreed ${Math.round(boden * 10) / 10}: „${t.text}“  ${t.wo}`); }
+        const soll = kontrast ? (t.wo.includes('input') || t.wo.includes('textarea') ? 4.5 : 7) : t.px >= 24 || (t.fett && t.px >= 18.6) || !/[\p{L}\p{N}]/u.test(t.text) ? 3 : 4.5;   // (a sign without a letter, a star, is a drawing: 3)
+        if (t.grund !== null && !t.gesperrt) { schwaechste = Math.min(schwaechste, t.grund); if (t.grund < soll - 0.03) mangel.push(`${ort}: contrast ${t.grund}, agreed ${soll}: „${t.text}“  ${t.wo}`); }
+      }
+      const weiter = rolle && await page.evaluate((s) => { const e = document.querySelector(s); if (!e || e.scrollTop + e.clientHeight >= e.scrollHeight - 4) return false; e.scrollTop += e.clientHeight * 0.8; return true; }, rolle);
+      if (!weiter) break; await page.waitForTimeout(150);
+    }
+    texte += n; if (alles) console.log(`     ${l.name}, ${ort}: ${n} texts`);
+  }
+  await h.close(); fehler += mangel.length;
+  console.log(`${mangel.length ? 'FAIL' : 'ok  '} ${l.name}: smallest ${kleinste} px, weakest contrast ${schwaechste} to 1`); for (const m of [...new Set(mangel)].slice(0, 30)) console.log(`       ${m}`);
+};
+// three lines at a time, each in a window of its own: nothing here measures time, the pictures stand still
+const offen = [...LAEUFE]; await Promise.all([1, 2, 3].map(async () => { for (let l = offen.shift(); l; l = offen.shift()) await messen(l); }));
+await b.close();
+console.log(`${texte} texts in ${Math.round((Date.now() - beginn) / 1000)} s: ${fehler ? `${fehler} below what was agreed` : 'all as agreed'}`);
+process.exit(fehler ? 1 : 0);

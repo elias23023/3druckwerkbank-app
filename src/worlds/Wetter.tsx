@@ -16,7 +16,7 @@ import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { PanelColumn, Panel, Stat } from '../ui/Glass';
 import { WeatherIcon } from '../ui/WeatherIcon';
 import { reiterTasten } from '../ui/reiterTasten';
-import { LuftVerlauf, NiederschlagVerlauf, RECHTS, Saeulen, SolarVerlauf, Sonnenbogen, Spanne, TemperaturVerlauf, UvVerlauf, WindVerlauf, niederschlagSumme, spanneBereich, tagesReihen, windAus, zahl } from '../ui/WetterDiagramme';
+import { LuftVerlauf, NiederschlagVerlauf, RECHTS, Saeulen, SolarVerlauf, Sonnenbogen, Spanne, TemperaturVerlauf, UvVerlauf, WindVerlauf, niederschlagSumme, spanneBereich, stundeSatz, tagesReihen, windAus, zahl } from '../ui/WetterDiagramme';
 import { ISun, IClock, ICal, IEnergy, IRefresh, IWind, IDrop, IThermo, IBolt, IInfo, IWrench } from '../ui/Icons';
 
 /** The views of the large panel: what was always there (the next 24 hours, now with the temperature as a diagram), and the diagrams of src/ui/WetterDiagramme.tsx. */
@@ -171,7 +171,7 @@ export function Wetter() {
             <div className="wx-zelle wx-zelle--stunden"><span className="xs faint wx-notiz">{solar ? `Kacheln: Regenrisiko der Stunde · Balken: Solarstrom-Schätzung (${zahl(settings.pvKwp, settings.pvKwp % 1 ? 1 : 0)} kWp)` : 'Kacheln: Regenrisiko der Stunde'}</span><TemperaturVerlauf stunden={hours} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} tage={alleTage} hoehe={74} links={LINKS} ohneAchse /></div>
             <div className="hours wx-kacheln" style={{ gridTemplateColumns: `repeat(${hours.length}, minmax(0, 1fr))`, paddingLeft: LINKS, paddingRight: RECHTS }}>
               {hours.map((h, i) => (
-                <div key={h.time} className={`hour${i === 0 ? ' now' : ''}${wahl === i ? ' wx-gewaehlt' : ''}`} onMouseEnter={() => setWahl(i)} onMouseLeave={() => setWahl(null)} title={`${fmtTime(h.time)} bis ${fmtTime(new Date(new Date(h.time).getTime() + 3600_000))}: ${wmo(h.code).label}, ${h.precipProb} % Regenrisiko${h.precip >= 0.1 ? `, ${zahl(h.precip, 1)} mm` : ''}${solar ? `, ${fmtNum(pvKw(h.ghi, settings.pvKwp), 1)} kW Solarstrom (Schätzung)` : ''}`}>
+                <div key={h.time} role="img" aria-label={stundeSatz(h, i === 0)} className={`hour${i === 0 ? ' now' : ''}${wahl === i ? ' wx-gewaehlt' : ''}`} onMouseEnter={() => setWahl(i)} onMouseLeave={() => setWahl(null)} title={`${fmtTime(h.time)} bis ${fmtTime(new Date(new Date(h.time).getTime() + 3600_000))}: ${wmo(h.code).label}, ${h.precipProb} % Regenrisiko${h.precip >= 0.1 ? `, ${zahl(h.precip, 1)} mm` : ''}${solar ? `, ${fmtNum(pvKw(h.ghi, settings.pvKwp), 1)} kW Solarstrom (Schätzung)` : ''}`}>
                   <span className="muted">{i === 0 ? 'jetzt' : h.time.slice(11, 13) === '00' ? <b className="wx-tagname">{fmtDayShort(h.time).replace(/\.$/, '')}</b> : fmtTime(h.time).slice(0, 2)}</span>
                   <WeatherIcon code={h.code} isDay={h.isDay} size={18} />
                   <b>{fmtNum(h.temp)}°</b>
@@ -233,7 +233,7 @@ export function Wetter() {
       <Panel title="7 Tage" icon={<ICal />} delay={140}>
         {!tage.length ? <p className="muted small">{d?.daily.length ? 'Die gespeicherte Vorhersage reicht nicht mehr bis heute.' : laedt ? 'Wird geladen …' : 'Keine Vorhersage: Der Wetterdienst ist nicht erreichbar.'}</p> : null}
         <div className="days days--spanne">
-          {tage.map((day) => <div key={day.date}><span className="muted">{day.date === heute ? 'Heute' : fmtDayShort(day.date)}</span><WeatherIcon code={day.code} size={18} /><span className="xs muted ellipsis">{wmo(day.code).label}</span><span className="muted wx-grad">{zahl(day.tmin)}°</span><Spanne tmin={day.tmin} tmax={day.tmax} lo={spLo} hi={spHi} jetzt={day.date === heute ? cur?.temp : undefined} /><b className="wx-grad">{zahl(day.tmax)}°</b><span className="xs muted" style={{ textAlign: 'right' }}>{fmtNum(day.precipSum, 1)} mm</span></div>)}
+          {tage.map((day) => <div key={day.date} role="img" aria-label={`${day.date === heute ? 'Heute' : fmtDayShort(day.date)}: ${wmo(day.code).label}, ${zahl(day.tmin)} bis ${zahl(day.tmax)} Grad, ${fmtNum(day.precipSum, 1)} mm Niederschlag`}><span className="muted">{day.date === heute ? 'Heute' : fmtDayShort(day.date)}</span><WeatherIcon code={day.code} size={18} /><span className="xs muted ellipsis">{wmo(day.code).label}</span><span className="muted wx-grad">{zahl(day.tmin)}°</span><Spanne tmin={day.tmin} tmax={day.tmax} lo={spLo} hi={spHi} jetzt={day.date === heute ? cur?.temp : undefined} /><b className="wx-grad">{zahl(day.tmax)}°</b><span className="xs muted" style={{ textAlign: 'right' }}>{fmtNum(day.precipSum, 1)} mm</span></div>)}
         </div>
       </Panel>
       )}

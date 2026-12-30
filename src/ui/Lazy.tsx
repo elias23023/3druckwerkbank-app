@@ -72,7 +72,6 @@ export const Archiv = part(() => import('../worlds/Archiv').then((m) => m.Archiv
 // The phone shell and what only some of its pages need
 export const Mobile = part(() => import('../mobile/Mobile').then((m) => m.Mobile), 'handy');
 export const MWetter = part(() => import('../mobile/MWetter').then((m) => m.MWetter), 'handy');
-export const NotesField = part(() => import('../forms/ProjektDetail').then((m) => m.NotesField), 'handy');
 export const BambuKarte = part(() => import('./BambuLive').then((m) => m.BambuKarte), 'handy');
 export const BambuWerte = part(() => import('./BambuLive').then((m) => m.BambuWerte), 'handy');
 export const BambuAmsFeld = part(() => import('./BambuLive').then((m) => m.BambuAmsFeld), 'handy');
@@ -90,7 +89,7 @@ const isMobile = () => window.matchMedia(MOBILE_QUERY).matches;
  */
 export function firstParts(route: Route): Promise<unknown> {
   const need: Array<{ preload: () => Promise<unknown> }> = [];
-  if (isMobile()) { need.push(Mobile); if (route.world === 'wetter') need.push(MWetter); if (route.world === 'druck') need.push(BambuKarte); if (route.world === 'projekte' && route.projectId) need.push(NotesField); }
+  if (isMobile()) { need.push(Mobile); if (route.world === 'wetter') need.push(MWetter); if (route.world === 'druck') need.push(BambuKarte); }
   else if (route.world === 'projekte' && route.projectId) need.push(ProjektInnen, Projekte); // (an unknown project shows the list)
   else if (route.world !== 'start') need.push({ heute: Heute, projekte: Projekte, druck: Druck, material: Material, wetter: Wetter, archiv: Archiv }[route.world]);
   if (!need.length) return Promise.resolve();

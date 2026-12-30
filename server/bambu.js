@@ -35,6 +35,18 @@ export function mergeReport(old, part, depth = 0) {
   for (const [k, v] of Object.entries(part)) { if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue; if (!Object.hasOwn(out, k) && --room < 0) continue; out[k] = isObj(v) || Array.isArray(v) ? mergeReport(out[k], v, depth + 1) : v; }
   return out;
 }
+/**
+ * The picture of a printer with one more report in it, and how much it holds. The limit per object (MAX_KEYS) does not bound the whole:
+ * objects inside objects, each with new names, grew it by every message for as long as the server ran. It is only measured after
+ * half a megabyte has come in since the last time (a real picture is 10 to 30 kB, a report 1 kB); too large, it starts anew.
+ */
+export const MAX_PICTURE = 512 * 1024;
+export function addReport(old, print) {
+  const come = (old?.come ?? 0) + JSON.stringify(print).length; const raw = mergeReport(old?.raw, print);
+  if (come <= MAX_PICTURE) return { raw, come };
+  const size = JSON.stringify(raw).length; if (size <= MAX_PICTURE) return { raw, come: size > MAX_PICTURE / 2 ? size / 2 : 0 };
+  const fresh = mergeReport(undefined, print); return JSON.stringify(fresh).length <= MAX_PICTURE ? { raw: fresh, come: 0 } : { raw: {}, come: 0 };
+}
 const fin = (v) => { const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v; return typeof n === 'number' && Number.isFinite(n) ? n : undefined; };
 const within = (v, lo, hi) => { const n = fin(v); return n !== undefined && n >= lo && n <= hi ? n : undefined; };
 const text = (v, max) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
@@ -171,12 +183,21 @@ export function mountBambu(api, d) {
   const secret = env.APP_SECRET ? crypto.createHash('sha256').update(String(env.APP_SECRET)).digest() : null;
   const seal = (text) => { const iv = crypto.randomBytes(12); const c = crypto.createCipheriv('aes-256-gcm', secret, iv); const body = Buffer.concat([c.update(text, 'utf8'), c.final()]); return [iv, c.getAuthTag(), body].map((b) => b.toString('base64')).join('.'); };
   const open = (sealed) => { const [iv, tag, body] = String(sealed).split('.').map((s) => Buffer.from(s, 'base64')); const c = crypto.createDecipheriv('aes-256-gcm', secret, iv); c.setAuthTag(tag); return Buffer.concat([c.update(body), c.final()]).toString('utf8'); };
+  /** The body of an answer from outside, counted while it is read: over `max` it is given up (leaving the loop cancels it) and counts as empty. */
+  async function readUpTo(r, max) { const parts = []; let n = 0; for await (const c of r.body ?? []) { n += c.length; if (n > max) return Buffer.alloc(0); parts.push(c); } return Buffer.concat(parts); }
+  /** Preview pictures kept in memory: 24 per workshop, and 40 MB for all workshops together (the workshop that adds one gives up its oldest first). */
+  const PICTURES = 40_000_000; const pictureBytes = () => [...links.values()].reduce((a, l) => a + [...l.pictures.values()].reduce((b, p) => b + p.buf.length, 0), 0);
+  function keepPicture(l, task, pic) {
+    l.pictures.set(task, pic);
+    while (l.pictures.size > 24 || (l.pictures.size > 1 && pictureBytes() > PICTURES)) l.pictures.delete(l.pictures.keys().next().value);
+    if (pictureBytes() > PICTURES) l.pictures.delete(task);
+  }
   const links = new Map(); // workshop id -> { stopReports, status, devices: Map(dev_id -> info), timer }
   const mask = (a) => String(a).replace(/^(.).*(@.*)$/, '$1…$2');
 
   async function call(path, { token, json } = {}) {
     const r = await fetch(API + path, { method: json ? 'POST' : 'GET', headers: { 'User-Agent': UA, Accept: 'application/json', ...(json ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: json ? JSON.stringify(json) : undefined, signal: AbortSignal.timeout(15_000) });
-    let j = null; try { j = await r.json(); } catch { j = null; }
+    let j = null; try { j = JSON.parse((await readUpTo(r, 8_000_000)).toString('utf8')); } catch { j = null; } // (a page of the library with 100 spools: about 60 kB)
     return { status: r.status, j: j && typeof j === 'object' ? j : {} };
   }
   async function listDevices(token) {
@@ -198,7 +219,7 @@ export function mountBambu(api, d) {
   function merge(l, wid, devId, print) {
     const cur = l.devices.get(devId); if (!cur || !print || typeof print !== 'object') return;
     const before = cur.live ?? {};
-    const raw = mergeReport(cur.raw, print), live = liveOf(raw); cur.raw = raw; cur.live = { ...live, at: Date.now() }; /* reckoned first: a report that cannot be read leaves the picture as it was */ cur.online = true; cur.job = pickJob(cur);
+    const next = addReport({ raw: cur.raw, come: cur.come }, print), live = liveOf(next.raw); cur.raw = next.raw; cur.come = next.come; cur.live = { ...live, at: Date.now() }; /* reckoned first: a report that cannot be read leaves the picture as it was */ cur.online = true; cur.job = pickJob(cur);
     // a new job (another file, or printing begins): ask the cloud once what it knows about it (weight, filaments)
     const busy = (st) => st === 'RUNNING' || st === 'PREPARE' || st === 'PAUSE';
     if (cur.live.file !== before.file || busy(cur.live.state) !== busy(before.state)) {
@@ -319,11 +340,10 @@ export function mountBambu(api, d) {
       try {
         const r = await fetch(address, { redirect: 'error', headers: { 'User-Agent': UA, Accept: 'image/*' }, signal: AbortSignal.timeout(10_000) });
         const len = Number(r.headers.get('content-length') ?? 0);
-        // counted while reading: an answer without Content-Length must not be read into memory as a whole (leaving the loop cancels it)
-        if (r.ok && len <= 3_000_000 && r.body) { const parts = []; let n = 0; for await (const c of r.body) { n += c.length; if (n > 3_000_000) { parts.length = 0; break; } parts.push(c); } const buf = Buffer.concat(parts); const type = buf.length ? pictureType(buf) : null; if (type) pic = { type, buf }; }
+        if (r.ok && len <= 3_000_000) { const buf = await readUpTo(r, 3_000_000); const type = buf.length ? pictureType(buf) : null; if (type) pic = { type, buf }; }
       } catch { /* not reachable, or a redirect */ }
       if (!pic) fail(404, 'Kein Vorschaubild.');
-      l.pictures.set(task, pic); if (l.pictures.size > 24) l.pictures.delete(l.pictures.keys().next().value);
+      keepPicture(l, task, pic);
     }
     res.set({ 'Content-Type': pic.type, 'Content-Length': String(pic.buf.length), 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).end(pic.buf);
   }));

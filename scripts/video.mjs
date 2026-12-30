@@ -40,14 +40,14 @@ await page.getByRole('button', { name: /Projekt öffnen/ }).click(); await wait(
 await glide(1200, 450, 500, 600, 1800);
 const ms = page.locator('.ms').nth(4).locator('button').first();
 await ms.hover(); await wait(400); await ms.click(); await wait(1600);
-await page.locator('.bottom-row .panel').nth(0).locator('button[title="Alles anzeigen"]').click(); await wait(2200);
+await page.locator('.innen-aufgaben').locator('button[title="Alles anzeigen"]').click(); await wait(2200);
 await page.keyboard.press('Escape'); await wait(800);
 await page.locator('.back').click(); await wait(2400);
 
 // 3D-Druck, Material, Wetter, Archiv
 await dock('3D-Druck'); await glide(960, 540, 1400, 400, 1800); await glide(1400, 400, 700, 700, 1800);
 await dock('Material');
-await page.locator('.spool-grid .item').first().click(); await wait(2600);
+await page.locator('.regal__rolle').first().click(); await wait(2600);
 await page.keyboard.press('Escape'); await wait(900);
 await dock('Wetter'); await glide(960, 540, 400, 700, 1600); await glide(400, 700, 1500, 500, 1800);
 await dock('Archiv');

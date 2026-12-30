@@ -14,7 +14,8 @@
  *                   of that print is locked there, the step says so instead of "Start eintragen" ("Rolle wechseln" when the
  *                   reason is the spool, else "Druck ansehen"), with the reason in `hinweis` and `gesperrt`. Without
  *                   `sperre` nothing changes.
- *   3. planen       the project has no print at all ("Druck planen"), unless it already counts as done (see 5.).
+ *   3. planen       the project has no print at all ("Druck planen"), unless it already counts as done (see 5.), or it stands
+ *                   before the printing (Idee, Konstruktion, Planung) and has an open task: then the task is the step.
  *   4. aufgabe      an open task of the project, the first by `order` (same order: the first in the list).
  *   5. abschliessen nothing of the project runs or waits, no task is open, and the project counts as done: every milestone is
  *                   reached or skipped, or its station is "Abgeschlossen", or it has no milestones and its progress is 100 %
@@ -27,7 +28,8 @@
  * Tie-breaks that were decided here:
  *   - A due result comes before everything, also before a waiting print of the same project (the printer is not free anyway).
  *   - A print with status "geplant" waits, but is never "in front": only a "wartend" print can be started (store: startNextPrint).
- *   - A fresh project with open tasks still gets "Druck planen" first: without a print nothing of the workshop moves.
+ *   - "Altes Teil vermessen" comes before "Druck planen": before the part is drawn there is nothing to print. From "Vorbereitung"
+ *     on, a project without a print gets "Druck planen" first, whatever tasks it has.
  *   - A failed print brings its own task ("Ursache prüfen", store: finishPrint), so the task comes before "Druck neu planen".
  *   - All milestones reached wins over "Druck planen" (somebody who ticked everything is done, with or without a print in
  *     the app) and over "Druck neu planen".
@@ -42,6 +44,8 @@ export type Sperre = (pr: PrintJob) => string | undefined;
 type Kern = Pick<Project, 'id' | 'stage' | 'progress' | 'milestones' | 'archivedAt'>;
 
 const zeit = (iso?: string) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? t : undefined; };
+/** the stations before anything can be printed */
+const VOR_DEM_DRUCK = new Set<Project['stage']>(['Idee', 'Konstruktion', 'Planung']);
 const misslungen = (p: PrintJob) => p.status === 'fehlgeschlagen' || p.result === 'fehldruck';
 
 /** what the reckoning needs to know about the project, worked out once */
@@ -75,7 +79,7 @@ export function naechsterSchritt(p: Kern, tasks: readonly Task[], prints: readon
     if (grund) { const rolle = /Rolle/.test(grund); return { art: 'starten', titel: rolle ? 'Rolle wechseln' : 'Druck ansehen', hinweis: `„${v.name}“ kann nicht starten: ${grund}.`, printId: v.id, gesperrt: grund, rolle }; }
     return { art: 'starten', titel: 'Start eintragen', hinweis: `„${v.name}“ wartet auf den Start.`, printId: v.id };
   }
-  if (l.mine.length === 0 && !l.fertig) return { art: 'planen', titel: 'Druck planen', hinweis: 'Noch ist kein Druck geplant.' };
+  if (l.mine.length === 0 && !l.fertig && !(l.offen.length && VOR_DEM_DRUCK.has(p.stage))) return { art: 'planen', titel: 'Druck planen', hinweis: 'Noch ist kein Druck geplant.' };
   if (l.offen.length) return { art: 'aufgabe', titel: l.offen[0].title, hinweis: l.offen.length === 1 ? 'Eine Aufgabe ist offen.' : `Die erste von ${l.offen.length} offenen Aufgaben.`, taskId: l.offen[0].id };
   if (l.aktiv) return undefined;
   if (l.fertig) return { art: 'abschliessen', titel: 'Projekt abschließen', hinweis: p.milestones.length > 0 && !l.meilenstein ? 'Alle Meilensteine sind erreicht.' : 'Nichts ist mehr offen.' };
@@ -83,15 +87,19 @@ export function naechsterSchritt(p: Kern, tasks: readonly Task[], prints: readon
   return undefined;
 }
 
-/**
- * Why a running project has no step right now, as one short sentence for the place where the step would stand
- * (undefined when there is a step, and for an archived project).
- */
-export function ohneSchritt(p: Kern, tasks: readonly Task[], prints: readonly PrintJob[]): string | undefined {
+/** Why a project has no step right now, and what the sentence is about: the print to look at, or the milestone to tick. */
+export interface Ruhe { satz: string; printId?: string; milestoneId?: string }
+export function ruhelage(p: Kern, tasks: readonly Task[], prints: readonly PrintJob[]): Ruhe | undefined {
   if (p.archivedAt || naechsterSchritt(p, tasks, prints)) return undefined;
   const l = lage(p, tasks, prints);
-  if (l.laeuft.length) return l.laeuft.length === 1 ? `Der Druck „${l.laeuft[0].name}“ läuft.` : `${l.laeuft.length} Drucke laufen.`;
-  if (l.wartet.length) return l.wartet.length === 1 ? `„${l.wartet[0].name}“ wartet in der Warteschlange.` : `${l.wartet.length} Drucke warten in der Warteschlange.`;
-  if (l.meilenstein) return `Meilenstein „${l.meilenstein.title}“ ist offen.`;
+  if (l.laeuft.length) return { printId: l.laeuft[0].id, satz: l.laeuft.length === 1 ? `Der Druck „${l.laeuft[0].name}“ läuft.` : `${l.laeuft.length} Drucke laufen.` };
+  if (l.wartet.length) return { printId: l.wartet[0].id, satz: l.wartet.length === 1 ? `„${l.wartet[0].name}“ wartet in der Warteschlange.` : `${l.wartet.length} Drucke warten in der Warteschlange.` };
+  if (l.meilenstein) return { milestoneId: l.meilenstein.id, satz: `Meilenstein „${l.meilenstein.title}“ ist offen.` };
   return undefined;
 }
+
+/**
+ * The same as one short sentence, for the place where the step would stand
+ * (undefined when there is a step, and for an archived project).
+ */
+export const ohneSchritt = (p: Kern, tasks: readonly Task[], prints: readonly PrintJob[]): string | undefined => ruhelage(p, tasks, prints)?.satz;

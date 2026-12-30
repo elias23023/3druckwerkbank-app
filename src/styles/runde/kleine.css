@@ -9,10 +9,10 @@
 /* A small select inside a row (drying profile, status of a tool or a version). It had its font size as an inline style (11 and
    12 px), which also held on the phone: under 16 px iOS zooms into the field. Desktop sizes as before, phone 16 px and a
    full tap target. */
-.wahl-klein { font-size: 12px; padding: 2px 6px; min-height: 27px; }
+.wahl-klein { font-size: var(--g-12); padding: 2px 6px; min-height: 27px; }
 .m-shell .wahl-klein { font-size: 16px; padding: 8px 10px; min-height: 40px; max-width: 100%; }
 /* a whole field with the small font on the desktop ("Herstellerfarbe …"); on the phone it is a field like the others */
-.stage .feld-klein { font-size: 12px; }
+.stage .feld-klein { font-size: var(--g-12); }
 
 /* A small button of these forms that stands in the body of a sheet: a full tap target on the phone, nothing changes on the desktop. */
 .m-shell .tippziel { min-height: 40px; min-width: 40px; justify-content: center; }

@@ -87,12 +87,12 @@ async function probe(page, width, tone) {
 
   if (mobile) {
     await page.locator('.m-main .m-row--click:has(.progress)').first().click();
-    await page.getByRole('button', { name: 'Meilensteine: alles anzeigen', exact: true }).click();
+    await page.locator('.pfortschritt').click();
   } else {
-    await marker(page.locator('.feld-kopf .pills > button.pill--on').first(), 'Projektfilter');
-    await focus(page.locator('.feld-kopf select.filter-select').first(), 'Projektauswahl');
+    // (the filters of the row are there from 8 projects on; the example has 5)
+    await focus(page.locator('.hero-schritt').first(), 'Nächster Schritt');
     await page.getByRole('button', { name: /Projekt öffnen/ }).first().click();
-    await page.locator('.panel__head').filter({ hasText: 'Meilensteine' }).locator('[title="Alles anzeigen"]').click();
+    await page.locator('.pfortschritt').click();
   }
   const tick = page.locator('.sheet .check').first();
   await focus(tick, 'Meilenstein');
@@ -119,7 +119,7 @@ async function probe(page, width, tone) {
     await page.locator('.topbar [aria-label="Einstellungen"]').click();
   }
   await focus(page.locator('.sheet .field input.input').first(), 'Textfeld');
-  const glass = page.getByRole('group', { name: 'Glas für Tageskarte und Ideenfeld' })
+  const glass = page.getByRole('group', { name: 'Glas und Kontrast' })
     .getByRole('button', { name: 'Flüssigglas', exact: true });
   await focus(glass, 'Umschalter');
   await glass.press('Space');

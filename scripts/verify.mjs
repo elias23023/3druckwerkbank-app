@@ -50,15 +50,15 @@ await page.goto(`${base}/#/wetter`); await page.waitForTimeout(500);
 check('Wetter: chips around island', (await page.locator('.wchip').count()) === 5);
 await page.keyboard.press('0'); await page.waitForTimeout(300); check('Key 0 → start', (await page.evaluate(() => location.hash)) === '#/start');
 await page.goto(`${base}/#/projekte/p-sensorhalter`); await page.waitForTimeout(600);
-check('Inner world: 8 panels around island', (await page.locator('.ui .panel').count()) >= 8);
-check('Inner world: tools panel', (await page.getByText('Werkzeuge').count()) > 0);
+check('Inner world: one main field and the fields beside it', (await page.locator('.ui .innen-haupt').count()) === 1 && (await page.locator('.ui .panel').count()) >= 4);
+check('Inner world: tools in the folder', (await page.locator('.mappe__zeile[data-fach="werkzeuge"]').count()) > 0);
 await page.getByPlaceholder('Aufgabe hinzufügen …').fill('Playwright-Testaufgabe'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
 await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(600);
 check('Task persists after reload', (await page.getByText('Playwright-Testaufgabe').count()) > 0);
 await page.locator('.ms').nth(4).locator('button').first().click(); await page.waitForTimeout(300);
-check('Milestone toggle updates progress text', /\d+ %/.test(await page.locator('.ui .panel:not(.feld-kopf)').first().textContent()));
+check('Milestone toggle updates progress text', /\d+ %/.test(await page.locator('.ui .innen-haupt').textContent()));
 // detail sheet with checklist
-await page.locator('.bottom-row .panel').first().locator('button[title="Alles anzeigen"]').click(); await page.waitForTimeout(400);
+await page.locator('.innen-aufgaben button[title="Alles anzeigen"]').click(); await page.waitForTimeout(400);
 await page.getByText('+ Druckvorbereitung').click(); await page.waitForTimeout(300);
 check('Checklist template inserted', (await page.getByText('Slicer-Einstellungen kontrollieren').count()) > 0);
 await page.keyboard.press('Escape'); await page.waitForTimeout(200);
@@ -228,14 +228,13 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
 {
   const c = await openContext(ctxOpts); const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(String(e)));
   await pg.goto(`${base}/#/projekte/p-zahnrad`, { waitUntil: 'networkidle' }); await pg.waitForTimeout(500);
-  await pg.locator('.bottom-row .panel', { hasText: 'Werkzeuge' }).locator('.falt__kopf[aria-expanded="false"]').click(); await pg.waitForTimeout(250); // (the panel is folded)
-  await pg.locator('.bottom-row .panel', { hasText: 'Werkzeuge' }).locator('button', { hasText: 'Werkzeug zuordnen' }).click(); await pg.waitForTimeout(250);
+  await pg.locator('.leerreihe button', { hasText: 'Werkzeug' }).click(); await pg.waitForTimeout(250);
   await pg.locator('.sheet button', { hasText: 'Neues Werkzeug' }).click(); await pg.waitForTimeout(250);
   await pg.locator('.sheet input[placeholder="z. B. Seitenschneider"]').fill('Zahnradlehre');
   await pg.locator('.sheet__foot button', { hasText: 'Speichern' }).click(); await pg.waitForTimeout(300);
   const st = await pg.evaluate(() => { const s = JSON.parse(localStorage.getItem('3druckwerkbank:v1')).state; const t = s.devices.find((x) => x.name === 'Zahnradlehre'); return { tool: !!t, assigned: !!t && (s.projects.find((p) => p.id === 'p-zahnrad').toolIds ?? []).includes(t.id) }; });
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(250);
-  const shown = await pg.locator('.bottom-row .panel', { hasText: 'Werkzeuge' }).locator('text=Zahnradlehre').count();
+  const shown = await pg.locator('.mappe__zeile[data-fach="werkzeuge"]').locator('text=Zahnradlehre').count();
   check('Tool created from a project is assigned and shown', st.tool && st.assigned && shown === 1 && errs.length === 0, `${JSON.stringify(st)} shown=${shown} ${errs.join('|')}`);
   // a finished estimate never books by itself: the print waits for the result
   await pg.evaluate(() => { const k = '3druckwerkbank:v1'; const j = JSON.parse(localStorage.getItem(k)); const p = j.state.prints.find((x) => x.status === 'läuft'); p.startedAt = new Date(Date.now() - (p.estimatedMinutes + 5) * 60000).toISOString(); localStorage.setItem(k, JSON.stringify(j)); });
@@ -289,7 +288,7 @@ check('Mobile: task toggle removes it from open list', (await pm.locator('.m-mai
 await pm.locator('.m-tabs button', { hasText: 'Projekte' }).click(); await pm.waitForTimeout(400);
 await pm.locator('.m-row--click').first().click(); await pm.waitForTimeout(500);
 check('Mobile: project card opens', /#\/projekte\/p-/.test(await pm.evaluate(() => location.hash)) && (await pm.locator('.m-hero h2').count()) === 1);
-await pm.locator('.m-hero').locator('..').getByText('Druck planen').click(); await pm.waitForTimeout(400);
+await pm.locator('.m-projekt .mehrmenue > .btn').click(); await pm.locator('.m-projekt [role="menuitem"]', { hasText: 'Druck planen' }).click(); await pm.waitForTimeout(400);
 check('Mobile: sheet opens as bottom sheet', (await pm.locator('.sheet').count()) === 1 && (await pm.locator('.sheet').evaluate((e) => getComputedStyle(e).position)) === 'fixed');
 await pm.keyboard.press('Escape'); await pm.waitForTimeout(300);
 await pm.locator('.m-head button[aria-label="Suche"]').click(); await pm.waitForTimeout(300);
@@ -298,7 +297,7 @@ check('Mobile: search finds spool', /PETG/i.test(await pm.locator('.cmd__item').
 await pm.keyboard.press('Escape');
 await pm.locator('.m-tabs button', { hasText: 'Mehr' }).click(); await pm.waitForTimeout(400); await pm.locator('.m-main .m-row--click', { hasText: 'Material' }).click(); await pm.waitForTimeout(900);   // the material is a page behind "Mehr" (the weather has its tab now)
 check('Mobile: material page of its own', /#\/material/.test(await pm.evaluate(() => location.hash)) && (await pm.locator('.m-back').count()) === 1 && (await pm.locator('.m-bg img[src*="seite-material"]').count()) >= 1);
-check('Mobile: spool list', (await pm.locator('.m-main .m-row--click').count()) >= 5);
+check('Mobile: spool list', (await pm.locator('.m-main .regal__rolle').count()) >= 5);
 const tabBox = await pm.locator('.m-tabs').boundingBox();
 check('Mobile: tab bar inside viewport', !!tabBox && tabBox.y + tabBox.height <= 845, JSON.stringify(tabBox));
 // "Mehr": material and archive are pages of their own, with their own picture; the weather is a tab; account and settings behind one drop
@@ -323,7 +322,7 @@ const ticked = await pm.evaluate(() => JSON.parse(localStorage.getItem('3druckwe
 await pm.waitForTimeout(600); const gefaltet = await shopRow.count(); await pm.locator('.m-main [data-einkauf-erledigt]').click(); await pm.waitForTimeout(250);   // (a ticked entry leaves the open ones and waits behind "Erledigt (n)")
 await shopRow.locator('button[aria-label$="von der Liste entfernen"]').click(); await pm.waitForTimeout(250);
 const removed = await pm.locator('.m-main .m-shop:not(.wa-geht)', { hasText: 'Testfilament Rot' }).count();   // (the leaving picture of the row does not count, see above)
-await pm.locator('.toast__undo').click(); await pm.waitForTimeout(250);
+await pm.locator('.toast:not(.wa-geht) .toast__undo').click(); await pm.waitForTimeout(250);   // (the hint of the tick may still be leaving)
 const back = await pm.locator('.m-main .m-shop', { hasText: 'Testfilament Rot' }).count();
 check('Mobile: shopping list add, tick, remove, undo', added === 1 && ticked === true && gefaltet === 0 && removed === 0 && back === 1, `${added} ${ticked} ${gefaltet} ${removed} ${back}`);
 await ctxM.close();

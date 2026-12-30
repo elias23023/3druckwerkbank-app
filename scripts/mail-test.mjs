@@ -58,7 +58,7 @@ const dbPass = crypto.randomBytes(18).toString('hex'), appSecret = crypto.random
 sql(`DROP DATABASE IF EXISTS ${DB}; CREATE DATABASE ${DB} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; ` + ['127.0.0.1', 'localhost'].map((h) => `CREATE USER IF NOT EXISTS '${DB}'@'${h}' IDENTIFIED BY '${dbPass}'; ALTER USER '${DB}'@'${h}' IDENTIFIED BY '${dbPass}'; GRANT ALL ON ${DB}.* TO '${DB}'@'${h}';`).join(' '));
 fs.mkdirSync(path.join(T, 'app')); for (const f of fs.readdirSync(path.join(REPO, 'server'))) if (/\.(js|json)$/.test(f)) fs.copyFileSync(path.join(REPO, 'server', f), path.join(T, 'app', f));
 fs.symlinkSync(MODULES, path.join(T, 'app/node_modules')); const PUBLIC = path.resolve(arg('public', path.join(REPO, 'server/public'))); if (fs.existsSync(PUBLIC)) fs.symlinkSync(PUBLIC, path.join(T, 'app/public'));
-fs.writeFileSync(path.join(T, 'privat.json'), JSON.stringify({ emails: ['mara@example.com'], accounts: [] }), { mode: 0o600 });
+fs.writeFileSync(path.join(T, 'privat.json'), JSON.stringify({ emails: ['mara@example.com', 'gast@example.com', 'zweite@example.com'], accounts: [] }), { mode: 0o600 });
 const kids = [];
 function start(port, extra = {}) {
   const log = fs.openSync(path.join(T, `server-${port}.log`), 'w');
@@ -142,6 +142,26 @@ else {
 }
 ok('the new password works on the private site', (await P('/api/auth/login', { email: 'mara@example.com', password: PW3 })).s === 200);
 
+// ---- a listed person without an account ("Erstes Mal hier?") ----
+{
+  frei(); k = box.length; const eins = await P('/api/auth/reset-request', { email: 'gast@example.com' }), keins = await P('/api/auth/reset-request', { email: 'niemand@example.com' }), da = await P('/api/auth/reset-request', { email: 'mara@example.com' }); await wait(500);
+  const mails = box.slice(k).map(lies); const m1 = mails.find((x) => x.rcpt.join() === 'gast@example.com'); ok('first time: same answer for a listed, an unlisted and a known address, only listed ones get a mail', eins.t === keins.t && eins.t === da.t && mails.length === 2 && !!m1, mails.map((x) => x.rcpt.join()));
+  ok('nothing exists before the link is used', sql("SELECT COUNT(*) FROM users WHERE email = 'gast@example.com'") === '0'); const l = link(m1, 'konto/reset');
+  r = await P('/api/auth/reset-request', { email: 'gast@example.com' }); await wait(200); ok('a second mail to the same address has to wait', box.length === k + 2);
+  r = await P('/tor/link', {}, { kopf: { 'X-Tor-Link': l } }); ok('the gate knows the link and that it is a first one', r.j.alive === true && r.j.first === true && r.j.email === 'gast@example.com', r.t);
+  r = await P('/api/auth/confirm', { token: l, password: '' }); const c2 = await P('/api/auth/confirm', { token: l, password: 'irgendwas-1' }); const c3 = await P('/api/auth/confirm-who', { token: l }); ok('it is no confirmation link', [r, c2, c3].every((x) => x.s === 400), [r.s, c2.s, c3.s].join());
+  r = await A('/api/auth/reset-who', { token: l }); const c4 = await A('/api/auth/reset', { token: l, password: PW }); ok('on an open site it makes nothing', r.s === 400 && c4.s === 400, `${r.s} ${c4.s}`);
+  r = await P('/api/auth/reset', { token: l, password: 'kurz' }); ok('a short password is refused and the link stays good', r.s === 400 && (await P('/tor/link', {}, { kopf: { 'X-Tor-Link': l } })).j.alive === true, r.t);
+  const zwei = await Promise.all([P('/api/auth/reset', { token: l, password: PW }), P('/api/auth/reset', { token: l, password: PW2 })]); const gut = zwei.findIndex((x) => x.s === 200);
+  ok('used twice at the same moment: one account, one password, signed in', zwei.map((x) => x.s).sort().join() === '200,400' && !!zwei[gut].cookie && sql("SELECT COUNT(*) FROM users WHERE email = 'gast@example.com' AND email_verified = 1") === '1' && (await P('/api/workshops', undefined, { cookie: zwei[gut].cookie })).s === 200, zwei.map((x) => x.s).join());
+  ok('the chosen password signs in, the link is dead', (await P('/api/auth/login', { email: 'gast@example.com', password: gut === 0 ? PW : PW2 })).s === 200 && (await P('/tor/link', {}, { kopf: { 'X-Tor-Link': l } })).j.alive === false);
+  // a stranger registers the listed address first, with a password of their own: the owner's first link is not touched, the stranger gets nothing
+  frei(); k = box.length; await P('/api/auth/register', { email: 'zweite@example.com', password: PW3 }); const reg = link(await post(k), 'konto/bestaetigen'); k = box.length; await P('/api/auth/reset-request', { email: 'zweite@example.com' }); const erst = link(await post(k), 'konto/reset');
+  r = await P('/api/auth/reset', { token: reg, password: PW3 }); ok('a confirmation link is no first link', r.s === 400, r.t);
+  sql("UPDATE pending SET expires_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE password_hash = ''"); r = await P('/api/auth/reset', { token: erst, password: PW }); ok('an old first link is dead', r.s === 400, r.t); sql("UPDATE pending SET expires_at = DATE_ADD(NOW(), INTERVAL 1 HOUR)");
+  r = await P('/api/auth/reset', { token: erst, password: PW }); const fremdes = await P('/api/auth/confirm', { token: reg, password: PW3 }); ok('the first link makes the account of its owner, the password a stranger registered opens nothing', r.s === 200 && fremdes.s === 400 && (await P('/api/auth/login', { email: 'zweite@example.com', password: PW3 })).s === 401, `${r.s} ${fremdes.s}`);
+  frei();
+}
 // ---- what a stranger who knows the address must not be able to do ----
 const von = (n) => ({ kopf: { 'X-Forwarded-For': `203.0.113.${n}` } }); const E = 'elias@example.com';
 frei(); const PWE = BROWSER ? PW3 : PW2; const geraet = (await A('/api/auth/login', { email: E, password: PWE })).cookie; const nurGeraet = geraet.split('; ').filter((c) => c.startsWith('wb_geraet')).join();

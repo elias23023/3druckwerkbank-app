@@ -1,29 +1,18 @@
 /* ---- Runde 3 (30.12.): groessen. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
 
-/* ---- SH4: readable small text in the desktop panels ----
-   The panels are zoomed with --ui-scale (0.95 on the owner's 2000x993 screen since this round, 0.919 before): 11 px were
-   10.1 px there, 12 px were 11 px. The two small steps of the type scale are one pixel larger inside desktop panels.
-   :where() keeps the weight of ".xs" alone: every rule that names its own size for a small text (labels in capitals, the
-   look's own sizes) still wins. Sheets are not panels and keep their sizes. */
-/* On a screen whose scale is just under 1 (the owner's: 0.95) the two steps are reckoned back, so they stand at 13 and 12 px
-   on the glass there as well; the cap keeps the order of the type scale on small screens (never above the 13.5 px of a row's title). */
+/* ---- Lesbarkeit (30.12.): the smallest text ----
+   Nothing on the glass stands under 12 px on the desktop and 13 px on the phone (axes of diagrams, the labels of the phone's
+   bar and counters: 12). ONE name carries it: --g-12, the small step of the type scale (src/styles/tokens.css). A new small
+   text takes font-size: var(--g-12), never a number of its own; scripts/wasser/lesbar.mjs fails otherwise.
+   The desktop panels are zoomed with --ui-scale (0.95 on the owner's 2000x993 screen): there the steps are reckoned back, so
+   they stand at 12 and 13 px on the glass as well; the cap keeps the order of the scale on small screens (never above the
+   13.5 px of a row's title). :where() keeps the weight of ".small" alone: a rule that names its own size still wins. */
+.stage { --g-12: clamp(12px, calc(12px / var(--ui-scale, 1)), 12.65px); }
 :where(.stage .ui .panel) .small { font-size: clamp(13px, calc(13px / var(--ui-scale, 1)), 13.7px); }
-:where(.stage .ui .panel) .xs { font-size: clamp(12px, calc(12px / var(--ui-scale, 1)), 12.65px); }
-/* The small labels (capitals under numbers, axes, rain risk, months) stand at 11 px on the glass and no longer at 9 to 10. */
-.stage { --g-11: clamp(11px, calc(11px / var(--ui-scale, 1)), 11.6px); --g-12: clamp(12px, calc(12px / var(--ui-scale, 1)), 12.65px); }
-.stage .ui .panel :is(.hours-mini > div > .muted:last-child, .wx-kacheln .muted, .falt__zahl, .tk-day__lbl, .bl-wert small) { font-size: var(--g-11); }
-.stage .ui .panel.panel .wx-kacheln .wx-risiko { font-size: var(--g-11); }
-.stage .ui .panel .stat span, .stage .ui .panel .bl-wert span { font-size: var(--g-11); letter-spacing: .06em; }
-.stage .ui .panel :is(.bars > div, .bars--wahl > button) { font-size: var(--g-11); letter-spacing: -.02em; }
-.stage .ui .panel :is(.wx-achse, .wx-feldtitel, .wx-zeit, .donut text:last-of-type) { font-size: var(--g-11); }
-.stage .ui .panel .druck-ring text:last-of-type { font-size: 11.5px; }
-.stage .ui .feld-spruch .feld-spruch__fuss { font-size: var(--g-11); letter-spacing: .1em; }
-.stage .topbar .workshop-mark .brand__motto { font-size: 10.5px; letter-spacing: .06em; }
-/* second lines that were set half a pixel under the step */
-.stage .ui .panel :is(.heute-zeile__wo, .rollenmeta, .rollenwerte) { font-size: var(--g-12); }
-/* the same reckoning for the fixed 12 px of tables, hour tiles, AMS slots and the tabs inside panels */
-.stage .ui .panel :is(.tbl, .hours-mini > div, .ams > div) { font-size: var(--g-12); }
-.stage .ui .panel :is(.tabs, .seg) button { font-size: var(--g-12); }
+.m-shell { --g-12: 13px; --g-13: 13.5px; }
+.m-shell :is(.wx-plot, .m-tabs, .badge, .m-head .brand, .m-hours, .dband) { --g-12: 12px; }
+/* tables of months and hours have no room for tracking at that size */
+.stage .ui .panel :is(.bars > div, .bars--wahl > button) { letter-spacing: -.02em; }
 
 /* ---- SH11: one top bar for every world ----
    Until now only Start had the outer edge of the panel columns (3.2 %) and the search on the centre axis; in every other
@@ -38,8 +27,8 @@
 /* the card of the day fits its content itself (a zoom from Tageskarte.tsx): its body never rolls. At a scale just under 1 the
    rounding of that fit left 2 to 3 px to roll. The place line: 10.5 px without the wide tracking (the same width as before). */
 .stage .ui .panel-col > .tk.tk--desk > .panel__body { overflow: hidden; }
-.stage .ui .tk--desk .tk__wx > .xs { font-size: 11.5px; letter-spacing: 0; text-transform: none; }
-.stage .ui .tk--desk .tk-fact span { font-size: 11.5px; letter-spacing: 0; }
+.stage .ui .tk--desk .tk__wx > .xs { font-size: var(--g-12); letter-spacing: 0; text-transform: none; }
+.stage .ui .tk--desk .tk-fact span { font-size: var(--g-12); letter-spacing: 0; }
 /* LW-6: the canvas of the look's drop hangs 10 px out of a primary button (it is not shown on the desktop). As the last thing in
    a field it made the whole field roll by that much under the wheel. The button keeps its canvas inside. */
 .stage .ui .panel__body .btn.btn--primary { overflow: clip; }
@@ -85,7 +74,7 @@
   /* Projekte: title and filters stand left of the row of islands, which moves aside for them; the arrows follow the frame */
   .stage[data-world="projekte"] { --fh: min(calc(var(--streif) / .47), calc((var(--ub) - 224px) * 9 / 16)); --cut: calc(var(--fh) * .205); --fl: max(calc((100vw - var(--fw)) / 2), calc(var(--ul) + 224px)); }
   .stage[data-world="projekte"] .ui .panel-col > .panel.feld-kopf { max-width: 226px; padding: 9px 10px; gap: 5px; }
-  .stage[data-world="projekte"] .ui .feld-kopf .pills > button { padding: 4px 7px !important; font-size: 12px !important; }
+  .stage[data-world="projekte"] .ui .feld-kopf .pills > button { padding: 4px 7px !important; font-size: var(--g-12) !important; }
   .stage[data-world="projekte"] .ui .feld-kopf .reihe-ort__platz > .xs { display: none; }
   .stage[data-world="projekte"] .ui .feld-kopf:has(.pills) .feld-kopf__sub { display: none; }
   .stage .ui .carousel-nav { top: calc(var(--fh) * .5 - var(--cut)); }
@@ -106,3 +95,9 @@
 /* two fields that were 3 and 5 px too short at a scale just under 1: a little less room inside */
 .stage .ui .bottom-row--innen > .panel { padding-block: 13px; }
 .stage .ui .start-neben > .panel.es { padding-block: 10px; }
+
+/* „Schrift: Groß“ (src/lib/schriftgroesse.ts does the sizes). The phone is narrow: it takes a fifth, the desktop a quarter. */
+@media (max-width: 767px) { :root { --g-zugabe: .2; } }
+[data-schrift-gross] .stage .topbar .topbar__search.topbar__search { width: 360px; }
+/* on the small island of the flowing page the sign of what is going on may be wider than the rock: it was cut at 200 % zoom („46 %, no…“) */
+@media (max-width: 1599px), (max-height: 905px) { .stage:not([data-world="start"]) .lz-schild { max-width: none; } }

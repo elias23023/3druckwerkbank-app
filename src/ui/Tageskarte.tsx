@@ -123,7 +123,7 @@ function Tagesplatz() {
  * the next change of light.
  * Rules: block „Tageskarte“ in `src/styles/global.css` (`.tk*`); the phone's own spacing stays in `mobile.css` (`.m-today`).
  */
-export function Tageskarte({ now, pvStart, variant, danach }: { now: Date; pvStart?: string; variant: 'mobil' | 'desktop'; /** (Runde 3, phone) what stands between the card and the quote: a running print goes first (MStart, Mobile.tsx) */ danach?: React.ReactNode }) {
+export function Tageskarte({ now, pvStart, variant, danach, satz }: { now: Date; pvStart?: string; variant: 'mobil' | 'desktop'; /** (Runde 3d, phone) the sentence about the workshop, in the place of the season and the solar window (they stand on Wetter and Heute) */ satz?: React.ReactNode; /** (Runde 3, phone) what stands between the card and the quote: a running print goes first (MStart, Mobile.tsx) */ danach?: React.ReactNode }) {
   const { settings, weather } = useStore(useShallow((st) => ({ settings: st.settings, weather: st.weather })));
   const desktop = variant === 'desktop';
   // the weather right now: measured while fresh, else the running hour of the stored forecast, never an old value as the present (lib/wetterlage.ts)
@@ -197,11 +197,11 @@ export function Tageskarte({ now, pvStart, variant, danach }: { now: Date; pvSta
           </span> : null}
         </div>
       ) : !desktop && hasPlace(settings.location) ? <Tagesplatz /> : null}
-      <div className="tk-facts">
+      {satz ? <div className="tk-facts tk-facts--satz">{satz}</div> : <div className="tk-facts">
         {/* the season only says something: flat on the desktop, not a tile that looks like a button; the solar window leads to the weather */}
         <div className={desktop ? 'tk-fact tk-fact--still' : tile}><SeasonIcon /><div><b>{SEASON_META[season].label}</b><span>{SEASON_META[season].next} in {days} {days === 1 ? 'Tag' : 'Tagen'}</span></div></div>
         {cur && settings.pvKwp > 0 ? <div className={`${tile} ${desktop ? 'item--click' : 'm-row--click'}`} title="Zur Wetterwelt" {...tipp(zumWetter)}><IEnergy /><div><b>Solarfenster</b><span>{pvStart ? `${sameDay(new Date(pvStart), now) ? 'heute' : 'morgen'} ab ${fmtTime(pvStart)}` : 'keines in 48 h'}</span></div></div> : !desktop && !cur && settings.pvKwp > 0 && hasPlace(settings.location) ? <div className={`${tile} tk-fact--wartet`} aria-hidden /> : null}
-      </div>
+      </div>}
     </>
   );
   return desktop

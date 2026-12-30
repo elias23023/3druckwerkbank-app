@@ -1,0 +1,23 @@
+/** The shelf of the Archiv (src/lib/werkschau.ts): order, places, the line of the year. No browser. */
+import assert from 'node:assert/strict';
+import { alsReihe, foto, jahre, jahreslinie, klemme, lehren, naechstes, plaetze } from '../src/lib/werkschau.ts';
+const am = (j, m, t) => new Date(j, m, t, 12).toISOString();
+const reihe = alsReihe([{ id: 'c', name: 'C', archivedAt: am(2026, 11, 31) }, { id: 'a', name: 'A', archivedAt: am(2025, 0, 1) }, { id: 'b', name: 'B', archivedAt: am(2026, 1, 14) }, { id: 'x', name: 'X', archivedAt: 'quatsch' }]);
+assert.deepEqual(reihe.map((p) => p.id), ['x', 'a', 'b', 'c'], 'oldest first, one without a date at the very left');
+assert.deepEqual(jahre(reihe), [{ jahr: 2025, erst: 1, letzt: 1, n: 1 }, { jahr: 2026, erst: 2, letzt: 3, n: 2 }]);
+const l = jahreslinie(reihe, 2026);
+assert.equal(l.monate.length, 12); assert.equal(l.monate[1].n, 1); assert.equal(l.monate[1].erst, 2); assert.equal(l.monate[5].erst, undefined);
+assert(l.punkte.every((p) => p.x > 0 && p.x < 100)); assert(l.punkte[1].x > 99 && l.punkte[0].x > 100 / 12 && l.punkte[0].x < 200 / 12, 'a dot stands inside its month');
+for (let n = 0; n < 70; n++) for (const b of [300, 900, 1300, 1800, 2600]) {
+  const p = plaetze(b, n); assert(p >= 1 && p <= 5);
+  for (const ab of [undefined, -4, 0, 3, n, n + 9]) { const k = klemme(ab, n, p); assert(k >= 0 && k <= Math.max(0, n - p), 'never past an end'); if (n >= p) assert.equal(Math.min(n, k + p) - k, p, 'a full shelf stays full'); }
+  assert.equal(klemme(undefined, n, p), Math.max(0, n - p), 'opens at the newest');
+}
+assert.equal(plaetze(1800, 2), 2); assert.equal(plaetze(1800, 60), 4);
+assert.deepEqual(lehren({ experiences: ['A', ' ', 'B '] }, { lessons: ['B', 'C'] }), ['B', 'C', 'A']);
+assert.deepEqual(lehren({ experiences: [] }), []);
+assert.equal(foto({ files: [{ kind: 'foto', createdAt: am(2026, 1, 1), dataUrl: 'alt' }, { kind: 'foto', createdAt: am(2026, 2, 1), dataUrl: 'neu' }, { kind: 'skizze', createdAt: am(2026, 3, 1), dataUrl: 'skizze' }, { kind: 'foto', createdAt: am(2026, 4, 1) }], island: { kind: 'bibliothek' } }), 'neu');
+assert.equal(foto({ files: [], island: { kind: 'eigenes', photoDataUrl: 'insel' } }), 'insel');
+assert.equal(foto({ files: [], island: { kind: 'bibliothek', photoDataUrl: 'insel' } }), undefined);
+assert.equal(naechstes([{ progress: 90, stage: 'Idee' }, { progress: 20, stage: 'Druck' }, { progress: 60, stage: 'Druck' }]).progress, 60); assert.equal(naechstes([]), undefined);
+console.log('werkschau ok');

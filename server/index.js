@@ -20,6 +20,8 @@ import { migrateFiles, mountFiles } from './files.js';
 import { migrateBambu, mountBambu } from './bambu.js';
 import { makeGate } from './tor.js';
 import { migrateAccess, mountAccess } from './zugang.js';
+import { oneLine } from './text.js';
+import { migrateBackup, mountBackup } from './sicherung.js';
 
 import os from 'node:os';
 import { stagingDomain, isStaging, checkStagingDb, checkStagingStorage, stagingPaths, startupSteps } from './staging.js';
@@ -149,7 +151,8 @@ function logError(what, err, req = null, status = 0) {
 // One mailbox, written plainly: no control characters and none of the characters the mail library reads as address syntax. With them the
 // mail went to another mailbox than the text names (`a<x@example.org>`, `b<x@example.org>`, `c,x@example.org`, `"x"@example.org`, `x(c)@…`),
 // each spelling with its own limit of mails per address, so one mailbox could be flooded and got accounts under a spelled-out name.
-const ADDR = '[^\\s@<>()\\[\\]\\\\,;:"\\u0000-\\u001f\\u007f]';
+// Nor characters nobody sees or that turn the reading direction: an address is shown to others (invitation, list of members).
+const ADDR = '[^\\s@<>()\\[\\]\\\\,;:"\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]';
 const EMAIL = new RegExp(`^${ADDR}+@${ADDR}+\\.${ADDR}{2,}$`);
 const validEmail = (e) => typeof e === 'string' && e.length <= 190 && EMAIL.test(e);
 const str = (v, max = 300) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -175,6 +178,7 @@ async function migrate() {
   await migrateWorkshops(q);
   await migrateFiles(q);
   await migrateBambu(q);
+  await migrateBackup(q);
 }
 
 /**
@@ -447,12 +451,13 @@ const app = express();
 app.set('trust proxy', Number(env.TRUST_PROXY ?? 1)); // number of proxies in front of the app (CDN, web server); see docs
 app.set('query parser', 'simple');
 app.disable('x-powered-by');
-// Content-Security-Policy as a second line of defence: only our own scripts plus the one of Google sign-in (that file, not the host, and only where Google is set up); styles need 'unsafe-inline' (React inline styles)
+// Content-Security-Policy as a second line of defence: only our own scripts plus the one of Google sign-in (that file, not the host, and only where Google is set up); pictures only from here (the one exception: the photo of a Google account), so no text of anybody can make a browser call another address.
+// Styles: rules only from our own files (or Google's button), `style` on an element stays open (React and the look write it all the time).
 const G = (part) => (env.GOOGLE_CLIENT_ID ? ` https://accounts.google.com/gsi/${part}` : ''); // (the paths as Google's guide names them; try the button once when a client id is set)
-const CSP = ["default-src 'self'", `script-src 'self'${G('client')}`, `style-src 'self' 'unsafe-inline'${G('style')}`, "img-src 'self' data: blob: https:", "font-src 'self' data:",
+const CSP = ["default-src 'self'", `script-src 'self'${G('client')}`, env.GOOGLE_CLIENT_ID ? `style-src 'self' 'unsafe-inline'${G('style')}` : "style-src 'self'; style-src-attr 'unsafe-inline'", `img-src 'self' data: blob:${env.GOOGLE_CLIENT_ID ? ' https://*.googleusercontent.com' : ''}`, "font-src 'self' data:",
   "connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com" + G(''), `frame-src ${G('').trim() || "'none'"}`, "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');
 app.use((req, res, next) => { req.wbAt = Date.now(); res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Strict-Transport-Security': 'max-age=15552000', 'Content-Security-Policy': CSP,
-  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=(), usb=()', 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups' }); next(); });
+  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=(), usb=()', 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups', 'Cross-Origin-Resource-Policy': 'same-origin' }); next(); });
 // www.<domain> is the same site, but for a browser another origin (own storage, own session): send it to the bare domain. Only our own
 // name, taken from the configuration: the host of a request can be made up (X-Forwarded-Host), and a cache in front could keep the answer.
 const WWW = `www.${new URL(BASE_URL).hostname}`;
@@ -557,11 +562,12 @@ const bigBody = express.json({ limit: '13mb', inflate: false });
  * and neither the size nor the rate limit looks at how many are open at once.
  */
 const bodies = new Map(); const MAX_BODIES = 6;
-function oneMoreBody(req, res, userId) {
+/** key: the account, or a name of its own for another kind of large transfer (the whole workshop on its way out, workshops.js). */
+function oneMoreBody(req, res, key, max = MAX_BODIES) {
   if (res.destroyed) fail(400, 'Verbindung beendet.'); // hung up while the session was checked: its 'close' is over, the count would never go down again
-  const n = bodies.get(userId) ?? 0; if (n >= MAX_BODIES) fail(429, 'Es laufen schon mehrere Übertragungen. Bitte kurz warten.', 'rate', 5);
-  bodies.set(userId, n + 1); let open = true;
-  const done = () => { if (!open) return; open = false; const k = (bodies.get(userId) ?? 1) - 1; if (k > 0) bodies.set(userId, k); else bodies.delete(userId); };
+  const n = bodies.get(key) ?? 0; if (n >= max) fail(429, 'Es laufen schon mehrere Übertragungen. Bitte kurz warten.', 'rate', 5);
+  bodies.set(key, n + 1); let open = true;
+  const done = () => { if (!open) return; open = false; const k = (bodies.get(key) ?? 1) - 1; if (k > 0) bodies.set(key, k); else bodies.delete(key); };
   res.on('close', done); res.on('finish', done);
 }
 api.use((req, res, next) => (/^\/workshops\/\d+\/(ops|files)$/.test(req.path) ? next() : smallBody(req, res, next)));
@@ -654,7 +660,7 @@ api.post('/auth/register', wrap(async (req, res) => {
 const CONFIRM_MAX = 8; // registrations looked at (each costs a hash); whoever wants to push one out needs that many within the hour
 const waiting = async (req) => {
   await throttle(req, 'confirm', 30); const token = str(req.body?.token, 200);
-  const p = /^[a-f0-9]{64}$/.test(token) ? await one('SELECT email FROM pending WHERE token_hash = ? AND expires_at > NOW()', [sha256(token)]) : null;
+  const p = /^[a-f0-9]{64}$/.test(token) ? await one("SELECT email FROM pending WHERE token_hash = ? AND password_hash <> '' AND expires_at > NOW()", [sha256(token)]) : null;
   if (!p || !allowed(p.email)) fail(400, 'Der Link ist ungültig oder abgelaufen. Bitte noch einmal registrieren.', 'link');
   return { token, email: p.email };
 };
@@ -665,7 +671,7 @@ api.post('/auth/confirm', wrap(async (req, res) => {
   if (!pw) fail(400, 'Gib bitte das Passwort ein, das du beim Registrieren gewählt hast. Fehlt das Feld dafür, lade die Seite neu.');
   let hash = '';
   const right = await guess(keyOf('confirmbad', token), 10, async () => {
-    for (const row of await q(`SELECT password_hash FROM pending WHERE email = ? AND expires_at > NOW() ORDER BY (token_hash = ?) DESC, expires_at DESC LIMIT ${CONFIRM_MAX}`, [p.email, sha256(token)])) if (await checkPw(req, pw, row.password_hash)) { hash = row.password_hash; return true; }
+    for (const row of await q(`SELECT password_hash FROM pending WHERE email = ? AND password_hash <> '' AND expires_at > NOW() ORDER BY (token_hash = ?) DESC, expires_at DESC LIMIT ${CONFIRM_MAX}`, [p.email, sha256(token)])) if (await checkPw(req, pw, row.password_hash)) { hash = row.password_hash; return true; }
     return false;
   });
   if (!right) fail(403, 'Das ist nicht das Passwort, das du beim Registrieren gewählt hast.', 'credentials');
@@ -709,7 +715,7 @@ api.post('/auth/google', wrap(async (req, res) => {
   const email = str(c.email).trim().toLowerCase(); const sub = str(String(c.sub ?? ''), 80);
   if (!validEmail(email) || !sub || sub.length > 64) fail(401, 'Google-Anmeldung konnte nicht geprüft werden. Bitte noch einmal versuchen.');
   if (!allowed(email)) fail(403, 'Diese Seite ist zurzeit privat.', 'private'); // before anything is written
-  const name = typeof c.name === 'string' ? c.name.slice(0, 120) : null;
+  const name = (typeof c.name === 'string' && oneLine(c.name).slice(0, 120)) || null;
   const pic = typeof c.picture === 'string' && c.picture.length <= 500 && c.picture.startsWith('https://') ? c.picture : null;
   let id; let u = await one('SELECT id FROM users WHERE google_sub = ?', [sub]);
   if (u) { id = u.id; await q('UPDATE users SET name = COALESCE(name, ?), avatar_url = ?, email_verified = 1 WHERE id = ?', [name, pic, id]); }
@@ -737,27 +743,56 @@ api.post('/auth/reset-request', wrap(async (req, res) => {
   res.json({ ok: true }); // always the same answer, at once; the mail goes out afterwards
   if (!validEmail(email)) return;
   try {
-    if (!mailReady || !allowed(email) || !(await mayMail(email, 'mailreset'))) return;
-    const u = sameEmail(await one('SELECT id, email FROM users WHERE email = ?', [email]), email); if (!u) return; // exactly this address, see sameEmail
+    if (!mailReady || !allowed(email)) return;
+    const u = sameEmail(await one('SELECT id, email FROM users WHERE email = ?', [email]), email); // exactly this address, see sameEmail
+    if (!u && !PRIVATE.on) return;
+    if (!(await mayMail(email, u ? 'mailreset' : 'mailerst'))) return;
     const token = crypto.randomBytes(32).toString('hex');
+    // Private site, a listed address without an account ("Erstes Mal hier?" at the gate): the same link makes the account, with the
+    // password its owner chooses behind it (/auth/reset). It waits beside the registrations, with no password of its own.
+    if (!u) {
+      await q('DELETE FROM pending WHERE expires_at < NOW()');
+      await q("INSERT INTO pending (token_hash, email, password_hash, expires_at) VALUES (?, ?, '', DATE_ADD(NOW(), INTERVAL 1 HOUR))", [sha256(token), email]);
+      await sendMail(email, '3Druckwerkbank: Dein Zugang', `Hallo,\n\ndeine Adresse ist für diese private Werkstatt freigegeben. Über diesen Link wählst du in der nächsten Stunde dein Passwort, dann bist du angemeldet:\n${BASE_URL}/#/konto/reset/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail. Ohne den Link entsteht kein Konto.\n`);
+      return;
+    }
     await q('DELETE FROM resets WHERE expires_at < NOW()'); // earlier links stay good for their hour: a stranger who asks again must not kill the one just being opened
     await q('INSERT INTO resets (token_hash, user_id, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [sha256(token), u.id]);
     await sendMail(email, '3Druckwerkbank: Passwort zurücksetzen', `Hallo,\n\nüber diesen Link kannst du in der nächsten Stunde ein neues Passwort setzen:\n${BASE_URL}/#/konto/reset/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n`);
   } catch (e) { logError('reset-mail', e); }
 }));
 
+/** The account a link for a password belongs to. first: there is none yet, the link makes it (only while the site is private and the address still listed). null: dead. */
+async function linkOwner(token) {
+  if (!/^[a-f0-9]{64}$/.test(token)) return null; const h = sha256(token);
+  const r = await one('SELECT u.email FROM resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > NOW()', [h]); if (r) return allowed(r.email) ? { email: r.email, first: false } : null;
+  const p = PRIVATE.on ? await one("SELECT p.email FROM pending p LEFT JOIN users u ON u.email = p.email WHERE p.token_hash = ? AND p.password_hash = '' AND p.expires_at > NOW() AND u.id IS NULL", [h]) : null;
+  return p && allowed(p.email) ? { email: p.email, first: true } : null;
+}
 // whose password a link is about, for the form that asks for the new one: a link passed on by somebody else must not look like one's own
 api.post('/auth/reset-who', wrap(async (req, res) => {
   await throttle(req, 'reset', 20); const token = str(req.body?.token, 200);
-  const r = /^[a-f0-9]{64}$/.test(token) ? await one('SELECT u.email FROM resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > NOW()', [sha256(token)]) : null;
-  if (!r || !allowed(r.email)) fail(400, 'Der Link ist ungültig oder abgelaufen.');
-  res.json({ ok: true, email: r.email });
+  const who = await linkOwner(token); if (!who) fail(400, 'Der Link ist ungültig oder abgelaufen.');
+  res.json({ ok: true, email: who.email });
 }));
 
 api.post('/auth/reset', wrap(async (req, res) => {
   await throttle(req, 'reset', 20);
   const token = str(req.body?.token, 200); const pw = str(req.body?.password, 1000);
   checkNewPassword(pw);
+  const who = await linkOwner(token);
+  if (who?.first) { // the account is made here: its owner reads this mailbox and is on the list. The link counts once, together with the account or not at all.
+    const hash = await hashPw(req, pw); const conn = await pool.getConnection(); let id = 0;
+    try {
+      await conn.beginTransaction();
+      const [{ affectedRows }] = await conn.execute("DELETE FROM pending WHERE token_hash = ? AND password_hash = ''", [sha256(token)]);
+      if (affectedRows === 1) { [{ insertId: id }] = await conn.execute('INSERT INTO users (email, password_hash, name, email_verified) VALUES (?, ?, ?, 1)', [who.email, hash, who.email.split('@')[0].slice(0, 120)]); await conn.execute('DELETE FROM pending WHERE email = ?', [who.email]); }
+      await conn.commit();
+    } catch (e) { await conn.rollback().catch(() => {}); if (e?.code !== 'ER_DUP_ENTRY') throw e; id = 0; } finally { conn.release(); }
+    if (!id) fail(400, 'Der Link ist ungültig oder abgelaufen.');
+    await access.signIn(req, res, id, { quiet: true, proof: hash });
+    return res.json({ ok: true, user: userOut(await userById(id)) });
+  }
   const r = /^[a-f0-9]{64}$/.test(token) ? await one('SELECT user_id FROM resets WHERE token_hash = ? AND expires_at > NOW()', [sha256(token)]) : null;
   if (!r || (PRIVATE.on && !allowed((await one('SELECT email FROM users WHERE id = ?', [r.user_id]))?.email))) fail(400, 'Der Link ist ungültig oder abgelaufen.');
   // Together or not at all, and the account's row first: a sign-in with the old password that is under way waits for this transaction and
@@ -782,6 +817,7 @@ const ws = mountWorkshops(api, { blockLegacyImport: onStaging, q, one, pool, req
 const access = mountAccess(api, { q, one, pool, wrap, fail, ApiError, str, sha256, throttle, guess, count, keyOf, tooMany, freeIn, requireUser, reauth, setSession, knownDevice, markDevice, cookieOf, userOut, userById, allowed, hangUpSession: ws.hangUpSession, notice, logError, env });
 const files = mountFiles(api, { stagingFiles: staging?.files, q, one, requireUser, fail, wrap, env, here: path.dirname(fileURLToPath(import.meta.url)), access: ws.access, writeLimit, oneMoreBody, logError });
 const bambu = mountBambu(api, { q, one, fail, wrap, str, validEmail, throttle, hit, keyOf, access: ws.access, tell: ws.tell, env, logError });
+mountBackup(api, { q, one, pool, fail, wrap, access: ws.access, count, keyOf, tooMany, freeIn, writeLimit, files, sha256, cookieOf, logError });
 gone.push(files.removeWorkshop, bambu.stop);
 
 /**
@@ -848,8 +884,8 @@ app.use('/api', api);
 const pub = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 // ---- private mode: without a session of a listed address there is only the sign-in page ----
 // The page, its stylesheet and script, the guard worker and the few public files it may load live in tor.js.
-// linkAlive: the address a reset link belongs to, '' when it is dead (whoever opens a link that was passed on sees whose account it is); the page asks before anybody types a new password into it (same limit as the reset itself).
-const GATE = !PRIVATE.on ? null : makeGate({ pub, retry: RETRY_S, linkAlive: async (req, token) => { await throttle(req, 'reset', 20); const r = await one('SELECT u.email FROM resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > NOW()', [sha256(token)]); return r && allowed(r.email) ? r.email : ''; } });
+// linkAlive: the account a link for a password belongs to, null when it is dead (whoever opens a link that was passed on sees whose account it is); the page asks before anybody types a new password into it (same limit as the reset itself).
+const GATE = !PRIVATE.on ? null : makeGate({ pub, retry: RETRY_S, linkAlive: async (req, token) => { await throttle(req, 'reset', 20); return linkOwner(token); } });
 if (PRIVATE.on) app.use((req, res, next) => {
   if (req.path === '/api' || req.path.startsWith('/api/')) return next();
   if (GATE.open(req, res)) return; // stylesheet, script, sky, island, fonts of the sign-in page: the same for everybody, no session is looked up
@@ -926,7 +962,7 @@ async function startUp() {
   }
   started = i === steps.length;
 }
-if (configured) void startUp();
+if (configured) { void startUp(); ws.startTidy(); }
 /**
  * Packs the text files of the build once after the start, one after the other and off the main thread (about 2 s of one core for
  * the whole build), so the first visitor after a deploy does not wait for the largest script. A file that is asked for before its

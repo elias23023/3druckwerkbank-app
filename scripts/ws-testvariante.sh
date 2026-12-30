@@ -19,7 +19,7 @@ s=s.replace(a,"    catch (e) { if (e.skip) { tell(id, { members: true }); return
 open(p,'w',encoding='utf-8').write(s)
 # TEST VARIANT: the owner starts the clean-up of orphaned files for one workshop at once, without the waiting time
 p=d+'/files.js'; s=open(p,encoding='utf-8').read()
-a="  return { ready: !!dir, startSweep,"; assert s.count(a)==1
+a="  return { pathOf, ready: !!dir, startSweep,"; assert s.count(a)==1
 s=s.replace(a,"  api.post('/workshops/:id/files/sweep', wrap(async (req, res) => { const { id } = await access(req, 'owner'); const removed = await sweepWorkshop(id, 0); res.json({ ok: true, removed, used: Number((await one('SELECT COALESCE(SUM(size), 0) AS n FROM files WHERE workshop_id = ?', [id])).n) }); }));\n"+a)
 open(p,'w',encoding='utf-8').write(s)
 PY

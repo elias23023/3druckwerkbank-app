@@ -6,9 +6,9 @@
 .ws-chip--werkstatt .ws-chip__name { max-width: clamp(96px, 13vw, 250px); }
 .m-shell .ws-chip--werkstatt .ws-chip__name { max-width: clamp(64px, 30vw, 150px); }
 /* „Nur lesen“ and the number of members: small marks in the colour of the chip's own writing */
-.ws-chip__nur, .ws-chip__zahl { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 16px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; font-size: 10px; font-weight: 700; line-height: 1; letter-spacing: .02em; white-space: nowrap; }
+.ws-chip__nur, .ws-chip__zahl { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 16px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; font-size: var(--g-12); font-weight: 700; line-height: 1; letter-spacing: .02em; white-space: nowrap; }
 .ws-chip__zahl { min-width: 16px; padding: 0 4px; font-variant-numeric: tabular-nums; }
-.m-shell .ws-chip__nur, .m-shell .ws-chip__zahl { height: 13px; font-size: 9px; padding: 0 4px; }
+.m-shell .ws-chip__nur, .m-shell .ws-chip__zahl { height: 13px; font-size: var(--g-12); padding: 0 4px; }
 .m-shell .ws-chip__zahl { min-width: 13px; padding: 0 3px; }
 
 /* -- the workshops as rows (the sheet behind the chip, the workshop sheet, the row in the account sheet) */
@@ -32,7 +32,7 @@
 /* -- members and invitations: who, their address in full, what can be done */
 .ws-block { display: flex; flex-direction: column; gap: 6px; }
 .ws-mitglied { gap: 8px; }
-.ws-avatar { width: 28px; height: 28px; font-size: 11px; flex: none; letter-spacing: 0; }
+.ws-avatar { width: 28px; height: 28px; font-size: var(--g-12); flex: none; letter-spacing: 0; }
 .ws-wer { gap: 0; min-width: 0; overflow-wrap: anywhere; }
 .stage .ws-mitglied .btn--icon { width: 30px; height: 30px; flex: none; }
 

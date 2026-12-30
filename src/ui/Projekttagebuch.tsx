@@ -1,15 +1,17 @@
 import { Fragment, lazy, Suspense, useMemo, useState, type ReactElement } from 'react';
 import { useAuth, useSyncState } from '../lib/cloud';
 import { fmtDate, fmtLongDate, fmtTime, mehr } from '../lib/format';
-import { filtern, projektverlauf, type TagebuchFilter, type Verlaufspunkt } from '../lib/projekttagebuch';
+import { filtern, projektverlauf, type TagebuchFilter } from '../lib/projekttagebuch';
 import { isDemo } from '../lib/workspace';
 import { useStore } from '../store';
 import type { Project } from '../types';
 import { Seg } from './Glass';
-import { IHistory, IPlus } from './Icons';
+import { IPlus } from './Icons';
 import { aktuellerTagebuchSchluessel, useProjektEntwurf } from './useProjektEntwurf';
 
 const SEITE = 20;
+/** from this many entries on the diary offers its search (fewer are read at a glance) */
+const SUCHE_AB = 12;
 const FILTER: { v: TagebuchFilter; l: string }[] = [
   { v: 'alle', l: 'Alles' }, { v: 'notizen', l: 'Notizen' },
   { v: 'aufgaben', l: 'Aufgaben' }, { v: 'drucke', l: 'Drucke' },
@@ -19,17 +21,6 @@ export function useProjektverlauf(p: Project) {
   const tasks = useStore(s => s.tasks);
   const prints = useStore(s => s.prints);
   return useMemo(() => projektverlauf(p, tasks, prints), [p, tasks, prints]);
-}
-
-export function TagebuchVorschau({ items, open }: { items: Verlaufspunkt[]; open: () => void }) {
-  return <button type="button" className="tagebuch-kurz" onClick={open} aria-label="Tagebuch öffnen">
-    {items.slice(0, 2).map(h => <span key={h.key} className="row small" data-art={h.type}>
-      <i className="tagebuch-tropfen" />
-      <span className="grow ellipsis">{h.title}</span>
-      <span className="xs">{fmtDate(h.at).slice(0, 6)}</span>
-    </span>)}
-    <span className="row small"><IHistory width={15} height={15} />Tagebuch öffnen</span>
-  </button>;
 }
 
 // Live is already active once the account has confirmed this workshop. Subscribe only to its role.
@@ -104,8 +95,8 @@ export function Projekttagebuch({ p }: { p: Project }) {
     </div>
     {/* (data-lesen: this row only filters what is shown; in a sheet a reader keeps it, src/lib/lesen.ts) */}
     <div data-lesen="frei" style={{ display: 'contents' }}><Seg options={FILTER} value={filter} onChange={select} /></div>
-    <input className="input" type="search" aria-label="Projektverlauf durchsuchen"
-      placeholder="Verlauf durchsuchen …" value={query} onChange={e => { setQuery(e.target.value); setLimit(SEITE); }} />
+    {items.length >= SUCHE_AB ? <input className="input" type="search" aria-label="Projektverlauf durchsuchen"
+      placeholder="Verlauf durchsuchen …" value={query} onChange={e => { setQuery(e.target.value); setLimit(SEITE); }} /> : null}
     {!filtered.length && <p>{items.length ? 'Keine passenden Einträge.' : 'Noch kein Eintrag.'}</p>}
     <div className="tagebuch__verlauf">
       {filtered.slice(0, limit).map((h, i) => <Fragment key={h.key}>
@@ -117,7 +108,7 @@ export function Projekttagebuch({ p }: { p: Project }) {
             <span>{h.label}</span>
             {h.at && /[T ]\d\d:\d\d/.test(h.at) && <time dateTime={h.at}>{fmtTime(h.at)}</time>}
           </div>
-          <b>{h.title}</b>
+          {h.bild ? <img className="tagebuch__bild" src={h.bild} alt={h.title} loading="lazy" decoding="async" /> : <b>{h.title}</b>}
           {h.detail && <p>{h.detail}</p>}
         </article>
       </Fragment>)}

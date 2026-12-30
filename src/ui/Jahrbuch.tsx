@@ -5,8 +5,12 @@ import { yearbook, type Chapter } from '../lib/jahrbuch';
 import { navigate } from '../router';
 import { islandSrc } from '../scene/Island';
 import { useStore } from '../store';
-import { Seg, Stat } from './Glass';
-import { IChevL, IChevR, IStar } from './Icons';
+import { Panel, Seg, Stat } from './Glass';
+import { IArrowR, ICal, IChevL, IChevR, IStar } from './Icons';
+import { Jahresbild } from './Jahresbild';
+import { Sheet } from './Sheet';
+import { druckStunden } from '../lib/buchung';
+import { jahreszahlen } from '../lib/jahresbild';
 
 const date = new Intl.DateTimeFormat('de-AT', { day: 'numeric', month: 'long' });
 const month = new Intl.DateTimeFormat('de-AT', { month: 'long' });
@@ -25,8 +29,8 @@ function Statistics({ book }: { book: Chapter }) {
         <Stat value={book.weighed ? fmtGrams(book.grams) : '–'} label="Filament erfasst" />
       </div>
       {maximum > 0 ? <>
-        {/* (PA12) this counts every print of the workshop that ended in this year, whatever its project; the sums in "Zeitreise"
-            count the archived projects only. The label says which count this is. */}
+        {/* the ONE print count of the Archiv (Runde 3d): every print of the workshop that ended in this year, whatever its project.
+            The sums of the reports went: a report counts a project's whole life, so its prints fell into the wrong year. */}
         <b>{mehr(book.prints, 'Druck', 'Drucke')} in {book.year} beendet <span className="muted jahrbuch__was">· ganze Werkstatt, auch laufende Projekte</span></b>
         <div className="jahrbuch__monate" role="img" aria-label={`Drucke je Monat · ${byMonth.join(', ')}`}>
           {book.months.map((count, i) => (
@@ -84,27 +88,48 @@ function Memories({ book }: { book: Chapter }) {
   </>;
 }
 
-/** Both layouts share the same year, statistics and personal memories. No persistent state. */
-export function Jahrbuch() {
+export function useBuecher() {
   const source = useStore(useShallow(s => ({ projects: s.projects, reports: s.reports, prints: s.prints })));
-  const books = useMemo(() => yearbook(source, new Date()), [source]);
+  return useMemo(() => yearbook({ ...source, stunden: druckStunden }, new Date()), [source]);
+}
+
+/**
+ * The page of the current year in the Archiv: a few numbers and the way into the book. `mobil`: as a card of the phone.
+ * An empty workshop has no year yet: nothing stands here.
+ */
+export function Jahresfeld({ mobil }: { mobil?: boolean }) {
+  const openSheet = useStore(s => s.openSheet);
+  const book = useBuecher()[0];
+  if (!book) return null;
+  const inhalt = <>
+    <div className="jahresfeld__zahlen">{jahreszahlen(book, fmtNum).map(z => <span key={z.wort}><b>{z.wert}</b><small>{z.wort}</small></span>)}</div>
+    <button type="button" className="btn jahresfeld__auf" onClick={() => openSheet({ kind: 'jahrbuch' })}>Jahrbuch und Jahresbild <IArrowR width={14} height={14} /></button>
+  </>;
+  return mobil ? <section className="glass m-card"><h3><ICal /><span className="m-kopf__titel">Dein Jahr {book.year}</span></h3><div className="jahresfeld">{inhalt}</div></section> : <Panel title={`Dein Jahr ${book.year}`} icon={<ICal />} className="jahresfeld-panel" delay={90}><div className="jahresfeld">{inhalt}</div></Panel>;
+}
+
+/** The book of the years (sheet `jahrbuch`): the picture to keep, the moments one by one, the numbers. No persistent state. */
+export function JahrbuchSheet() {
+  const close = useStore(s => s.closeSheet);
+  const books = useBuecher();
   const [year, setYear] = useState<number>();
-  const [view, setView] = useState<'momente' | 'statistik'>('momente');
+  const [view, setView] = useState<'bild' | 'momente' | 'statistik'>('bild');
   const book = books.find(b => b.year === year) ?? books[0];
-  if (!book) return <div className="jahrbuch jahrbuch--leer">
-    <img alt="" src={islandSrc('archiv', 256)} />
-    <p>Dein Jahrbuch beginnt mit dem ersten Projekt oder einem abgeschlossenen Druck. Erinnerungen und Meilensteine kommen von selbst dazu.</p>
-  </div>;
   return (
-    <div className="jahrbuch">
-      <div className="jahrbuch__kopf">
-        {books.length > 1 ?
-          <select className="select" aria-label="Jahr im Werkstattjahrbuch" value={book.year} onChange={event => setYear(Number(event.target.value))}>
-            {books.map(b => <option key={b.year} value={b.year}>{b.year}</option>)}
-          </select> : <strong>{book.year}</strong>}
-        <Seg value={view} onChange={setView} options={[{ v: 'momente', l: 'Momente' }, { v: 'statistik', l: 'Statistik' }]} />
-      </div>
-      {view === 'momente' ? <Memories key={book.year} book={book} /> : <Statistics book={book} />}
-    </div>
+    <Sheet title="Jahrbuch" icon={<ICal />} onClose={close} sofort>
+      {!book ? <div className="jahrbuch jahrbuch--leer">
+        <img alt="" src={islandSrc('archiv', 256)} />
+        <p>Dein Jahrbuch beginnt mit dem ersten Projekt oder einem abgeschlossenen Druck. Erinnerungen und Meilensteine kommen von selbst dazu.</p>
+      </div> : <div className="jahrbuch">
+        <div className="jahrbuch__kopf">
+          {books.length > 1 ?
+            <select className="select" aria-label="Jahr im Werkstattjahrbuch" value={book.year} onChange={event => setYear(Number(event.target.value))}>
+              {books.map(b => <option key={b.year} value={b.year}>{b.year}</option>)}
+            </select> : <strong>{book.year}</strong>}
+          <Seg value={view} onChange={setView} options={[{ v: 'bild', l: 'Jahresbild' }, { v: 'momente', l: 'Momente' }, { v: 'statistik', l: 'Statistik' }]} />
+        </div>
+        {view === 'bild' ? <Jahresbild book={book} /> : view === 'momente' ? <Memories key={book.year} book={book} /> : <Statistics book={book} />}
+      </div>}
+    </Sheet>
   );
 }

@@ -208,7 +208,7 @@ async function kontrast() {
     await d.go('projekte');
     await probe('Filter gewählt (Kopffeld)', '.feld-kopf .pills .pill--on'); await probe('Filter andere (Kopffeld)', '.feld-kopf .pills .pill:not(.pill--on)'); await probe('Filter-Auswahl (Kopffeld)', '.feld-kopf .select', { kind: 'value' });
     await probe('Chip unter der Insel', '.project-hero .chip'); await probe('Tropfen frei: klar', '.project-hero .btn:not(.btn--primary):not(.btn--icon)'); await probe('Tropfen frei: Bernstein', '.project-hero .btn--primary');
-    await probe('Paneltitel Projekte', '.side-panel-l .panel__head h3', { floor: 7 }); await probe('Zeile Projekte klein', '.side-panel-l .panel__body .xs');
+    await probe('Nächster Schritt unter der Insel', '.hero-schritt b'); await probe('Platz in der Reihe klein', '.reihe-ort__platz .muted');
     await d.go('druck');
     await probe('Hauptpanel: Titel', '.ui > .panel[style*="bottom"] b', { floor: 7 }); await probe('Hauptpanel: gedämpft', '.ui > .panel[style*="bottom"] .muted'); await probe('Hauptpanel: Zahl-Beschriftung', '.ui > .panel[style*="bottom"] .stat span');
     // (round 3) the amber drop on a panel is "Ergebnis buchen": the print is made due for this one probe and put back after it
@@ -398,7 +398,7 @@ async function pruefen() {
       [/\btk\b|tk__clock/, 12, 38, 'Tageskarte (kern.css, designprofile.css)'],
       [/feld-spruch/, 3, 156, 'Karte „Tagwerk“ (kern.css)'],
       [/^wetter: .*panel/, 17, 3, 'Wetter: der Kopf steht mit dem Look so hoch wie in den anderen Welten, die Spalten folgen (bei 1920 x 1080)'],
-      [/feld-kopf--projekt|jahrbuch-panel|archiv-knapp|dp-panel|druck-fest|falt/, 13, 13, 'Bauteile mit der Schrift des Looks (werkglas.css, jahrbuch.css)'],
+      [/innen-haupt|jahrbuch-panel|archiv-knapp|dp-panel|druck-fest|falt/, 13, 13, 'Bauteile mit der Schrift des Looks (werkglas.css, jahrbuch.css)'],
     ];
     const A = await open({ look: '', reduced: true }), B = await open({ reduced: true }); const a0 = await boxes(A), b0 = await boxes(B); await A.close(); await B.close(); let maxPos = 0, maxSize = 0, n = 0, known = 0; const off = [];
     for (const w of WELTEN) for (const k of Object.keys(a0[w])) { const x = a0[w][k], y = b0[w][k]; if (!y) { off.push(`${w}: ${k} fehlt`); continue; } if (/dock/.test(k)) continue; n++; const text = /project-hero$/.test(k);   // (a block of loose text is as wide as its content: a filter select with its arrow is a few px wider - only its place and height count)

@@ -8,7 +8,7 @@
 .stage .panel-col > .panel.heute-drucke > .panel__body { min-height: 0; flex: 0 1 auto; overflow-x: hidden; overflow-y: auto; -webkit-mask-image: none; mask-image: none; padding-bottom: 3px; }
 .stage .panel-col > .panel.heute-wetter { flex: 0 1 auto; min-height: 0; }
 .stage .panel-col > .panel.heute-wetter > .panel__body { padding-bottom: 3px; min-height: 0; -webkit-mask-image: none; mask-image: none; }
-.stage .heute-wetter .heute-kopf > :first-child { font-size: 12.5px; }
+.stage .heute-wetter .heute-kopf > :first-child { font-size: var(--g-12); }
 .stage .panel-col > .panel.heute-wetter > .panel__body { gap: 6px; }
 .heute-grad { font-size: 28px; line-height: 1; }
 .heute-werte { margin-left: auto; gap: 3px; flex: none; white-space: nowrap; }
@@ -28,11 +28,19 @@
 button.heute-zeile__text { cursor: pointer; }
 button.heute-zeile__text:hover .heute-zeile__titel { text-decoration: underline; text-underline-offset: 3px; }
 .heute-zeile__titel { flex: 0 1 auto; min-width: 0; font-size: 13.5px; }
-.heute-zeile__wo { flex: 1 1 0; min-width: 0; font-size: 11.5px; color: var(--text-2); }
+.heute-zeile__wo { flex: 1 1 0; min-width: 0; font-size: var(--g-12); color: var(--text-2); }
 .heute-zeile__wann { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .heute-zeile__morgen { flex: none; opacity: 0; transition: opacity var(--t-fast); }
 .heute-zeile:hover .heute-zeile__morgen, .heute-zeile:focus-within .heute-zeile__morgen, .heute-zeile__morgen:focus-visible { opacity: 1; }
 @media (hover: none) { .heute-zeile__morgen { opacity: 1; } }
+/* (30.12., wave D) with a mouse the button stands where the time stands and takes its place under the pointer: the times of all rows
+   end at one edge and all rows are of one height, whether a task can be put off or not */
+@media (hover: hover) {
+  .heute-zeile { position: relative; }
+  .heute-zeile__morgen { position: absolute; right: 0; inset-block: 0; margin-block: auto; }
+  .heute-zeile__wann { transition: opacity var(--t-fast); }
+  .heute-zeile:is(:hover, :focus-within) .heute-zeile__wann:has(+ .heute-zeile__morgen) { opacity: 0; }
+}
 .heute-zeile--erledigt .heute-zeile__titel { text-decoration: line-through; color: var(--text-2); }
 .heute-erledigte { margin-top: 6px; padding-top: 2px; border-top: 1px solid var(--wg-linie, rgba(255,255,255,.14)); }
 .heute-erledigt { margin-left: auto; flex: none; white-space: nowrap; }
@@ -61,7 +69,7 @@ button.heute-schritt__text:hover b { text-decoration: underline; text-underline-
 .stage .heute-unten { grid-template-columns: minmax(0, 1fr); max-height: 18.4%; align-items: end; }
 .stage .heute-unten > .panel.tagesfeld { min-height: 0; padding-block: 11px 9px; }
 .stage .heute-unten .panel.tagesfeld > .panel__body { padding-bottom: 3px; overflow: visible; -webkit-mask-image: none; mask-image: none; }
-.tb-spaeter { margin-left: auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 8px; font: inherit; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
+.tb-spaeter { margin-left: auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 8px; font: inherit; font-size: var(--g-12); color: var(--text-2); cursor: pointer; }
 .tb-spaeter .ico, .tb-spaeter svg { flex: none; color: var(--wx-sonne, #ffd77a); }
 .tb-spaeter:hover { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .tb-feld { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 26%); gap: 26px; align-items: end; }
@@ -69,7 +77,7 @@ button.heute-schritt__text:hover b { text-decoration: underline; text-underline-
 .tb-bild { position: relative; min-width: 0; }
 .tb-worte { position: relative; margin-top: 2px; }
 .tb-nichts { position: absolute; left: 0; bottom: 3px; margin: 0; font-size: 13px; color: var(--text-2); }
-.tb-wort { position: absolute; display: flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px 0 8px; margin: 0; font: inherit; font-size: 12.5px; line-height: 20px; color: inherit; text-align: left; white-space: nowrap; border-radius: 0 6px 6px 0; }
+.tb-wort { position: absolute; display: flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px 0 8px; margin: 0; font: inherit; font-size: var(--g-12); line-height: 20px; color: inherit; text-align: left; white-space: nowrap; border-radius: 0 6px 6px 0; }
 .tb-wort b { flex: none; font-weight: 650; font-variant-numeric: tabular-nums; }
 .tb-wort .ellipsis { min-width: 0; }
 .tb-wort[data-rechts] { justify-content: flex-end; padding: 0 8px 0 2px; border-radius: 6px 0 0 6px; }
@@ -88,14 +96,14 @@ button.tb-wort::after { content: ""; position: absolute; inset: -1px 0; }
 :is(.tb-punkt, .tb-pfahl)[data-art="termin"] { --tb-art: var(--sym-material, #c59bff); }
 :is(.tb-punkt, .tb-pfahl)[data-art="wartung"] { --tb-art: var(--tb-warn, #ffb547); }
 /* the line itself: the sky from now into the night */
-.tb-bahn { position: relative; height: 20px; border-radius: 7px; overflow: hidden; background: var(--tb-ohne, rgba(130, 150, 168, .35)); font-size: 11.5px; line-height: 20px; font-variant-numeric: tabular-nums; filter: saturate(.82); }
+.tb-bahn { position: relative; height: 20px; border-radius: 7px; overflow: hidden; background: var(--tb-ohne, rgba(130, 150, 168, .35)); font-size: var(--g-12); line-height: 20px; font-variant-numeric: tabular-nums; filter: saturate(.82); }
 .tb-bahn > * { position: absolute; top: 0; height: 100%; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 /* (rain stands in the lower half of the sky like water: day and night stay readable above it) */
 .tb-regen { justify-content: center; font-weight: 600; text-shadow: 0 0 3px var(--tb-regen, rgba(38, 78, 134, .92)); background: linear-gradient(180deg, transparent 46%, var(--tb-regen, rgba(38, 78, 134, .92)) 50%); color: var(--tb-hell, #f4f8ff); }
 .tb-fenster { justify-content: center; padding: 0; border-radius: 5px; font: inherit; font-weight: 600; cursor: pointer; background: var(--tb-fenster, #f3b64a); color: var(--tb-dunkel, #2c1c00); }
 .tb-sonne { padding-left: 6px; font-weight: 600; color: var(--tb-hell, #f4f8ff); pointer-events: none; }
 .tb-sonne[data-art="auf"] { color: var(--tb-dunkel, #2c1c00); }
-.tb-stunden { position: relative; height: 18px; font-size: 11.5px; line-height: 18px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tb-stunden { position: relative; height: 18px; font-size: var(--g-12); line-height: 18px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .tb-stunden > span { position: absolute; top: 2px; transform: translateX(-50%); display: flex; gap: 5px; white-space: nowrap; }
 .tb-stunden > span[data-rand] { transform: none; }
 .tb-stunden b { font-weight: 650; color: var(--text); }
@@ -104,16 +112,16 @@ button.tb-wort::after { content: ""; position: absolute; inset: -1px 0; }
 }
 /* the phone: the hours of the events on two short lanes, no words */
 .tb-strich { padding-top: 2px; }
-.tb-zeit { position: absolute; padding-left: 5px; font-size: 12px; font-weight: 650; line-height: 16px; font-variant-numeric: tabular-nums; }
+.tb-zeit { position: absolute; padding-left: 5px; font-size: var(--g-12); font-weight: 650; line-height: 16px; font-variant-numeric: tabular-nums; }
 .tb-zeit[data-rechts] { padding: 0 5px 0 0; text-align: right; }
-.tb-strich .tb-stunden { font-size: 12px; }
+.tb-strich .tb-stunden { font-size: var(--g-12); }
 .tb-wetter { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; margin: 0 0 -8px; padding: 0; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .tb-wetter svg:first-child { color: var(--wx-sonne, #ffd77a); }
 /* beside the line: what has no hour. Four lines, more are turned over */
 .tb-dazu { min-width: 0; align-self: stretch; padding-left: 22px; border-left: 1px solid var(--wg-linie, rgba(255,255,255,.14)); }
-.tb-dazu__kopf { margin: 0 0 1px; font: 600 12px/1.4 var(--font); color: var(--text-2); }
+.tb-dazu__kopf { margin: 0 0 1px; font: 600 var(--g-12)/1.4 var(--font); color: var(--text-2); }
 .tb-dazu .heute-termin { min-height: 24px; }
-.tb-dazu__mehr { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 4px 0 29px; margin: 0; font: inherit; font-size: 12.5px; color: var(--text-2); cursor: pointer; border-radius: 6px; }
+.tb-dazu__mehr { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 4px 0 29px; margin: 0; font: inherit; font-size: var(--g-12); color: var(--text-2); cursor: pointer; border-radius: 6px; }
 .tb-dazu__mehr:hover { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 
 .heute-termin { display: flex; align-items: center; gap: 9px; min-height: 26px; font-size: 13px; }
@@ -148,3 +156,30 @@ button.heute-termin__text:hover { text-decoration: underline; text-underline-off
 .tk__quote .tw-jahrbuch { min-height: 40px; margin-top: 0; }
 /* a long list of tasks: the pressing ones, then one line for the rest */
 .heute-weitere { align-self: flex-start; margin: 8px 0 2px; min-height: 28px; text-align: left; }
+
+/* ---- (Runde 3d) appointments: writing on the band, the buttons, the sheet (src/forms/TerminForm.tsx) ---- */
+.tb-kopf { margin-left: auto; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.tb-kopf .tb-spaeter { margin-left: 0; }
+/* the free part of the picture above the sky takes the click; words, poles and points lie above it */
+.tb-schreib { position: absolute; inset: 0 0 38px; padding: 0; margin: 0; border: 0; background: none; cursor: copy; border-radius: 8px; }
+.tb-schreib__stift { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--sym-material, #c59bff); pointer-events: none; }
+.tb-schreib__stift > span { position: absolute; bottom: 2px; left: 5px; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 650; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.tb-schreib__stift[data-rechts] > span { left: auto; right: 5px; }
+.tb-worte { pointer-events: none; }
+.tb-worte > button.tb-wort { pointer-events: auto; }
+.tb-bild > .tb-zone { pointer-events: none; }
+.tb-bild > .tb-zone button { pointer-events: auto; }
+.heute-termin__wo { margin-left: 8px; font-size: var(--g-12); color: var(--text-2); }
+.stage .heute-termin-neu { pointer-events: auto; flex: none; text-shadow: none; }
+.stage .heute-time:has(> .heute-termin-neu) { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.termin-zeit { display: flex; align-items: center; gap: 8px; }
+.termin-zeit > .input { flex: 1 1 90px; min-width: 0; }
+.termin-zeit > .pill { flex: none; }
+.termin-satz { margin: 0; }
+.termin-taten { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.termin-taten > .btn--danger { margin-left: auto; }
+@media (max-width: 900px) {
+  .termin-wann { grid-template-columns: 1fr; }   /* (the hour and „Ganzer Tag“ need the whole line) */
+  .termin-tage .pill, .termin-zeit > .pill { min-height: 40px; }
+  .termin-taten > .btn { min-height: 40px; }
+}

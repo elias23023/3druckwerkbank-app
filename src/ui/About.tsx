@@ -4,13 +4,13 @@ import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { NurLesen } from './Lesen';
 import { Field, Seg } from './Glass';
-import { kartenglas, inselbilder } from '../lib/geraetegrafik';
-import { IGear, IInfo, IDownload, IUpload, IRefresh, ITrash, IUser, IPrinter, IWrench, IChevR, IFlag } from './Icons';
+import { kartenglas, inselbilder, schriftgrad } from '../lib/geraetegrafik';
+import { IGear, IInfo, IRefresh, ITrash, IUser, IPrinter, IWrench, IChevR, IFlag } from './Icons';
 import { weich } from './gehen';
 import { fmtDate, fmtNum, sourceLabel } from '../lib/format';
 import { OrtSuche } from './OrtBogen';
 import { Sprungleiste } from './Sprungleiste';
-import { Dateipaket } from './Dateipaket';
+import { Sicherung } from './Sicherung';
 import { Speicherstand } from './Speicherstand';
 import { aktuellerTagebuchSchluessel } from './useProjektEntwurf';
 import { Designstudio } from './Designstudio';
@@ -20,7 +20,7 @@ import { Hinweiszeiten } from './Hinweiszeiten';
 import { workspace, WORKSPACE_META, isDemo } from '../lib/workspace';
 import { schritteStand } from '../lib/erstertag';
 import { hasPlace } from '../lib/weather';
-import { sicherungName, sicherungText, sicherungFehler, inhalt, inhaltSatz, warnung, type Inhalt } from '../lib/sicherung';
+import { sicherungName } from '../lib/sicherung';
 
 /** The state of this build stands in the page itself (vite.config.ts writes it as <meta>), not in the scripts. */
 const standMeta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? '';
@@ -31,17 +31,13 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
   const s = useStore();
   const st = s.settings;
   const glas = kartenglas.useWahl();
+  const schrift = schriftgrad.useWahl();
   const bilder = inselbilder.useWahl();
-  const [err, setErr] = useState('');
-  // a chosen backup waits here until it is confirmed: the sheet says what the file holds against what is here (no browser dialog)
-  const [vorschau, setVorschau] = useState<{ text: string; name: string; datei: Inhalt } | null>(null);
   // emptying the workshop and the final removal from the bin are asked in the sheet as well (no browser dialog); one question at a time
   const [frage, setFrage] = useState<{ art: 'leeren' } | { art: 'endgueltig'; id: string } | null>(null);
   // a question that appears below the fold of the sheet is rolled into view once (a stable ref: it runs when the box mounts, not at every render)
   const zeig = useCallback((el: HTMLElement | null) => { el?.scrollIntoView?.({ block: 'nearest' }); }, []);
   const zeigMitte = useCallback((el: HTMLElement | null) => { if (el) requestAnimationFrame(() => el.scrollIntoView?.({ block: 'center' })); }, []);
-  const waehle = (f: File) => { setErr(''); setVorschau(null); setFrage(null); f.arrayBuffer().then((b) => sicherungText(new Uint8Array(b))).then((t) => { const bad = sicherungFehler(t); if (bad) setErr(bad); else setVorschau({ text: t, name: f.name, datei: inhalt(JSON.parse(t)) }); }).catch((e) => setErr(e instanceof Error && e.message ? e.message : 'Die Datei konnte nicht gelesen werden.')); };
-  const tagKurz = (iso: string) => fmtDate(iso).slice(0, 6);
   const [en, setEn] = useState({ wh: '', projectId: '', source: 'messung' as 'messung' | 'schaetzung', note: '' });
   const [logOpen, setLogOpen] = useState(false);   // the consumption log stays folded until it is asked for
   const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = sicherungName(isDemo ? 'demo' : 'echt', new Date()); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Download angefordert für ${a.download}`); };
@@ -55,13 +51,19 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
       <h3 className="ein-titel" id="ein-ansicht">Ansicht</h3>
       <Field label="Dein Name (max. 40 Zeichen, für die Begrüßung)"><input className="input" maxLength={40} value={st.userName ?? ''} onChange={(e) => s.setSettings({ userName: e.target.value })} placeholder="z. B. Elias" /></Field>
       <Field label="Erscheinungsbild"><Seg value={st.theme} options={[{ v: 'auto', l: 'Automatisch (Tageszeit)' }, { v: 'hell', l: 'Hell' }, { v: 'dunkel', l: 'Dunkel' }]} onChange={(v) => s.setSettings({ theme: v })} /></Field>
-      <Field label="Glas für Tageskarte und Ideenfeld">
+      <Field label="Schrift">
+        <Seg value={schrift} options={[{ v: 'normal', l: 'Normal' }, { v: 'gross', l: 'Groß' }]} onChange={(v) => {
+          if (!schriftgrad.waehle(v)) s.toast('Die Schriftgröße gilt nur für diese Sitzung.');
+        }} />
+        <span className="xs muted">Nur auf diesem Gerät. Mit großer Schrift stehen die Felder am Computer untereinander, damit alles Platz hat.</span>
+      </Field>
+      <Field label="Glas und Kontrast">
         <Seg value={glas} options={[
           { v: 'system', l: 'System' }, { v: 'fluss', l: 'Flüssigglas' }, { v: 'kontrast', l: 'Mehr Kontrast' },
         ]} onChange={(v) => {
           if (!kartenglas.waehle(v)) s.toast('Der Browser konnte die Glaswahl nur für diese Sitzung übernehmen.');
         }} />
-        <span className="xs muted">Nur auf diesem Gerät. „System“ zeigt Flüssigglas, außer dein Gerät reduziert Transparenz.</span>
+        <span className="xs muted">Nur auf diesem Gerät. „Mehr Kontrast“ schließt das Glas, zieht Ränder und macht die Schrift kräftiger. „System“ folgt deinem Gerät.</span>
       </Field>
       <Field label="Bildqualität der sechs Hauptinseln">
         <Seg value={bilder} options={[
@@ -111,10 +113,10 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
       <div className="hr" />
       <Field label="Energie & Kosten – Verbrauchswerte">
         <div className="row" data-lesen="zu" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <input className="input" type="number" style={{ width: 90 }} placeholder="Wh" value={en.wh} onChange={(e) => setEn({ ...en, wh: e.target.value })} />
+          <input className="input" type="number" style={{ width: 90 }} placeholder="Wh" aria-label="Verbrauch in Wattstunden" value={en.wh} onChange={(e) => setEn({ ...en, wh: e.target.value })} />
           <select className="select" style={{ width: 'auto' }} value={en.projectId} onChange={(e) => setEn({ ...en, projectId: e.target.value })}><option value="">ohne Projekt</option>{s.projects.filter((p) => !p.deletedAt).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           <select className="select" style={{ width: 'auto' }} value={en.source} onChange={(e) => setEn({ ...en, source: e.target.value as 'messung' | 'schaetzung' })}><option value="messung">Messung</option><option value="schaetzung">Schätzung</option></select>
-          <input className="input grow" placeholder="Notiz" value={en.note} onChange={(e) => setEn({ ...en, note: e.target.value })} />
+          <input className="input grow" placeholder="Notiz" aria-label="Notiz zum Verbrauch" value={en.note} onChange={(e) => setEn({ ...en, note: e.target.value })} />
           <button className="btn btn--sm" disabled={!Number(en.wh)} onClick={() => { s.addEnergy({ at: new Date().toISOString(), wh: Number(en.wh), projectId: en.projectId || undefined, pricePerKwh: st.pricePerKwh, source: en.source, note: en.note || undefined }); setEn({ ...en, wh: '', note: '' }); }}>Erfassen</button>
           <NurLesen />
         </div>
@@ -130,16 +132,14 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
       <Field label="Konto">
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'konto' })}><IUser width={13} height={13} /> Konto &amp; Synchronisation</button><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'datenschutz' })}>Datenschutz und Konto löschen</button><span className="xs muted">Anmelden mit Google oder E-Mail, Daten auf allen Geräten.</span></div>
       </Field>
+      <Field label="Sicherung"><Sicherung exportJson={exportJson} leise={() => setFrage(null)} /></Field>
       <Field label="Daten">
-        {/* (data-lesen: import and emptying change the workshop, a member who only reads gets them locked with the reason; the export stays. src/lib/lesen.ts) */}
+        <Speicherstand takt={`${s.prints.length}|${s.tasks.length}|${s.projects.length}`} sichern={exportJson} zeig={focus === 'speicher' ? zeigMitte : undefined} />
+        {/* (data-lesen: emptying changes the workshop, a member who only reads gets it locked with the reason. src/lib/lesen.ts) */}
         <div className="row" data-lesen="zu" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <button className="btn btn--sm" data-lesen="frei" onClick={exportJson}><IDownload width={13} height={13} /> JSON exportieren</button>
-          <label className="btn btn--sm" title="Eine JSON-Sicherung oder das ZIP mit Projektdateien: Du siehst zuerst, was die Datei enthält"><IUpload width={13} height={13} /> JSON importieren<input type="file" accept="application/json,.json,application/zip,.zip" className="datei-leise" aria-label="JSON importieren" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (f) waehle(f); e.currentTarget.value = ''; }} /></label>
-          <label className="btn btn--sm" title="Fügt die Einträge einer Datei zu deinen Daten hinzu, ohne etwas zu ersetzen"><IUpload width={13} height={13} /> Aus Datei hinzufügen<input type="file" accept="application/json" className="datei-leise" aria-label="Aus Datei hinzufügen" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; f.text().then((t) => { const r = s.importJson(t, 'hinzufuegen'); setErr(r.ok ? '' : r.error ?? 'Fehler'); if (r.ok && !r.added) s.toast('Nichts Neues in der Datei'); }); e.currentTarget.value = ''; }} /></label>
-          <button className="btn btn--sm btn--ghost btn--danger" aria-expanded={frage?.art === 'leeren'} onClick={() => { setVorschau(null); setFrage(frage?.art === 'leeren' ? null : { art: 'leeren' }); }}><IRefresh width={13} height={13} /> {isDemo ? 'Demodaten zurücksetzen' : 'Werkstatt leeren'}</button>
+          <button className="btn btn--sm btn--ghost btn--danger" aria-expanded={frage?.art === 'leeren'} onClick={() => { setFrage(frage?.art === 'leeren' ? null : { art: 'leeren' }); }}><IRefresh width={13} height={13} /> {isDemo ? 'Demodaten zurücksetzen' : 'Werkstatt leeren'}</button>
           <NurLesen />
         </div>
-        {err ? <span className="pill pill--bad xs">{err}</span> : null}
         {frage?.art === 'leeren' ? (
           <div className="import-frage" ref={zeig} role="group" aria-label={isDemo ? 'Zurücksetzen bestätigen' : 'Leeren bestätigen'}>
             <b className="small">{isDemo ? 'Alle Daten durch die Demodaten ersetzen?' : 'Wirklich alle Projekte, Rollen, Drucke und Termine in „Meine Werkstatt“ löschen?'}</b>
@@ -148,18 +148,6 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--sm btn--danger" onClick={() => { setFrage(null); s.resetDemo(); }}>{isDemo ? 'Zurücksetzen' : 'Leeren'}</button><button className="btn btn--sm btn--ghost" onClick={() => setFrage(null)}>Abbrechen</button></div>
           </div>
         ) : null}
-        {vorschau ? (
-          <div className="import-frage" ref={zeig} role="group" aria-label="Import bestätigen">
-            <b className="small">„{vorschau.name}“ ersetzt alles, was hier ist.</b>
-            <span className="small import-frage__zeile"><span className="muted">Datei</span> {inhaltSatz(vorschau.datei, tagKurz)}</span>
-            <span className="small import-frage__zeile"><span className="muted">Hier</span> {inhaltSatz(inhalt(s), tagKurz)}</span>
-            {warnung(vorschau.datei.bereich, isDemo ? 'demo' : 'echt') ? <span className="pill pill--warn xs hinweis-lang">{warnung(vorschau.datei.bereich, isDemo ? 'demo' : 'echt')}</span> : null}
-            <span className="xs muted">Nach dem Ersetzen kannst du es einige Sekunden lang rückgängig machen. Ersatzteile der Geräte bleiben.</span>
-            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--sm btn--danger" onClick={() => { const r = s.importJson(vorschau.text); setVorschau(null); setErr(r.ok ? '' : r.error ?? 'Fehler'); }}>Ersetzen</button><button className="btn btn--sm btn--ghost" onClick={() => setVorschau(null)}>Abbrechen</button></div>
-          </div>
-        ) : null}
-        <Dateipaket />
-        <Speicherstand takt={`${s.prints.length}|${s.tasks.length}|${s.projects.length}`} sichern={exportJson} zeig={focus === 'speicher' ? zeigMitte : undefined} />
       </Field>
       <Field label={`Papierkorb (${trash.length})`}>
         {trash.length === 0 ? <span className="xs muted">Leer.</span> : trash.map((p) => <div key={p.id} className="row small" data-lesen="zu"><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.deletedAt)}</span><button className="btn btn--sm" onClick={() => { s.restoreProject(p.id); s.toast(`„${p.name}“ wiederhergestellt`); }}>Wiederherstellen</button><button className="btn btn--sm btn--ghost btn--danger" aria-expanded={frage?.art === 'endgueltig' && frage.id === p.id} onClick={() => setFrage(frage?.art === 'endgueltig' && frage.id === p.id ? null : { art: 'endgueltig', id: p.id })}>Endgültig</button></div>)}

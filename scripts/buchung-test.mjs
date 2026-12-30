@@ -56,12 +56,14 @@ const S = [{ id: 'pla', initialGrams: 1000, price: 20 }, { id: 'petg', initialGr
 const D = [{ id: 'a1', wattage: 150 }, { id: 'mk4', wattage: 90 }, { id: 'ohne' }];
 const E = { printerWatts: 120, pricePerKwh: 0.3 };
 const fertig = (id, extra) => ({ id, projectId: 'p', printerId: 'a1', spoolId: 'pla', status: 'fertig', result: 'erfolg', estimatedMinutes: 120, startedAt: iso(T0), finishedAt: iso(T0 + 2 * H), gramsUsed: 100, ...extra });
-let B = bilanz([fertig('a'), fertig('b', { printerId: 'mk4', result: 'fehldruck', gramsUsed: 260, estimatedMinutes: 300, finishedAt: iso(T0 + 3 * H) }), fertig('c', { status: 'abgebrochen', result: undefined, gramsUsed: 55, finishedAt: iso(T0 + H) }), fertig('d', { status: 'abgebrochen', result: undefined, gramsUsed: undefined }), fertig('e', { status: 'wartend', result: undefined, gramsUsed: undefined })], S, D, E);
+let B = bilanz([fertig('a'), fertig('b', { printerId: 'mk4', result: 'fehldruck', gramsUsed: 260, estimatedMinutes: 300, finishedAt: iso(T0 + 3 * H) }), fertig('c', { status: 'abgebrochen', result: undefined, gramsUsed: 55, finishedAt: iso(T0 + H) }), fertig('d', { status: 'abgebrochen', result: undefined, gramsUsed: undefined, startedAt: undefined }), fertig('e', { status: 'wartend', result: undefined, gramsUsed: undefined })], S, D, E);
 ok('prints, failures, cancelled with grams', B.prints === 2 && B.failed === 1 && B.cancelled === 1, J(B));
 ok('grams and what was lost', B.grams === 415 && B.gramsLost === 315, J(B));
 ok('hours as printed, not as estimated: 2 + 3 + 1', near(B.hours, 6), J(B));
 ok('energy by the wattage of each printer: 2 h × 150 W + 3 h × 90 W + 1 h × 150 W', near(B.kwh, 0.72), J(B));
 ok('cost: material by the price of the spool plus energy', near(B.materialEur, 8.3) && B.costEur === Math.round((8.3 + 0.72 * 0.3) * 100) / 100, J(B));
+B = bilanz([fertig('d', { status: 'abgebrochen', result: undefined, gramsUsed: 0 })], S, D, E);
+ok('cancelled after 2 h with 0 g: no material, but the hours and the power of the printer', B.cancelled === 1 && B.grams === 0 && near(B.hours, 2) && near(B.kwh, 0.3) && B.costEur === 0.09, J(B));
 B = bilanz([fertig('a', { printerId: 'ohne', spoolId: 'petg', startedAt: undefined, finishedAt: undefined })], S, D, E);
 ok('no wattage at the printer: the one of the settings; no price: 25 € per spool; no times: the estimate', near(B.kwh, 0.24) && near(B.materialEur, 2.5) && near(B.hours, 2), J(B));
 ok('an old booking stamped the next morning (22 h for a 2 h print) counts as 2 h', near(druckStunden({ estimatedMinutes: 120, startedAt: iso(T0), finishedAt: iso(T0 + 22 * H), status: 'fertig' }), 2));
@@ -219,7 +221,7 @@ try {
   // (round 3) no browser dialog in the sheets of this part: the hint with "Rückgängig" or a question inside the sheet
   {
     const { readFileSync } = await import('node:fs');
-    const mit = ['src/forms/Kleine.tsx', 'src/forms/ProjektDetail.tsx', 'src/ui/About.tsx', 'src/ui/Dateipaket.tsx', 'src/worlds/ProjektInnen.tsx'].filter((f) => /\b(confirm|alert|prompt)\(/.test(readFileSync(new URL('../' + f, import.meta.url), 'utf8')));
+    const mit = ['src/forms/Kleine.tsx', 'src/forms/ProjektDetail.tsx', 'src/ui/About.tsx', 'src/ui/Sicherung.tsx', 'src/worlds/ProjektInnen.tsx'].filter((f) => /\b(confirm|alert|prompt)\(/.test(readFileSync(new URL('../' + f, import.meta.url), 'utf8')));
     ok('no confirm(), alert() or prompt() in the booking sheets, the project sheet, the settings and the opened project', mit.length === 0, mit.join(', '));
   }
   // (review of round 3, buchung-4) foreign data: a milestone without a title gets one in normalizeState

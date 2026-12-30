@@ -131,7 +131,7 @@ function Auftrag({ b, j, now, done, onTake }: { b: BambuState; j: BambuJob; now:
       {cover.url ? <img src={cover.url} alt="" loading="lazy" onError={cover.onError} /> : <span className="bl-job__ph" />}
       <div className="col grow" style={{ gap: 1, minWidth: 0 }}><span className="small ellipsis">{j.title ?? 'Druck'}</span><span className="xs muted ellipsis">{[j.end ?? j.start ? relTime((j.end ?? j.start)!, now) : null, j.minutes ? fmtDuration(j.minutes) : null, j.grams !== undefined ? `${fmtNum(j.grams, 0)} g` : null].filter(Boolean).join(' · ')}</span></div>
       {st ? <span className={`pill xs ${st[1]}`}>{st[0]}</span> : null}
-      {done ? <span className="xs muted">übernommen</span> : onTake ? <button className="btn btn--sm btn--ghost" style={{ fontSize: 11 }} onClick={onTake}>In den Eingang</button> : null}
+      {done ? <span className="xs muted">übernommen</span> : onTake ? <button className="btn btn--sm btn--ghost" onClick={onTake}>In den Eingang</button> : null}
     </div>
   );
 }
@@ -151,7 +151,7 @@ export function BambuNeu({ b }: { b: BambuState }) {
     <div key={x.id} className="item">
       <span className="dot" style={{ background: x.online ? '#4ccf7a' : '#8a8f98' }} />
       <div className="grow col" style={{ gap: 1, minWidth: 0 }}><div className="row"><b className="small ellipsis">{x.name}</b><span className="xs muted ellipsis">{x.model}</span></div><span className="xs ellipsis" style={{ color: '#7cc6ff' }}>Bambu: {bambuLine(x)}</span></div>
-      <button className="btn btn--sm" style={{ fontSize: 11 }} onClick={() => add(x)} title={t ? `Mit dem Gerät „${t.name}“ verknüpfen` : 'Als Gerät in der Werkstatt anlegen'}>{t ? 'Verknüpfen' : 'Übernehmen'}</button>
+      <button className="btn btn--sm" onClick={() => add(x)} title={t ? `Mit dem Gerät „${t.name}“ verknüpfen` : 'Als Gerät in der Werkstatt anlegen'}>{t ? 'Verknüpfen' : 'Übernehmen'}</button>
     </div>
   ); })}</>;
 }
