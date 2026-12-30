@@ -4,6 +4,22 @@ Stand 13.12. Die Vorlage für das Skript liegt in `docs/werkbank-sichern.example
 eingerichtet**. Das Skript ist hier an einer lokalen MariaDB mit erfundenen Ordnern geprüft (sichern, zurückspielen, vergleichen,
 Abbruch bei falschem Passwort). Auf Hostinger ist es noch nicht gelaufen. Was dort offen ist, steht am Ende.
 
+## Was Hostinger von selbst sichert (nachgesehen am 30.12.)
+
+Das Paket hat eine tägliche Sicherung des ganzen Kontos (kurz nach 2 Uhr UTC): alle Datenbanken einzeln und alle Dateien,
+also auch `werkbank-files` und `werkbank-private`. Abrufbar waren die letzten 30 Tage täglich und davor je eine pro Woche
+bis Mitte November. Zurückspielen geht im hPanel unter „Backups“, auch nur eine Datenbank oder ein einzelner Ordner.
+Noch nie ausprobiert: ein Zurückspielen.
+
+Was damit **nicht** abgedeckt ist: ein Verlust des Hostinger-Kontos selbst (die Sicherungen liegen im selben Konto) und
+Änderungen seit der letzten Nacht. Das Skript unten hilft gegen das Zweite, wenn es öfter läuft; gegen das Erste hilft nur
+eine Kopie außerhalb, zum Beispiel „Sicherung herunterladen“ in den Einstellungen der App oder ein Download aus dem hPanel.
+
+Auf der Baustelle gibt es einen stündlichen Cron-Auftrag `baustelle-sichern.js`. Er gehört zu einem Stand von Codex, der
+nicht in diesem Repository liegt. Seit dem Einspielen vom 29.12. fehlt das Skript auf dem Server, der Auftrag läuft seither
+jede Stunde ins Leere. Zu entscheiden: Skript ins Repository aufnehmen (dann kommt es mit jedem Einspielen mit) oder den
+Auftrag entfernen.
+
 ## Was gesichert wird
 
 | Teil | Wo es liegt | Warum es zählt |

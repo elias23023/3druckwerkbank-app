@@ -283,7 +283,9 @@ function writeLimit(userId, max = 30, action = 'write') {
 }
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
 // Mail goes out through the mailbox of the domain (SMTP). Without it nothing is sent and registration works without confirmation.
-const mailer = env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS ? nodemailer.createTransport({ host: env.SMTP_HOST, port: Number(env.SMTP_PORT) || 465, secure: (Number(env.SMTP_PORT) || 465) === 465, auth: { user: env.SMTP_USER, pass: env.SMTP_PASS }, connectionTimeout: 10_000, socketTimeout: 15_000 }) : null;
+const mailer = env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS ? nodemailer.createTransport({ host: env.SMTP_HOST, port: Number(env.SMTP_PORT) || 465, secure: (Number(env.SMTP_PORT) || 465) === 465,
+  requireTLS: !/^(127\.|localhost$|::1$)/.test(env.SMTP_HOST), // another port than 465 starts in the clear: no password before TLS is up (a mail server on this machine excepted)
+  auth: { user: env.SMTP_USER, pass: env.SMTP_PASS }, connectionTimeout: 10_000, socketTimeout: 15_000 }) : null;
 let mailReady = false;
 const checkMail = () => { if (mailer) mailer.verify().then(() => { mailReady = true; }).catch((e) => { mailReady = false; logError('mail-check', e); }); };
 checkMail(); setInterval(checkMail, 30 * 60_000).unref();
