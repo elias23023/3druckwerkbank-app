@@ -66,7 +66,7 @@ export function DatenschutzSheet() {
       </Field>
 
       <Field label="Cookies">
-        <p className="small">Ein einziges, und nur mit Konto: <code>__Host-wb_session</code> hält dich angemeldet. Skripte können es nicht lesen. Es gilt 30 Tage und verlängert sich, solange du die App nutzt; beim Abmelden wird es gelöscht.</p>
+        <p className="small">Zwei, und nur mit Konto. Skripte können beide nicht lesen. <code>__Host-wb_session</code> hält dich angemeldet. Es gilt 30 Tage und verlängert sich, solange du die App nutzt; beim Abmelden wird es gelöscht. <code>__Host-wb_geraet</code> merkt sich ein Jahr lang nur, dass du dich in diesem Browser schon einmal angemeldet hast. So kann dich niemand aussperren, der zu deiner Adresse falsche Passwörter eingibt. Es bleibt beim Abmelden und geht, wenn du dein Konto löschst.</p>
       </Field>
 
       <Field label="Daten mitnehmen">

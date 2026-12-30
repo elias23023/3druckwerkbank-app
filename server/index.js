@@ -168,6 +168,7 @@ async function migrate() {
   // registrations waiting for the confirmation link from the mail
   await q(`CREATE TABLE IF NOT EXISTS pending (token_hash CHAR(64) PRIMARY KEY, email VARCHAR(190) NOT NULL, password_hash VARCHAR(255) NOT NULL, expires_at DATETIME NOT NULL, INDEX (email), INDEX (expires_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   await q(`CREATE TABLE IF NOT EXISTS attempts (ip VARBINARY(45) NOT NULL, at DATETIME NOT NULL, INDEX (ip, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await q('CREATE TABLE IF NOT EXISTS dropped (hash CHAR(64) PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=ascii'); // accounts of privat.json their owner deleted (see ensurePrivateAccounts)
   await migrateWorkshops(q);
   await migrateFiles(q);
   await migrateBambu(q);
@@ -198,15 +199,29 @@ async function refreshSession(req, res) {
 }
 const requireUser = async (req) => (await currentUser(req)) ?? fail(401, 'Nicht angemeldet.', 'auth');
 async function setSession(req, res, userId) {
-  if (PRIVATE.on && !allowed((await one('SELECT email FROM users WHERE id = ?', [userId]))?.email)) fail(403, 'Diese Seite ist zurzeit privat.', 'private');
+  const email = (await one('SELECT email FROM users WHERE id = ?', [userId]))?.email;
+  if (PRIVATE.on && !allowed(email)) fail(403, 'Diese Seite ist zurzeit privat.', 'private');
   const token = crypto.randomBytes(32).toString('hex');
   await q(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ${SESSION_DAYS} DAY))`, [sha256(token), userId]);
   await q('DELETE FROM sessions WHERE expires_at < NOW()');
   await q('UPDATE users SET last_login_at = NOW() WHERE id = ?', [userId]);
   res.cookie(cookieName(req), token, { ...cookieOpts(req), maxAge: SESSION_DAYS * 86400_000 });
+  if (env.APP_SECRET && !knownDevice(req, email)) { const n = crypto.randomBytes(16).toString('hex'); res.cookie(deviceName(req), `${n}.${deviceSign(email, n)}`, { ...cookieOpts(req), maxAge: 365 * 86400_000 }); }
+}
+/**
+ * "This browser has signed in to this address before": a random number, signed together with the address. It opens nothing. It only gives
+ * the browser its own count of wrong passwords, so that a stranger who types wrong ones for the address cannot lock its owner out.
+ * It outlives signing out (that is its use) and goes when the account is deleted.
+ */
+const deviceName = (req) => cookieName(req).replace('wb_session', 'wb_geraet');
+const deviceSign = (email, n) => crypto.createHmac('sha256', String(env.APP_SECRET)).update(`geraet:${String(email).toLowerCase()}:${n}`).digest('hex');
+function knownDevice(req, email) {
+  if (!env.APP_SECRET) return null;
+  const m = new RegExp(`(?:^|;\\s*)${deviceName(req)}=([a-f0-9]{32})\\.([a-f0-9]{64})(?:;|$)`).exec(req.headers.cookie ?? '');
+  return m && crypto.timingSafeEqual(Buffer.from(m[2]), Buffer.from(deviceSign(email, m[1]))) ? m[1] : null;
 }
 async function clearSession(req, res) {
-  const t = cookieOf(req); if (t) await q('DELETE FROM sessions WHERE token_hash = ?', [sha256(t)]);
+  const t = cookieOf(req); if (t) { await q('DELETE FROM sessions WHERE token_hash = ?', [sha256(t)]); ws.hangUpSession(sha256(t)); } // its live channel ends with it
   res.clearCookie(cookieName(req), cookieOpts(req));
 }
 /** Throttle key: IPv4 as is, IPv6 as /64 network. */
@@ -270,7 +285,34 @@ async function throttle(req, action, max = 20) {
 const pwBytes = (pw) => Buffer.byteLength(pw, 'utf8');
 const checkNewPassword = (pw) => { if (pw.length < 8) fail(400, 'Das Passwort braucht mindestens 8 Zeichen.'); if (pwBytes(pw) > MAX_PW_BYTES) fail(400, 'Das Passwort darf höchstens 72 Zeichen lang sein.'); };
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), BCRYPT_COST);
-const hashPw = (pw) => bcrypt.hash(pw, BCRYPT_COST);
+/**
+ * Password hashes are computed one at a time. bcryptjs works on the main thread in slices of about 100 ms: a handful at once held
+ * up every other request for seconds. One connection may have four in the line and all together forty; more is refused at once.
+ */
+const hashLine = []; let hashing = false;
+async function hashTurn(req, fn) {
+  const key = ipKey(req);
+  if (hashLine.length >= 40 || hashLine.filter((x) => x.key === key).length >= 4) fail(429, 'Gerade melden sich viele gleichzeitig an. Bitte in ein paar Sekunden noch einmal.', 'rate', 5);
+  const me = { key }; const turn = new Promise((go) => { me.go = go; }); hashLine.push(me);
+  const next = () => { if (hashing || !hashLine.length) return; hashing = true; hashLine[0].go(); };
+  next(); await turn;
+  try { return await fn(); } finally { hashLine.shift(); hashing = false; next(); }
+}
+const hashPw = (req, pw) => hashTurn(req, () => bcrypt.hash(pw, BCRYPT_COST));
+const checkPw = (req, pw, hash) => (pwBytes(pw) > 1000 ? Promise.resolve(false) : hashTurn(req, () => bcrypt.compare(pw, hash)));
+/**
+ * A guess at a password: `ok()` says whether it was right. Only wrong guesses count, `max` of them per key in the window. The row is
+ * written first and counted afterwards, so guesses sent at the same time cannot all pass; it is taken back when the guess was right
+ * and when it was refused (or every refused try would lengthen the wait).
+ */
+async function guess(key, max, ok) {
+  const back = () => q('DELETE FROM attempts WHERE ip = ? ORDER BY at DESC LIMIT 1', [key]);
+  await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key]);
+  if (await count(key) > max) { await back(); tooMany(await freeIn(key, max - 1)); }
+  let right; try { right = await ok(); } catch (e) { await back(); throw e; }
+  if (right) await back();
+  return right;
+}
 const needsRehash = (hash) => { const m = /^\$2[aby]\$(\d\d)\$/.exec(hash ?? ''); return !m || Number(m[1]) < BCRYPT_COST; };
 /** Writes per account, action and minute, kept in memory (one process); per action, so uploads do not use up the saves. */
 const writes = new Map();
@@ -291,11 +333,12 @@ const checkMail = () => { if (mailer) mailer.verify().then(() => { mailReady = t
 checkMail(); setInterval(checkMail, 30 * 60_000).unref();
 const mailFrom = () => `3Druckwerkbank <${validEmail(env.MAIL_FROM) ? env.MAIL_FROM : env.SMTP_USER}>`;
 /**
- * One mail per address in 5 minutes and three per hour, whatever the reason and whoever asks. Written first and counted afterwards (as in
+ * One mail per address in 5 minutes and three per hour, whoever asks. The link for a new password has a budget of its own ('mailreset'):
+ * otherwise a stranger who registers somebody's address again and again would keep that person from getting it. Written first and counted afterwards (as in
  * `hit`), so parallel requests cannot both pass; a refused request takes its row back, or every retry would lengthen the wait.
  */
-async function mayMail(email) {
-  const key = keyOf('mail', email);
+async function mayMail(email, purpose = 'mail') {
+  const key = keyOf(purpose, email);
   await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key]);
   if (await count(key, 'INTERVAL 5 MINUTE') > 1 || await count(key, 'INTERVAL 1 HOUR') > 3) { await q('DELETE FROM attempts WHERE ip = ? ORDER BY at DESC LIMIT 1', [key]); return false; }
   return true;
@@ -307,13 +350,15 @@ const app = express();
 app.set('trust proxy', Number(env.TRUST_PROXY ?? 1)); // number of proxies in front of the app (CDN, web server); see docs
 app.set('query parser', 'simple');
 app.disable('x-powered-by');
-// Content-Security-Policy as a second line of defence: only our own scripts plus Google sign-in; styles need 'unsafe-inline' (React inline styles)
-const CSP = ["default-src 'self'", "script-src 'self' https://accounts.google.com", "style-src 'self' 'unsafe-inline' https://accounts.google.com", "img-src 'self' data: blob: https:", "font-src 'self' data:",
+// Content-Security-Policy as a second line of defence: only our own scripts plus the one of Google sign-in (that file, not the host, and only where Google is set up); styles need 'unsafe-inline' (React inline styles)
+const CSP = ["default-src 'self'", `script-src 'self'${env.GOOGLE_CLIENT_ID ? ' https://accounts.google.com/gsi/client' : ''}`, "style-src 'self' 'unsafe-inline' https://accounts.google.com", "img-src 'self' data: blob: https:", "font-src 'self' data:",
   "connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://accounts.google.com", "frame-src https://accounts.google.com", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');
-// www.<domain> is the same site, but for a browser another origin (own storage, own session): send it to the bare domain
-app.use((req, res, next) => { const h = req.hostname || ''; if (h.startsWith('www.') && (req.method === 'GET' || req.method === 'HEAD')) return res.redirect(301, `https://${h.slice(4)}${req.originalUrl}`); next(); });
 app.use((req, res, next) => { req.wbAt = Date.now(); res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Strict-Transport-Security': 'max-age=15552000', 'Content-Security-Policy': CSP,
   'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=(), usb=()', 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups' }); next(); });
+// www.<domain> is the same site, but for a browser another origin (own storage, own session): send it to the bare domain. Only our own
+// name, taken from the configuration: the host of a request can be made up (X-Forwarded-Host), and a cache in front could keep the answer.
+const WWW = `www.${new URL(BASE_URL).hostname}`;
+app.use((req, res, next) => (req.hostname === WWW && (req.method === 'GET' || req.method === 'HEAD') ? res.set('Cache-Control', 'no-store').redirect(301, BASE_URL + (req.originalUrl.startsWith('/') ? req.originalUrl : '/')) : next()));
 
 // ---- text goes out packed ----
 // Pages, scripts, styles, JSON, SVG, the manifest and plain text: Brotli where the browser takes it, otherwise gzip (a first visit
@@ -407,7 +452,19 @@ api.use((req, res, next) => {
 });
 // small bodies everywhere; the large one only for the entries of a workshop and only after session and role have been checked (see `gate` in workshops.js)
 const smallBody = express.json({ limit: '10kb' });
-const bigBody = express.json({ limit: '13mb' });
+// inflate off: no browser packs what it sends, and a packed body of a few kB unpacks to the whole limit in memory
+const bigBody = express.json({ limit: '13mb', inflate: false });
+/**
+ * Large bodies (changes, files) under way per account: at most six. A body whose last byte is held back stays in memory for minutes,
+ * and neither the size nor the rate limit looks at how many are open at once.
+ */
+const bodies = new Map(); const MAX_BODIES = 6;
+function oneMoreBody(req, res, userId) {
+  const n = bodies.get(userId) ?? 0; if (n >= MAX_BODIES) fail(429, 'Es laufen schon mehrere Übertragungen. Bitte kurz warten.', 'rate', 5);
+  bodies.set(userId, n + 1); let open = true;
+  const done = () => { if (!open) return; open = false; const k = (bodies.get(userId) ?? 1) - 1; if (k > 0) bodies.set(userId, k); else bodies.delete(userId); };
+  res.on('close', done); res.on('finish', done);
+}
 api.use((req, res, next) => (/^\/workshops\/\d+\/(ops|files)$/.test(req.path) ? next() : smallBody(req, res, next)));
 api.use((req, _res, next) => (configured || req.path === '/health' ? next() : next(new ApiError(503, 'Konto-Dienst nicht eingerichtet (Konfiguration fehlt).', 'not_configured'))));
 
@@ -448,7 +505,7 @@ api.get('/health', wrap(async (req, res) => {
 api.get('/auth/me', wrap(async (req, res) => { const u = await currentUser(req); res.json({ ok: true, user: u ? userOut(u) : null }); }));
 api.post('/auth/logout', wrap(async (req, res) => { await clearSession(req, res); res.json({ ok: true, private: PRIVATE.on }); }));
 // ends every session of the account on all devices
-api.post('/auth/logout-all', wrap(async (req, res) => { const u = await requireUser(req); await q('DELETE FROM sessions WHERE user_id = ?', [u.id]); res.clearCookie(cookieName(req), cookieOpts(req)); res.json({ ok: true, private: PRIVATE.on }); }));
+api.post('/auth/logout-all', wrap(async (req, res) => { const u = await requireUser(req); await q('DELETE FROM sessions WHERE user_id = ?', [u.id]); ws.hangUpUser(u.id); res.clearCookie(cookieName(req), cookieOpts(req)); res.json({ ok: true, private: PRIVATE.on }); }));
 
 api.post('/auth/register', wrap(async (req, res) => {
   const email = str(req.body?.email).trim().toLowerCase(); const pw = str(req.body?.password, 1000);
@@ -457,12 +514,14 @@ api.post('/auth/register', wrap(async (req, res) => {
   checkNewPassword(pw);
   // any: a row the database takes for this address (the unique index refuses a second one); same: the account of exactly this address
   const lookup = async () => { const u = await one('SELECT email FROM users WHERE email = ?', [email]); return { any: !!u, same: !!sameEmail(u, email) }; };
-  const hash = await hashPw(pw); // always computed, so the response time is the same for known and unknown addresses
+  const hash = await hashPw(req, pw); // always computed, so the response time is the same for known and unknown addresses
   if (!allowed(email)) { if (mailReady) return res.json({ ok: true, pending: true }); fail(403, 'Diese Seite ist zurzeit privat. Neue Konten sind nicht möglich.', 'private'); }
   if (!mailReady) {
     // private site: an account is only made through the mailbox of a listed address (or from privat.json), never by whoever types that address first
     if (PRIVATE.on) fail(403, 'Diese Seite ist zurzeit privat. Neue Konten sind nicht möglich.', 'private');
-    // no mail available: direct registration (an existing account never gets a password this way)
+    // a mail server is set up but does not answer just now: no account without a confirmed address, and the same answer for every address
+    if (mailer) fail(503, 'Gerade kann keine Bestätigungs-Mail verschickt werden. Bitte später noch einmal.', 'no_mail', 300);
+    // no mail server at all: direct registration (an existing account never gets a password this way)
     if ((await lookup()).any) fail(409, 'Für diese E-Mail gibt es schon ein Konto. Bitte anmelden oder „Passwort vergessen“ nutzen.', 'exists');
     const r = await q('INSERT INTO users (email, password_hash, name) VALUES (?, ?, ?)', [email, hash, email.split('@')[0].slice(0, 120)]);
     await setSession(req, res, r.insertId);
@@ -498,14 +557,17 @@ api.post('/auth/confirm', wrap(async (req, res) => {
 api.post('/auth/login', wrap(async (req, res) => {
   const email = str(req.body?.email).trim().toLowerCase(); const pw = str(req.body?.password, 1000);
   await throttle(req, 'login', 20);
-  // per address only failed attempts count (30 in 15 minutes), separate from password mails, so a few wrong guesses by someone else do not lock the owner out
-  const mailKey = keyOf('loginfail', email);
-  if (await count(mailKey) >= 30) tooMany(await freeIn(mailKey, 29)); // refused before a row is written: 29 may be left
-  const u = sameEmail(await one('SELECT id, email, password_hash FROM users WHERE email = ?', [email]), email);
-  // always compare a hash, so the response time does not reveal whether the address exists
-  const valid = pwBytes(pw) <= 1000 && await bcrypt.compare(pw, u?.password_hash ?? DUMMY_HASH);
-  if (!u || !u.password_hash || !valid || !allowed(email)) { await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [mailKey]); fail(401, 'E-Mail oder Passwort stimmen nicht.', 'credentials'); }
-  if (needsRehash(u.password_hash) && pwBytes(pw) <= MAX_PW_BYTES) await q('UPDATE users SET password_hash = ? WHERE id = ?', [await hashPw(pw), u.id]);
+  // per address only failed attempts count (30 in 15 minutes), separate from password mails, so a few wrong guesses by someone else do not
+  // lock the owner out. A browser that has signed in to this address before counts on its own (10): strangers cannot use up its tries.
+  const device = knownDevice(req, email); let u = null;
+  const right = await guess(device ? keyOf('loginfail', `${email}#${device}`) : keyOf('loginfail', email), device ? 10 : 30, async () => {
+    u = sameEmail(await one('SELECT id, email, password_hash FROM users WHERE email = ?', [email]), email);
+    // always compare a hash, so the response time does not reveal whether the address exists
+    const valid = await checkPw(req, pw, u?.password_hash ?? DUMMY_HASH);
+    return !!u && !!u.password_hash && valid && allowed(email);
+  });
+  if (!right) fail(401, 'E-Mail oder Passwort stimmen nicht.', 'credentials');
+  if (needsRehash(u.password_hash) && pwBytes(pw) <= MAX_PW_BYTES) await q('UPDATE users SET password_hash = ? WHERE id = ?', [await hashPw(req, pw), u.id]);
   await setSession(req, res, u.id);
   res.json({ ok: true, user: userOut(await userById(u.id)) });
 }));
@@ -531,7 +593,7 @@ api.post('/auth/google', wrap(async (req, res) => {
     if (u) {
       id = u.id;
       // password on an address that was never confirmed could belong to someone else: remove it, end all sessions, keep the workshop
-      if (u.password_hash !== null && Number(u.email_verified) !== 1) { await q('UPDATE users SET password_hash = NULL WHERE id = ?', [id]); await q('DELETE FROM sessions WHERE user_id = ?', [id]); await q('DELETE FROM resets WHERE user_id = ?', [id]); }
+      if (u.password_hash !== null && Number(u.email_verified) !== 1) { await q('UPDATE users SET password_hash = NULL WHERE id = ?', [id]); await q('DELETE FROM sessions WHERE user_id = ?', [id]); ws.hangUpUser(id); await q('DELETE FROM resets WHERE user_id = ?', [id]); }
       await q('UPDATE users SET google_sub = ?, name = COALESCE(name, ?), avatar_url = ?, email_verified = 1 WHERE id = ?', [sub, name, pic, id]);
     } else { id = (await q('INSERT INTO users (email, google_sub, name, avatar_url, email_verified) VALUES (?, ?, ?, ?, 1)', [email, sub, name ?? email.split('@')[0].slice(0, 120), pic])).insertId; }
   }
@@ -545,10 +607,10 @@ api.post('/auth/reset-request', wrap(async (req, res) => {
   res.json({ ok: true }); // always the same answer, at once; the mail goes out afterwards
   if (!validEmail(email)) return;
   try {
-    if (!mailReady || !allowed(email) || !(await mayMail(email))) return;
+    if (!mailReady || !allowed(email) || !(await mayMail(email, 'mailreset'))) return;
     const u = sameEmail(await one('SELECT id, email FROM users WHERE email = ?', [email]), email); if (!u) return; // exactly this address, see sameEmail
     const token = crypto.randomBytes(32).toString('hex');
-    await q('DELETE FROM resets WHERE user_id = ? OR expires_at < NOW()', [u.id]);
+    await q('DELETE FROM resets WHERE expires_at < NOW()'); // earlier links stay good for their hour: a stranger who asks again must not kill the one just being opened
     await q('INSERT INTO resets (token_hash, user_id, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [sha256(token), u.id]);
     await sendMail(email, '3Druckwerkbank: Passwort zurücksetzen', `Hallo,\n\nüber diesen Link kannst du in der nächsten Stunde ein neues Passwort setzen:\n${BASE_URL}/#/konto/reset/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n`);
   } catch (e) { logError('reset-mail', e); }
@@ -560,17 +622,17 @@ api.post('/auth/reset', wrap(async (req, res) => {
   checkNewPassword(pw);
   const r = /^[a-f0-9]{64}$/.test(token) ? await one('SELECT user_id FROM resets WHERE token_hash = ? AND expires_at > NOW()', [sha256(token)]) : null;
   if (!r || (PRIVATE.on && !allowed((await one('SELECT email FROM users WHERE id = ?', [r.user_id]))?.email))) fail(400, 'Der Link ist ungültig oder abgelaufen.');
-  await q('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?', [await hashPw(pw), r.user_id]);
+  await q('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?', [await hashPw(req, pw), r.user_id]);
   await q('DELETE FROM resets WHERE user_id = ?', [r.user_id]);
-  await q('DELETE FROM sessions WHERE user_id = ?', [r.user_id]);
+  await q('DELETE FROM sessions WHERE user_id = ?', [r.user_id]); ws.hangUpUser(r.user_id);
   await setSession(req, res, r.user_id);
   res.json({ ok: true, user: userOut(await userById(r.user_id)) });
 }));
 
 const gone = []; // called with the id when a workshop is deleted
-const ws = mountWorkshops(api, { blockLegacyImport: onStaging, q, one, pool, requireUser, fail, wrap, sha256, str, validEmail, throttle, mayMail, sendMail, mailReady: () => mailReady, BASE_URL, bigBody, writeLimit, gone, logError });
-const files = mountFiles(api, { stagingFiles: staging?.files, q, one, requireUser, fail, wrap, env, here: path.dirname(fileURLToPath(import.meta.url)), access: ws.access, writeLimit, logError });
-const bambu = mountBambu(api, { q, one, fail, wrap, str, validEmail, throttle, access: ws.access, tell: ws.tell, env, logError });
+const ws = mountWorkshops(api, { blockLegacyImport: onStaging, q, one, pool, requireUser, fail, wrap, sha256, cookieOf, str, validEmail, throttle, mayMail, sendMail, mailReady: () => mailReady, BASE_URL, bigBody, oneMoreBody, writeLimit, gone, logError });
+const files = mountFiles(api, { stagingFiles: staging?.files, q, one, requireUser, fail, wrap, env, here: path.dirname(fileURLToPath(import.meta.url)), access: ws.access, writeLimit, oneMoreBody, logError });
+const bambu = mountBambu(api, { q, one, fail, wrap, str, validEmail, throttle, hit, keyOf, access: ws.access, tell: ws.tell, env, logError });
 gone.push(files.removeWorkshop, bambu.stop);
 
 /**
@@ -584,12 +646,11 @@ api.post('/auth/delete', wrap(async (req, res) => {
   const u = await requireUser(req);
   await throttle(req, 'accdel', 10);
   const failKey = keyOf('accdelfail', u.id); // wrong passwords per account, whatever connection they come from
-  if (await count(failKey) >= 10) tooMany();
   const row = await one('SELECT email, password_hash FROM users WHERE id = ?', [u.id]);
   if (!row) fail(401, 'Nicht angemeldet.', 'auth');
   if (row.password_hash) {
     const pw = str(req.body?.password, 1000);
-    if (!(pwBytes(pw) <= 1000 && await bcrypt.compare(pw, row.password_hash))) { await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [failKey]); fail(403, 'Das Passwort stimmt nicht.', 'credentials'); }
+    if (!(await guess(failKey, 10, () => checkPw(req, pw, row.password_hash)))) fail(403, 'Das Passwort stimmt nicht.', 'credentials');
   } else if (!(await one('SELECT 1 AS x FROM sessions WHERE token_hash = ? AND created_at > (NOW() - INTERVAL 10 MINUTE)', [sha256(cookieOf(req))]))) {
     fail(403, 'Dieses Konto hat kein Passwort. Melde dich bitte ab und wieder an. Danach kannst du es zehn Minuten lang löschen.', 'fresh');
   }
@@ -600,8 +661,10 @@ api.post('/auth/delete', wrap(async (req, res) => {
   // exactly this address (the column compares without accents, see sameEmail)
   await q('DELETE FROM invites WHERE email = ? AND BINARY email = ?', [row.email, row.email]);
   await q('DELETE FROM pending WHERE email = ? AND BINARY email = ?', [row.email, row.email]);
+  for (const a of PRIVATE.accounts) if (a.email === row.email.toLowerCase()) await q('INSERT IGNORE INTO dropped (hash) VALUES (?)', [listedHash(a)]); // an account of privat.json: not made again at the next start
   await q('DELETE FROM users WHERE id = ?', [u.id]); // sessions, password links and the old single-document state go with the row
-  res.clearCookie(cookieName(req), cookieOpts(req));
+  ws.hangUpUser(u.id);
+  res.clearCookie(cookieName(req), cookieOpts(req)); res.clearCookie(deviceName(req), cookieOpts(req));
   res.json({ ok: true, private: PRIVATE.on });
 }));
 api.use((_req, _res, next) => next(new ApiError(404, 'Unbekannte Aktion.')));
@@ -615,6 +678,7 @@ api.use((err, req, res, _next) => {
     return res.status(err.status).json({ ok: false, error: err.message, kind: err.kind, ...(err.entry ? { coll: err.entry.coll, id: err.entry.id } : {}) });
   }
   if (err?.type === 'entity.too.large') return res.status(413).json({ ok: false, error: req.path.endsWith('/files') ? 'Die Datei ist zu groß (über 25 MB).' : req.path.endsWith('/ops') ? 'Die Änderung ist zu groß (über 12 MB). Bitte große Fotos verkleinern.' : 'Die Anfrage ist zu groß.', kind: 'error' });
+  if (err?.type === 'encoding.unsupported') return res.status(415).json({ ok: false, error: 'Gepackte Anfragen nimmt der Server nicht an.', kind: 'error' });
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ ok: false, error: 'Ungültige Anfrage.', kind: 'error' });
   const db = dbDown(err);
   logError('api', err, req, db ? 503 : 500); // no message text: it can contain data
@@ -679,9 +743,11 @@ app.use((err, req, res, next) => {
 });
 
 const server = http.createServer(app);
+/** The mark of a listed account that its owner deleted: address and first password together, so a new password in privat.json makes it anew. */
+const listedHash = (a) => sha256(`${a.email}:${a.hash}`);
 async function ensurePrivateAccounts() {
   for (const a of PRIVATE.accounts) {
-    if (!validEmail(a.email) || await one('SELECT id FROM users WHERE email = ?', [a.email])) continue;
+    if (!validEmail(a.email) || await one('SELECT id FROM users WHERE email = ?', [a.email]) || await one('SELECT 1 AS x FROM dropped WHERE hash = ?', [listedHash(a)])) continue;
     await q('INSERT INTO users (email, password_hash, name, email_verified) VALUES (?, ?, ?, 1)', [a.email, a.hash, a.email.split('@')[0].slice(0, 120)]);
   }
 }

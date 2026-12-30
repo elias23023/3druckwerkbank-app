@@ -72,12 +72,12 @@ async function orphansTable(q, logError) {
 }
 
 export function mountFiles(api, d) {
-  const { q, one, requireUser, fail, wrap, env, here, access, writeLimit } = d;
+  const { q, one, requireUser, fail, wrap, env, here, access, writeLimit, oneMoreBody } = d;
   const logError = d.logError ?? ((what, e) => console.error(what, e?.code ?? e?.name ?? 'error'));
   // The staging directory was validated at startup. Never fall back to another site's folder.
   const dir = d.stagingFiles ?? pickDir(env, here);
   const fileOf = (wid, id) => path.join(dir, String(wid), id);
-  const raw = express.raw({ type: () => true, limit: MAX_FILE });
+  const raw = express.raw({ type: () => true, limit: MAX_FILE, inflate: false }); // a packed body would unpack to the limit in memory (see bigBody in index.js)
 
   const gate = async (req, res, next) => {
     try {
@@ -87,12 +87,14 @@ export function mountFiles(api, d) {
       writeLimit(req.ws.u.id, 60, 'files');
       const used = Number((await one('SELECT COALESCE(SUM(size), 0) AS n FROM files WHERE workshop_id = ?', [req.ws.id])).n);
       if (used + len > QUOTA) fail(413, 'Der Speicher dieser Werkstatt ist voll (500 MB). Bitte Dateien entfernen.');
+      oneMoreBody(req, res, req.ws.u.id);
     } catch (e) { return next(e); }
     raw(req, res, next);
   };
   api.post('/workshops/:id/files', gate, wrap(async (req, res) => {
     const { u, id: wid } = req.ws; const body = req.body;
     if (!Buffer.isBuffer(body) || body.length < 1) fail(400, 'Die Datei ist leer.');
+    await access(req, 'editor'); // once more: the role was read before the file arrived, and that can take minutes
     let name = 'Datei'; try { name = decodeURIComponent(String(req.headers['x-file-name'] ?? 'Datei')); } catch { /* keep */ }
     name = name.replace(/[\u0000-\u001f\\/:*?"<>|]/g, '_').slice(0, 190) || 'Datei';
     const id = crypto.randomBytes(16).toString('hex'); const mime = sniff(body);

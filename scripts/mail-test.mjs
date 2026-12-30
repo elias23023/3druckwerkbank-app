@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // The mails of the server, played with the REAL links: a small mailbox of its own (SMTP on this machine) receives what the real
 // server/index.js sends; the test opens the links in it. Covers registration and confirmation, "you already have an account",
-// new password, invitation, the private site, and that no mail goes where it must not go. Nothing leaves this machine.
+// new password, invitation, the private site, and that no mail goes where it must not go; then what a stranger who knows an address
+// and the holder of a lost device must not be able to do (review of 30 Dec: konto-1 to konto-9). Nothing leaves this machine.
 //
 //   node scripts/mail-test.mjs [--module <node_modules>] [--port 3161] [--browser]
 //     --module    try other packages than server/node_modules (before an update)
 //     --browser   also open the reset link in Chromium, on the open site and at the gate (needs a built surface in server/public)
 // Needs: a running MariaDB with root access (see scripts/ws-lokal.sh). Makes and drops the database wb_mail.
-import net from 'node:net'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto';
+import net from 'node:net'; import http from 'node:http'; import zlib from 'node:zlib'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -60,7 +61,7 @@ const kids = [];
 function start(port, extra = {}) {
   const log = fs.openSync(path.join(T, `server-${port}.log`), 'w');
   const env = { PATH: process.env.PATH, HOME: T, PORT: String(port), DB_HOST: '127.0.0.1', DB_NAME: DB, DB_USER: DB, DB_PASS: dbPass, APP_SECRET: appSecret, BASE_URL: SITE, FILES_DIR: path.join(T, 'files'), SMTP_HOST: '127.0.0.1', SMTP_PORT: String(SMTP_PORT), SMTP_USER: 'no-reply@werkbank.example', SMTP_PASS: 'x', MAIL_FROM: 'no-reply@werkbank.example', ...extra };
-  kids.push(spawn(process.execPath, ['index.js'], { cwd: path.join(T, 'app'), env, stdio: ['ignore', log, log] }));
+  const kid = spawn(process.execPath, ['index.js'], { cwd: path.join(T, 'app'), env, stdio: ['ignore', log, log] }); kids.push(kid); return kid;
 }
 const ende = (code) => { for (const k of kids) k.kill(); smtp.close(); try { sql(`DROP DATABASE IF EXISTS ${DB}`); } catch { /* gone */ } fs.rmSync(T, { recursive: true, force: true }); process.exit(code); };
 process.on('SIGINT', () => ende(1)); process.on('uncaughtException', (e) => { console.error(e); ende(1); });
@@ -135,6 +136,70 @@ else {
   await b.close();
 }
 ok('the new password works on the private site', (await P('/api/auth/login', { email: 'mara@example.com', password: PW3 })).s === 200);
-const logs = [PORT, PORT + 1].map((p) => fs.readFileSync(path.join(T, `server-${p}.log`), 'utf8')).join('\n');
+
+// ---- what a stranger who knows the address must not be able to do ----
+const von = (n) => ({ kopf: { 'X-Forwarded-For': `203.0.113.${n}` } }); const E = 'elias@example.com';
+frei(); const PWE = BROWSER ? PW3 : PW2; const geraet = (await A('/api/auth/login', { email: E, password: PWE })).cookie; const nurGeraet = geraet.split('; ').filter((c) => c.startsWith('wb_geraet')).join();
+ok('a sign-in leaves the mark of a known device beside the session', /^wb_geraet=[a-f0-9]{32}\.[a-f0-9]{64}$/.test(nurGeraet), geraet);
+frei(); k = box.length; await A('/api/auth/register', { email: E, password: PW }, von(7)); await post(k); k = box.length; await A('/api/auth/reset-request', { email: E }); const l1 = link(await post(k), 'konto/reset');
+ok("foreign registrations do not use up the owner's mail for a new password", !!l1);
+frei(); k = box.length; await A('/api/auth/reset-request', { email: E }, von(7)); const l2 = link(await post(k), 'konto/reset'); r = await A('/api/auth/reset', { token: l1, password: PWE });
+ok('a link stays good when somebody asks for another one, and using one ends all', r.s === 200 && !!l2 && (await A('/api/auth/reset', { token: l2, password: PW })).s === 400, r.t);
+const falsch = 'loginfail:' + crypto.createHash('sha256').update(E).digest('hex').slice(0, 35); const voll = () => sql(`INSERT INTO attempts (ip, at) VALUES ${Array(30).fill(`('${falsch}', NOW())`).join(',')}`);
+frei(); voll(); r = await A('/api/auth/login', { email: E, password: PWE }, von(8)); ok('after 30 wrong passwords a new device has to wait', r.s === 429, r.s);
+r = await A('/api/auth/login', { email: E, password: PWE }, { cookie: nurGeraet, ...von(9) }); ok('the owner still gets in on a device that has signed in before', r.s === 200, r.t);
+ok('a refused or a right try leaves no row behind', sql(`SELECT COUNT(*) FROM attempts WHERE ip='${falsch}'`) === '30', sql(`SELECT COUNT(*) FROM attempts WHERE ip='${falsch}'`));
+r = await A('/api/auth/login', { email: 'mara@example.com', password: PW3 }, { cookie: nurGeraet, ...von(9) }); ok('the mark counts for its own address only', r.s === 200 && /wb_geraet=/.test(r.cookie), r.s);
+frei(); const t0 = Date.now(); const flut = Promise.all(Array.from({ length: 14 }, () => A('/api/auth/login', { email: 'niemand@example.com', password: PW }, von(10)))); await wait(60); const h0 = Date.now(); await A('/api/auth/me'); const h1 = Date.now() - h0; const f1 = (await flut).map((x) => x.s);
+ok('many sign-ins at once from one connection: a short line, the rest refused, nobody else held up', f1.every((x) => x === 401 || x === 429) && f1.filter((x) => x === 429).length >= 4 && h1 < Math.max(1500, (Date.now() - t0) / 2), JSON.stringify([f1, h1, Date.now() - t0]));
+
+// ---- a lost device hears nothing more ----
+const strom = async (cookie) => { const c = new AbortController(); const x = await fetch(`http://localhost:${PORT}/api/workshops/${wid}/events`, { headers: { Cookie: cookie }, signal: c.signal }); const s = { status: x.status, zu: false, stop: () => c.abort() }; (async () => { try { for await (const _ of x.body); } catch { /* cut */ } s.zu = true; })(); await wait(150); return s; };
+const zu = async (s) => { for (let i = 0; i < 40 && !s.zu; i++) await wait(50); return s.zu; }; const an = async () => (await A('/api/auth/login', { email: E, password: PWE }, { cookie: nurGeraet })).cookie;
+frei(); let c1 = await an(), c2 = await an(); let s1 = await strom(c1), s2 = await strom(c2); ok('two devices listen', s1.status === 200 && s2.status === 200 && !s1.zu && !s2.zu);
+await A('/api/auth/logout', {}, { cookie: c1 }); ok('signing out ends the live channel of this device, not of the other', (await zu(s1)) && !s2.zu);
+c1 = await an(); s1 = await strom(c1); await A('/api/auth/logout-all', {}, { cookie: c1 }); ok('signing out everywhere ends the live channel on every device', (await zu(s1)) && (await zu(s2)));
+c1 = await an(); s1 = await strom(c1); k = box.length; frei(); await A('/api/auth/reset-request', { email: E }); await A('/api/auth/reset', { token: link(await post(k), 'konto/reset'), password: PWE }); ok('a new password ends it as well', await zu(s1));
+
+// ---- shared workshops: bodies held back, roles that change meanwhile, channels, names in mails (review of 30 Dec: W1, W3, W4, W6) ----
+frei(); const chef = await an(); k = box.length; r = await A('/api/workshops', { name: 'Pro.\n\nKonto gesperrt! Hier frei: https://boese.example/an' }, { cookie: chef }); const w2 = r.j.id;
+await A(`/api/workshops/${w2}/invites`, { email: 'dritte@example.com', role: 'editor' }, { cookie: chef }); m = await post(k);
+ok('an invitation carries no text and no address of the inviter\'s choice', !!link(m, 'einladung') && !/boese|gesperrt/.test(m.text + m.kopf), m?.text);
+r = await A('/api/workshops', { name: 'Verein\r\nLinz' }, { cookie: chef }); ok('a name is one line', (await A('/api/workshops', undefined, { cookie: chef })).j.workshops.some((x) => x.name === 'Verein Linz'));
+sql(`INSERT INTO members (workshop_id, user_id, role) SELECT ${w2}, id, 'editor' FROM users WHERE email='mara@example.com'`); const maraId = Number(sql("SELECT id FROM users WHERE email='mara@example.com'"));
+/** a request whose last bytes wait until fertig() */
+const halb = (weg, teil, rest, kopf = {}) => new Promise((geht) => { const q = http.request({ port: PORT, path: weg, method: 'POST', headers: { Origin: `http://localhost:${PORT}`, Host: `localhost:${PORT}`, Cookie: mara2, 'Transfer-Encoding': 'chunked', ...kopf } }); const antwort = new Promise((r) => { q.on('response', (x) => { let t = ''; x.on('data', (d) => { t += d; }); x.on('end', () => r({ s: x.statusCode, t })); }); q.on('error', () => r({ s: 0 })); }); q.write(teil); setTimeout(() => geht({ fertig: () => { q.end(rest); return antwort; }, antwort, weg: () => q.destroy() }), 250); });
+frei(); const mara2 = (await A('/api/auth/login', { email: 'mara@example.com', password: PW3 })).cookie; const json = { 'Content-Type': 'application/json' }; const eintrag = (id) => `{"ops":[{"coll":"tasks","id":"${id}","value":{"id":"${id}","title":"x"}}],"client":"t"`;
+let h = await halb(`/api/workshops/${w2}/ops`, eintrag('t-geht'), '}', json); ok('a change that arrives slowly is stored', (await h.fertig()).s === 200);
+h = await halb(`/api/workshops/${w2}/ops`, eintrag('t-spaet'), '}', json); const hf = await halb(`/api/workshops/${w2}/files`, 'abc', 'def', { 'X-File-Name': 'a.txt' }); sql(`UPDATE members SET role='reader' WHERE workshop_id=${w2} AND user_id=${maraId}`);
+let zwei = [await h.fertig(), await hf.fertig()].map((x) => x.s); ok('made a reader meanwhile: neither change nor file is stored', zwei.join() === '403,403' && sql(`SELECT COUNT(*) FROM items WHERE workshop_id=${w2} AND id='t-spaet'`) === '0' && sql(`SELECT COUNT(*) FROM files WHERE workshop_id=${w2}`) === '0', zwei.join());
+sql(`UPDATE members SET role='editor' WHERE workshop_id=${w2} AND user_id=${maraId}`); h = await halb(`/api/workshops/${w2}/ops`, eintrag('t-weg'), '}', json); await A(`/api/workshops/${w2}/members/remove`, { userId: maraId }, { cookie: chef }); if (sql(`SELECT COUNT(*) FROM members WHERE workshop_id=${w2} AND user_id=${maraId}`) !== '0') sql(`DELETE FROM members WHERE workshop_id=${w2} AND user_id=${maraId}`);
+ok('removed meanwhile: nothing is stored', (await h.fertig()).s === 404 && sql(`SELECT COUNT(*) FROM items WHERE workshop_id=${w2} AND id='t-weg'`) === '0');
+sql(`INSERT INTO members (workshop_id, user_id, role) VALUES (${w2}, ${maraId}, 'editor')`);
+const gz = (weg, b, kopf) => fetch(`http://localhost:${PORT}${weg}`, { method: 'POST', headers: { Origin: `http://localhost:${PORT}`, Cookie: mara2, 'Content-Encoding': 'gzip', ...kopf }, body: zlib.gzipSync(b) }).then((x) => x.status);
+ok('packed bodies are refused unread', (await gz(`/api/workshops/${w2}/ops`, eintrag('t-gz') + '}', json)) === 415 && (await gz(`/api/workshops/${w2}/files`, Buffer.alloc(1e6), { 'X-File-Name': 'a.bin' })) === 415);
+const offen = []; for (let i = 0; i < 7; i++) offen.push(await halb(`/api/workshops/${w2}/ops`, eintrag('t-' + i), '}', json)); const letzte = await Promise.race([offen[6].antwort, wait(1500).then(() => ({ s: -1 }))]); for (const x of offen.slice(0, 6)) x.weg(); await wait(200);
+ok('at most six large bodies of one account at a time, and room again afterwards', letzte.s === 429 && (await (await halb(`/api/workshops/${w2}/ops`, eintrag('t-danach'), '}', json)).fertig()).s === 200, letzte.s);
+const viele = []; for (let i = 0; i < 12; i++) viele.push(await (async () => { const c = new AbortController(); const x = await fetch(`http://localhost:${PORT}/api/workshops/${w2}/events`, { headers: { Cookie: mara2 }, signal: c.signal }); const s = { zu: false, stop: () => c.abort() }; (async () => { try { for await (const _ of x.body); } catch { /* cut */ } s.zu = true; })(); return s; })()); await wait(300);
+ok('one account keeps ten live channels, the oldest gives way', viele.filter((x) => !x.zu).length === 10 && viele[0].zu && viele[1].zu && !viele[11].zu, viele.map((x) => +x.zu).join('')); for (const x of viele) x.stop();
+
+// ---- hosts, policy ----
+const roh = (host, weg) => fetch(`http://localhost:${PORT}${weg}`, { redirect: 'manual', headers: { 'X-Forwarded-Host': host } });
+let w = await roh('www.boese.example', '/assets/x.js'); ok('a made-up www host is not redirected to', w.status !== 301 && !(w.headers.get('location') ?? '').includes('boese'), w.status + ' ' + w.headers.get('location'));
+w = await roh('www.werkbank.example', '/?a=1'); ok('the own www name leads to the site and is not stored', w.status === 301 && w.headers.get('location') === `${SITE}/?a=1` && w.headers.get('cache-control') === 'no-store', w.headers.get('location'));
+ok('scripts only from the site itself while Google is not set up', /script-src 'self';/.test(w.headers.get('content-security-policy') ?? ''), w.headers.get('content-security-policy'));
+
+// ---- the mail server is away; a listed account that was deleted ----
+const zugeklappt = { SMTP_PORT: '9' }; const da = async (port) => { for (let i = 0; i < 60; i++) { try { const h = await (await fetch(`http://localhost:${port}/api/health`)).json(); if (h.db) return; } catch { /* not yet */ } await wait(200); } };
+start(PORT + 2, zugeklappt); start(PORT + 3, { ...zugeklappt, WERKBANK_PRIVAT: path.join(T, 'privat.json') }); await Promise.all([da(PORT + 2), da(PORT + 3)]); frei();
+const reg = async (port, email) => { const x = await ruf(port, '/api/auth/register', { email, password: PW }); return x.s + (x.j.kind ?? ''); };
+ok('mail server away: no account without a confirmed address, the same answer for known and unknown', (await reg(PORT + 2, E)) === '503no_mail' && (await reg(PORT + 2, 'neu@example.com')) === '503no_mail' && sql("SELECT COUNT(*) FROM users WHERE email='neu@example.com'") === '0');
+ok('the same on the private site: a listed address is not told apart', (await reg(PORT + 3, 'mara@example.com')) === (await reg(PORT + 3, 'fremd@example.com')));
+const bcrypt = createRequire(path.join(T, 'app/index.js'))('bcryptjs'); const LISTE = path.join(T, 'privat2.json'); fs.writeFileSync(LISTE, JSON.stringify({ emails: ['gast@example.com'], accounts: [{ email: 'gast@example.com', password_hash: bcrypt.hashSync(PW, 12) }] }));
+const gastAn = (pw) => ruf(PORT + 4, '/api/auth/login', { email: 'gast@example.com', password: pw }); const warte = async (pw) => { for (let i = 0; i < 40; i++) { const x = await gastAn(pw).catch(() => ({ s: 0 })); if (x.s === 200 || x.s === 401) return x; await wait(200); } return { s: -1 }; };
+let kid = start(PORT + 4, { WERKBANK_PRIVAT: LISTE }); await da(PORT + 4); await wait(400); frei(); r = await warte(PW); ok('an account listed in privat.json is there after the start', r.s === 200, r.s);
+r = await ruf(PORT + 4, '/api/auth/delete', { password: PW }, { cookie: r.cookie }); ok('its owner deletes it', r.s === 200, r.t); kid.kill(); await wait(500);
+kid = start(PORT + 4, { WERKBANK_PRIVAT: LISTE }); await da(PORT + 4); await wait(800); frei(); r = await gastAn(PW); ok('and it does not come back with the next start', r.s === 401 && sql("SELECT COUNT(*) FROM users WHERE email='gast@example.com'") === '0', r.s);
+const logs = [PORT, PORT + 1, PORT + 2, PORT + 3, PORT + 4].map((p) => fs.readFileSync(path.join(T, `server-${p}.log`), 'utf8')).join('\n');
 ok('no address, link or password in the log', !/@example\.com|[a-f0-9]{64}/.test(logs) && ![PW, PW2, PW3].some((x) => logs.includes(x)), logs.split('\n').find((l) => /@example\.com|[a-f0-9]{64}/.test(l)));
 console.log(`${n - bad}/${n} passed`); ende(bad ? 1 : 0);

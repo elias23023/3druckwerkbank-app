@@ -27,7 +27,8 @@ export function listenToReports({ uid, token, ids, ready, report, failed, closed
     if (!active || !id || payload.length > 200_000) return;
     let message;
     try { message = JSON.parse(payload.toString('utf8')); } catch { return; }
-    if (message?.print) report(id, message.print);
+    // what a printer reports is foreign data of any shape: a report nobody can read is left out, it must never end the server
+    if (message?.print) { try { report(id, message.print); } catch { /* left out */ } }
   });
   client.on('error', (err) => {
     if (!active) return;

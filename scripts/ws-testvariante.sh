@@ -6,7 +6,9 @@ python3 - "$S/tv" <<'PY'
 import sys
 d=sys.argv[1]
 p=d+'/index.js'; s=open(p,encoding='utf-8').read()
-a="  if (!mailReady) {\n    // private site:"; assert s.count(a)==1; s=s.replace(a,"  if (true) { // TEST VARIANT: direct registration\n    // private site:"); open(p,'w',encoding='utf-8').write(s)
+a="  if (!mailReady) {\n    // private site:"; assert s.count(a)==1; s=s.replace(a,"  if (true) { // TEST VARIANT: direct registration\n    // private site:");
+a="    if (mailer) fail(503, 'Gerade kann"; assert s.count(a)==1; s=s.replace(a,"    if (false) fail(503, 'Gerade kann"); # TEST VARIANT: also where a mail server is set up
+open(p,'w',encoding='utf-8').write(s)
 p=d+'/workshops.js'; s=open(p,encoding='utf-8').read()
 a="    try { await sendMail(email, `3Druckwerkbank: Einladung"; assert s.count(a)==1
 s=s.replace(a,"    try { if (email.endsWith('@example.com')) throw Object.assign(new Error('skip'), { skip: true }); await sendMail(email, `3Druckwerkbank: Einladung")

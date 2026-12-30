@@ -5,7 +5,7 @@ const H = process.env.WBHOST || 'https://antiquewhite-falcon-428175.hostingersit
 const mk = () => { let cookie = ''; return async (path, { method = 'GET', json } = {}) => { const r = await fetch(H + '/api' + path, { method: json !== undefined && method === 'GET' ? 'POST' : method, headers: { Origin: H, ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) }, body: json !== undefined ? JSON.stringify(json) : undefined }); const sc = r.headers.getSetCookie?.() ?? []; for (const c of sc) if (/^(__Host-)?wb_session=/.test(c)) cookie = c.split(';')[0]; /* (plain name on a local server) */ let j = null; try { j = await r.json(); } catch {} return { s: r.status, j, cookie: () => cookie }; }; };
 const out = []; const ok = (name, cond, info = '') => { out.push(cond); console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${cond ? '' : info}`); };
 for (let i = 0; i < 60; i++) { const r = await fetch(H + '/api/workshops', { headers: { Origin: H } }); if (r.status === 401) break; await new Promise((r) => setTimeout(r, 5000)); }
-await new Promise((r) => setTimeout(r, 8000));
+if (!/\/\/(localhost|127\.)/.test(H)) await new Promise((r) => setTimeout(r, 8000)); // (a site that was just deployed)
 const A = mk(), B = mk(), C = mk();
 let r = await A('/auth/login', { json: { email: 'werkbank-test2@example.com', password: pw } }); ok('A login', r.s === 200, JSON.stringify(r.j));
 const tag = Date.now().toString(36); const mailB = `wb-b-${tag}@example.com`, mailC = `wb-c-${tag}@example.com`;

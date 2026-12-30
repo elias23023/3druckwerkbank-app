@@ -66,7 +66,7 @@ ok('the route is there', route.length > 200);
 ok('server: 403 credentials', /fail\(403, 'Das Passwort stimmt nicht\.', 'credentials'\)/.test(route));
 ok('server: 403 fresh', /fail\(403, [^)]*'fresh'\)/.test(route));
 ok('server: 409 owner, in the wording `werkstattAus` reads', route.includes("fail(409, `Dir gehört noch eine Werkstatt mit anderen Mitgliedern: „${shared[0]}“${shared.length > 1 ? ` und ${shared.length - 1} weitere` : ''}. Entferne zuerst die Mitglieder oder lösche die Werkstatt.`, 'owner')"));
-ok('server: 401 auth, 429 through throttle', /fail\(401, 'Nicht angemeldet\.', 'auth'\)/.test(route) && /throttle\(req, 'accdel'/.test(route) && /tooMany\(\)/.test(route));
+ok('server: 401 auth, 429 through throttle and guess', /fail\(401, 'Nicht angemeldet\.', 'auth'\)/.test(route) && /throttle\(req, 'accdel'/.test(route) && /guess\(failKey, 10,/.test(route));
 ok('server: the answer names `private`', /res\.json\(\{ ok: true, private: PRIVATE\.on \}\)/.test(route));
 ok('server: the window of the limits is 15 minutes', /const LIMIT_WINDOW = 'INTERVAL 15 MINUTE'/.test(server));
 

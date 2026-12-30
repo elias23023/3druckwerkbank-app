@@ -21,6 +21,9 @@ export async function migrateWorkshops(q) {
   await q(`CREATE TABLE IF NOT EXISTS items (workshop_id INT UNSIGNED NOT NULL, coll VARCHAR(20) NOT NULL, id VARCHAR(80) NOT NULL, json MEDIUMTEXT NULL, rev BIGINT UNSIGNED NOT NULL, deleted TINYINT(1) NOT NULL DEFAULT 0, updated_by INT UNSIGNED NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (workshop_id, coll, id), INDEX (workshop_id, rev), FOREIGN KEY (workshop_id) REFERENCES workshops(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
 }
 
+/** A name as one line: control characters and line breaks become spaces. */
+const oneLine = (t) => String(t).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+
 /** One stored entry must be a plain object of its collection; pictures only as inline image data, links only http(s). */
 export function checkItem(coll, id, value, fail) {
   const bad = (why) => fail(400, `Ungültiger Eintrag (${why}).`);
@@ -72,7 +75,7 @@ export function sift(ops, stored, base) {
 }
 
 export function mountWorkshops(api, d) {
-  const { q, one, pool, requireUser, fail, wrap, sha256, str, validEmail, throttle, mayMail, sendMail, mailReady, BASE_URL, bigBody, writeLimit } = d;
+  const { q, one, pool, requireUser, fail, wrap, sha256, cookieOf, str, validEmail, throttle, mayMail, sendMail, mailReady, BASE_URL, bigBody, oneMoreBody, writeLimit } = d;
   const logError = d.logError ?? ((what, e) => console.error(what, e?.code ?? e?.name ?? 'error'));
   const listeners = new Map(); // workshop id -> Set of open event streams
   const tell = (wid, payload) => { for (const res of listeners.get(wid) ?? []) res.write(`data: ${JSON.stringify(payload)}\n\n`); };
@@ -80,6 +83,9 @@ export function mountWorkshops(api, d) {
   const hangUpAll = (workshopId) => { for (const res of [...(listeners.get(workshopId) ?? [])]) { res.wbStop(); res.end(); } };
   /** Ends the open live channels of one member of one workshop (removed, or left): they are told nothing more about changes there. */
   const hangUp = (workshopId, userId) => { for (const res of [...(listeners.get(workshopId) ?? [])]) if (res.wbUser === userId) { res.wbStop(); res.end(); } };
+  /** ... of an account in every workshop (all its sessions are over), or of one session (it signed out): a lost device hears nothing more. */
+  const hangUpWhere = (is) => { for (const set of [...listeners.values()]) for (const res of [...set]) if (is(res)) { res.wbStop(); res.end(); } };
+  const hangUpUser = (userId) => hangUpWhere((res) => res.wbUser === Number(userId)); const hangUpSession = (hash) => hangUpWhere((res) => res.wbSession === hash);
   const wid = (req) => { const n = Number(req.params.id); if (!Number.isInteger(n) || n < 1) fail(404, 'Werkstatt nicht gefunden.'); return n; };
   const roleOf = async (userId, workshopId) => (await one('SELECT role FROM members WHERE workshop_id = ? AND user_id = ?', [workshopId, userId]))?.role ?? null;
   const access = async (req, need = 'reader') => {
@@ -157,14 +163,14 @@ export function mountWorkshops(api, d) {
 
   api.post('/workshops', wrap(async (req, res) => {
     const u = await requireUser(req); await throttle(req, 'wsnew', 10);
-    const name = str(req.body?.name, 80).trim(); if (!name) fail(400, 'Bitte einen Namen angeben.');
+    const name = oneLine(str(req.body?.name, 80)); if (!name) fail(400, 'Bitte einen Namen angeben.');
     if (Number((await one('SELECT COUNT(*) AS n FROM workshops WHERE owner_id = ?', [u.id])).n) >= 10) fail(400, 'Mehr als zehn Werkstätten sind nicht möglich.');
     const id = await inTx(async (conn) => { const [r] = await conn.execute('INSERT INTO workshops (owner_id, name) VALUES (?, ?)', [u.id, name]); await conn.execute("INSERT INTO members (workshop_id, user_id, role) VALUES (?, ?, 'owner')", [r.insertId, u.id]); return r.insertId; });
     res.json({ ok: true, id: Number(id) });
   }));
 
   api.post('/workshops/:id/rename', wrap(async (req, res) => {
-    const { id } = await access(req, 'owner'); const name = str(req.body?.name, 80).trim(); if (!name) fail(400, 'Bitte einen Namen angeben.');
+    const { id } = await access(req, 'owner'); const name = oneLine(str(req.body?.name, 80)); if (!name) fail(400, 'Bitte einen Namen angeben.');
     await q('UPDATE workshops SET name = ? WHERE id = ?', [name, id]); tell(id, { members: true }); res.json({ ok: true });
   }));
 
@@ -201,7 +207,7 @@ export function mountWorkshops(api, d) {
       const packed = String(req.headers['content-encoding'] ?? 'identity').trim().toLowerCase() !== 'identity';
       if (a.role === 'reader' && (packed || !(len >= 0 && len <= READER_BYTES))) readOnly();
       if (len > 13 * 1024 * 1024) fail(413, 'Die Änderung ist zu groß.');
-      writeLimit(a.u.id, 60, 'ops');
+      writeLimit(a.u.id, 60, 'ops'); oneMoreBody(req, res, a.u.id);
     } catch (e) { return next(e); }
     bigBody(req, res, next);
   };
@@ -239,6 +245,11 @@ export function mountWorkshops(api, d) {
       // same moment cannot both look at the entries before either has written (and both pass).
       const [[ws]] = await conn.execute('SELECT rev FROM workshops WHERE id = ? FOR UPDATE', [id]);
       if (!ws) fail(404, 'Werkstatt nicht gefunden.'); // deleted since the role was read
+      // the role once more: it was read before the change arrived, and a change can be under way for minutes. A member removed or made a
+      // reader in the meantime must not finish it.
+      const [[now]] = await conn.execute('SELECT role FROM members WHERE workshop_id = ? AND user_id = ? LOCK IN SHARE MODE', [id, u.id]);
+      if (!now) fail(404, 'Werkstatt nicht gefunden.');
+      if (now.role === 'reader' && role !== 'reader') readOnly();
       const old = clean.filter((o) => o.coll === 'prints' && o.value && o.value.booked !== true); let list = clean; let kept = false;
       if (old.length) {
         const [rows] = await conn.query(`SELECT id, json FROM items WHERE workshop_id = ? AND coll = 'prints' AND deleted = 0 AND id IN (${old.map(() => '?').join(',')}) FOR UPDATE`, [id, ...old.map((o) => o.id)]);
@@ -281,13 +292,18 @@ export function mountWorkshops(api, d) {
     if (res.destroyed) return; // closed while the session was checked: its 'close' is over, nothing may be registered for it
     res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' }); res.flushHeaders();
     const set = listeners.get(id) ?? new Set(); listeners.set(id, set);
+    // one account keeps at most ten channels here (the oldest gives way), so nobody can take the 200 of the workshop alone
+    const mine = [...set].filter((x) => x.wbUser === Number(u.id)); for (const x of mine.slice(0, Math.max(0, mine.length - 9))) { x.wbStop(); x.end(); }
     if (set.size >= 200) { res.end(); return; }
     // registered before anything is awaited: a stream that closes (or is ended by hangUp) in the meantime must not stay in the list
-    let beat = null; set.add(res); res.wbUser = Number(u.id);
+    let beat = null; set.add(res); res.wbUser = Number(u.id); res.wbSession = sha256(cookieOf(req));
     res.wbStop = () => { clearInterval(beat); set.delete(res); if (!set.size && listeners.get(id) === set) listeners.delete(id); };
     req.on('close', res.wbStop);
-    const rev = Number((await one('SELECT rev FROM workshops WHERE id = ?', [id])).rev);
+    // asked together with the session: one that was ended between the check above and `set.add` was not in the list yet when the others were hung up
+    const row = await one('SELECT w.rev FROM workshops w JOIN sessions s ON s.token_hash = ? AND s.expires_at > NOW() WHERE w.id = ?', [res.wbSession, id]);
     if (!set.has(res) || res.writableEnded) return;
+    if (!row) { res.wbStop(); res.end(); return; }
+    const rev = Number(row.rev);
     res.write(`data: ${JSON.stringify({ hello: true, rev })}\n\n`);
     beat = setInterval(() => res.write(': ping\n\n'), 25_000);
   }));
@@ -311,8 +327,10 @@ export function mountWorkshops(api, d) {
     await q('DELETE FROM invites WHERE (workshop_id = ? AND email = ?) OR expires_at < NOW()', [id, email]);
     await q('INSERT INTO invites (token_hash, workshop_id, email, role, invited_by, expires_at) VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 7 DAY))', [sha256(token), id, email, role, u.id]);
     const ws = await one('SELECT name FROM workshops WHERE id = ?', [id]);
-    const who = (u.name || u.email).replace(/[\r\n]/g, ' ');
-    try { await sendMail(email, `3Druckwerkbank: Einladung in die Werkstatt „${ws.name.replace(/[\r\n]/g, ' ')}“`, `Hallo,\n\n${who} lädt dich in die Werkstatt „${ws.name}“ ein (${role === 'reader' ? 'nur lesen' : 'mitarbeiten'}).\n\nMit diesem Link nimmst du die Einladung an (gültig sieben Tage). Melde dich dafür mit dieser E-Mail-Adresse an oder lege damit ein Konto an:\n${BASE_URL}/#/einladung/${token}\n\nWenn du die Person nicht kennst, ignoriere diese E-Mail.\n`); }
+    // what somebody else typed goes into a mail of ours only as a name: one line, and no address of a page
+    const plain = (t, instead) => { const x = oneLine(t); return /:\/\/|\S\.[a-z]{2,}/i.test(x) ? instead : x; };
+    const who = plain(u.name || u.email, u.email); const wsName = plain(ws.name, 'Gemeinsame Werkstatt');
+    try { await sendMail(email, `3Druckwerkbank: Einladung in die Werkstatt „${wsName}“`, `Hallo,\n\n${who} lädt dich in die Werkstatt „${wsName}“ ein (${role === 'reader' ? 'nur lesen' : 'mitarbeiten'}).\n\nMit diesem Link nimmst du die Einladung an (gültig sieben Tage). Melde dich dafür mit dieser E-Mail-Adresse an oder lege damit ein Konto an:\n${BASE_URL}/#/einladung/${token}\n\nWenn du die Person nicht kennst, ignoriere diese E-Mail.\n`); }
     catch (e) { await q('DELETE FROM invites WHERE token_hash = ?', [sha256(token)]); logError('invite-mail', e); fail(502, 'Die Einladung konnte nicht verschickt werden.', 'no_mail'); }
     tell(id, { members: true }); res.json({ ok: true });
   }));
@@ -358,5 +376,5 @@ export function mountWorkshops(api, d) {
     if ((await roleOf(uid, id)) === 'owner') fail(400, 'Die Eigentümerin oder der Eigentümer kann die Werkstatt nicht verlassen.');
     await q('DELETE FROM members WHERE workshop_id = ? AND user_id = ?', [id, uid]); tell(id, { members: true, removed: uid }); hangUp(id, uid); res.json({ ok: true });
   }));
-  return { access, tell, removeWorkshop, sharedOwned, removeAccount, closeAll };
+  return { access, tell, removeWorkshop, sharedOwned, removeAccount, closeAll, hangUpUser, hangUpSession };
 }

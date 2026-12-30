@@ -20,6 +20,7 @@ export async function migrateBambu(q) {
 // official description: every field is read defensively and simply missing in `live` when it does not look as expected.
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 /** Merges a partial report into the picture so far. Lists of things with an `id` (AMS units, their trays) are merged by id; an entry that is only its id is an empty tray and replaces the old one. */
+const MAX_KEYS = 400;
 export function mergeReport(old, part, depth = 0) {
   if (depth > 8) return old;
   if (Array.isArray(part)) {
@@ -30,7 +31,8 @@ export function mergeReport(old, part, depth = 0) {
   }
   if (!isObj(part)) return part;
   const out = isObj(old) ? { ...old } : {};
-  for (const [k, v] of Object.entries(part)) { if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue; out[k] = isObj(v) || Array.isArray(v) ? mergeReport(out[k], v, depth + 1) : v; }
+  let room = MAX_KEYS - Object.keys(out).length; // new names only up to a limit: the picture of a printer is kept for as long as the server runs
+  for (const [k, v] of Object.entries(part)) { if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue; if (!Object.hasOwn(out, k) && --room < 0) continue; out[k] = isObj(v) || Array.isArray(v) ? mergeReport(out[k], v, depth + 1) : v; }
   return out;
 }
 const fin = (v) => { const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v; return typeof n === 'number' && Number.isFinite(n) ? n : undefined; };
@@ -95,7 +97,7 @@ export function liveOf(print) {
   put(o, 'speed', within(print.spd_lvl, 1, 4)); put(o, 'stage', within(print.stg_cur, -1, 255));
   put(o, 'wifi', typeof print.wifi_signal === 'string' ? within(print.wifi_signal.replace(/dBm$/i, ''), -120, 0) : undefined);
   const fan = within(print.cooling_fan_speed, 0, 15); put(o, 'fan', fan === undefined ? undefined : Math.round((fan / 15) * 100));
-  put(o, 'nozzleSize', text(String(print.nozzle_diameter ?? ''), 6));
+  put(o, 'nozzleSize', text(typeof print.nozzle_diameter === 'number' ? String(print.nozzle_diameter) : print.nozzle_diameter, 6));
   const err = within(print.print_error, 0, 4_294_967_295); if (err) o.error = err;
   if (Array.isArray(print.hms) && print.hms.length) {
     o.hms = Math.min(99, print.hms.length);
@@ -165,7 +167,7 @@ export function scrub(v, depth = 0) {
 }
 
 export function mountBambu(api, d) {
-  const { q, one, fail, wrap, str, validEmail, throttle, access, tell, env } = d;
+  const { q, one, fail, wrap, str, validEmail, throttle, hit, keyOf, access, tell, env } = d;
   const secret = env.APP_SECRET ? crypto.createHash('sha256').update(String(env.APP_SECRET)).digest() : null;
   const seal = (text) => { const iv = crypto.randomBytes(12); const c = crypto.createCipheriv('aes-256-gcm', secret, iv); const body = Buffer.concat([c.update(text, 'utf8'), c.final()]); return [iv, c.getAuthTag(), body].map((b) => b.toString('base64')).join('.'); };
   const open = (sealed) => { const [iv, tag, body] = String(sealed).split('.').map((s) => Buffer.from(s, 'base64')); const c = crypto.createDecipheriv('aes-256-gcm', secret, iv); c.setAuthTag(tag); return Buffer.concat([c.update(body), c.final()]).toString('utf8'); };
@@ -330,6 +332,7 @@ export function mountBambu(api, d) {
   api.post('/workshops/:id/bambu/code', wrap(async (req, res) => {
     await access(req, 'owner'); await throttle(req, 'bambu', 10); if (!secret) fail(503, 'Die Bambu-Anbindung ist auf dem Server nicht eingerichtet.', 'not_configured');
     const account = str(req.body?.account).trim().toLowerCase(); if (!validEmail(account)) fail(400, 'Bitte die E-Mail-Adresse des Bambu-Kontos angeben.');
+    await hit(keyOf('bambucode', account), 3); // three codes per address in 15 minutes, whoever asks: the mail goes to that address
     let r; try { r = await call('/v1/user-service/user/sendemail/code', { json: { email: account, type: 'codeLogin' } }); }
     catch { fail(502, 'Die Bambu-Cloud ist gerade nicht erreichbar.', 'bambu'); }
     if (r.status >= 400) fail(502, 'Bambu hat den Code nicht verschickt. Bitte später noch einmal.', 'bambu');
