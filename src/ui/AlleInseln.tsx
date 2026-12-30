@@ -10,7 +10,7 @@ import { navigate } from '../router';
 import { fmtDate, mehr } from '../lib/format';
 import { useNow } from '../lib/time';
 import { archiveReports } from '../lib/jahrbuch';
-import { archivHeu, findet, passt, projektZustand, sortiere, type Ordnung, type Zustand } from '../lib/projektreihe';
+import { archivHeu, falte, findet, passt, projektZustand, sortiere, type Ordnung, type Zustand } from '../lib/projektreihe';
 import { useProjektFilter } from '../lib/projektfilter';
 
 const REIHE: { v: Ordnung; l: string }[] = [{ v: 'reihe', l: 'Reihe' }, { v: 'neu', l: 'Zuletzt geändert' }, { v: 'name', l: 'Name' }, { v: 'station', l: 'Station' }];
@@ -34,7 +34,7 @@ export function AlleInselnSheet({ archiv }: { archiv?: boolean }) {
   const byProject = useMemo(() => archiveReports({ projects: all, reports }), [all, reports]);
   const heu = useMemo(() => new Map(all.map((p) => {
     const mine = prints.filter((x) => x.projectId === p.id);
-    return [p.id, archivHeu(p, byProject.get(p.id), mine.map((x) => spools.find((s) => s.id === x.spoolId)?.material ?? ''), mine.map((x) => devices.find((d) => d.id === x.printerId)?.name ?? '')) + ' ' + p.stage.toLowerCase()];
+    return [p.id, archivHeu(p, byProject.get(p.id), mine.map((x) => spools.find((s) => s.id === x.spoolId)?.material ?? x.material ?? ''), mine.map((x) => devices.find((d) => d.id === x.printerId)?.name ?? '')) + ' ' + falte(p.stage)];   // (folded like the rest: "Qualität" was the one station nobody could type)
   })), [all, prints, spools, devices, byProject]);
   const list = useMemo(() => sortiere(all.filter((p) => !q.trim() || findet(heu.get(p.id) ?? '', q)), wie), [all, heu, q, wie]);
 

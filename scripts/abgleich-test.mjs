@@ -345,3 +345,56 @@ console.log('OK Gründe der Ablehnung als Sätze');
   offer('x', 'y', () => {}, true); dropNotice(); assert.equal(currentNotice(), null); // without a number: everything goes
   console.log('OK Hinweise mit Schritt: ein leiser wartet, weicht einem dringenden und kommt wieder');
 }
+
+// ---- Entries changed while the sync does not run keep what was agreed on them (src/lib/abgleichBasis.ts) ----
+{
+  const { changedEntries, withBases, watchBases, basesOff, BASE_ONE } = await import('../src/lib/abgleichBasis.ts');
+  const hash = (t) => `h${t.length}:${[...t].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7)}`;
+  const COLLS = ['projects', 'spools'];
+  const p1 = { id: 'p1', name: 'Gartenhaus', notes: '' }, p2 = { id: 'p2', name: 'Regal' }, s1 = { id: 's1', label: 'PLA' };
+  const agreed = { projects: [p1, p2], spools: [s1], ui: {} };
+  const record = () => ({ userId: 7, wid: 3, rev: 12, hashes: { 'projects/p1': hash(JSON.stringify(p1)), 'projects/p2': hash(JSON.stringify(p2)), 'spools/s1': hash(JSON.stringify(s1)) } });
+  // which entries a change of the store touched: another object, or gone; an untouched list is not even looked at
+  const edited = { ...agreed, projects: [{ ...p1, notes: 'Dach fehlt' }, p2] };
+  assert.deepEqual(changedEntries(agreed, edited, COLLS), [['projects/p1', JSON.stringify(p1)]]);
+  assert.deepEqual(changedEntries(agreed, { ...agreed, spools: [] }, COLLS), [['spools/s1', JSON.stringify(s1)]]);
+  assert.deepEqual(changedEntries(agreed, { ...agreed, ui: { x: 1 } }, COLLS), []);
+  assert.deepEqual(changedEntries(agreed, { ...agreed, projects: [p1, p2, { id: 'p3' }] }, COLLS), []); // a new entry has no "before"
+  // the first change since the agreement is recorded; a second change of the same entry is not (its "before" is not the agreed state)
+  let meta = withBases(record(), changedEntries(agreed, edited, COLLS), hash);
+  assert.deepEqual(meta.bases, { 'projects/p1': JSON.stringify(p1) }); assert.equal(meta.rev, 12); assert.equal(meta.wid, 3);
+  const again = { ...edited, projects: [{ ...p1, notes: 'Dach fehlt, Tür auch' }, p2] };
+  assert.equal(withBases(meta, changedEntries(edited, again, COLLS), hash), null);
+  assert.equal(withBases(record(), changedEntries(edited, again, COLLS), hash), null); // after a reload too: only the agreed state matches the checksum
+  assert.equal(withBases(record(), [['projects/neu', '{"id":"neu"}']], hash), null);    // never agreed on
+  const big = { id: 'p1', notes: 'x'.repeat(BASE_ONE) }; const bigMeta = { ...record(), hashes: { 'projects/p1': hash(JSON.stringify(big)) } };
+  assert.equal(withBases(bigMeta, [['projects/p1', JSON.stringify(big)]], hash), null);  // too big for the record
+  // the watch: writes the record once per first change, nothing while the sync runs, nothing without a record, nothing in the example workshop
+  let heard; let stored = JSON.stringify(record()); let writes = 0, skip = false;
+  watchBases({ subscribe: (f) => { heard = f; }, colls: COLLS, read: () => stored, write: (t) => { stored = t; writes += 1; }, hash, skip: () => skip });
+  basesOff(true); heard(edited, agreed); assert.equal(writes, 0);                         // the sync runs: it keeps the bases itself
+  basesOff(false); skip = true; heard(edited, agreed); assert.equal(writes, 0); skip = false;
+  heard({ ...agreed, ui: { x: 1 } }, agreed); assert.equal(writes, 0);
+  heard(edited, agreed); assert.equal(writes, 1); assert.deepEqual(JSON.parse(stored).bases, { 'projects/p1': JSON.stringify(p1) });
+  heard(again, edited); assert.equal(writes, 1);                                          // the second change of the entry: the base stays
+  heard({ ...again, spools: [] }, again); assert.equal(writes, 2); assert.deepEqual(Object.keys(JSON.parse(stored).bases), ['projects/p1', 'spools/s1']); // a deletion keeps its base too
+  stored = null; heard(edited, agreed); assert.equal(writes, 2);                          // no record (nobody ever signed in here): nothing
+  stored = '{kaputt'; heard(edited, agreed); assert.equal(writes, 2);                     // an unreadable record is left alone
+  stored = JSON.stringify(record()); heard(edited, agreed); assert.equal(writes, 3);      // the record changed underneath (the sync wrote it): read anew
+  let full = false; stored = JSON.stringify(record());
+  watchBases({ subscribe: (f) => { heard = f; }, colls: COLLS, read: () => stored, write: () => { full = true; throw new Error('QuotaExceededError'); }, hash, skip: () => false });
+  heard(edited, agreed); assert(full);                                                    // a full storage does not throw into the store
+  console.log('OK Ausgangsstand ohne laufenden Abgleich: die erste Änderung eines Eintrags hält fest, was vereinbart war');
+}
+
+// ---- The record of the sync and a full storage: without the bases rather than not at all, and never removed ----
+{
+  const { keepRecord } = await import('../src/lib/abgleichBasis.ts');
+  const text = (b) => JSON.stringify({ rev: 13, ...(b ? { bases: b } : {}) }); const bases = { 'projects/p1': 'x'.repeat(5000) };
+  let stored = '{"rev":12}'; const room = (n) => (t) => { if (t.length > n) throw new Error('QuotaExceededError'); stored = t; };
+  assert.equal(keepRecord(room(1e6), text, bases), 'ganz'); assert.equal(JSON.parse(stored).bases['projects/p1'].length, 5000);
+  stored = '{"rev":12}'; assert.equal(keepRecord(room(100), text, bases), 'ohne'); assert.deepEqual(JSON.parse(stored), { rev: 13 }); // the new revision and checksums stand, the bases do not
+  stored = '{"rev":12}'; assert.equal(keepRecord(room(5), text, bases), 'alt'); assert.equal(stored, '{"rev":12}');               // nothing fits: the old record stays, it is not removed
+  stored = '{"rev":12}'; let tries = 0; assert.equal(keepRecord((t) => { tries += 1; room(5)(t); }, text, undefined), 'alt'); assert.equal(tries, 1); // without bases there is no second try
+  console.log('OK Stand des Abgleichs bei vollem Speicher: ohne Ausgangsstände statt gar nicht, und nie entfernt');
+}

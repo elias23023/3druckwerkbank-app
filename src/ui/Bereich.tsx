@@ -7,7 +7,7 @@ import { workspace, WORKSPACE_META, switchWorkspace, peekWorkspace, isDemo, type
 import { activeProjects } from '../store';
 import { mehr } from '../lib/format';
 import { reiseStarten } from './Entdeckungsreise';
-import { liveMode, useAuth } from '../lib/cloud';
+import { useAuth } from '../lib/cloud';
 import { einladungOffen, useEinladung } from './Einladung';
 import type { LiveState, Role, Workshop } from '../lib/live';
 
@@ -157,7 +157,7 @@ export function WerkstattChip({ children }: { children?: ReactNode }) {
   // sentence of the one before, and the name or address of other owners stayed in the browser.
   useEffect(() => { if (ready && !user && !last) vergiss(); }, [ready, user, last]);
   const area = WORKSPACE_META[workspace];
-  const mit = liveMode && !isDemo && !!user;
+  const mit = !isDemo && !!user;
   const [mod, setMod] = useState<LiveMod | null>(null);
   // (fetched here and not with React.lazy: a fetch that failed once would stay failed, and the head would go with it)
   useEffect(() => {
@@ -166,7 +166,7 @@ export function WerkstattChip({ children }: { children?: ReactNode }) {
     load(); return () => { on = false; clearTimeout(again); };
   }, [mit, mod]);
   // A link from an invitation waits for the sign-in (and for the reload into „Meine Werkstatt“): then the sheet asks again.
-  useEffect(() => { if (liveMode && !isDemo && einladungOffen() !== null) openSheet({ kind: 'werkstatt' }); }, [user?.id, openSheet]);
+  useEffect(() => { if (!isDemo && einladungOffen() !== null) openSheet({ kind: 'werkstatt' }); }, [user?.id, openSheet]);
   const ws = useWerkstaetten();
   const offen = mit && ws ? offeneWerkstatt(ws.live) : undefined;
   const name = offen ? werkstattName(offen) : '';

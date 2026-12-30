@@ -73,6 +73,8 @@ export function makeSeed(now = new Date()): PersistedState {
     {
       id: 'p-bewaesserung', name: 'Bewässerungsclip', description: 'Clip für den 6-mm-Tropfschlauch am Hochbeetrand, mit Abstandhalter.',
       type: 'Halterung / Befestigung', areas: ['Garten & Outdoor'], tags: ['Schlauch', 'Clip'], priority: 2, difficulty: 2, stage: 'Nacharbeit', progress: 80, favorite: false,
+      // (an end date four days ahead, stored as the form stores a day: UTC midnight; so "Was ansteht" on Heute shows a project date in the example)
+      plannedEnd: new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + 4)).toISOString(),
       createdAt: d(-14, now), updatedAt: h(-1, now), island: { kind: 'bibliothek', libraryId: 'art-halterung', frame: { ratio: 'quer', offsetX: 0, offsetY: 0, zoom: 1, style: 'holz' } },
       milestones: [ { id: 'ms-b1', title: 'Maße nehmen', done: true, order: 0 }, { id: 'ms-b2', title: 'Konstruktion', done: true, order: 1 }, { id: 'ms-b3', title: 'Testdruck ×3', done: true, order: 2 }, { id: 'ms-b4', title: 'Grat entfernen', done: false, order: 3 }, { id: 'ms-b5', title: '12 Stück drucken', done: false, order: 4 } ],
       versions: [ { id: 'v-b-1', label: 'v1', status: 'final', createdAt: d(-10, now), changes: ['Grundform'], dims: '22 × 14 × 10 mm', material: 'PETG Schwarz', settings: '0,16 mm' } ],

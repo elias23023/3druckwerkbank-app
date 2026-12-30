@@ -6,11 +6,11 @@ import { Island } from './scene/Island';
 import { projectCarousel, projectInner, worldIslands, startIslands, LABELS, type Placement } from './scene/worldLayouts';
 import { Start } from './worlds/Start';
 import { navigate, useRoute } from './router';
-import { useStore, activeProjects, isProjectBlocked, printProgress, STAGE_COLOR } from './store';
+import { useStore, activeProjects, currentTasks, isProjectBlocked, printProgress, STAGE_COLOR } from './store';
 import { dayPhase, onClock, useNow } from './lib/time';
 import { fetchWeather, hasPlace, todayDaily, WEATHER_FIELDS, wmo } from './lib/weather';
 import { wetterLauf } from './lib/wetterlauf';
-import { jetztWerte } from './lib/wetterlage';
+import { jetztCode, jetztWerte } from './lib/wetterlage';
 import { mehr } from './lib/format';
 import { TopBar } from './ui/TopBar';
 import { useOffenerName } from './ui/Bereich';
@@ -24,12 +24,13 @@ import { useWasser } from './wasser/wasser'; // brings every stylesheet in the o
 import { Inseluhr } from './ui/Inseluhr';
 import { LATERNEN } from './scene/Lebenszeichen';
 import { lebenszeichen, type Zeicheninsel } from './lib/tagwerk';
+import { rollenschild } from './lib/rollensuche';
 import { heuteErledigt } from './lib/heuteplan';
 import { hauptdruck } from './lib/druckplan';
 import { filterAn, passt, projektZustand, projekteStand } from './lib/projektreihe';
 import { useProjektFilter } from './lib/projektfilter';
 import { useBambu } from './lib/bambu';
-import { useAuth, useCloudBoot, startSync, stopSync, confirmEmail, liveMode } from './lib/cloud';
+import { useAuth, useCloudBoot, startSync, stopSync, confirmEmail } from './lib/cloud';
 import { resolveSeason } from './lib/season';
 import { einladungZeigen } from './ui/Einladung';
 import { WORLDS, type LibraryIsland, type WorldId } from './types';
@@ -106,7 +107,7 @@ export function App() {
   useWasser(window.Wasser.DESKTOP, !mobile);
   const today = todayDaily(weather?.data, now);
   const phase = dayPhase(now, today?.sunrise, today?.sunset);
-  const look = sceneLook(now, today?.sunrise, today?.sunset, weather?.data.hourly.length ? weather.data.current.code : undefined);
+  const look = sceneLook(now, today?.sunrise, today?.sunset, jetztCode(weather?.data, now));
   const season = resolveSeason(settings.season, now);
   // Konto: sobald eine Sitzung da ist, Stand laden und Änderungen synchron halten
   useCloudBoot();
@@ -127,7 +128,7 @@ export function App() {
       // The entry with the token is replaced, not followed by a new one: left in the tab's history, „Zurück“ led onto the link
       // again (after accepting it: „ungültig oder abgelaufen“), and there was no way back past it. (No `hashchange` is needed:
       // the route of `#/einladung/…` is the start already.)
-      if ((m = /^#\/einladung\/([^/?#]*)/.exec(h)) && liveMode) { try { history.replaceState(history.state, '', '#/start'); } catch { window.location.hash = '#/start'; } einladungZeigen(m[1]); }
+      if ((m = /^#\/einladung\/([^/?#]*)/.exec(h))) { try { history.replaceState(history.state, '', '#/start'); } catch { window.location.hash = '#/start'; } einladungZeigen(m[1]); }
     };
     handle(); window.addEventListener('hashchange', handle); return () => window.removeEventListener('hashchange', handle);
   }, []);
@@ -200,7 +201,7 @@ export function App() {
   // which has its lights on, whether warm air rises. Percent and rest of a print move slowly: every ten seconds is enough.
   const bambu = useBambu();
   const zehntel = Math.floor(now.getTime() / 10_000);
-  const lz = useMemo(() => lebenszeichen({ prints, devices, spools }, zehntel * 10_000, bambu.devices), [prints, devices, spools, bambu.devices, zehntel]);
+  const lz = useMemo(() => lebenszeichen({ prints, devices, spools, tasks: currentTasks(tasks, projects) }, zehntel * 10_000, bambu.devices), [prints, devices, spools, tasks, projects, bambu.devices, zehntel]);   // (tasks: a running dryer speaks on the Material island)
   // Every main island carries a small sign (13.12., owner: on all islands, not only where something is going on). Druck and
   // Material say what is going on when something is; otherwise, and on the other four, a quiet sentence about their stand.
   // An island with nothing to say (the empty workshop) carries no sign.
@@ -215,7 +216,7 @@ export function App() {
       heute: offen ? (getan ? `${getan} von ${getan + offen} erledigt` : `${mehr(offen, 'Aufgabe', 'Aufgaben')} offen`) : st.tasks.length ? 'Alles erledigt' : undefined,
       projekte: projekteStand(active),   // ("2 Ideen", "3 Projekte, 1 in Arbeit": an idea does not "run")
       druck: drucker ? (wartend ? `${mehr(wartend, 'Druck wartet', 'Drucke warten')}` : drucker === 1 ? 'Drucker bereit' : `${drucker} Drucker bereit`) : undefined,
-      material: spools.length ? mehr(spools.length, 'Rolle', 'Rollen') : undefined,
+      material: rollenschild(spools),   // (Runde 3) the spools in the shelf: one put away as used up is not counted
       wetter: c ? `${Math.round(c.temp)} °C, ${wmo(c.code).label}` : undefined,
       archiv: fertig ? `${fertig} abgeschlossen` : undefined,
     };
@@ -280,7 +281,7 @@ export function App() {
   if (mobile) return <Mobile />;
 
   return (
-    <Stage phase={phase} look={look} world={route.world} still={motionReduced} parallax={!motionReduced && !coarse && !sheet && !mobile && (settings.parallax ?? 1) > 0} parallaxStrength={settings.parallax ?? 1} season={season} weatherCode={weather?.data.hourly.length ? weather.data.current.code : undefined} islands={islands}>
+    <Stage phase={phase} look={look} world={route.world} still={motionReduced} parallax={!motionReduced && !coarse && !sheet && !mobile && (settings.parallax ?? 1) > 0} parallaxStrength={settings.parallax ?? 1} season={season} weatherCode={jetztCode(weather?.data, now)} islands={islands}>
       <div className="ui">
         <TopBar />
         {route.world === 'start' ? <Start /> : null}

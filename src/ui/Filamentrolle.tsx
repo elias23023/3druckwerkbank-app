@@ -30,7 +30,7 @@ export const Filamentrolle = memo(function Filamentrolle({ spool }: { spool: Sta
   const hex = color(spool);
   const turns = Array.from({ length: 28 }, (_, i) => side(num(back + (i + 1) * (front - back) / 29), r)).join('');
   const layers = Array.from({ length: Math.floor((r - core) / 1.7) }, (_, i) => circle(num(r - (i + 1) * 1.7))).join('');
-  const level = spool.remainingGrams <= 0 ? 'Leer' : pct(spool) ? pct(spool) + ' % Rest' : 'Unter 1 % Rest';
+  const level = !(spool.remainingGrams >= 0.5) ? 'Leer' : pct(spool) ? pct(spool) + ' % Rest' : 'Unter 1 % Rest';
   return <svg className="filamentrolle" viewBox="0 0 160 146" width="160" height="146"
     role="img" aria-label={level} data-fuellung={pct(spool)} fillRule="evenodd">
     <defs>
@@ -123,7 +123,7 @@ function Reserve({ spool, detail = false }: { spool: Spool; detail?: boolean }) 
       <i style={{ width: free * scale + '%' }} /><i style={{ width: held * scale + '%' }} />
     </span>
     <span className="rollenwerte">
-      <b>{spool.remainingGrams === 0 ? 'Leer' : fmtGrams(free) + ' frei'}</b>
+      <b>{!(spool.remainingGrams >= 0.5) ? 'Leer' : fmtGrams(free) + ' frei'}</b>
       {spool.reservedGrams > 0 || detail ? <span>{fmtGrams(spool.reservedGrams)} reserviert</span> : null}
     </span>
     {lack ? <b className="rollenwarnung">Für Reservierungen fehlen {fmtGrams(lack)}</b> : null}
@@ -143,6 +143,19 @@ function Karteninhalt({ spool, mobil, trocknet }: { spool: Spool; mobil?: boolea
       {trocknet ? <span className="rollentrocknung"><span>{trocknet.restMin > 0 ? 'trocknet · noch ' + (trocknet.restMin >= 120 ? Math.round(trocknet.restMin / 60) + ' h' : fmtDuration(trocknet.restMin)) : 'fertig getrocknet · aus dem Trockner holen'}</span><i aria-hidden="true"><i style={{ width: Math.round(trocknet.anteil * 100) + '%' }} /></i></span>
         : spool.lastDriedAt && !mobil ? <span className="muted rollengetrocknet">Getrocknet am {fmtDate(spool.lastDriedAt)}</span> : null}
     </span>
+  </>;
+}
+
+/**
+ * (Runde 3) The phone's way back to a spool put away as used up: one quiet row under the list that opens their cards. A tap on
+ * a card opens the sheet of the spool, which has "Wieder in den Bestand". Nothing without such a spool.
+ */
+export function Aufgebrauchte({ spools, onOpen }: { spools: readonly Spool[]; onOpen: (id: string) => void }) {
+  const [auf, setAuf] = useState(false); const weg = spools.filter((s) => s.emptiedAt);
+  if (!weg.length) return null;
+  return <>
+    <button type="button" className="rollenfuss__weg rollenweg" aria-expanded={auf} onClick={() => setAuf(!auf)}>Aufgebraucht ({weg.length})</button>
+    {auf ? weg.map((s) => <Rollenkarte key={s.id} spool={s} mobil onOpen={() => onOpen(s.id)} />) : null /* (siblings of the list's rows, so they look like them) */}
   </>;
 }
 
@@ -181,7 +194,7 @@ export const Rollenfront = memo(function Rollenfront({ spool }: { spool: Pick<Sp
   </svg>;
 });
 
-const ansage = (s: Spool, t?: Trocknung) => [s.label, s.material, s.remainingGrams <= 0 ? 'leer' : fmtGrams(availableGrams(s)) + ' frei',
+const ansage = (s: Spool, t?: Trocknung) => [s.label, s.material, !(s.remainingGrams >= 0.5) ? 'leer' : fmtGrams(availableGrams(s)) + ' frei',
   s.reservedGrams > 0 ? fmtGrams(s.reservedGrams) + ' reserviert' : '', t ? 'trocknet' : '', s.location].filter(Boolean).join(', ');
 
 /** The wall: all spools as faces, grouped under a small material mark. The card of a spool shows under the pointer and the

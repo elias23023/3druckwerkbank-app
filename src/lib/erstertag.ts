@@ -11,24 +11,24 @@ export interface KontoLage { ready: boolean; configured: boolean; user: { email:
 
 /**
  * The welcome's one line about the account, and only what this page can keep: the same workshop on every device needs an
- * account service, sharing it with others needs the Node server (`live`; the older PHP way knows no shared workshop). A page
+ * account service. A page
  * without the service says where the data stay. Somebody who is signed in already (the private site asks at its gate) is told
  * what that means here. Empty until the server has answered, so no sentence is shown that is taken back a moment later.
  */
-export function kontoSatz(a: KontoLage, live: boolean): string {
+export function kontoSatz(a: KontoLage): string {
   if (!a.ready) return '';
   if (a.user) return `Du bist angemeldet als ${a.user.email}. Deine eigene Werkstatt wird in deinem Konto gespeichert.`;
   if (!a.configured) return 'Alles, was du anlegst, bleibt in diesem Browser.';
-  return `Ohne Konto bleibt alles in diesem Browser. Mit Konto hast du dieselbe Werkstatt auf jedem Gerät${live ? ' und kannst sie mit anderen teilen' : ''}. Das geht auch später.`;
+  return 'Ohne Konto bleibt alles in diesem Browser. Mit Konto hast du dieselbe Werkstatt auf jedem Gerät und kannst sie mit anderen teilen. Das geht auch später.';
 }
 
 /**
- * The account in the card „Erste Schritte“: one quiet line that is no duty and counts for nothing. Only where the Node server
- * answers (`live`): `offen` = nobody is signed in, the line leads to the account sheet; `dabei` = signed in, the line only
- * says so. Everywhere else (the PHP build, a static page, a server that is away, the answer not there yet): no line.
+ * The account in the card „Erste Schritte“: one quiet line that is no duty and counts for nothing. Only where the server
+ * answers: `offen` = nobody is signed in, the line leads to the account sheet; `dabei` = signed in, the line only
+ * says so. Everywhere else (a static page, a server that is away, the answer not there yet): no line.
  */
-export function kontoZeile(a: KontoLage, live: boolean): 'offen' | 'dabei' | null {
-  if (!live || !a.ready || !a.configured) return null;
+export function kontoZeile(a: KontoLage): 'offen' | 'dabei' | null {
+  if (!a.ready || !a.configured) return null;
   return a.user ? 'dabei' : 'offen';
 }
 

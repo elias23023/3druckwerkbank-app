@@ -52,3 +52,23 @@ export function rollenname(material: string, colorName: string, colorHex: string
   if (farbe && mat && farbe.toUpperCase().startsWith(mat.toUpperCase()) && !/^\p{L}/u.test(farbe.slice(mat.length))) return farbe; // "Platin" does not name PLA
   return [mat, farbe].filter(Boolean).join(' ') || 'Rolle';
 }
+
+/**
+ * (Runde 3) Booking by hand reckons with the grams the sheet SHOWS (whole grams): a rest of 89,5 g reads "90 g", so 90 can be
+ * booked (the store stops at 0), and a rest below half a gram is an empty spool (`rolleLeer`: what the sheet and the offer
+ * "Als aufgebraucht ablegen" ask after a booking, read from the store, so a booking that was stopped offers nothing).
+ */
+/**
+ * (Runde 3) What a print keeps of its spool when the spool is deleted: the material and, where the spool had a price, the price
+ * per kilogram. So a finished print still says what it was printed with, and its material cost stays the number it was.
+ */
+export function druckFilament(sp: { material: string; price?: number; initialGrams: number }): { material: string; eurPerKg?: number } {
+  const kg = (Number(sp.initialGrams) > 0 ? Number(sp.initialGrams) : 1000) / 1000;
+  return { material: sp.material, ...(typeof sp.price === 'number' && Number.isFinite(sp.price) && sp.price >= 0 ? { eurPerKg: Math.round((sp.price / kg) * 10000) / 10000 } : {}) };
+}
+export const rolleLeer = (restGramm: number | undefined) => !((Number(restGramm) || 0) >= 0.5);
+export function buchungsstand(restGramm: number | undefined, eingabe: number | undefined): { rest: number; zuViel: boolean; buchbar: boolean } {
+  const rest = Math.round(Math.max(0, Number(restGramm) || 0));
+  const zuViel = eingabe !== undefined && Math.round(eingabe) > rest;
+  return { rest, zuViel, buchbar: eingabe !== undefined && eingabe > 0 && rest > 0 && !zuViel };
+}

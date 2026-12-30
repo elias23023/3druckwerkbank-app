@@ -4,7 +4,8 @@ import type { PrintJob, Project, Spool, Task } from '../types';
 import { fehlend } from './bedarf';
 import { FAST_LEER_G } from './tagwerk';
 import { farbwort } from './rollenform';
-import { imRegal, nachMarken, rollenordnung, rollensuche, type Marke, type Rollenordnung } from './rollensuche';
+import { imRegal, nachMarken, rollenordnung, rollensuche, trockenstand, type Marke, type Rollenordnung } from './rollensuche';
+import { useNow } from './time';
 
 type Sortierung = Rollenordnung;
 
@@ -15,6 +16,12 @@ export function trocknende(tasks: Task[]): Map<string, Task> {
   const m = new Map<string, Task>();
   for (const t of tasks) if (t.kind === 'trocknung' && t.spoolId && !t.done && !t.skipped && !m.has(t.spoolId)) m.set(t.spoolId, t);
   return m;
+}
+
+/** (Runde 3) The state of every running drying, for the cards of the phone: spool id → share done and minutes left; it moves with the minute. */
+export function useTrocknung(): ReadonlyMap<string, { anteil: number; restMin: number }> {
+  const tasks = useStore((s) => s.tasks); const now = useNow('minute').getTime();
+  return useMemo(() => { const m = new Map<string, { anteil: number; restMin: number }>(); for (const [id, t] of trocknende(tasks)) if (t.due) m.set(id, trockenstand(t.createdAt, t.due, now)); return m; }, [tasks, now]);
 }
 
 export function materialfilter(spools: Spool[], auswahl: string) {

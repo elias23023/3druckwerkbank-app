@@ -32,6 +32,8 @@ function QueueTools({ job, index, length, filtered }: { job: PrintJob; index: nu
       <button className="btn btn--icon" title="Nach hinten" aria-label="Nach hinten" disabled={index === length - 1}
         onClick={() => movePrint(job.id, 1)}><IDown width={15} height={15} /></button>
     </> : null}
+    {/* (fix, asked by the booking part) a waiting print is changed in the sheet that planned it: spool, grams, time, printer */}
+    {job.projectId ? <button className="btn btn--sm" onClick={() => useStore.getState().openSheet({ kind: 'neuerDruck', projectId: job.projectId as string, aendern: job.id })}>Ändern</button> : null}
     <button className="btn btn--icon btn--danger" title="Aus Warteschlange entfernen" aria-label="Aus Warteschlange entfernen"
       onClick={remove}><IX width={15} height={15} /></button>
     {filtered ? <span>Zum Verschieben „Alle Drucker“ wählen.</span> : null}
@@ -110,7 +112,7 @@ function History({ prints, now, names, printerId }: View & { prints: PrintJob[] 
     {!rows.length ? <span className="muted">Keine abgeschlossenen Drucke für diese Auswahl.</span> : <>
       <div className="dp-summary">
         <b>{!result && rated ? counts.erfolg + ' von ' + rated + ' erfolgreich · ' + success + ' %' : mehr(rows.length, 'Druck', 'Drucke')}</b>
-        <span>{minutes ? fmtDuration(minutes) + ' Sollzeit · ' : ''}{measured ? fmtGrams(grams) + ' erfasst' : 'Kein Verbrauch erfasst'}</span>
+        <span>{minutes ? fmtDuration(minutes) + ' Druckzeit · ' : ''}{measured ? fmtGrams(grams) + ' erfasst' : 'Kein Verbrauch erfasst'}</span>
         {!result && counts.fehldruck ? <span>{mehr(counts.fehldruck, 'Fehldruck', 'Fehldrucke')}{failedGrams ? ' · ' + fmtGrams(failedGrams) + ' verbraucht' : ''}</span> : null}
       </div>
       <div>{rows.slice(0, limit).map(({ job, result }) => (

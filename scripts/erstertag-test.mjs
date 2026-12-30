@@ -7,20 +7,18 @@ const J = (x) => JSON.stringify(x);
 // ---- the welcome's line about the account: only what the page can keep ----
 const noch = { ready: false, configured: false, user: null }, ohne = { ready: true, configured: false, user: null };
 const dienst = { ready: true, configured: true, user: null }, drin = { ready: true, configured: true, user: { email: 'a@example.com' } };
-ok('no answer of the server yet: nothing is said', kontoSatz(noch, true) === '' && kontoSatz({ ...noch, configured: true }, true) === '');
-ok('a page without an account service: no word of an account', !/Konto/.test(kontoSatz(ohne, true)) && /in diesem Browser/.test(kontoSatz(ohne, true)), kontoSatz(ohne, true));
-let s = kontoSatz(dienst, true);
-ok('Node server, nobody signed in: it works without, what the account is for, and that it can wait', /^Ohne Konto bleibt alles in diesem Browser\./.test(s) && /auf jedem Gerät/.test(s) && /mit anderen teilen/.test(s) && /Das geht auch später\.$/.test(s), s);
-s = kontoSatz(dienst, false);
-ok('the PHP way knows no shared workshop: sharing is not promised', /auf jedem Gerät\. Das geht auch später\.$/.test(s) && !/teilen/.test(s), s);
-s = kontoSatz(drin, true);
+ok('no answer of the server yet: nothing is said', kontoSatz(noch) === '' && kontoSatz({ ...noch, configured: true }) === '');
+ok('a page without an account service: no word of an account', !/Konto/.test(kontoSatz(ohne)) && /in diesem Browser/.test(kontoSatz(ohne)), kontoSatz(ohne));
+let s = kontoSatz(dienst);
+ok('a server, nobody signed in: it works without, what the account is for, and that it can wait', /^Ohne Konto bleibt alles in diesem Browser\./.test(s) && /auf jedem Gerät/.test(s) && /mit anderen teilen/.test(s) && /Das geht auch später\.$/.test(s), s);
+s = kontoSatz(drin);
 ok('signed in already (the private site): no offer, the sentence names the address', /a@example\.com/.test(s) && /in deinem Konto gespeichert/.test(s) && !/brauchst|später/.test(s), s);
-ok('every sentence ends with a full stop and has no dash', [kontoSatz(ohne, true), kontoSatz(dienst, true), kontoSatz(dienst, false), kontoSatz(drin, true)].every((x) => /\.$/.test(x) && !/[–—]/.test(x)));
+ok('every sentence ends with a full stop and has no dash', [kontoSatz(ohne), kontoSatz(dienst), kontoSatz(drin)].every((x) => /\.$/.test(x) && !/[–—]/.test(x)));
 
 // ---- the account's line in „Erste Schritte“ ----
-ok('Node server, nobody signed in: the line offers the account', kontoZeile(dienst, true) === 'offen');
-ok('signed in: the line only says so', kontoZeile(drin, true) === 'dabei');
-ok('no line in the PHP build, without a service, and before the server answered', kontoZeile(dienst, false) === null && kontoZeile(drin, false) === null && kontoZeile(ohne, true) === null && kontoZeile(noch, true) === null);
+ok('a server, nobody signed in: the line offers the account', kontoZeile(dienst) === 'offen');
+ok('signed in: the line only says so', kontoZeile(drin) === 'dabei');
+ok('no line without a service and before the server answered', kontoZeile(ohne) === null && kontoZeile(noch) === null && kontoZeile({ ...noch, configured: true }) === null);
 
 // ---- where the card stands ----
 const leer = { devices: [], spools: [], projects: [], prints: [] };

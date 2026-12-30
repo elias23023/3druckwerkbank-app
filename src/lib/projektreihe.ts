@@ -11,7 +11,7 @@
  * - `sortiere`: the orders of the overview sheet.
  * - `archivHeu`, `archivMonate`, `wiederentdeckt`: search, months and the daily find of the archive.
  */
-import type { ArchiveReport, PrintJob, Project } from '../types';
+import type { ArchiveReport, PrintJob, Project, Stage } from '../types';
 
 export type StatusF = 'alle' | 'aktiv' | 'geplant' | 'blockiert' | 'fav';
 export interface ProjektFilter { status: StatusF; typ?: string; bereich?: string }
@@ -21,6 +21,17 @@ export const STATUS_WORT: Record<StatusF, string> = { alle: 'Alle', aktiv: 'Akti
 type Kurz = Pick<Project, 'stage' | 'favorite' | 'type' | 'areas'>;
 export const geplant = (p: Pick<Project, 'stage'>) => p.stage === 'Idee' || p.stage === 'Planung';
 export const filterAn = (f: ProjektFilter) => f.status !== 'alle' || !!f.typ || !!f.bereich;
+/** From this many projects on the row has filters (below, the filters counted "Alle 1 · Aktiv 1 · Geplant 0"). */
+export const FILTER_AB = 4;
+/**
+ * Are the filter controls there? From FILTER_AB projects on, and ALWAYS while a filter is on: the filter outlives the list
+ * (a project is archived or deleted, another workshop is opened), and a filter nobody can take away hides projects for good.
+ */
+export const filterZeigen = (total: number, f: ProjektFilter) => total >= FILTER_AB || filterAn(f);
+/** One select of the filter row: only with a choice (two values), but a chosen value always keeps its select. */
+export const wahlZeigen = (werte: number, gewaehlt?: string) => werte > 1 || !!gewaehlt;
+/** A filter chosen in one shared workshop does not narrow another one (both known and different; signed out counts as "the same"). */
+export const andereWerkstatt = (gewaehltIn: number | null | undefined, offen: number | null | undefined) => gewaehltIn != null && offen != null && gewaehltIn !== offen;
 export function passt<P extends Kurz>(p: P, f: ProjektFilter, blockiert: (p: P) => boolean) {
   const status = f.status === 'alle' ? true : f.status === 'fav' ? !!p.favorite : f.status === 'blockiert' ? blockiert(p) : f.status === 'geplant' ? geplant(p) : !geplant(p);
   return status && (!f.typ || p.type === f.typ) && (!f.bereich || p.areas.includes(f.bereich));
@@ -63,9 +74,11 @@ export function projekteStand(active: readonly Pick<Project, 'stage'>[]) {
 
 export type Ordnung = 'reihe' | 'name' | 'neu' | 'station';
 export const ORDNUNGEN: { v: Ordnung; l: string }[] = [{ v: 'reihe', l: 'Reihe' }, { v: 'neu', l: 'Zuletzt geändert' }, { v: 'name', l: 'Name' }, { v: 'station', l: 'Station' }];
-const STATIONEN = ['Idee', 'Planung', 'Konstruktion', 'Vorbereitung', 'Druck', 'Nacharbeit', 'Qualität', 'Abgeschlossen'];
+/** The app's own order of the stations: a copy of STAGES (src/types.ts), because this file runs without a bundler and can only
+ *  import types. scripts/projektreihe-test.mjs compares the two lists. (Konstruktion comes BEFORE Planung.) */
+export const STATIONEN: readonly Stage[] = ['Idee', 'Konstruktion', 'Planung', 'Vorbereitung', 'Druck', 'Nacharbeit', 'Qualität', 'Abgeschlossen'];
 const de = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
-/** A new list in the order asked for; 'reihe' is the order handed in (the row of the islands, or newest closing first in the archive). */
+/** A new list in the order asked for; 'reihe' is the order handed in (the row of the islands, or newest closing first in the archive). 'station': the app's own order of the stations, furthest first. */
 export function sortiere<P extends Pick<Project, 'name' | 'updatedAt' | 'stage' | 'progress'>>(list: readonly P[], wie: Ordnung): P[] {
   const out = [...list];
   if (wie === 'name') out.sort((a, b) => de.compare(a.name, b.name));
@@ -74,7 +87,8 @@ export function sortiere<P extends Pick<Project, 'name' | 'updatedAt' | 'stage' 
   return out;
 }
 
-const falte = (s: string) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+/** lower case, umlauts unfolded: what the haystacks and the question are compared in */
+export const falte = (s: string) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
 /** Every word of the question must be found (so "kabel 2026" works). */
 export const findet = (heu: string, frage: string) => { const w = falte(frage).split(/\s+/).filter(Boolean); return w.every((x) => heu.includes(x)); };
 /** What the archive search reads: name, kind, tags, areas, description, notes, experiences, the report's result and lessons, materials, printers, the year. */
@@ -102,4 +116,22 @@ export function wiederentdeckt<P extends Pick<Project, 'id' | 'archivedAt'>>(arc
   for (const p of list) { const d = new Date(p.archivedAt as string); const jahre = now.getFullYear() - d.getFullYear(); if (jahre >= 1 && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) return { project: p, anlass: jahre === 1 ? 'Heute vor einem Jahr' : `Heute vor ${zahl.format(jahre)} Jahren` }; }
   const tag = Math.floor(new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 86_400_000 + 0.5);
   return { project: list[((tag % list.length) + list.length) % list.length], anlass: 'Wiederentdecken' };
+}
+
+export interface Endmarke { text: string; late: boolean }
+/**
+ * The end date a person gave a project, as a flat mark in the head of the opened project: "bis 18.11." (with the year when
+ * it is not this one), "bis heute", "bis morgen", and once the day has passed "seit gestern überfällig" / "seit 3 Tagen
+ * überfällig". The date is a whole day: the form stores the UTC midnight of the day typed, so the day is read from the text
+ * and never through the browser's zone. No date, or a closed project: undefined.
+ */
+export function endMarke(p: Pick<Project, 'plannedEnd' | 'archivedAt' | 'stage'>, now: Date): Endmarke | undefined {
+  if (p.archivedAt || p.stage === 'Abgeschlossen') return undefined;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(p.plannedEnd ?? ''); if (!m) return undefined;
+  const tag = new Date(+m[1], +m[2] - 1, +m[3]); if (!Number.isFinite(tag.getTime())) return undefined;
+  const n = Math.round((tag.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000);
+  if (n < 0) return { late: true, text: n === -1 ? 'seit gestern überfällig' : `seit ${zahl.format(-n)} Tagen überfällig` };
+  if (n === 0) return { late: false, text: 'bis heute' };
+  if (n === 1) return { late: false, text: 'bis morgen' };
+  return { late: false, text: `bis ${tag.getDate()}.${tag.getMonth() + 1}.${tag.getFullYear() === now.getFullYear() ? '' : tag.getFullYear()}` };
 }

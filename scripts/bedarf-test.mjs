@@ -75,5 +75,34 @@ ok('fresh print: the open need, at most what is free', druckVorschlag({ open: 30
 ok('fresh print: what an own print has reserved is already planned', druckVorschlag({ open: 300, own: 200, free: 250 }) === 50);
 ok('fresh print: nothing open or no need: 30 g', druckVorschlag({ open: 0, own: 0, free: 500 }) === 30 && druckVorschlag(undefined) === 30 && druckVorschlag({ open: 100, own: 0, free: 0 }) === 30);
 
+// ---- an archived or deleted project that is opened: reckoned alone (review of round 3, buchung-1) ----
+{
+  const weiss = rolle('pla', 250);
+  const alt = projekt('alt', { pla: 300 }, { archivedAt: '2026-12-20T10:00:00Z' });
+  const drucke = [druck('a', 'alt', 'pla', { status: 'fertig', result: 'erfolg', gramsUsed: 120, booked: true })];
+  b = projektBedarf('alt', [alt, projekt('c', { pla: 200 })], [weiss], drucke);
+  ok('an opened archived project still shows its need: 120 of 300 g printed, 250 g on the spool', b.length === 1 && b[0].p.id === 'alt' && b[0].need === 300 && b[0].printed === 120 && b[0].open === 180 && b[0].free === 250, J(kurz(b)));
+  b = werkstattBedarf([alt, projekt('c', { pla: 200 })], [weiss], drucke);
+  ok('and it still takes nothing from the running projects', b.length === 1 && b[0].p.id === 'c' && b[0].free === 250 && b[0].missing === 0, J(kurz(b)));
+  b = projektBedarf('weg', [projekt('weg', { pla: 300 }, { deletedAt: '2026-12-20T10:00:00Z' })], [weiss], []);
+  ok('the same for a project in the bin', b.length === 1 && b[0].need === 300, J(kurz(b)));
+  ok('an archived project without a need: no line; an unknown id: no line', projektBedarf('leer', [projekt('leer', {}, { archivedAt: '2026-12-20T10:00:00Z' })], [weiss], []).length === 0 && projektBedarf('nie', [alt], [weiss], []).length === 0);
+  ok('archived projects are not counted as missing in the workshop', fehlend([alt], [weiss], drucke).length === 0);
+}
+
+// ---- the credit of a good print from another spool needs the same colour (review of round 3, buchung-3) ----
+{
+  const weiss = { ...rolle('weiss', 250), colorHex: '#FFFFFF' }, grau = { ...rolle('grau', 500), colorHex: '#8a8a8a' }, weissNeu = { ...rolle('weiss2', 800), colorHex: ' #ffffff' };
+  P = [projekt('regal', { weiss: 300 })];
+  b = projektBedarf('regal', P, [weiss, grau], [druck('klein', 'regal', 'grau', { status: 'fertig', result: 'erfolg', gramsUsed: 80, booked: true })]);
+  ok('80 g printed well in grey: nothing white is printed, 50 g are still missing', b[0].printed === 0 && b[0].open === 300 && b[0].missing === 50 && bedarfSatz(b[0], g).text === 'fehlen 50 g', J(kurz(b)));
+  ok('and the fresh print still proposes what the white spool holds', druckVorschlag(b[0]) === 250, String(druckVorschlag(b[0])));
+  b = projektBedarf('regal', P, [weiss, weissNeu, grau], [druck('nach', 'regal', 'weiss2', { status: 'fertig', result: 'erfolg', gramsUsed: 205, booked: true }), druck('klein', 'regal', 'grau', { status: 'fertig', result: 'erfolg', gramsUsed: 80, booked: true })]);
+  ok('205 g from a fresh spool of the same colour (written differently) count, the grey 80 g do not', b[0].printed === 205 && b[0].open === 95 && b[0].missing === 0, J(kurz(b)));
+  const ohne = (id, rest) => { const { colorHex: _c, ...r } = rolle(id, rest); return r; };
+  b = projektBedarf('regal', [projekt('regal', { a: 300 })], [ohne('a', 0), ohne('b', 500)], [druck('nach', 'regal', 'b', { status: 'fertig', result: 'erfolg', gramsUsed: 205, booked: true })]);
+  ok('spools without a colour value: the material alone decides, as before', b[0].printed === 205 && b[0].open === 95, J(kurz(b)));
+}
+
 console.log(bad ? `\n${bad} failed` : '\nall good');
 process.exit(bad ? 1 : 0);

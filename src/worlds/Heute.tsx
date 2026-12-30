@@ -16,13 +16,14 @@ import { Abendsonne } from '../ui/Tagwerk';
 import { tipp } from '../ui/tipp';
 import { sunTurn } from '../lib/sun';
 import { naechsterSchritt, type Schritt } from '../lib/naechsterSchritt';
-import { ansteht, heuteErledigt, kindWort, naechstesEreignis, tagesAufgaben, tagessatz, type Aufgabenzeile } from '../lib/heuteplan';
+import { ansteht, heuteErledigt, kindWort, naechstesEreignis, spaetWort, tagesAufgaben, tagessatz, trockenfenster, verschiebbar, type Aufgabenzeile } from '../lib/heuteplan';
+import { jetztWerte, standText } from '../lib/wetterlage';
 import type { Project, Task } from '../types';
 
 /** The one line at the foot of the task panel: a task for today, without a project (a project's tasks are written in the project). */
 function AufgabeNeu() {
   const [text, setText] = useState('');
-  const add = () => { const title = text.trim(); if (!title) return; useStore.getState().addTask({ title, kind: 'allgemein' }); setText(''); };
+  const add = () => { const title = text.trim(); if (!title) return; const vor = useStore.getState().tasks; useStore.getState().addTask({ title, kind: 'allgemein' }); if (useStore.getState().tasks !== vor) setText(''); };   // (a reader's task is stopped by the guard of the store: the words stay in the line)
   return (
     <div className="heute-neu">
       <input className="input" aria-label="Neue Aufgabe" placeholder="Aufgabe hinzufügen …" value={text} enterKeyHint="done" maxLength={160}
@@ -33,7 +34,8 @@ function AufgabeNeu() {
   );
 }
 
-/** One open task: the tick, the title (it opens the task list of its project), where it belongs and when it is due, "Auf morgen". */
+/** One open task: the tick, the title (it opens the task list of its project), where it belongs and when it is due, "Auf morgen"
+ *  (not for a drying: its hour is the end of the drying on the spool, not a plan). */
 function Zeile({ z, wo }: { z: Aufgabenzeile; wo: string }) {
   const { t } = z;
   const toggleTask = useStore((s) => s.toggleTask); const postponeTask = useStore((s) => s.postponeTask); const openSheet = useStore((s) => s.openSheet);
@@ -45,7 +47,7 @@ function Zeile({ z, wo }: { z: Aufgabenzeile; wo: string }) {
         ? <button type="button" className="heute-zeile__text" title={`${t.title} · Aufgaben im Projekt öffnen`} aria-label={`${t.title}, ${wo}: Aufgaben im Projekt öffnen`} onClick={() => openSheet({ kind: 'projektDetail', projectId: t.projectId as string, tab: 'aufgaben' })}>{inhalt}</button>
         : <span className="heute-zeile__text" title={t.title}>{inhalt}</span>}
       {z.wann ? <span className={z.lage === 'ueber' ? 'pill pill--warn xs heute-zeile__wann' : 'xs muted heute-zeile__wann'}>{z.wann}</span> : null}
-      {z.lage === 'spaeter' ? null : <button type="button" className="btn btn--icon btn--ghost btn--sm heute-zeile__morgen" title="Auf morgen verschieben" aria-label={`${t.title}: auf morgen verschieben`} onClick={() => postponeTask(t.id)}><IChevR width={14} height={14} aria-hidden /></button>}
+      {z.lage === 'spaeter' || !verschiebbar(t) ? null : <button type="button" className="btn btn--icon btn--ghost btn--sm heute-zeile__morgen" title="Auf morgen verschieben" aria-label={`${t.title}: auf morgen verschieben`} onClick={() => postponeTask(t.id)}><IChevR width={14} height={14} aria-hidden /></button>}
     </div>
   );
 }
@@ -61,7 +63,7 @@ const RANG: Record<Schritt['art'], number> = { buchen: 0, starten: 1, aufgabe: 2
 function Schrittzeile({ p, s, haupt }: { p: Project; s: Schritt; haupt: boolean }) {
   const openSheet = useStore((st) => st.openSheet); const toggleTask = useStore((st) => st.toggleTask);
   const geh = () => {
-    if (s.art === 'planen') openSheet({ kind: 'neuerDruck', projectId: p.id });
+    if (s.art === 'planen') openSheet({ kind: 'neuerDruck', projectId: p.id, vorlage: s.printId });   // ("Druck neu planen": the form opens with the failed print's fields)
     else if (s.art === 'abschliessen') openSheet({ kind: 'abschliessen', projectId: p.id });
     else if (s.art === 'aufgabe') { if (s.taskId) toggleTask(s.taskId); }
     else if (s.printId) openSheet({ kind: 'druck', printId: s.printId });
@@ -101,17 +103,20 @@ export function Heute({ phase }: { phase: DayPhase }) {
 
   const pv = useMemo(() => (weather?.data.hourly.length ? bestPvWindow(weather.data.hourly, settings.pvKwp, 3, now) : null), [weather, settings.pvKwp, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const dry = useMemo(() => (weather?.data.hourly.length ? dryWindow(weather.data.hourly, 3, now) : null), [weather, minute]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cur = weather?.data.hourly.length ? weather.data.current : undefined;
+  // the weather right now: measured while fresh, else the running hour of the stored forecast (and the field says so), never an old value as the present
+  const jetzt = useMemo(() => new Date(minute * 60_000), [minute]);
+  const cur = useMemo(() => jetztWerte(weather?.data, jetzt), [weather, jetzt]);
   const turn = sunTurn(weather?.data, now);   // "Sonnenuntergang in …": the same helper as the ring
   const nextHours = (weather?.data.hourly ?? []).filter((h) => new Date(h.time).getTime() >= now.getTime() - 3600_000).slice(0, 6);
   const rainSoon = nextHours.find((h) => h.precipProb >= 50);
+  const reicht = nextHours.length > 0;   // the stored forecast still reaches now
   // appointments, the dates of the projects and maintenance in one list (overdue first)
   const kommt = useMemo(() => ansteht({ appointments, projects, wartung: wartungsTermine(devices, now, 7 * 24) }, now), [appointments, projects, devices, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const matJob = running[0] ?? queued[0];
   const matSpool = matJob ? spools.find((s) => s.id === matJob.spoolId) : undefined;
   const windowText = pv ? (sameDay(new Date(pv.start), now) ? `Heute gutes Druckfenster` : `Morgen gutes Druckfenster`) : 'Kein Solarfenster in Sicht';
   // without a solar plant the panel names the weather only: the next dry, calm hours of daylight
-  const dryText = dry ? `${sameDay(new Date(dry.start), now) ? 'Heute' : 'Morgen'} trocken und ruhig` : 'Kein trockenes Fenster in Sicht';
+  const trocken = trockenfenster(dry?.start, now);
   // the greeting says the next thing; in the evening the Tagwerk speaks (what was done today)
   const satz = useMemo(() => tagessatz({ tasks: mine, prints }, now, { abend: now.getHours() >= 18 ? tagwerk({ prints, devices }, now).satz || undefined : undefined }), [mine, prints, devices, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const ereignis = useMemo(() => naechstesEreignis({ prints, tasks: mine, appointments }, now), [prints, mine, appointments, minute]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -174,15 +179,15 @@ export function Heute({ phase }: { phase: DayPhase }) {
       {/* one field for the weather: now, and the next hours below (they were a field of their own until 30.12.) */}
       <PanelColumn side="right" top="38%" bottom="27%" width="23%">
       <Panel className="heute-wetter" title="Wetter" icon={<ISun />} delay={100} right={place ? <OrtKnopf name={settings.location.name} kurz /> : undefined}
-        foot={place ? <><span className="xs faint">{weather ? `Open-Meteo · ${fmtTime(weather.fetchedAt)}` : ''}</span><button className="btn btn--sm btn--ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate({ world: 'wetter' })}>Mehr</button></> : undefined}>
+        foot={place ? <><span className="xs faint">{weather ? `Open-Meteo · ${standText(weather.fetchedAt, now) || '–'}` : ''}</span><button className="btn btn--sm btn--ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate({ world: 'wetter' })}>Mehr</button></> : undefined}>
         {!place ? <div className="heute-schritt"><span className="heute-schritt__text"><b className="small">Noch kein Ort gewählt.</b><span className="xs muted">Wetter und Druckfenster kommen vom Ort.</span></span><button className="btn btn--sm" onClick={openPlace}>Ort wählen</button></div> : cur ? (
           <>
-            <div className="row"><WeatherIcon code={cur.code} isDay={cur.isDay} size={40} /><div className="col"><b style={{ fontSize: 28, lineHeight: 1 }}>{fmtNum(cur.temp)} °C</b><span className="small muted">{wmo(cur.code).label}</span></div>
-              <div className="col xs muted" style={{ marginLeft: 'auto', gap: 3 }}><span className="row" style={{ gap: 4 }}><IDrop width={13} height={13} />Luftfeuchte {cur.humidity} %</span><span className="row" style={{ gap: 4 }}><IWind width={13} height={13} />Wind {fmtNum(cur.wind)} km/h</span>{today ? <span className="row" style={{ gap: 4 }}><ISun width={13} height={13} />{fmtTime(today.sunrise)}–{fmtTime(today.sunset)}</span> : null}</div></div>
+            <div className="row"><WeatherIcon code={cur.code} isDay={cur.isDay} size={40} /><div className="col"><b style={{ fontSize: 28, lineHeight: 1 }}>{fmtNum(cur.temp)} °C</b><span className="small muted">{wmo(cur.code).label}{cur.art === 'vorhersage' ? ' · laut Vorhersage' : ''}</span></div>
+              <div className="col xs muted" style={{ marginLeft: 'auto', gap: 3 }}>{cur.humidity === undefined ? null : <span className="row" style={{ gap: 4 }}><IDrop width={13} height={13} />Luftfeuchte {cur.humidity} %</span>}<span className="row" style={{ gap: 4 }}><IWind width={13} height={13} />Wind {fmtNum(cur.wind)} km/h</span>{today ? <span className="row" style={{ gap: 4 }}><ISun width={13} height={13} />{fmtTime(today.sunrise)}–{fmtTime(today.sunset)}</span> : null}</div></div>
             <p className="small feld-sonne">{turn ? <><ISun width={13} height={13} />{turn.text}{' · '}</> : null}{rainSoon ? `Regen wahrscheinlich ab ${fmtTime(rainSoon.time)} (${rainSoon.precipProb} %)` : nextHours.length ? 'vorerst trocken' : ''}</p>
             {nextHours.length ? <div className="hours-mini heute-stunden" aria-label="Die nächsten Stunden: zur Wetterwelt" {...tipp(() => navigate({ world: 'wetter' }))}>{nextHours.map((h, i) => <div key={h.time}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time).slice(0, 5)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><span className="muted" style={{ fontSize: 10 }}>{h.precipProb} %</span></div>)}</div> : null}
           </>
-        ) : <p className="muted small">{weather?.error ? 'Wetter nicht verfügbar.' : 'Wetter wird geladen …'}</p>}
+        ) : <p className="muted small">{weather?.data.hourly.length ? 'Die gespeicherte Vorhersage reicht nicht mehr bis jetzt.' : weather?.error ? 'Wetter nicht verfügbar.' : 'Wetter wird geladen …'}</p>}
       </Panel>
       </PanelColumn>
 
@@ -199,7 +204,7 @@ export function Heute({ phase }: { phase: DayPhase }) {
             <div key={a.key} className="heute-termin">
               <span className="heute-termin__punkt" data-art={a.art} aria-hidden />
               {a.projectId ? <button type="button" className="heute-termin__text ellipsis" title="Projekt öffnen" onClick={() => navigate({ world: 'projekte', projectId: a.projectId })}>{a.text}</button> : <span className="heute-termin__text ellipsis">{a.text}</span>}
-              <span className={a.late ? 'pill pill--warn xs' : 'xs muted'}>{a.late ? `überfällig ${a.wann.toLowerCase()}` : a.wann}</span>
+              <span className={a.late ? 'pill pill--warn xs' : 'xs muted'}>{a.late ? spaetWort(a.wann) : a.wann}</span>
             </div>
           ))}
         </Panel> : null}
@@ -212,7 +217,7 @@ export function Heute({ phase }: { phase: DayPhase }) {
             <ISun width={30} height={30} style={{ color: 'var(--wx-sonne, #ffd77a)' }} />
             {solar
               ? <div className="col" style={{ gap: 1 }}><b className="small">{windowText}</b><span className="xs muted">{pv ? `ab ${fmtTime(pv.start)} Uhr · ≈ ${fmtNum(pv.kwh, 1)} kWh Solar` : dry ? `Trocken ab ${fmtTime(dry.start)}` : 'PV-Schätzung aus Globalstrahlung'}</span></div>
-              : <div className="col" style={{ gap: 1 }}><b className="small">{cur ? dryText : weather?.error ? 'Wetter nicht verfügbar' : 'Wetter wird geladen …'}</b><span className="xs muted">{cur && dry ? `ab ${fmtTime(dry.start)} Uhr, für Arbeiten draußen und zum Lüften` : cur ? 'Regen oder Wind in den nächsten Stunden' : ''}</span></div>}
+              : <div className="col" style={{ gap: 1 }}><b className="small">{reicht ? trocken.titel : weather?.error ? 'Wetter nicht verfügbar' : weather ? 'Vorhersage nicht mehr aktuell' : 'Wetter wird geladen …'}</b><span className="xs muted">{reicht ? trocken.zeile : ''}</span></div>}
           </div>
           {solar ? <span className="pill pill--warn xs" style={{ alignSelf: 'flex-start' }}>Schätzung · {settings.pvKwp} kWp</span> : null}
         </Panel> : null}

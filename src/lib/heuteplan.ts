@@ -12,8 +12,12 @@
  *                  print, a task or an appointment with an hour today.
  * `tagessatz`      one sentence for the greeting: the next thing to do, in the evening what the day brought.
  * `alsNaechstes`   the card "Als Nächstes" of the phone's Start: what has a date within a week, of every kind.
+ * `hake`, `aufMorgen`, `hakenHinweis`, `wartungHinweis`  what the task actions of the store do (toggleTask, postponeTask and
+ *                  the words of their hints), reckoned here so the rules can be checked: a drying is not moved to tomorrow,
+ *                  and a tick taken back gives the spool its earlier date.
+ * `spaetWort`, `trockenfenster`  words of the surface that follow a rule.
  */
-import type { Appointment, PrintJob, Project, Task, TaskKind } from '../types';
+import type { Appointment, PrintJob, Project, Spool, Task, TaskKind } from '../types';
 import type { wartungsTermine } from './tagwerk';   // (type only: the callers hand the list in, so this file runs without a bundler)
 
 /** maintenance that is due: what `wartungsTermine(devices, now, hours)` of src/lib/tagwerk.ts answers */
@@ -144,4 +148,59 @@ export function alsNaechstes(w: { prints: readonly PrintJob[]; appointments: rea
   for (const t of w.tasks) { const at = ms(t.due); if (!t.done && !t.skipped && at !== undefined && at < bis) out.push({ key: `t:${t.id}`, art: 'aufgabe', at, t: wann(at), text: `${at < t0 ? 'Überfällig · ' : ''}${t.title}` }); }
   for (const p of projektTermine(w.projects, now, tage)) out.push({ key: `p:${p.key}`, art: 'projekt', at: p.at, t: p.late ? 'Jetzt' : p.at < morgen ? 'Heute' : wann(p.at), text: `${p.late ? 'Überfällig · ' : ''}${p.text}` });
   return out.sort((a, b) => Math.max(a.at, t0) - Math.max(b.at, t0) || a.at - b.at);
+}
+
+/** A drying that names its spool: its `due` is the END OF THE DRYING (startDrying in src/store.ts; the material world reads it as such), not a date somebody chose. */
+export const istTrocknung = (t: Pick<Task, 'kind' | 'spoolId'>): boolean => t.kind === 'trocknung' && !!t.spoolId;
+/** "Auf morgen" is for tasks whose date is only a plan. Moving a drying would move the end of the drying on its spool. */
+export const verschiebbar = (t: Pick<Task, 'kind' | 'spoolId'>): boolean => !istTrocknung(t);
+/**
+ * "Auf morgen": the task gets tomorrow 9:00. Answers THE SAME list when nothing moves (no such task, a drying), so the
+ * store sets nothing and no hint "Auf morgen verschoben" appears (the undo compares references).
+ */
+export function aufMorgen(tasks: Task[], tid: string, now: Date): Task[] {
+  const t = tasks.find((x) => x.id === tid); if (!t || !verschiebbar(t)) return tasks;
+  const d = new Date(now); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); const due = d.toISOString();
+  return tasks.map((x) => (x.id === tid ? { ...x, due } : x));
+}
+/**
+ * The tick of a task and its way back. Ticking a drying notes it on its spool (lastDriedAt = the time of the tick, the same
+ * stamp as doneAt) and keeps on the task what the spool said before (`driedBefore`, '' = never dried). Unticking gives the
+ * spool that earlier value back, but only while the spool still carries this tick's stamp: a drying entered by hand
+ * afterwards ("Trocknung erfasst") stays. `spools` is only in the answer when a spool changed.
+ */
+export function hake(w: { tasks: Task[]; spools: Spool[] }, tid: string, at: string): { tasks: Task[]; spools?: Spool[] } {
+  const t = w.tasks.find((x) => x.id === tid); if (!t) return { tasks: w.tasks };
+  const sp = istTrocknung(t) ? w.spools.find((x) => x.id === t.spoolId) : undefined;
+  if (!t.done) {
+    const tasks = w.tasks.map((x) => (x.id === tid ? { ...x, done: true, skipped: false, doneAt: at, ...(sp ? { driedBefore: sp.lastDriedAt ?? '' } : {}) } : x));
+    return sp ? { tasks, spools: w.spools.map((x) => (x.id === sp.id ? { ...x, lastDriedAt: at } : x)) } : { tasks };
+  }
+  const tasks = w.tasks.map((x) => (x.id === tid ? { ...x, done: false, skipped: false, doneAt: undefined, driedBefore: undefined } : x));
+  const zurueck = !!sp && t.driedBefore !== undefined && !!t.doneAt && sp.lastDriedAt === t.doneAt;
+  return zurueck ? { tasks, spools: w.spools.map((x) => (x.id === sp.id ? { ...x, lastDriedAt: t.driedBefore || undefined } : x)) } : { tasks };
+}
+/** The hint after a tick: a drying names its spool ("ASA Weiß ist getrocknet"), every other task says "Aufgabe erledigt". */
+export function hakenHinweis(t: Pick<Task, 'kind' | 'spoolId'> | undefined, spools: readonly Pick<Spool, 'id' | 'label'>[]): string {
+  const name = t && istTrocknung(t) ? spools.find((x) => x.id === t.spoolId)?.label?.trim() : undefined;
+  return name ? `${name} ist getrocknet` : 'Aufgabe erledigt';
+}
+/** The hint after a maintenance point was ticked: it names the point. */
+export const wartungHinweis = (title?: string): string => (title?.trim() ? `„${title.trim()}“ erledigt` : 'Wartung abgehakt');
+
+/** "überfällig seit 3 Tagen": the words of `ansteht().wann` behind "überfällig" (only the first letter goes down, nouns keep theirs). */
+export const spaetWort = (wann: string): string => `überfällig ${wann.charAt(0).toLowerCase()}${wann.slice(1)}`;
+
+const wochentag = new Intl.DateTimeFormat('de-AT', { weekday: 'long' });
+/**
+ * The field "Druckfenster" of a workshop without solar: the next dry, mild and calm hours of daylight (dryWindow in
+ * src/lib/weather.ts: no rain, from 8 °C, at most 85 % humidity, little wind; it looks through the whole forecast).
+ * Without such hours the reason names all of it, not only rain and wind (a clear winter day at 3 °C has neither).
+ * The same words as the weather world.
+ */
+export function trockenfenster(start: string | undefined, now: Date): { titel: string; zeile: string } {
+  const at = ms(start);
+  if (at === undefined) return { titel: 'Kein trockenes, mildes Fenster in Sicht', zeile: 'zu kalt, zu feucht, Regen oder Wind' };
+  const tag = at < mitternacht(now, 1) ? 'Heute' : at < mitternacht(now, 2) ? 'Morgen' : wochentag.format(at);
+  return { titel: `${tag} trocken, mild und ruhig`, zeile: `ab ${uhr.format(at)} Uhr, für Arbeiten draußen und zum Lüften` };
 }

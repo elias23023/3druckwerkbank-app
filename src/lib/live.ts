@@ -12,9 +12,10 @@ import { useSyncExternalStore } from 'react';
 import { loadBambu, setLeseRolle } from './bambu';
 import { useStore, storeWriteFailed, suggestedProgress } from '../store';
 import type { PersistedState, Project } from '../types';
+import { basesOff, keepRecord } from './abgleichBasis';
 import { internals as c } from './cloud';
 import { batches, Calm, connectionSentence, HintQueue, MERGE_GIVEN_UP, Refusals, refusalNotice, retryDelay, retrySentence, Rounds, unsentKeys, withRole, type Op, type Rejected } from './syncBatch';
-import { entryWords, foreignNotice, memberWords, merge3, mergeNotice, quietChange, type Entry, type Foreign, type Told } from './zusammenfuehren';
+import { entryWords, foreignNotice, foreignWhat, memberWords, merge3, mergeNotice, quietChange, settleProject, settleSpool, type Entry, type Foreign, type Told } from './zusammenfuehren';
 import { isDemo } from './workspace';
 import { clearFileCache } from './pwa';
 import { allowPhotoMove } from './staging';
@@ -59,6 +60,8 @@ interface Meta {
    * Entries changed here and not sent yet: what was agreed on them last (as text). After a reload this is what tells "they
    * changed the name, I changed the note" from "we both changed everything" (`open`). Only for entries that wait, and only
    * small ones (`basesNow`): an entry without it is merged as a whole (mine stays, and that is said).
+   * While the sync does not run (the app opened without network, the session ended) the first change of an entry puts its
+   * base here as well: src/lib/abgleichBasis.ts, in the main bundle.
    */
   bases?: Record<string, string>;
 }
@@ -98,7 +101,7 @@ const count = (m: Values) => { const n = (p: string) => [...m.keys()].filter((k)
 
 /** Stand in den Store legen; danach gilt alles außer `keep` als abgeglichen. */
 function apply(m: Values, keep: Set<string> = new Set()) {
-  applying = true; try { useStore.getState().applyLive(toState(m)); } finally { applying = false; }
+  applying = true; basesOff(true); try { useStore.getState().applyLive(toState(m)); } finally { applying = false; basesOff(armed); }
   const cur = items(); lastObj = new Map();
   for (const k of [...synced.keys()]) if (!keep.has(k) && !cur.has(k)) synced.delete(k);
   for (const [k, v] of cur) if (!keep.has(k)) synced.set(k, JSON.stringify(v));
@@ -118,7 +121,9 @@ function saveMeta() {
   if (storeWriteFailed) { try { localStorage.removeItem(META_KEY); } catch { /* ignore */ } return; }
   const hashes: Record<string, string> = {}; for (const [k, v] of synced) hashes[k] = c.hash(v);
   const bases = basesNow(); basesFor = bases ? Object.keys(bases).join('\n') : '';
-  try { localStorage.setItem(META_KEY, JSON.stringify({ userId, wid, rev, hashes, ...(shut ? { shut } : {}), ...(bases ? { bases } : {}) } satisfies Meta)); } catch { /* voll: beim nächsten Start wird vollständig verglichen */ }
+  const record = (b?: Record<string, string>) => JSON.stringify({ userId, wid, rev, hashes, ...(shut ? { shut } : {}), ...(b ? { bases: b } : {}) } satisfies Meta);
+  // (full storage: once more without the bases, see `keepRecord`; the record is then asked for again when the list of waiting entries changes)
+  if (keepRecord((t) => localStorage.setItem(META_KEY, t), record, bases) !== 'ganz') basesFor = '';
 }
 // The agreed state of the entries that wait here, for the record (`Meta.bases`). Small ones only: a project with embedded
 // photos would fill the browser's storage a second time.
@@ -184,8 +189,13 @@ function tell(all = false) {
 /** A quiet hint with "Ansehen" where the entry can be looked at, without the step where it cannot (it is gone, or it has no place). */
 function sayCalm(text: string, at?: { coll: string; id: string }) {
   if (!at || !entryTarget(at.coll, at.id, useStore.getState())) { toast(text); return; }
-  const n = offer(text, 'Ansehen', () => { if (look(at.coll, at.id)) dropNotice(n); else renewNotice(n); }, true);
+  const n = offer(text, 'Ansehen', () => { if (look(at.coll, at.id)) dropNotice(n); else renewNotice(n); }, true); quiet.add(n);
 }
+// The quiet hints that were offered (up, or waiting for their turn). They speak of the workshop that is open: when another one
+// is opened or the sync stops they go, or "Ansehen" led into a workshop that does not have the entry, with a member's name
+// from a copy that has just left this browser.
+const quiet = new Set<number>();
+function hush() { news.clear(); for (const n of quiet) dropNotice(n); quiet.clear(); }
 /** What other members changed without touching anything of mine: one quiet hint, and not more often than every 10 s. */
 const news = new Calm<Foreign>(10_000, (list) => {
   const text = foreignNotice(list); if (!text) return;
@@ -193,6 +203,9 @@ const news = new Calm<Foreign>(10_000, (list) => {
 });
 /** One entry both sides changed: theirs as it arrived, who wrote it, and what this browser had agreed on last (as text; unknown without). */
 type Clash = { key: string; theirs: Record<string, unknown> | null; by?: number | null; base?: string };
+/** A merged entry for the hint, with the account that wrote the other version (the name follows when the members are known: `named`). */
+type ToldBy = Told & { by?: number | null };
+const named = (list: ToldBy[]): Told[] => list.map((t) => (t.who || t.by === null || t.by === undefined ? t : { ...t, who: memberWords(t.by, live.members) }));
 const parseBase = (t?: string): Entry | undefined => { if (!t || t === '\u0000') return undefined; try { return JSON.parse(t) as Entry; } catch { return undefined; } };
 /**
  * Lays together what both sides changed (src/lib/zusammenfuehren.ts). `cur`: the state as it shall be apart from the clashes
@@ -201,31 +214,37 @@ const parseBase = (t?: string): Entry | undefined => { if (!t || t === '\u0000')
  * looks here is what the merged entry is compared with from then on, so only a real difference is sent. Then the merged
  * entries follow, as changes of this browser. Answers what is worth saying.
  */
-function mergeIn(cur: Values, clashes: Clash[], pending: Set<string>): Told[] {
+function mergeIn(cur: Values, clashes: Clash[], pending: Set<string>): ToldBy[] {
   const mine = clashes.map((x) => (cur.get(x.key) ?? null) as Entry | null);
   const first: Values = new Map(cur); const rest = new Set(pending);
   for (const x of clashes) { rest.delete(x.key); if (x.theirs === null) first.delete(x.key); else first.set(x.key, x.theirs); }
   apply(first, rest);
-  const seen = items(); const next: Values = new Map(seen); const keep = new Set(rest); const told: Told[] = [];
+  const seen = items(); const next: Values = new Map(seen); const keep = new Set(rest); const told: ToldBy[] = []; const spools: string[] = [];
   clashes.forEach((x, i) => {
     const theirs = (seen.get(x.key) ?? null) as Entry | null;
-    const m = merge3(parseBase(x.base), mine[i], theirs);
     const j = x.key.indexOf('/'); const coll = x.key.slice(0, j);
-    // A project's progress is counted from its milestones unless it was set by hand (src/store.ts `setMilestone`). Where the
-    // milestones of both sides came together it is counted anew: either side's number speaks of its own ticks only.
-    if (coll === 'projects' && m.value && !m.same && m.value.progressManual !== true && ['milestones', 'progress'].some((k) => m.taken.includes(k) || m.kept.includes(k)) && Array.isArray(m.value.milestones)) {
-      m.value = { ...m.value, progress: suggestedProgress(m.value as unknown as Project) }; m.kept = m.kept.filter((k) => k !== 'progress');
-    }
+    let m = merge3(parseBase(x.base), mine[i], theirs);
+    // A project's progress is counted from its milestones unless it was set by hand (src/store.ts `setMilestone`); a closed
+    // project keeps the progress of the side that closed it (`settleProject`).
+    if (coll === 'projects') m = settleProject(m, mine[i], theirs, (p) => suggestedProgress(p as unknown as Project));
+    if (coll === 'spools' && (m.stays || m.back) && m.value) spools.push(x.key);
     if (!m.same) { keep.add(x.key); if (m.value === null) next.delete(x.key); else next.set(x.key, m.value); }
     if (!(m.taken.length || m.kept.length || m.back || m.stays || m.booked)) return; // nothing of theirs met anything of mine
-    told.push({ coll, id: x.key.slice(j + 1), item: entryWords(coll, m.value ?? mine[i] ?? theirs), who: memberWords(x.by, live.members), self: x.by === userId, kept: m.kept, back: m.back, stays: m.stays, booked: m.booked });
+    told.push({ coll, id: x.key.slice(j + 1), item: entryWords(coll, m.value ?? mine[i] ?? theirs), who: memberWords(x.by, live.members), by: x.by, self: x.by === userId, kept: m.kept, back: m.back, stays: m.stays, booked: m.booked });
   });
+  // A spool that is there again after one side deleted it: the deleting side also took it out of its prints, and that half
+  // stays. What the spool holds back is counted from the prints that still name it, after all entries of this round are laid
+  // together (a print may be among them); a corrected number is a change of this browser and is sent.
+  if (spools.length) {
+    const prints = [...next].filter(([k]) => k.startsWith('prints/')).map(([, v]) => v);
+    for (const k of spools) { const v = next.get(k) as Entry | undefined; if (!v) continue; const fit = settleSpool(v, prints); if (fit !== v) { next.set(k, fit); keep.add(k); } }
+  }
   if (keep.size > rest.size) apply(next, keep);
   return told;
 }
 /** The one calm hint of a round in which entries were merged, with the way to the first of them. */
-function sayMerged(told: Told[]) {
-  const text = mergeNotice(told); if (!text) return;
+function sayMerged(list: ToldBy[]) {
+  const told = named(list); const text = mergeNotice(told); if (!text) return;
   sayCalm(text, told.find((t) => entryTarget(t.coll, t.id, useStore.getState())));
 }
 /** After a merge the merged entries wait to be sent: with the round that runs, or at once. */
@@ -323,7 +342,8 @@ async function sendOnce(g: number) {
           else { synced.set(o.key, o.text!); lastObj.set(o.key, o.value); }
         }
         if (part.length > clash.size) sent = true;
-        // kept: the server held on to a booked print instead of our older copy - load it
+        // kept: the server kept an entry of its own instead of ours (a booked print over our older copy, or an entry that already
+        // equals what we sent, written in a revision we have not loaded): load. It says nothing about a booking, and no hint goes by it.
         const gap = r.rev !== newRev + 1 || !!r.kept || clash.size > 0;
         newRev = r.rev;
         if (gap) { await pull(g, true); if (g !== gen) return; }
@@ -367,7 +387,7 @@ async function pull(g: number, quiet = false) {
   try {
     const r = await c.call<ItemsAnswer>(`${base()}/items?since=${rev}`);
     if (g !== gen) return;
-    let merged: Told[] = [];
+    let merged: ToldBy[] = [];
     if (takeRole(r.role)) refreshList(true); // the role changed and the event about it was missed: the members are old as well
     if (r.items.length) {
       const pending = new Set(diff(true).map((o) => o.key)); const cur = items(); let changed = false;
@@ -377,9 +397,11 @@ async function pull(g: number, quiet = false) {
         if (pending.has(k)) {
           if (settled(k, cur.get(k), it.value)) pending.delete(k);
           else { if (k !== sk) clashes.push({ key: k, theirs: it.value, by: it.by, base: synced.get(k) }); continue; } // (the own settings stay this browser's, as a whole)
-        } else if (it.by !== null && it.by !== undefined && it.by !== userId && k !== sk && (it.value !== null || cur.has(k)) && !quietChange(cur.get(k), it.value)) {
-          // written by another member, and nothing of mine in the way: worth a quiet word (not for the own second device)
-          others.push([k, { coll: it.coll, id: it.id, item: entryWords(it.coll, it.value ?? cur.get(k)), who: memberWords(it.by, live.members), what: it.value === null ? 'weg' : cur.has(k) ? 'anders' : 'neu' }]);
+        } else if (it.by !== null && it.by !== undefined && it.by !== userId && k !== sk && !quietChange(cur.get(k), it.value)) {
+          // written by another member, and nothing of mine in the way: worth a quiet word (not for the own second device).
+          // A project moved to the trash is gone like a deleted entry (`foreignWhat`).
+          const what = foreignWhat(cur.get(k), it.value);
+          if (what) others.push([k, { coll: it.coll, id: it.id, item: entryWords(it.coll, it.value ?? cur.get(k)), who: memberWords(it.by, live.members), what }]);
         }
         changed = true; if (it.value === null) cur.delete(k); else cur.set(k, it.value);
       }
@@ -454,7 +476,7 @@ function listenWake(on: boolean) {
 }
 
 function arm(g: number) {
-  armed = true;
+  armed = true; basesOff(true); // from here on the sync keeps the bases itself (`saveMeta`)
   if (!unsub) {
     let refs = COLLS.map((k) => (useStore.getState() as unknown as Record<string, unknown>)[k]).concat(useStore.getState().settings);
     unsub = useStore.subscribe(() => {
@@ -513,7 +535,7 @@ async function moveNext(g: number, moved: number, waits: number) {
 
 /** Eine Werkstatt öffnen: vollständig laden, mit der lokalen Kopie abgleichen, Live-Kanal starten. */
 async function open(id: number, g: number) {
-  if (es) { es.close(); es = null; } armed = false; pendingRemote = null; refused.clear(); rounds.clear(); news.clear(); synced.clear(); lastObj = new Map(); shut = false;
+  if (es) { es.close(); es = null; } armed = false; basesOff(false); pendingRemote = null; refused.clear(); rounds.clear(); hush(); synced.clear(); lastObj = new Map(); shut = false;
   wid = id; c.setPlace(null); setLive({ activeId: id, members: [], invites: [], online: false, rejected: [] }); void loadBambu(id);
   try { localStorage.setItem(activeKey(userId), String(id)); } catch { /* ignore */ }
   c.setSync({ status: 'lädt', error: undefined, local: undefined, remote: undefined });
@@ -526,7 +548,7 @@ async function open(id: number, g: number) {
     later(() => { if (g === gen) void open(id, g); }); return;
   }
   if (g !== gen) return;
-  tries = 0; rev = r.rev; c.setPlace({ userId, wid: id }); takeRole(r.role); void loadMembers();
+  tries = 0; rev = r.rev; c.setPlace({ userId, wid: id }); takeRole(r.role); const members = loadMembers();
   const remote = fromAnswer(r); const local = items(); const meta = readMeta(); const ws = live.workshops.find((w) => w.id === id);
   if (meta && meta.userId === userId && meta.wid === id) {
     // bekannte Werkstatt auf diesem Gerät: was hier seit dem letzten Abgleich geändert wurde (auch ohne Verbindung), bleibt und wird gesendet
@@ -546,7 +568,7 @@ async function open(id: number, g: number) {
     // the two last agreed (the entry's revision is newer than the one of the record): laid together, not replaced. What was
     // agreed then comes from the record (`Meta.bases`); without it this browser's version stays as a whole, and that is said.
     const was = (k: string) => { const t = meta.bases?.[k]; return t !== undefined && c.hash(t) === meta.hashes[k] ? t : undefined; };
-    const revs = new Map(r.items.map((it) => [`${it.coll}/${it.id}`, it])); const clashes: Clash[] = []; const told: Told[] = [];
+    const revs = new Map(r.items.map((it) => [`${it.coll}/${it.id}`, it])); const clashes: Clash[] = []; const told: ToldBy[] = [];
     for (const k of mine) {
       if (k === sk) continue;
       const it = revs.get(k); const known = Object.hasOwn(meta.hashes, k);
@@ -567,7 +589,9 @@ async function open(id: number, g: number) {
     saveMeta();
     if (diff().length) void push();
     publish(); // what was changed here without the account (no network, session ended) is known from the first moment
-    sayMerged(told);
+    // said once the members are known: the list was emptied above and comes with its own question, and without it every
+    // merge at the start named "Jemand" (the question never fails loudly; without an answer the hint comes all the same)
+    if (told.length) void members.then(() => { if (g === gen) sayMerged(told); });
     return;
   }
   // Liegt hier die Kopie einer ANDEREN Werkstatt (oder eines anderen Kontos), gehört der lokale Stand nicht in diese Werkstatt:
@@ -642,7 +666,7 @@ export function stop(keepUser = false) {
   for (const t of [timer, retry, pullTimer, moveTimer]) if (t) clearTimeout(t); timer = retry = pullTimer = moveTimer = null; retryFn = null;
   if (!keepUser) tries = 0; // a new try of `start` comes through here as well: its pauses go on growing
   if (noticeId) { dropNotice(noticeId); noticeId = 0; }
-  pushing = null; armed = false; again = false; pendingRemote = null; refused.clear(); rounds.clear(); news.clear(); synced.clear(); lastObj = new Map(); shut = false; wid = 0; rev = 0; c.setPlace(null); if (!keepUser) userId = 0;
+  pushing = null; armed = false; basesOff(false); again = false; pendingRemote = null; refused.clear(); rounds.clear(); hush(); synced.clear(); lastObj = new Map(); shut = false; wid = 0; rev = 0; c.setPlace(null); if (!keepUser) userId = 0;
   setLive({ on: false, workshops: [], activeId: null, role: null, members: [], invites: [], online: false, rejected: [], waiting }); void loadBambu(null);
   if (!keepUser) {
     listenWake(false);

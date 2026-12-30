@@ -1,4 +1,5 @@
-/* ---- Runde 3 (30.12.): projekte-archiv. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
+/* ---- Runde 3 (30.12.): projekte-archiv. Sizes and layout only; colours live in the look (bogenglas.css, block
+   "Runde 3: projekte-archiv") and are asked for by name here: var(--name, old value). No bare colour in this file. ---- */
 
 /* ---- Projekte: the place in the row ---- */
 /* "3 von 20" and the way to all islands share one line of the head (the head must not grow over the far left island) */
@@ -10,10 +11,10 @@
 /* one tick per island under the buttons of the middle project; a long row shows a track with one mark */
 .reihe-marken { position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; min-height: 16px; }
 .reihe-marken button { width: 16px; height: 16px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
-.reihe-marken button::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text, #f4f6fb); opacity: .5; box-shadow: 0 0 0 1px rgba(10, 16, 28, .35); transition: opacity var(--t-fast), width var(--t-fast); }
+.reihe-marken button::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text, #f4f6fb); opacity: .5; box-shadow: 0 0 0 1px var(--pa-rand, rgba(10, 16, 28, .35)); transition: opacity var(--t-fast), width var(--t-fast); }
 .reihe-marken button:hover::before { opacity: .85; }
 .reihe-marken button.on::before { width: 14px; border-radius: 3px; opacity: 1; background: var(--wx-sonne, #ffd77a); }
-.reihe-marken--spur { width: 168px; min-height: 0; height: 4px; margin: 6px 0; border-radius: 2px; background: color-mix(in srgb, var(--text, #f4f6fb) 34%, transparent); box-shadow: 0 0 0 1px rgba(10, 16, 28, .3); }
+.reihe-marken--spur { width: 168px; min-height: 0; height: 4px; margin: 6px 0; border-radius: 2px; background: color-mix(in srgb, var(--text, #f4f6fb) 34%, transparent); box-shadow: 0 0 0 1px var(--pa-rand, rgba(10, 16, 28, .35)); }
 .reihe-marken--spur i { position: absolute; top: -1px; width: 14px; height: 6px; margin-left: -7px; border-radius: 3px; background: var(--wx-sonne, #ffd77a); transition: left var(--t-mid) var(--ease); }
 @media (prefers-reduced-motion: reduce) { .reihe-marken--spur i, .reihe-marken button::before { transition: none; } }
 :root[data-motion="reduziert"] .reihe-marken--spur i, :root[data-motion="reduziert"] .reihe-marken button::before { transition: none; }
@@ -44,7 +45,7 @@
 .stage .island__label--small.island__label--schild > .island__name > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; text-align: center; overflow-wrap: break-word; hyphens: auto; line-height: 1.12; max-width: 100%; }
 
 /* how far the neighbour's project is: a thin scale burnt into the wood under its line (a width, nothing moves) */
-.island__weit { display: block; align-self: stretch; min-width: 54px; height: 3px; margin: 3px 2px 1px; border-radius: 2px; background: color-mix(in srgb, currentColor 20%, transparent); box-shadow: inset 0 1px 1px rgba(0, 0, 0, .45); overflow: hidden; }
+.island__weit { display: block; align-self: stretch; min-width: 54px; height: 3px; margin: 3px 2px 1px; border-radius: 2px; background: color-mix(in srgb, currentColor 20%, transparent); box-shadow: inset 0 1px 1px var(--pa-kerbe, rgba(0, 0, 0, .45)); overflow: hidden; }
 .island__weit > i { display: block; height: 100%; border-radius: 2px; background: currentColor; opacity: .9; }
 
 /* ---- Archiv: the gallery ---- */
@@ -85,6 +86,13 @@
 .bars--wahl > button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
 .archiv-fund { width: 100%; border: 0; color: inherit; font: inherit; align-items: flex-start; }
 .archiv-fund__satz { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin-top: 2px; }
+
+/* the side panels of the Archiv are as high as their content: a single row of tags or the bars with their sums do not need the
+   64 px floor of a list (the foot under them stood empty). Only the floor changes here: the column itself is an ordinary one
+   (no "even" in Archiv.tsx), so when it is full the last panel still gives way first (global.css) */
+.stage .panel-col > .panel.archiv-knapp > .panel__body { min-height: 34px; }
+.archiv-vorlage-wie { margin: 2px 0 0; line-height: 1.35; }
+.jahrbuch__was { font-weight: 400; font-size: 11px; }
 
 /* ---- Alle Inseln / Ganzes Archiv (sheet) ---- */
 .stage .sheet:has(.inseln) { width: min(1120px, calc(100vw - 28px)); }

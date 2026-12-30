@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { firstStart, markWelcomed, switchWorkspace } from '../lib/workspace';
-import { liveMode, useAuth } from '../lib/cloud';
+import { useAuth } from '../lib/cloud';
 import { kontoSatz } from '../lib/erstertag';
 import { ReiseStart, useReise } from './Entdeckungsreise';
 
@@ -69,7 +69,7 @@ function Fenster() {
 }
 
 function Inhalt({ id }: { id: string }) {
-  const konto = kontoSatz(useAuth(), liveMode);
+  const konto = kontoSatz(useAuth());
   return (
     <>
       <h2 className="willkommen__titel" id={`${id}t`}>Willkommen in der 3Druckwerkbank</h2>

@@ -15,8 +15,10 @@ import { VSTAT, useAddPhoto, type DetailTab } from '../forms/ProjektDetail';
 import { Check } from '../ui/Glass';
 import { naechsterSchritt, ohneSchritt, type Schritt } from '../lib/naechsterSchritt';
 import { projektBedarf, bedarfSatz } from '../lib/bedarf';
+import { useStartSperre } from '../lib/startsperre';
 import { projektbilanz, bilanzZeile, druckStunden } from '../lib/buchung';
 import { BILANZ_FORMAT } from '../ui/Bilanz';
+import { endMarke } from '../lib/projektreihe';
 
 // The panels that are rarely needed are folded into their header line (title and count); which of them stand open is
 // remembered for this session, the same for every project.
@@ -38,7 +40,8 @@ export function ProjektInnen({ project: p }: { project: Project }) {
   const curMs = ms.find((m) => !m.done && !m.skipped);
   const open = (t: DetailTab) => s.openSheet({ kind: 'projektDetail', projectId: p.id, tab: t });
   // the one next step (src/lib/naechsterSchritt.ts): the main button of the head names it and opens the place where it is done
-  const schritt = naechsterSchritt(p, s.tasks, s.prints), ruhe = schritt ? undefined : ohneSchritt(p, s.tasks, s.prints);
+  const sperre = useStartSperre();   // (the plan of the print world: a locked start is named with its reason, not as "Start eintragen")
+  const schritt = naechsterSchritt(p, s.tasks, s.prints, sperre), ruhe = schritt ? undefined : ohneSchritt(p, s.tasks, s.prints);
   // The left column starts under the head: the head grows with a long name and with the line of the next step. Its lower edge
   // is measured as a share of the stage (the column's own place plus the head's height: the head rises in when it appears,
   // its height does not move), so an opened "Versionen" never lies on the head.
@@ -55,7 +58,7 @@ export function ProjektInnen({ project: p }: { project: Project }) {
   // the numbers of the project: what is still to be printed against the stock (src/lib/bedarf.ts), what it has cost so far (src/lib/buchung.ts)
   const bedarf = projektBedarf(p.id, s.projects, s.spools, s.prints);
   const kosten = bilanzZeile(projektbilanz(p.id, s.prints, s.spools, s.devices, s.settings), BILANZ_FORMAT);
-  const geh = (x: Schritt) => { if (x.art === 'planen') s.openSheet({ kind: 'neuerDruck', projectId: p.id, vorlage: x.printId }); else if (x.art === 'abschliessen') s.openSheet({ kind: 'abschliessen', projectId: p.id }); else if (x.art === 'aufgabe' || !x.printId) open('aufgaben'); else s.openSheet({ kind: 'druck', printId: x.printId }); };
+  const geh = (x: Schritt) => { if (x.art === 'planen') s.openSheet({ kind: 'neuerDruck', projectId: p.id, vorlage: x.printId }); else if (x.art === 'abschliessen') s.openSheet({ kind: 'abschliessen', projectId: p.id }); else if (x.art === 'aufgabe' || !x.printId) open('aufgaben'); else if (x.rolle) s.openSheet({ kind: 'neuerDruck', projectId: p.id, aendern: x.printId }); else s.openSheet({ kind: 'druck', printId: x.printId }); };
   // a plain function, not a component: a component defined in here would be a new one at every render (the clock ticks every second), and its button would be mounted anew and lose the focus
   const more = (t: DetailTab) => <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} title="Alles anzeigen" onClick={() => open(t)}><IChevR width={14} height={14} /></button>;
   // a folding panel (a plain function as well): the header line is the button, the content is only there while it is open
@@ -69,6 +72,7 @@ export function ProjektInnen({ project: p }: { project: Project }) {
   const toolCol: Record<string, string> = { 'verfügbar': '#4ccf7a', 'im Einsatz': '#ffb547', fehlt: '#ff6b6b' };
   const docs = p.files.filter((f) => !f.dataUrl);   // the Dateien panel lists what is not a picture
   const photos = p.files.filter((f) => f.dataUrl || f.kind === 'foto' || f.kind === 'skizze');
+  const ende = endMarke(p, now);
 
   return (
     <>
@@ -76,6 +80,8 @@ export function ProjektInnen({ project: p }: { project: Project }) {
         title={<><span className="innen-name" title={p.name}>{p.name}</span>{p.favorite ? <span className="project-star" style={{ marginLeft: 8 }}>★</span> : null}</>} sub={p.description || undefined}>
         <div className="pills">
           <select className="glass select" style={{ width: 'auto', padding: '3px 8px', fontSize: 12 }} value={p.stage} disabled={!!p.archivedAt} title={p.archivedAt ? 'Archiviert: zum Ändern das Projekt wieder öffnen' : undefined} onChange={(e) => s.setStage(p.id, e.target.value as Project['stage'])} aria-label="Entwicklungsstation">{STAGES.map((st) => <option key={st}>{st}</option>)}</select>
+          {/* (LW-2) the end date the owner gave, beside the station: "bis 18.11.", overdue in the warn colour */}
+          {ende ? <span className={ende.late ? 'pill pill--warn xs innen-ende' : 'glass pill xs innen-ende'} title={`Endtermin: ${fmtDate(p.plannedEnd)}`}>{ende.text}</span> : null}
           <span className="glass pill xs">{p.type}</span>{p.areas.slice(0, 2).map((a) => <span key={a} className="glass pill xs">{a}</span>)}{p.areas.length > 2 ? <span className="glass pill xs" title={p.areas.slice(2).join(', ')}>+{p.areas.length - 2}</span> : null}
         </div>
         <div className="row project-tools" style={{ gap: 6, flexWrap: 'wrap' }}>

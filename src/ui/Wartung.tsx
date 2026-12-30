@@ -32,7 +32,7 @@ export function WartungFeld({ d }: { d: Device }) {
   const punkt = (m: MaintenanceItem) => (
     <div key={m.id} className="wartung__punkt">
       <div className="row small" style={{ gap: 8 }}>
-        <Check on={m.done} onClick={() => a.toggle(d.id, m.id)} />
+        <Check on={m.done} label={`${m.title}: ${m.done ? 'wieder öffnen' : 'als erledigt markieren'}`} onClick={() => a.toggle(d.id, m.id)} />
         <span className="grow" style={{ minWidth: 0 }}>{m.title}{m.url ? <> <a className="link xs" href={m.url} target="_blank" rel="noreferrer noopener" title="Anleitung des Herstellers in einem neuen Fenster">Anleitung ↗</a></> : null}</span>
         {m.everyDays ? <span className="xs muted" title="Beim Abhaken entsteht der nächste Termin">{abstandText(m.everyDays)}</span> : null}
         <span className={`xs ${ueberfaellig(m, now) ? 'pill pill--warn' : 'muted'}`}>{m.done ? `erledigt ${m.doneAt ? `am ${fmtDate(m.doneAt)}` : ''}` : relTime(m.due, now)}</span>

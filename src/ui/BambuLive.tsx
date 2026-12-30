@@ -13,6 +13,7 @@ import { fmtDuration, fmtNum, id, relTime } from '../lib/format';
 import { farbeVon } from '../lib/bambuRollen';
 import { STATE, SPEED, amsName, bibliothekLaden, useBambu, bambuEta, bambuFor, bambuLine, bambuPhase, coverUrl, isBusy, rollenUebernehmen, trayActive, trayName, trayOrt, trayRest, wifiText, type BambuAms, type BambuDevice, type BambuJob, type BambuLive, type BambuState, type BambuTray } from '../lib/bambu';
 import { Progress } from './Glass';
+import { Rollenfront } from './Filamentrolle';
 import { IPlus } from './Icons';
 import type { Device, Spool } from '../types';
 
@@ -69,16 +70,10 @@ export function BambuWerte({ l }: { l: BambuLive | null }) {
   return tiles.length ? <div className="bl-werte">{tiles}</div> : null;
 }
 
+/** The face of a tray as the material world draws a spool (Rollenfront): the ring fills its share of the area. An empty tray is
+ *  the bare disc; a tray that reports no rest is drawn full. */
 function Rolle({ t }: { t: BambuTray }) {
-  const fill = t.remain !== undefined ? Math.max(.12, t.remain / 100) : 1;
-  return (
-    <svg className="spoolsvg" viewBox="0 0 40 40" aria-hidden="true">
-      <circle cx="20" cy="20" r="18" fill="#14171d" stroke="rgba(255,255,255,.16)" strokeWidth=".8" />
-      {t.empty ? <circle cx="20" cy="20" r="12" fill="none" stroke="rgba(255,255,255,.3)" strokeWidth="1" strokeDasharray="2.5 3" /> : <circle cx="20" cy="20" r={6 + 11 * fill} fill={t.color ?? '#777'} stroke="rgba(255,255,255,.4)" strokeWidth=".8" />}
-      {t.empty ? null : <circle cx="15.5" cy="14.5" r={3 + 5 * fill} fill="rgba(255,255,255,.14)" />}
-      <circle cx="20" cy="20" r="5" fill="#0a0b0d" stroke="rgba(255,255,255,.2)" strokeWidth=".6" />
-    </svg>
-  );
+  return <span className="spoolsvg ams-front"><Rollenfront spool={{ initialGrams: 100, remainingGrams: t.empty ? 0 : Math.max(0, Math.min(100, t.remain ?? 100)), reservedGrams: 0, colorHex: t.color ?? '#777777' }} /></span>;
 }
 
 /** Die Rollen im AMS (und außen), mit Farbe, Material und Rest. Eine Rolle lässt sich ins Material übernehmen, ihr Rest angleichen. */
@@ -86,7 +81,7 @@ export function BambuAmsFeld({ d }: { d: BambuDevice }) {
   const { spools, upsertSpool, toast } = useStore(useShallow((s) => ({ spools: s.spools, upsertSpool: s.upsertSpool, toast: s.toast })));
   const l = d.live; const units: BambuAms[] = l?.ams ?? []; if (!l || (!units.length && !l.ext)) return null;
   // a spool with a tag is known by its mark, any other by material and colour
-  const known = (t: BambuTray): Spool | undefined => (t.uid ? spools.find((sp) => sp.bambuUid === t.uid) : undefined) ?? (t.type ? spools.find((sp) => !sp.bambuUid && norm(sp.material) === norm(t.type!) && (!t.color || norm(sp.colorHex) === t.color)) : undefined);
+  const known = (t: BambuTray): Spool | undefined => (t.uid ? spools.find((sp) => sp.bambuUid === t.uid) : undefined) ?? (t.type ? spools.find((sp) => !sp.bambuUid && !sp.emptiedAt && norm(sp.material) === norm(t.type!) && (!t.color || norm(sp.colorHex) === t.color)) : undefined);
   const rest = trayRest;
   const take = (t: BambuTray, where: string) => { const g = t.grams ?? 1000; const farbe = farbeVon(t.code, t.color); upsertSpool({ id: t.uid ? `s-b${t.uid}` : id('s'), label: [t.name ?? t.type, farbe].filter(Boolean).join(' '), material: t.type ?? 'PLA', brand: t.tag ? 'Bambu Lab' : '', colorName: farbe, colorHex: t.color ?? '#cccccc', initialGrams: g, remainingGrams: rest(t) ?? g, reservedGrams: 0, location: where, profile: t.tempMin && t.tempMax ? `${t.tempMin}–${t.tempMax} °C` : undefined, bambuUid: t.uid }); toast('Rolle ins Material übernommen'); };
   const offen = [...units.flatMap((u) => u.trays), ...(l.ext ? [l.ext] : [])].filter((t) => !t.empty && t.type && !known(t)).length;

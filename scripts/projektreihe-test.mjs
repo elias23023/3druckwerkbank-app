@@ -2,7 +2,8 @@
 // sign of the Projekte main island and the gallery of the archive (src/lib/projektreihe.ts) and the layout that follows the
 // filter (src/scene/worldLayouts.ts), without a browser.
 process.env.TZ = 'Europe/Vienna';
-const { passt, filterAn, platz, projektZustand, projekteStand, sortiere, findet, archivHeu, archivMonate, monatKey, wiederentdeckt, kurz, KEIN_FILTER } = await import('../src/lib/projektreihe.ts');
+const { passt, filterAn, platz, projektZustand, projekteStand, sortiere, findet, falte, archivHeu, archivMonate, monatKey, wiederentdeckt, kurz, KEIN_FILTER, FILTER_AB, filterZeigen, wahlZeigen, andereWerkstatt, endMarke, STATIONEN } = await import('../src/lib/projektreihe.ts');
+const { STAGES } = await import('../src/types.ts');
 const { projectCarousel } = await import('../src/scene/worldLayouts.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
@@ -18,6 +19,15 @@ ok('Favoriten', J(liste.filter((p) => passt(p, { status: 'fav' }, nie)).map((p) 
 ok('Geplant = Idee and Planung, Aktiv = the rest', J(liste.filter((p) => passt(p, { status: 'geplant' }, nie)).map((p) => p.id)) === '["a","c"]' && J(liste.filter((p) => passt(p, { status: 'aktiv' }, nie)).map((p) => p.id)) === '["b","d"]');
 ok('Blockiert asks the rule handed in', J(liste.filter((p) => passt(p, { status: 'blockiert' }, (p) => p.id === 'c')).map((p) => p.id)) === '["c"]');
 ok('kind and area narrow further', J(liste.filter((p) => passt(p, { status: 'alle', bereich: 'Garten' }, nie)).map((p) => p.id)) === '["c","d"]' && J(liste.filter((p) => passt(p, { status: 'fav', bereich: 'Garten' }, nie)).map((p) => p.id)) === '["d"]' && filterAn({ status: 'alle', typ: 'Deko' }));
+
+// ---- the controls of the filter (PA-G1) ----
+ok('few projects, no filter: no controls; from FILTER_AB on: controls', !filterZeigen(FILTER_AB - 1, KEIN_FILTER) && filterZeigen(FILTER_AB, KEIN_FILTER) && FILTER_AB === 4);
+ok('a filter that is on keeps its controls, however few projects are left', filterZeigen(3, { status: 'fav' }) && filterZeigen(1, { status: 'alle', typ: 'Deko' }) && filterZeigen(0, { status: 'alle', bereich: 'Garten' }));
+ok('a select needs two values, but a chosen value keeps its select', !wahlZeigen(1, undefined) && !wahlZeigen(0, undefined) && wahlZeigen(2, undefined) && wahlZeigen(1, 'Deko') && wahlZeigen(0, 'Garten'));
+ok('a filter from another shared workshop does not carry over; signed out or unknown is no other workshop', andereWerkstatt(3, 5) && !andereWerkstatt(3, 3) && !andereWerkstatt(undefined, 5) && !andereWerkstatt(null, 5) && !andereWerkstatt(3, null));
+// (PA-G2) a copy is an idea and no favourite: these filters would hide it, so Duplizieren lifts them
+const kopie = P('k', { stage: 'Idee', favorite: false });
+ok('a fresh copy is hidden by Favoriten, Aktiv and Blockiert, not by Geplant', !passt(kopie, { status: 'fav' }, nie) && !passt(kopie, { status: 'aktiv' }, nie) && !passt(kopie, { status: 'blockiert' }, nie) && passt(kopie, { status: 'geplant' }, nie));
 
 // ---- place ----
 ok('place without a filter: "3 von 20"', platz(2, 20, 20, KEIN_FILTER) === '3 von 20', platz(2, 20, 20, KEIN_FILTER));
@@ -49,6 +59,11 @@ ok('"reihe" keeps the order handed in and never changes the list', J(sortiere(s,
 ok('by name: German order, numbers as numbers', J(sortiere(s, 'name').map((p) => p.name)) === '["ähre","Bild 9","Bild 10","Zahnrad"]', J(sortiere(s, 'name').map((p) => p.name)));
 ok('last changed first', J(sortiere(s, 'neu').map((p) => p.id)) === '["a","b","c","d"]', J(sortiere(s, 'neu').map((p) => p.id)));
 ok('by station: furthest first, then progress', J(sortiere(s, 'station').map((p) => p.id)) === '["d","c","b","a"]', J(sortiere(s, 'station').map((p) => p.id)));
+// (PA-G3) the order is the app's own list of stations (src/types.ts): Planung comes after Konstruktion there
+const kp = [P('k', { stage: 'Konstruktion' }), P('p', { stage: 'Planung' }), P('i', { stage: 'Idee' }), P('v', { stage: 'Vorbereitung' })];
+ok('by station: Vorbereitung, Planung, Konstruktion, Idee (the order of STAGES, whatever order comes in)', J(sortiere(kp, 'station').map((p) => p.id)) === '["v","p","k","i"]' && J(sortiere([...kp].reverse(), 'station').map((p) => p.id)) === '["v","p","k","i"]', J(sortiere(kp, 'station').map((p) => p.id)));
+ok('the order of the stations is the app\'s own list (STAGES in src/types.ts)', J(STATIONEN) === J(STAGES), J(STATIONEN));
+ok('by station: every station of the app has its place', STAGES.every((st, i) => i === 0 || sortiere([P('a', { stage: STAGES[i - 1] }), P('b', { stage: st })], 'station')[0].id === 'b'));
 
 // ---- archive search ----
 const heu = archivHeu({ name: 'Schlüsselhalter v2', type: 'Halterung / Befestigung', tags: ['Wand'], areas: ['Haushalt'], description: 'Für den Flur', archivedAt: '2026-10-14T10:00:00.000Z', experiences: ['Dübel 6 mm reichen'] }, { result: 'Hängt seit vier Wochen', lessons: ['v1 war zu schmal für dicke Schlüsselbünde.'] }, ['PETG'], ['X1C']);
@@ -56,6 +71,19 @@ ok('finds name, tag, area, description', findet(heu, 'schlüssel') && findet(heu
 ok('finds material, printer, year, result, lesson, experience', findet(heu, 'PETG') && findet(heu, 'x1c') && findet(heu, '2026') && findet(heu, 'vier wochen') && findet(heu, 'zu schmal') && findet(heu, 'dübel'));
 ok('every word must match; umlauts fold', findet(heu, 'petg 2026') && !findet(heu, 'petg 2025') && findet(heu, 'schluessel') && findet(heu, '  '));
 ok('a project without report, prints and date still has a haystack', findet(archivHeu({ name: 'A', type: 'T', tags: [], areas: [], description: '' }, undefined, [], []), 'a t'));
+// (PA-G4) "Alle Inseln" appends the station to the haystack: folded like the rest, or "Qualität" cannot be typed
+const mitStation = (st) => archivHeu({ name: 'Zahnrad', type: 'Ersatzteil', tags: [], areas: [], description: '' }, undefined, [], []) + ' ' + falte(st);
+ok('the station is found as typed: "Qualität", "qualitaet", "qualit"', findet(mitStation('Qualität'), 'Qualität') && findet(mitStation('Qualität'), 'qualitaet') && findet(mitStation('Qualität'), 'qualit') && findet(mitStation('Qualität'), 'zahnrad qualität'));
+ok('every station of the app is found by its own name', STAGES.every((st) => findet(mitStation(st), st)), J(STAGES.filter((st) => !findet(mitStation(st), st))));
+
+// ---- the end date in the head of an opened project (LW-2) ----
+const tag = new Date(2026, 10, 15, 9, 30);   // 15 Nov 2026, local
+const E = (plannedEnd, extra = {}) => endMarke({ plannedEnd, stage: 'Druck', ...extra }, tag);
+ok('an end date ahead: "bis 18.11."; in another year with the year', J(E('2026-11-18T00:00:00.000Z')) === J({ late: false, text: 'bis 18.11.' }) && E('2027-01-05T00:00:00.000Z').text === 'bis 5.1.2027', J(E('2026-11-18T00:00:00.000Z')));
+ok('today and tomorrow in words', E('2026-11-15T00:00:00.000Z').text === 'bis heute' && !E('2026-11-15T00:00:00.000Z').late && E('2026-11-16T00:00:00.000Z').text === 'bis morgen');
+ok('a passed end date is overdue: "seit gestern überfällig", "seit 3 Tagen überfällig"', J(E('2026-11-14T00:00:00.000Z')) === J({ late: true, text: 'seit gestern überfällig' }) && J(E('2026-11-12T00:00:00.000Z')) === J({ late: true, text: 'seit 3 Tagen überfällig' }), J(E('2026-11-12T00:00:00.000Z')));
+ok('the day is read from the text, not through the zone (late evening still counts the same day)', endMarke({ plannedEnd: '2026-11-15T00:00:00.000Z', stage: 'Idee' }, new Date(2026, 10, 15, 23, 50)).text === 'bis heute' && endMarke({ plannedEnd: '2026-11-15T00:00:00.000Z', stage: 'Idee' }, new Date(2026, 10, 15, 0, 5)).text === 'bis heute');
+ok('no date, a broken date, an archived or closed project: no mark', E(undefined) === undefined && E('quatsch') === undefined && E('2026-11-12T00:00:00.000Z', { archivedAt: '2026-11-13T10:00:00.000Z' }) === undefined && E('2026-11-12T00:00:00.000Z', { stage: 'Abgeschlossen' }) === undefined);
 
 // ---- months and the daily find ----
 const heute = new Date(2026, 11, 13, 9, 0);

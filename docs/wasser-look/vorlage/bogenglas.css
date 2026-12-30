@@ -82,3 +82,23 @@
 /* The season on the desktop's card of the day only says something (no click, no way anywhere): it stands flat beside the
    solar window, which is a tile because it leads to the weather. The look paints every .tk-fact as a pill; this one not. */
 :root [data-wasser] .tk.tk .tk-facts .tk-fact.tk-fact.tk-fact--still { background: none !important; box-shadow: none !important; }
+
+/* ---- Runde 3: wetter ---- */
+/* The ground of a weather hint (the line in "Aktuell", the rows in the phone's first card): amber for a warning, blue for
+   a note. Dark tone = the tints of .alert as they were; light tone = the ink of the sign (--wx-blitz, --wx-regen), thin,
+   so the dark text keeps its contrast. The app asks for these names (src/styles/runde/wetter.css) with the old tint as fallback. */
+:root [data-wasser] { --wx-warn-grund: rgba(255,181,71,.16); --wx-info-grund: rgba(124,198,255,.13); }
+:root[data-wa-ton="klar"] [data-wasser] :is(.glass, .m-card, .sheet, .cmd, .feld-kopf) { --wx-warn-grund: rgba(143,70,0,.13); --wx-info-grund: rgba(23,90,146,.11); }
+
+/* ---- Runde 3: projekte-archiv ---- */
+/* Two inks the row of project islands asks for by name (src/styles/runde/projekte-archiv.css, with the old value as
+   fallback): the dark edge that keeps the ticks and the track under the middle island readable over a bright sky, and
+   the notch under the thin progress scale burnt into a neighbour's wooden sign. Both stand outside the glass (over the
+   scene, on the wood), so they are the same in both tones. */
+:root [data-wasser] { --pa-rand: rgba(10, 16, 28, .35); --pa-kerbe: rgba(0, 0, 0, .45); }
+
+/* ---- Runde 3: material ---- */
+/* The inks the spool panel asks for by name (src/styles/runde/material.css, with the old value as fallback): light, shade
+   and rim of a colour dot in the row of colours, and the shadow under the card of the spool under the pointer. The dot
+   shows the colour of a filament and the card stands on its own opaque ground, so they are the same in both tones. */
+:root [data-wasser] { --rm-punkt-licht: #ffffff94; --rm-punkt-schatten: #0003; --rm-punkt-rand: #8ba7aa99; --rm-karte-schatten: #0000005c; }

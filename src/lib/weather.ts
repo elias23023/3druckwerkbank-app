@@ -59,6 +59,20 @@ export function readHourly(h: Lists): WeatherHour[] {
     feels: num('apparent_temperature', i), humidity: num('relative_humidity_2m', i), windDir: num('wind_direction_10m', i),
   }));
 }
+/**
+ * A forecast as the browser stored it, brought to today's reading, or undefined when it cannot be. Set 2 stamped rain
+ * amount, rain risk, radiation and gusts one hour late (at the END of their hour): the same shift readHourly makes moves
+ * them to the hour they belong to, and the last hour, which has no such values, is left out. Anything older lacks whole
+ * fields and is dropped: nothing is shown until the service answers. Works on any object with `data` (the stored cache).
+ */
+export function aufStand<T extends { data: WeatherData }>(w: T): T | undefined {
+  const d = w.data; const v = d?.v ?? 0;
+  if (!d || !Array.isArray(d.hourly) || !Array.isArray(d.daily) || !d.current) return undefined;
+  if (v >= WEATHER_FIELDS || !d.hourly.length) return w;   // (an empty one shows nothing and only remembers the last failed try)
+  if (v !== 2) return undefined;
+  const hourly = d.hourly.slice(0, Math.max(0, d.hourly.length - 1)).map((h, i) => { const n = d.hourly[i + 1]; return { ...h, precipProb: n.precipProb, precip: n.precip, ghi: n.ghi, gust: n.gust }; });
+  return { ...w, data: { ...d, hourly, v: WEATHER_FIELDS } };
+}
 export async function fetchWeather(loc: Settings['location'], signal?: AbortSignal): Promise<WeatherData> {
   const p = new URLSearchParams({
     latitude: String(loc.lat), longitude: String(loc.lon), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || loc.tz, forecast_days: '7', // Zeiten immer in der Zeitzone des Geräts, passend zur Uhr der App
@@ -176,7 +190,7 @@ export function tagWort(iso: string, now: Date, lang = false): string {
 export const stundeWort = (iso: string, now: Date) => `${tagWort(iso, now)} ${new Date(iso).getHours()} Uhr`;
 
 /** A rounded number in words, never "-0". */
-const rund = (v: number, stellen = 0) => fmtNum(Number(v.toFixed(stellen)) || 0, stellen);
+export const rund = (v: number, stellen = 0) => fmtNum(Number(v.toFixed(stellen)) || 0, stellen);
 export interface WeatherAlert {
   level: 'warn' | 'info'; kind: 'regen' | 'sturm' | 'frost' | 'hitze' | 'uv' | 'feucht' | 'trocken'; title: string; detail: string;
   /** the hour the hint is about (its stamp), where it has one: the diagrams can show it */
@@ -206,7 +220,7 @@ export function weatherAlerts(data: WeatherData, from = new Date()): WeatherAler
     out.push({ level: 'warn', kind: 'sturm', title: 'Sturmböen', detail: `bis ${Math.round(h[top].gust!)} km/h, ${span}`, at: h[top].time });
   }
   for (let i = 0; i + 3 <= h.length; i++) { const sum = h[i].precip + h[i + 1].precip + h[i + 2].precip; if (sum >= 5) { out.push({ level: 'warn', kind: 'regen', title: 'Starkregen möglich', detail: `etwa ${fmtNum(sum, 1)} mm in 3 Stunden ab ${i === 0 ? 'jetzt' : stundeWort(h[i].time, from)}`, at: h[i].time }); break; } }
-  const frost = tage.find((d) => d.tmin <= 0); if (frost) out.push({ level: 'info', kind: 'frost', title: 'Frost', detail: `${tagWort(frost.date, from, true)} bis ${Math.round(frost.tmin) === 0 ? 'um 0' : rund(frost.tmin)} °C` });
+  const frost = tage.find((d) => d.tmin <= 0); if (frost) out.push({ level: 'info', kind: 'frost', title: 'Frost', detail: `${tagWort(frost.date, from, true)} ${Math.round(frost.tmin) === 0 ? 'um 0' : `bis ${rund(frost.tmin)}`} °C` });
   const hitze = tage.find((d) => d.tmax >= 30); if (hitze) out.push({ level: 'info', kind: 'hitze', title: 'Hitze', detail: `${tagWort(hitze.date, from, true)} bis ${fmtNum(hitze.tmax)} °C: Drucker nicht in die Sonne stellen, PLA-Teile nicht im Auto lassen` });
   const uv = tage.find((d) => (d.uvMax ?? 0) >= 6); if (uv) out.push({ level: 'info', kind: 'uv', title: 'Hoher UV-Index', detail: `${tagWort(uv.date, from, true)} bis UV ${fmtNum(uv.uvMax!)} (${uvLabel(uv.uvMax!)})` });
   // the water in the air of the next 24 hours, as dew point

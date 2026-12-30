@@ -79,7 +79,7 @@ export interface IslandImageConfig {
 
 export interface Milestone { id: Id; title: string; done: boolean; skipped?: boolean; order: number }
 export type TaskKind = 'allgemein' | 'druck' | 'wartung' | 'nacharbeit' | 'einkauf' | 'trocknung';
-export interface Task { id: Id; projectId?: Id; deviceId?: Id; /** kind 'trocknung': the spool that dries; ticking the task notes the drying on it (startDrying, toggleTask in src/store.ts) */ spoolId?: Id; title: string; done: boolean; skipped?: boolean; due?: ISODate; kind: TaskKind; order: number; createdAt: ISODate; /** when it was ticked (since 30.12.; older ticks carry none): Heute lists what was done today */ doneAt?: ISODate }
+export interface Task { id: Id; projectId?: Id; deviceId?: Id; /** kind 'trocknung': the spool that dries; ticking the task notes the drying on it (startDrying, toggleTask in src/store.ts) */ spoolId?: Id; title: string; done: boolean; skipped?: boolean; due?: ISODate; kind: TaskKind; order: number; createdAt: ISODate; /** when it was ticked (since 30.12.; older ticks carry none): Heute lists what was done today */ doneAt?: ISODate; /** a ticked drying: what its spool's lastDriedAt said before the tick ('' = never dried), so that unticking puts it back (hake in src/lib/heuteplan.ts) */ driedBefore?: string }
 export type VersionStatus = 'aktuell' | 'beste' | 'final' | 'verworfen';
 export interface Version { id: Id; label: string; status: VersionStatus; createdAt: ISODate; notes?: string; changes: string[]; dims?: string; material?: string; settings?: string }
 export type PrintStatus = 'geplant' | 'wartend' | 'läuft' | 'fertig' | 'fehlgeschlagen' | 'abgebrochen';
@@ -90,6 +90,8 @@ export interface PrintJob {
   gramsPlanned: number; gramsUsed?: number; booked?: boolean; notes?: string; queueOrder: number; imported?: boolean; ignored?: boolean; waitReason?: string;
   /** geschätzte Druckzeit ist um, das Ergebnis ist noch nicht gebucht */
   resultDue?: boolean;
+  /** (Runde 3, Material) what the print keeps of a spool that was deleted afterwards (deleteSpool): its material and price per kg */
+  material?: string; eurPerKg?: number;
 }
 export interface FileRef { id: Id; name: string; kind: 'foto' | 'skizze' | 'stl' | '3mf' | 'zeitraffer' | 'sonstiges'; createdAt: ISODate; /** Bild: eingebettete Bilddaten oder Adresse einer Datei auf dem Server */ dataUrl?: string; /** Datei auf dem Server zum Herunterladen */ url?: string; size?: number }
 export type HistoryType = 'angelegt' | 'meilenstein' | 'version' | 'druck' | 'entscheidung' | 'fehler' | 'erfahrung' | 'material' | 'abgeschlossen' | 'notiz';

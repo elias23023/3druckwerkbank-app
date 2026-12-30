@@ -208,6 +208,7 @@ function Teilesicherung({ teile, update }: { teile: Ersatzteil[]; update: (next:
     const selected = input.files?.[0];
     if (!selected) return;
     input.value = '';
+    setNeu(null);   // (fix) a question of an earlier file never outlives the next read: "Ersetzen" must not take the first file's parts
     const at = ++revision.current;
     const text = selected.size <= 256 * 1024 ? await selected.text().catch(() => '') : '';
     if (revision.current !== at) return;

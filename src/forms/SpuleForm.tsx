@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { Sheet } from '../ui/Sheet';
 import { Rollendetail } from '../ui/Filamentrolle';
@@ -8,12 +8,11 @@ import { id, nowIso, fmtDate, fmtDuration, fmtGrams, fmtTime, mehr, resultLabel 
 import { ISpool, ITrash } from '../ui/Icons';
 import { Zahlfeld } from '../ui/Zahlfeld';
 import { zahl } from '../lib/zahl';
-import { trockenprofile, rollenname } from '../lib/rollenform';
+import { trockenprofile, rollenname, buchungsstand } from '../lib/rollenform';
 import { trocknende } from '../lib/material';
 import { rollenleben, trockenstand } from '../lib/rollensuche';
 import { leseVorlage, loescheVorlage } from '../lib/rollenvorlage';
 import { useNow } from '../lib/time';
-import { dropNotice, offer } from '../lib/notice';
 
 const MATS = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'PA', 'PC'];
 const blank = (): Spool => {
@@ -35,21 +34,22 @@ export function SpuleForm({ spoolId }: { spoolId?: string }) {
   const profile = existing ? trockenprofile(existing.material, DRYING_PROFILES) : []; const pr = profile.find((x) => x.name === dry) ?? profile[0];
   const label = d.label.trim() || rollenname(d.material, d.colorName, d.colorHex);   // an empty name is made of material and colour
   const gramm = zahl(book);
-  // more than the spool holds is not booked: the reason stands beside the button
-  const rest = existing?.remainingGrams ?? 0; const zuViel = gramm !== undefined && gramm > rest;
-  const buchbar = gramm !== undefined && gramm > 0 && !zuViel;
+  // more than the spool holds is not booked: the reason stands beside the button. The sheet reckons with the grams it shows
+  // (whole grams): 90 from a rest of 89,5 g is booked, 0,4 g is an empty spool (src/lib/rollenform.ts)
+  const { rest, zuViel, buchbar } = buchungsstand(existing?.remainingGrams, gramm);
   const lauf = existing ? trocknende(s.tasks).get(existing.id) : undefined;                    // the open drying of this spool
   const stand = lauf?.due ? trockenstand(lauf.createdAt, lauf.due, now) : undefined;
   const imDruck = existing ? s.prints.find((p) => p.spoolId === existing.id && p.status === 'läuft') : undefined;
   const drucke = existing ? s.prints.filter((p) => p.spoolId === existing.id).length : 0;
   const leben = existing ? rollenleben(existing, s.prints) : undefined;   // the prints that drew from this spool, the newest first
-  const angebot = useRef(0);   // the hint „… ist leer · Als aufgebraucht ablegen“ of this sheet: it goes when the step was taken here
-  useEffect(() => { if (rest > 0 && angebot.current) { dropNotice(angebot.current); angebot.current = 0; } }, [rest]);   // the booking was taken back: the spool is not empty
-  const ablegen = () => { if (!existing) return; if (angebot.current) dropNotice(angebot.current); s.retireSpool(existing.id); close(); };
+  // (the hint „… ist leer · Als aufgebraucht ablegen“ after a booking to 0 is the store's, for every way a spool runs empty: it
+  // goes by itself when the step is taken here, when the booking is taken back, and when its own step is taken)
+  const ablegen = () => { if (!existing) return; s.retireSpool(existing.id); close(); };
   const buchen = () => {
     if (!existing || !buchbar || gramm === undefined) return;
-    s.bookConsumption(existing.id, gramm, note || undefined); setBook(''); setNote(''); setD({ ...d, remainingGrams: Math.max(0, d.remainingGrams - gramm) });
-    if (gramm >= rest && !existing.emptiedAt) { const sid = existing.id; angebot.current = offer(`${existing.label} ist leer`, 'Als aufgebraucht ablegen', () => { const st = useStore.getState(); if (st.spools.some((x) => x.id === sid && x.remainingGrams <= 0 && !x.emptiedAt)) st.retireSpool(sid); }); }
+    s.bookConsumption(existing.id, gramm, note || undefined);
+    const weg = existing.remainingGrams - (useStore.getState().spools.find((x) => x.id === existing.id)?.remainingGrams ?? existing.remainingGrams);   // what the store really took (nothing for a reader)
+    setBook(''); setNote(''); setD({ ...d, remainingGrams: Math.max(0, d.remainingGrams - weg) });
   };
   const trocknen = () => { if (!existing || !pr) return; if (imDruck && frage !== 'trocknen') { setFrage('trocknen'); return; } setFrage(''); s.startDrying(existing.id, pr); };
   const loeschen = () => { if (!existing) return; if (drucke && frage !== 'loeschen') { setFrage('loeschen'); return; } s.deleteSpool(existing.id); close(); };

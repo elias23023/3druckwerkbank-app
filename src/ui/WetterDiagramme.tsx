@@ -2,6 +2,7 @@ import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardE
 import type { WeatherDay, WeatherHour } from '../types';
 import { fmtDayShort, fmtTime } from '../lib/format';
 import { compass, pvKw, sunElevation, wmo } from '../lib/weather';
+import { mindestSpanne, stundeUnter } from '../lib/wetterlage';
 import { WeatherIcon } from './WeatherIcon';
 
 /**
@@ -21,6 +22,8 @@ import { WeatherIcon } from './WeatherIcon';
  * - Time: an hour of the forecast begins at its stamp (readHourly, lib/weather.ts). Instant values (temperature, wind,
  *   pressure) are drawn at the stamp; sums and means of the hour (rain, risk, solar power: `stunde`) in its middle. The
  *   line between two days stands at the 00:00 point.
+ *   In a diagram of such hour values alone (rain, solar power) the pointer reads the hour whose bar it is on, and the
+ *   reading line of a chosen hour stands in the middle of that hour (stundeUnter, lib/wetterlage.ts).
  * - Missing values (an older stored forecast, a field the service left out) leave their series or field away; a diagram
  *   with nothing to draw says so in words.
  * - Motion: lines draw in once, bars grow once. Nothing loops; nothing moves with reduced motion.
@@ -238,7 +241,10 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
   const jetztI = clamp(Math.floor(jl + 1e-6), 0, n - 1);
   const zeige = aktiv !== null && aktiv >= 0 && aktiv < n ? aktiv : jetztDa ? jetztI : null;
   const gewaehlt = aktiv !== null && aktiv >= 0 && aktiv < n;
-  const kreuzL = gewaehlt ? aktiv! : jetztDa ? clamp(jl, 0, n - 1) : null;   // where the reading line stands (between two hours while it follows the clock)
+  // values of an hour stand in the middle of their hour, half a step right of the stamp: when a diagram has only such
+  // series, the pointer chooses the hour whose bar it is on, and the reading line of a chosen hour stands in its middle
+  const versatz = gf.every((g) => g.reihen.every((gr) => gr.r.stunde)) ? 0.5 : 0;
+  const kreuzL = gewaehlt ? aktiv! + versatz : jetztDa ? clamp(jl, 0, n - 1) : null;   // where the reading line stands (between two hours while it follows the clock)
   const kreuzX = kreuzL === null ? 0 : x(kreuzL);
   const punktY = (gr: GReihe, l: number): number | null => {
     for (const lauf of gr.laeufe) { let a = l - lauf.von - (gr.r.stunde ? 0.5 : 0); if (gr.r.stunde && a < 0 && a >= -0.5) a = 0; if (a < -1e-6 || a > lauf.pts.length - 1 + 1e-6) continue; if (lauf.pts.length === 1) return lauf.pts[0][1]; const i = clamp(Math.floor(a), 0, lauf.segs.length - 1); return aufStueck(lauf.segs[i], clamp(a - i, 0, 1)); }
@@ -251,7 +257,7 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
   const mitternacht = stunden.map((_, i) => i).filter((i) => i > 0 && new Date(zeiten[i]).getHours() === 0);
 
   // ---- touch, mouse, keys
-  wahl.lies.current = (e) => { const b = e.currentTarget.getBoundingClientRect(); if (!b.width) return null; return clamp(Math.round((((e.clientX - b.left) / b.width) * W - links) / band - 0.5), 0, n - 1); };
+  wahl.lies.current = (e) => { const b = e.currentTarget.getBoundingClientRect(); if (!b.width) return null; return stundeUnter(((e.clientX - b.left) / b.width) * W - links, band, n, versatz); };
   const taste = (e: KeyboardEvent<SVGSVGElement>) => {
     const von = gewaehlt ? aktiv! : jetztI;
     if (e.key === 'ArrowLeft') { onAktiv(clamp(von - 1, 0, n - 1)); e.preventDefault(); }
@@ -323,7 +329,9 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, naechte, pfei
             </g>
           ))}
           {marke && marke.bis > marke.von ? (() => {   // a bracket over the first field: shape and words, not colour alone
-            const xa = clamp(x(marke.von), links, links + pw), xb = clamp(x(marke.bis), links, links + pw);   // (an hour begins at its stamp) if (xb - xa < 6) return null;
+            // (an hour begins at its stamp.) A short print on a long axis keeps its mark: the bracket is at least 6 px wide, so it stays a shape.
+            const ka = clamp(x(marke.von), links, links + pw), kb = clamp(x(marke.bis), links, links + pw); if (kb <= ka) return null;   // (the window lies outside this diagram)
+            const [xa, xb] = mindestSpanne(ka, kb, 6, links, links + pw);
             const y = gf[0].top - 3; const tw = marke.text.length * 6 + 8; const frei = gf[0].f.titel ? links + gf[0].f.titel.length * 6 + 10 : links;   // the words stand in the row over the field, beside its title
             const tx = clamp((xa + xb) / 2, Math.min(frei + tw / 2, links + pw - tw / 2), links + pw - tw / 2);
             return <g className="wx-spaet"><rect className="wx-fenster" x={r1(xa)} y={y} width={r1(xb - xa)} height={gf[0].bottom - y} /><path className="wx-klammer" d={`M${r1(xa)},${y + 4}V${y}H${r1(xb)}V${y + 4}`} /><text className="wx-marke" x={r1(tx)} y={y - 5} textAnchor="middle">{marke.text}</text></g>;

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useAuth, useSyncState, askHealth, liveMode } from '../lib/cloud';
+import { useAuth, useSyncState, askHealth } from '../lib/cloud';
 import { isDemo } from '../lib/workspace';
 import { zeichen, type Zeichen, type ZeichenArt } from '../lib/verbindung';
 
@@ -32,7 +32,7 @@ const Horcher = lazy(() => import('../lib/live').then(({ useLive }) => ({
 export function useKontoZeichen(): { z: Zeichen; horcher: ReactNode } {
   const auth = useAuth(); const sync = useSyncState();
   const [info, setInfo] = useState(KEINE);
-  const mit = liveMode && !!auth.user && !isDemo;
+  const mit = !!auth.user && !isDemo;
   useEffect(() => { if (!mit) setInfo(KEINE); }, [mit]);
   const z = zeichen({ ready: auth.ready, reach: auth.reach, user: !!auth.user, known: !!auth.last, demo: isDemo, status: sync.status, error: sync.error, refused: mit ? info.refused : 0, waiting: mit ? info.waiting : 0 });
   return { z, horcher: mit ? <Suspense fallback={null}><Horcher melde={setInfo} /></Suspense> : null };

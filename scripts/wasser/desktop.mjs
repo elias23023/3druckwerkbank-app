@@ -122,11 +122,11 @@ async function film(out) {
     await finish(); await make('Dock: die Perle fließt von „Heute“ zu „Material“', 'Zeit nach dem Klick. Sie streckt sich, läuft voraus und setzt sich.', { cols: 4, scale: 0.8 });
   }
   if (only('druck')) {
-    begin('druck'); await d.go('druck', 3000); await d.park(); const whole = await box('.ui > .panel[style*="bottom"]', 14); const clip = { x: whole.x, y: whole.y + Math.round(whole.height * 0.36), width: Math.round(whole.width * 0.6), height: whole.height - Math.round(whole.height * 0.36) }; const b = await p.locator('.panel .btn--primary').first().boundingBox(); const x = b.x + b.width * 0.5, y = b.y + b.height * 0.5;
+    begin('druck'); if (!(await faellig(d))) console.log(`!!  druck: nothing matches ${EB} (no running print could be made due)`); await d.go('druck', 3000); await d.park(); const whole = await box('.ui > .panel[style*="bottom"]', 14); const clip = { x: whole.x, y: whole.y + Math.round(whole.height * 0.36), width: Math.round(whole.width * 0.6), height: whole.height - Math.round(whole.height * 0.36) }; const b = await p.locator(EB).first().boundingBox(); const x = b.x + b.width * 0.5, y = b.y + b.height * 0.5;
     await shot('vorher', clip); await p.mouse.move(x, y); await p.waitForTimeout(350); await shot('Zeiger darüber', clip);
     await swallow(); await p.mouse.down(); await p.waitForTimeout(260); await shot('gedrückt', clip); await p.mouse.up(); await frames3(); await grab();
     for (const t of [120, 350, 650, 1000]) { await seek(t); await shot(`${t} ms nach dem Loslassen`, clip); }
-    await finish(); await d.closeSheet(); await make('Knopf auf einem Panel gedrückt: EIN Ring läuft über den Boden des Beckens', 'Unter dem Zeiger wird der Tropfen heller, beim Drücken gibt er nach; der Ring startet beim Loslassen, in der Farbe des Wassers.', { cols: 4, scale: 0.9 });
+    await finish(); await d.closeSheet(); await faellig(d, null, false); await make('Knopf auf einem Panel gedrückt: EIN Ring läuft über den Boden des Beckens', 'Unter dem Zeiger wird der Tropfen heller, beim Drücken gibt er nach; der Ring startet beim Loslassen, in der Farbe des Wassers.', { cols: 4, scale: 0.9 });
   }
   if (only('zeiger')) {
     begin('zeiger'); await d.go('projekte', 3000); await d.park(); const row = p.locator('.project-hero .btn'); const k = await row.count(); const clip = union(await box('.project-hero .btn', 22, 0), await box('.project-hero .btn', 22, k - 1));
@@ -211,7 +211,9 @@ async function kontrast() {
     await probe('Paneltitel Projekte', '.side-panel-l .panel__head h3', { floor: 7 }); await probe('Zeile Projekte klein', '.side-panel-l .panel__body .xs');
     await d.go('druck');
     await probe('Hauptpanel: Titel', '.ui > .panel[style*="bottom"] b', { floor: 7 }); await probe('Hauptpanel: gedämpft', '.ui > .panel[style*="bottom"] .muted'); await probe('Hauptpanel: Zahl-Beschriftung', '.ui > .panel[style*="bottom"] .stat span');
-    await probe('Tropfen auf Panel: Bernstein', '.panel .btn--primary'); await probe('Reiter im Panel: gewählt', '.panel .tabs button.on'); await probe('Reiter im Panel: andere', '.panel .tabs button:not(.on)'); await probe('Klickbares Etikett', '.panel button.pill');
+    // (round 3) the amber drop on a panel is "Ergebnis buchen": the print is made due for this one probe and put back after it
+    await faellig(d, () => p.addStyleTag({ content: PROBE_CSS })); await probe('Tropfen auf Panel: Bernstein', EB); await faellig(d, () => p.addStyleTag({ content: PROBE_CSS }), false);
+    await probe('Reiter im Panel: gewählt', '.panel .tabs button.on'); await probe('Reiter im Panel: andere', '.panel .tabs button:not(.on)'); await probe('Klickbares Etikett', '.panel button.pill');
     await d.go('wetter');
     await probe('Wetterzeichen: Wert', '.wchip b'); await probe('Wetterzeichen: klein', '.wchip span'); await probe('Stunde', '.panel .hour b'); await probe('Tabelle / Tage', '.days > div');
     await d.go('start'); await probe('Inselknopf Öffnen', '.island__cta');
@@ -236,7 +238,23 @@ async function kontrast() {
 // Does the desktop template do what it says? Run after every change to desktop.css, to the desktop entries of kern.css or to
 // Wasser.DESKTOP. Exit code 1 when a check fails. (Whether the PHONE still looks the same: vergleich.mjs, as before.)
 // a live drop of the desktop that opens a drawer and stays in view beside it, and what its canvas shows (size and a hash of its pixels)
-const EB = '.panel--haupt .druck-oeffnen';   // (round 3: the button that opens the print's sheet; amber only when the result is due)
+// (round 3) The button that opens the print's sheet is a live drop only while it is amber, and it is amber only when the result is
+// due ("Druck ansehen" over a running print is plain glass, and a start against a warning is plain too). The demo's print still
+// runs, so the checks that need this drop first make it due: faellig() moves the stored start of the running print back past its
+// estimate and loads the app anew (the way the tone is set). `nach` runs after that load (style tags are gone with the page).
+const EB = '.panel--haupt .druck-oeffnen.btn--primary';
+const FAELLIG = (an) => { try { const k = localStorage.getItem('3druckwerkbank:bereich') === 'echt' ? '3druckwerkbank:echt:v1' : '3druckwerkbank:v1', j = JSON.parse(localStorage.getItem(k) || 'null'), all = (j && j.state && j.state.prints) || [], std = j && j.state && j.state.settings && j.state.settings.defaultPrinterId;
+  if (an) { const pr = all.find((x) => x.status === 'läuft' && x.printerId === std) || all.find((x) => x.status === 'läuft'); if (!pr) return '';
+    sessionStorage.setItem('wa-faellig', JSON.stringify({ id: pr.id, startedAt: pr.startedAt })); pr.startedAt = new Date(Date.now() - ((pr.estimatedMinutes || 0) + 5) * 60000).toISOString(); pr.resultDue = true; }
+  else { const alt = JSON.parse(sessionStorage.getItem('wa-faellig') || 'null'), pr = alt && all.find((x) => x.id === alt.id); if (!pr) return ''; pr.startedAt = alt.startedAt; delete pr.resultDue; sessionStorage.removeItem('wa-faellig'); }
+  localStorage.setItem(k, JSON.stringify(j)); Storage.prototype.setItem = function () {};
+  return localStorage.getItem('3druckwerkbank:bereich') === 'echt' ? 'echt' : 'demo'; } catch (e) { return ''; } };
+// an = false puts the print back as it ran (the checks after it see the demo as it always was)
+async function faellig(d, nach, an = true) {
+  const ws = await d.page.evaluate(FAELLIG, an); if (!ws) return false;
+  await d.bereich(ws); if (nach) await nach(); await d.go('druck', 1200);
+  return an ? !!(await d.page.waitForSelector(EB, { timeout: 6000 }).catch(() => null)) : true;
+}
 // its canvas sampled at every frame (sampler), and what it did after the drawer appeared (settled): changes and ms to the last one
 const sampler = (p, sel, open) => p.evaluate(([sel, open]) => { const log = window.__probe = []; const t0 = performance.now();
   const hash = () => { const c = document.querySelector(sel + ' > .w3-drop'); if (!c || c.width < 3) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return h; };
@@ -280,7 +298,7 @@ async function pruefen() {
     const out = await p.evaluate((w) => window.__rest.filter(([e]) => e.isConnected).map(([e, m]) => { const r = e.getBoundingClientRect(); return [Math.hypot(r.left + r.width / 2 - m[0], r.top + r.height / 2 - m[1]), m[2], (e.getAttribute('aria-label') || e.textContent || e.className).trim().slice(0, 22)]; }).filter(([dd, h]) => dd > Math.max(3, h * 0.12)).map(([dd, h, name]) => `${w}: „${name}“ ${dd.toFixed(0)} px`), w);
     await force([]); await p.waitForTimeout(300); return [k, out];
   };
-  await p.addStyleTag({ content: '.scroll-hint { animation: none !important; }' });   // (the app's own hint "Scrollen zum Erkunden" bobs 6 px by itself: not a hop under the pointer)
+  const STILLE = () => p.addStyleTag({ content: '.scroll-hint { animation: none !important; }' }); await STILLE();   // (the app's own hint "Scrollen zum Erkunden" bobs 6 px by itself: not a hop under the pointer)
   let pressed = 0; const hopped = [];
   for (const w of WELTEN) { await d.welt(w); await p.waitForTimeout(900); const c = await census(); say(c.state === 'gl' && c.live >= 3 && c.live <= 12 && !c.over.length, `Welt ${w.padEnd(9)} Tropfen`, `${c.live} lebend (${c.onPanel} auf einem Panel), ${c.blurred} weichgezeichnete Flächen = ${c.pct} % des Bildschirms, ${c.lights} Lichter${c.over.length ? ', FREI ÜBER EINER INSEL: ' + c.over.join(' | ') : ''}`); const [k, h] = await hops(w); pressed += k; hopped.push(...h); }
   if (cdp) say(!hopped.length && pressed > 100, 'Gedrückt: nichts verlässt seinen Platz', `${pressed} klickbare Elemente in acht Welten${hopped.length ? ', VERSCHOBEN: ' + [...new Set(hopped)].slice(0, 6).join(' | ') : ''}`); else console.log('--   Gedrückt: nichts verlässt seinen Platz   (nicht geprüft: nur in Chromium möglich)');
@@ -308,12 +326,13 @@ async function pruefen() {
   await d.search('sens'); const cm = await p.evaluate(() => { const c = document.querySelector('.cmd'), cs = getComputedStyle(c), b = getComputedStyle(c.parentElement); return { blur: cs.backdropFilter || cs.webkitBackdropFilter, scrim: b.backdropFilter || b.webkitBackdropFilter || 'none', anim: b.animationName }; }); say(/blur/.test(cm.blur) && !/blur/.test(cm.scrim) && cm.anim === 'none', 'Suche: das Feld ist weichgezeichnet, der Schleier dahinter nicht', JSON.stringify(cm)); await d.closeSearch();
   // 5b. the drop that opened a drawer comes to rest behind it ("Ergebnis buchen" on the main panel of Druck: a live drop that stays in
   //     view beside the drawer). Until 14.11. it stood still in the middle of its answer to the click for as long as the drawer was open
-  { await d.go('druck', 1200); const eb = p.locator(EB).first();
-    if (!(await eb.count())) say(false, 'Schublade: der Tropfen, der sie geöffnet hat, kommt zur Ruhe', `nichts trifft ${EB}`);
+  { await faellig(d, STILLE); const eb = p.locator(EB).first();
+    if (!(await eb.count())) say(false, 'Schublade: der Tropfen, der sie geöffnet hat, kommt zur Ruhe', `nichts trifft ${EB} (der laufende Druck des Beispiels ließ sich nicht fällig stellen)`);
     else { const bb = await eb.boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2, { steps: 3 }); await p.waitForTimeout(300); await sampler(p, EB, '.sheet'); await p.mouse.down(); await p.waitForTimeout(70); await p.mouse.up(); await p.waitForTimeout(1400);
       const i1 = await p.evaluate(() => ({ sheet: !!document.querySelector('.sheet'), settling: window.Wasser.info.settling, resting: window.Wasser.info.resting })); const g1 = await sig(p, EB); await p.waitForTimeout(400); const g2 = await sig(p, EB); const k = await settled(p);
       say(i1.sheet && k.changes > 0 && k.after <= 600 && i1.settling === 0 && i1.resting >= 1 && g1 && g1 === g2, 'Schublade: der Tropfen, der sie geöffnet hat, klingt aus und ruht dann', JSON.stringify({ ...k, ...i1, steht: g1 === g2 }));
-      await d.closeSheet(); await p.waitForTimeout(900); const g3 = await sig(p, EB); say(g3 && g3 !== g2, 'Schublade zu: der Tropfen lebt wieder'); await d.park(); } }
+      await d.closeSheet(); await p.waitForTimeout(900); const g3 = await sig(p, EB); say(g3 && g3 !== g2, 'Schublade zu: der Tropfen lebt wieder'); await d.park(); }
+    await faellig(d, STILLE, false); }
   // 6. a toast stands in the middle
   await d.toast(); const tc = await p.evaluate(() => { const r = document.querySelector('.toast').getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - innerWidth / 2); }); say(tc < 1.5, 'Hinweis: mittig über dem Dock', `${tc.toFixed(1)} px neben der Mitte`);
   // 6b. soft leaving (src/ui/gehen.ts rests on React's order of clean-up and removal; lib.mjs, abschied): what the app takes
@@ -347,7 +366,7 @@ async function pruefen() {
     say(r.lights === 0 && r.sheet === 'none' && r.bead === 'none' && r.panel === 'none' && r.running.length === 0, 'Bewegung reduziert: keine Lichter, nichts läuft', JSON.stringify(r));
     // the water is one still picture here: the clicked drop behind the drawer must be the very picture of the same drop when the
     // drawer is opened without touching anything (a click event: no pointer, no press)
-    await s.closeSheet(); await s.go('druck', 1200); const eb = q.locator(EB).first();
+    await s.closeSheet(); await faellig(s); const eb = q.locator(EB).first();
     if (await eb.count()) { await eb.dispatchEvent('click'); await q.waitForTimeout(700); const ref = await sig(q, EB); await s.closeSheet(); await q.waitForTimeout(400);
       const bb = await eb.boundingBox(); await q.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await q.waitForTimeout(200); await q.mouse.down(); await q.waitForTimeout(70); await q.mouse.up(); await q.waitForTimeout(700); const got = await sig(q, EB);
       say(ref && got === ref, 'Bewegung reduziert: der geklickte Tropfen hinter der Schublade ist sein Bild in Ruhe', ref && got === ref ? 'dieselben Bildpunkte' : 'ANDERE Bildpunkte als in Ruhe'); }
@@ -388,7 +407,7 @@ async function takt() {
 // work machine draws only 7 to 9 pictures a second - the film is true to that, not smooth). A drawn pointer shows where the
 // mouse is. Chromium only; needs ffmpeg.
 async function clip(out) {
-  const { execFileSync } = await import('child_process'); const dir = mkdir(out + '.d'); const d = await open({ ton: 'auto' }); const p = d.page, { w, h } = d.format; const wait = (ms) => p.waitForTimeout(ms); const marks = [];
+  const { execFileSync } = await import('child_process'); const dir = mkdir(out + '.d'); const d = await open({ ton: 'auto' }); const p = d.page, { w, h } = d.format; const wait = (ms) => p.waitForTimeout(ms); const marks = []; await faellig(d);   // (round 3) "Ergebnis buchen" is pressed in this film: the print must be due
   await p.evaluate(() => { const c = document.createElement('div'); c.style.cssText = 'position:fixed;left:0;top:0;width:22px;height:22px;z-index:99999;pointer-events:none;transform:translate(-100px,-100px);background:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 22 22%27%3E%3Cpath d=%27M3 2l14 8-6.2 1.6L8 18z%27 fill=%27%23fff%27 stroke=%27%23000%27 stroke-width=%271.2%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E")'; document.body.appendChild(c); window.addEventListener('pointermove', (e) => { c.style.transform = `translate(${e.clientX - 3}px,${e.clientY - 2}px)`; }, true); });
   const cdp = await d.context.newCDPSession(p); const frames = []; let n = 0;
   cdp.on('Page.screencastFrame', (f) => { const file = `${dir}/f${String(n++).padStart(5, '0')}.jpg`; fs.writeFileSync(file, Buffer.from(f.data, 'base64')); frames.push({ file, t: f.metadata.timestamp }); cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {}); });

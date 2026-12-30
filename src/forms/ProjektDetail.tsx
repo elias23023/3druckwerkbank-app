@@ -4,7 +4,6 @@ import { Projekttagebuch } from '../ui/Projekttagebuch';
 import { fuell } from '../ui/lichtspur';
 import { useEffect, useRef, useState } from 'react';
 import { CHECKLISTS, type FileRef, type Project } from '../types';
-import { liveMode } from '../lib/cloud';
 import { useStore, suggestedProgress, availableGrams, printProgress } from '../store';
 import { weich, leer } from '../ui/gehen';
 import { Sheet } from '../ui/Sheet';
@@ -143,8 +142,8 @@ export function PrintsFull({ p }: { p: Project }) {
   );
 }
 
-/** Im Node-Build mit Konto landen Fotos und Dateien als echte Dateien auf dem Server, sonst als kleines Bild im Browser. */
-const upload = async (file: Blob, name: string) => (liveMode ? (await import('../lib/live')).uploadFile(file, name) : null);
+/** Mit Konto landen Fotos und Dateien als echte Dateien auf dem Server, sonst als kleines Bild im Browser. */
+const upload = async (file: Blob, name: string) => (await import('../lib/live')).uploadFile(file, name);
 const KIND: Record<string, FileRef['kind']> = { stl: 'stl', '3mf': '3mf', mp4: 'zeitraffer', webm: 'zeitraffer', mov: 'zeitraffer' };
 
 export function useAddPhoto(p: Project) {
@@ -186,14 +185,14 @@ export function FilesFull({ p }: { p: Project }) {
       <Modellansicht key={p.id} />
       {p.files.length === 0 ? <p className="muted small">Noch keine Dateien.</p> : (
         <div className="grid3">
-          {p.files.map((f) => <div key={f.id} {...weich(f.id)} className="col" style={{ alignItems: 'center', gap: 3 }} title={f.name}><div className="thumb" style={{ width: '100%', height: 64, borderRadius: 8 }}>{f.dataUrl ? <img src={f.dataUrl} alt="" /> : <span className="col xs muted datei-art"><IFile width={18} height={18} />{f.kind}</span>}</div>{f.url ? <a className="xs ellipsis" style={{ maxWidth: '100%' }} href={f.url} download={f.name} title="Herunterladen">{f.name}</a> : <span className="xs ellipsis" style={{ maxWidth: '100%' }}>{f.name}</span>}<span className="row xs faint" style={{ gap: 4 }}>{f.size ? `${(f.size / 1e6).toFixed(1)} MB` : fmtDate(f.createdAt)}<button className="btn btn--icon btn--ghost datei-weg" style={{ width: 20, height: 20 }} title="Datei entfernen" aria-label={`${f.name} entfernen`} onClick={() => { if (confirm(`„${f.name}“ aus dem Projekt entfernen?`)) removeFile(p.id, f.id); }}><ITrash width={11} height={11} /></button></span></div>)}
+          {p.files.map((f) => <div key={f.id} {...weich(f.id)} className="col" style={{ alignItems: 'center', gap: 3 }} title={f.name}><div className="thumb" style={{ width: '100%', height: 64, borderRadius: 8 }}>{f.dataUrl ? <img src={f.dataUrl} alt="" /> : <span className="col xs muted datei-art"><IFile width={18} height={18} />{f.kind}</span>}</div>{f.url ? <a className="xs ellipsis" style={{ maxWidth: '100%' }} href={f.url} download={f.name} title="Herunterladen">{f.name}</a> : <span className="xs ellipsis" style={{ maxWidth: '100%' }}>{f.name}</span>}<span className="row xs faint" style={{ gap: 4 }}>{f.size ? `${(f.size / 1e6).toFixed(1)} MB` : fmtDate(f.createdAt)}<button className="btn btn--icon btn--ghost datei-weg" style={{ width: 20, height: 20 }} title="Datei entfernen" aria-label={`${f.name} entfernen`} onClick={() => removeFile(p.id, f.id)}><ITrash width={11} height={11} /></button></span></div>)}
         </div>
       )}
       <div className="row" style={{ flexWrap: 'wrap' }}>
         <label className="btn btn--sm"><IImage width={12} height={12} /> Foto hinzufügen<input type="file" accept="image/*" className="datei-leise" aria-label="Foto hinzufügen" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (f) addPhoto(f); e.currentTarget.value = ''; }} /></label>
-        {liveMode ? <label className="btn btn--sm"><IFile width={12} height={12} /> Datei hinzufügen<input type="file" aria-label="Datei hinzufügen" className="datei-leise" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void addFile(f); e.currentTarget.value = ''; }} /></label> : null}
+        <label className="btn btn--sm"><IFile width={12} height={12} /> Datei hinzufügen<input type="file" aria-label="Datei hinzufügen" className="datei-leise" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void addFile(f); e.currentTarget.value = ''; }} /></label>
       </div>
-      {liveMode && <p className="xs faint">Mit Konto liegen hochgeladene Fotos und Dateien (STL, 3MF, bis 25 MB) auf dem Server.</p>}
+      <p className="xs faint">Mit Konto liegen hochgeladene Fotos und Dateien (STL, 3MF, bis 25 MB) auf dem Server.</p>
     </>
   );
 }
@@ -207,9 +206,9 @@ export function MaterialFull({ p }: { p: Project }) {
         const sp = b.sp, avail = availableGrams(sp), short = b.missing > 0, satz = bedarfSatz(b, fmtGrams);
         return (
           <div key={sp.id} className="col" style={{ gap: 3 }}>
-            <div className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 16, height: 16 }} /><span className="grow ellipsis">{sp.label}</span><b>{b.printed > 0 ? `${fmtGrams(b.printed)} von ${fmtGrams(b.need)} gedruckt` : fmtGrams(b.need)}</b></div>
+            <div className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 16, height: 16 }} /><span className="grow ellipsis">{sp.label}{sp.emptiedAt ? ' (aufgebraucht)' : ''}</span><b>{b.printed > 0 ? `${fmtGrams(b.printed)} von ${fmtGrams(b.need)} gedruckt` : fmtGrams(b.need)}</b></div>
             <Stack parts={[{ value: avail, color: '#4ccf7a', title: 'verfügbar' }, { value: sp.reservedGrams, color: '#ffb547', title: 'reserviert' }, { value: sp.initialGrams - sp.remainingGrams, color: 'rgba(255,255,255,.15)', title: 'verbraucht' }]} />
-            <span className={`xs ${short ? 'pill pill--bad hinweis-lang' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{short ? `Fehlen ${fmtGrams(b.missing)} – Alternative: ${s.spools.find((x) => x.material === sp.material && x.id !== sp.id && availableGrams(x) >= b.open)?.label ?? 'keine'}` : `${b.open <= 0 ? 'Gedruckt' : satz.text === 'reicht' ? 'Reicht' : satz.text} · ${fmtGrams(b.free)} auf der Rolle frei${sp.location ? ` · ${sp.location}` : ''}`}</span>
+            <span className={`xs ${short ? 'pill pill--bad hinweis-lang' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{short ? `Fehlen ${fmtGrams(b.missing)} – Alternative: ${s.spools.find((x) => !x.emptiedAt && x.material === sp.material && x.id !== sp.id && availableGrams(x) >= b.open)?.label ?? 'keine'}` : `${b.open <= 0 ? 'Gedruckt' : satz.text === 'reicht' ? 'Reicht' : satz.text} · ${fmtGrams(b.free)} auf der Rolle frei${sp.location ? ` · ${sp.location}` : ''}`}</span>
           </div>
         );
       })}

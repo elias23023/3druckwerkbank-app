@@ -5,6 +5,8 @@
  * `lebenszeichen`: which main islands carry a sign, a light or warm air (design direction A, owner's choice of 13 Dec 2026).
  *   A small wooden sign with ONE sentence hangs at an island only when something is going on, at most two at once, the most
  *   urgent first. The four events: a result is due, a print runs, maintenance is overdue, a spool is almost empty.
+ *   A fifth stands last and so never takes a sign from those four (Runde 3): a dryer that runs ("Trockner läuft noch 7 h")
+ *   or is done ("Rolle fertig getrocknet"), read from the open drying tasks (kind 'trocknung' with a spool; `due` is its end).
  *   Light: the Druck island while a print runs or waits for its result, the Material island while a dryer runs.
  *   Warm air: above the Druck island while a print really runs.
  * `tagwerk`: the back of the quote sheet in the evening: prints finished today with grams and print time, maintenance done
@@ -13,11 +15,11 @@
  * The two thresholds are the ones of the notes (src/ui/Hinweise.tsx): a spool is "fast leer" below 100 g that are free
  * (rest minus reserved), maintenance is "überfällig" when it is not done and its date has passed. Keep them the same there.
  */
-import type { Device, MaintenanceItem, PrintJob, Spool } from '../types';
+import type { Device, MaintenanceItem, PrintJob, Spool, Task } from '../types';
 
 /** What a Bambu printer reports, as far as this file needs it (a `BambuDevice` of src/lib/bambu.ts fits). */
 export interface Meldung { id: string; live?: { state?: string; percent?: number; remainingMin?: number; ams?: { dryMin?: number }[] } | null }
-export interface Werkstatt { prints: PrintJob[]; devices: Device[]; spools: Spool[] }
+export interface Werkstatt { prints: PrintJob[]; devices: Device[]; spools: Spool[]; /** the tasks that count (store: currentTasks); only the dryings are read. Without them no sign speaks of a dryer. */ tasks?: readonly Task[] }
 
 export const FAST_LEER_G = 100;
 export const fastLeer = (sp: Pick<Spool, 'remainingGrams' | 'reservedGrams' | 'emptiedAt'>) => !sp.emptiedAt && Math.max(0, sp.remainingGrams - sp.reservedGrams) < FAST_LEER_G;   // (Runde 3, Material) a spool put away as used up is no longer "fast leer"
@@ -84,7 +86,7 @@ export function laeufe(w: Pick<Werkstatt, 'prints' | 'devices'>, now: number, me
   return out;
 }
 
-export type Anlass = 'ergebnis' | 'druck' | 'wartung' | 'rolle';
+export type Anlass = 'ergebnis' | 'druck' | 'wartung' | 'rolle' | 'trockner';
 export type Zeicheninsel = 'druck' | 'material';
 /** One sentence on a small wooden sign. `color`: its dot (the state colours the app already uses). */
 export interface Schild { insel: Zeicheninsel; anlass: Anlass; text: string; color: string }
@@ -118,9 +120,13 @@ export function lebenszeichen(w: Werkstatt, now: number, meldungen: Meldung[] = 
   }
   if (wartung.length) alle.push({ insel: 'druck', anlass: 'wartung', color: GELB, text: wartung.length === 1 ? 'Wartung überfällig' : `${zahl.format(wartung.length)} Wartungen überfällig` });
   if (leer.length) alle.push({ insel: 'material', anlass: 'rolle', color: GELB, text: leer.length === 1 ? `${knapp(leer[0].label)} fast leer` : `${zahl.format(leer.length)} Rollen fast leer` });
+  // last, so it only speaks where the Material island has nothing more pressing: the dryer (the one that is done first speaks)
+  const trockner = (w.tasks ?? []).filter((t) => t.kind === 'trocknung' && !!t.spoolId && !t.done && !t.skipped).map((t) => ms(t.due)).filter((e): e is number => e !== undefined).sort((a, b) => a - b);
+  const getrocknet = trockner.filter((e) => e <= now).length;
+  if (trockner.length) alle.push({ insel: 'material', anlass: 'trockner', color: getrocknet ? BERNSTEIN : BLAU, text: getrocknet > 1 ? `${zahl.format(getrocknet)} Rollen fertig getrocknet` : getrocknet ? 'Rolle fertig getrocknet' : `Trockner läuft noch ${kurzeDauer((trockner[0] - now) / 60_000)}` });
   const schild: Lebenszeichen['schild'] = {}; const schilder: Schild[] = [];
   for (const s of alle) { if (schilder.length >= HOECHSTENS || schild[s.insel]) continue; schild[s.insel] = s; schilder.push(s); }
-  const trocknet = w.devices.some((d) => d.kind === 'trockner' && d.status === 'trocknet') || meldungen.some((m) => !!m.live?.ams?.some((u) => (u.dryMin ?? 0) > 0));
+  const trocknet = w.devices.some((d) => d.kind === 'trockner' && d.status === 'trocknet') || meldungen.some((m) => !!m.live?.ams?.some((u) => (u.dryMin ?? 0) > 0)) || trockner.some((e) => e > now);
   return { schilder, schild, licht: { druck: lauf.length > 0 || faellig.length > 0, material: trocknet }, luft: lauf.some((l) => l.zustand === 'druckt') };
 }
 

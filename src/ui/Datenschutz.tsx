@@ -2,7 +2,7 @@ import { Sheet } from './Sheet';
 import { Field } from './Glass';
 import { IInfo } from './Icons';
 import { useStore, type SheetKind } from '../store';
-import { useAuth, liveMode, isPrivateSite } from '../lib/cloud';
+import { useAuth, isPrivateSite } from '../lib/cloud';
 import { isDemo } from '../lib/workspace';
 import { exportDatei, kontoLoeschenOeffnen } from './Konto';
 
@@ -38,13 +38,12 @@ export function DatenschutzSheet() {
           <li>Deine Werkstatt liegt im Speicher dieses Browsers: Projekte, Rollen, Geräte, Drucke, Aufgaben, Termine, Einkaufsliste, Entwürfe und die Einstellungen samt dem gewählten Ort. Die Beispiel-Werkstatt liegt getrennt daneben.</li>
           <li>Dazu kommen die letzte Wettervorhersage, ein paar Schalter für das Aussehen und nach manchen Schritten eine Sicherungskopie des vorigen Stands.</li>
           <li>Mit Konto merkt sich dieser Browser deine E-Mail-Adresse und deinen Namen, damit die App auch ohne Verbindung weiß, wer angemeldet ist. Beim Abmelden wird das gelöscht.</li>
-          <li>Der Browser hält die Dateien der App und ihre Bilder vor, damit sie ohne Netz startet.{liveMode ? ' Mit Konto kommen bis zu 120 deiner Fotos dazu. Sie werden von diesem Gerät gelöscht, sobald du dich abmeldest.' : ''}</li>
+          <li>Der Browser hält die Dateien der App und ihre Bilder vor, damit sie ohne Netz startet. Mit Konto kommen bis zu 120 deiner Fotos dazu. Sie werden von diesem Gerät gelöscht, sobald du dich abmeldest.</li>
         </ul>
       </Field>
 
       <Field label="Auf dem Server, wenn du ein Konto hast">
-        {liveMode ? (
-          <ul className="konto-liste small">
+        <ul className="konto-liste small">
             <li>das Konto: deine E-Mail-Adresse, das Passwort nur als Hash, der Zeitpunkt der letzten Anmeldung{auth.google ? '; bei der Anmeldung mit Google auch Name, Link zum Profilbild und die Kennung von Google' : ''}</li>
             <li>je Anmeldung eine Sitzung, als Prüfsumme mit Ablaufdatum</li>
             <li>deine Werkstätten mit allen Einträgen, deinen Einstellungen samt Ort, den Mitgliedern und offenen Einladungen (die eingeladene E-Mail-Adresse, sieben Tage lang)</li>
@@ -53,38 +52,35 @@ export function DatenschutzSheet() {
             <li>Zähler gegen zu viele Versuche, etwa beim Anmelden: eine gekürzte Prüfsumme von Internetadresse (IP), E-Mail-Adresse oder Konto mit Uhrzeit. Was älter als ein Tag ist, wird beim nächsten Aufräumen gelöscht.</li>
             <li>mit verbundener Bambu-Cloud: die E-Mail-Adresse des Bambu-Kontos und seine Nummer; der Zugangsschlüssel liegt verschlüsselt. Dein Bambu-Passwort wird nicht gespeichert.</li>
             <li>Im Fehlerprotokoll stehen Zeit, Art der Anfrage und Fehlercode, keine Inhalte, Namen oder E-Mail-Adressen.</li>
-          </ul>
-        ) : <p className="small">Mit Konto liegen deine E-Mail-Adresse, das Passwort als Hash und der Stand deiner Werkstatt auf dem Server dieser Seite.</p>}
+        </ul>
       </Field>
 
       <Field label="Dienste von außen">
         <ul className="konto-liste small">
           <li>Wetter: Dein Browser fragt Open-Meteo direkt, mit den Koordinaten des gewählten Orts, bei der Ortssuche mit dem getippten Namen. Open-Meteo sieht dabei deine Internetadresse (IP). Ohne Ort wird kein Wetter geholt.</li>
-          {liveMode ? <li>Bambu-Cloud: nur, wenn der Eigentümer einer Werkstatt sie verbindet. Dann spricht der Server mit Bambu, nicht dein Browser; auch die Vorschaubilder holt der Server.</li> : null}
+          <li>Bambu-Cloud: nur, wenn der Eigentümer einer Werkstatt sie verbindet. Dann spricht der Server mit Bambu, nicht dein Browser; auch die Vorschaubilder holt der Server.</li>
           {auth.google ? <li>Anmeldung mit Google: Das Anmeldefeld lädt dafür ein Skript von Google. Meldest du dich so an, kommt auch dein Profilbild von dort.</li> : null}
-          {liveMode ? <li>{auth.mail === false ? 'Dieser Server verschickt keine E-Mails: Es gibt keine Bestätigung per E-Mail und keinen Link für ein neues Passwort.' : 'E-Mails zur Bestätigung, zum Passwort und zu Einladungen verschickt der Server über das Postfach dieser Seite.'}</li> : null}
+          <li>{auth.mail === false ? 'Dieser Server verschickt keine E-Mails: Es gibt keine Bestätigung per E-Mail und keinen Link für ein neues Passwort.' : 'E-Mails zur Bestätigung, zum Passwort und zu Einladungen verschickt der Server über das Postfach dieser Seite.'}</li>
           <li>Schriften, Bilder und Skripte kommen von dieser Seite selbst. Es gibt keine Werbung, keine Statistik und keine Tracker. Links zu Herstellern und Händlern öffnen sich erst, wenn du sie antippst.</li>
         </ul>
       </Field>
 
       <Field label="Cookies">
-        <p className="small">{liveMode
-          ? <>Ein einziges, und nur mit Konto: <code>__Host-wb_session</code> hält dich angemeldet. Skripte können es nicht lesen. Es gilt 30 Tage und verlängert sich, solange du die App nutzt; beim Abmelden wird es gelöscht.</>
-          : 'Ein einziges, und nur mit Konto: Es hält dich angemeldet und wird beim Abmelden gelöscht.'}</p>
+        <p className="small">Ein einziges, und nur mit Konto: <code>__Host-wb_session</code> hält dich angemeldet. Skripte können es nicht lesen. Es gilt 30 Tage und verlängert sich, solange du die App nutzt; beim Abmelden wird es gelöscht.</p>
       </Field>
 
       <Field label="Daten mitnehmen">
-        <p className="small">„JSON exportieren“ lädt {isDemo ? 'die Beispiel-Werkstatt' : 'deine Werkstatt'} als Datei herunter; dieselbe Datei gibt es in den Einstellungen.{liveMode ? ' Fotos, die als Datei auf dem Server liegen, stehen darin als Link, nicht als Bild.' : ''}</p>
+        <p className="small">„JSON exportieren“ lädt {isDemo ? 'die Beispiel-Werkstatt' : 'deine Werkstatt'} als Datei herunter; dieselbe Datei gibt es in den Einstellungen. Fotos, die als Datei auf dem Server liegen, stehen darin als Link, nicht als Bild.</p>
         <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={exportDatei}>JSON exportieren</button>
       </Field>
 
       <Field label="Daten löschen">
         <ul className="konto-liste small">
-          <li>Auf diesem Gerät: Alles entfernst du, indem du im Browser die Websitedaten dieser Seite löschst. In den Einstellungen kannst du die Werkstatt leeren (Projekte, Rollen, Drucke und Termine).{liveMode ? ' Bist du angemeldet, wird sie auch im Konto geleert.' : ''}{liveMode ? (isPrivateSite() ? ' Diese Seite ist privat: Beim Abmelden verschwindet auch die Kopie in diesem Browser.' : ' Beim Abmelden bleibt deine eigene Werkstatt in diesem Browser; die Kopie einer fremden Werkstatt wird entfernt.') : ''}</li>
-          {liveMode ? <li>Auf dem Server: „Konto löschen“ entfernt das Konto und deine Werkstätten mit allen Einträgen und Dateien. Vorher steht dort, was geht und was bleibt.</li> : null}
-          {liveMode ? <li>Ein Foto oder eine Datei, die du aus einem Eintrag entfernst, bleibt noch mindestens 30 Tage auf dem Server, damit „Rückgängig“ geht. Danach wird sie aufgeräumt.</li> : null}
+          <li>Auf diesem Gerät: Alles entfernst du, indem du im Browser die Websitedaten dieser Seite löschst. In den Einstellungen kannst du die Werkstatt leeren (Projekte, Rollen, Drucke und Termine). Bist du angemeldet, wird sie auch im Konto geleert.{isPrivateSite() ? ' Diese Seite ist privat: Beim Abmelden verschwindet auch die Kopie in diesem Browser.' : ' Beim Abmelden bleibt deine eigene Werkstatt in diesem Browser; die Kopie einer fremden Werkstatt wird entfernt.'}</li>
+          <li>Auf dem Server: „Konto löschen“ entfernt das Konto und deine Werkstätten mit allen Einträgen und Dateien. Vorher steht dort, was geht und was bleibt.</li>
+          <li>Ein Foto oder eine Datei, die du aus einem Eintrag entfernst, bleibt noch mindestens 30 Tage auf dem Server, damit „Rückgängig“ geht. Danach wird sie aufgeräumt.</li>
         </ul>
-        {liveMode && auth.user ? <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={kontoLoeschenOeffnen}>Konto löschen …</button> : liveMode ? <span className="xs muted">Zum Löschen des Kontos musst du angemeldet sein.</span> : null}
+        {auth.user ? <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={kontoLoeschenOeffnen}>Konto löschen …</button> : <span className="xs muted">Zum Löschen des Kontos musst du angemeldet sein.</span>}
       </Field>
 
       <Field label="Wen du fragen kannst">

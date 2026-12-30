@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null },
   optimizeDeps: { noDiscovery: true } });
 try {
-  const { druckplan, druckhistorie, fensterText, druckenergie, hauptdruck, WARTUNG_UEBER } = await vite.ssrLoadModule('/src/lib/druckplan.ts');
+  const { druckplan, druckhistorie, fensterText, druckenergie, hauptdruck, hauptstand, zeilenquelle, startknopf, statistikZeigen, trocknerZeile, WARTUNG_UEBER } = await vite.ssrLoadModule('/src/lib/druckplan.ts');
   const { makeEmptySeed, makeSeed } = await vite.ssrLoadModule('/src/seed.ts');
   const now = +new Date(2026, 11, 17, 23, 40);
   const at = min => now + min * 60_000;
@@ -103,7 +103,10 @@ try {
   assert.deepEqual(month.counts, { erfolg: 2, fehldruck: 1, nacharbeit: 1, abgebrochen: 1, offen: 1 });
   assert.equal(month.rated, 4);
   assert.equal(month.success, 50);
-  assert.equal(month.minutes, 100);
+  // (round 3, fix) the time is the one a print really took (druckStunden): the cancelled print that had started counts too, never above its estimate
+  assert.equal(month.minutes, 120);
+  const frueh = [done(1, { status: 'fehlgeschlagen', startedAt: iso(-30), finishedAt: iso(-25) }), done(2, { status: 'abgebrochen', startedAt: iso(-12), finishedAt: iso(-10) }), done(3)];
+  assert.equal(druckhistorie(frueh, now).minutes, 5 + 2 + 20);
   assert.equal(month.measured, 4);
   assert.equal(month.grams, 44);
   assert.equal(month.failedGrams, 8);
@@ -116,10 +119,14 @@ try {
 
   // (round 3) energy of the booked prints: print time x the printer's power, as the print's sheet reckons it; a cancelled print counts nothing
   const rows = [{ job: { printerId: 'a', estimatedMinutes: 60 }, result: 'erfolg' }, { job: { printerId: 'x', estimatedMinutes: 30 }, result: 'fehldruck' },
-    { job: { printerId: 'a', estimatedMinutes: 600 }, result: 'abgebrochen' }, { job: { printerId: 'a', estimatedMinutes: NaN }, result: 'erfolg' }];
+    { job: { printerId: 'a', estimatedMinutes: 600, status: 'abgebrochen' }, result: 'abgebrochen' }, { job: { printerId: 'a', estimatedMinutes: NaN }, result: 'erfolg' }];
   assert.equal(druckenergie(rows, [{ id: 'a', wattage: 120 }], 100), 0.17);
   assert.equal(druckenergie([], [], 100), 0);
   assert.equal(druckenergie(rows.slice(0, 1), [{ id: 'a' }], 90), 0.09);
+  // (round 3, fix) a print that failed after a quarter of its time, and a cancelled one that ran half an hour, count the hours they ran
+  const kurz = [{ job: { printerId: 'a', estimatedMinutes: 240, status: 'fehlgeschlagen', startedAt: iso(-200), finishedAt: iso(-140) }, result: 'fehldruck' },
+    { job: { printerId: 'a', estimatedMinutes: 240, status: 'abgebrochen', startedAt: iso(-100), finishedAt: iso(-70) }, result: 'abgebrochen' }];
+  assert.equal(druckenergie(kurz, [{ id: 'a', wattage: 100 }], 100), 0.15);
   // which running print the world shows: the picked one, else a due result (the standard printer's first), else the standard printer's
   const lauf = (id, printerId, resultDue) => ({ id, printerId, resultDue, status: 'läuft' });
   const zwei = [lauf('x', 'a'), lauf('y', 'b', true)];
@@ -130,7 +137,66 @@ try {
   assert.equal(hauptdruck([lauf('x', 'a', true), lauf('y', 'b', true)], 'b').id, 'y');
   assert.equal(hauptdruck([lauf('x', 'a'), lauf('y', 'b')]).id, 'x');
   assert.equal(hauptdruck([], 'a'), undefined);
-  console.log('OK Druckwelt · Energie aus gebuchten Drucken, der Druck, der dich braucht, zuerst');
+  // (round 3, fix druck-3) the row of a printer: an app print that runs keeps its line while a linked printer does not report work
+  const zeile = (due, job, cloud, busy) => zeilenquelle({ due, job, cloud, busy });
+  assert.equal(zeile(false, true, true, false), 'app');      // link down, printer idle or no state yet: the app's print stays
+  assert.equal(zeile(false, true, true, true), 'cloud');     // the printer reports work: its numbers
+  assert.equal(zeile(false, false, true, false), 'cloud');   // nothing entered in the app: what the cloud says
+  assert.equal(zeile(false, true, false, false), 'app');
+  assert.equal(zeile(true, true, true, false), 'buchen');
+  assert.equal(zeile(true, true, true, true), 'cloud');
+  assert.equal(zeile(false, false, false, false), 'ruhe');
+  // (round 3, fix druck-5) a due result on a printer that reports work: the ring keeps the live numbers, the button still calls for the booking
+  assert.deepEqual(hauptstand(true, true), { faellig: false, buchen: true });
+  assert.deepEqual(hauptstand(true, false), { faellig: true, buchen: true });
+  assert.deepEqual(hauptstand(false, true), { faellig: false, buchen: false });
+  // (round 3, fix) the start button is heavy only for a clean start while no result waits; a start against a warning is plain
+  assert.deepEqual(startknopf({ ready: true }), { primary: true, text: 'Start eintragen' });
+  assert.deepEqual(startknopf({ ready: true, reason: WARTUNG_UEBER }), { primary: false, text: 'Start trotzdem eintragen' });
+  assert.deepEqual(startknopf({ ready: true, reason: 'Keine Rolle zugeordnet' }), { primary: false, text: 'Start eintragen' });
+  assert.deepEqual(startknopf({ ready: true }, 1), { primary: false, text: 'Start eintragen' });
+  assert.deepEqual(startknopf({ ready: false, reason: 'Drucker offline' }), { primary: false, text: 'Start eintragen' });
+  // (round 3, fix druck-7) a first print that was only cancelled draws no statistics of zeros; booked grams or a real print do
+  const nurAbbruch = druckhistorie([done(1, { status: 'abgebrochen', gramsUsed: undefined })], now, { days: 30 });
+  assert.equal(nurAbbruch.rows.length, 1);
+  assert.equal(statistikZeigen(nurAbbruch), false);
+  assert.equal(statistikZeigen(druckhistorie([done(1, { status: 'abgebrochen', gramsUsed: 4 })], now, { days: 30 })), true);
+  assert.equal(statistikZeigen(druckhistorie([done(1)], now, { days: 30 })), true);
+  assert.equal(statistikZeigen(druckhistorie([], now)), false);
+  // (round 3, fix druck-2) a project is not "blocked" by overdue maintenance: the plan offers the start with a warning, the project agrees
+  const { isProjectBlocked } = await vite.ssrLoadModule('/src/store.ts');
+  const seed = makeSeed(new Date(now));
+  const organizer = seed.projects.find(p => p.id === 'p-organizer');
+  const slot = druckplan(seed, now).queue.find(q => q.job.projectId === 'p-organizer');
+  assert.equal(slot.ready, true);
+  assert.equal(slot.reason, WARTUNG_UEBER);
+  assert.equal(isProjectBlocked(organizer, seed, now), false);
+  const knapp = seed.spools.map(sp => sp.id === slot.job.spoolId ? { ...sp, remainingGrams: 1 } : sp);
+  assert.equal(isProjectBlocked(organizer, { ...seed, spools: knapp }, now), true);   // missing material still blocks
+  // (round 3, fix druck-1) the tab a device sheet opens on; the sheet asks once (src/forms/Kleine.tsx), so a tick never flips it
+  const { geraetReiter } = await vite.ssrLoadModule('/src/lib/wartungsplan.ts');
+  const mittag = +new Date(2026, 11, 17, 12);
+  const geraet = (kind, ...due) => ({ kind, maintenance: due.map(([min, done]) => ({ due: new Date(mittag + min * 60_000).toISOString(), done: !!done })) });
+  assert.equal(geraetReiter(geraet('drucker', [-1440]), mittag), 'wartung');
+  assert.equal(geraetReiter(geraet('drucker', [11 * 60]), mittag), 'wartung');          // due today 23:00
+  assert.equal(geraetReiter(geraet('drucker', [13 * 60]), mittag), 'stand');            // due tomorrow 01:00
+  assert.equal(geraetReiter(geraet('drucker', [-1440, true], [7 * 1440]), mittag), 'stand');   // the due point is ticked, its successor lies ahead
+  assert.equal(geraetReiter(geraet('werkzeug', [-1440]), mittag), 'stand');
+  assert.equal(geraetReiter(geraet('trockner'), mittag), 'stand');
+  assert.equal(geraetReiter(undefined, mittag), 'stand');
+  // (round 3, asked by the material part) the row of a dryer: what dries in it and until when
+  const rollen = [{ id: 'rot', label: 'PETG Rot' }, { id: 'blau', label: 'PLA Blau' }];
+  const trocknen = (spoolId, min, deviceId) => ({ spoolId, deviceId, due: min === undefined ? undefined : new Date(mittag + min * 60_000).toISOString() });
+  assert.equal(trocknerZeile([], rollen, 't1', true, mittag), undefined);
+  assert.equal(trocknerZeile([trocknen('rot', 150, 't1')], rollen, 't1', true, mittag), 'trocknet: PETG Rot bis 14:30');
+  assert.equal(trocknerZeile([trocknen('rot', 150, 't1')], rollen, 't2', false, mittag), undefined);
+  assert.equal(trocknerZeile([trocknen('rot', 150)], rollen, 't1', true, mittag), 'trocknet: PETG Rot bis 14:30');     // no dryer named: the first one
+  assert.equal(trocknerZeile([trocknen('rot', 150)], rollen, 't2', false, mittag), undefined);
+  assert.equal(trocknerZeile([trocknen('blau', 300, 't1'), trocknen('rot', 150, 't1')], rollen, 't1', true, mittag), 'trocknet: PETG Rot bis 14:30 und eine weitere');
+  assert.equal(trocknerZeile([trocknen('weg', -5, 't1')], rollen, 't1', true, mittag), 'Trocknung fertig: Rolle herausnehmen');
+  assert.match(trocknerZeile([trocknen('rot', 14 * 60, 't1')], rollen, 't1', true, mittag), /^trocknet: PETG Rot bis 18\.12\. 02:00$/);
+  assert.equal(trocknerZeile([trocknen('rot', undefined, 't1')], rollen, 't1', true, mittag), 'trocknet: PETG Rot');
+  console.log('OK Druckwelt · Energie aus gebuchten Drucken, der Druck, der dich braucht, zuerst, Zeile, Startknopf, Statistik, kein Block durch Wartung, Reiter des Geräte-Bogens, Zeile des Trockners');
 } finally {
   await vite.close();
 }

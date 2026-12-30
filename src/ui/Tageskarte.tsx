@@ -7,6 +7,7 @@ import { fmtLongDate, fmtTime, fmtNum } from '../lib/format';
 import { todayDaily, wmo, hasPlace } from '../lib/weather';
 import { resolveSeason, SEASON_META, daysUntilNextSeason, type Season } from '../lib/season';
 import { sunTurn } from '../lib/sun';
+import { jetztWerte } from '../lib/wetterlage';
 import { WetterBild } from './WetterBild';
 import { wmo as wmoKind } from '../lib/weather';
 import { ASSET_VERSION } from '../scene/Island';
@@ -116,7 +117,8 @@ function Tagesbogen({ rise, set, at, marks, flach }: { rise: number; set: number
 export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: string; variant: 'mobil' | 'desktop' }) {
   const { settings, weather } = useStore(useShallow((st) => ({ settings: st.settings, weather: st.weather })));
   const desktop = variant === 'desktop';
-  const cur = weather?.data.hourly.length ? weather.data.current : undefined;
+  // the weather right now: measured while fresh, else the running hour of the stored forecast, never an old value as the present (lib/wetterlage.ts)
+  const cur = jetztWerte(weather?.data, now) ?? undefined;
   const today = todayDaily(weather?.data, now);
   const season = resolveSeason(settings.season, now);
   const SeasonIcon = SEASON_ICON[season];
@@ -172,7 +174,7 @@ export function Tageskarte({ now, pvStart, variant }: { now: Date; pvStart?: str
           <span className="tk__date"><b>{weekday}</b><span>{rest.join(', ')}</span></span>
         </div>
         <div className="tk__wx">
-          {cur ? <>{desktop ? null : himmel ? <span className="tk__luft" /> : <WetterBild code={cur.code} isDay={cur.isDay} width={88} />}<div className="tk__temp tk__temp--tipp" title="Zur Wetterwelt" aria-label={`${fmtNum(cur.temp)} °C, ${wmo(cur.code).label}: zur Wetterwelt`} {...tipp(zumWetter)}>{desktop ? <WetterBild code={cur.code} isDay={cur.isDay} width={46} /> : null}<b>{fmtNum(cur.temp)} °C</b></div><span className="small">{wmo(cur.code).label}</span><span className="xs muted"><OrtKnopf name={settings.location.name} kurz /> · Open-Meteo</span>{motto ? <p className="tk__motto">{motto}</p> : null}</> : !hasPlace(settings.location) ? <KeinOrt /> : <span className="muted small">{weather?.error ? 'Wetter nicht verfügbar' : 'Wetter …'}</span>}
+          {cur ? <>{desktop ? null : himmel ? <span className="tk__luft" /> : <WetterBild code={cur.code} isDay={cur.isDay} width={88} />}<div className="tk__temp tk__temp--tipp" title="Zur Wetterwelt" aria-label={`${fmtNum(cur.temp)} °C, ${wmo(cur.code).label}${cur.art === 'vorhersage' ? ', laut Vorhersage' : ''}: zur Wetterwelt`} {...tipp(zumWetter)}>{desktop ? <WetterBild code={cur.code} isDay={cur.isDay} width={46} /> : null}<b>{fmtNum(cur.temp)} °C</b></div><span className="small">{wmo(cur.code).label}</span><span className="xs muted"><OrtKnopf name={settings.location.name} kurz /> · {cur.art === 'vorhersage' ? 'Vorhersage' : 'Open-Meteo'}</span>{motto ? <p className="tk__motto">{motto}</p> : null}</> : !hasPlace(settings.location) ? <KeinOrt /> : <span className="muted small">{weather?.data.hourly.length ? 'Vorhersage nicht mehr aktuell' : weather?.error ? 'Wetter nicht verfügbar' : 'Wetter …'}</span>}
         </div>
       </div>
       {today ? (

@@ -56,4 +56,25 @@ const libF = [{ id: '21', type: 'PETG', name: 'PETG Basic', color: '#ffffff', re
 b = bibliothekAbgleich(libF, ['X2D'], frueher, { anlegen: true });
 ok('library: an earlier spool is matched by its tray (not by the first of that colour), gets the proper name; nothing is doubled', b.neu === 1 && b.rollen.find((s) => s.id === 's-a')?.bambuUid === 'w1' && b.rollen.find((s) => s.id === 's-a')?.label === 'PETG Basic Weiß' && b.rollen.find((s) => s.id === 's-b')?.bambuUid === 'sup' && b.rollen.find((s) => s.id === 's-b')?.label === 'Support for PLA Natur' && b.rollen.find((s) => s.bambuUid === 'w2')?.label === 'PETG Basic Weiß #2', JSON.stringify(b.rollen.map((s) => [s.id, s.label, s.bambuUid])));
 ok('library: without making, unknown spools stay out', bibliothekAbgleich(L, [], [], { anlegen: false }).rollen.length === 0);
+// (Runde 3) a spool put away as used up (emptiedAt) and the sync
+const alt = { id: 's-alt', label: 'PLA Schwarz', material: 'PLA', brand: '', colorName: 'Schwarz', colorHex: '#000000', initialGrams: 1000, remainingGrams: 0, reservedGrams: 0, location: 'Regal A1', emptiedAt: '2026-12-01T10:00:00.000Z' };
+const neuT = { slot: 0, type: 'PLA', name: 'PLA Basic', color: '#000000', remain: 100, grams: 1000, tag: true, uid: 'n1' };
+const nur = (x) => ({ ...x, rollen: x.rollen.filter((s) => s.material === 'PLA') });   // (the printer of dev() also carries a support roll)
+for (const anlegen of ['alle', 'marke']) { r = nur(rollenAbgleich(dev([neuT]), [alt], { anlegen, newId }));
+  ok(`used up: a hand-made used-up spool is not taken for a new tagged roll (${anlegen})`, r.rollen.length === 1 && r.rollen[0].id === 's-bn1' && r.rollen[0].bambuUid === 'n1' && r.rollen[0].remainingGrams === 1000 && !r.rollen[0].emptiedAt, JSON.stringify(r.rollen)); }
+r = nur(rollenAbgleich(dev([{ slot: 0, type: 'PLA', color: '#000000' }]), [alt], { anlegen: 'alle', newId }));
+ok('used up: nor for a roll without a mark', r.rollen.length === 1 && r.rollen[0].id !== 's-alt' && !r.rollen[0].emptiedAt, JSON.stringify(r.rollen));
+b = bibliothekAbgleich([{ id: '8', type: 'PLA', name: 'PLA Basic', color: '#000000', rest: 1000, gewicht: 1000, inPrinter: true, dev: 0, ams: 0, slot: 0 }], ['X2D'], [{ ...alt, location: 'AMS A1' }], { anlegen: true });
+ok('used up: the library does not take it either, not by tray and not by colour', b.neu === 1 && b.geaendert === 0 && b.rollen[0].id === 's-blib8', JSON.stringify(b.rollen));
+b = bibliothekAbgleich([{ id: '8', type: 'PLA', name: 'PLA Basic', color: '#000000', rest: 1000, gewicht: 1000 }], [], [alt], { anlegen: true });
+ok('used up: nor a library roll on the shelf', b.neu === 1 && b.geaendert === 0 && b.rollen[0].id === 's-blib8', JSON.stringify(b.rollen));
+const altMarke = { ...alt, id: 's-bn1', bambuUid: 'n1' };
+r = nur(rollenAbgleich(dev([{ ...neuT, remain: 0 }]), [altMarke], { anlegen: 'alle', newId }));
+ok('used up: a tagged roll stays known (not made again) and stays put away while the tray reports nothing on it', r.rollen.every((s) => s.id === 's-bn1' && !!s.emptiedAt), JSON.stringify(r.rollen));
+r = nur(rollenAbgleich(dev([{ ...neuT, remain: 40 }]), [altMarke], { anlegen: 'marke', newId }));
+ok('used up: the same mark back in a tray with filament on it stands in the stock again', r.rollen.length === 1 && r.rollen[0].id === 's-bn1' && !('emptiedAt' in r.rollen[0]) && r.rollen[0].remainingGrams === 400 && r.rollen[0].location === 'AMS A1', JSON.stringify(r.rollen));
+b = bibliothekAbgleich([{ id: '8', type: 'PLA', name: 'PLA Basic', color: '#000000', rest: 300, gewicht: 1000, uid: 'n1' }], [], [altMarke], { anlegen: true });
+ok('used up: the library\'s list alone does not bring a put-away roll back', b.neu === 0 && b.rollen.every((s) => !!s.emptiedAt), JSON.stringify(b.rollen));
+b = bibliothekAbgleich([{ id: '8', type: 'PLA', name: 'PLA Basic', color: '#000000', rest: 300, gewicht: 1000, uid: 'n1', inPrinter: true, dev: 0, ams: 0, slot: 1 }], ['X2D'], [altMarke], { anlegen: true });
+ok('used up: the library brings it back when it sits in a printer with filament', b.neu === 0 && b.geaendert === 1 && !('emptiedAt' in b.rollen[0]) && b.rollen[0].location === 'AMS A2' && b.rollen[0].remainingGrams === 300, JSON.stringify(b.rollen));
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

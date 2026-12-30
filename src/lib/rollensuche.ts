@@ -21,10 +21,18 @@ export const freiGramm = (s: Pick<Rolle, 'remainingGrams' | 'reservedGrams'>) =>
 /** Spools that still stand in the shelf: everything that was not put away as used up. */
 export const imRegal = <T extends { emptiedAt?: string }>(spools: readonly T[]): T[] => spools.filter((s) => !s.emptiedAt);
 export const aufgebraucht = <T extends { emptiedAt?: string }>(spools: readonly T[]): T[] => spools.filter((s) => !!s.emptiedAt);
+/**
+ * (Runde 3) What a select offers for NEW work (a print, a need, a slot): the spools in the shelf. A used-up spool that is already
+ * chosen there stays in the list, so the field still names it (history stays true); `rollenwahlname` marks it.
+ */
+export const waehlbar = <T extends { id: string; emptiedAt?: string }>(spools: readonly T[], gewaehlt?: string): T[] => spools.filter((s) => !s.emptiedAt || s.id === gewaehlt);
+export const rollenwahlname = (s: { label: string; emptiedAt?: string }) => (s.emptiedAt ? `${s.label} (aufgebraucht)` : s.label);
+/** The quiet sign of the Material island and the tile on the phone: the spools in the shelf ("1 Rolle", "9 Rollen"); nothing without one. */
+export const rollenschild = (spools: readonly { emptiedAt?: string }[]): string | undefined => { const n = imRegal(spools).length; return n ? `${n} ${n === 1 ? 'Rolle' : 'Rollen'}` : undefined; };
 
 /** Empty (nothing on it), low (less free than the threshold) or good. One threshold for the whole app: FAST_LEER_G (src/lib/tagwerk.ts). */
 export function rollenzustand(s: Pick<Rolle, 'remainingGrams' | 'reservedGrams'>, grenze: number): Rollenzustand {
-  return s.remainingGrams <= 0 ? 'leer' : freiGramm(s) < grenze ? 'wenig' : 'gut';
+  return !(s.remainingGrams >= 0.5) ? 'leer' : freiGramm(s) < grenze ? 'wenig' : 'gut';   // (below half a gram the sheet reads "0 g" and calls the spool empty: src/lib/rollenform.ts)
 }
 
 export interface Suchrahmen {

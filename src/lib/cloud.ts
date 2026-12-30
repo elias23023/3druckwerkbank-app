@@ -1,8 +1,11 @@
 /**
- * Konto und Synchronisation direkt auf Hostinger: kleine PHP-Schnittstelle unter /api (gleiche Domain, Sitzung per httpOnly-Cookie),
- * Daten in MySQL auf demselben Server. Anmeldung mit E-Mail/Passwort oder mit Google (ID-Token per Google Identity Services,
- * serverseitig geprüft). Ist die Schnittstelle nicht eingerichtet (kein Server, keine Konfiguration), bleibt alles aus und die
- * Daten liegen wie bisher nur im Browser. Synchronisiert wird nur „Meine Werkstatt“.
+ * Konto und Abgleich: the Node.js server (server/) answers under /api on the same domain, the session is an httpOnly cookie.
+ * Sign-in with e-mail and password or with Google (ID token of Google Identity Services, checked by the server). Without a
+ * server (a static copy of the app, the preview, the installed app without network at its first start) or with a server that
+ * is not configured everything stays off and the data lies in the browser only. Synced is only „Meine Werkstatt“, entry by
+ * entry over the live channel (src/lib/live.ts, loaded when somebody signs in).
+ * (Until 30.12. the tree held a second way, live until 10.11.: PHP files under public/api with one stored state per account,
+ * chosen at build time with VITE_API. The variable switches nothing any more; the git history has the old way.)
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { storeWriteFailed, useStore } from '../store';
@@ -17,9 +20,6 @@ export interface CloudUser { id: number; email: string; name?: string | null; av
 export interface CloudHealth { configured: boolean; google: boolean; googleClientId?: string | null; user: CloudUser | null; private?: boolean; /** Node server: it can send mail (confirmation, new password, invitations) */ mail?: boolean; /** one line of the operator: whom to ask (not sent by today's server) */ contact?: unknown }
 
 const API = '/api';
-// Umstieg von PHP auf den Node.js-Server: gleiche Aufrufe, andere Adressen (/auth.php?a=login wird /auth/login). Gesteuert beim Build über VITE_API=node.
-const NODE_API = import.meta.env.VITE_API === 'node';
-const route = (p: string) => (NODE_API ? p.replace(/\.php\?a=/, '/').replace(/\.php$/, '') : p);
 /**
  * Every call notes whether the server could be reached (`AuthState.reach`): no answer at all, an answer that is not the server's
  * (the CDN's 502 page) and 502/503/504 count as "away", any answer the server wrote as "there". A failed call never says
@@ -27,11 +27,11 @@ const route = (p: string) => (NODE_API ? p.replace(/\.php\?a=/, '/').replace(/\.
  */
 async function call<T = Record<string, unknown>>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   let r: Response;
-  try { r = await fetch(`${API}${route(path)}`, { method: init?.method ?? (init?.json !== undefined ? 'POST' : 'GET'), credentials: 'same-origin', headers: init?.json !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: init?.json !== undefined ? JSON.stringify(init.json) : undefined }); }
+  try { r = await fetch(`${API}${path}`, { method: init?.method ?? (init?.json !== undefined ? 'POST' : 'GET'), credentials: 'same-origin', headers: init?.json !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: init?.json !== undefined ? JSON.stringify(init.json) : undefined }); }
   catch { lost(); throw Object.assign(new Error(NETZ), { kind: 'netz' }); }
   let j: Record<string, unknown> | null = null;
   try { j = await r.json(); } catch { j = null; }
-  if (!j || typeof j !== 'object') { // z. B. SPA-Fallback statt PHP (200), or the page of a proxy in front of a server that is down (5xx)
+  if (!j || typeof j !== 'object') { // the page of the app instead of the server (200: a static copy without a server), or the page of a proxy in front of a server that is down (5xx)
     if (r.status >= 500) lost();
     throw Object.assign(new Error(r.status >= 500 ? 'Der Server antwortet gerade nicht.' : 'Konto-Dienst nicht erreichbar.'), { kind: 'no_api', status: r.status });
   }
@@ -41,7 +41,7 @@ async function call<T = Record<string, unknown>>(path: string, init?: RequestIni
       kind: String(j.kind ?? ''), status: r.status, coll: j.coll, id: j.id,
     });
   }
-  if (path !== '/health.php') found();
+  if (path !== '/health') found();
   return j as T;
 }
 
@@ -69,8 +69,8 @@ const knownOut = (k: Known | null): KnownAccount | null => (k ? { id: k.id, emai
 let auth: AuthState = { ready: false, configured: false, google: false, user: null, reach: 'ok', last: knownOut(readKnown()), ended: false };
 const authListeners = new Set<() => void>();
 // Private pictures stored by the service worker (public/sw.js, `/api/files/…`) belong to the signed-in account: whenever the server names
-// an account, the store is checked against it (`setAuth`), and it is emptied whenever the account leaves (`forgetFiles`). Node build only.
-const forgetFiles = (): Promise<void> => (NODE_API ? clearFileCache() : Promise.resolve());
+// an account, the store is checked against it (`setAuth`), and it is emptied whenever the account leaves (`forgetFiles`).
+const forgetFiles = (): Promise<void> => clearFileCache();
 let era = 0; // counts every change of who is signed in here: an answer of /health that was asked before the change says nothing about now
 const setAuth = (patch: Partial<AuthState>) => {
   // Private site: the workshop stays in this browser when a session ends (`sessionEnded`), so the account that signs in next may
@@ -92,7 +92,7 @@ const setAuth = (patch: Partial<AuthState>) => {
     patch = { ...patch, last: knownOut(k) };
   }
   auth = { ...auth, ...patch }; auth.ended = auth.ready && auth.reach === 'ok' && !auth.user && !!auth.last;
-  if (NODE_API && patch.user) keepFileCacheFor(patch.user.id);
+  if (patch.user) keepFileCacheFor(patch.user.id);
   authListeners.forEach((l) => l());
 };
 export function useAuth(): AuthState { return useSyncExternalStore((l) => { authListeners.add(l); return () => authListeners.delete(l); }, () => auth); }
@@ -143,7 +143,7 @@ export function askHealth(): Promise<void> {
   if (asking) return asking;
   asked = true; if (healthTimer) { clearTimeout(healthTimer); healthTimer = null; }
   const at = era; let stale = false;
-  asking = call<CloudHealth>('/health.php').then((h) => {
+  asking = call<CloudHealth>('/health').then((h) => {
     privateSite = !!h.private; healthTry = 0;
     // Somebody signed in or out here while the question was on its way: the answer names who was signed in before that. It
     // must not sign the account in again after „Abmelden“, nor end the session of one who has just signed in. Asked once more.
@@ -185,16 +185,18 @@ if (typeof window !== 'undefined') {
 export function useCloudBoot() { useEffect(() => { void loadHealth(); }, []); }
 export const cloudConfigured = () => auth.configured;
 export const useAuthUser = () => auth.user; // aktueller Wert ohne Hook, für einmalige Abfragen
+/** Nobody is signed in, but an account is known in this browser and the server has not said yet (or cannot say right now) whether its session lives: it may still arrive. Read without a hook. */
+export const accountPending = () => !auth.user && !!auth.last && (!auth.ready || auth.reach === 'weg');
 
 // ---- Auth ----
-export async function signInWithEmail(email: string, password: string) { const r = await call<{ user: CloudUser }>('/auth.php?a=login', { json: { email, password } }); setAuth({ user: r.user }); return r.user; }
-/** Registrieren. Mit dem Node.js-Server und Mailversand kommt statt des Kontos `null` zurück: dann wartet das Konto auf den Link aus der Bestätigungs-Mail. */
-export async function signUpWithEmail(email: string, password: string): Promise<CloudUser | null> { const r = await call<{ user?: CloudUser; pending?: boolean }>('/auth.php?a=register', { json: { email, password } }); if (!r.user) return null; setAuth({ user: r.user }); return r.user; }
+export async function signInWithEmail(email: string, password: string) { const r = await call<{ user: CloudUser }>('/auth/login', { json: { email, password } }); setAuth({ user: r.user }); return r.user; }
+/** Registrieren. Kann der Server Mails senden, kommt statt des Kontos `null` zurück: dann wartet das Konto auf den Link aus der Bestätigungs-Mail. */
+export async function signUpWithEmail(email: string, password: string): Promise<CloudUser | null> { const r = await call<{ user?: CloudUser; pending?: boolean }>('/auth/register', { json: { email, password } }); if (!r.user) return null; setAuth({ user: r.user }); return r.user; }
 /** Link aus der Bestätigungs-Mail einlösen: legt das Konto an und meldet an. */
-export async function confirmEmail(token: string) { const r = await call<{ user: CloudUser }>('/auth.php?a=confirm', { json: { token } }); setAuth({ user: r.user }); return r.user; }
-export async function signInWithGoogleCredential(credential: string) { const r = await call<{ user: CloudUser }>('/auth.php?a=google', { json: { credential } }); setAuth({ user: r.user }); return r.user; }
-export async function sendPasswordReset(email: string) { await call('/auth.php?a=reset-request', { json: { email } }); }
-export async function resetPassword(token: string, password: string) { const r = await call<{ user: CloudUser }>('/auth.php?a=reset', { json: { token, password } }); setAuth({ user: r.user }); return r.user; }
+export async function confirmEmail(token: string) { const r = await call<{ user: CloudUser }>('/auth/confirm', { json: { token } }); setAuth({ user: r.user }); return r.user; }
+export async function signInWithGoogleCredential(credential: string) { const r = await call<{ user: CloudUser }>('/auth/google', { json: { credential } }); setAuth({ user: r.user }); return r.user; }
+export async function sendPasswordReset(email: string) { await call('/auth/reset-request', { json: { email } }); }
+export async function resetPassword(token: string, password: string) { const r = await call<{ user: CloudUser }>('/auth/reset', { json: { token, password } }); setAuth({ user: r.user }); return r.user; }
 /** Abmelden gilt erst, wenn der Server die Sitzung beendet hat (sonst wäre man nach dem Neuladen wieder angemeldet). */
 /**
  * Private site: takes the workshop out of this browser's storage. True when it is gone; writing is then switched off, so nothing
@@ -243,7 +245,7 @@ export function saveWarning(): string | null {
   if (syncState.status === 'konflikt') return 'Bitte wähle im Konto zuerst den richtigen Stand.';
   if (syncState.status === 'fehler') return syncState.error || 'Der Abgleich ist noch offen.';
   if (syncState.status !== 'bereit' || currentUser !== auth.user.id ||
-      (NODE_API ? !livePending || livePending() : !armed || pushing || pushTimer || JSON.stringify(snapshot()) !== lastSerialized))
+      !livePending || livePending())
     return 'Noch nicht alle Änderungen sind im Konto gespeichert.';
   return null;
 }
@@ -256,12 +258,12 @@ const copyMark = (): { userId?: unknown; wid?: unknown } | null => { try { retur
 let copyRemoved = false;
 let leaving = false; // the account is being deleted: the server reports its workshops as gone while it works, the live sync must not start anew
 /**
- * Node build: the copy in this browser is the workshop of somebody else (the account is a member there, not the owner, or not even
+ * The copy in this browser is the workshop of somebody else (the account is a member there, not the owner, or not even
  * that any more). The server is asked, so this works only while the session lives; without an answer the copy counts as the account's
  * own and stays, as it always did.
  */
 async function foreignCopy(): Promise<boolean> {
-  const u = auth.user; if (!NODE_API || !u) return false;
+  const u = auth.user; if (!u) return false;
   let wid = place?.userId === u.id ? place.wid : 0;
   if (!wid) { try { const m = JSON.parse(localStorage.getItem(LIVE_META) ?? 'null') as { userId?: number; wid?: number } | null; if (m && m.userId === u.id) wid = Number(m.wid) || 0; } catch { /* no storage */ } }
   if (!wid) return false;
@@ -277,7 +279,7 @@ async function foreignCopy(): Promise<boolean> {
  */
 export async function clearDeviceCopy(all = true): Promise<boolean> {
   if (auth.user) return false;
-  if (NODE_API && liveLoaded) { try { (await liveMod()).stop(); } catch { /* nothing runs */ } }
+  if (liveLoaded) { try { (await liveMod()).stop(); } catch { /* nothing runs */ } }
   try { for (const k of all ? [LIVE_META, META_KEY, BACKUP_KEY, KONTO_KEY] : [LIVE_META]) localStorage.removeItem(k); } catch { /* no storage */ }
   if (all && auth.last) setAuth({ last: null });
   if (isDemo) { try { localStorage.removeItem(ECHT_KEY); } catch { /* no storage */ } return true; } // the example is open: the other workspace is only a stored text
@@ -295,7 +297,7 @@ export function deviceCopy(): SyncCounts | null {
 /** The private mode of the server (known once the server has answered): leaving the account empties this browser. */
 export const isPrivateSite = () => privateSite;
 /**
- * Deletes the account for good (Node server, `POST /auth/delete`; an account without a password sends an empty one and needs a
+ * Deletes the account for good (`POST /auth/delete`; an account without a password sends an empty one and needs a
  * sign-in younger than ten minutes). Called by the red button only. Afterwards this browser is signed out the way `signOut` does
  * it, the stored private pictures included. `private`: the page reloads to the sign-in page, nothing of the workshop stays here.
  * Otherwise the copy in this browser stays as plain local data (its marks of the sync go, so a later account takes it as a new
@@ -303,7 +305,7 @@ export const isPrivateSite = () => privateSite;
  */
 export async function deleteAccount(password: string): Promise<{ private: boolean; foreign: boolean }> {
   const account = auth.user;
-  if (!NODE_API || !account) throw Object.assign(new Error('Nicht angemeldet.'), { status: 401, kind: 'auth' });
+  if (!account) throw Object.assign(new Error('Nicht angemeldet.'), { status: 401, kind: 'auth' });
   await flushSync(); // what was typed into a workshop of others still goes there
   const foreign = await foreignCopy();
   if (account.id !== auth.user?.id) throw Object.assign(new Error('Nicht angemeldet.'), { status: 401, kind: 'auth' }); // (the account, not the object: every answer of /health brings a new object for the same account)
@@ -348,7 +350,7 @@ async function endSession(everywhere: boolean, ask: SignOutAsk = browserAsk) {
     if (account?.id !== auth.user?.id) throw new Error('Das Konto hat sich geändert. Bitte prüfe die Anmeldung.'); // the question stood open for a while
   }
   let r: { private?: boolean };
-  try { r = await call<{ private?: boolean }>(everywhere ? '/auth.php?a=logout-all' : '/auth.php?a=logout', { json: {} }); }
+  try { r = await call<{ private?: boolean }>(everywhere ? '/auth/logout-all' : '/auth/logout', { json: {} }); }
   // „Überall abmelden“ needs a session, and this one was gone already. That is the end of a session, not a sign-out: the sheet
   // shows the sign-in again, and nothing says "auf allen Geräten abgemeldet" (the sessions on the other devices may live on).
   // Private site: the person pressed a button that promises to leave nothing in this browser, so this browser is emptied as
@@ -372,7 +374,6 @@ async function endSession(everywhere: boolean, ask: SignOutAsk = browserAsk) {
 /** What the sign-out that just ended has to say (once, as a hint). */
 export const signOutNote = (everywhere = false) => (everywhere ? 'Auf allen Geräten abgemeldet.' : 'Abgemeldet.') + (copyRemoved ? ' Die Kopie der fremden Werkstatt ist von diesem Gerät entfernt.' : '');
 export const signOut = (ask?: SignOutAsk) => endSession(false, ask);
-export const canSignOutEverywhere = NODE_API;
 export const signOutEverywhere = (ask?: SignOutAsk) => endSession(true, ask);
 
 /** Google Identity Services laden und den offiziellen Knopf in ein Element rendern. */
@@ -398,29 +399,24 @@ const listeners = new Set<() => void>();
 const setSync = (patch: Partial<SyncState>) => { syncState = { ...syncState, ...patch }; listeners.forEach((l) => l()); };
 export function useSyncState(): SyncState { return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => syncState); }
 
-const META_KEY = '3druckwerkbank:cloud';
+const META_KEY = '3druckwerkbank:cloud'; // the record of the old PHP sync (one stored state per account): never written any more, only removed where the copy on this device goes
 const BACKUP_KEY = '3druckwerkbank:echt:sicherung';
-/** remoteUpdatedAt: zuletzt bekannter Stand im Konto; syncedHash: Prüfsumme des zuletzt abgeglichenen lokalen Standes (erkennt Änderungen, die ohne Verbindung oder in einem anderen Tab entstanden sind). */
-interface CloudMeta { remoteUpdatedAt?: string; dirty?: boolean; userId?: number; syncedHash?: string }
-const readMeta = (): CloudMeta => { try { return JSON.parse(localStorage.getItem(META_KEY) ?? '{}') ?? {}; } catch { return {}; } };
-const writeMeta = (m: CloudMeta) => { try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch { /* voll oder gesperrt */ } };
 const hash = (str: string): string => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return `${(h >>> 0).toString(36)}.${str.length}`; };
 
 function snapshot(): PersistedState {
   const s = useStore.getState();
   return { version: 1, seededAt: s.seededAt, projects: s.projects, devices: s.devices, spools: s.spools, tasks: s.tasks, prints: s.prints, reports: s.reports, appointments: s.appointments, shopping: s.shopping, settings: s.settings, energy: s.energy };
 }
-const refs = () => { const s = useStore.getState(); return [s.projects, s.devices, s.spools, s.tasks, s.prints, s.reports, s.appointments, s.shopping, s.settings, s.energy]; };
 const hasData = (s: PersistedState | null | undefined) => !!s && [s.projects, s.spools, s.prints, s.tasks, s.devices, s.reports, s.appointments, s.shopping].some((a) => Array.isArray(a) && a.length > 0);
 const counts = (s: PersistedState, updatedAt?: string | null): SyncCounts => ({ projects: (s.projects ?? []).filter((p) => !p.deletedAt).length, spools: (s.spools ?? []).length, devices: (s.devices ?? []).length, updatedAt: updatedAt ?? undefined });
 /** Kopie des lokalen Standes, bevor er durch den Stand aus dem Konto ersetzt wird (eine Kopie, wird überschrieben). */
 type Place = { userId: number; wid: number };
-let place: Place | null = null; // Node build: account and workshop that src/lib/live.ts has opened
+let place: Place | null = null; // account and workshop that src/lib/live.ts has opened
 // Read the verified workshop only. A remembered selection may belong to another account.
 export function aktuelleWerkstatt(userId: number) {
   return place?.userId === userId ? place.wid : null;
 }
-/** `where`: the workshop this state belongs to (Node build). Without it the copy belongs to no workshop of the account and can only be looked at.
+/** `where`: the workshop this state belongs to. Without it the copy belongs to no workshop of the account and can only be looked at.
  *  Answers whether the copy is there now (true also when there was nothing to copy): whoever replaces a stand the user did not ask to lose checks it. */
 function backupLocal(reason: string, where?: Place): boolean {
   const state = snapshot(); if (!hasData(state)) return true;
@@ -428,22 +424,18 @@ function backupLocal(reason: string, where?: Place): boolean {
   try { localStorage.setItem(BACKUP_KEY, text); return localStorage.getItem(BACKUP_KEY) === text; } catch { return false; /* Speicher voll */ }
 }
 export function readBackup(): { at: string; reason: string; state: PersistedState; place?: Place } | null { try { const b = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? 'null'); return b && b.state ? b : null; } catch { return null; } }
-/** Can the backup copy come back into what is open now? Node build: only a copy taken from exactly this workshop (see `restoreBackup`). */
-export function backupFits(): boolean { const b = readBackup(); return !!b && (!NODE_API || (!!b.place && !!place && b.place.userId === place.userId && b.place.wid === place.wid)); }
+/** Can the backup copy come back into what is open now? Only a copy taken from exactly this workshop (see `restoreBackup`). */
+export function backupFits(): boolean { const b = readBackup(); return !!b && !!b.place && !!place && b.place.userId === place.userId && b.place.wid === place.wid; }
 
 // ---- the stand in the account, while the user has not chosen between it and the stand of this device ----
 type RemoteItem = { coll: string; id: string; value: Record<string, unknown> | null };
 /** The entries the account holds right now: asked afresh, so a copy made from the answer is the stand the choice would replace. */
 async function remoteEntries(): Promise<{ entries: Eintraege; settings?: unknown } | null> {
-  if (NODE_API) {
-    if (!place) return null;
-    const r = await call<{ items: RemoteItem[] }>(`/workshops/${place.wid}/items?since=0`);
-    const entries: Eintraege = {}; let settings: unknown;
-    for (const it of r.items) { if (it.value === null) continue; if (it.coll === 'settings') { if (it.id === `u${place.userId}`) settings = it.value; } else entries[`${it.coll}/${it.id}`] = it.value; }
-    return { entries, settings };
-  }
-  const r = await call<Remote>('/state.php');
-  return r.state ? { entries: eintraege(r.state as unknown as Record<string, unknown>), settings: r.state.settings } : { entries: {} };
+  if (!place) return null;
+  const r = await call<{ items: RemoteItem[] }>(`/workshops/${place.wid}/items?since=0`);
+  const entries: Eintraege = {}; let settings: unknown;
+  for (const it of r.items) { if (it.value === null) continue; if (it.coll === 'settings') { if (it.id === `u${place.userId}`) settings = it.value; } else entries[`${it.coll}/${it.id}`] = it.value; }
+  return { entries, settings };
 }
 /** Both stands as flat entries, for the account sheet to say how they differ (src/lib/verbindung.ts `vergleich`). */
 export async function conflictSides(): Promise<{ local: Eintraege; remote: Eintraege } | null> {
@@ -466,184 +458,36 @@ async function backupRemote(): Promise<void> {
   if (!kept) throw Object.assign(new Error('Der Stand aus dem Konto passt nicht in den Speicher dieses Browsers und lässt sich hier nicht sichern. Es wurde nichts ersetzt.'), { kind: 'speicher' });
 }
 
-type Remote = { state: PersistedState | null; updatedAt: string | null };
-let unsubscribe: (() => void) | null = null;
-let pushTimer: ReturnType<typeof setTimeout> | null = null;
-let retryTimer: ReturnType<typeof setTimeout> | null = null;
-let lastSerialized = '';
-let lastRefs: unknown[] = [];
-let applying = false;
-let currentUser: number | null = null;
-let gen = 0;                              // steigt bei jedem Start/Stopp: verspätete Antworten werden verworfen
-let knownRemote: string | undefined;      // Stand im Konto, den DIESER Tab geladen oder geschrieben hat
-let armed = false;                        // erst nach erfolgreichem Laden werden Änderungen hochgeschoben
-let pushing: Promise<void> | null = null;
-let again = false, againForce = false;
+let currentUser: number | null = null; // the account whose workshop the live sync holds open (null: no sync runs)
 
-const fail401 = (err: { status?: number }) => { if (err.status === 401) { sessionEnded(); return true; } return false; };
-const markSynced = (userId: number, serialized: string, updatedAt?: string | null) => { lastSerialized = serialized; lastRefs = refs(); knownRemote = updatedAt ?? undefined; writeMeta({ userId, remoteUpdatedAt: knownRemote, dirty: false, syncedHash: hash(serialized) }); };
-
-async function pushOnce(userId: number, force: boolean) {
-  const g = gen; const state = snapshot(); const serialized = JSON.stringify(state);
-  if (!force && serialized === lastSerialized) { if (syncState.status === 'speichert') setSync({ status: 'bereit' }); return; }
-  setSync({ status: 'speichert', error: undefined });
-  try {
-    const r = await call<{ updatedAt: string }>('/state.php', { method: 'PUT', json: { state, ifUpdatedAt: knownRemote, force } });
-    if (g !== gen) return;
-    markSynced(userId, serialized, r.updatedAt);
-    if (refs().some((x, i) => x !== lastRefs[i]) && JSON.stringify(snapshot()) !== serialized) { writeMeta({ ...readMeta(), dirty: true }); again = true; } // während des Speicherns weitergearbeitet
-    armed = true;
-    setSync({ status: 'bereit', lastSyncAt: r.updatedAt, error: undefined, local: undefined, remote: undefined });
-  } catch (e) {
-    if (g !== gen) return;
-    const err = e as Error & { kind?: string; status?: number };
-    writeMeta({ ...readMeta(), userId, dirty: true });
-    if (err.kind === 'conflict') { again = false; setSync({ status: 'konflikt', error: err.message, local: counts(state) }); return; }
-    if (fail401(err)) return;
-    setSync({ status: 'fehler', error: err.message });
-    if (retryTimer) clearTimeout(retryTimer);
-    retryTimer = setTimeout(() => { retryTimer = null; if (g === gen) void push(userId); }, 20_000);
-  }
-}
-/** Es läuft immer nur ein Speichervorgang; was währenddessen dazukommt, wird direkt danach gespeichert. */
-function push(userId: number, force = false): Promise<void> {
-  if (pushing) { again = true; againForce = againForce || force; return pushing; }
-  pushing = (async () => {
-    let f = force;
-    do { again = false; await pushOnce(userId, f); f = againForce; againForce = false; } while (again && currentUser === userId && syncState.status !== 'konflikt');
-  })().finally(() => { pushing = null; });
-  return pushing;
-}
-
-function applyRemote(userId: number, r: Remote) {
-  if (!r.state) return;
-  applying = true;
-  try { useStore.getState().applyCloudState(r.state); } finally { applying = false; }
-  markSynced(userId, JSON.stringify(snapshot()), r.updatedAt);
-  armed = true;
-  setSync({ status: 'bereit', lastSyncAt: r.updatedAt ?? undefined, error: undefined, local: undefined, remote: undefined });
-}
-
-/** Erster Abgleich nach der Anmeldung. Entscheidet nie stillschweigend gegen Daten: liegen auf beiden Seiten unterschiedliche Stände, wählt der Nutzer. */
-async function initialLoad(userId: number, g: number) {
-  setSync({ status: 'lädt', error: undefined });
-  let r: Remote;
-  try { r = await call<Remote>('/state.php'); }
-  catch (e) {
-    if (g !== gen) return;
-    const err = e as Error & { status?: number };
-    if (fail401(err)) return;
-    setSync({ status: 'fehler', error: `${err.message} Neuer Versuch folgt automatisch.` });
-    if (retryTimer) clearTimeout(retryTimer);
-    retryTimer = setTimeout(() => { retryTimer = null; if (g === gen) void initialLoad(userId, g); }, 15_000);
-    return;
-  }
-  if (g !== gen) return;
-  const meta = readMeta(); const local = snapshot(); const localSer = JSON.stringify(local); const toast = useStore.getState().toast;
-  const remoteHas = hasData(r.state);
-  if (meta.userId !== undefined && meta.userId !== userId) {
-    // anderes Konto als zuletzt: der lokale Stand gehört zum vorigen Konto, er wird gesichert und nicht ins neue Konto geschrieben
-    backupLocal('Kontowechsel');
-    if (r.state) { applyRemote(userId, r); toast('Stand aus deinem Konto geladen'); }
-    else { applying = true; try { useStore.getState().applyCloudState(makeEmptySeed()); } finally { applying = false; } lastSerialized = ''; lastRefs = []; knownRemote = undefined; writeMeta({ userId, dirty: false }); await push(userId, true); }
-    return;
-  }
-  if (meta.userId === undefined) {
-    // erste Anmeldung in diesem Browser
-    if (!remoteHas) { lastSerialized = ''; knownRemote = r.updatedAt ?? undefined; await push(userId, true); if (g === gen && syncState.status === 'bereit' && hasData(local)) toast('Deine Werkstatt ist jetzt in deinem Konto gespeichert'); return; }
-    if (!hasData(local) || JSON.stringify(r.state) === localSer) { applyRemote(userId, r); toast('Stand aus deinem Konto geladen'); return; }
-    knownRemote = r.updatedAt ?? undefined;
-    setSync({ status: 'konflikt', error: 'In deinem Konto und in diesem Browser liegen unterschiedliche Stände.', local: counts(local), remote: counts(r.state!, r.updatedAt) });
-    return;
-  }
-  // gleiches Konto wie zuletzt
-  const localDirty = !!meta.dirty || (meta.syncedHash !== undefined && hash(localSer) !== meta.syncedHash);
-  const remoteNewer = !!r.state && (!meta.remoteUpdatedAt || (r.updatedAt ?? '') > meta.remoteUpdatedAt);
-  if (!r.state) { lastSerialized = ''; knownRemote = undefined; await push(userId, true); return; }
-  if (localDirty && remoteNewer) { knownRemote = meta.remoteUpdatedAt; setSync({ status: 'konflikt', error: 'Auf einem anderen Gerät gibt es einen neueren Stand, und hier liegen ungespeicherte Änderungen.', local: counts(local), remote: counts(r.state, r.updatedAt) }); return; }
-  if (localDirty) { knownRemote = r.updatedAt ?? undefined; lastSerialized = ''; await push(userId); if (g === gen && syncState.status === 'bereit') toast('Lokale Änderungen ins Konto gespeichert'); return; }
-  if (remoteNewer) { applyRemote(userId, r); toast('Neuerer Stand aus deinem Konto geladen'); return; }
-  markSynced(userId, localSer, r.updatedAt); armed = true;
-  setSync({ status: 'bereit', lastSyncAt: r.updatedAt ?? undefined });
-}
-
-/** Nach der Anmeldung: Stand abgleichen; danach jede Änderung zeitversetzt speichern. */
+/** After the sign-in: the live sync opens the account's workshop and keeps it in step, entry by entry (src/lib/live.ts). Never in the example. */
 export async function startSync(userId: number) {
   if (currentUser === userId) return;
-  if (NODE_API) { // gemeinsame Werkstatt: Abgleich je Eintrag mit Live-Kanal (src/lib/live.ts)
-    if (isDemo) { setSync({ status: 'aus' }); return; }
-    currentUser = userId; liveLoaded = true; const m = await liveMod(); if (currentUser === userId) { livePending = m.hasUnsavedChanges; await m.start(userId); } return;
-  }
-  stopSync();
   if (isDemo) { setSync({ status: 'aus' }); return; }
-  currentUser = userId; const g = ++gen;
-  lastRefs = refs();
-  const unsub = useStore.subscribe(() => {
-    if (applying || currentUser !== userId) return;
-    const now = refs(); if (now.every((x, i) => x === lastRefs[i])) return; // nur Oberfläche oder Wetter geändert
-    lastRefs = now;
-    const m = readMeta(); if (!m.dirty && m.userId === userId) writeMeta({ ...m, dirty: true });
-    if (!armed || syncState.status === 'konflikt') return; // erst nach erfolgreichem Abgleich bzw. nach der Entscheidung des Nutzers
-    if (pushTimer) clearTimeout(pushTimer);
-    pushTimer = setTimeout(() => { pushTimer = null; void push(userId); }, 1500);
-  });
-  const onVisible = () => { if (document.visibilityState === 'visible') void pullIfNewer(userId); };
-  const onOnline = () => { if (!armed && syncState.status === 'fehler') void initialLoad(userId, g); else if (syncState.status === 'fehler') void push(userId); };
-  const onHide = () => { if (pushTimer && armed) { clearTimeout(pushTimer); pushTimer = null; void push(userId); } };
-  document.addEventListener('visibilitychange', onVisible); window.addEventListener('online', onOnline); window.addEventListener('pagehide', onHide);
-  unsubscribe = () => { unsub(); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('online', onOnline); window.removeEventListener('pagehide', onHide); };
-  await initialLoad(userId, g);
-}
-
-/** Beim Zurückkehren in den Tab: neueren Stand eines anderen Geräts übernehmen, wenn hier nichts Ungespeichertes liegt. */
-export async function pullIfNewer(userId: number) {
-  const g = gen;
-  const busy = () => currentUser !== userId || g !== gen || !armed || syncState.status === 'konflikt' || !!pushTimer || !!pushing || !!readMeta().dirty || JSON.stringify(snapshot()) !== lastSerialized;
-  if (busy()) return;
-  try {
-    const r = await call<Remote>('/state.php');
-    if (busy()) return; // inzwischen wurde hier weitergearbeitet: nichts überschreiben
-    if (r.state && (r.updatedAt ?? '') > (knownRemote ?? '')) { applyRemote(userId, r); useStore.getState().toast('Neuerer Stand aus deinem Konto geladen'); }
-  } catch (e) { fail401(e as { status?: number }); }
+  currentUser = userId; liveLoaded = true; const m = await liveMod(); if (currentUser === userId) { livePending = m.hasUnsavedChanges; await m.start(userId); }
 }
 
 /** Jetzt speichern. Im Konfliktfall entscheidet der Nutzer: `force` schreibt diesen Stand ins Konto (the account's stand is kept as the backup copy on this device first; without that copy nothing is replaced). */
 export async function syncNow(force = false) {
   if (force && syncState.status === 'konflikt') await backupRemote();
-  if (NODE_API) { const m = await liveMod(); if (force) await m.keepLocal(); else await m.syncNow(); return; }
-  if (!currentUser) return;
-  const uid = currentUser;
-  if (!armed && !force && syncState.status !== 'konflikt') { await initialLoad(uid, gen); return; }
-  if (syncState.status === 'konflikt' && !force) return;
-  if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
-  lastSerialized = ''; if (force) setSync({ status: 'speichert', error: undefined });
-  await push(uid, force);
+  const m = await liveMod(); if (force) await m.keepLocal(); else await m.syncNow();
 }
 /** Konflikt: den Stand aus dem Konto übernehmen. Der lokale Stand wird vorher gesichert. */
 export async function takeRemote() {
   // The user chose the account's stand: the stand of this device must be kept as the backup copy first. If the copy cannot be
   // written (the browser's storage is full), nothing is replaced. (live.ts takes the same copy again right before it replaces.)
   const keep = () => { if (!backupLocal('Stand aus dem Konto übernommen', place ?? undefined)) throw Object.assign(new Error('Der Stand dieses Geräts lässt sich nicht sichern: Der Speicher dieses Browsers ist voll. Es wurde nichts ersetzt. Speichere ihn zuerst als Datei.'), { kind: 'speicher' }); };
-  if (NODE_API) { if (syncState.status === 'konflikt') keep(); (await liveMod()).takeRemote(); return; }
-  if (!currentUser) return;
-  const uid = currentUser; const g = gen;
-  try {
-    const r = await call<Remote>('/state.php');
-    if (g !== gen) return;
-    if (!r.state) { await syncNow(true); return; }
-    keep();
-    applyRemote(uid, r);
-    useStore.getState().toast('Stand aus dem Konto übernommen. Der vorige Stand dieses Browsers ist gesichert.');
-  } catch (e) { const err = e as Error & { status?: number }; if (!fail401(err)) setSync({ status: 'konflikt', error: `Laden nicht möglich: ${err.message}` }); }
+  if (syncState.status === 'konflikt') keep();
+  (await liveMod()).takeRemote();
 }
 /** Die Sicherung zurückholen (ersetzt den aktuellen Stand; im Konto landet er beim nächsten Speichern). */
 export function restoreBackup(): boolean {
   const b = readBackup(); if (!b) return false;
-  // Node build: the live sync would send the copy into the opened workshop and delete there what the copy lacks. Only a copy taken from
+  // The live sync would send the copy into the opened workshop and delete there what the copy lacks. Only a copy taken from
   // exactly this workshop may come back ("Kontowechsel" and "Werkstatt gewechselt" were taken because the state did NOT belong here).
-  if (NODE_API && (!b.place || !place || b.place.userId !== place.userId || b.place.wid !== place.wid)) { useStore.getState().toast('Nicht wiederhergestellt: Diese Sicherung gehört nicht zur geöffneten Werkstatt.'); return false; }
+  if (!b.place || !place || b.place.userId !== place.userId || b.place.wid !== place.wid) { useStore.getState().toast('Nicht wiederhergestellt: Diese Sicherung gehört nicht zur geöffneten Werkstatt.'); return false; }
   // The stand of now becomes the backup copy first, and only a copy that is really there lets the old one in: the question
-  // promises it, and in the Node build the sync deletes in the account what the old copy lacks. (`b` is in memory already.)
+  // promises it, and the sync deletes in the account what the old copy lacks. (`b` is in memory already.)
   const text = JSON.stringify({ at: new Date().toISOString(), reason: 'vor dem Wiederherstellen', state: snapshot(), place: b.place });
   let kept = false; try { localStorage.setItem(BACKUP_KEY, text); kept = localStorage.getItem(BACKUP_KEY) === text; } catch { kept = false; /* storage full */ }
   if (!kept) { useStore.getState().toast('Nicht zurückgeholt: Der jetzige Stand lässt sich nicht sichern. Der Speicher dieses Browsers ist voll.'); return false; }
@@ -651,28 +495,23 @@ export function restoreBackup(): boolean {
   return true;
 }
 /** Vor dem Abmelden: Ungespeichertes noch hochschieben (ohne Erfolgsgarantie). */
-export async function flushSync() { if (NODE_API) { if (liveLoaded) { try { await (await liveMod()).flush(); } catch { /* ignore */ } } return; } if (currentUser && armed && syncState.status !== 'konflikt') { if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; } try { await push(currentUser); } catch { /* ignore */ } } }
+export async function flushSync() { if (liveLoaded) { try { await (await liveMod()).flush(); } catch { /* ignore */ } } }
 
 // Zweiter Tab ohne Konto-Abgleich: Änderungen aus dem anderen Tab übernehmen, statt sie später mit einem alten Stand zu überschreiben.
 // (Mit Konto läuft der Abgleich über den Server, sobald der Tab wieder sichtbar wird.)
 if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
   if (e.key !== storageName || e.newValue === null || currentUser !== null) return; // angemeldet läuft der Abgleich über den Server
-  applying = true; Promise.resolve(useStore.persist.rehydrate()).finally(() => { applying = false; });
+  void useStore.persist.rehydrate();
 });
 
 export function stopSync() {
   livePending = undefined;
-  if (NODE_API && liveLoaded) void liveMod().then((m) => { if (currentUser === null) m.stop(); });
-  gen += 1;
-  if (unsubscribe) { unsubscribe(); unsubscribe = null; }
-  if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
-  if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
-  currentUser = null; lastSerialized = ''; lastRefs = []; knownRemote = undefined; armed = false; again = false; againForce = false;
+  if (liveLoaded) void liveMod().then((m) => { if (currentUser === null) m.stop(); });
+  currentUser = null;
   setSync({ status: 'aus', lastSyncAt: undefined, error: undefined, local: undefined, remote: undefined });
 }
 
-// ---- Brücke zum Live-Abgleich (src/lib/live.ts wird erst geladen, wenn jemand am Node.js-Server angemeldet ist) ----
-export const liveMode = NODE_API;
+// ---- Brücke zum Live-Abgleich (src/lib/live.ts wird erst geladen, wenn jemand angemeldet ist) ----
 let liveLoaded = false;
 let livePending: (() => boolean) | undefined;
 const liveMod = () => import('./live');

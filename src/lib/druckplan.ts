@@ -1,5 +1,6 @@
-import type { Device, PrintJob, Spool } from '../types';
+import type { Device, PrintJob, Spool, Task } from '../types';
 import { fmtGrams, fmtTime } from './format';
+import { druckStunden } from './buchung';
 import { ueberfaellig } from './tagwerk';
 
 const MINUTE = 60_000;
@@ -134,8 +135,9 @@ export function fensterText({ start, end }: Window, now: number) {
 export type Ergebnis = NonNullable<PrintJob['result']> | 'abgebrochen' | 'offen';
 interface Filter { days?: number; printerId?: string; result?: Ergebnis }
 
-/** Only an actual start makes a cancellation a print. Finishing is confirmed by hand, so elapsed
- *  wall time up to confirmation is not a measurement of printer use. */
+/** Only an actual start makes a cancellation a print. Finishing is confirmed by hand, so elapsed wall time up to
+ *  confirmation is not a measurement of printer use: `minutes` are the hours of druckStunden (src/lib/buchung.ts), from
+ *  start to end and never more than the estimate, so a print that failed early or was cancelled counts what it really ran. */
 export function druckhistorie(prints: readonly PrintJob[], now: number, filter: Filter = {}) {
   const since = filter.days ? now - filter.days * DAY : -Infinity;
   const rows: { job: PrintJob; at: number; result: Ergebnis }[] = [];
@@ -151,7 +153,7 @@ export function druckhistorie(prints: readonly PrintJob[], now: number, filter: 
     if (filter.result && result !== filter.result) continue;
     rows.push({ job, at, result });
     counts[result]++;
-    if (!cancelled) minutes += positive(job.estimatedMinutes);
+    minutes += druckStunden(job) * 60;
     if (job.gramsUsed !== undefined && Number.isFinite(job.gramsUsed) && job.gramsUsed >= 0) {
       measured++;
       grams += job.gramsUsed;
@@ -162,19 +164,42 @@ export function druckhistorie(prints: readonly PrintJob[], now: number, filter: 
   rows.sort((a, b) => time(b.at) - time(a.at));
   const rated = counts.erfolg + counts.fehldruck + counts.nacharbeit;
   const success = rated ? Math.round(counts.erfolg * 100 / rated) : undefined;
-  return { rows, counts, rated, success, minutes, grams, failedGrams, measured };
+  return { rows, counts, rated, success, minutes: Math.round(minutes), grams, failedGrams, measured };
 }
 
-/** Estimated energy of finished prints in kWh: print time x the printer's power, the formula of the print's sheet.
- *  A cancelled print has no known print time and counts nothing. */
+/** Estimated energy of booked prints in kWh: the hours a print took (druckStunden, src/lib/buchung.ts: from start to end where both
+ *  are known and never more than the estimate, else the estimate) x the printer's power, the formula of the print's sheet.
+ *  A print that failed early or was cancelled counts the hours it really ran; a cancelled one without a known time counts nothing. */
 export function druckenergie(rows: readonly { job: PrintJob; result: Ergebnis }[], devices: readonly Device[], watts: number) {
   const power = new Map(devices.map(d => [d.id, d.wattage]));
   let wh = 0;
-  for (const { job, result } of rows) {
-    if (result === 'abgebrochen') continue;
-    wh += positive(job.estimatedMinutes) / 60 * positive(power.get(job.printerId) ?? watts);
-  }
+  for (const { job } of rows) wh += druckStunden(job) * (positive(power.get(job.printerId)) || positive(watts));
   return wh / 1000;
+}
+
+/** What the row of a printer says. The cloud's line stands only where the printer reports work or the app has no running print:
+ *  a print entered in the app keeps its line (the cloud's word behind it) while the link is down or the printer reports idle. */
+export function zeilenquelle(o: { due: boolean; job: boolean; cloud: boolean; busy: boolean }): 'buchen' | 'cloud' | 'app' | 'ruhe' {
+  return o.due && !o.busy ? 'buchen' : o.cloud && (o.busy || !o.job) ? 'cloud' : o.job ? 'app' : 'ruhe';
+}
+
+/** What the main panel says about the print it shows. Ring and pill follow the printer where it reports work (`live`), so they
+ *  never say „Zeit abgelaufen“ beside a live percent; the CALL always follows the print: a result that is due is booked through
+ *  the amber button whatever the printer reports, as the island's sign and the plan row say. */
+export function hauptstand(due: boolean, live: boolean) {
+  return { faellig: due && !live, buchen: due };
+}
+
+/** The start button of an idle printer. Heavy only for a clean start while no result waits: a start against a warning
+ *  (overdue maintenance, no spool) is plain glass and the warning stands beside it. */
+export function startknopf(slot: Pick<Druckfenster, 'ready' | 'reason'>, due = 0) {
+  return { primary: slot.ready && !slot.reason && !due, text: slot.ready && slot.reason === WARTUNG_UEBER ? 'Start trotzdem eintragen' : 'Start eintragen' };
+}
+
+/** The statistics block of the print world is drawn once it has something to say: a print that was really printed (not only a
+ *  cancelled start) or grams that were booked. */
+export function statistikZeigen(h: { rows: readonly { result: Ergebnis }[]; measured: number }) {
+  return h.rows.some(r => r.result !== 'abgebrochen') || h.measured > 0;
 }
 
 /** Which running print the print world shows when the person picked none: the one that needs them first.
@@ -182,4 +207,21 @@ export function druckenergie(rows: readonly { job: PrintJob; result: Ergebnis }[
 export function hauptdruck(running: readonly PrintJob[], standard?: string, pick?: string) {
   const first = (list: readonly PrintJob[]) => list.find(p => p.printerId === standard) ?? list[0];
   return running.find(p => p.id === pick) ?? first(running.filter(p => p.resultDue)) ?? first(running);
+}
+
+/** What a dryer's row says while a spool dries in it: "trocknet: <Rolle> bis 14:30" (the day in front when it is not today), with
+ *  "und n weitere" behind it; once the time is up "Trocknung fertig: <Rolle> herausnehmen". `laeuft` are the open drying tasks
+ *  (trocknende, src/lib/material.ts). A task that names no dryer belongs to the first one. Nothing dries here: undefined. */
+export function trocknerZeile(laeuft: Iterable<Pick<Task, 'deviceId' | 'spoolId' | 'due'>>, spools: readonly Pick<Spool, 'id' | 'label'>[], dryerId: string, first: boolean, now: number) {
+  const hier = [...laeuft].filter(t => t.deviceId ? t.deviceId === dryerId : first)
+    .sort((a, b) => (millis(a.due) || Infinity) - (millis(b.due) || Infinity));
+  const t = hier[0];
+  if (!t) return undefined;
+  const name = spools.find(s => s.id === t.spoolId)?.label ?? 'Rolle';
+  const rest = hier.length > 1 ? ' und ' + (hier.length === 2 ? 'eine weitere' : (hier.length - 1) + ' weitere') : '';
+  const end = millis(t.due);
+  if (!Number.isFinite(end)) return 'trocknet: ' + name + rest;
+  if (end <= now) return 'Trocknung fertig: ' + name + ' herausnehmen' + rest;
+  const d = new Date(end);
+  return 'trocknet: ' + name + ' bis ' + (d.toDateString() === new Date(now).toDateString() ? '' : calendarDay.format(d) + ' ') + fmtTime(d) + rest;
 }

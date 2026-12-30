@@ -1,7 +1,7 @@
 // node scripts/zusammenfuehren-test.mjs
 // Two people, one entry: the rules of src/lib/zusammenfuehren.ts, without a browser and without a server.
 import assert from 'node:assert/strict';
-import { merge3, sameValue, fieldWords, entryWords, memberWords, mergeNotice, foreignNotice } from '../src/lib/zusammenfuehren.ts';
+import { merge3, sameValue, fieldWords, entryWords, memberWords, mergeNotice, foreignNotice, foreignWhat, settleProject, settleSpool } from '../src/lib/zusammenfuehren.ts';
 
 let n = 0; const ok = (name) => { n += 1; console.log('OK ' + name); };
 const base = { id: 'p1', name: 'Gartenhaus', notes: '', stage: 'Idee', tags: ['holz'], island: { kind: 'bibliothek', libraryId: 'werkstatt' }, updatedAt: '2026-12-30T10:00:00.000Z',
@@ -176,5 +176,97 @@ ok('gleicher Inhalt, egal in welcher Reihenfolge der Schlüssel');
   assert.equal(foreignNotice([f({ what: 'neu' }), f({ id: 'p2', what: 'neu', who: 'Jo' })]), 'Mara und Jo haben 2 Einträge angelegt.');
   for (const s of [mergeNotice([t({ kept: ['a', 'b'] })]), foreignNotice([f(), f(), f()])]) assert(/\.$/.test(s) && !/undefined|null|@|  /.test(s), s);
   ok('Hinweise: ein Eintrag, mehrere, mehrere Leute, das eigene zweite Gerät');
+}
+// ---- the trash: a project is never removed, only marked (`deletedAt`), and the two delete rules hold for it ----
+{
+  const later = '2026-12-30T10:05:00.000Z', gone = '2026-12-30T10:04:00.000Z';
+  // trashed by them, another field changed by me: merged, and out of the trash again
+  let r = merge3(base, with_(base, { notes: 'Dach fehlt', updatedAt: later }), with_(base, { deletedAt: gone, updatedAt: gone }));
+  assert.equal(r.value.deletedAt, undefined); assert(!('deletedAt' in r.value)); assert.equal(r.value.notes, 'Dach fehlt');
+  assert.equal(r.back, true); assert.equal(r.same, false); assert.deepEqual([r.taken, r.kept], [[], []]);
+  assert.equal(mergeNotice([{ coll: 'projects', id: 'p1', item: '„Gartenhaus“', who: 'Mara', kept: r.kept, back: r.back }]), 'Mara hat „Gartenhaus“ gelöscht, während du daran gearbeitet hast. Deine Fassung ist wieder da.');
+  // what they changed before they threw it away is merged in
+  r = merge3(base, with_(base, { notes: 'Dach fehlt' }), with_(base, { name: 'Gartenhaus 2', deletedAt: gone }));
+  assert.equal(r.value.name, 'Gartenhaus 2'); assert.equal(r.value.notes, 'Dach fehlt'); assert(!('deletedAt' in r.value)); assert.deepEqual(r.taken, ['name']); assert.equal(r.back, true);
+  // trashed by them, nothing but the stamp touched here (a copy that was only opened): it goes to the trash
+  r = merge3(base, with_(base, { updatedAt: later }), with_(base, { deletedAt: gone, updatedAt: gone }));
+  assert.equal(r.value.deletedAt, gone); assert.equal(r.back, undefined); assert.deepEqual(r.taken, ['deletedAt']);
+  // trashed by me, another field changed by them: THEIR entry stays, as a whole, and nothing is sent
+  const theirs = with_(base, { name: 'Gartenhaus 2', updatedAt: gone });
+  r = merge3(base, with_(base, { deletedAt: later, updatedAt: later }), theirs);
+  assert.equal(r.value, theirs); assert.equal(r.stays, true); assert.equal(r.same, true); assert.equal(r.value.deletedAt, undefined);
+  // trashed by me, untouched by them but for the stamp: my trashing stands and is sent
+  r = merge3(base, with_(base, { deletedAt: later, updatedAt: later }), with_(base, { updatedAt: gone }));
+  assert.equal(r.value.deletedAt, later); assert.equal(r.stays, undefined); assert.equal(r.same, false);
+  // both threw it away: no rule, it is in the trash
+  r = merge3(base, with_(base, { deletedAt: later, notes: 'x' }), with_(base, { deletedAt: gone }));
+  assert.equal(r.value.deletedAt, later); assert.equal(r.back, undefined); assert.equal(r.stays, undefined); assert.deepEqual(r.kept, ['deletedAt']);
+  // it lay in the trash already and one side took it out: an ordinary change, no rule
+  const trashed = with_(base, { deletedAt: gone });
+  r = merge3(trashed, base, with_(trashed, { notes: 'x' }));
+  assert(!r.value.deletedAt); assert.equal(r.value.notes, 'x'); assert.equal(r.back, undefined); assert.equal(r.stays, undefined);
+  // nothing known to compare with: as for a real deletion (theirs gone -> mine is back; mine gone -> theirs stays)
+  r = merge3(undefined, with_(base, { notes: 'x' }), with_(base, { deletedAt: gone }));
+  assert.equal(r.back, true); assert(!r.value.deletedAt); assert.deepEqual(r.kept, []);
+  r = merge3(undefined, with_(base, { deletedAt: later }), theirs);
+  assert.equal(r.stays, true); assert.equal(r.value, theirs); assert.equal(r.same, true);
+  ok('Papierkorb: von der anderen Seite gelöscht und hier geändert kommt zurück, hier gelöscht und dort geändert bleibt');
+}
+
+// ---- a foreign change, as this browser sees it ----
+{
+  const p = { id: 'p1', name: 'Gartenhaus' }, t = { ...p, deletedAt: '2026-12-30T10:04:00.000Z' };
+  assert.equal(foreignWhat(undefined, p), 'neu'); assert.equal(foreignWhat(p, { ...p, name: 'x' }), 'anders'); assert.equal(foreignWhat(p, null), 'weg');
+  assert.equal(foreignWhat(p, t), 'weg');        // moved to the trash: gone like a deleted one, not "geändert"
+  assert.equal(foreignWhat(t, p), 'anders');     // taken out of the trash again
+  assert.equal(foreignWhat(t, { ...t, name: 'x' }), 'anders');
+  assert.equal(foreignWhat(undefined, null), null); assert.equal(foreignWhat(undefined, t), null); assert.equal(foreignWhat(t, null), null); // no news
+  ok('fremde Änderung: neu, anders, weg; in den Papierkorb gelegt zählt als weg');
+}
+
+// ---- a merged project and its progress ----
+{
+  const count = (p) => { const m = p.milestones; return m.length ? Math.round(100 * m.filter((x) => x.done).length / m.length) : 0; };
+  const open = with_(base, { progress: 50, milestones: [{ id: 'm1', title: 'Skizze', done: true, order: 0 }, { id: 'm2', title: 'Druck', done: false, order: 1 }] });
+  const closed = (o) => with_(o, { stage: 'Abgeschlossen', progress: 100, archivedAt: '2026-12-30T10:04:00.000Z' });
+  const settle = (b, mine, theirs) => settleProject(merge3(b, mine, theirs), mine, theirs, count);
+  // they close it (100 whatever the milestones say), I changed the note: the closed project keeps 100
+  let r = settle(open, with_(open, { notes: 'x' }), closed(open));
+  assert.equal(r.value.archivedAt, '2026-12-30T10:04:00.000Z'); assert.equal(r.value.progress, 100); assert.equal(r.value.notes, 'x'); assert.equal(r.same, false);
+  // they close it, I ticked a milestone off again in the same moment (my number is 0): still 100, and "Fortschritt" is not named
+  const mineOff = with_(open, { progress: 0, milestones: open.milestones.map((m) => ({ ...m, done: false })) });
+  r = settle(open, mineOff, closed(open));
+  assert.equal(r.value.progress, 100); assert(!r.kept.includes('progress'));
+  // I close it, they added a milestone (their number is 33): 100 stays
+  const theirsMore = with_(open, { progress: 33, milestones: [...open.milestones, { id: 'm3', title: 'Lack', done: false, order: 2 }] });
+  r = settle(open, closed(open), theirsMore);
+  assert.equal(r.value.progress, 100); assert.equal(r.value.milestones.length, 3); assert(r.value.archivedAt); assert.equal(r.same, false);
+  // not closed: both ticked a different milestone, the progress is counted anew from both
+  const a = with_(base, { progress: 50, milestones: [{ ...base.milestones[0], done: true }, base.milestones[1]] });
+  const b = with_(base, { progress: 50, milestones: [base.milestones[0], { ...base.milestones[1], done: true }] });
+  r = settle(with_(base, { progress: 0 }), a, b);
+  assert.equal(r.value.progress, 100); assert(!r.kept.includes('progress'));
+  // set by hand: left alone
+  r = settle(with_(base, { progress: 0 }), with_(a, { progress: 70, progressManual: true }), b);
+  assert.equal(r.value.progress, 70);
+  // nothing merged, or theirs as it is: untouched
+  const same = merge3(base, base, with_(base, { name: 'x' })); assert.equal(settleProject(same, base, with_(base, { name: 'x' }), count), same);
+  ok('Projekt: abgeschlossen bleibt bei 100 %, sonst zählt der Fortschritt aus den zusammengelegten Meilensteinen');
+}
+
+// ---- a spool that is there again: what it holds back for prints ----
+{
+  const spool = { id: 's1', label: 'PLA weiß', remainingGrams: 780, reservedGrams: 120 };
+  const print = (p) => ({ id: 'pr' + Math.random(), spoolId: 's1', status: 'wartend', gramsPlanned: 120, ...p });
+  // I deleted it (my prints lost it), they booked from it: it stays, and no print names it any more -> nothing is reserved
+  let r = merge3({ ...spool, remainingGrams: 800 }, null, spool); assert.equal(r.stays, true);
+  let fit = settleSpool(r.value, [print({ spoolId: undefined })]); assert.equal(fit.reservedGrams, 0); assert.notEqual(fit, r.value); assert.equal(fit.remainingGrams, 780);
+  // the print still names it: the number is right, the same object comes back (nothing to send)
+  assert.equal(settleSpool(spool, [print()]), spool);
+  // waiting and running count; booked, finished, cancelled and prints of other spools do not
+  fit = settleSpool(spool, [print({ gramsPlanned: 50 }), print({ status: 'läuft', gramsPlanned: 30 }), print({ status: 'läuft', booked: true }), print({ status: 'fertig' }), print({ status: 'abgebrochen' }), print({ spoolId: 's2' }), null, 'x']);
+  assert.equal(fit.reservedGrams, 80);
+  assert.equal(settleSpool({ id: 's1' }, []).reservedGrams, undefined); // nothing reserved, nothing to hold: untouched
+  ok('Rolle, die bleibt oder wiederkommt: reserviert ist, was ihre wartenden und laufenden Drucke planen');
 }
 console.log(`${n} Gruppen bestanden`);

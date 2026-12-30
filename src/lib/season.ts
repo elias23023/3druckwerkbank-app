@@ -59,7 +59,9 @@ export const SEASON_META: Record<Season, SeasonMeta> = {
     label: 'Winter', next: 'Frühling', particles: 'flake',
     islandFilter: 'saturate(1.04) hue-rotate(5deg) brightness(1.05) contrast(1.03)',   // 2.12.: winter no longer takes the colour out of the islands (was saturate(.8): the owner found them pale)
     tint: 'linear-gradient(180deg, rgba(200,220,255,.3) 0%, rgba(220,235,255,.3) 60%, rgba(240,246,255,.45) 100%)',
-    tips: ['Zugluft vermeiden: ABS und ASA brauchen ein geschlossenes Gehäuse.', 'Kalte Werkstatt: Druckbett vorheizen, erste Schicht langsamer.', 'Filament trocken lagern, Heizungsluft hilft gegen Feuchte.'],
+    // (the third tip: cold air warmed to room temperature is dry, the weather page reckons it as "bei 20 °C drinnen n %"; the
+    //  old wording "Heizungsluft hilft gegen Feuchte" read as if heating were a means against damp filament in any room)
+    tips: ['Zugluft vermeiden: ABS und ASA brauchen ein geschlossenes Gehäuse.', 'Kalte Werkstatt: Druckbett vorheizen, erste Schicht langsamer.', 'Geheizte Luft ist trocken: Rollen im warmen Raum lagern.'],
     motto: 'Warm bleiben, weiterbauen.',
   },
 };

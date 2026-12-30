@@ -8,15 +8,17 @@ import './mobile.css';
 import { useWasser } from '../wasser/wasser'; // nach mobile.css: die Stylesheets des Looks kommen zuletzt
 import { projektBedarf } from '../lib/bedarf';
 import { useStore, availableGrams, activeProjects, archivedProjects, currentTasks, printProgress, printRemainingMin, STAGE_COLOR, isProjectBlocked } from '../store';
-import { useMaterialbestand } from '../lib/material';
+import { useMaterialbestand, useTrocknung } from '../lib/material';
+import { rollenschild } from '../lib/rollensuche';
 import { useShallow } from 'zustand/react/shallow';
 import { navigate, useRoute } from '../router';
 import { useNow, sameDay } from '../lib/time';
 import { fmtTime, fmtNum, fmtGrams, fmtDuration, relTime, fmtDate, fmtDayShort, resultLabel } from '../lib/format';
 import { STATUS_COLOR } from '../forms/GeraetForm';
 import { bestPvWindow, hasPlace, todayDaily } from '../lib/weather';
+import { jetztCode } from '../lib/wetterlage';
 import { IslandNav } from './IslandNav';
-import { MProjektBilder, MProjektSchritt, ProjektInselBild, useProjektSchritt } from './MProjektBilder';
+import { MProjektBilder, MProjektEnde, MProjektSchritt, ProjektInselBild, useProjektSchritt } from './MProjektBilder';
 import { sceneLook, type Look } from '../scene/looks';
 import type { Route } from '../router';
 import { islandSrc, islandNightSrc, ASSET_VERSION } from '../scene/Island';
@@ -24,7 +26,7 @@ import { HeaderTools, WorkshopMark } from '../ui/TopBar';
 import { Check, Progress, ProgressDial, Stack } from '../ui/Glass';
 import { Jahrbuch } from '../ui/Jahrbuch';
 import { archiveReports } from '../lib/jahrbuch';
-import { Rollenkarte } from '../ui/Filamentrolle';
+import { Rollenkarte, Aufgebrauchte } from '../ui/Filamentrolle';
 import { Druckplan } from '../ui/Druckplan';
 import { Druckprobe } from '../ui/Druckprobe';
 import { Tageskarte } from '../ui/Tageskarte';
@@ -173,7 +175,7 @@ export function Mobile() {
   const s = useStore(useShallow((st) => ({ settings: st.settings, weather: st.weather, sheet: st.ui.sheet, commandOpen: st.ui.commandOpen, projects: st.projects })));
   useWasser();
   const today = todayDaily(s.weather?.data, now);
-  const look: Look = sceneLook(now, today?.sunrise, today?.sunset, s.weather?.data.hourly.length ? s.weather.data.current.code : undefined);
+  const look: Look = sceneLook(now, today?.sunrise, today?.sunset, jetztCode(s.weather?.data, now));
   const tab: Tab = route.world === 'heute' ? 'heute' : route.world === 'projekte' ? 'projekte' : route.world === 'wetter' ? 'wetter' : route.world === 'start' ? 'start' : 'mehr';
   const project = route.world === 'projekte' && route.projectId ? s.projects.find((p) => p.id === route.projectId && !p.deletedAt) : undefined;
   const go = (t: Tab) => navigate({ world: t === 'mehr' ? 'druck' : t });
@@ -336,6 +338,7 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
             onChange={(e) => st.setStage(p.id, e.target.value as Project['stage'])}>
             {STAGES.map(x => <option key={x}>{x}</option>)}
           </select>
+          <MProjektEnde p={p} now={now} />
         </div>
         <div className="project-actions">
           <button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'projektForm', projectId: p.id })}>
@@ -383,14 +386,16 @@ function MMaterial() {
   const addBuy = () => { if (!buy.trim()) return; sh.add({ title: buy.trim(), qty: '1' }); setBuy(''); };
   const openItems = shopping.filter((x) => !x.done).length;
   const { mats, mat: wahl, setMat, list, shortages, spools: imRegal } = useMaterialbestand(spools, projects);   // (Runde 3) imRegal: without the spools put away as used up
+  const trocknet = useTrocknung();   // (Runde 3) a drying spool says so on its card
   return (
     <>
       <div className="m-grid2"><div className="glass m-stat"><b>{imRegal.length}</b><span>{imRegal.length === 1 ? 'Rolle' : 'Rollen'}</span></div><div className="glass m-stat"><b>{fmtGrams(imRegal.reduce((a, x) => a + availableGrams(x), 0))}</b><span>verfügbar</span></div></div>
       {shortages.length ? <Card title="Fehlmengen" icon={<IBolt />}>{shortages.map((x, i) => { const title = `${x.sp.label} nachkaufen`; const listed = shopping.some((it) => !it.done && it.title === title); return <div key={i} className="m-row"><div className="col grow" style={{ gap: 1 }}><span className="small material-fehlmenge">{x.sp.label}: fehlen {fmtGrams(x.missing)}</span><span className="xs muted">{x.p.name}</span></div><button className="btn btn--sm" disabled={listed} onClick={() => sh.add({ title, qty: '1', price: x.sp.price, projectId: x.p.id, url: x.sp.reorderUrl })}>{listed ? 'Auf der Liste' : '+ Liste'}</button></div>; })}</Card> : null}
       <Card title="Rollen" icon={<ISpool />}>
         {mats.length > 1 ? <div className="pills"><button aria-pressed={wahl === 'alle'} className={`pill${wahl === 'alle' ? ' pill--on' : ''}`} onClick={() => setMat('alle')}>Alle</button>{mats.map((m) => <button key={m} aria-pressed={wahl === m} className={`pill${wahl === m ? ' pill--on' : ''}`} onClick={() => setMat(m)}>{m}</button>)}</div> : null}
-        {spools.length === 0 ? <span className="muted small">Noch keine Rolle angelegt. Mit deinen Rollen behältst du Bestand und Verbrauch im Blick.</span> : null}
-        {list.map(x => <Rollenkarte key={x.id} spool={x} mobil onOpen={() => openSheet({kind:'spule', spoolId:x.id})} />)}
+        {imRegal.length === 0 ? <span className="muted small">{spools.length === 0 ? 'Noch keine Rolle angelegt. Mit deinen Rollen behältst du Bestand und Verbrauch im Blick.' : 'Alle Rollen sind aufgebraucht. Lege eine neue an oder sieh unter „Aufgebraucht“ nach.'}</span> : null}
+        {list.map(x => <Rollenkarte key={x.id} spool={x} mobil trocknet={trocknet.get(x.id)} onOpen={() => openSheet({kind:'spule', spoolId:x.id})} />)}
+        <Aufgebrauchte spools={spools} onOpen={(id) => openSheet({ kind: 'spule', spoolId: id })} />
         <button className="btn" onClick={() => openSheet({ kind: 'spule' })}><IPlus width={14} height={14} /> Neue Rolle</button>
         <BambuBibliothek />
       </Card>
@@ -406,7 +411,7 @@ function MMaterial() {
 
 function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
   const { devices, projects, reports } = useStore(useShallow((st) => ({ devices: st.devices, projects: st.projects, reports: st.reports })));
-  const openSheet = useStore((st) => st.openSheet); const spoolCount = useStore((st) => st.spools.length);
+  const openSheet = useStore((st) => st.openSheet); const rollen = useStore((st) => rollenschild(st.spools));   // (Runde 3) without the spools put away as used up
   const arch = archivedProjects(projects).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? ''));
   const byProject = archiveReports({ projects: arch, reports });
   if (world === 'archiv') return (
@@ -423,7 +428,7 @@ function MMehr({ now, world }: { now: Date; world: Route['world'] }) {
     <>
       {/* (11.12., design check: "Mehr is a catch-all") the pages behind "Mehr" first, as four tiles; what belongs to printing follows below */}
       <nav className="m-kacheln" aria-label="Weitere Seiten">
-        <button className="glass m-kachel m-row--click" onClick={() => navigate({ world: 'material' })}><ILayers /><b>Material</b><span>{spoolCount === 0 ? 'Noch keine Rolle' : `${spoolCount} ${spoolCount === 1 ? 'Rolle' : 'Rollen'}`}</span></button>
+        <button className="glass m-kachel m-row--click" onClick={() => navigate({ world: 'material' })}><ILayers /><b>Material</b><span>{rollen ?? 'Noch keine Rolle'}</span></button>
         <button className="glass m-kachel m-row--click" onClick={() => navigate({ world: 'archiv' })}><IArchive /><b>Archiv</b><span>{arch.length === 0 ? 'Noch nichts abgeschlossen' : `${arch.length} abgeschlossen`}</span></button>
         <button className="glass m-kachel" onClick={() => openSheet({ kind: 'geraete' })}><IPrinter /><b>Geräte</b><span>{devices.length === 0 ? 'Noch keines angelegt' : `${devices.length} angelegt`}</span></button>
         <button className="glass m-kachel" onClick={() => openSheet({ kind: 'einstellungen' })}><IGear /><b>Einstellungen</b><span>Ort, Ansicht, Daten</span></button>

@@ -1,11 +1,12 @@
 import { useStore } from '../store';
 import { useNow } from '../lib/time';
-import { fmtLongDate, fmtTime, fmtNum } from '../lib/format';
+import { fmtLongDate, fmtTime } from '../lib/format';
 import { IGear, ISearch, IUser } from './Icons';
 import { useAuth } from '../lib/cloud';
 import { WerkstattChip } from './Bereich';
 import { WeatherIcon } from './WeatherIcon';
-import { wmo } from '../lib/weather';
+import { rund, wmo } from '../lib/weather';
+import { jetztWerte, standText } from '../lib/wetterlage';
 import logoUrl from '../assets/logo-96.webp';
 import { navigate, useRoute } from '../router';
 import { HinweisKnopf } from './Hinweise';
@@ -70,7 +71,7 @@ export function TopBar() {
   const now = useNow('minute');   // the chip shows hours and minutes, the hints reckon in minutes: the bar is rendered once a minute, not every second
   const weather = useStore((s) => s.weather);
   const setCommand = useStore((s) => s.setCommand);
-  const cur = weather?.data.hourly.length ? weather.data.current : undefined;
+  const cur = jetztWerte(weather?.data, now);   // (never a stored value as the present: measured while fresh, then the running hour of the forecast, then nothing; lib/wetterlage.ts)
   // Start world: clock, date, greeting and weather stand in the card of the day (src/ui/Tageskarte.tsx), so the bar does not repeat them there
   // the loose greeting at the right end („Schön, dass du da bist!“ and the name) is gone: the name is in the greeting of Heute and of the card of the day
   const world = useRoute().world; const onStart = world === 'start';
@@ -82,9 +83,9 @@ export function TopBar() {
       </button>
       {/* one chip for clock, date and weather (11.12.: two chips made the bar full). In Heute the ring of the island shows the clock,
           in Wetter the world itself shows the weather; while the weather loads the chip simply ends after the date; a failure is said. */}
-      {onStart ? null : <div className="glass chip topbar__clock" title={weather && cur ? `Open-Meteo, aktualisiert ${fmtTime(weather.fetchedAt)}` : undefined}>
+      {onStart ? null : <div className="glass chip topbar__clock" title={weather && cur ? `Open-Meteo · ${standText(weather.fetchedAt, now)}${cur.art === 'vorhersage' ? ' · laut Vorhersage' : ''}` : undefined}>
         {world === 'heute' ? null : <b>{fmtTime(now)}</b>}<span>{fmtLongDate(now)}</span>
-        {cur && world !== 'wetter' ? <span className="topbar__wx" aria-label={`${fmtNum(cur.temp)} °C, ${wmo(cur.code).label}`}><WeatherIcon code={cur.code} isDay={cur.isDay} />{fmtNum(cur.temp)} °C</span> : !cur && weather?.error ? <span className="topbar__wx topbar__wx--aus">Wetter nicht verfügbar</span> : null}
+        {cur && world !== 'wetter' ? <span className="topbar__wx" aria-label={`${rund(cur.temp)} °C, ${wmo(cur.code).label}${cur.art === 'vorhersage' ? ', laut Vorhersage' : ''}`}><WeatherIcon code={cur.code} isDay={cur.isDay} />{rund(cur.temp)} °C</span> : !cur && weather?.error ? <span className="topbar__wx topbar__wx--aus">Wetter nicht verfügbar</span> : null}
       </div>}
       <HeaderTools now={now} />
     </header>

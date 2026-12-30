@@ -16,6 +16,9 @@
  *     field that differs is named in `kept`
  *   - deleted by them, changed by me: mine stays, the entry comes back (`back`)
  *   - deleted by me, changed by them: THEIR entry stays (`stays`)
+ *   - moved to the trash (`deletedAt`: a project is never removed, only marked) is a deletion in everything but the storage,
+ *     and the two rules above hold for it: trashed by them while I changed another field: merged, and out of the trash again
+ *     (`back`); trashed by me while they changed another field: theirs stays as it is (`stays`)
  *   - a print that is booked on their side and not on mine is theirs as a whole (`booked`): a booking is never merged away,
  *     and a half-booked print (their result, my running state) would book the material twice
  *   - stamps of the last change (`updatedAt`) are not content: the later one stays, and they are never named
@@ -134,10 +137,58 @@ export function merge3(base: Entry | null | undefined, mine: Entry | null, their
   }
   if (sameValue(mine, theirs)) return { value: theirs, taken: [], kept: [], same: true };
   if (theirs.booked === true && mine.booked !== true) return { value: theirs, taken: differing(mine, theirs), kept: [], same: true, booked: true };
-  if (!base) return { value: mine, taken: [], kept: differing(mine, theirs), same: false };
+  // The trash. Only where one side put the entry there since both agreed (or nothing is known to compare with, as above).
+  const trashT = !base?.deletedAt && !!theirs.deletedAt && !mine.deletedAt, trashM = !base?.deletedAt && !!mine.deletedAt && !theirs.deletedAt;
+  if (trashM && (!base || touched(base, theirs))) return { value: theirs, taken: [], kept: [], same: true, stays: true };
+  if (!base) {
+    if (trashT) return { value: mine, taken: [], kept: [], same: false, back: true };
+    return { value: mine, taken: [], kept: differing(mine, theirs), same: false };
+  }
   const taken = new Set<string>(), kept = new Set<string>();
   const value = fields(base, mine, theirs, (k) => taken.add(k), (k) => kept.add(k));
+  if (trashT && touched(base, mine)) {
+    // (what they changed before they threw it away is merged in like any other change; only the trash itself is not taken)
+    delete value.deletedAt; taken.delete('deletedAt');
+    return { value, taken: [...taken], kept: [...kept], same: false, back: true };
+  }
   return { value, taken: [...taken], kept: [...kept], same: sameValue(value, theirs) };
+}
+/** Changed in content since `base`: any field but the stamp of the last change and the trash mark itself (throwing away touches both). */
+const touched = (base: Entry, now: Entry) => differing(base, now).some((k) => k !== 'deletedAt');
+
+/**
+ * A merged project and its progress (the sync calls it for every merged entry of `projects`; `count`: the progress its milestones
+ * give, `suggestedProgress` in src/store.ts).
+ *   - closed (`archivedAt`): the progress is the one of the side that closed it. Closing sets 100 whatever the milestones say
+ *     (`archiveProject`), and neither a recount nor my own number of the same moment may stand on a closed project.
+ *   - otherwise, unless it was set by hand: where the milestones or the numbers of both sides came together it is counted anew
+ *     from the merged milestones (either side's number speaks of its own ticks only).
+ * The progress is then no field "mine stayed" for the hint.
+ */
+export function settleProject(m: Merged, mine: Entry | null, theirs: Entry | null, count: (p: Entry) => number): Merged {
+  if (!m.value || m.same) return m;
+  let progress: unknown;
+  if (m.value.archivedAt) progress = (theirs?.archivedAt ? theirs : mine?.archivedAt ? mine : m.value).progress;
+  else if (m.value.progressManual !== true && Array.isArray(m.value.milestones) && ['milestones', 'progress'].some((k) => m.taken.includes(k) || m.kept.includes(k))) progress = count(m.value);
+  else return m;
+  const value = sameValue(progress, m.value.progress) ? m.value : { ...m.value, progress };
+  return { ...m, value, kept: m.kept.filter((k) => k !== 'progress'), same: !m.back && sameValue(value, theirs) };
+}
+
+/**
+ * A spool that is there again after one side deleted it (`stays`, `back`): what it holds back for prints. Deleting a spool also
+ * takes it out of its prints (`deleteSpool`, src/store.ts), and that half of the deletion is an ordinary change which stays.
+ * The amount the spool keeps reserved must then be the sum of what the prints that still name it and still hold a reservation
+ * (waiting or running, not booked) planned: nothing else ever releases it (`finishPrint` and `cancelPrint` go by the print's spool).
+ * Answers the spool as it shall be: the same object when the number is right already.
+ */
+export function settleSpool(spool: Entry, prints: unknown[]): Entry {
+  let grams = 0;
+  for (const p of prints) {
+    if (!isObj(p) || p.spoolId !== spool.id || p.booked === true || (p.status !== 'wartend' && p.status !== 'läuft')) continue;
+    grams += typeof p.gramsPlanned === 'number' && p.gramsPlanned > 0 ? p.gramsPlanned : 0;
+  }
+  return (typeof spool.reservedGrams === 'number' ? spool.reservedGrams : 0) === grams ? spool : { ...spool, reservedGrams: grams };
 }
 
 /**
@@ -226,6 +277,17 @@ export function mergeNotice(list: Told[]): string | undefined {
   if (mineWon) parts.push(mineWon === 1 ? 'Bei einem gilt deine Fassung' : `Bei ${mineWon} gilt deine Fassung`);
   if (theirsWon) parts.push(theirsWon === 1 ? `${mineWon ? 'bei' : 'Bei'} einem bleibt die andere` : `${mineWon ? 'bei' : 'Bei'} ${theirsWon} bleibt die andere`);
   return `${head} ${parts.join(', ')}.`;
+}
+
+/**
+ * What a foreign change is to this browser: a new entry, a changed one, or one that is gone. An entry moved to the trash is gone
+ * like a deleted one (it leaves every list). `null`: no news (deleted and never seen here, or it arrived in the trash already).
+ */
+export function foreignWhat(before: unknown, after: unknown): Foreign['what'] | null {
+  const trashed = (v: unknown) => isObj(v) && !!v.deletedAt;
+  if (after === null || after === undefined) return before === undefined || before === null || trashed(before) ? null : 'weg';
+  if (before === undefined || before === null) return trashed(after) ? null : 'neu';
+  return trashed(after) && !trashed(before) ? 'weg' : 'anders';
 }
 
 /** One entry another member wrote, as the quiet hint needs it. */

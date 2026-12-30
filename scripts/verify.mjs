@@ -72,10 +72,9 @@ await page.locator('.sheet__foot button', { hasText: 'Weiter' }).click(); await 
 await page.waitForTimeout(500);   // (the form ignores "Projekt erstellen" for 0.4 s after the step: a double tap on "Weiter" must not create the project)
 await page.locator('.sheet__foot button', { hasText: 'Projekt erstellen' }).click(); await page.waitForTimeout(800);
 check('New project focused in carousel with template milestones', (await page.locator('.project-hero h2').textContent()) === 'Playwright-Projekt');
-// reset & persistence gone
-page.once('dialog', (d) => d.accept());
+// reset & persistence gone (the question stands in the sheet, not in a browser dialog)
 await page.locator('.topbar button[aria-label="Einstellungen"]').click(); await page.waitForTimeout(300);
-await page.getByText('Demodaten zurücksetzen').click(); await page.waitForTimeout(500); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+await page.getByText('Demodaten zurücksetzen').click(); await page.waitForTimeout(300); await page.locator('.sheet .import-frage button', { hasText: 'Zurücksetzen' }).click(); await page.waitForTimeout(500); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
 await page.goto(`${base}/#/projekte/p-sensorhalter`); await page.waitForTimeout(400);
 check('Task gone after reset', (await page.getByText('Playwright-Testaufgabe').count()) === 0);
 await page.keyboard.press('Control+k'); await page.waitForTimeout(300);
@@ -336,14 +335,14 @@ await ctxM.close();
   const controlled = await pg.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 15000 }).then(() => true).catch(() => false);
   await pg.reload({ waitUntil: 'networkidle' });
   check('PWA: service worker controls the page on the second load', controlled && await pg.evaluate(() => !!navigator.serviceWorker.controller));
-  await pg.evaluate(() => fetch('/api/health.php').catch(() => null));
+  await pg.evaluate(() => fetch('/api/health').catch(() => null));
   const keys = await pg.evaluate(async () => { const out = []; for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) out.push(`${k} ${new URL(r.url).pathname}`); return out; });
   check('PWA: shell is cached, nothing below /api/', keys.some((k) => /^wb-shell-[a-f0-9]{12} \/$/.test(k)) && keys.some((k) => /\/assets\/index-.*\.js$/.test(k)) && !keys.some((k) => / \/api(\/|$)/.test(k)), `${keys.length} entries`);
   await c.setOffline(true); errs.length = 0;
   const nav = await pg.reload({ waitUntil: 'load', timeout: 20000 }).then(() => true).catch(() => false); await pg.waitForTimeout(1500);
   const nav2 = await pg.goto(`${base}/#/projekte`).then(() => true, (e) => { errs.push(`goto: ${e.message.split('\n')[0]}`); return false; }); await pg.waitForTimeout(800);
   check('PWA: starts without network and opens a world', nav && nav2 && (await pg.locator('.stage').count()) === 1 && (await pg.locator('.feld-kopf h1, .world-title h1').count()) === 1 && errs.length === 0, `${nav ? '' : 'reload failed '}${errs.join(' | ')}`.slice(0, 200));
-  check('PWA: /api is not answered from a cache without network', (await pg.evaluate(() => fetch('/api/health.php').then((r) => `answered ${r.status}`, () => 'failed')).catch((e) => `page gone: ${e.message.slice(0, 60)}`)) === 'failed');
+  check('PWA: /api is not answered from a cache without network', (await pg.evaluate(() => fetch('/api/health').then((r) => `answered ${r.status}`, () => 'failed')).catch((e) => `page gone: ${e.message.slice(0, 60)}`)) === 'failed');
   await c.close();
 }
 await browser.close();

@@ -1,6 +1,6 @@
 // node scripts/rollensuche-test.mjs   finding a spool among many (src/lib/rollensuche.ts): search, marks, colours, order,
 // the groups of the wall, the short list of low spools, the state of a drying. Without a browser.
-const { rollenleben, rollensuche, suchtext, rollenzustand, nachMarken, farbtoepfe, rollenordnung, wandgruppen, knappe, trockenstand, materialfarbe, imRegal, aufgebraucht, freiGramm } = await import('../src/lib/rollensuche.ts');
+const { rollenleben, rollensuche, suchtext, rollenzustand, nachMarken, farbtoepfe, rollenordnung, wandgruppen, knappe, trockenstand, materialfarbe, imRegal, aufgebraucht, freiGramm, waehlbar, rollenwahlname } = await import('../src/lib/rollensuche.ts');
 const { farbwort } = await import('../src/lib/rollenform.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
@@ -64,6 +64,8 @@ ok('drying: before the start is 0, a broken date does not throw', trockenstand(n
 ok('material colours: known ones keep theirs, others get a steady hue of their own', materialfarbe('PLA') === '#4ccf7a' && materialfarbe('pla') === '#4ccf7a' && materialfarbe('PVA') === materialfarbe('PVA') && materialfarbe('PVA') !== materialfarbe('PLA Silk') && /^hsl\(/.test(materialfarbe('PVA')));
 const mix = [{ id: 1 }, { id: 2, emptiedAt: '2026-12-01T00:00:00Z' }];
 ok('used-up spools leave the shelf and stand in their own list', imRegal(mix).length === 1 && imRegal(mix)[0].id === 1 && aufgebraucht(mix)[0].id === 2);
+ok('a rest below half a gram is an empty spool, as its sheet says', rollenzustand({ remainingGrams: 0.4, reservedGrams: 0 }, 100) === 'leer' && rollenzustand({ remainingGrams: 0.5, reservedGrams: 0 }, 100) === 'wenig' && rollenzustand({ remainingGrams: 0, reservedGrams: 0 }, 100) === 'leer');
+ok('a select offers no used-up spool, but keeps the one already chosen and marks it', J(waehlbar(mix).map((x) => x.id)) === '[1]' && J(waehlbar(mix, 2).map((x) => x.id)) === '[1,2]' && J(waehlbar(mix, 1).map((x) => x.id)) === '[1]' && rollenwahlname({ label: 'PLA Weiß', emptiedAt: 'x' }) === 'PLA Weiß (aufgebraucht)' && rollenwahlname({ label: 'PLA Weiß' }) === 'PLA Weiß');
 
 const PR = [
   { id: '1', spoolId: 'a', name: 'alt', status: 'fertig', result: 'erfolg', gramsUsed: 40, gramsPlanned: 40, finishedAt: '2026-12-01T10:00:00Z' },

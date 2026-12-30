@@ -4,10 +4,14 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { useNow } from '../lib/time';
 import { todayDaily } from '../lib/weather';
+import { jetztCode } from '../lib/wetterlage';
 import { NIGHT_LOOKS, sceneLook } from '../scene/looks';
 import { islandSrc, islandNightSrc } from '../scene/Island';
 import { naechsterSchritt, ohneSchritt, type Schritt } from '../lib/naechsterSchritt';
+import { useStartSperre } from '../lib/startsperre';
 import { leer } from '../ui/gehen';
+import { endMarke } from '../lib/projektreihe';
+import { fmtDate } from '../lib/format';
 import { IArchive, ICheck, IChevR, IClock, IImage, IPlay, IPrinter } from '../ui/Icons';
 import type { LibraryIsland, Project } from '../types';
 
@@ -18,7 +22,7 @@ function useNacht() {
   useNow(60_000);
   const now = new Date();
   const today = todayDaily(weather?.data, now);
-  return NIGHT_LOOKS.has(sceneLook(now, today?.sunrise, today?.sunset, weather?.data.hourly.length ? weather.data.current.code : undefined));
+  return NIGHT_LOOKS.has(sceneLook(now, today?.sunrise, today?.sunset, jetztCode(weather?.data, now)));
 }
 
 /** The library island of a project: by night its night picture (same frame as the day picture). An island without one, or a
@@ -37,22 +41,24 @@ const SCHRITT_ZEICHEN: Record<Schritt['art'], ReactNode> = {
 
 /** The step the main button of the opened project names (reckoned in src/lib/naechsterSchritt.ts); the store's lists as they are. */
 export function useProjektSchritt(p: Project): Schritt | undefined {
-  const tasks = useStore((st) => st.tasks); const prints = useStore((st) => st.prints);
-  return naechsterSchritt(p, tasks, prints);
+  const tasks = useStore((st) => st.tasks); const prints = useStore((st) => st.prints); const sperre = useStartSperre();
+  return naechsterSchritt(p, tasks, prints, sperre);
 }
 
 /** „Als Nächstes“: one line that says what is due and the main button that opens the place where it is done. Without a step
  *  the line says why (a print runs, a milestone is open) and there is no main button. Nothing is started or booked from here. */
 export function MProjektSchritt({ p }: { p: Project }) {
   const tasks = useStore((st) => st.tasks); const prints = useStore((st) => st.prints); const openSheet = useStore((st) => st.openSheet);
+  const sperre = useStartSperre();   // (a start the plan of the print world locks is named with its reason)
   if (p.archivedAt) return null;
-  const s = naechsterSchritt(p, tasks, prints);
+  const s = naechsterSchritt(p, tasks, prints, sperre);
   if (!s) {
     const grund = ohneSchritt(p, tasks, prints);
     return grund ? <p className="m-schritt__zeile"><b>Gerade nichts zu tun</b> {grund}</p> : null;
   }
   const oeffnen = () => {
     if (s.art === 'planen') openSheet({ kind: 'neuerDruck', projectId: p.id, vorlage: s.printId });
+    else if (s.art === 'starten' && s.rolle && s.printId) openSheet({ kind: 'neuerDruck', projectId: p.id, aendern: s.printId });
     else if ((s.art === 'buchen' || s.art === 'starten') && s.printId) openSheet({ kind: 'druck', printId: s.printId });
     else if (s.art === 'abschliessen') openSheet({ kind: 'abschliessen', projectId: p.id });
     else openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'aufgaben' });
@@ -113,4 +119,10 @@ export function MProjektBilder({ p }: { p: Project }) {
       </label>
     </section>
   );
+}
+
+/** (LW-2) The end date the owner gave the project, as a flat mark beside the station: "bis 18.11.", overdue in the warn colour. */
+export function MProjektEnde({ p, now }: { p: Project; now: Date }) {
+  const ende = endMarke(p, now);
+  return ende ? <span className={`pill xs m-projekt-ende${ende.late ? ' pill--warn' : ''}`} title={`Endtermin: ${fmtDate(p.plannedEnd)}`}>{ende.text}</span> : null;
 }

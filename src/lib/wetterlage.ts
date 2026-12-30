@@ -1,6 +1,6 @@
 import type { WeatherCache, WeatherData, WeatherHour } from '../types';
-import { fmtDayShort, fmtNum, fmtTime } from './format';
-import { hourQuality, pvKw, stundeWort, tagWort, todayDaily, weatherAlerts } from './weather';
+import { fmtDayShort, fmtDuration, fmtNum, fmtTime } from './format';
+import { hourQuality, pvKw, rund, stundeWort, tagWort, todayDaily, weatherAlerts } from './weather';
 
 /**
  * What the weather page says in words and as "right now" (pure, no store, no React; scripts/wetter-test.mjs).
@@ -29,6 +29,9 @@ export function jetztWerte(data: WeatherData | undefined, now: Date): Jetzt | nu
   const h = laufendeStunde(data.hourly, now); if (!h) return null;
   return { art: 'vorhersage', time: h.time, temp: h.temp, feels: h.feels, humidity: h.humidity, precip: h.precip, code: h.code, cloud: h.cloud, wind: h.wind, isDay: h.isDay, pressure: h.pressure, uv: h.uv, gust: h.gust, windDir: h.windDir };
 }
+/** The weather code of right now for the look of the scene (rain, fog, snow over the islands): from jetztWerte, so a stored forecast
+ *  never rains over a day it does not know. Undefined: the scene follows the time of day alone. */
+export const jetztCode = (data: WeatherData | undefined, now: Date): number | undefined => jetztWerte(data, now)?.code;
 
 /** "Stand 12:30", "Stand Fr 12:30" (not today), "Stand 6.11. 12:30" (a week or more ago): when the forecast was fetched. */
 export function standText(fetchedAt: string, now: Date): string {
@@ -86,15 +89,15 @@ export function wettersatz(data: WeatherData | undefined, now: Date, ohneWarnung
   const rest = data.hourly.filter((h) => { const t = new Date(h.time).getTime(); return t >= t0 && t < bis; });
   if (!rest.length) return null;
   const teile: string[] = [];
-  teile.push(nacht ? `${now < rise ? 'Bis zum Morgen' : 'Heute Nacht'} mindestens ${fmtNum(Math.min(...rest.map((h) => h.temp)))}°` : `Heute bis ${fmtNum(Math.max(...rest.map((h) => h.temp)))}°`);
+  teile.push(nacht ? `${now < rise ? 'Bis zum Morgen' : 'Heute Nacht'} mindestens ${rund(Math.min(...rest.map((h) => h.temp)))}°` : `Heute bis ${rund(Math.max(...rest.map((h) => h.temp)))}°`);   // (rund: never "-0°")
   const erste = rest.findIndex(nass);
   if (erste < 0) teile.push('trocken');
   else {
-    const wort = rest.filter(nass).some((h) => SCHNEE.has(h.code)) ? 'Schnee' : 'Regen'; const mm = rest.reduce((s, h) => s + h.precip, 0);
+    const wort = rest.filter(nass).some((h) => SCHNEE.has(h.code)) ? 'Schnee' : 'Regen'; const mm = rest.filter(nass).reduce((s, h) => s + h.precip, 0);   // (only what falls in the wet hours the words are about)
     let ende = erste; while (ende + 1 < rest.length && nass(rest[ende + 1])) ende++;
     const menge = mm >= 1 ? `, etwa ${fmtNum(mm)} mm` : '';
     if (erste === 0 && ende === rest.length - 1) teile.push(`${wort} ohne Pause${menge}`);
-    else if (erste === 0) teile.push(`${wort} bis ${(new Date(rest[ende].time).getHours() + 1) % 24} Uhr${menge}`);
+    else if (erste === 0) teile.push(rest.slice(ende + 1).some(nass) ? `${wort} mit Pausen${menge}` : `${wort} bis ${(new Date(rest[ende].time).getHours() + 1) % 24} Uhr${menge}`);   // ("bis 14 Uhr" only when it stays dry after that)
     else teile.push(`${wort} ab ${new Date(rest[erste].time).getHours()} Uhr${menge}`);
   }
   if (!nacht) teile.push(`hell bis ${fmtTime(set)}`); else if (now < rise) teile.push(`hell ab ${fmtTime(rise)}`); else if (morgen) teile.push(`hell ab ${fmtTime(new Date(morgen.sunrise))}`);
@@ -108,3 +111,23 @@ export function wettersatz(data: WeatherData | undefined, now: Date, ohneWarnung
   else if (kalt) satz += kalt === lauf ? ' Es friert.' : ` Frost ab ${stundeWort(kalt.time, now)}.`;
   return satz;
 }
+
+/* ---- small rules of the diagrams and the solar line (pure, so they can be tested without a browser) ---- */
+/**
+ * The hour under a pointer `pos` px right of the plot's left edge; every hour has `band` px. `versatz` 0: values stand at
+ * their stamp, the hour reaches half a step to both sides. `versatz` 0,5: values of an hour (rain bars, solar power) stand
+ * in its middle, the bar of hour i reaches from stamp i to stamp i + 1, and the pointer on it reads hour i.
+ */
+export const stundeUnter = (pos: number, band: number, n: number, versatz = 0): number => Math.min(Math.max(Math.round(pos / band - 0.5 - versatz), 0), Math.max(0, n - 1));
+/** A span [a, b] made at least `min` wide around its middle and kept inside [lo, hi] (the bracket "Druckfenster" of a short print). */
+export function mindestSpanne(a: number, b: number, min: number, lo: number, hi: number): [number, number] {
+  if (b - a >= min || hi - lo < min) return [a, b];
+  const m = Math.min(Math.max((a + b) / 2, lo + min / 2), hi - min / 2);
+  return [m - min / 2, m + min / 2];
+}
+/**
+ * What a solar window was computed for, in words: the user's own numbers, the next print of the queue by its name, or the
+ * example the plan falls back to when nothing is planned (never "next print" for a print that does not exist).
+ */
+export const solarQuelle = (custom: boolean, preset: { name?: string; minutes: number } | null | undefined): string =>
+  custom ? 'Eigene Werte' : preset?.name?.trim() || (preset ? `Beispiel (${fmtDuration(preset.minutes)})` : 'Beispiel');

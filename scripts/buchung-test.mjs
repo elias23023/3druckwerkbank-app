@@ -7,7 +7,7 @@ process.env.TZ = 'Europe/Vienna';
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
-const { druckEnde, verbrauchVorschlag, rolleLeerSatz, bleibendeEntwuerfe, entwuerfeZurueck, bilanz, projektbilanz, bilanzZeile, druckStunden, meilensteinNachDruck, stationBeimStart, nochmal } = await import('../src/lib/buchung.ts');
+const { druckEnde, verbrauchVorschlag, rolleLeerSatz, bleibendeEntwuerfe, entwuerfeZurueck, bilanz, projektbilanz, bilanzZeile, druckStunden, meilensteinNachDruck, stationBeimStart, nochmal, druckStatusWort } = await import('../src/lib/buchung.ts');
 const H = 3_600_000, T0 = Date.parse('2026-12-28T09:02:00Z');
 const iso = (t) => new Date(t).toISOString();
 const g = (n) => `${Math.round(n)} g`;
@@ -75,6 +75,13 @@ const MS = ['Idee & Maße', 'Konstruktion', 'Testdruck', 'Anpassen', 'Finaldruck
 ok('a test print that came out: "Testdruck"', meilensteinNachDruck({ milestones: MS }, 'test', 'erfolg')?.milestoneId === 'm2');
 ok('a final print with rework: "Finaldruck", not "Testdruck"', meilensteinNachDruck({ milestones: MS }, 'final', 'nacharbeit')?.milestoneId === 'm4');
 ok('a failed print offers nothing', meilensteinNachDruck({ milestones: MS }, 'test', 'fehldruck') === undefined);
+// (round 3, asked by the print world) the sheet of a print says "wartet auf Ergebnis" once its time is up
+ok('status word: running, due, booked, waiting, cancelled', druckStatusWort({ status: 'läuft' }) === 'läuft' && druckStatusWort({ status: 'läuft', resultDue: true }) === 'wartet auf Ergebnis' && druckStatusWort({ status: 'fertig', resultDue: true }, 'Erfolg') === 'Erfolg' && druckStatusWort({ status: 'fertig' }, '') === 'fertig' && druckStatusWort({ status: 'wartend' }) === 'wartend' && druckStatusWort({ status: 'abgebrochen' }) === 'abgebrochen');
+{ // (review of round 3, buchung-4) a milestone without a string title, from a damaged backup: the booking must not throw
+  let r, err = '';
+  try { r = meilensteinNachDruck({ milestones: [{ id: 'x1', order: 0 }, { id: 'x2', order: 1, title: 5 }, ...MS.map((m) => ({ ...m, order: m.order + 2 }))] }, 'test', 'erfolg'); } catch (e) { err = String(e?.message ?? e); }
+  ok('milestones without a title are passed over, the next that fits is offered', !err && r?.milestoneId === 'm2', err || J(r));
+}
 ok('the milestone is reached or skipped already, or the project rests: nothing', meilensteinNachDruck({ milestones: MS.map((m) => (m.id === 'm2' ? { ...m, done: true } : m)) }, 'test', 'erfolg') === undefined && meilensteinNachDruck({ milestones: MS, archivedAt: 'x' }, 'test', 'erfolg') === undefined && meilensteinNachDruck({ milestones: [] }, 'final', 'erfolg') === undefined);
 ok('station before "Druck": offered at the start', stationBeimStart({ stage: 'Idee' })?.stage === 'Druck' && stationBeimStart({ stage: 'Vorbereitung' })?.knopf === 'Station auf Druck stellen');
 ok('station at or past "Druck", or archived: nothing', !stationBeimStart({ stage: 'Druck' }) && !stationBeimStart({ stage: 'Qualität' }) && !stationBeimStart({ stage: 'Idee', archivedAt: 'x' }));
@@ -193,6 +200,32 @@ try {
   ok('store: an emptied workshop keeps the spare parts', !!st().ui.drafts[teil] && !('aufgabe:p' in st().ui.drafts), J(Object.keys(st().ui.drafts)));
   st().undo();
   ok('store: "Rückgängig" of the emptying brings the form draft back', st().ui.drafts['aufgabe:p'] === 'Entwurf' && st().projects.length === 1);
+  // (round 3) the step of a project asks the plan of the print world whether the start is locked (src/lib/startsperre.ts)
+  {
+    const { startSperre } = await vite.ssrLoadModule('/src/lib/startsperre.ts');
+    const { naechsterSchritt } = await vite.ssrLoadModule('/src/lib/naechsterSchritt.ts');
+    const now = Date.parse('2026-12-29T08:00:00Z');
+    const dev = [{ id: 'd1', name: 'A1', model: '', kind: 'drucker', status: 'bereit', location: '', hoursTotal: 0, maintenance: [] }];
+    const sp = (rest) => [{ id: 's1', label: 'PLA Weiß', material: 'PLA', brand: '', colorName: '', colorHex: '#ffffff', initialGrams: 1000, remainingGrams: rest, reservedGrams: 200, location: '' }];
+    const pr = [{ id: 'w1', projectId: 'p1', printerId: 'd1', spoolId: 's1', name: 'Regalhalter Final', kind: 'final', status: 'wartend', estimatedMinutes: 300, gramsPlanned: 200, queueOrder: 0 }];
+    const pk = { id: 'p1', stage: 'Druck', progress: 0, milestones: [] };
+    const zu = startSperre({ devices: dev, prints: pr, spools: sp(0) }, now), frei = startSperre({ devices: dev, prints: pr, spools: sp(500) }, now);
+    ok('plan: 200 g planned on an empty spool locks the start with "200 g fehlen auf der Rolle"', zu(pr[0]) === '200 g fehlen auf der Rolle' && frei(pr[0]) === undefined, J([zu(pr[0]), frei(pr[0])]));
+    const s1 = naechsterSchritt(pk, [], pr, zu), s2 = naechsterSchritt(pk, [], pr, frei);
+    ok('step with the plan: "Rolle wechseln" while locked, "Start eintragen" once the spool holds enough', s1?.titel === 'Rolle wechseln' && s1.rolle === true && s1.printId === 'w1' && s2?.titel === 'Start eintragen' && !s2.gesperrt, J([s1, s2]));
+    const aus = startSperre({ devices: [{ ...dev[0], status: 'offline' }], prints: pr, spools: sp(500) }, now);
+    ok('step with the plan: printer offline → "Druck ansehen" with the reason', naechsterSchritt(pk, [], pr, aus)?.titel === 'Druck ansehen' && naechsterSchritt(pk, [], pr, aus)?.gesperrt === 'Drucker offline', J(naechsterSchritt(pk, [], pr, aus)));
+  }
+  // (round 3) no browser dialog in the sheets of this part: the hint with "Rückgängig" or a question inside the sheet
+  {
+    const { readFileSync } = await import('node:fs');
+    const mit = ['src/forms/Kleine.tsx', 'src/forms/ProjektDetail.tsx', 'src/ui/About.tsx', 'src/ui/Dateipaket.tsx', 'src/worlds/ProjektInnen.tsx'].filter((f) => /\b(confirm|alert|prompt)\(/.test(readFileSync(new URL('../' + f, import.meta.url), 'utf8')));
+    ok('no confirm(), alert() or prompt() in the booking sheets, the project sheet, the settings and the opened project', mit.length === 0, mit.join(', '));
+  }
+  // (review of round 3, buchung-4) foreign data: a milestone without a title gets one in normalizeState
+  const { normalizeState } = await vite.ssrLoadModule('/src/store.ts');
+  const fremd = normalizeState({ version: 1, projects: [{ id: 'pf', name: 'Fremd', milestones: [{ id: 'a', order: 0 }, { id: 'b', order: 1, title: 5 }, { id: 'c', order: 2, title: 'Testdruck' }] }] });
+  ok('store: normalizeState gives a milestone without a string title the title "Meilenstein"', fremd && J(fremd.projects[0].milestones.map((m) => m.title)) === J(['Meilenstein', 'Meilenstein', 'Testdruck']), J(fremd?.projects?.[0]?.milestones));
 } finally { await vite.close(); }
 
 console.log(bad ? `\n${bad} failed` : '\nall good');

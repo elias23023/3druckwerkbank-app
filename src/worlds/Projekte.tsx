@@ -12,11 +12,10 @@ import { islandSrc } from '../scene/Island';
 import { useNow } from '../lib/time';
 import { fmtDuration, fmtGrams } from '../lib/format';
 import { bestPvWindow } from '../lib/weather';
-import { KEIN_FILTER, STATUS_WORT, filterAn, geplant, passt, platz, projektZustand, type StatusF } from '../lib/projektreihe';
+import { KEIN_FILTER, STATUS_WORT, andereWerkstatt, filterAn, filterZeigen, geplant, passt, platz, projektZustand, wahlZeigen, type ProjektFilter, type StatusF } from '../lib/projektreihe';
 import { useProjektFilter } from '../lib/projektfilter';
+import { useLive } from '../lib/live';
 
-/** From this many projects on the row has filters and the overview (below, the filters counted "Alle 1 · Aktiv 1 · Geplant 0"). */
-const FILTER_AB = 4;
 /** Up to this many islands every one has its own tick under the row; beyond, one track shows the place. */
 const MARKEN_BIS = 12;
 
@@ -32,7 +31,11 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
   const { tasks, prints, spools, devices, settings, weather } = useStore(useShallow((s) => ({ tasks: s.tasks, prints: s.prints, spools: s.spools, devices: s.devices, settings: s.settings, weather: s.weather })));
   const toggleFavorite = useStore((s) => s.toggleFavorite); const openSheet = useStore((s) => s.openSheet); const duplicateProject = useStore((s) => s.duplicateProject);
   const archived = useStore((s) => archivedProjects(s.projects).length);   // (the list handed in holds the running projects only)
-  const filter = useProjektFilter((s) => s.filter); const setFilter = useProjektFilter((s) => s.set);   // (kept outside: the islands and the overview sheet follow the same choice)
+  const filter = useProjektFilter((s) => s.filter);   // (kept outside: the islands and the overview sheet follow the same choice)
+  const werkstatt = useLive().activeId;
+  const setFilter = (f: ProjektFilter) => useProjektFilter.getState().set(f, werkstatt);
+  // a filter chosen in one shared workshop does not narrow another one (the store is swapped without a reload)
+  useEffect(() => { const f = useProjektFilter.getState(); if (filterAn(f.filter) && andereWerkstatt(f.werkstatt, werkstatt)) f.reset(); }, [werkstatt]);
   const types = useMemo(() => [...new Set(projects.map((p) => p.type))], [projects]);
   const areas = useMemo(() => [...new Set(projects.flatMap((p) => p.areas))], [projects]);
   const isBlocked = (p: Project) => isProjectBlocked(p, { spools, prints, devices }, now.getTime());   // the one rule of the store: island, list, filter and pill agree
@@ -44,7 +47,8 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
   const at = p ? row.indexOf(p) : -1;
   const total = projects.length;
   const go = (dir: -1 | 1) => { if (!total) return; let i = index; for (let k = 0; k < total; k++) { i = (i + dir + total) % total; if (matches(projects[i])) break; } setIndex(i); };
-  const turnTo = (id: string) => { const i = projects.findIndex((x) => x.id === id); if (i >= 0) setIndex(i); };
+  // the owner names THIS project (a similar project can be one the filter hides): the filter that would hide it is lifted
+  const turnTo = (id: string) => { const i = projects.findIndex((x) => x.id === id); if (i < 0) return; if (!matches(projects[i])) setFilter(KEIN_FILTER); setIndex(i); };
   const showAll = () => openSheet({ kind: 'inseln' });
   const zeiger = useRef(false);   // the focus was last set with the pointer, not with Tab
   useEffect(() => {
@@ -65,15 +69,24 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
     window.addEventListener('keydown', on); window.addEventListener('pointerdown', press, true);
     return () => { window.removeEventListener('keydown', on); window.removeEventListener('pointerdown', press, true); };
   });
-  // The middle does not pass the filter. The filter was just chosen (or the data changed): turn to the next island that passes.
-  // The middle was just chosen from outside (a new project, the overview, a search, the way back): the owner asked for THIS
-  // project, so the filter that would hide it is lifted.
-  const seen = useRef({ filter, mid: mid?.id });
+  // The middle does not pass the filter (the filter was just chosen, or the list changed under the row: a project was deleted,
+  // archived, or arrived by sync): turn to the next island that passes. The filter is NEVER lifted here: who chooses a project
+  // from outside lifts it there (turnTo, Duplizieren, the overview sheet, an opened and a new project in src/App.tsx).
+  useEffect(() => { if (!mid || matches(mid)) return; if (row.length) go(1); }, [filter, mid?.id, row.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Duplizieren puts the copy in the middle (it stands at the front of the list). „Rückgängig“ takes the copy away again:
+  // the row returns to the project it was made from. The note is dropped as soon as the owner moves on from the copy.
+  const quelle = useRef<{ kopie: string; von: string } | undefined>(undefined);
+  const copy = (src: Project) => {
+    const nid = duplicateProject(src.id); if (!nid) return;   // (a reader: the store stops it, the row stays)
+    const c = useStore.getState().projects.find((x) => x.id === nid);
+    if (c && !matches(c)) setFilter(KEIN_FILTER);   // the copy is an idea and no favourite: „Favoriten“, „Aktiv“ or „Blockiert“ would hide it
+    quelle.current = { kopie: nid, von: src.id }; setIndex(0);
+  };
   useEffect(() => {
-    const was = seen.current; seen.current = { filter, mid: mid?.id };
-    if (!mid || matches(mid)) return;
-    if (was.filter === filter && was.mid !== mid.id) setFilter(KEIN_FILTER); else if (row.length) go(1);
-  }, [filter, mid?.id, row.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    const q = quelle.current; if (!q) return;
+    if (!projects.some((x) => x.id === q.kopie)) { quelle.current = undefined; turnTo(q.von); }
+    else if (mid && mid.id !== q.kopie) quelle.current = undefined;
+  }, [projects, mid?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = { alle: projects.length, aktiv: projects.filter((x) => !isPlanned(x)).length, geplant: projects.filter(isPlanned).length, blockiert: projects.filter(isBlocked).length, fav: projects.filter((x) => x.favorite).length };
   const job = p ? prints.find((pr) => pr.projectId === p.id && (pr.status === 'läuft' || pr.status === 'wartend')) : undefined;
   const nextTask = p ? tasks.find((t) => t.projectId === p.id && !t.done && !t.skipped) : undefined;
@@ -90,12 +103,13 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
   return (
     <>
       <Weltkopf title="Projekte" sub="Deine Ideen. Schritt für Schritt.">
-        {total >= FILTER_AB ? <div className="pills" style={{ marginTop: 4 }}>
+        {/* (the controls stay while a filter is on, however few projects are left: there must be a way to take it away) */}
+        {filterZeigen(total, filter) ? <div className="pills" style={{ marginTop: 4 }}>
           {(['alle', 'aktiv', 'geplant', 'blockiert', 'fav'] as StatusF[]).map((k) => <button key={k} aria-pressed={!!pillOn(k)} className={`pill${pillOn(k)}`} style={{ padding: '6px 12px', fontSize: 13 }} onClick={() => setFilter({ ...filter, status: k })}>{k === 'fav' ? <IStar width={12} height={12} fill={pillOn(k) ? 'currentColor' : 'none'} /> : null}{STATUS_WORT[k]} <span className="pill xs" style={{ padding: '0 6px', background: 'rgba(255,255,255,.14)' }}>{counts[k]}</span></button>)}
         </div> : null}
-        {total >= FILTER_AB && types.length + areas.length > 1 ? <div className="pills">
-          {types.length > 1 ? <select className={`glass select filter-select${filter.typ ? ' on' : ''}`} title={filter.typ} value={filter.typ ?? ''} aria-label="Nach Projektart filtern" onChange={(e) => setFilter({ ...filter, typ: e.target.value || undefined })}><option value="">Alle Arten</option>{types.map((t) => <option key={t} value={t}>{t}</option>)}</select> : null}
-          {areas.length > 1 ? <select className={`glass select filter-select${filter.bereich ? ' on' : ''}`} title={filter.bereich} value={filter.bereich ?? ''} aria-label="Nach Bereich filtern" onChange={(e) => setFilter({ ...filter, bereich: e.target.value || undefined })}><option value="">Alle Bereiche</option>{areas.map((a) => <option key={a} value={a}>{a}</option>)}</select> : null}
+        {filterZeigen(total, filter) && (wahlZeigen(types.length, filter.typ) || wahlZeigen(areas.length, filter.bereich)) ? <div className="pills">
+          {wahlZeigen(types.length, filter.typ) ? <select className={`glass select filter-select${filter.typ ? ' on' : ''}`} title={filter.typ} value={filter.typ ?? ''} aria-label="Nach Projektart filtern" onChange={(e) => setFilter({ ...filter, typ: e.target.value || undefined })}><option value="">Alle Arten</option>{types.map((t) => <option key={t} value={t}>{t}</option>)}{filter.typ && !types.includes(filter.typ) ? <option value={filter.typ}>{filter.typ}</option> : null}</select> : null}
+          {wahlZeigen(areas.length, filter.bereich) ? <select className={`glass select filter-select${filter.bereich ? ' on' : ''}`} title={filter.bereich} value={filter.bereich ?? ''} aria-label="Nach Bereich filtern" onChange={(e) => setFilter({ ...filter, bereich: e.target.value || undefined })}><option value="">Alle Bereiche</option>{areas.map((a) => <option key={a} value={a}>{a}</option>)}{filter.bereich && !areas.includes(filter.bereich) ? <option value={filter.bereich}>{filter.bereich}</option> : null}</select> : null}
         </div> : null}
         {/* the place in the row ("3 von 20", with a filter "2 von 5 Favoriten") and the way to all islands at once */}
         {total > 0 && row.length > 0 ? <div className="reihe-ort">
@@ -144,7 +158,7 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
                   <IEdit /> Bearbeiten
                 </button>
                 <button className="btn btn--sm btn--icon" title="Duplizieren" aria-label="Projekt duplizieren"
-                  onClick={() => { duplicateProject(p.id); setIndex(0); }}><ICopy /></button>
+                  onClick={() => copy(p)}><ICopy /></button>
                 <button className="btn btn--sm btn--icon" title="Favorit" aria-label={p.favorite ? 'Favorit entfernen' : 'Als Favorit merken'}
                   aria-pressed={p.favorite} onClick={() => toggleFavorite(p.id)}>
                   <IStar fill={p.favorite ? 'currentColor' : 'none'} />

@@ -3,9 +3,10 @@ import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { Field, Seg } from './Glass';
 import { IUser, IRefresh, IChevR } from './Icons';
-import { useAuth, useSyncState, signInWithEmail, signUpWithEmail, signInWithGoogleCredential, sendPasswordReset, resetPassword, signOut, signOutEverywhere, canSignOutEverywhere, syncNow, takeRemote, renderGoogleButton, readBackup, restoreBackup, backupFits, conflictSides, askHealth, forgetAccount, liveMode, internals, type SyncCounts, type AuthState, type SyncState } from '../lib/cloud';
+import { useAuth, useSyncState, signInWithEmail, signUpWithEmail, signInWithGoogleCredential, sendPasswordReset, resetPassword, signOut, signOutEverywhere, syncNow, takeRemote, renderGoogleButton, readBackup, restoreBackup, backupFits, conflictSides, askHealth, forgetAccount, internals, type SyncCounts, type AuthState, type SyncState } from '../lib/cloud';
 import { fmtTime, fmtDate, mehr } from '../lib/format';
 import { isDemo, switchWorkspace } from '../lib/workspace';
+import { sicherungName } from '../lib/sicherung';
 import { useLive } from '../lib/live';
 import { deleteAccount, clearDeviceCopy, deviceCopy, isPrivateSite, signOutNote, type CloudUser } from '../lib/cloud';
 import { loeschSatz, kannLoeschen, type LoeschSatz } from '../lib/kontoLoeschen';
@@ -18,7 +19,7 @@ import { navigate, parseHash } from '../router';
 /**
  * Konto: Anmelden mit Google oder E-Mail, Registrieren, Passwort vergessen / zurücksetzen; angemeldet: wer, welche Werkstatt, der
  * Stand des Abgleichs in einer Zeile, die Wahl zwischen zwei Ständen, abmelden. Backend: /api auf derselben Domain (Hostinger; live
- * der Node-Server aus `server/`, im PHP-Build die Dateien in `public/api/`). Die gemeinsamen Werkstätten haben ihren eigenen Bogen
+ * der Node-Server aus `server/`). Die gemeinsamen Werkstätten haben ihren eigenen Bogen
  * (src/ui/WerkstattBogen.tsx); hier steht nur die Zeile, die dorthin führt.
  */
 const describe = (c?: SyncCounts) => (c ? `${mehr(c.projects, 'Projekt', 'Projekte')} · ${mehr(c.spools, 'Rolle', 'Rollen')} · ${mehr(c.devices, 'Gerät', 'Geräte')}${c.updatedAt ? ` · gespeichert ${fmtDate(c.updatedAt)} ${fmtTime(c.updatedAt)}` : ''}` : 'Stand unbekannt');
@@ -213,8 +214,8 @@ export function KontoSheet({ resetToken, neu }: { resetToken?: string; neu?: boo
         <Meldung text={meldung} />
         <div className="row xs konto-leise">
           {datenschutz}
-          {canSignOutEverywhere ? <button className="link" type="button" disabled={geht} title="Beendet die Anmeldung auf allen Geräten" onClick={() => { void abmelden(true); }}>Überall abmelden</button> : null}
-          {liveMode ? <button className="link" type="button" onClick={weg.oeffnen}>Konto löschen</button> : null}
+          <button className="link" type="button" disabled={geht} title="Beendet die Anmeldung auf allen Geräten" onClick={() => { void abmelden(true); }}>Überall abmelden</button>
+          <button className="link" type="button" onClick={weg.oeffnen}>Konto löschen</button>
         </div>
         <Frage f={frage} />
       </Sheet>
@@ -322,7 +323,7 @@ function Angemeldet({ auth, sync, fragen, melde }: { auth: AuthState; sync: Sync
   // a refused entry: the way to the place where it can be changed (the first one that is still there)
   const ziel = status === 'fehler' ? rejected.map((r) => entryTarget(r.coll, r.id, useStore.getState())).find((t) => !!t) : undefined;
   const ansehen = () => { if (!ziel) return; close(); if (ziel.hash) navigate(parseHash(ziel.hash)); if (ziel.sheet) open(ziel.sheet); };
-  const werkstatt = liveMode && live.on ? live.workshops.find((w) => w.id === live.activeId) : undefined;
+  const werkstatt = live.on ? live.workshops.find((w) => w.id === live.activeId) : undefined;
   return (
     <>
       <div className="konto-stand" role="status"><KontoZeichenBild art={laeuft ? 'speichert' : z.art} ruhig /><span className="small">{laeuft ? 'Gleiche ab …' : zeile}</span></div>
@@ -334,7 +335,7 @@ function Angemeldet({ auth, sync, fragen, melde }: { auth: AuthState; sync: Sync
       )}
       {werkstatt ? <button className="item konto-zeile" type="button" onClick={() => open({ kind: 'werkstatt' })}><span className="grow">Werkstatt: <b>{werkstattName(werkstatt)}</b> <span className="muted">· verwalten</span></span><IChevR className="muted" aria-hidden /></button> : null}
       {status === 'konflikt' ? null : <Sicherung fragen={fragen} melde={melde} />}
-      <span className="xs muted">{liveMode ? 'Jede Änderung wird sofort gespeichert und erscheint bei allen Mitgliedern der Werkstatt.' : 'Jede Änderung wird kurz danach in deinem Konto gespeichert.'} Auf einem anderen Gerät genügt die Anmeldung.</span>
+      <span className="xs muted">Jede Änderung wird sofort gespeichert und erscheint bei allen Mitgliedern der Werkstatt. Auf einem anderen Gerät genügt die Anmeldung.</span>
     </>
   );
 }
@@ -401,7 +402,7 @@ function Sicherung({ fragen, melde }: { fragen: Fragen; melde: (text: string) =>
   const keys = Object.keys(eintraege(b.state as unknown as Record<string, unknown>));
   const zurueck = async () => {
     melde('');
-    const text = liveMode ? 'Die Sicherung zurückholen? Sie ersetzt den Stand im Konto, auch auf deinen anderen Geräten. Der jetzige Stand wird vorher gesichert.' : 'Die Sicherung zurückholen? Sie ersetzt den jetzigen Stand. Der wird vorher selbst gesichert.';
+    const text = 'Die Sicherung zurückholen? Sie ersetzt den Stand im Konto, auch auf deinen anderen Geräten. Der jetzige Stand wird vorher gesichert.';
     if (!(await fragen({ text, ja: 'Sicherung zurückholen', gefahr: true }))) return;
     if (restoreBackup()) toast('Sicherung zurückgeholt. Der Stand von eben ist jetzt die Sicherung.');
   };
@@ -427,10 +428,10 @@ function Sicherung({ fragen, melde }: { fragen: Fragen; melde: (text: string) =>
 let gleichLoeschen = false;
 /** Opens the account sheet directly on „Konto löschen“ (the privacy page, src/ui/Datenschutz.tsx). */
 export function kontoLoeschenOeffnen() { gleichLoeschen = true; useStore.getState().openSheet({ kind: 'konto' }); }
-/** The same file as „JSON exportieren“ in the settings (src/ui/About.tsx). */
+/** The same file as „JSON exportieren“ in the settings (src/ui/About.tsx), under the same name: it says which workshop it holds. */
 export function exportDatei() {
   const s = useStore.getState(); const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-export-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+  a.href = URL.createObjectURL(blob); a.download = sicherungName(isDemo ? 'demo' : 'echt', new Date()); a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Download angefordert für ${a.download}`);
 }
 

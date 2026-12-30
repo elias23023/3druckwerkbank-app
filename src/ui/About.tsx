@@ -1,5 +1,5 @@
 import { fuell } from './lichtspur';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { Field, Seg } from './Glass';
@@ -37,7 +37,11 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
   const [err, setErr] = useState('');
   // a chosen backup waits here until it is confirmed: the sheet says what the file holds against what is here (no browser dialog)
   const [vorschau, setVorschau] = useState<{ text: string; name: string; datei: Inhalt } | null>(null);
-  const waehle = (f: File) => { setErr(''); setVorschau(null); f.arrayBuffer().then((b) => sicherungText(new Uint8Array(b))).then((t) => { const bad = sicherungFehler(t); if (bad) setErr(bad); else setVorschau({ text: t, name: f.name, datei: inhalt(JSON.parse(t)) }); }).catch((e) => setErr(e instanceof Error && e.message ? e.message : 'Die Datei konnte nicht gelesen werden.')); };
+  // emptying the workshop and the final removal from the bin are asked in the sheet as well (no browser dialog); one question at a time
+  const [frage, setFrage] = useState<{ art: 'leeren' } | { art: 'endgueltig'; id: string } | null>(null);
+  // a question that appears below the fold of the sheet is rolled into view once (a stable ref: it runs when the box mounts, not at every render)
+  const zeig = useCallback((el: HTMLElement | null) => { el?.scrollIntoView?.({ block: 'nearest' }); }, []);
+  const waehle = (f: File) => { setErr(''); setVorschau(null); setFrage(null); f.arrayBuffer().then((b) => sicherungText(new Uint8Array(b))).then((t) => { const bad = sicherungFehler(t); if (bad) setErr(bad); else setVorschau({ text: t, name: f.name, datei: inhalt(JSON.parse(t)) }); }).catch((e) => setErr(e instanceof Error && e.message ? e.message : 'Die Datei konnte nicht gelesen werden.')); };
   const tagKurz = (iso: string) => fmtDate(iso).slice(0, 6);
   const [en, setEn] = useState({ wh: '', projectId: '', source: 'messung' as 'messung' | 'schaetzung', note: '' });
   const [logOpen, setLogOpen] = useState(false);   // the consumption log stays folded until it is asked for
@@ -133,11 +137,19 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
           <button className="btn btn--sm" onClick={exportJson}><IDownload width={13} height={13} /> JSON exportieren</button>
           <label className="btn btn--sm" title="Eine JSON-Sicherung oder das ZIP mit Projektdateien: Du siehst zuerst, was die Datei enthält"><IUpload width={13} height={13} /> JSON importieren<input type="file" accept="application/json,.json,application/zip,.zip" className="datei-leise" aria-label="JSON importieren" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (f) waehle(f); e.currentTarget.value = ''; }} /></label>
           <label className="btn btn--sm" title="Fügt die Einträge einer Datei zu deinen Daten hinzu, ohne etwas zu ersetzen"><IUpload width={13} height={13} /> Aus Datei hinzufügen<input type="file" accept="application/json" className="datei-leise" aria-label="Aus Datei hinzufügen" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; f.text().then((t) => { const r = s.importJson(t, 'hinzufuegen'); setErr(r.ok ? '' : r.error ?? 'Fehler'); if (r.ok && !r.added) s.toast('Nichts Neues in der Datei'); }); e.currentTarget.value = ''; }} /></label>
-          <button className="btn btn--sm btn--ghost btn--danger" onClick={() => { if (confirm(isDemo ? 'Alle Daten durch die Demodaten ersetzen?' : 'Wirklich alle Projekte, Rollen, Drucke und Termine in „Meine Werkstatt“ löschen? Deine Geräte, Werkzeuge und Einstellungen bleiben. Bist du angemeldet, wird der leere Stand auch in dein Konto übernommen.')) s.resetDemo(); }}><IRefresh width={13} height={13} /> {isDemo ? 'Demodaten zurücksetzen' : 'Werkstatt leeren'}</button>
+          <button className="btn btn--sm btn--ghost btn--danger" aria-expanded={frage?.art === 'leeren'} onClick={() => { setVorschau(null); setFrage(frage?.art === 'leeren' ? null : { art: 'leeren' }); }}><IRefresh width={13} height={13} /> {isDemo ? 'Demodaten zurücksetzen' : 'Werkstatt leeren'}</button>
         </div>
         {err ? <span className="pill pill--bad xs">{err}</span> : null}
+        {frage?.art === 'leeren' ? (
+          <div className="import-frage" ref={zeig} role="group" aria-label={isDemo ? 'Zurücksetzen bestätigen' : 'Leeren bestätigen'}>
+            <b className="small">{isDemo ? 'Alle Daten durch die Demodaten ersetzen?' : 'Wirklich alle Projekte, Rollen, Drucke und Termine in „Meine Werkstatt“ löschen?'}</b>
+            {isDemo ? null : <span className="small">Deine Geräte, Werkzeuge und Einstellungen bleiben. Bist du angemeldet, wird der leere Stand auch in dein Konto übernommen.</span>}
+            <span className="xs muted">Danach kannst du es einige Sekunden lang rückgängig machen.</span>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--sm btn--danger" onClick={() => { setFrage(null); s.resetDemo(); }}>{isDemo ? 'Zurücksetzen' : 'Leeren'}</button><button className="btn btn--sm btn--ghost" onClick={() => setFrage(null)}>Abbrechen</button></div>
+          </div>
+        ) : null}
         {vorschau ? (
-          <div className="import-frage" role="group" aria-label="Import bestätigen">
+          <div className="import-frage" ref={zeig} role="group" aria-label="Import bestätigen">
             <b className="small">„{vorschau.name}“ ersetzt alles, was hier ist.</b>
             <span className="small import-frage__zeile"><span className="muted">Datei</span> {inhaltSatz(vorschau.datei, tagKurz)}</span>
             <span className="small import-frage__zeile"><span className="muted">Hier</span> {inhaltSatz(inhalt(s), tagKurz)}</span>
@@ -150,7 +162,14 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' }) {
         <span className="xs muted">Speicher: {fmtNum(bytes.total / 1024)} KB von ≈ 5 MB belegt, davon {fmtNum(bytes.photos / 1024)} KB Fotos. {isDemo ? 'Die Beispiel-Werkstatt liegt nur in diesem Browser.' : 'Die Daten liegen in diesem Browser. Bist du angemeldet, zusätzlich in deinem Konto.'}{bytes.total > 4_000_000 ? ' Der Speicher ist fast voll: Fotos entfernen oder exportieren.' : ''}</span>
       </Field>
       <Field label={`Papierkorb (${trash.length})`}>
-        {trash.length === 0 ? <span className="xs muted">Leer.</span> : trash.map((p) => <div key={p.id} className="row small"><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.deletedAt)}</span><button className="btn btn--sm" onClick={() => { s.restoreProject(p.id); s.toast(`„${p.name}“ wiederhergestellt`); }}>Wiederherstellen</button><button className="btn btn--sm btn--ghost btn--danger" onClick={() => { if (confirm(`„${p.name}“ endgültig löschen? Aufgaben und offene Drucke des Projekts werden entfernt, fertige Drucke bleiben im Eingang erhalten.`)) s.purgeProject(p.id, aktuellerTagebuchSchluessel(p.id)); }}>Endgültig</button></div>)}
+        {trash.length === 0 ? <span className="xs muted">Leer.</span> : trash.map((p) => <div key={p.id} className="row small"><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.deletedAt)}</span><button className="btn btn--sm" onClick={() => { s.restoreProject(p.id); s.toast(`„${p.name}“ wiederhergestellt`); }}>Wiederherstellen</button><button className="btn btn--sm btn--ghost btn--danger" aria-expanded={frage?.art === 'endgueltig' && frage.id === p.id} onClick={() => setFrage(frage?.art === 'endgueltig' && frage.id === p.id ? null : { art: 'endgueltig', id: p.id })}>Endgültig</button></div>)}
+        {trash.filter((p) => frage?.art === 'endgueltig' && frage.id === p.id).map((p) => (
+          <div key={p.id} className="import-frage" ref={zeig} role="group" aria-label="Endgültig löschen bestätigen">
+            <b className="small">„{p.name}“ endgültig löschen?</b>
+            <span className="small">Aufgaben und offene Drucke des Projekts werden entfernt, fertige Drucke bleiben im Eingang erhalten.</span>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--sm btn--danger" onClick={() => { setFrage(null); s.purgeProject(p.id, aktuellerTagebuchSchluessel(p.id)); }}>Endgültig löschen</button><button className="btn btn--sm btn--ghost" onClick={() => setFrage(null)}>Abbrechen</button></div>
+          </div>
+        ))}
       </Field>
     </Sheet>
   );

@@ -41,6 +41,29 @@ try {
     assert.equal(L.jetztWerte(d, at(8 * 24)), null, 'eight days later: no number at all');
     assert.equal(L.jetztWerte(undefined, at(12)), null); assert.equal(L.jetztWerte({ ...d, hourly: [] }, at(12)), null);
   });
+  ok('jetztCode: the scene never rains from an old forecast', () => {
+    const d = data((h) => (h === 21 ? { code: 3 } : {}), undefined, { code: 63 });
+    assert.equal(L.jetztCode(d, at(12, 40)), 63, 'fresh: what was measured');
+    assert.equal(L.jetztCode(d, at(21, 40)), 3, 'nine hours later: the running hour of the forecast, not the rain of noon');
+    assert.equal(L.jetztCode(d, at(8 * 24)), undefined, 'a forecast that no longer reaches now: the time of day alone');
+    assert.equal(L.jetztCode(undefined, at(12)), undefined);
+  });
+  // ---- a forecast stored with the old reading (rain and sun one hour late) is converted on load, an older one dropped
+  ok('aufStand', () => {
+    const alt = { fetchedAt: at(12).toISOString(), lat: 1, lon: 2, data: { ...data((h) => (h === 14 ? { precip: 3, precipProb: 90, ghi: 400, gust: 60, temp: 11 } : {})), v: 2 } };
+    const neu = W.aufStand(alt);
+    assert.equal(neu.data.v, W.WEATHER_FIELDS); assert.equal(neu.data.hourly.length, 167, 'the last stamp has no hour after it');
+    const h13 = neu.data.hourly[13], h14 = neu.data.hourly[14];
+    assert.deepEqual([h13.time, h13.precip, h13.precipProb, h13.ghi, h13.gust, h13.temp], [iso(at(13)), 3, 90, 400, 60, 8], 'what was stamped 14:00 fell from 13 to 14; the temperature stays at its stamp');
+    assert.deepEqual([h14.precip, h14.precipProb, h14.ghi, h14.gust, h14.temp], [0, 5, 0, 15, 11]);
+    assert.equal(neu.fetchedAt, alt.fetchedAt); assert.equal(neu.lat, 1);
+    assert.equal(alt.data.hourly.length, 168, 'the stored object is not changed');
+    const heute = { fetchedAt: alt.fetchedAt, data: data() }; assert.equal(W.aufStand(heute), heute, 'today\'s reading stays as it is');
+    assert.equal(W.aufStand({ fetchedAt: alt.fetchedAt, data: { ...data(), v: 1 } }), undefined, 'older sets lack whole fields: dropped');
+    assert.equal(W.aufStand({ fetchedAt: alt.fetchedAt, data: { ...data(), v: undefined } }), undefined);
+    const leer = { fetchedAt: alt.fetchedAt, error: 'x', data: { current: {}, hourly: [], daily: [] } }; assert.equal(W.aufStand(leer), leer, 'an empty one only remembers the failed try');
+    assert.equal(W.aufStand({ fetchedAt: alt.fetchedAt, data: { hourly: [] } }), undefined, 'broken: dropped');
+  });
   ok('standText', () => {
     assert.equal(L.standText(at(12, 30).toISOString(), at(14)), 'Stand 12:30');
     assert.equal(L.standText(at(12, 30).toISOString(), at(3 * 24 + 9)), 'Stand Fr 12:30');
@@ -78,7 +101,8 @@ try {
     assert.equal(al.find((a) => a.kind === 'frost').detail, 'heute bis -13 °C');
     assert(!JSON.stringify(al).includes('Filament trocken lagern'), 'frost says nothing about filament');
     const morgen = W.weatherAlerts(data(undefined, (i) => (i === 1 ? { tmin: -0.3, tmax: 31, uvMax: 8 } : {})), at(12));
-    assert.equal(morgen.find((a) => a.kind === 'frost').detail, 'morgen bis um 0 °C');
+    assert.equal(morgen.find((a) => a.kind === 'frost').detail, 'morgen um 0 °C', 'not "bis um 0"');
+    assert.equal(W.rund(-0.3), '0', 'never "-0"'); assert.equal(W.rund(-0.6), '-1');
     assert.match(morgen.find((a) => a.kind === 'hitze').detail, /^morgen bis 31 °C: Drucker nicht in die Sonne/);
     assert.equal(morgen.find((a) => a.kind === 'uv').detail, 'morgen bis UV 8 (sehr hoch)');
     assert.equal(W.weatherAlerts(data(undefined, (i) => (i === 2 ? { tmin: -4 } : {})), at(12)).find((x) => x.kind === 'frost').detail, 'am Sonntag bis -4 °C');
@@ -119,12 +143,48 @@ try {
     assert.equal(L.wettersatz(data((h) => (h >= 15 && h < 18 ? { precip: 1.5, precipProb: 80, code: 61 } : {})), at(12, 40)), 'Heute bis 8°, Regen ab 15 Uhr, etwa 5 mm, hell bis 16:23.');
     assert.equal(L.wettersatz(data((h) => (h >= 27 ? { temp: -2 } : h >= 20 ? { temp: 2 } : {})), at(21, 40)), 'Heute Nacht mindestens -2°, trocken, hell ab 07:00. Frost ab morgen 3 Uhr.');
     assert.match(L.wettersatz(data((h) => (h >= 12 && h < 34 ? { gust: 94 } : {})), at(12, 40)), /Sturmböen bis 94 km\/h, jetzt bis morgen 10 Uhr\.$/);
+    // rain with a pause: the amount is of the wet hours, and "bis 14 Uhr" would say the rain ends there
+    const pause = (h) => (h === 12 || h === 13 ? { precip: 2, precipProb: 80, code: 61 } : h >= 18 && h < 22 ? { precip: 2, precipProb: 80, code: 61 } : {});
+    assert.equal(L.wettersatz(data(pause), at(12, 40), true), 'Heute bis 8°, Regen mit Pausen, etwa 12 mm, hell bis 16:23.');
+    assert.equal(L.wettersatz(data((h) => (h === 12 || h === 13 ? { precip: 2, precipProb: 80, code: 61 } : {})), at(12, 40)), 'Heute bis 8°, Regen bis 14 Uhr, etwa 4 mm, hell bis 16:23.');
+    // hours that do not count as wet (0,5 mm at 20 %) add nothing to the amount of the named rain
+    assert.equal(L.wettersatz(data((h) => (h === 12 ? { precip: 2, precipProb: 80, code: 61 } : h > 12 && h < 24 ? { precip: 0.5, precipProb: 20 } : {})), at(12, 40)), 'Heute bis 8°, Regen bis 13 Uhr, etwa 2 mm, hell bis 16:23.');
+    // around the freezing point: never "-0°"
+    assert.equal(L.wettersatz(data(() => ({ temp: -0.3 })), at(12, 40)), 'Heute bis 0°, trocken, hell bis 16:23. Es friert.');
+    assert.match(L.wettersatz(data(() => ({ temp: -0.4 })), at(21, 40)), /^Heute Nacht mindestens 0°, /);
     assert.equal(L.wettersatz(data(), at(8 * 24)), null, 'a forecast that does not reach now says nothing');
     assert.equal(L.wettersatz(undefined, at(12)), null);
   });
   ok('naechsterRegen', () => {
     assert.equal(L.naechsterRegen(hours((h) => (h === 40 ? { precip: 0.5, precipProb: 60 } : {})), at(12, 40)).time, iso(at(40)));
     assert.equal(L.naechsterRegen(hours(), at(12)), undefined);
+  });
+  // ---- the diagrams: which hour the pointer reads, the bracket of a short print, the name of the solar window
+  ok('stundeUnter', () => {
+    const band = 20;   // stamp i stands at band * (i + 0,5)
+    assert.equal(L.stundeUnter(band * 13.5 - 9, band, 48), 13, 'instant values: half a step left of the stamp is still this hour');
+    assert.equal(L.stundeUnter(band * 13.5 + 9, band, 48), 13);
+    assert.equal(L.stundeUnter(band * 13.5 + 11, band, 48), 14);
+    // values of an hour: the bar of hour 13 reaches from stamp 13 to stamp 14
+    assert.equal(L.stundeUnter(band * 13.5 + 1, band, 48, 0.5), 13, 'left end of the bar');
+    assert.equal(L.stundeUnter(band * 13.5 + 15, band, 48, 0.5), 13, 'the right half of the bar reads its own hour, not the next');
+    assert.equal(L.stundeUnter(band * 13.5 + 19, band, 48, 0.5), 13);
+    assert.equal(L.stundeUnter(band * 14.5 + 1, band, 48, 0.5), 14);
+    assert.equal(L.stundeUnter(band * 13.5 - 1, band, 48, 0.5), 12);
+    assert.equal(L.stundeUnter(-50, band, 48, 0.5), 0); assert.equal(L.stundeUnter(5000, band, 48, 0.5), 47); assert.equal(L.stundeUnter(5, band, 0), 0);
+  });
+  ok('mindestSpanne', () => {
+    assert.deepEqual(L.mindestSpanne(100, 140, 6, 30, 330), [100, 140], 'wide enough: as it is');
+    assert.deepEqual(L.mindestSpanne(100, 102, 6, 30, 330), [98, 104], 'a short print keeps a bracket of 6 px around its middle');
+    assert.deepEqual(L.mindestSpanne(30, 31, 6, 30, 330), [30, 36], 'kept inside the plot on the left');
+    assert.deepEqual(L.mindestSpanne(328, 330, 6, 30, 330), [324, 330], 'and on the right');
+  });
+  ok('solarQuelle', () => {
+    assert.equal(L.solarQuelle(false, { name: 'Sensorhalter v3', minutes: 96 }), 'Sensorhalter v3');
+    assert.equal(L.solarQuelle(false, { name: undefined, minutes: 120 }), 'Beispiel (2 h)', 'an empty queue has no "next print"');
+    assert.equal(L.solarQuelle(false, { name: '  ', minutes: 90 }), 'Beispiel (1 h 30 min)');
+    assert.equal(L.solarQuelle(true, { name: 'Sensorhalter v3', minutes: 96 }), 'Eigene Werte', 'own numbers are not the queue print');
+    assert.equal(L.solarQuelle(false, null), 'Beispiel');
   });
   console.log(`wetter-test: ${n} Gruppen bestanden`);
 } finally { await vite.close(); }

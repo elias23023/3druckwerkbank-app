@@ -50,5 +50,14 @@ const wirft = async (b) => { try { await sicherungText(b); return ''; } catch (e
 ok('a ZIP without werkstatt.json says so', await wirft(zip([['anderes.txt', 'x']], 0)) === 'In diesem ZIP liegt keine werkstatt.json.');
 ok('a cut-off ZIP says so', (await wirft(zip([['werkstatt.json', json]], 0).subarray(0, 60))) === 'Das ZIP ist unvollständig.');
 
+// (review of round 3, buchung-5) every export of the app is named by sicherungName: no place writes a name of its own
+{
+  const { readFileSync } = await import('node:fs');
+  const lies = (f) => readFileSync(new URL('../src/ui/' + f, import.meta.url), 'utf8');
+  const stellen = ['About.tsx', 'Konto.tsx', 'Dateipaket.tsx'].map((f) => ({ f, t: lies(f) }));
+  ok('settings, account sheet and file package name their download with sicherungName', stellen.every(({ t }) => /\.download = sicherungName\(isDemo \? 'demo' : 'echt', new Date\(\)/.test(t)), stellen.filter(({ t }) => !/\.download = sicherungName\(/.test(t)).map((x) => x.f).join(', '));
+  ok('no export is still called "3druckwerkbank-export-…"', stellen.every(({ t }) => !t.includes('3druckwerkbank-export')), stellen.filter(({ t }) => t.includes('3druckwerkbank-export')).map((x) => x.f).join(', '));
+}
+
 console.log(bad ? `\n${bad} failed` : '\nall good');
 process.exit(bad ? 1 : 0);

@@ -102,5 +102,19 @@ const vorher = J([p, ts, ps]); s = naechsterSchritt(p, ts, ps);
 ok('frozen lists are read, never sorted in place', art(s) === 'aufgabe' && s.taskId === 't1' && J([p, ts, ps]) === vorher, J(s));
 ok('the open milestone is the first by order, not by place', ohneSchritt(p, [], ps) === 'Meilenstein „Stein m1“ ist offen.', J(ohneSchritt(p, [], ps)));
 
+// ---- the plan of the print world locks the start (round 3): the step says the reason instead of "Start eintragen" ----
+{
+  const ps2 = [druck('a', { name: 'Regalhalter Final' })];
+  let x = naechsterSchritt(projekt(), [], ps2, () => undefined);
+  ok('a caller that knows the plan, nothing locked: "Start eintragen" as before', x.titel === 'Start eintragen' && x.gesperrt === undefined, J(x));
+  x = naechsterSchritt(projekt(), [], ps2, (pr) => (pr.id === 'a' ? '200 g fehlen auf der Rolle' : undefined));
+  ok('the spool is short: "Rolle wechseln", with the reason and still the id of the print', art(x) === 'starten' && x.titel === 'Rolle wechseln' && x.hinweis === '„Regalhalter Final“ kann nicht starten: 200 g fehlen auf der Rolle.' && x.gesperrt === '200 g fehlen auf der Rolle' && x.rolle === true && x.printId === 'a', J(x));
+  x = naechsterSchritt(projekt(), [], ps2, () => 'Drucker offline');
+  ok('another lock: "Druck ansehen" with the reason, not the form of the spool', x.titel === 'Druck ansehen' && x.hinweis === '„Regalhalter Final“ kann nicht starten: Drucker offline.' && x.rolle === false, J(x));
+  x = naechsterSchritt(projekt(), [], [laeuft('r', { resultDue: true }), druck('a', { printerId: 'd2' })], () => 'Drucker offline');
+  ok('a due result still comes first, the lock is not asked', art(x) === 'buchen' && x.gesperrt === undefined, J(x));
+  ok('a locked start is still a step: no "nothing to do" sentence', ohneSchritt(projekt(), [], ps2) === undefined);
+}
+
 console.log(bad ? `\n${bad} FAILED` : '\nall good');
 process.exit(bad ? 1 : 0);

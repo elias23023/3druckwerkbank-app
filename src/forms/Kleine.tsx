@@ -1,10 +1,12 @@
 import { WartungFeld } from '../ui/Wartung';
 import { druckhistorie } from '../lib/druckplan';
+import { geraetReiter } from '../lib/wartungsplan';
 import { Druckertagebuch } from '../ui/Druckertagebuch';
 import { useBambu, bambuFor } from '../lib/bambu';
 import { BambuKarte, BambuWerte, BambuAmsFeld, BambuAuftraege } from '../ui/BambuLive';
 import { useState } from 'react';
 import { useStore, printProgress, printRemainingMin, availableGrams } from '../store';
+import { waehlbar, rollenwahlname } from '../lib/rollensuche';
 import { Sheet } from '../ui/Sheet';
 import { Field, Progress, Seg, Stat } from '../ui/Glass';
 import { CALIBRATIONS, type Project, type Spool, type VersionStatus } from '../types';
@@ -15,7 +17,7 @@ import { IPrinter, IGit, IArchive } from '../ui/Icons';
 import { DeviceIcon } from './GeraetForm';
 import { Zahlfeld } from '../ui/Zahlfeld';
 import { zahl, ganz } from '../lib/zahl';
-import { verbrauchVorschlag, rolleLeerSatz, druckStunden, druckKwh, materialEur, nochmal, type Ausgang } from '../lib/buchung';
+import { verbrauchVorschlag, rolleLeerSatz, druckStunden, druckKwh, druckMaterialEur, nochmal, druckStatusWort, type Ausgang } from '../lib/buchung';
 import { projektBedarf, druckVorschlag } from '../lib/bedarf';
 import { druckplan } from '../lib/druckplan';
 import { bieteMeilenstein } from '../ui/fortschritt';
@@ -28,6 +30,8 @@ const GERAET_TABS: { v: GeraetTab; l: string }[] = [{ v: 'stand', l: 'Stand' }, 
 export function GeraetSheet({ deviceId }: { deviceId: string }) {
   const s = useStore(); const now = useNow(1000); const bambu = useBambu();
   const [pick, setPick] = useState<GeraetTab | undefined>();
+  // (fix) the opening tab is decided ONCE: ticking the last due point (or midnight) must not flip the open sheet to another tab
+  const [auto] = useState<GeraetTab>(() => geraetReiter(useStore.getState().devices.find((x) => x.id === deviceId), Date.now()));
   const [kal, setKal] = useState(false);
   const d = s.devices.find((x) => x.id === deviceId); if (!d) return null;
   const t = now.getTime();
@@ -37,10 +41,8 @@ export function GeraetSheet({ deviceId }: { deviceId: string }) {
   const bd = d.kind === 'drucker' && bambu.linked ? bambuFor(bambu, d) : undefined;
   const inWeek = () => new Date(Date.now() + 7 * 86400_000).toISOString();
   const offen = d.maintenance.filter((m) => !m.done);
-  const heute = new Date(t); heute.setHours(23, 59, 59, 999);
-  const faellig = offen.filter((m) => new Date(m.due).getTime() <= heute.getTime()).length;
   const tabs = d.kind === 'werkzeug' ? [] : GERAET_TABS.filter((x) => x.v !== 'verlauf' || d.kind === 'drucker');
-  const tab: GeraetTab = pick && tabs.some((x) => x.v === pick) ? pick : faellig && tabs.length ? 'wartung' : 'stand';
+  const tab: GeraetTab = pick && tabs.some((x) => x.v === pick) ? pick : tabs.length ? auto : 'stand';
   // what the printer did since its maintenance was last ticked (the totals of the idea „Druckertagebuch“)
   const zuletzt = d.maintenance.reduce((m, x) => Math.max(m, x.doneAt ? Date.parse(x.doneAt) || 0 : 0), 0);
   const seit = zuletzt ? verlauf.rows.filter((r) => r.at >= zuletzt && r.result !== 'abgebrochen') : [];
@@ -63,7 +65,7 @@ export function GeraetSheet({ deviceId }: { deviceId: string }) {
             {s.spools.length === 0 ? <span className="xs muted">Noch keine Rollen angelegt. Rollen legst du in der Welt „Material“ an.</span> : null}
             {d.slots.map((sl) => { const sp = s.spools.find((x) => x.id === sl.spoolId); return (
               <div key={sl.index} className="row small"><span className="pill xs">Slot {sl.index}</span><span className="swatch" style={{ background: sp?.colorHex ?? 'transparent', width: 16, height: 16 }} />
-                <select className="select" value={sp ? sl.spoolId : ''} aria-label={`Rolle in Slot ${sl.index}`} onChange={(e) => s.assignSlot(d.id, sl.index, e.target.value || undefined)}><option value="">leer</option>{s.spools.map((x) => <option key={x.id} value={x.id}>{x.label} ({fmtGrams(availableGrams(x))})</option>)}</select></div>
+                <select className="select" value={sp ? sl.spoolId : ''} aria-label={`Rolle in Slot ${sl.index}`} onChange={(e) => s.assignSlot(d.id, sl.index, e.target.value || undefined)}><option value="">leer</option>{waehlbar(s.spools, sl.spoolId).map((x) => <option key={x.id} value={x.id}>{rollenwahlname(x)} ({fmtGrams(availableGrams(x))})</option>)}</select></div>
             ); })}
           </Field>
         ) : null}
@@ -113,7 +115,7 @@ export function DruckSheet({ printId, wahl: zuerst }: { printId: string; wahl?: 
   const sperre = slot?.ready ? undefined : slot?.reason ?? 'Noch nicht an der Reihe';
   const leerSatz = wahl ? rolleLeerSatz(used, sp, fmtGrams) : undefined;
   const hours = p.status === 'fertig' || p.status === 'abgebrochen' ? druckStunden(p) : p.estimatedMinutes / 60;
-  const kwh = druckKwh(hours, dev, s.settings); const matEur = sp ? materialEur(p.gramsUsed ?? (p.status === 'abgebrochen' ? 0 : p.gramsPlanned), sp) : 0;
+  const kwh = druckKwh(hours, dev, s.settings); const matEur = sp || p.eurPerKg !== undefined ? druckMaterialEur(p.gramsUsed ?? (p.status === 'abgebrochen' ? 0 : p.gramsPlanned), p, sp) : 0;   // (a deleted spool: the price per kg the print kept)
   const wieder = pr && !pr.archivedAt && !pr.deletedAt && (p.status === 'abgebrochen' || (p.status === 'fertig' && p.result === 'fehldruck'));
   const buche = () => {
     if (!wahl) return;
@@ -135,14 +137,14 @@ export function DruckSheet({ printId, wahl: zuerst }: { printId: string; wahl?: 
         <button className="btn btn--primary" onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: pr.id, vorlage: p.id })}>Nochmal drucken</button>
         <button className="btn btn--ghost" onClick={s.closeSheet}>Schließen</button>
       </> : undefined}>
-      <div className="grid3"><Stat value={p.status === "fertig" ? (resultLabel(p.result) || "fertig") : p.status} label="Status" /><Stat value={fmtDuration(p.status === 'fertig' || p.status === 'abgebrochen' ? hours * 60 : p.estimatedMinutes)} label={p.status === 'fertig' || p.status === 'abgebrochen' ? 'Druckzeit' : 'Dauer'} /><Stat value={`${p.gramsUsed ?? (p.status === 'abgebrochen' ? 0 : p.gramsPlanned)} g`} label={p.booked || p.status === 'abgebrochen' ? 'verbraucht' : 'geplant'} /></div>
+      <div className="grid3"><Stat value={druckStatusWort(p, resultLabel(p.result))} label="Status" /><Stat value={fmtDuration(p.status === 'fertig' || p.status === 'abgebrochen' ? hours * 60 : p.estimatedMinutes)} label={p.status === 'fertig' || p.status === 'abgebrochen' ? 'Druckzeit' : 'Dauer'} /><Stat value={`${p.gramsUsed ?? (p.status === 'abgebrochen' ? 0 : p.gramsPlanned)} g`} label={p.booked || p.status === 'abgebrochen' ? 'verbraucht' : 'geplant'} /></div>
       {p.status === 'läuft' ? <><Progress value={printProgress(p, now.getTime()) * 100} /><span className="xs muted">Start {p.startedAt ? fmtTime(p.startedAt) : '–'} · {p.resultDue ? 'geschätzte Druckzeit abgelaufen. Bitte unten das Ergebnis buchen.' : `noch ${fmtDuration(printRemainingMin(p, now.getTime()))} (Schätzung)`}</span></> : null}
       {p.status === 'läuft' ? (
         <div className="field ergebniswahl" role="group" aria-labelledby="ergebniswahl-titel"><label id="ergebniswahl-titel">Ergebnis buchen</label>
           <div className="pills pills--frei ergebniswahl__knoepfe">{ERGEBNISSE.map((r) => <button key={r} type="button" aria-pressed={wahl === r} className={`pill${wahl === r ? ' pill--on' : ''}`} onClick={() => waehle(r)}><i className="dot" style={{ background: ERGEBNIS_FARBE[r] }} />{ERGEBNIS_KURZ[r]}</button>)}</div>
           <div className="row small ergebniswahl__menge"><label htmlFor="ergebniswahl-menge">Verbraucht (g)</label><input id="ergebniswahl-menge" className="input" type="number" min={0} inputMode="decimal" value={grams} onChange={(e) => setGrams(e.target.value)} aria-describedby="ergebniswahl-plan" /><span className="xs muted" id="ergebniswahl-plan">geplant {p.gramsPlanned} g</span></div>
           {/* one line of fixed height: what the choice means for the stock (the row above must not jump when it appears) */}
-          <span className="xs muted ergebniswahl__folge" role="status">{leerSatz ?? (wahl === 'abgebrochen' ? `Der Druck endet als abgebrochen. ${sp ? `${fmtGrams(used)} gehen von der Rolle ab.` : 'Ohne Rolle wird kein Material gebucht.'}` : wahl === 'fehldruck' ? 'Vorschlag nach der bisherigen Druckzeit. Der Bedarf des Projekts bleibt offen.' : '')}</span>
+          <span className="xs muted ergebniswahl__folge" role="status">{leerSatz ?? (wahl === 'abgebrochen' ? `Der Druck endet als abgebrochen. ${sp ? `${fmtGrams(used)} gehen von der Rolle ab.` : 'Ohne Rolle geht nichts vom Bestand ab. Die Menge steht nur am Druck.'}` : wahl === 'fehldruck' ? 'Vorschlag nach der bisherigen Druckzeit. Der Bedarf des Projekts bleibt offen.' : '')}</span>
         </div>
       ) : null}
       <div className="col small" style={{ gap: 4 }}>
@@ -150,7 +152,7 @@ export function DruckSheet({ printId, wahl: zuerst }: { printId: string; wahl?: 
         {pr ? <span>Projekt: <button className="btn btn--sm" onClick={() => { s.closeSheet(); navigate({ world: 'projekte', projectId: pr.id }); }}>{pr.name}</button> {p.versionId ? `· ${pr.versions.find((v) => v.id === p.versionId)?.label ?? ''}` : ''}</span> : null}
         {sp ? <span className="row" style={{ gap: 6 }}><span className="swatch" style={{ background: sp.colorHex, width: 14, height: 14 }} />{sp.label}</span> : null}
         {p.notes ? <span className="muted">{p.notes}</span> : null}
-        <span className="muted">≈ {fmtNum(kwh, 2)} kWh · {fmtEur(kwh * s.settings.pricePerKwh)} Strom{sp ? ` · ≈ ${fmtEur(matEur)} Material` : ''} (Schätzung)</span>
+        <span className="muted">≈ {fmtNum(kwh, 2)} kWh · {fmtEur(kwh * s.settings.pricePerKwh)} Strom{sp || p.eurPerKg !== undefined ? ` · ≈ ${fmtEur(matEur)} Material` : ''} (Schätzung)</span>
       </div>
       {p.status === 'wartend' ? <button className="btn btn--sm btn--ghost btn--danger tippziel" style={{ alignSelf: 'flex-start' }} onClick={() => { s.cancelPrint(p.id); s.closeSheet(); }}>Aus Warteschlange entfernen</button> : null}
     </Sheet>
@@ -173,8 +175,8 @@ function NeuerDruckInner({ p, vorlage, aendern }: { p: Project; vorlage?: string
     const von = alt ?? (vorlage ? s.prints.find((x) => x.id === vorlage && x.projectId === p.id) : undefined);
     if (von) { const n = nochmal(von, alt ? s.spools.map((x) => ({ ...x, reservedGrams: x.reservedGrams - (x.id === alt.spoolId ? Math.min(x.reservedGrams, alt.gramsPlanned) : 0) })) : s.spools, printers.map((x) => x.id)); return { name: n.name, kind: n.kind, printerId: n.printerId ?? (printers.find((x) => x.id === s.settings.defaultPrinterId) ?? printers[0])?.id ?? '', versionId: n.versionId, spoolId: n.spoolId, minutes: n.minutes as number | undefined, grams: n.grams as number | undefined }; }
     // a fresh print: the first need that is still open; its grams are what is still to be printed and not yet planned, at most what the spool holds
-    const bedarf = projektBedarf(p.id, s.projects, s.spools, s.prints); const b = bedarf.find((x) => x.open - x.own > 0) ?? bedarf[0];
-    return { name: `${p.name} ${p.versions.find((v) => v.status === 'aktuell')?.label ?? ''}`.trim(), kind: 'test' as 'test' | 'final', printerId: (printers.find((x) => x.id === s.settings.defaultPrinterId) ?? printers[0])?.id ?? '', versionId: (p.versions.find((v) => v.status === 'aktuell')?.id ?? p.versions[0]?.id) as string | undefined, spoolId: (b?.sp.id ?? s.spools[0]?.id) as string | undefined, minutes: 90 as number | undefined, grams: druckVorschlag(b) as number | undefined };
+    const bedarf = projektBedarf(p.id, s.projects, s.spools, s.prints).filter((x) => !x.sp.emptiedAt); const b = bedarf.find((x) => x.open - x.own > 0) ?? bedarf[0];   // (a spool put away as used up is not picked for new work)
+    return { name: `${p.name} ${p.versions.find((v) => v.status === 'aktuell')?.label ?? ''}`.trim(), kind: 'test' as 'test' | 'final', printerId: (printers.find((x) => x.id === s.settings.defaultPrinterId) ?? printers[0])?.id ?? '', versionId: (p.versions.find((v) => v.status === 'aktuell')?.id ?? p.versions[0]?.id) as string | undefined, spoolId: (b?.sp.id ?? waehlbar(s.spools)[0]?.id) as string | undefined, minutes: 90 as number | undefined, grams: druckVorschlag(b) as number | undefined };
   });
   const sp = s.spools.find((x) => x.id === d.spoolId);
   const short = sp && d.grams !== undefined ? frei(sp) < d.grams : false;
@@ -203,8 +205,8 @@ function NeuerDruckInner({ p, vorlage, aendern }: { p: Project; vorlage?: string
         <Field label="Dauer (min)"><Zahlfeld min={1} value={d.minutes} onChange={(n) => setD({ ...d, minutes: n })} /></Field>
         <Field label="Material (g)"><Zahlfeld min={0} value={d.grams} onChange={(n) => setD({ ...d, grams: n })} /></Field>
       </div>
-      <Field label="Rolle"><select className="select" value={sp?.id ?? ''} onChange={(e) => setD({ ...d, spoolId: e.target.value || undefined })}><option value="">ohne Rolle</option>{s.spools.map((x) => <option key={x.id} value={x.id}>{x.label} · {fmtGrams(frei(x))} frei</option>)}</select></Field>
-      {!sp ? <span className="xs muted">Ohne Rolle wird kein Material reserviert oder gebucht.</span> : short ? <span className="pill pill--bad xs hinweis-lang">Nur {fmtGrams(frei(sp))} verfügbar. Alternative: {s.spools.find((x) => x.material === sp.material && x.id !== sp.id && frei(x) >= (d.grams ?? 0))?.label ?? 'keine passende Rolle'}</span> : <span className="xs muted">{grams === undefined ? 'Reserviert wird, was bei „Material (g)“ steht' : `${grams} g werden reserviert`}, verbraucht wird erst beim Abschluss des Drucks.</span>}
+      <Field label="Rolle"><select className="select" value={sp?.id ?? ''} onChange={(e) => setD({ ...d, spoolId: e.target.value || undefined })}><option value="">ohne Rolle</option>{waehlbar(s.spools, d.spoolId).map((x) => <option key={x.id} value={x.id}>{rollenwahlname(x)} · {fmtGrams(frei(x))} frei</option>)}</select></Field>
+      {!sp ? <span className="xs muted">Ohne Rolle wird kein Material reserviert oder gebucht.</span> : short ? <span className="pill pill--bad xs hinweis-lang">Nur {fmtGrams(frei(sp))} verfügbar. Alternative: {s.spools.find((x) => !x.emptiedAt && x.material === sp.material && x.id !== sp.id && frei(x) >= (d.grams ?? 0))?.label ?? 'keine passende Rolle'}</span> : <span className="xs muted">{grams === undefined ? 'Reserviert wird, was bei „Material (g)“ steht' : `${grams} g werden reserviert`}, verbraucht wird erst beim Abschluss des Drucks.</span>}
       <p className="xs faint">Der Fortschritt läuft nach der geschätzten Dauer mit. Das Ergebnis buchst du selbst.</p>
     </Sheet>
   );

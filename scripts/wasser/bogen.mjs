@@ -78,7 +78,9 @@ const CASES = {
     suche: { hash: '#/start', sel: '.m-head [aria-label="Suche"]', open: '.cmd-back', cover: '.cmd', close: 'escape' },
   },
   desktop: {
-    tropfen: { hash: '#/druck', sel: '.panel--haupt .druck-oeffnen', open: '.sheet', cover: '.sheet', close: 'sheet' },   // (round 3: the button that opens the print's sheet; amber only when the result is due)
+    // (round 3) the button that opens the print's sheet is a live drop only while amber = while the result is due; "Druck ansehen"
+    // over the demo's running print is plain glass (it would measure the same as "glas"). vor: 'faellig' makes the shown print due.
+    tropfen: { hash: '#/druck', sel: '.panel--haupt .druck-oeffnen.btn--primary', vor: 'faellig', open: '.sheet', cover: '.sheet', close: 'sheet' },
     glas: { hash: '#/druck', sel: '.panel__head .btn', text: 'verwalten', open: '.sheet', cover: '.sheet', close: 'sheet' },
     zeile: { hash: '#/heute', sel: '.panel-col--left .item--click', open: '.sheet', cover: '.sheet', close: 'sheet' },
     suche: { hash: '#/start', sel: '.topbar .topbar__search', open: '.cmd-back', cover: '.cmd', close: 'escape' },
@@ -91,7 +93,11 @@ const diffMean = (x, y) => { if (!x || !y || x.length !== y.length) return null;
 // held still for the pictures, both sides alike: the stage itself (islands float, clouds drift, leaves fall - none of it is the
 // look, and the panels' blur shows it moving), the caret; the app's clock stands (its live numbers stay)
 const STILL = '.stage > :not(.ui), .stage > :not(.ui) * { animation-play-state: paused !important; transition: none !important; } .cloudbank { animation: none !important; } *, *::before, *::after { caret-color: transparent !important; }';
-async function open(kind, url, ton, reduced) {
+// the stored start of the running print is moved back past its estimate (the app then shows "Ergebnis buchen"); the caller reloads
+const FAELLIG = () => { try { const k = localStorage.getItem('3druckwerkbank:bereich') === 'echt' ? '3druckwerkbank:echt:v1' : '3druckwerkbank:v1', j = JSON.parse(localStorage.getItem(k) || 'null'), all = (j && j.state && j.state.prints) || [], std = j && j.state && j.state.settings && j.state.settings.defaultPrinterId;
+  const pr = all.find((x) => x.status === 'läuft' && x.printerId === std) || all.find((x) => x.status === 'läuft'); if (!pr) return false;
+  pr.startedAt = new Date(Date.now() - ((pr.estimatedMinutes || 0) + 5) * 60000).toISOString(); pr.resultDue = true; localStorage.setItem(k, JSON.stringify(j)); Storage.prototype.setItem = function () {}; return true; } catch (e) { return false; } };
+async function open(kind, url, ton, reduced, vor) {
   const [w, h] = kind === 'handy' ? [390, 844] : [2000, 993];
   const t0 = zeitOf(ton === 'klar' ? 'tag' : 'nacht');
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: w, height: h }, deviceScaleFactor: 2, timezoneId: 'Europe/Vienna', locale: 'de-AT', reducedMotion: reduced ? 'reduce' : 'no-preference', ...(kind === 'handy' ? { isMobile: true, hasTouch: true } : {}) });
@@ -102,6 +108,7 @@ async function open(kind, url, ton, reduced) {
   const got = await lookAfter(page, st, root);
   if (await setTheme(page, ton)) await page.waitForSelector(root);
   if (await tonOf(page) !== ton) throw new Error(`tone ${ton} not set`);
+  if (vor === 'faellig' && await page.evaluate(FAELLIG)) { await page.reload({ waitUntil: 'networkidle' }); await page.waitForSelector(root); }
   await page.addStyleTag({ content: STILL });
   await page.waitForTimeout(2500);
   return { page, ctx, errors, look: got.text };
@@ -109,10 +116,11 @@ async function open(kind, url, ton, reduced) {
 
 async function run(kind, name, url, ton, reduced, key, c) {
   if (!c) { console.log(`--   ${kind} ${name} ${ton} ${key}: no such case on this shell`); return; }
-  const o = await open(kind, url, ton, reduced); const p = o.page; const label = `${kind} ${name} ${ton} ${reduced ? 'still' : 'bewegt'} ${key}`;
+  const o = await open(kind, url, ton, reduced, c.vor); const p = o.page; const label = `${kind} ${name} ${ton} ${reduced ? 'still' : 'bewegt'} ${key}`;
   await p.evaluate((h) => { location.hash = h; }, c.hash); await p.waitForTimeout(1800);
   if (kind === 'desktop') { await p.mouse.move(3, 990); await p.evaluate(() => { const s = document.querySelector('.stage'); if (s) { s.scrollLeft = 0; s.scrollTop = 0; } }); }
   const loc = c.text ? p.locator(c.sel, { hasText: c.text }).first() : p.locator(c.sel).first();
+  if (c.vor && (!(await loc.count()) || !(await loc.boundingBox()))) { const zaehlt = /^(jetzt|nachher)$/.test(name); if (zaehlt) fails++; console.log(`${zaehlt ? 'FAIL' : 'anders'} ${label}: nothing visible matches ${c.sel} (the case needs the state "${c.vor}" and the app did not reach it)`); await o.ctx.close(); return; }
   if (!(await loc.count()) || !(await loc.boundingBox())) { console.log(`--   ${label}: nothing visible matches ${c.sel} here`); await o.ctx.close(); return; }
   const box = await loc.boundingBox(); const pad = 26;
   const clip = { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + 2 * pad, height: box.height + 2 * pad };

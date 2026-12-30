@@ -5,7 +5,7 @@ import { useNow } from '../lib/time';
 import { sunTurn } from '../lib/sun';
 import { fmtDayShort, fmtDuration, fmtNum, fmtTime } from '../lib/format';
 import { DRAUSSEN, dailyPvKwh, drinnen, dryWindow, hasPlace, hoursFrom, pvKw, tagWort, taupunkt, todayDaily, uvLabel, weatherAlerts, wmo, type WeatherAlert } from '../lib/weather';
-import { besteSpannen, jetztWerte, naechsterRegen, spanneText, standZeile, wettersatz } from '../lib/wetterlage';
+import { besteSpannen, jetztWerte, naechsterRegen, solarQuelle, spanneText, standZeile, wettersatz } from '../lib/wetterlage';
 import { useWetterLaeuft } from '../lib/wetterlauf';
 import { Solarplan, useSolarplan, solarZeit, share } from '../ui/Solarplan';
 import { KeinOrt, OrtKnopf } from '../ui/Ort';
@@ -226,7 +226,7 @@ export function Wetter() {
         {!reicht ? <p className="small muted">{!d?.hourly.length && laedt ? 'Wird geladen …' : 'Zeitfenster und Hinweise kommen mit der nächsten Vorhersage.'}</p> : (
           <>
             {solar ? <div className="solarplan__zeile">
-              <span className="xs wx-druckfenster">{plan.result.best ? <><b>{plan.preset?.name ?? 'Nächster Druck'}</b> · {solarZeit(plan.result.best.start, plan.result.best.end, plan.now).replace(/^Heute/, 'heute')} · {share(plan.result.best.usableWh, plan.result.best.demandWh)} Sonne</> : plan.result.problem}</span>
+              <span className="xs wx-druckfenster">{plan.result.best ? <><b>{solarQuelle(!!plan.custom, plan.preset)}</b> · {solarZeit(plan.result.best.start, plan.result.best.end, plan.now).replace(/^Heute/, 'heute')} · {share(plan.result.best.usableWh, plan.result.best.demandWh)} Sonne</> : plan.result.problem}</span>
               <button type="button" className="btn btn--sm" onClick={() => zeige('sonne')}>Solarfenster planen</button>
             </div> : null}
             {!solar ? null : spannen.length ? <div className="wx-spannen">{spannen.slice(0, 3).map((sp) => <span key={sp.start} className={`pill xs ${sp.q === 'sehr gut' ? 'pill--ok' : sp.q === 'gut' ? 'pill--acc' : ''}`} title={`Solarstrom ${sp.q} (Schätzung: kWp × Einstrahlung / 1000 × 0,82)`}>{spanneText(sp, jetzt)}</span>)}</div> : <p className="small muted">In den nächsten 48 Stunden bringt die Sonne keine Stunde mit mindestens 0,5 kW ohne Regen.</p>}

@@ -56,19 +56,23 @@ try {
   const ka = journalDraftKey(a.id);
   const kb = journalDraftKey(b.id);
   const task = taskDraftKey(a.id);
-  const liveKey = () => tagebuchSchluessel(a.id, 12, false, true);
+  const liveKey = () => tagebuchSchluessel(a.id, 12, false);
   assert.equal(liveKey(), null);
   internals.setPlace({ userId: 12, wid: 4 });
   const own = liveKey();
   assert(own);
-  assert.equal(tagebuchSchluessel(a.id, 13, false, true), null);
+  assert.equal(tagebuchSchluessel(a.id, 13, false), null);
+  // nobody signed in: the browser's own workshop has a key of its own; an account that may still arrive has none yet
+  const lokal = tagebuchSchluessel(a.id, undefined, false);
+  assert(lokal && lokal !== ka);
   assert.equal(tagebuchSchluessel(a.id, undefined, false, true), null);
-  assert.equal(tagebuchSchluessel(a.id, 12, true, true), ka);
+  assert.equal(tagebuchSchluessel(a.id, 12, true), ka);
+  assert.equal(tagebuchSchluessel(a.id, undefined, true, true), ka);
   assert(!journalDraftKey('a:b').startsWith(journalDraftKey('a')));
   internals.setPlace({ userId: 12, wid: 5 });
   const other = liveKey();
   assert(other);
-  assert.equal(new Set([ka, kb, task, own, other, tagebuchSchluessel(a.id, 12, false, false)]).size, 6);
+  assert.equal(new Set([ka, kb, task, own, other, lokal]).size, 6);
   internals.setPlace(null);
   assert.equal(liveKey(), null);
   state().setDraft(own, 'Eigene Werkstatt');

@@ -124,3 +124,11 @@ export function seitText(s: ReturnType<typeof seitWartung>) {
   const rollen = fmtNum(s.rollen, 1);   // (a share of a 1 kg spool: the makers' intervals count spools; below a twentieth it says nothing)
   return `${kopf}: ${fmtDuration(s.minuten)} · ${fmtGrams(s.gramm)}${s.rollen >= 0.05 ? ` (≈ ${rollen} ${rollen === '1,0' ? 'Rolle' : 'Rollen'})` : ''}`;
 }
+
+/** The tab the sheet of a device opens on: „Wartung“ when an open point is overdue or due today (up to 23:59), else „Stand“; a tool
+ *  has no tabs. Asked ONCE when the sheet opens, never again while it is open: ticking the last due point must not move the person. */
+export function geraetReiter(d: { kind: string; maintenance: readonly Pick<MaintenanceItem, 'done' | 'due'>[] } | undefined, now: number): 'stand' | 'wartung' {
+  if (!d || d.kind === 'werkzeug') return 'stand';
+  const end = new Date(now); end.setHours(23, 59, 59, 999);
+  return d.maintenance.some((m) => !m.done && new Date(m.due).getTime() <= end.getTime()) ? 'wartung' : 'stand';
+}

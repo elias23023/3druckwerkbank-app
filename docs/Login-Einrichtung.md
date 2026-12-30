@@ -1,12 +1,14 @@
 # Login mit Google und E-Mail (direkt auf Hostinger)
 
-Konto und Synchronisation laufen vollständig auf dem eigenen Hostinger-Webspace von 3druckwerkbank.com: eine kleine PHP-Schnittstelle unter `/api` und eine MySQL-Datenbank auf demselben Server. Kein Fremddienst.
+Konto und Abgleich laufen vollständig im eigenen Hostinger-Paket von 3druckwerkbank.com: der Node.js-Server aus `server/` (er liefert auch die Oberfläche aus) und eine MySQL-Datenbank auf demselben Server. Kein Fremddienst.
+
+Stand 30.12.2026. Bis 10.11. liefen Konto und Abgleich über PHP-Dateien unter `public/api/`; sie sind seit 30.12. aus dem Repo entfernt (siehe „Geschichte“ am Ende). Die Konfigurationsdatei von damals ist geblieben: Der Node-Server liest sie.
 
 ## Was läuft wo
-- **Code:** `public/api/_lib.php` (Datenbank, Sitzungen, Google-Prüfung), `auth.php` (Registrieren, Anmelden, Google, Abmelden, Passwort zurücksetzen), `state.php` (Werkstatt-Stand lesen und schreiben), `health.php` (Status). Wird mit dem normalen Build deployt.
-- **Datenbank:** `u685288958_werkbank` (MySQL auf srv1700, Zugriff von PHP über 127.0.0.1). Tabellen `users`, `sessions`, `werkstatt` (eine Zeile pro Nutzer mit dem ganzen Stand als JSON), `resets`, `attempts` werden beim ersten Aufruf automatisch angelegt und erweitert. Der Stand des Schemas steht in einer Merkerdatei `werkbank-private/schema-v2`; fehlt sie, laufen die (wiederholbaren) Schritte erneut.
-- **Konfiguration:** `/werkbank-private/config.php` **neben** `public_html` (nicht über das Web erreichbar, nicht im Git). Vorlage: `docs/werkbank-config.example.php`. Enthält Datenbankzugang, ein App-Geheimnis, die Google-Client-ID, die Absenderadresse und optional `base_url` (Adresse für den Link in der Passwort-E-Mail, Standard `https://3druckwerkbank.com`).
-- **Sitzung:** httpOnly-Cookie `wb_session`, 60 Tage, SameSite=Lax, nur über HTTPS; Token nur als SHA-256-Hash in der Datenbank. Passwörter mit `password_hash` (bcrypt). Höchstens 20 Versuche je Anschluss (IPv6 als /64-Netz) und 10 je E-Mail-Adresse in 15 Minuten. Schreibende Aufrufe nur von der eigenen Domain (Origin- und Sec-Fetch-Site-Prüfung). Fehler kommen immer als kurze JSON-Antwort, Details stehen nur im Server-Log.
+- **Code:** `server/index.js` (Konfiguration, Datenbank, Sitzungen, Registrieren, Anmelden, Google, Abmelden, Passwort zurücksetzen, Konto löschen, `/api/health`), `server/tor.js` (Anmeldeseite des privaten Modus), `server/workshops.js` (Werkstätten, Mitglieder, Einladungen, Einträge, Live-Kanal), `server/files.js` (Fotos und Dateien), `server/bambu.js` (Bambu-Cloud). Im Browser: `src/lib/cloud.ts` (Konto, Verbindung) und `src/lib/live.ts` (Abgleich je Eintrag). Die App wird nur noch auf eine Art gebaut; ohne Server (Vorschau, statische Kopie) bleibt das Konto aus und alles liegt im Browser.
+- **Datenbank:** `u685288958_werkbank` (MySQL, Zugriff über 127.0.0.1). Der Server legt seine Tabellen beim Start selbst an und erweitert sie (wiederholbare Schritte): `users`, `sessions`, `resets`, `pending` (Registrierungen, die auf ihren Link warten), `attempts`, dazu `workshops`, `members`, `invites`, `items`, `files`, `file_orphans`, `bambu`. Die Tabelle `werkstatt` (eine Zeile pro Konto mit dem ganzen Stand als JSON) stammt vom alten Abgleich; ihr Inhalt wird einmalig in die persönliche Werkstatt des Kontos übernommen.
+- **Konfiguration:** `werkbank-private/config.php` **neben** `public_html` der Hauptdomain (`domains/3druckwerkbank.com/werkbank-private/config.php`; nicht über das Web erreichbar, nicht im Git). Vorlage: `docs/werkbank-config.example.php`. Die Datei hat die Form eines PHP-Arrays, weil sie vom alten Weg stammt; der Node-Server führt sie nicht aus, er liest nur die Paare `'schlüssel' => 'wert'` (`phpPairs` und `loadConfig` in `server/index.js`, Test `node scripts/config-test.mjs`). Schlüssel: `db_name`, `db_user`, `db_pass`, `app_secret`, `google_client_id`, `mail_from`, `base_url` (Adresse für die Links in den E-Mails), `smtp_host`, `smtp_port`, `smtp_user`, `smtp_pass`, `contact`. Umgebungsvariablen der Website haben Vorrang (`DB_NAME`, `DB_USER`, `DB_PASS`, `APP_SECRET`, `GOOGLE_CLIENT_ID`, `MAIL_FROM`, `BASE_URL`, `SMTP_*`, `WERKBANK_CONTACT`; ein anderer Ort der Datei über `WERKBANK_CONFIG`). Eine Datenbank aus der Umgebung gilt als Ganzes: So arbeitet die Baustelle auf ihrer eigenen Datenbank. An der Hauptseite keine `DB_*`-Variablen setzen.
+- **Sitzung:** httpOnly-Cookie `__Host-wb_session`, 30 Tage gleitend, nur über HTTPS; das Token steht nur als SHA-256-Hash in der Datenbank. Passwörter als bcrypt-Hash (dasselbe Format wie früher, alte Konten gelten weiter), mindestens 8 Zeichen. Grenzen je Aktion gegen zu viele Versuche. Fehler kommen als kurze JSON-Antwort, Einzelheiten stehen nur im Server-Log. Näheres: Abschnitt „Node.js-Server“ in `CLAUDE.md`.
 
 ## Google-Anmeldung aktivieren (ca. 10 Minuten)
 1. https://console.cloud.google.com → Projekt anlegen, z. B. `3Druckwerkbank`.
@@ -14,25 +16,25 @@ Konto und Synchronisation laufen vollständig auf dem eigenen Hostinger-Webspace
 3. **APIs & Dienste → Anmeldedaten → Anmeldedaten erstellen → OAuth-Client-ID**, Typ „Webanwendung“:
    - Autorisierte JavaScript-Quellen: `https://3druckwerkbank.com`
    - Autorisierte Weiterleitungs-URIs: keine nötig (die App nutzt das Google-ID-Token direkt im Browser).
-4. Die **Client-ID** (endet auf `.apps.googleusercontent.com`) dem Hauptchat schicken. Ein Client-Secret wird nicht gebraucht. Der Hauptchat trägt die ID in `/werkbank-private/config.php` ein; danach erscheint der Google-Knopf im Konto-Panel.
+4. Die **Client-ID** (endet auf `.apps.googleusercontent.com`) dem Hauptchat schicken. Ein Client-Secret wird nicht gebraucht. Der Hauptchat trägt die ID als `google_client_id` in `werkbank-private/config.php` ein und spielt den Server neu ein (er liest die Datei nur beim Start); danach erscheint der Google-Knopf im Konto-Bogen.
 
-Prüfung im Server: Das Google-ID-Token wird gegen Googles aktuelle öffentliche Schlüssel verifiziert (Signatur, Aussteller, Ablauf, Client-ID), erst dann wird das Konto angelegt oder verknüpft.
-
-Verknüpfung mit einem bestehenden E-Mail-Konto: Gleiche Adresse heißt gleiches Konto, die Werkstatt bleibt erhalten. Wurde die Adresse dort noch nie bestätigt (kein Passwort-Link benutzt), wird das alte Passwort entfernt und alle Sitzungen enden; ein neues Passwort gibt es über „Passwort vergessen“. So kann niemand ein Konto mit fremder Adresse vorab anlegen und später mitlesen.
+Prüfung im Server: Das Google-ID-Token wird gegen Googles öffentliche Schlüssel geprüft (Signatur, Aussteller, Ablauf, Client-ID), erst dann wird das Konto angelegt oder verknüpft. Gleiche Adresse heißt gleiches Konto, die Werkstatt bleibt erhalten.
 
 ## E-Mail-Anmeldung
-Funktioniert sofort: Registrieren mit E-Mail und Passwort (mindestens 8 Zeichen), Anmelden, Abmelden. Für eine Adresse, zu der es schon ein Konto gibt (auch ein reines Google-Konto), lässt sich kein zweites Konto und kein Passwort per Registrierung anlegen; ein Passwort setzt man dort über „Passwort vergessen“. „Passwort vergessen“ schickt per PHP `mail()` einen Link `https://3druckwerkbank.com/#/konto/reset/<token>` (eine Stunde gültig). Falls Hostinger-Mails im Spam landen, die Absenderadresse in der Konfiguration auf eine echte Mailbox der Domain setzen.
+Registrieren mit E-Mail und Passwort, Anmelden, Abmelden, „Überall abmelden“, „Konto löschen“. Für eine Adresse, zu der es schon ein Konto gibt, lässt sich kein zweites anlegen; ein Passwort setzt man dort über „Passwort vergessen“.
 
-## Was synchronisiert wird
-Nur „Meine Werkstatt“: Projekte, Geräte, Rollen, Aufgaben, Drucke, Berichte, Termine, Einkaufsliste, Einstellungen, Energiewerte (Inhalt des JSON-Exports). Wetter-Cache und Entwürfe bleiben lokal. Jede Änderung wird 1,5 Sekunden nach der letzten Eingabe gespeichert; beim Wechsel in den Tab wird ein neuerer Stand eines anderen Geräts geladen. Es wird nie still überschrieben:
-- Erste Anmeldung in einem Browser: Ist das Konto leer, wandert der Stand des Browsers ins Konto. Ist der Browser leer, wird der Stand aus dem Konto geladen. Liegen auf beiden Seiten Daten, zeigt das Konto-Panel beide Stände mit Anzahl der Projekte, Rollen und Geräte, und der Nutzer wählt „Diesen Stand behalten“ oder „Stand aus dem Konto übernehmen“.
-- Schreibt ein anderes Gerät dazwischen, meldet das Panel denselben Konflikt. Der Server nimmt einen Stand nur an, wenn der Aufrufer den aktuellen Stand kennt (`ifUpdatedAt`) oder ausdrücklich überschreibt (`force`).
-- Vor dem Übernehmen aus dem Konto und bei einem Kontowechsel wird der Stand des Browsers gesichert (`3druckwerkbank:echt:sicherung` im Browser-Speicher) und lässt sich im Konto-Panel wiederherstellen.
-- Schlägt das Laden oder Speichern fehl, wird automatisch erneut versucht; bis zum ersten erfolgreichen Abgleich wird nichts hochgeladen.
+E-Mails verschickt der Server über das Postfach der Domain (SMTP, `smtp_*` in der Konfiguration; Absender `mail_from`). Mit eingerichtetem Postfach antwortet die Registrierung immer gleich und legt das Konto erst über den Link aus der Bestätigungs-Mail an (`#/konto/bestaetigen/<token>`); „Passwort vergessen“ schickt einen Link `#/konto/reset/<token>`. Ohne Postfach bleibt die direkte Registrierung, und es gibt keinen Link für ein neues Passwort. Im privaten Modus (`werkbank-private/privat.json`, siehe `CLAUDE.md`) können sich nur die gelisteten Adressen anmelden.
 
-Ein Stand darf bis zu 12 MB groß sein.
+## Was abgeglichen wird
+Nur „Meine Werkstatt“: Projekte, Geräte, Rollen, Aufgaben, Drucke, Berichte, Termine, Einkaufsliste, Energiewerte, dazu je Mitglied die eigenen Einstellungen. Wetter-Cache und Entwürfe bleiben im Browser. Abgeglichen wird je Eintrag (kurz nach der Eingabe), fremde Änderungen kommen über den Live-Kanal; jedes Konto hat eine persönliche Werkstatt und kann Mitglied in weiteren sein. Es wird nie still ersetzt:
+- Liegen bei der ersten Anmeldung in einem Browser auf beiden Seiten unterschiedliche Stände, zeigt der Konto-Bogen beide, und der Nutzer wählt „Diesen Stand behalten“ oder „Stand aus dem Konto übernehmen“.
+- Vor jedem Ersetzen wird die unterlegene Seite als Sicherung in den Browser geschrieben und zurückgelesen (`3druckwerkbank:echt:sicherung`); sie lässt sich im Konto-Bogen zurückholen, solange dieselbe Werkstatt offen ist.
+- Ohne Verbindung bleiben Änderungen im Browser und werden gesendet, sobald der Server wieder antwortet.
 
 ## Pflege
-- Neue Konfiguration hochladen: TUS-Upload nach `werkbank-private/config.php` (Pfad relativ zum Domain-Ordner, wie `public_html`).
+- Neue Konfiguration hochladen: TUS-Upload nach `werkbank-private/config.php` (Pfad relativ zum Domain-Ordner, wie `public_html`), danach den Server neu einspielen oder neu starten.
 - Tabellen ansehen: hPanel → Datenbanken → phpMyAdmin für `u685288958_werkbank`.
-- Test-Konten aus der Entwicklung: `werkbank-test@example.com`, `werkbank-test2@example.com` (können in phpMyAdmin gelöscht werden).
+- Die Baustelle hat eine eigene Datenbank und eigene Testkonten (siehe `CLAUDE.md`).
+
+## Geschichte: der alte PHP-Weg (bis 10.11. live, seit 30.12. nicht mehr im Repo)
+Bis zum Umstieg auf den Node-Server lagen unter `public/api/` vier PHP-Dateien (`_lib.php`, `auth.php`, `state.php`, `health.php`), und die Oberfläche wurde in zwei Arten gebaut (mit und ohne `VITE_API=node`). Der alte Abgleich speicherte einen ganzen Stand je Konto in der Tabelle `werkstatt` und verlangte beim Schreiben `ifUpdatedAt` oder `force`; die Sitzung hieß `wb_session` (60 Tage), E-Mails gingen über PHP `mail()`. Seit 13.12. hat der Server die Adresse `/api/state` nicht mehr, seit 30.12. gibt es nur noch einen Build (die Variable `VITE_API` schaltet nichts mehr). Wer den alten Stand braucht: Git-Verlauf vor dem 30.12., und die Sicherung der statischen Seite samt PHP vom 10.11. unter `reference/backup-vor-node/public_html.zip` (nicht im Git).

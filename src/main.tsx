@@ -12,6 +12,7 @@ import { startLichtspur } from './ui/lichtspur';
 import { firstParts, preloadParts } from './ui/Lazy';
 import { parseHash } from './router';
 import { startSheetHistory } from './lib/verlauf';
+import { startBaseWatch } from './lib/abgleichBasisWacht';
 
 // The app comes in parts (src/ui/Lazy.tsx): the first picture waits for the part it shows (phone shell, or the world of the
 // address), so nothing comes in late; all other parts follow when the browser is idle.
@@ -35,3 +36,4 @@ window.addEventListener('unhandledrejection', (e) => unexpected(e.reason));
 // Installierbare App: Service Worker nur im gebauten Stand, nach dem ersten Bild (src/lib/pwa.ts)
 registerServiceWorker();
 startLichtspur();
+startBaseWatch(); // entries changed while the live sync does not run keep what was agreed on them (src/lib/abgleichBasis.ts)

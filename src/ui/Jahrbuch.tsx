@@ -25,7 +25,9 @@ function Statistics({ book }: { book: Chapter }) {
         <Stat value={book.weighed ? fmtGrams(book.grams) : '–'} label="Filament erfasst" />
       </div>
       {maximum > 0 ? <>
-        <b>{mehr(book.prints, 'Druck', 'Drucke')} mit Enddatum</b>
+        {/* (PA12) this counts every print of the workshop that ended in this year, whatever its project; the sums in "Zeitreise"
+            count the archived projects only. The label says which count this is. */}
+        <b>{mehr(book.prints, 'Druck', 'Drucke')} in {book.year} beendet <span className="muted jahrbuch__was">· ganze Werkstatt, auch laufende Projekte</span></b>
         <div className="jahrbuch__monate" role="img" aria-label={`Drucke je Monat · ${byMonth.join(', ')}`}>
           {book.months.map((count, i) => (
             <div key={i} title={`${names[i]} · ${mehr(count, 'Druck', 'Drucke')}`}>

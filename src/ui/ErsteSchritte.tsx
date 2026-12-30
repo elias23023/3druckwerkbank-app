@@ -3,7 +3,7 @@ import { useStore, activeProjects } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { isDemo } from '../lib/workspace';
 import { hasPlace } from '../lib/weather';
-import { liveMode, useAuth } from '../lib/cloud';
+import { useAuth } from '../lib/cloud';
 import { kontoZeile, schritteStand } from '../lib/erstertag';
 import { navigate } from '../router';
 import { openPlace } from './Ort';
@@ -38,7 +38,7 @@ function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
   const hidden = useStore((s) => !!s.settings.firstStepsHidden);
   const st = useStore(useShallow((s) => schritteStand(s, hasPlace(s.settings.location))));
   const openSheet = useStore((s) => s.openSheet); const setSettings = useStore((s) => s.setSettings); const toast = useStore((s) => s.toast);
-  const konto = kontoZeile(useAuth(), liveMode);
+  const konto = kontoZeile(useAuth());
   const [fort, setFort] = useState(weg);
   const steps: Step[] = [
     { key: 'ort', label: 'Ort für das Wetter wählen', done: st.place, go: openPlace },

@@ -39,3 +39,10 @@
 .dtb__feld figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; }
 .dtb__feld figcaption span { font-size: 11px; opacity: .75; }
 .dtb__feld svg { display: block; width: 100%; height: auto; }
+
+/* (fix) The plan's reason stands in the first line and must never be cut sideways (no tooltip on touch): only a line WITH a reason
+   wraps, both shells. A row with a long reason is three lines then; the list scrolls. */
+.druckplan .dp-line > .ellipsis:has(.dp-note) { white-space: normal; overflow-wrap: anywhere; min-width: 0; text-align: right; }
+
+/* AMS faces: the spool drawn as in the material world (Rollenfront), in the box the old drawing had */
+.ams .ams-front { display: block; width: 40px; height: 40px; }

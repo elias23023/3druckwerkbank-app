@@ -1,6 +1,6 @@
 // node scripts/rollenform-test.mjs   drying profiles by material and the name of a spool without a name (src/lib/rollenform.ts),
 // without a browser. The list below is today's DRYING_PROFILES (src/types.ts); the test must not depend on its values.
-const { materialfamilie, trockenprofile, farbwort, rollenname } = await import('../src/lib/rollenform.ts');
+const { materialfamilie, trockenprofile, farbwort, rollenname, buchungsstand, rolleLeer } = await import('../src/lib/rollenform.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const P = ['PLA Basic', 'PLA Matte', 'PLA-CF', 'PETG Basic', 'PETG HF', 'PETG Matte', 'PETG-CF', 'TPU for AMS', 'Support For PLA/PETG'].map((name) => ({ name }));
@@ -28,4 +28,11 @@ ok('the typed colour name wins', rollenname('PETG', 'Eisblau', '#000000') === 'P
 ok('a colour name that starts with the material stands alone', rollenname('PETG', 'PETG HF Yellow', '#FFD00B') === 'PETG HF Yellow');
 ok('a colour name that only begins with the same letters keeps the material', rollenname('PLA', 'Platin', '#cccccc') === 'PLA Platin' && rollenname('PLA', 'PLA+ Rot', '#ff0000') === 'PLA+ Rot' && rollenname('PLA', 'PLA-CF Schwarz', '#000000') === 'PLA-CF Schwarz');
 ok('no colour: the material alone; nothing at all: "Rolle"', rollenname('ABS', '', 'x') === 'ABS' && rollenname('', '', '') === 'Rolle' && rollenname(' ', ' ', '#fff') === 'Weiß');
+
+// (Runde 3) booking by hand reckons with the grams the sheet shows
+ok('a rest of 89,5 g reads 90 g, and 90 can be booked', J(buchungsstand(89.5, 90)) === J({ rest: 90, zuViel: false, buchbar: true }));
+ok('91 from 89,5 g is too much, and the reason names 90', J(buchungsstand(89.5, 91)) === J({ rest: 90, zuViel: true, buchbar: false }));
+ok('whole grams as before: 90 of 90 goes, 500 of 90 does not, 0 and nothing are no booking', buchungsstand(90, 90).buchbar && buchungsstand(90, 500).zuViel && !buchungsstand(90, 0).buchbar && !buchungsstand(90, undefined).buchbar && !buchungsstand(90, undefined).zuViel);
+ok('a decimal entry within the shown rest goes', buchungsstand(89.5, 12.5).buchbar && buchungsstand(89.5, 90.4).buchbar && buchungsstand(89.5, 90.5).zuViel);
+ok('0,4 g is an empty spool: nothing to book, rest 0', J(buchungsstand(0.4, 1)) === J({ rest: 0, zuViel: true, buchbar: false }) && rolleLeer(0.4) && rolleLeer(0) && rolleLeer(undefined) && !rolleLeer(0.5) && !rolleLeer(89.5));
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

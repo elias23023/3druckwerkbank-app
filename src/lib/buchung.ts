@@ -57,13 +57,20 @@ export function entwuerfeZurueck(before: Record<string, unknown>, after: Record<
   return out;
 }
 
+/** The word for the state of a print in its sheet: a running print whose time is up waits for its result (the print world says the same). */
+export function druckStatusWort(p: Pick<PrintJob, 'status' | 'resultDue'>, ergebnis?: string): string {
+  if (p.status === 'fertig') return ergebnis || 'fertig';
+  if (p.status === 'läuft' && p.resultDue) return 'wartet auf Ergebnis';
+  return p.status;
+}
+
 // ---- what a project has cost so far ----
 export interface Bilanz {
   /** booked prints (came out, needed rework or failed) */ prints: number; failed: number; /** cancelled prints that used filament */ cancelled: number;
   grams: number; /** of it lost to failed and cancelled prints */ gramsLost: number;
   hours: number; materialEur: number; kwh: number; energyEur: number; costEur: number;
 }
-type BPrint = Pick<PrintJob, 'projectId' | 'printerId' | 'spoolId' | 'status' | 'result' | 'estimatedMinutes' | 'startedAt' | 'finishedAt' | 'gramsUsed'>;
+type BPrint = Pick<PrintJob, 'projectId' | 'printerId' | 'spoolId' | 'status' | 'result' | 'estimatedMinutes' | 'startedAt' | 'finishedAt' | 'gramsUsed'> & Partial<Pick<PrintJob, 'eurPerKg'>>;
 /** The hours a booked print took: from start to end where both are known (never more than the estimate), else the estimate. */
 export function druckStunden(pr: Pick<PrintJob, 'estimatedMinutes' | 'startedAt' | 'finishedAt' | 'status'>): number {
   const est = pos(pr.estimatedMinutes) / 60, a = ms(pr.startedAt), b = ms(pr.finishedAt);
@@ -72,6 +79,8 @@ export function druckStunden(pr: Pick<PrintJob, 'estimatedMinutes' | 'startedAt'
 }
 /** Material cost of some grams from a spool (without a price: 25 € per spool, as the report always reckoned). */
 export const materialEur = (g: number, sp?: Pick<Spool, 'initialGrams' | 'price'>) => (pos(g) / (pos(sp?.initialGrams) || 1000)) * (sp?.price ?? 25);
+/** The same for a print: by its spool; the spool was deleted: by the price per kg the print kept of it (PrintJob.eurPerKg), else the estimate. */
+export const druckMaterialEur = (g: number, pr: Pick<PrintJob, 'eurPerKg'>, sp?: Pick<Spool, 'initialGrams' | 'price'>) => (sp || pr.eurPerKg === undefined ? materialEur(g, sp) : (pos(g) / 1000) * pos(pr.eurPerKg));
 /** Energy of some hours at a printer: its own wattage, else the one of the settings. */
 export const druckKwh = (hours: number, dev: Pick<Device, 'wattage'> | undefined, settings: Pick<Settings, 'printerWatts'>) => (pos(hours) * (pos(dev?.wattage) || pos(settings.printerWatts))) / 1000;
 
@@ -84,7 +93,7 @@ export function bilanz(prints: readonly BPrint[], spools: readonly Pick<Spool, '
     if (done) { b.prints += 1; if (pr.result === 'fehldruck') b.failed += 1; } else b.cancelled += 1;
     b.grams += g; if (gone || pr.result === 'fehldruck') b.gramsLost += g;
     b.hours += h;
-    b.materialEur += materialEur(g, spools.find((x) => x.id === pr.spoolId));
+    b.materialEur += druckMaterialEur(g, pr, spools.find((x) => x.id === pr.spoolId));
     b.kwh += druckKwh(h, devices.find((x) => x.id === pr.printerId), settings);
   }
   b.energyEur = b.kwh * pos(settings.pricePerKwh);
@@ -111,7 +120,8 @@ export type Fortschritt = { art: 'meilenstein'; milestoneId: string; titel: stri
 export function meilensteinNachDruck(p: Pick<Project, 'milestones' | 'archivedAt'>, kind: PrintJob['kind'], result: PrintJob['result']): Fortschritt | undefined {
   if (p.archivedAt || (result !== 'erfolg' && result !== 'nacharbeit')) return undefined;
   const open = [...p.milestones].sort((a, b) => a.order - b.order).filter((m: Milestone) => !m.done && !m.skipped);
-  const fits = (m: Milestone) => { const t = m.title.toLowerCase(); return kind === 'test' ? /test|probe|prototyp/.test(t) : !/test|probe|prototyp/.test(t) && /final|druck|serie/.test(t); };
+  // (a milestone from a damaged backup may come without a title: it fits nothing, the booking must not throw)
+  const fits = (m: Milestone) => { const t = (typeof m.title === 'string' ? m.title : '').toLowerCase(); return kind === 'test' ? /test|probe|prototyp/.test(t) : !/test|probe|prototyp/.test(t) && /final|druck|serie/.test(t); };
   const m = open.find(fits); if (!m) return undefined;
   return { art: 'meilenstein', milestoneId: m.id, titel: m.title, satz: `Meilenstein „${m.title}“ erreicht?`, knopf: 'Abhaken' };
 }
@@ -128,9 +138,10 @@ type VPrint = Pick<PrintJob, 'name' | 'kind' | 'printerId' | 'versionId' | 'spoo
  * The fields of a print that is planned again after a failed or cancelled one: everything as it was; if its spool no longer
  * holds the grams, the first other spool of the same material that does (free = remaining − reserved).
  */
-export function nochmal(v: VPrint, spools: readonly Pick<Spool, 'id' | 'material' | 'remainingGrams' | 'reservedGrams'>[], printerIds: readonly string[]): { name: string; kind: PrintJob['kind']; printerId?: string; versionId?: string; spoolId?: string; minutes: number; grams: number } {
+export function nochmal(v: VPrint, spools: readonly (Pick<Spool, 'id' | 'material' | 'remainingGrams' | 'reservedGrams'> & Partial<Pick<Spool, 'emptiedAt'>>)[], printerIds: readonly string[]): { name: string; kind: PrintJob['kind']; printerId?: string; versionId?: string; spoolId?: string; minutes: number; grams: number } {
   const frei = (s: Pick<Spool, 'remainingGrams' | 'reservedGrams'>) => Math.max(0, pos(s.remainingGrams) - pos(s.reservedGrams));
   const g = pos(v.gramsPlanned), old = spools.find((s) => s.id === v.spoolId);
-  const sp = old && frei(old) >= g ? old : (old ? spools.find((s) => s.id !== old.id && s.material === old.material && frei(s) >= g) : undefined) ?? old;
+  // (a spool put away as used up is never picked: neither the old one while another holds the grams, nor another one in its place)
+  const sp = old && !old.emptiedAt && frei(old) >= g ? old : (old ? spools.find((s) => s.id !== old.id && !s.emptiedAt && s.material === old.material && frei(s) >= g) : undefined) ?? old;
   return { name: v.name, kind: v.kind, printerId: printerIds.includes(v.printerId) ? v.printerId : undefined, versionId: v.versionId, spoolId: sp?.id, minutes: Math.max(1, Math.round(pos(v.estimatedMinutes)) || 1), grams: Math.round(g) };
 }

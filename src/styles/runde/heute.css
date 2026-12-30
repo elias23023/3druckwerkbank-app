@@ -1,8 +1,9 @@
 /* ---- Runde 3 (30.12.): heute. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
 
-/* Left column: both fields are as high as their content; the tasks give way and scroll when the column is full. */
-.stage .panel-col > .panel.heute-drucke { flex: 0 0 auto; }
-.stage .panel-col > .panel.heute-drucke > .panel__body { min-height: 0; flex: 0 1 auto; overflow: hidden; -webkit-mask-image: none; mask-image: none; padding-bottom: 3px; }
+/* Left column: both fields are as high as their content; the tasks give way and scroll when the column is full.
+   The prints take at most 55 % of the column (three or more printers at once): their list scrolls then, the tasks keep their rows. */
+.stage .panel-col > .panel.heute-drucke { flex: 0 0 auto; max-height: 55%; }
+.stage .panel-col > .panel.heute-drucke > .panel__body { min-height: 0; flex: 0 1 auto; overflow-x: hidden; overflow-y: auto; -webkit-mask-image: none; mask-image: none; padding-bottom: 3px; }
 .stage .panel-col > .panel.heute-aufgaben { flex: 0 1 auto; min-height: 0; }   /* (as high as its rows, at most the rest of the column: no box of nothing in a young workshop) */
 .stage .panel-col > .panel.heute-aufgaben > .panel__body { gap: 0; min-height: 34px; }
 .heute-kopf { margin-left: auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -75,5 +76,6 @@ button.heute-termin__text:hover { text-decoration: underline; text-underline-off
 .tk-fact--still { display: flex; align-items: center; gap: 10px; }
 .tk__temp--tipp, .tk-fact.item--click, .tk-fact.m-row--click { cursor: pointer; }
 .tk__temp--tipp { border-radius: 10px; }
-/* (over the sky film every fact gets a dark glass pill in global.css; the season keeps only the text shadow of the other loose lines) */
-.tk.tk--himmel .tk-fact.tk-fact.tk-fact.tk-fact.tk-fact--still { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; box-shadow: none; text-shadow: 0 1px 3px rgba(0,0,0,.85), 0 0 14px rgba(0,0,0,.55); }
+/* (over the sky film every fact gets a dark glass pill in global.css; the season takes it back and keeps only the text shadow
+   of the other loose lines, which stands with theirs in global.css: `.tk--himmel :is(…, .tk-fact--still)`) */
+.tk.tk--himmel .tk-fact.tk-fact.tk-fact.tk-fact.tk-fact--still { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; box-shadow: none; }

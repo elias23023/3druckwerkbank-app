@@ -11,7 +11,7 @@ import { farbwort } from '../lib/rollenform';
 import { merkeVorlage } from '../lib/rollenvorlage';
 import { FAST_LEER_G } from '../lib/tagwerk';
 import { useNow } from '../lib/time';
-import { offer } from '../lib/notice';
+import { dropNotice, offer } from '../lib/notice';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { PanelColumn, Panel, Stat } from '../ui/Glass';
 import { Rollenkarte, Rollenwand, type Trocknung } from '../ui/Filamentrolle';
@@ -58,11 +58,12 @@ export function Material() {
   const total = spools.reduce((a, s) => a + s.remainingGrams, 0);
   const byMat = mats.map((m) => ({ m, n: spools.filter((s) => s.material === m).length, g: spools.filter((s) => s.material === m).reduce((a, s) => a + s.remainingGrams, 0) }));
   // "Top Materialien": what was printed counts by the spool of the print, also of a spool that is used up; a project counts when it plans the material or has printed with it
+  // (a print whose spool was deleted counts by the material it kept, PrintJob.material)
   const top = useMemo(() => {
     const matOf = new Map(alle.map((s) => [s.id, s.material])); const lebt = new Set(projects.filter((p) => !p.deletedAt && !p.isTemplate).map((p) => p.id));
     const rows = new Map<string, { m: string; used: number; projects: Set<string> }>();
     const row = (m: string) => { let r = rows.get(m); if (!r) { r = { m, used: 0, projects: new Set() }; rows.set(m, r); } return r; };
-    for (const p of prints) { const m = p.spoolId ? matOf.get(p.spoolId) : undefined; if (!m || p.status !== 'fertig') continue; const r = row(m); r.used += p.gramsUsed ?? 0; if (p.projectId && lebt.has(p.projectId)) r.projects.add(p.projectId); }
+    for (const p of prints) { const m = (p.spoolId ? matOf.get(p.spoolId) : undefined) ?? p.material; if (!m || p.status !== 'fertig') continue; const r = row(m); r.used += p.gramsUsed ?? 0; if (p.projectId && lebt.has(p.projectId)) r.projects.add(p.projectId); }
     for (const p of projects) if (lebt.has(p.id) && !p.archivedAt) for (const need of p.requiredSpools) { const m = matOf.get(need.spoolId); if (m) row(m).projects.add(p.id); }
     return [...rows.values()].filter((r) => r.used > 0 || r.projects.size > 0).sort((a, b) => b.used - a.used || b.projects.size - a.projects.size).slice(0, 3);
   }, [alle, prints, projects]);
@@ -80,7 +81,14 @@ export function Material() {
   const aufListe = (sp: Spool, projectId?: string) => addShopping({ title: `${sp.label} nachkaufen`, qty: '1', price: sp.price, projectId, url: sp.reorderUrl, spoolId: sp.id });
   const steht = (sp: Spool) => shopping.some((it) => !it.done && it.title === `${sp.label} nachkaufen`);
   // a bought entry that names a spool offers the next step: the new spool, filled from the old one
-  const gekauft = (id: string) => { const it = shopping.find((x) => x.id === id); toggleShopping(id); const sp = it && !it.done && it.spoolId ? alle.find((x) => x.id === it.spoolId) : undefined; if (sp) offer(`${sp.label} gekauft`, 'Neue Rolle wie diese anlegen', () => { merkeVorlage(sp); openSheet({ kind: 'spule' }); }); };
+  // (asked of the store after the tick: a tick that was stopped, a reader's, offers nothing; the step drops its hint first, so it
+  // neither stays over the form it opens nor comes back after "Rolle … angelegt" to offer a second copy)
+  const gekauft = (id: string) => {
+    const it = shopping.find((x) => x.id === id); toggleShopping(id);
+    const st = useStore.getState(); if (!it || it.done || !it.spoolId || !st.shopping.some((x) => x.id === id && x.done)) return;
+    const sp = st.spools.find((x) => x.id === it.spoolId); if (!sp) return;
+    const n = offer(`${sp.label} gekauft`, 'Neue Rolle wie diese anlegen', () => { dropNotice(n); merkeVorlage(sp); openSheet({ kind: 'spule' }); });
+  };
   const fehl = alleFehl ? shortages : shortages.slice(0, 4);
 
   return (

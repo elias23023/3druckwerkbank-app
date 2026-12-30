@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, useMemo, useState, type ReactElement } from 'react';
-import { liveMode, useAuth, useSyncState } from '../lib/cloud';
+import { useAuth, useSyncState } from '../lib/cloud';
 import { fmtDate, fmtLongDate, fmtTime, mehr } from '../lib/format';
 import { filtern, projektverlauf, type TagebuchFilter, type Verlaufspunkt } from '../lib/projekttagebuch';
 import { isDemo } from '../lib/workspace';
@@ -43,12 +43,13 @@ const Schreibrecht = lazy(() => import('../lib/live').then(({ useLive }) => ({
 
 type Eingabe = { p: Project; onAdded: () => void };
 function NeuerEintrag(props: Eingabe) {
-  useAuth();
+  const konto = !!useAuth().user;
   useSyncState();
   const key = aktuellerTagebuchSchluessel(props.p.id);
   if (!key) return <p className="small">Neue Einträge sind möglich, sobald die Werkstatt bestätigt ist.</p>;
   const editor = <Schreibfeld {...props} key={key} draftKey={key} />;
-  return liveMode && !isDemo ? <Suspense fallback={null}><Schreibrecht>{editor}</Schreibrecht></Suspense> : editor;
+  // (the right to write is the role in a workshop of the account; without an account the workshop is this browser's own)
+  return konto && !isDemo ? <Suspense fallback={null}><Schreibrecht>{editor}</Schreibrecht></Suspense> : editor;
 }
 
 function Schreibfeld({ p, onAdded, draftKey: key }: Eingabe & { draftKey: string }) {

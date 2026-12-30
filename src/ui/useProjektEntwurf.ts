@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { aktuelleWerkstatt, liveMode, useAuthUser as currentAccount } from '../lib/cloud';
+import { accountPending, aktuelleWerkstatt, useAuthUser as currentAccount } from '../lib/cloud';
 import { isDemo } from '../lib/workspace';
 import { journalDraftKey, useStore } from '../store';
 
-/** Project ids can also come from a backup imported in a different account or workshop. */
-export function tagebuchSchluessel(pid: string, uid: number | undefined, demo: boolean, node: boolean) {
+/**
+ * Project ids can also come from a backup imported in a different account or workshop, so a draft belongs to the account and
+ * the workshop it was typed in. Nobody signed in: the workshop lies in this browser only and so does the draft ('lokal';
+ * without it "Meine Werkstatt" without an account could not write into its diary at all). `wartet`: an account is known here
+ * and may still arrive (the server has not answered yet, or is away): no key yet, as for a workshop that is not confirmed.
+ */
+export function tagebuchSchluessel(pid: string, uid: number | undefined, demo: boolean, wartet = false) {
   if (demo) return journalDraftKey(pid);
-  if (!node) return journalDraftKey(pid, uid ? 'konto:' + uid : 'lokal');
-  if (!uid) return null;
+  if (!uid) return wartet ? null : journalDraftKey(pid, 'lokal');
   const wid = aktuelleWerkstatt(uid);
   return wid ? journalDraftKey(pid, 'konto:' + uid + ':' + wid) : null;
 }
 
 export function aktuellerTagebuchSchluessel(pid: string) {
-  return tagebuchSchluessel(pid, currentAccount()?.id, isDemo, liveMode);
+  return tagebuchSchluessel(pid, currentAccount()?.id, isDemo, accountPending());
 }
 
 /** Mount the editor with key={projectId}. Only flush to the workshop after a pause or before leaving. */

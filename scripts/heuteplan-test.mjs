@@ -2,7 +2,7 @@
 // tasks, what was ticked today, the dates of the projects, the list of what comes up, the next event and the sentence of the day.
 // Set the workshop time zone before the module builds its date formatters, including on UTC runners.
 process.env.TZ = 'Europe/Vienna';
-const { tagesAufgaben, heuteErledigt, projektTermine, ansteht, naechstesEreignis, tagessatz, alsNaechstes, kindWort, abstand, tagAbstand } = await import('../src/lib/heuteplan.ts');
+const { tagesAufgaben, heuteErledigt, projektTermine, ansteht, naechstesEreignis, tagessatz, alsNaechstes, kindWort, abstand, tagAbstand, istTrocknung, verschiebbar, aufMorgen, hake, hakenHinweis, wartungHinweis, spaetWort, trockenfenster } = await import('../src/lib/heuteplan.ts');
 const { wartungsTermine } = await import('../src/lib/tagwerk.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
@@ -82,6 +82,69 @@ ok('day 8 of a young workshop: a task in two days, the end date and maintenance 
 s = alsNaechstes({ prints: [druck('clip', { resultDue: true })], appointments: [], wartung: [], tasks: [task('alt', { due: iso(at(9)) })], projects: [] }, NOW);
 ok('what waits now stands first with "Jetzt"', s.length === 2 && s.every((x) => x.t === 'Jetzt') && s.some((x) => x.text === 'Ergebnis buchen: clip') && s.some((x) => x.text === 'Überfällig · alt'), J(s));
 ok('nothing at all: an empty list', alsNaechstes({ prints: [], appointments: [], wartung: [], tasks: [], projects: [] }, NOW).length === 0);
+
+// ---- Runde 3, the fixes: what the task actions of the store do (src/store.ts hands its lists to these) ----
+const rolle = (id, extra = {}) => ({ id, label: 'ASA Weiß', material: 'ASA', remainingGrams: 760, reservedGrams: 0, initialGrams: 1000, ...extra });
+const trocknung = task('holen', { kind: 'trocknung', spoolId: 's1', createdAt: iso(at(5, 40)), due: iso(at(13, 40)) });
+const frei = task('frei', { due: iso(at(13, 40)) });
+// "Auf morgen"
+ok('a drying that names its spool is not a task to move; a drying without a spool and every other task are', istTrocknung(trocknung) && !verschiebbar(trocknung) && verschiebbar(frei) && verschiebbar(task('x', { kind: 'trocknung' })));
+let liste2 = [trocknung, frei];
+let m = aufMorgen(liste2, 'holen', NOW);
+ok('"Auf morgen" on a drying: THE SAME list comes back (the end of the drying stays, the store sets nothing, no hint)', m === liste2 && m[0].due === iso(at(13, 40)), J(m[0]));
+ok('"Auf morgen" on a drying that is already over leaves it as it is too', (() => { const l = [{ ...trocknung, due: iso(at(9)) }]; return aufMorgen(l, 'holen', NOW) === l; })());
+m = aufMorgen(liste2, 'frei', NOW);
+ok('"Auf morgen" on a plain task: tomorrow 9:00, a new list, the others untouched', m !== liste2 && m[1].due === iso(at(9, 0, 21)) && m[0] === trocknung && liste2[1].due === iso(at(13, 40)), J(m[1]));
+ok('"Auf morgen" on a task that is not there: the same list', aufMorgen(liste2, 'fehlt', NOW) === liste2);
+// the tick of a drying and its way back
+const T1 = iso(at(12, 40)), FRUEHER = iso(at(9, 0, 3));
+let w2 = { tasks: [trocknung, frei], spools: [rolle('s1', { lastDriedAt: FRUEHER }), rolle('s2')] };
+let h = hake(w2, 'holen', T1);
+ok('ticking a drying: done with ONE stamp on the task and on the spool, the earlier date kept on the task', h.tasks[0].done && h.tasks[0].doneAt === T1 && h.spools?.[0].lastDriedAt === T1 && h.tasks[0].driedBefore === FRUEHER && h.spools[1] === w2.spools[1], J([h.tasks[0], h.spools?.[0]]));
+let z = hake({ tasks: h.tasks, spools: h.spools }, 'holen', iso(at(12, 50)));
+ok('unticking it: open again, the spool says its earlier date again, the note is gone from the task', !z.tasks[0].done && z.tasks[0].doneAt === undefined && z.tasks[0].driedBefore === undefined && z.spools?.[0].lastDriedAt === FRUEHER, J([z.tasks[0], z.spools?.[0]]));
+w2 = { tasks: [trocknung], spools: [rolle('s1')] };
+h = hake(w2, 'holen', T1); z = hake({ tasks: h.tasks, spools: h.spools }, 'holen', iso(at(12, 50)));
+ok('a spool that was never dried is "never dried" again after the tick is taken back', h.tasks[0].driedBefore === '' && h.spools[0].lastDriedAt === T1 && z.spools?.[0].lastDriedAt === undefined && !('lastDriedAt' in JSON.parse(J(z.spools[0]))), J([h.tasks[0], z.spools?.[0]]));
+const SPAETER = iso(at(12, 45));
+z = hake({ tasks: h.tasks, spools: h.spools.map((x) => ({ ...x, lastDriedAt: SPAETER })) }, 'holen', iso(at(12, 50)));
+ok('a drying entered by hand after the tick ("Trocknung erfasst") is not overwritten by unticking', !z.tasks[0].done && z.spools === undefined, J(z.spools));
+z = hake({ tasks: [{ ...trocknung, done: true, doneAt: T1 }], spools: [rolle('s1', { lastDriedAt: T1 })] }, 'holen', iso(at(12, 50)));
+ok('a tick from before this rule (no note on the task) leaves the spool alone', !z.tasks[0].done && z.spools === undefined);
+h = hake({ tasks: [frei], spools: [rolle('s1')] }, 'frei', T1);
+ok('a plain task: ticked with its time, no spool touched, no note; unticked: open again', h.tasks[0].done && h.tasks[0].doneAt === T1 && h.spools === undefined && !('driedBefore' in h.tasks[0]) && !hake({ tasks: h.tasks, spools: [] }, 'frei', T1).tasks[0].done);
+h = hake({ tasks: [{ ...frei, skipped: true }], spools: [] }, 'frei', T1);
+ok('ticking a skipped task ends the skip', h.tasks[0].done && h.tasks[0].skipped === false);
+ok('a drying whose spool is gone is ticked like a plain task', (() => { const r = hake({ tasks: [trocknung], spools: [] }, 'holen', T1); return r.tasks[0].done && r.spools === undefined && !('driedBefore' in r.tasks[0]); })());
+ok('no such task: the same list', (() => { const l = [frei]; return hake({ tasks: l, spools: [] }, 'fehlt', T1).tasks === l; })());
+// the words of the hints
+ok('the hint after ticking a drying names the spool', hakenHinweis(trocknung, [rolle('s1')]) === 'ASA Weiß ist getrocknet', hakenHinweis(trocknung, [rolle('s1')]));
+ok('every other task, and a drying whose spool is gone: "Aufgabe erledigt"', hakenHinweis(frei, [rolle('s1')]) === 'Aufgabe erledigt' && hakenHinweis(trocknung, []) === 'Aufgabe erledigt' && hakenHinweis(undefined, []) === 'Aufgabe erledigt');
+ok('the hint after a maintenance point names the point', wartungHinweis('Druckbett reinigen') === '„Druckbett reinigen“ erledigt' && wartungHinweis('  ') === 'Wartung abgehakt' && wartungHinweis() === 'Wartung abgehakt');
+// words of the surface
+k = ansteht({ appointments: [], projects: [projekt('Regal', { plannedEnd: tag(2026, 11, 17) }), projekt('Box', { plannedEnd: tag(2026, 11, 19) })], wartung: [] }, NOW);
+ok('a late project date: "überfällig seit 3 Tagen" (the noun keeps its capital), "überfällig seit gestern"', J(k.map((x) => spaetWort(x.wann))) === J(['überfällig seit 3 Tagen', 'überfällig seit gestern']), J(k.map((x) => spaetWort(x.wann))));
+let f = trockenfenster(undefined, NOW);
+ok('no dry window: the reason names cold and damp too, and no "in den nächsten Stunden"', f.titel === 'Kein trockenes, mildes Fenster in Sicht' && f.zeile === 'zu kalt, zu feucht, Regen oder Wind', J(f));
+f = trockenfenster(iso(at(14)), NOW);
+ok('a dry window today: "Heute trocken, mild und ruhig", from its hour', f.titel === 'Heute trocken, mild und ruhig' && f.zeile === 'ab 14:00 Uhr, für Arbeiten draußen und zum Lüften', J(f));
+ok('tomorrow says "Morgen", the day after its weekday (the window is searched through the whole forecast)', trockenfenster(iso(at(10, 0, 21)), NOW).titel === 'Morgen trocken, mild und ruhig' && trockenfenster(iso(at(10, 0, 23)), NOW).titel === 'Montag trocken, mild und ruhig', trockenfenster(iso(at(10, 0, 23)), NOW).titel);
+
+// ---- the places that must use these rules (read as text: the store and the world need a browser to run) ----
+const { readFileSync } = await import('node:fs');
+const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const store = lies('src/store.ts'), welt = lies('src/worlds/Heute.tsx'), karte = lies('src/ui/Tageskarte.tsx'), css = lies('src/styles/runde/heute.css');
+ok('store: toggleTask runs over hake(), postponeTask over aufMorgen() and sets nothing when the list is the same', /toggleTask: \(tid\) => set\(\(s\) => hake\(s, tid, nowIso\(\)\)\)/.test(store) && /postponeTask: .*aufMorgen\(s\.tasks, tid, new Date\(\)\); return tasks === s\.tasks \? \{\} : \{ tasks \}/.test(store));
+ok('store: the hints of the ticks come from hakenHinweis() and wartungHinweis()', /undoable\(hakenHinweis\(t, get\(\)\.spools\)/.test(store) && /undoable\(wartungHinweis\(m\.title\)/.test(store));
+ok('Heute: no "Auf morgen" button on a drying', /z\.lage === 'spaeter' \|\| !verschiebbar\(t\) \? null : <button[^>]*heute-zeile__morgen/.test(welt));
+ok('Heute: "Druck neu planen" hands the failed print to the form (vorlage)', /s\.art === 'planen'\) openSheet\(\{ kind: 'neuerDruck', projectId: p\.id, vorlage: s\.printId \}\)/.test(welt));
+ok('Heute: the line for a new task is only cleared when a task was made (a reader keeps the words)', /const vor = useStore\.getState\(\)\.tasks;[^;]*addTask\([^;]*; if \(useStore\.getState\(\)\.tasks !== vor\) setText\(''\)/.test(welt));
+ok('Heute: a late date goes through spaetWort(), nothing lowers the whole text', welt.includes('spaetWort(a.wann)') && !/wann\.toLowerCase\(\)/.test(welt));
+ok('Heute: the dry window speaks through trockenfenster(); the old reason is gone', welt.includes('trockenfenster(dry?.start, now)') && !welt.includes('Regen oder Wind in den nächsten Stunden') && !welt.includes('Kein trockenes Fenster in Sicht'));
+ok('Heute and the card of the day: the weather of now comes from jetztWerte(), never from the stored "current"', welt.includes('jetztWerte(weather?.data, jetzt)') && karte.includes('jetztWerte(weather?.data, now)') && !/weather\.data\.current/.test(welt) && !/weather\.data\.current/.test(karte));
+const nackt = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/var\(--[\w-]+,\s*(?:#[0-9a-f]{3,8}|rgba?\([^)]*\))\s*\)/gi, 'var()').match(/#[0-9a-f]{3,8}\b|rgba?\(/gi);
+ok('heute.css: no bare colour literal (colours live in the look; a literal only as the fallback of a var())', !nackt, J(nackt));
+ok('heute.css: the prints field is bounded and scrolls, so the tasks keep their rows', /\.panel\.heute-drucke \{ flex: 0 0 auto; max-height: 55%; \}/.test(css) && /\.panel\.heute-drucke > \.panel__body \{[^}]*overflow-y: auto/.test(css));
 
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');
 process.exit(bad ? 1 : 0);

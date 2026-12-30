@@ -116,4 +116,22 @@ t = tagwerk({ devices: [], prints: [fertig('k', at(15, 0), at(15, 22))] }, nacht
 ok('after midnight the Tagwerk of the evening stays', t.satz === 'Ein Druck fertig.', J(t));
 ok('and is gone in the morning', tagwerk({ devices: [], prints: [fertig('k', at(15, 0), at(15, 22))] }, at(8, 0, 14)).leer);
 ok('a broken date does not count and does not throw', tagwerk({ devices: [], prints: [fertig('k', at(3), at(3, 22), { finishedAt: 'nix' })] }, NOW).leer);
+
+// ---- Runde 3: the dryer on the sign of the Material island (it stands last, behind the four events) ----
+const trocknung = (id, bis, extra = {}) => ({ id, title: id, done: false, kind: 'trocknung', spoolId: 's1', order: 0, createdAt: iso(at(10)), due: iso(bis), ...extra });
+z = lebenszeichen({ ...leer, spools: [rolle('s1', 800)], tasks: [trocknung('t', at(0, 12, 14))] }, now);
+ok('a dryer that runs: "Trockner läuft noch 7 h" on Material, the island has its lights on, nothing on Druck', z.schilder.length === 1 && z.schild.material?.anlass === 'trockner' && z.schild.material.text === 'Trockner läuft noch 7 h' && z.licht.material && !z.schild.druck && !z.licht.druck, J(z));
+z = lebenszeichen({ ...leer, tasks: [trocknung('spaet', at(23, 0)), trocknung('frueh', at(17, 42), { spoolId: 's2' })] }, now);
+ok('two dryers: the one that is done first speaks', z.schild.material?.text === 'Trockner läuft noch 30 min', J(z.schild.material));
+z = lebenszeichen({ ...leer, tasks: [trocknung('t', at(16, 0)), trocknung('u', at(23, 0), { spoolId: 's2' })] }, now);
+ok('a drying that is over waits for you: "Rolle fertig getrocknet" (before a dryer that still runs)', z.schild.material?.text === 'Rolle fertig getrocknet' && z.licht.material, J(z));
+ok('two that are over are counted; the light is off when no dryer runs any more', (() => { const y = lebenszeichen({ ...leer, tasks: [trocknung('t', at(16, 0)), trocknung('u', at(15, 0), { spoolId: 's2' })] }, now); return y.schild.material?.text === '2 Rollen fertig getrocknet' && !y.licht.material; })());
+z = lebenszeichen({ ...leer, spools: [rolle('s1', 60)], tasks: [trocknung('t', at(23, 0))] }, now);
+ok('a spool that is almost empty keeps the sign of Material: the dryer never takes a sign from the four events', z.schild.material?.anlass === 'rolle' && z.schilder.length === 1 && z.licht.material, J(z.schilder));
+z = lebenszeichen({ prints: [druck('a', { resultDue: true })], devices: [drucker('d1', { maintenance: [{ id: 'm', title: 'x', due: iso(at(9)), done: false }] })], spools: [], tasks: [trocknung('t', at(23, 0))] }, now);
+ok('at most two signs, one per island: result on Druck, the dryer on Material', z.schilder.length === HOECHSTENS && z.schilder[0].anlass === 'ergebnis' && z.schilder[1].anlass === 'trockner', J(z.schilder));
+ok('ticked, skipped, without a spool, without an end, or no tasks handed in: no dryer sign', [
+  { tasks: [trocknung('t', at(23, 0), { done: true })] }, { tasks: [trocknung('t', at(23, 0), { skipped: true })] }, { tasks: [trocknung('t', at(23, 0), { spoolId: undefined })] },
+  { tasks: [trocknung('t', at(23, 0), { due: undefined })] }, { tasks: [{ ...trocknung('t', at(23, 0)), kind: 'allgemein' }] }, {},
+].every((x) => { const y = lebenszeichen({ ...leer, ...x }, now); return y.schilder.length === 0 && !y.licht.material; }));
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

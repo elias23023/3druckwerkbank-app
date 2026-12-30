@@ -1,5 +1,5 @@
 /**
- * Bambu-Drucker über die Bambu-Cloud (nur im Node-Build, experimentell): Der Server hält die Verbindung,
+ * Bambu-Drucker über die Bambu-Cloud (experimentell): Der Server hält die Verbindung,
  * die Oberfläche zeigt nur den gemeldeten Stand. Es wird nichts an den Drucker geschickt und nichts von selbst gebucht.
  */
 import { useMemo, useSyncExternalStore } from 'react';

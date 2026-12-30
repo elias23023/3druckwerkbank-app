@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Sheet } from './Sheet';
 import { useStore } from '../store';
 import { IHome } from './Icons';
-import { liveMode, useAuth } from '../lib/cloud';
+import { useAuth } from '../lib/cloud';
 import { isDemo, switchWorkspace } from '../lib/workspace';
 import { WerkstattInhalt } from './Werkstatt';
 import { hinweisGeschlossen, useWerkstaetten } from './Bereich';
@@ -22,8 +22,7 @@ export function WerkstattSheet() {
   useEffect(() => { if (wartet !== null) setLink(wartet); }, [wartet]);
   // Closing the sheet counts as having read the sentence that stays (it would open the sheet again otherwise, src/ui/Bereich.tsx).
   const zu = () => { hinweisGeschlossen(); close(); };
-  if (link !== null && liveMode && !isDemo) return <EinladungSheet key={link} token={link} offenId={ws?.live.activeId ?? null} />;
-  if (!liveMode) return <Sheet title="Werkstatt" icon={<IHome />} onClose={close} sofort><p className="small">Gemeinsame Werkstätten gibt es mit einem Konto. Auf diesem Server ist der Konto-Dienst dafür nicht eingerichtet.</p></Sheet>;
+  if (link !== null && !isDemo) return <EinladungSheet key={link} token={link} offenId={ws?.live.activeId ?? null} />;
   if (isDemo) return (
     <Sheet title="Werkstatt" icon={<IHome />} onClose={close} sofort>
       <p className="small">Gemeinsame Werkstätten gibt es in „Meine Werkstatt“. Die Beispiel-Werkstatt bleibt in diesem Browser und wird nicht geteilt.</p>
