@@ -284,7 +284,7 @@ async function pruefen() {
   //     places with a transform of its own - the arrows beside the island - then hops away from under the pointer unless the
   //     shell's rule repeats that place AND is heavy enough to win. No still shows this.) Every clickable element is forced
   //     into :active through the DevTools protocol, so this part runs in Chromium only.
-  const CLICK = '.ui button, .ui a, .ui .check, .ui .item--click, .ui select, .ui .gcard, .ui .pill, .ui .chip, .island__cta';
+  const CLICK = '.ui button, .ui a, .ui .check, .ui .item--click, .ui select, .ui .pill, .ui .chip, .island__cta';
   const cdp = a.engine === 'chromium' ? await d.context.newCDPSession(p) : null; if (cdp) { await cdp.send('DOM.enable'); await cdp.send('CSS.enable'); }
   const hops = async (w) => {
     if (!cdp) return [0, []]; await d.park(); await p.waitForTimeout(300);
@@ -398,7 +398,7 @@ async function pruefen() {
       [/\btk\b|tk__clock/, 12, 38, 'Tageskarte (kern.css, designprofile.css)'],
       [/feld-spruch/, 3, 156, 'Karte „Tagwerk“ (kern.css)'],
       [/^wetter: .*panel/, 17, 3, 'Wetter: der Kopf steht mit dem Look so hoch wie in den anderen Welten, die Spalten folgen (bei 1920 x 1080)'],
-      [/innen-haupt|jahrbuch-panel|archiv-knapp|dp-panel|druck-fest|falt/, 13, 13, 'Bauteile mit der Schrift des Looks (werkglas.css, jahrbuch.css)'],
+      [/innen-haupt|archiv-knapp|dp-panel|druck-fest/, 13, 13, 'Bauteile mit der Schrift des Looks (werkglas.css)'],
     ];
     const A = await open({ look: '', reduced: true }), B = await open({ reduced: true }); const a0 = await boxes(A), b0 = await boxes(B); await A.close(); await B.close(); let maxPos = 0, maxSize = 0, n = 0, known = 0; const off = [];
     for (const w of WELTEN) for (const k of Object.keys(a0[w])) { const x = a0[w][k], y = b0[w][k]; if (!y) { off.push(`${w}: ${k} fehlt`); continue; } if (/dock/.test(k)) continue; n++; const text = /project-hero$/.test(k);   // (a block of loose text is as wide as its content: a filter select with its arrow is a few px wider - only its place and height count)

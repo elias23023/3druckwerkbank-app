@@ -7,7 +7,7 @@ import type { PrintJob, Project, Task } from '../types';
 import type { Ziel } from './kompass';
 import type { Lauf } from './tagwerk';
 
-export type Satzziel = Ziel | { art: 'welt'; welt: 'druck' | 'heute' | 'archiv' } | { art: 'jahrbuch' } | { art: 'bericht'; projectId: string };
+export type Satzziel = Ziel | { art: 'welt'; welt: 'druck' | 'heute' | 'archiv' } | { art: 'jahrbuch'; /** the year the sentence speaks of: the book may already have a newer one */ jahr: number } | { art: 'bericht'; projectId: string };
 export interface Startsatz { text: string; ziel: Satzziel }
 
 export interface Startlage {
@@ -20,8 +20,8 @@ export interface Startlage {
   heute: readonly Pick<Task, 'title'>[]; ueberfaellig: number;
   /** all tasks of the day are done (tagGeschafft) */
   geschafft: boolean;
-  /** a waiting print that could start this minute */
-  bereit?: { name: string; projectId: string };
+  /** a waiting print that could start this minute; `grund`: what the plan of the print world still says against it (src/lib/druckplan.ts) */
+  bereit?: { name: string; projectId: string; grund?: string };
   /** a piece of the archive that was finished on this day in an earlier year, and what to call the day ("Heute vor einem Jahr") */
   jahrestag?: { projectId: string; name: string; anlass: string };
   /** what the year of the picture holds */
@@ -47,11 +47,15 @@ export function rueckblick(now: Date): { year: number; wende: boolean } | undefi
   return undefined;
 }
 
+/** What to do before a start that is possible but not without a remark (the reasons of druckplan). */
+const VORHER: Record<string, string> = { 'Keine Rolle zugeordnet': ' Noch ist ihm keine Rolle zugeordnet.', 'Wartung überfällig': ' Vorher ist die Wartung dran.' };
+
 /** `ohneDruck`: the running print is said right below already (the phone). */
 export function startsatz(w: Startlage, now: Date, ohneDruck = false): Startsatz {
   const t = now.getTime(), blick = rueckblick(now), jahr = blick && w.jahr?.year === blick.year && w.jahr.archived + w.jahr.prints > 0 ? w.jahr : undefined;
-  const jahresbild = (): Startsatz => ({ text: jahr!.archived > 1 ? `${wort(jahr!.archived)} Projekte hast du ${jahr!.year} fertig gebaut. Dein Jahresbild ist da.` : `Dein Jahr ${jahr!.year} gibt es jetzt als Bild.`, ziel: { art: 'jahrbuch' } });
-  const faellig = w.prints.filter((p) => p.status === 'läuft' && p.resultDue);
+  const jahresbild = (): Startsatz => ({ text: jahr!.archived > 1 ? `${wort(jahr!.archived)} Projekte hast du ${jahr!.year} fertig gebaut. Dein Jahresbild ist da.` : `Dein Jahr ${jahr!.year} gibt es jetzt als Bild.`, ziel: { art: 'jahrbuch', jahr: jahr!.year } });
+  // (the time was an estimate: a print its printer still works on runs, it is not asked for)
+  const faellig = w.prints.filter((p) => p.status === 'läuft' && p.resultDue && !w.laeufe.some((l) => l.printId === p.id));
   if (!ohneDruck) {
     if (faellig.length === 1) return { text: `${kurz(faellig[0].name)} müsste fertig sein. Wie ist der Druck geworden?`, ziel: { art: 'druck', printId: faellig[0].id } };
     if (faellig.length > 1) return { text: `${wort(faellig.length)} Drucke müssten fertig sein. Wie sind sie geworden?`, ziel: { art: 'welt', welt: 'druck' } };
@@ -68,9 +72,11 @@ export function startsatz(w: Startlage, now: Date, ohneDruck = false): Startsatz
   if (jahr) return jahresbild();
   if (w.heute.length === 1) return { text: w.ueberfaellig ? `Eine Aufgabe wartet noch: ${kurz(w.heute[0].title)}.` : `Heute steht nur eins an: ${kurz(w.heute[0].title)}.`, ziel: { art: 'welt', welt: 'heute' } };
   if (w.heute.length > 1) return { text: `${wort(w.heute.length)} Aufgaben ${w.ueberfaellig === w.heute.length ? 'warten auf dich' : 'für heute'}, zuerst ${kurz(w.heute[0].title, 28)}.`, ziel: { art: 'welt', welt: 'heute' } };
-  if (w.bereit) return { text: `${kurz(w.bereit.name)} kann in den Druck. Rolle und Drucker sind bereit.`, ziel: { art: 'projekt', projectId: w.bereit.projectId } };
-  const offen = w.projects.filter((p) => !p.deletedAt && !p.archivedAt && !p.isTemplate), vorn = [...offen].sort((a, b) => b.progress - a.progress)[0];
-  if (vorn && vorn.progress >= 50 && vorn.progress < 100) return { text: `${kurz(vorn.name)} ist bei ${Math.round(vorn.progress)} %. Zeit zum Weiterbauen.`, ziel: { art: 'projekt', projectId: vorn.id } };
+  if (w.bereit) return { text: w.bereit.grund ? `${kurz(w.bereit.name)} wartet auf den Start.${VORHER[w.bereit.grund] ?? ''}` : `${kurz(w.bereit.name)} kann in den Druck. Rolle und Drucker sind bereit.`, ziel: { art: 'projekt', projectId: w.bereit.projectId } };
+  const offen = w.projects.filter((p) => !p.deletedAt && !p.archivedAt && !p.isTemplate), vorn = offen.filter((p) => p.progress < 100).sort((a, b) => b.progress - a.progress)[0], fertig = offen.find((p) => p.progress >= 100);
+  if (vorn && vorn.progress >= 50) return { text: `${kurz(vorn.name)} ist bei ${Math.round(vorn.progress)} %. Zeit zum Weiterbauen.`, ziel: { art: 'projekt', projectId: vorn.id } };
+  // (done and not closed yet: said only where nothing is left to build on, it may stand like that for weeks)
+  if (fertig) return { text: `${kurz(fertig.name)} ist fertig. Kommt es ins Archiv?`, ziel: { art: 'projekt', projectId: fertig.id } };
   if (vorn) return { text: `Alles ruhig. ${kurz(vorn.name)} wartet, bis du Lust hast.`, ziel: { art: 'projekt', projectId: vorn.id } };
   return { text: w.projects.some((p) => !p.deletedAt) ? 'Die Werkbank ist frei. Was baust du als Nächstes?' : 'Die Werkbank ist frei. Womit fängst du an?', ziel: { art: 'neu', was: 'projekt' } };
 }

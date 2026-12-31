@@ -36,7 +36,7 @@ export function DatenschutzSheet() {
       <Field label="Auf diesem Gerät">
         <ul className="konto-liste small">
           <li>Deine Werkstatt liegt im Speicher dieses Browsers: Projekte, Rollen, Geräte, Drucke, Aufgaben, Termine, Einkaufsliste, Entwürfe und die Einstellungen samt dem gewählten Ort. Die Beispiel-Werkstatt liegt getrennt daneben.</li>
-          <li>Dazu kommen die letzte Wettervorhersage, ein paar Schalter für das Aussehen und nach manchen Schritten eine Sicherungskopie des vorigen Stands.</li>
+          <li>Dazu kommen die letzte Wettervorhersage, ein paar Schalter für das Aussehen, nach manchen Schritten eine Sicherungskopie des vorigen Stands und beim Einlesen einer Sicherung die Nummern der Dateien, die schon hochgeladen sind.</li>
           <li>Mit Konto merkt sich dieser Browser deine E-Mail-Adresse und deinen Namen, damit die App auch ohne Verbindung weiß, wer angemeldet ist. Beim Abmelden wird das gelöscht.</li>
           <li>Der Browser hält die Dateien der App und ihre Bilder vor, damit sie ohne Netz startet. Mit Konto kommen bis zu 120 deiner Fotos dazu. Sie werden von diesem Gerät gelöscht, sobald du dich abmeldest.</li>
         </ul>
@@ -47,7 +47,7 @@ export function DatenschutzSheet() {
             <li>das Konto: deine E-Mail-Adresse, das Passwort nur als Hash, der Zeitpunkt der letzten Anmeldung{auth.google ? '; bei der Anmeldung mit Google auch Name, Link zum Profilbild und die Kennung von Google' : ''}</li>
             <li>je Anmeldung eine Sitzung, als Prüfsumme mit Ablaufdatum, dazu Browser und Art des Geräts („Chrome auf Windows“), der Beginn und die letzte Nutzung, auf die Stunde genau. Keine Internetadresse. Du siehst die Liste im Konto unter „Sicherheit“ und kannst jedes Gerät abmelden.</li>
             <li>sobald du den zweiten Schritt einrichtest: sein Schlüssel, verschlüsselt, auch wenn du das Einrichten abbrichst; ist er eingeschaltet, dazu die Wiederherstellungscodes und die Browser, die ihn schon einmal geschafft haben, nur als Prüfsumme. Das alles wird gelöscht, wenn du ihn ausschaltest oder dein Konto löschst.</li>
-            {auth.mail === false ? null : <li>eine Registrierung, die auf den Link aus der E-Mail wartet: die E-Mail-Adresse und das gewählte Passwort als Hash. Sie gilt eine Stunde. Gelöscht wird sie, wenn das Konto angelegt ist, sonst bei einer der nächsten Registrierungen.</li>}
+            {auth.mail === false ? null : <li>eine Registrierung, die auf den Link aus der E-Mail wartet: die E-Mail-Adresse und das gewählte Passwort als Hash. Sie gilt eine Stunde. Gelöscht wird sie, wenn das Konto angelegt ist, sonst bei einer der nächsten Registrierungen.{isPrivateSite() ? ' Ein erster Link für eine freigegebene Adresse ohne Konto („Erstes Mal hier?“) liegt ebenso dort, nur mit der Adresse und ohne Passwort.' : ''}</li>}
             <li>deine Werkstätten mit allen Einträgen, deinen Einstellungen samt Ort, den Mitgliedern und offenen Einladungen (die eingeladene E-Mail-Adresse, sieben Tage lang)</li>
             <li>Fotos und Dateien, die du hochlädst. Nur Mitglieder der Werkstatt können sie abrufen.</li>
             <li>bei Konten aus der Zeit vor den gemeinsamen Werkstätten: auch der Stand der Werkstatt von damals</li>
@@ -73,7 +73,7 @@ export function DatenschutzSheet() {
       </Field>
 
       <Field label="Daten mitnehmen">
-        <p className="small">„JSON exportieren“ lädt {isDemo ? 'die Beispiel-Werkstatt' : 'deine Werkstatt'} als Datei herunter. Fotos, die als Datei auf dem Server liegen, stehen darin als Link, nicht als Bild. In den Einstellungen unter „Sicherung“ lädt der Eigentümer einer Werkstatt alles samt Bildern und Dateien in einem ZIP; der Server merkt sich davon nur Zeitpunkt, Größe und Zahl der Dateien.</p>
+        <p className="small">„JSON exportieren“ lädt {isDemo ? 'die Beispiel-Werkstatt' : 'deine Werkstatt'} als Datei herunter. Fotos, die als Datei auf dem Server liegen, stehen darin als Link, nicht als Bild. In den Einstellungen unter „Sicherung“ lädt der Eigentümer einer Werkstatt alles samt Bildern und Dateien in einem ZIP, auch die, die in den letzten Wochen entfernt wurden und noch auf dem Server liegen (Ordner „Ohne Projekt“); der Server merkt sich davon nur Zeitpunkt, Größe und Zahl der Dateien.</p>
         <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={exportDatei}>JSON exportieren</button>
       </Field>
 

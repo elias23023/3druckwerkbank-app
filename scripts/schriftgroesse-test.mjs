@@ -20,8 +20,21 @@ ok('the flowing page is on at every size', fliessend('(min-width: 901px) and ((m
 ok('range syntax of a build', fliessend('(width >= 1600px) and (height >= 906px)'), '(width >= 99999px) and (height >= 99999px)');
 ok('other queries stay', fliessend('(max-width: 900px)'), undefined);
 
+// There and back on a page of three rules. A rule of the shorthand with var() beside other words must keep them: the browser's
+// cssText does not show them any more, so written back as a text it lost the weight and the family (every heading fell to Inter 400).
+{
+  class CSSStyleRule { constructor(sel, words) { this.selectorText = sel; const m = new Map(Object.entries(words)); this.m = m; this.style = { getPropertyValue: (n) => m.get(n) ?? '', getPropertyPriority: () => '', setProperty: (n, v) => { m.set(n, v); if (n === 'font') for (const k of ['font-size', 'font-weight', 'font-variant-numeric']) m.delete(k); }, removeProperty: (n) => { const v = m.get(n) ?? ''; m.delete(n); return v; }, get cssText() { return 'half of it'; }, set cssText(v) { m.clear(); m.set('lost', v); } }; } }
+  class CSSMediaRule { constructor(q) { this.media = { mediaText: q }; this.cssRules = []; } }
+  const rules = [new CSSStyleRule('h2', { 'font-size': '18px', 'font-weight': '600' }), new CSSStyleRule('h3', { font: '570 var(--g-12)/1.2 var(--display)', 'font-variant-numeric': 'tabular-nums' }), new CSSMediaRule('(min-width: 1600px)')];
+  const wie = () => JSON.stringify(rules.map((r) => (r.m ? [...r.m].filter(([, v]) => v).sort() : r.media.mediaText)));
+  Object.assign(globalThis, { CSSStyleRule, CSSMediaRule, document: { documentElement: { toggleAttribute() {} }, styleSheets: [{ cssRules: rules }] } });
+  const { schriftGross } = await import('../src/lib/schriftgroesse.ts'); const vorher = wie();
+  schriftGross(true); ok('Groß changes the rules in place', wie() !== vorher && rules[0].m.get('font-size') === plus('18px') && rules[1].m.get('font-size') === plus('var(--g-12)'), true);
+  schriftGross(false); ok('Normal puts back exactly what stood there', wie(), vorher);
+}
+
 // The floor: no stylesheet names a size under 12 px. (Letters inside a drawing or a picture are listed; em and % follow their parent.)
-const BILD = /inseluhr|island__tafel|\.mi\b|\.mi-|tk-|photo|frame|donut|kbd|\.wa-/;
+const BILD = /inseluhr|island__tafel|\.mi\b|\.mi-|tk-|photo|frame|kbd|\.wa-/;
 const klein = []; const walk = (d) => { for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) { const f = `${d}/${e.name}`; if (e.isDirectory()) walk(f); else if (e.name.endsWith('.css')) datei(f); } };
 const datei = (f) => { const css = fs.readFileSync(path.join(root, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''); for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const g of m[2].matchAll(/font(?:-size)?:\s*([^;]+)/g)) { const px = /(?:^|\s|\()(\d*\.?\d+)px/.exec(g[1]); if (px && Number(px[1]) < 12 && !BILD.test(m[1])) klein.push(`${f}: ${m[1].trim().slice(0, 60)} ${g[1].trim().slice(0, 40)}`); } };
 walk('src/styles'); walk('docs/wasser-look/vorlage'); datei('src/mobile/mobile.css');

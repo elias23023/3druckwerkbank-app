@@ -261,12 +261,15 @@ if (reihen && reihen <= 4000 && voll) {
   const jetzt = r.j.rev; const alt = await A(`/workshops/${L}/items?since=${first - 1}`); const neu = await A(`/workshops/${L}/items?since=${jetzt - 1}`); const ganz = await A(`/workshops/${L}/items?since=0`);
   ok('a browser from before the removed rows is told to start over', alt.s === 404 && alt.j.kind === 'reload', `${alt.s} ${JSON.stringify(alt.j).slice(0, 120)}`);
   ok('a browser that is up to date still hears of deletions, one at a time', neu.s === 200 && neu.j.items.length === n && neu.j.items.every((i) => i.value === null), `${neu.s} ${neu.j.items?.length}`);
+  const spaet = await A(`/workshops/${L}/ops`, { json: { client: 'l', base: first - 1, ops: [{ coll: 'tasks', id: 'x0-0', value: { id: 'x0-0', title: 'doch' } }] } }), nun = await A(`/workshops/${L}/ops`, { json: { client: 'l', base: jetzt, ops: [{ coll: 'tasks', id: 'neu', value: { id: 'neu', title: 'x' } }, { coll: 'tasks', id: 'neu', value: null }] } });
+  ok('changing an entry from before the removed rows: named as deleted, not made anew without a word', spaet.s === 200 && spaet.j.conflicts?.[0]?.id === 'x0-0' && spaet.j.conflicts[0].value === null && spaet.j.rev === jetzt && nun.s === 200 && !nun.j.conflicts, JSON.stringify([spaet.j, nun.j]));
   ok('the whole workshop loads without the deleted entries', ganz.s === 200 && ganz.j.items.length === 0 && ganz.j.rev === jetzt, `${ganz.s} ${ganz.j.items?.length}`);
   await A(`/workshops/${L}/delete`, { json: {} });
 }
 // eight answers with a whole workshop at once per account: each can be 40 MB and waits in memory until it is taken
 {
   const cookie = (await A('/auth/me')).cookie(); const P = (await A('/workshops')).j.workshops[0].id; const open = await Promise.all(Array.from({ length: 30 }, () => fetch(`${H}/api/workshops/${P}/items?since=0`, { headers: { Cookie: cookie } }).then(async (x) => { await x.arrayBuffer(); return x.status; })));
+  const klein = await Promise.all(Array.from({ length: 24 }, () => A(`/workshops/${P}/items?since=1`))); ok('asking for what is new is not held up: every open window asks at once after a save', klein.every((x) => x.s === 200), klein.map((x) => x.s).join());
   ok('loads at the same time: answered or told to wait, nothing else', open.every((s) => s === 200 || s === 429) && open.filter((s) => s === 200).length >= 8, open.join());
 }
 // Everything of a workshop as one ZIP (server/sicherung.js). B owns WB; A comes in as an editor.
@@ -287,6 +290,15 @@ if (reihen && reihen <= 4000 && voll) {
   let letzte; for (let i = 0; i < 5; i++) { letzte = await start(); if (letzte.s !== 200) break; await nimm(letzte.j.url); await new Promise((x) => setTimeout(x, 150)); }
   ok('five a day', letzte.s === 429 && letzte.j.kind === 'rate', `${letzte.s} ${JSON.stringify(letzte.j)}`);
   await B(`/workshops/${WB}/members/${idA}/remove`, { json: {} });
+}
+// ... and nothing a member writes stops it: a name that is no text, thousands of pictures of one name, more of them than a ZIP holds.
+{
+  r = await A('/workshops', { json: { name: 'Zu viel ' + tag } }); const V = r.j.id; const mini = `data:image/png;base64,${png.toString('base64')}`; const { oeffneSicherung } = await import('../src/lib/sicherung.ts'); const cookie = (await A('/auth/me')).cookie(); const s = [];
+  for (let k = 0; k < 4; k++) s.push((await A(`/workshops/${V}/ops`, { json: { client: 'v', ops: [{ coll: 'projects', id: `p${k}`, value: { id: `p${k}`, name: { toString: 1, valueOf: 1 }, createdAt: { toString: 1 }, files: Array.from({ length: 17_000 }, (_, i) => ({ id: `f${i}`, name: 'a', dataUrl: mini })) } }] } })).s);
+  r = await A(`/workshops/${V}/backup`, { json: {} }); let warten = 0, fertig = false; const t = Date.now(); const andere = (async () => { while (!fertig) { const a = Date.now(); await B('/auth/me'); warten = Math.max(warten, Date.now() - a); await new Promise((x) => setTimeout(x, 40)); } })();
+  const x = await fetch(H + r.j.url, { headers: { Cookie: cookie } }).then(async (y) => ({ s: y.status, b: Buffer.from(await y.arrayBuffer()) })).catch((e) => ({ s: String(e), b: Buffer.alloc(0) })); fertig = true; await andere; const j = x.b.length ? JSON.parse((await oeffneSicherung(new Blob([x.b]))).text) : null;
+  ok('an archive nobody can break from inside an entry', s.join() === '200,200,200,200' && x.s === 200 && j?.projects.length === 4 && x.b.includes('Bilder und Dateien/Projekt (2)/a (17000).png'), `${s} ${x.s} ${x.b.length}`); ok('meanwhile the server answers everybody else', warten < 1500, `${warten} ms of ${Date.now() - t}`);
+  await A(`/workshops/${V}/delete`, { json: {} });
 }
 // A full limit says when it has room again (Retry-After, whole seconds), so a page can name the wait instead of "some minutes".
 // Saves: 60 a minute per account, counted before the body is read (an empty change is a 400 and still counts); eight at a time, so the few database connections do not queue up.

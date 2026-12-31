@@ -1,4 +1,4 @@
-import { uiScale } from './groesse';
+import { szene, uiScale } from './groesse';
 
 /*
  * What the root of the page carries from the first picture on. main.tsx writes both values before the first render: written
@@ -6,10 +6,10 @@ import { uiScale } from './groesse';
  * one would do the same.
  */
 
-/** The zoom of the desktop panels (`--ui-scale`, src/lib/groesse.ts). */
+/** The zoom of the desktop panels (`--ui-scale`) and the share of the window the 16:9 scene takes (`--szene-b`, `--szene-h`; src/lib/groesse.ts). */
 export const setUiScale = () => {
-  const v = uiScale(window.innerWidth, window.innerHeight).toFixed(3), root = document.documentElement.style;
-  if (root.getPropertyValue('--ui-scale') !== v) root.setProperty('--ui-scale', v);
+  const w = window.innerWidth, h = window.innerHeight, root = document.documentElement.style, frame = szene(w, h);
+  for (const [k, v] of [['--ui-scale', uiScale(w, h).toFixed(3)], ['--szene-b', frame.b.toFixed(4)], ['--szene-h', frame.h.toFixed(4)]]) if (root.getPropertyValue(k) !== v) root.setProperty(k, v);
 };
 
 /** Less motion: chosen in the settings, or left to the system („auto“) and asked for there. */

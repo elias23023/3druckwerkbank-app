@@ -41,12 +41,12 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
   const [en, setEn] = useState({ wh: '', projectId: '', source: 'messung' as 'messung' | 'schaetzung', note: '' });
   const [logOpen, setLogOpen] = useState(false);   // the consumption log stays folded until it is asked for
   const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = sicherungName(isDemo ? 'demo' : 'echt', new Date()); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Download angefordert für ${a.download}`); };
-  // what a chosen file is, before anything is asked or replaced
+  const [halt, setHalt] = useState<(() => void) | null>(null);   // a backup is being read in: leaving asks there first (src/ui/Sicherung.tsx)
   const trash = s.projects.filter((p) => p.deletedAt);
   const energy = s.energy ?? [];
   const mats = [...new Set(s.spools.map((x) => x.material))];
   return (
-    <Sheet title="Einstellungen" icon={<IGear />} onClose={s.closeSheet} sofort foot={<><button className="btn" onClick={() => s.openSheet({ kind: 'ueber' })}><IInfo width={14} height={14} /> Über diesen Entwurf</button></>}>
+    <Sheet title="Einstellungen" icon={<IGear />} onClose={() => (halt ? halt() : s.closeSheet())} sofort haelt={!!halt} foot={<><button className="btn" onClick={() => s.openSheet({ kind: 'ueber' })}><IInfo width={14} height={14} /> Über diesen Entwurf</button></>}>
       <Sprungleiste ziele={ABSCHNITTE} />
       <h3 className="ein-titel" id="ein-ansicht">Ansicht</h3>
       <Field label="Dein Name (max. 40 Zeichen, für die Begrüßung)"><input className="input" maxLength={40} value={st.userName ?? ''} onChange={(e) => s.setSettings({ userName: e.target.value })} placeholder="z. B. Elias" /></Field>
@@ -132,7 +132,7 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
       <Field label="Konto">
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'konto' })}><IUser width={13} height={13} /> Konto &amp; Synchronisation</button><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'datenschutz' })}>Datenschutz und Konto löschen</button><span className="xs muted">Anmelden mit Google oder E-Mail, Daten auf allen Geräten.</span></div>
       </Field>
-      <Field label="Sicherung"><Sicherung exportJson={exportJson} leise={() => setFrage(null)} /></Field>
+      <Field label="Sicherung"><Sicherung exportJson={exportJson} leise={() => setFrage(null)} halt={(f) => setHalt(() => f)} /></Field>
       <Field label="Daten">
         <Speicherstand takt={`${s.prints.length}|${s.tasks.length}|${s.projects.length}`} sichern={exportJson} zeig={focus === 'speicher' ? zeigMitte : undefined} />
         {/* (data-lesen: emptying changes the workshop, a member who only reads gets it locked with the reason. src/lib/lesen.ts) */}

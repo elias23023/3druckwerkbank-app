@@ -104,5 +104,14 @@ ok('fresh print: nothing open or no need: 30 g', druckVorschlag({ open: 0, own: 
   ok('spools without a colour value: the material alone decides, as before', b[0].printed === 205 && b[0].open === 95, J(kurz(b)));
 }
 
+// ---- a waiting print on another spool covers only what that spool really holds ----
+{
+  const f = { colorHex: '#ffffff' }, P1 = [projekt('regal', { weiss: 300 })], wartet = [druck('w', 'regal', 'neu', { status: 'wartend', gramsPlanned: 300 })];
+  const fehlt = (neu) => projektBedarf('regal', P1, [{ ...rolle('weiss', 0), ...f }, { ...rolle('neu', 0), ...f, ...neu }], wartet)[0].missing;
+  ok('300 g wait on a spool with 80 g: 220 g are missing', fehlt({ remainingGrams: 80, reservedGrams: 300 }) === 220, String(fehlt({ remainingGrams: 80, reservedGrams: 300 })));
+  ok('... on one with 500 g of which others hold 350 g: 150 g are missing', fehlt({ remainingGrams: 500, reservedGrams: 650 }) === 150, String(fehlt({ remainingGrams: 500, reservedGrams: 650 })));
+  ok('... on one that holds it: nothing is missing', fehlt({ remainingGrams: 300, reservedGrams: 300 }) === 0);
+}
+
 console.log(bad ? `\n${bad} failed` : '\nall good');
 process.exit(bad ? 1 : 0);

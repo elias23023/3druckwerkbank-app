@@ -43,6 +43,10 @@ export type Schritt = { art: 'planen' | 'starten' | 'buchen' | 'aufgabe' | 'absc
 export type Sperre = (pr: PrintJob) => string | undefined;
 type Kern = Pick<Project, 'id' | 'stage' | 'progress' | 'milestones' | 'archivedAt'>;
 
+/** The prints as the printers see them: a print whose estimated time is up while its printer still works on it (`laeufe`, src/lib/tagwerk.ts) runs, its result is not due. Hand these in, and the step does not ask for a booking too early. */
+export const wieGemeldet = (prints: readonly PrintJob[], laeufe: readonly { printId?: string }[]): readonly PrintJob[] =>
+  prints.some((p) => p.resultDue && laeufe.some((l) => l.printId === p.id)) ? prints.map((p) => (p.resultDue && laeufe.some((l) => l.printId === p.id) ? { ...p, resultDue: false } : p)) : prints;
+
 const zeit = (iso?: string) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? t : undefined; };
 /** the stations before anything can be printed */
 const VOR_DEM_DRUCK = new Set<Project['stage']>(['Idee', 'Konstruktion', 'Planung']);

@@ -71,8 +71,11 @@ function rechne<TP extends P, TS extends Sp>(active: readonly TP[], spools: read
     // good prints from a spool the project has no need on: credit for an open need of the same material and colour
     const spare = new Map<string, number>();
     for (const pr of mine) if (gut(pr) && pr.spoolId && !needIds.has(pr.spoolId)) { const o = byId.get(pr.spoolId); if (o?.material) spare.set(sorte(o), (spare.get(sorte(o)) ?? 0) + grams(pr.gramsUsed)); }
+    // ... and waiting ones on such a spool, as far as it holds their grams (what others have reserved on it is not theirs)
+    const dort = new Map<string, number>();
+    for (const pr of mine) if (haelt(pr) && pr.spoolId && !needIds.has(pr.spoolId)) dort.set(pr.spoolId, (dort.get(pr.spoolId) ?? 0) + grams(pr.gramsPlanned));
     const plan = new Map<string, number>();
-    for (const pr of mine) if (haelt(pr) && pr.spoolId && !needIds.has(pr.spoolId)) { const o = byId.get(pr.spoolId); if (o?.material && !o.emptiedAt) plan.set(sorte(o), (plan.get(sorte(o)) ?? 0) + grams(pr.gramsPlanned)); }
+    for (const [oid, g] of dort) { const o = byId.get(oid); if (o?.material && !o.emptiedAt) plan.set(sorte(o), (plan.get(sorte(o)) ?? 0) + Math.min(g, Math.max(0, grams(o.remainingGrams) - Math.max(0, grams(o.reservedGrams) - g)))); }
     const seen = new Set<string>();
     for (const r of p.requiredSpools) {
       const sp = byId.get(r.spoolId); if (!sp || seen.has(sp.id)) continue; seen.add(sp.id);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { stagingDomain, checkStagingDb, checkStagingStorage, isStaging, stagingPaths, startupSteps } from '../server/staging.js';
+import { stagingDomain, checkStagingDb, checkStagingStorage, isStaging, stagingPaths, startupSteps, pendingSchema, schemaCheck } from '../server/staging.js';
 import { mountWorkshops } from '../server/workshops.js';
 import { allowPhotoMove } from '../src/lib/staging.ts';
 
@@ -16,17 +16,36 @@ for (const env of [{}, { ...test, DB_NAME: 'other' }, { ...test, DB_USER: '' }, 
 assert.equal(allowPhotoMove(stagingDomain), false);
 assert.equal(allowPhotoMove(stagingDomain.toUpperCase() + '.'), false);
 assert.equal(allowPhotoMove('example.invalid'), true);
-for (const staging of [true, false]) {
+for (const [staging, mayMigrate] of [[true, false], [true, true], [false, false]]) {
   const calls = [];
   const record = key => () => calls.push(key);
   const steps = startupSteps(staging, {
-    migrate: record('schema'), ensurePrivateAccounts: record('accounts'),
-    files: { startSweep: record('files') }, bambu: { startAll: record('reports') },
+    migrate: record('schema'), checkSchema: record('compared'), mayMigrate, ensurePrivateAccounts: record('accounts'),
+    files: { startSweep: record('files') }, ws: { startTidy: record('deleted') }, bambu: { startAll: record('reports') },
   });
   for (const [, run] of steps) await run();
-  assert.deepEqual(calls, staging ? ['accounts','reports'] : ['schema','accounts','files','reports']);
+  assert.deepEqual(calls, !staging ? ['schema','accounts','files','deleted','reports'] : [mayMigrate ? 'schema' : 'compared','accounts','reports']);
 }
-console.log('OK Baustelle verlangt die Testdatenbank, überspringt Schemaänderungen und lässt Fotos eingebettet');
+console.log('OK Baustelle verlangt die Testdatenbank, ändert Tabellen nur auf Ansage, räumt nie von selbst auf und lässt Fotos eingebettet');
+
+{ // tables older than the program: the start stops there and says what is missing, nothing is changed
+  const tables = new Set(['users']); const columns = new Set(); const changed = [];
+  const db = async (sql, params = []) => {
+    if (/information_schema\.TABLES/.test(sql)) return tables.has(params[0]) ? [{ x: 1 }] : [];
+    if (/information_schema\.COLUMNS/.test(sql)) return columns.has('neu') ? [{ x: 1 }] : [];
+    changed.push(sql); return [];
+  };
+  const migrate = async (q) => {
+    await q('CREATE TABLE IF NOT EXISTS users (id INT)'); await q('CREATE TABLE IF NOT EXISTS backups (id INT)');
+    if (!(await q('SELECT 1 FROM information_schema.COLUMNS')).length) await q('ALTER TABLE users ADD COLUMN neu INT');
+  };
+  assert.deepEqual(await pendingSchema(migrate, db), ['CREATE TABLE IF NOT EXISTS backups (id INT)', 'ALTER TABLE users ADD COLUMN neu INT']);
+  const said = []; const check = schemaCheck(migrate, db, (line) => said.push(line));
+  await assert.rejects(check, { code: 'SCHEMA_OLD' }); await assert.rejects(check, { code: 'SCHEMA_OLD' });
+  assert.equal(said.length, 1); assert.match(said[0], /backups \(id INT\);\nALTER TABLE users/);
+  tables.add('backups'); columns.add('neu'); await check(); assert.deepEqual(changed, []);
+  console.log('OK Zu alte Tabellen halten den Start der Baustelle an und stehen mit den fehlenden Schritten im Log');
+}
 
 async function workshops({ existing = false, legacy = false } = {}) {
   const trace = [];

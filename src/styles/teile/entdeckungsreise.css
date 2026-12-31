@@ -6,7 +6,7 @@
     top: 41%;
     bottom: 39%;
     left: 3.2%;
-    width: min(320px, calc(12.6cqw / var(--ui-scale, 1)));
+    width: min(320px, 12.6%);   /* (percent: see runde/erstertag.css) */
   }
 }
 .stage .ui .start-neben > :is(.reise, .erststart) {

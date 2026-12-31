@@ -29,7 +29,7 @@
 
   /* Laufender Druck und Materialbestand. Nur der Fortschritt bekommt
      Petrol. Die Segmente im Materialring behalten ihre Zuordnung. */
-  :root [data-wasser] :is(.donut > svg, .bl__ring, .dp-ring, svg:has(> defs > [id="pg"])) {
+  :root [data-wasser] :is(.bl__ring, .dp-ring, svg:has(> defs > [id="pg"])) {
     border-radius: 50%;
     background:
       radial-gradient(ellipse 75% 40% at 36% 0%, #fff4, transparent),
@@ -38,7 +38,7 @@
     color: var(--day-ink);
     box-shadow: var(--wg-rand);
   }
-  [data-wasser] :is(.donut, .bl__ring, svg:has(> defs > [id="pg"])) text[opacity] {
+  [data-wasser] :is(.bl__ring, svg:has(> defs > [id="pg"])) text[opacity] {
     opacity: 1;
     fill: var(--day-soft);
   }
@@ -158,23 +158,6 @@
   [data-wasser] .jahrbuch__kopf strong,
   [data-wasser] .jahrbuch__inhalt time { color: var(--day-ink); }
   [data-wasser] .jahrbuch__seite p { padding-top: 6px; border-top: 1px solid var(--wg-linie); }
-  :root [data-wasser] .gallery .gcard {
-    min-width: 0;
-    background: var(--wg-platte);
-    border-radius: 18px;
-    box-shadow: var(--wg-rand);
-  }
-  [data-wasser] .gallery .gcard > img {
-    background: radial-gradient(ellipse at 42% 65%, #b1e4eb30, transparent 64%);
-  }
-  [data-wasser] .gallery .gcard > div {
-    background: var(--wg-mulde);
-    border-top: 1px solid var(--wg-linie);
-    gap: 4px;
-    flex: 1;
-  }
-  [data-wasser] .gallery .gcard .row { flex-direction: row; padding: 0; gap: 5px; }
-  [data-wasser] .gallery .gcard b { font: 570 15px/1.2 var(--display); }
 
   /* Modell, Werkzeugleiste und Zeichenfläche behalten die volle Nutzfläche. */
   [data-wasser] .modell__raum {
@@ -192,7 +175,7 @@
   }
   @media (hover: hover) {
     :root [data-wasser] :is(.panel .spool-grid, .m-card) button.rollenkarte:hover,
-    :root [data-wasser] :is(.gallery .gcard, .druck-stats__kopf, .dp-details, .pflegeplan__name):hover {
+    :root [data-wasser] :is(.druck-stats__kopf.druck-stats__kopf, .dp-details, .pflegeplan__name):hover {
       box-shadow: var(--wg-auswahl) !important;
     }
   }

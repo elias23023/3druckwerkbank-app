@@ -28,6 +28,17 @@ assert.equal(sagt({ jahr, laeufe: [lauf('Clip', h(1))] }, new Date(2026, 11, 31,
 assert.equal(sagt({ jahr, laeufe: [lauf('Clip', h(1))] }, new Date(2026, 11, 29, 9)).ziel.art, 'welt'); assert.equal(sagt({ jahr }, new Date(2027, 0, 3)).ziel.art, 'jahrbuch');
 assert.notEqual(sagt({ jahr: { ...jahr, archived: 0, prints: 0 } }, new Date(2026, 11, 31)).ziel.art, 'jahrbuch', 'an empty year has no picture');
 assert.notEqual(sagt({ jahr }).ziel.art, 'jahrbuch'); assert.deepEqual(rueckblick(new Date(2027, 0, 6)), { year: 2026, wende: false }); assert.equal(rueckblick(new Date(2027, 0, 7)), undefined);
+assert.deepEqual(sagt({ jahr }, new Date(2027, 0, 3)).ziel, { art: 'jahrbuch', jahr: 2026 }, 'the picture of the year the sentence speaks of, although the book has a newer one');
+// the time was an estimate: a print its printer still works on is not asked for
+const nochDran = sagt({ prints: [druck('a', 'Halter')], laeufe: [{ ...lauf('Halter', h(1)), printId: 'a' }] }); assert.equal(nochDran.text, '„Halter“ ist um 13:40 fertig.');
+assert.equal(sagt({ prints: [druck('a', 'Halter'), druck('b', 'Clip')], laeufe: [{ ...lauf('Halter', h(1)), printId: 'a' }] }).ziel.printId, 'b');
+// "ready" only when nothing speaks against the start
+assert.equal(sagt({ bereit: { name: 'Clip', projectId: 'p', grund: 'Keine Rolle zugeordnet' } }).text, '„Clip“ wartet auf den Start. Noch ist ihm keine Rolle zugeordnet.');
+assert.equal(sagt({ bereit: { name: 'Clip', projectId: 'p', grund: 'Wartung überfällig' } }).text, '„Clip“ wartet auf den Start. Vorher ist die Wartung dran.');
+assert.equal(sagt({ bereit: { name: 'Clip', projectId: 'p', grund: 'anderes' } }).text, '„Clip“ wartet auf den Start.');
+// a project that is done but not closed hides nothing one could build on
+assert.equal(sagt({ projects: [p('F', 100), p('B', 80)] }).text, '„B“ ist bei 80 %. Zeit zum Weiterbauen.');
+assert.deepEqual(sagt({ projects: [p('F', 100), p('B', 10)] }), { text: '„F“ ist fertig. Kommt es ins Archiv?', ziel: { art: 'projekt', projectId: 'F' } });
 assert.equal(umWann(undefined, 0), '');
 // one line, whatever the names are; no dash as punctuation, no exclamation mark
 const lang = 'Ein wirklich sehr langer Name für einen Druck mit vielen Teilen und Farben';

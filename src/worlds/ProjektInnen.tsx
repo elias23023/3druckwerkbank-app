@@ -10,6 +10,7 @@ import { STAGE_COLOR, useStore } from '../store';
 import { STAGES, type Project } from '../types';
 import { Spruchfeld } from '../ui/Felder';
 import { Check, Panel, PanelColumn } from '../ui/Glass';
+import { leseGrund, useNurLesen } from '../ui/Lesen';
 import { IArrowL, ICheck, IChevR, IEdit, IFlag, IImage, ILayers, IPrinter } from '../ui/Icons';
 import { Mehrmenue } from '../ui/Mehrmenue';
 import { Projektaufgabe } from '../ui/Projektaufgabe';
@@ -34,13 +35,14 @@ function Alle({ was, pid, tab }: { was: string; pid: string; tab: DetailTab }) {
 
 /** The main field: what is this, how far is it, what do I do next, what has it cost so far. */
 function Hauptfeld({ p, now, drucke }: { p: Project; now: Date; drucke: ReturnType<typeof useProjektdrucke> }) {
+  const nurLesen = useNurLesen();
   const setStage = useStore((s) => s.setStage), openSheet = useStore((s) => s.openSheet);
   const schritt = useProjektschritt(p, drucke, now), ende = endMarke(p, now), taten = useProjekttaten(p, schritt?.knopf?.text === 'Projekt abschließen');
   return (
     <section className="glass panel glass--strong panel--haupt innen-haupt">
       <div className="innen-haupt__kopf">
         <span className="innen-station" style={{ '--etikett-punkt': STAGE_COLOR[p.stage] ?? '#8a8f96' } as CSSProperties}>
-          {p.archivedAt ? <b>Archiv</b> : <select value={p.stage} onChange={(e) => setStage(p.id, e.target.value as Project['stage'])} aria-label="Entwicklungsstation" title="Station ändern">{STAGES.map((st) => <option key={st}>{st}</option>)}</select>}
+          {p.archivedAt ? <b>Archiv</b> : <select value={p.stage} disabled={nurLesen} onChange={(e) => setStage(p.id, e.target.value as Project['stage'])} aria-label="Entwicklungsstation" title="Station ändern" {...leseGrund(nurLesen)}>{STAGES.map((st) => <option key={st}>{st}</option>)}</select>}
         </span>
         <span className="innen-art ellipsis" title={[p.type, ...p.areas].join(' · ')}>{[p.type, ...p.areas].join(' · ')}</span>
         <span className="innen-taten"><button className="btn btn--sm" onClick={() => openSheet({ kind: 'projektForm', projectId: p.id })}><IEdit aria-hidden /> Bearbeiten</button><Mehrmenue punkte={taten} /></span>
@@ -55,7 +57,7 @@ function Hauptfeld({ p, now, drucke }: { p: Project; now: Date; drucke: ReturnTy
       <div className="innen-weg"><Projektweg p={p} platz={NAMEN} />{ende ? <span className={`innen-ziel${ende.late ? ' innen-ziel--spaet' : ''}`} title={`Endtermin: ${fmtDate(p.plannedEnd)}`}><IFlag aria-hidden />{ende.text}</span> : null}</div>
       {schritt ? <div className="innen-schritt">
         <p className="innen-schritt__text"><span className="innen-schritt__marke">{schritt.marke}</span> <b title={schritt.satz}>{schritt.satz}</b>{schritt.neben ? <span className={`innen-schritt__neben${schritt.warn ? ' innen-schritt__neben--warn' : ''}`}> {schritt.neben}</span> : null}</p>
-        {schritt.knopf ? <button className={`btn innen-schritt__knopf${schritt.knopf.haupt ? ' btn--primary' : ''}`} onClick={schritt.knopf.tun}>{schritt.knopf.zeichen}{schritt.knopf.text}</button> : null}
+        {schritt.knopf ? <button className={`btn innen-schritt__knopf${schritt.knopf.haupt ? ' btn--primary' : ''}`} disabled={schritt.knopf.zu} {...leseGrund(schritt.knopf.zu)} onClick={schritt.knopf.tun}>{schritt.knopf.zeichen}{schritt.knopf.text}</button> : null}
       </div> : null}
       <Projektzahlen p={p} />
     </section>
@@ -69,7 +71,7 @@ function Hauptfeld({ p, now, drucke }: { p: Project; now: Date; drucke: ReturnTy
  */
 export function ProjektInnen({ project: p }: { project: Project }) {
   const now = useNow(10_000);   // (percent and rest of a print move every ten seconds)
-  const tasks = useStore((s) => s.tasks), openSheet = useStore((s) => s.openSheet), toggleTask = useStore((s) => s.toggleTask);
+  const tasks = useStore((s) => s.tasks), openSheet = useStore((s) => s.openSheet), toggleTask = useStore((s) => s.toggleTask), nurLesen = useNurLesen();
   const drucke = useProjektdrucke(p.id, now), bilder = bilderVon(p).length;
   const offen = tasks.filter((t) => t.projectId === p.id && !t.done && !t.skipped).sort((a, b) => a.order - b.order);
   const wann = new Map(tagesAufgaben(offen, now).zeilen.map((z) => [z.t.id, z]));
@@ -84,7 +86,7 @@ export function ProjektInnen({ project: p }: { project: Project }) {
         {offen.length || !p.archivedAt ? <Panel title="Aufgaben" className="innen-aufgaben" icon={<ICheck />} right={<>{offen.length > 1 ? <span className="pill xs">{offen.length}</span> : null}<Alle was="Aufgaben" pid={p.id} tab="aufgaben" /></>} delay={80} foot={p.archivedAt ? undefined : <Projektaufgabe key={p.id} projectId={p.id} />}>
           {zeigen.map((t) => { const z = wann.get(t.id); return (
             <div key={t.id} {...weich(t.id, () => !useStore.getState().tasks.some((x) => x.id === t.id && !x.done && !x.skipped))} className="innen-aufgabe">
-              <Check on={t.done} label={`„${t.title}“ erledigt`} onClick={() => toggleTask(t.id)} /><span className="grow">{t.title}</span>
+              <Check on={t.done} zu={nurLesen} label={`„${t.title}“ erledigt`} onClick={() => toggleTask(t.id)} /><span className="grow">{t.title}</span>
               {z && z.lage !== 'ohne' ? <span className={`innen-aufgabe__wann${z.lage === 'ueber' ? ' innen-aufgabe__wann--spaet' : ''}`}>{z.wann}</span> : null}
             </div>); })}
           {rest > 0 ? <button className="link xs pmehr" onClick={() => openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'aufgaben' })}>{rest} weitere</button> : null}

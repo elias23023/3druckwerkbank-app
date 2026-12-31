@@ -254,17 +254,6 @@
 [data-wasser="mobil"] .project-summary .col { min-width: 0; gap: 6px; }
 [data-wasser="mobil"] .project-summary h2 { font: 570 24px/1.12 var(--display); }
 [data-wasser="mobil"] .project-summary .progress-dial { --durchmesser: clamp(74px,23vw,100px); }
-[data-wasser="mobil"] .project-actions { display: grid; gap: 8px; grid-template-columns: repeat(2,minmax(0,1fr)); }
-[data-wasser="mobil"] .project-actions .btn { padding: 7px 3px; min-height: 44px; font-size: 13px; gap: 6px; }
-[data-wasser="mobil"] .project-actions .btn--primary { grid-column: 1 / -1; }
-[data-wasser="mobil"] .project-actions .btn:first-child:nth-last-child(2) { grid-column: 1 / -1; }
-[data-wasser="mobil"] .project-stage .select { min-height: 44px; }
-[data-wasser] .feld-kopf--projekt .project-tools {
-  display: grid;
-  width: 100%;
-  grid-template-columns: repeat(2,minmax(0,1fr));
-}
-[data-wasser] .project-tools .btn { padding-inline: 5px; justify-content: center; min-height: 34px; }
 @media (max-width:360px) {
   :root [data-wasser="mobil"] .m-card .project-preview.m-row { padding-block: 9px; gap: 7px; }
   [data-wasser="mobil"] .project-preview .m-insel-mini { width: 56px; height: 45px; margin: 0; }
@@ -272,7 +261,6 @@
   [data-wasser="mobil"] .project-preview__body { gap: 5px; }
 }
 @media (max-width:350px) {
-  [data-wasser="mobil"] .project-actions { grid-template-columns: minmax(0,1fr); }
   [data-wasser="mobil"] .project-summary h2 { font-size: 20px; }
 }
 
@@ -294,7 +282,7 @@
     --wg-fokus: #15435b;
     --wa-drop-amber: 43,92,102,.6;
   }
-  :root [data-wasser] :is(.glass.panel, .glass.m-card, .sheet, .cmd, .m-main, .project-hero, .project-tools)
+  :root [data-wasser] :is(.glass.panel, .glass.m-card, .sheet, .cmd, .m-main, .project-hero)
     .btn:not(.btn--danger,.btn--ghost,.btn--primary,:disabled):not(:where(.tk *, .feld-spruch *, .tk__quote *, .idee-merken)),
   :root [data-wasser] :is(.project-hero__actions .project-hero__tools, .glass.carousel-nav.desktop-only) {
     background: var(--wg-schimmer),rgba(var(--wg-grund),var(--wg-deckung,.43)) !important;
@@ -410,11 +398,11 @@
   :root [data-wasser] :is(.m-main, .ui, .sheet, .cmd) .btn:not(.btn--danger) .ico {
     filter: none !important;
   }
-  :root [data-wasser="mobil"] :is(.project-actions .btn, .m-card > .btn--primary, .m-main > .btn) {
+  :root [data-wasser="mobil"] :is(.m-card > .btn--primary, .m-main > .btn) {
     justify-content: center;
     min-height: 44px;
   }
-  :root [data-wasser] :is(.sheet,.cmd,.m-main,.project-tools,.glass.panel)
+  :root [data-wasser] :is(.sheet,.cmd,.m-main,.glass.panel)
     .btn.btn--ghost:not(.btn--icon,.btn--danger,:disabled):not(:where(.tk *, .feld-spruch *, .tk__quote *)) {
     background: var(--wg-mulde) !important;
     box-shadow: inset 0 0 0 1px var(--wg-linie),inset 0 1px 1px #fff6 !important;

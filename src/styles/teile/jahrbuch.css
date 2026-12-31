@@ -1,10 +1,7 @@
 /* Bauteil „jahrbuch“: Aufbau und Größen (App). Stand bis 30.12. in der Vorlage des Looks (docs/wasser-look/vorlage/jahrbuch.css), ohne die
    Wurzel des Looks; seitdem hier, vor dem Look geladen (teile/index.css). Farben, die dem Look gehören, stehen weiter dort. */
 /* A single, still page inside the archive's glass. Seg and buttons keep the existing water surface. */
-.panel-col > .panel.jahrbuch-panel { max-height: 69%; }
 /* Keep the archive's totals together with the monthly plot. */
-.panel-col:has(> .jahrbuch-panel) ~ .panel-col--right.panel-col--gleich > .panel:first-child { flex-grow: 1.32; }
-.panel-col:has(> .jahrbuch-panel) ~ .panel-col--right.panel-col--gleich > .panel:nth-child(2) { flex-grow: .68; }
 .jahrbuch {
   --jahrbuch-inset: 5px;
   padding-inline: var(--jahrbuch-inset);

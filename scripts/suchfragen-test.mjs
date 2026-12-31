@@ -30,6 +30,17 @@ try {
   F('was nehme ich für hitze', /^Wird warm: ASA/, 'rat');
   F('ist pla lebensmittelecht', /mit Vorsicht \| Kein Druck ist von selbst/, 'rat');
   F('pla draußen', /^Nicht PLA: /, 'rat');
+  F('wann wird pla weich', /^PLA wird ab etwa 55 °C weich/, 'rat');
+  F('ab wieviel grad wird petg weich', /^PETG wird ab etwa \d+ °C weich/, 'rat');
+  F('abs lebensmittel', /^ABS und ASA sind dafür nicht gedacht/, 'rat');
+  F('asa lebensmittelecht', /^ABS und ASA sind dafür nicht gedacht/, 'rat');
+  { const s = w.spools.find((x) => x.material === 'PETG'), x = { ...w, projects: [...w.projects, { ...w.projects[0], id: 'ph', name: 'Halterung PETG Router', prints: [], spools: [] }] };
+    ok('a thing with these words in its name is meant, not the question', ask('halterung petg', x).every((a) => a.ziel.art !== 'rat') && ask('halterung petg')[0]?.ziel.art === 'rat' && !!s, [ask('halterung petg', x), ask('halterung petg')]);
+    ok('waiting prints are no maintenance', ask('welche drucke warten').every((a) => a.ziel.art !== 'geraet'), ask('welche drucke warten')); F('welchen drucker muss ich warten', /^Nächste Wartung: /, 'geraet'); }
+  { // what a project lacks counts for the shopping, as in the field of the Material world
+    const spool = { ...w.spools.find((s) => s.material === 'PETG'), id: 'sg', label: 'PETG Grün', colorHex: '#0a0', remainingGrams: 200, reservedGrams: 0 }, x = { ...w, shopping: [], spools: [spool], prints: [], projects: [{ ...w.projects[0], id: 'pg', archivedAt: undefined, deletedAt: undefined, requiredSpools: [{ spoolId: 'sg', grams: 800 }] }] };
+    F('was muss ich kaufen', /^Einkauf: 1 Eintrag \| PETG Grün, 600 g fehlen/, 'welt', x);
+    F('ist etwas knapp', /^PETG Grün ist besorgt/, 'welt', { ...x, shopping: [{ id: 'k', title: 'PETG Grün nachkaufen', qty: '1', spoolId: 'sg', done: true, doneAt: new Date(t - 3600_000).toISOString() }] }); }
   F('wann ist die nächste wartung', /^Nächste Wartung: /, 'geraet');
   F('was muss ich heute tun', /Aufgaben? (für heute|offen)/, 'welt');
   F('habe ich noch nylon', /^Kein PA im Regal/, 'welt');
@@ -41,6 +52,10 @@ try {
   const s = { ...w, weather: undefined, ui: { recent: [] }, openSheet() {}, setSettings() {} }, idx = buildIndex(s, () => {}, t), first = (q) => liste(idx, q).hits.map((h) => h.id);
   for (const [q, id] of [['lüften', 'w-wetter'], ['Taupunkt', 'w-wetter'], ['lackieren', 'w-wetter'], ['kleben', 'w-wetter'], ['geräte', 'a-devices'], ['zweiter schritt', 'a-konto'], ['sicherung', 'a-sicherung'], ['export', 'a-sicherung'], ['termin', 'a-termin'], ['druckerbank', 'w-druck'], ['material wofür', 'a-materialrat'], ['regal', 'w-material'], ['jahrbuch', 'w-archiv'], ['bitte wo sind die einstellungen', 'a-settings']]) ok(`word: „${q}“ → ${id}`, first(q).slice(0, 3).includes(id), first(q));
   for (const [q, id] of [['einstelungen', 'a-settings'], ['bewaserungsklip', w.projects.find((p) => p.name === 'Bewässerungsclip').id], ['sensorhlater', w.projects.find((p) => /Sensorhalter/.test(p.name)).id], ['sicherug', 'a-sicherung'], ['wo ist der sensorhalteer', w.projects.find((p) => /Sensorhalter/.test(p.name)).id]]) ok(`typo: „${q}“`, first(q).slice(0, 3).includes(id), first(q));
+  { const p = w.projects.find((x) => !x.archivedAt && !x.deletedAt), auf = buildIndex(s, () => {}, t, undefined, p.id), T = (q) => liste(auf, q).hits.map((h) => h.id);
+    ok('the open project brings its menu into the search', T('duplizieren')[0] === 'a-projekt-duplizieren' && T('als vorlage')[0] === 'a-projekt-vorlage' && T('abschließen')[0] === 'a-projekt-abschliessen' && auf.find((h) => h.id === 'a-projekt-duplizieren').subtitle === p.name, [T('duplizieren'), T('als vorlage'), T('abschließen')]);
+    ok('without an open project: no such commands', !idx.some((h) => h.id.startsWith('a-projekt-')));
+    ok('and they do not push the words of the app away', T('termin')[0] === first('termin')[0] && T('sicherung')[0] === first('sicherung')[0], [T('termin'), T('sicherung')]); }
   ok('two edits: swapped letters count one', fastGleich2('sensorhlater', 'sensorhalter') && !fastGleich2('abcdefgh', 'abcxyzgh'));
   ok('the answers become hits of their own group, on top', fragen(s, () => {}, 'wieviel petg', t)[0]?.group === 'Antwort');
 } finally { await vite.close(); }

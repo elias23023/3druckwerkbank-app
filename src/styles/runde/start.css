@@ -33,9 +33,9 @@
 @media (max-width: 379px) { .m-shell .m-inselschild { padding-inline: 4px; } .m-shell .m-inselschild > span { letter-spacing: -.015em; } }
 .m-shell .m-inselschild > span { white-space: normal; text-align: center; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 
-/* ---- Szene: a neighbour island carries its wooden sign over the glass plate in its rock ---- (the plate is too small for a
-   name there and stood empty above the sign) */
-.stage .island__label--auf.island__label--schild.island__label--small { margin-top: -23%; }
+/* ---- Szene: an island that carries a wooden sign has it over the glass plate in its rock ---- (the plate is too small for a
+   name there and stood empty above the sign; --auf comes from the place of the glass in the picture, Island.tsx) */
+.stage .island__label--auf.island__label--schild.island__label--schild { margin-top: var(--auf, -23%); }
 
 /* the flowing page draws the islands small: the hanging sign may be as wide as its words, it is never cut */
 @media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) { .stage .island .lz-schild { width: max-content; max-width: none; } }

@@ -2,7 +2,7 @@
 // sign of the Projekte main island and the gallery of the archive (src/lib/projektreihe.ts) and the layout that follows the
 // filter (src/scene/worldLayouts.ts), without a browser.
 process.env.TZ = 'Europe/Vienna';
-const { passt, filterAn, platz, projektZustand, projekteStand, sortiere, findet, falte, archivHeu, archivMonate, monatKey, wiederentdeckt, kurz, KEIN_FILTER, FILTER_AB, filterZeigen, wahlZeigen, andereWerkstatt, endMarke, STATIONEN } = await import('../src/lib/projektreihe.ts');
+const { passt, filterAn, platz, projektZustand, projekteStand, sortiere, findet, falte, archivHeu, wiederentdeckt, kurz, KEIN_FILTER, FILTER_AB, filterZeigen, wahlZeigen, andereWerkstatt, endMarke, STATIONEN } = await import('../src/lib/projektreihe.ts');
 const { STAGES } = await import('../src/types.ts');
 const { projectCarousel } = await import('../src/scene/worldLayouts.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
@@ -92,13 +92,9 @@ ok('a passed end date is overdue: "seit gestern überfällig", "seit 3 Tagen üb
 ok('the day is read from the text, not through the zone (late evening still counts the same day)', endMarke({ plannedEnd: '2026-11-15T00:00:00.000Z', stage: 'Idee' }, new Date(2026, 10, 15, 23, 50)).text === 'bis heute' && endMarke({ plannedEnd: '2026-11-15T00:00:00.000Z', stage: 'Idee' }, new Date(2026, 10, 15, 0, 5)).text === 'bis heute');
 ok('no date, a broken date, an archived or closed project: no mark', E(undefined) === undefined && E('quatsch') === undefined && E('2026-11-12T00:00:00.000Z', { archivedAt: '2026-11-13T10:00:00.000Z' }) === undefined && E('2026-11-12T00:00:00.000Z', { stage: 'Abgeschlossen' }) === undefined);
 
-// ---- months and the daily find ----
+// ---- the daily find ----
 const heute = new Date(2026, 11, 13, 9, 0);
 const arch = [P('x', { archivedAt: new Date(2026, 9, 3, 12).toISOString() }), P('y', { archivedAt: new Date(2026, 9, 28, 23, 30).toISOString() }), P('w', { archivedAt: new Date(2025, 11, 13, 8).toISOString() }), P('v', { archivedAt: new Date(2024, 5, 1).toISOString() }), P('u', {})];
-const m = archivMonate(arch, heute);
-ok('twelve months, oldest first, ending with this month', m.length === 12 && m[11].key === '2026-12' && m[0].key === '2026-01', J(m.map((x) => x.key)));
-ok('October 2026 counts two, last December is outside the twelve months, undated ones nowhere', m.find((x) => x.key === '2026-10').n === 2 && m.reduce((a, x) => a + x.n, 0) === 2, J(m.map((x) => x.n)));
-ok('month key in local time; none without a date', monatKey(new Date(2026, 9, 31, 23, 59).toISOString()) === '2026-10' && monatKey(undefined) === '' && monatKey('quatsch') === '');
 let f = wiederentdeckt(arch, heute);
 ok('closed on this day a year ago: "Heute vor einem Jahr"', f?.project.id === 'w' && f.anlass === 'Heute vor einem Jahr', J(f));
 f = wiederentdeckt(arch, new Date(2026, 11, 14, 9, 0)); const f2 = wiederentdeckt(arch, new Date(2026, 11, 14, 22, 0)); const f3 = wiederentdeckt(arch, new Date(2026, 11, 15, 9, 0));

@@ -7,7 +7,7 @@ import { EIN_BRETT } from '../lib/regal';
 import { farbwort } from '../lib/rollenform';
 import { aufgebraucht, farbtoepfe, knappe, wandgruppen, type Marke } from '../lib/rollensuche';
 import { FAST_LEER_G } from '../lib/tagwerk';
-import { useStore } from '../store';
+import { availableGrams, useStore } from '../store';
 import { BambuBibliothek } from '../ui/BambuLive';
 import { Einkaufsfeld, useEinkauf } from '../ui/Einkaufszeilen';
 import { Spruchfeld, Weltkopf } from '../ui/Felder';
@@ -37,7 +37,7 @@ export function Material() {
   const farben = useMemo(() => farbtoepfe(spools, farbwort), [spools]);
   const knapp = useMemo(() => knappe(spools, FAST_LEER_G, 0), [spools]);
   const gruppen = useMemo(() => wandgruppen(list, sort), [list, sort]);
-  const total = spools.reduce((a, s) => a + s.remainingGrams, 0), reserviert = spools.reduce((a, s) => a + Math.min(s.reservedGrams, s.remainingGrams), 0);
+  const bestand = spools.reduce((a, s) => a + availableGrams(s), 0), reserviert = spools.reduce((a, s) => a + Math.min(s.reservedGrams, s.remainingGrams), 0);
   const { vorschlaege, offen } = useEinkauf();
   // up to ten spools stand on one board with everything they say: nothing to search or to filter there
   const viele = spools.length > EIN_BRETT || !!q || marken.length > 0 || !!farbe || mat !== 'alle';
@@ -53,7 +53,7 @@ export function Material() {
 
   return (
     <>
-      <Weltkopf title="Material" sub={spools.length ? `${mehr(spools.length, 'Rolle', 'Rollen')}, ${fmtGrams(total)}${reserviert ? `, davon ${fmtGrams(reserviert)} reserviert` : ''}` : 'Filamente. Werkstoffe. Möglichkeiten.'}>
+      <Weltkopf title="Material" sub={spools.length ? `${mehr(spools.length, 'Rolle', 'Rollen')}, ${fmtGrams(bestand)} frei${reserviert ? `, dazu ${fmtGrams(reserviert)} reserviert` : ''}` : 'Filamente. Werkstoffe. Möglichkeiten.'}>
         <button type="button" className="btn btn--sm material-rat" onClick={() => openSheet({ kind: 'materialrat' })}>Welches Material wofür?</button>
       </Weltkopf>
 

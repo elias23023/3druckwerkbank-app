@@ -7,7 +7,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const text = (v) => (typeof v === 'string' ? v.trim() : '');
 const list = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
 const href = (file) => esc(file.split('/').map(encodeURIComponent).join('/'));
-const day = (v) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Vienna' }); };
+const day = (v) => { const d = new Date(typeof v === 'string' || v instanceof Date ? v : NaN); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Vienna' }); };
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 
 const STYLE = `:root{color-scheme:light dark;--bg:#f4f1ea;--card:#fffdf8;--ink:#23292e;--soft:#5d666c;--line:#ddd6c8;--warm:#a8641c}
@@ -29,12 +29,13 @@ function project(p, i) {
     part('Meilensteine', items(steps.map((m) => `<li${m.done ? ' class="done"' : ''}>${m.done ? '✓ ' : ''}${esc(text(m.title))}</li>`)))}${
     part('Erfahrungen', items((Array.isArray(p.experiences) ? p.experiences : []).map(text).filter(Boolean).map((x) => `<li>${esc(x)}</li>`)))}${
     part('Bilder', p.pictures.length ? `<div class="pics">${p.pictures.map((f) => `<figure><a href="${href(f.file)}"><img src="${href(f.file)}" alt="${esc(f.name)}" loading="lazy"></a><figcaption>${esc(f.name)}</figcaption></figure>`).join('')}</div>` : '')}${
-    part('Dateien', items(p.attached.map((f) => (f.file ? `<li><a href="${href(f.file)}">${esc(f.name)}</a></li>` : `<li class="done">${esc(f.name)} (nur der Name war hinterlegt)</li>`))))}</div></article>`;
+    part('Dateien', items(p.attached.map((f) => (f.file ? `<li><a href="${href(f.file)}">${esc(f.name)}</a></li>` : `<li class="done">${esc(f.name)} (${f.inJson ? 'das Bild steht in werkstatt.json' : 'nur der Name war hinterlegt'})</li>`))))}</div></article>`;
 }
 
-/** projects: the entries with `cover` (path or null), `pictures` and `attached` ([{ name, file }]); spools: the entries; missing: files whose content was not on the disk. */
+const byName = new Intl.Collator('de');
+/** projects: the entries with `cover` (path or null), `pictures` and `attached` ([{ name, file, inJson? }]); spools: the entries; missing: files whose content was not on the disk. */
 export function overviewPage({ name, at, projects, spools, missing }) {
-  const here = [...projects].sort((a, b) => Number(!!a.deletedAt) - Number(!!b.deletedAt) || Number(!!a.archivedAt) - Number(!!b.archivedAt) || String(a.name).localeCompare(String(b.name), 'de'));
+  const here = [...projects].sort((a, b) => Number(!!a.deletedAt) - Number(!!b.deletedAt) || Number(!!a.archivedAt) - Number(!!b.archivedAt) || byName.compare(text(a.name), text(b.name)));
   const colour = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? `<span class="dot" style="background:${c}"></span>` : ''); const rolls = list(spools).filter((s) => !s.emptiedAt);
   return `<!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(name)}, Sicherung vom ${day(at)}</title><style>${STYLE}</style></head><body><main>

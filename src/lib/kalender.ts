@@ -29,3 +29,12 @@ export function kalenderdatei(e: Kalendereintrag, jetzt: number): string {
 }
 /** "Paket-abholen.ics": letters, digits and dashes, whatever the title says. */
 export const kalendername = (title: string): string => `${title.normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'Termin'}.ics`;
+/** The planned end of a project as a whole day; undefined without one, and for a project that is closed. */
+export function endEintrag(p: { id: string; name: string; plannedEnd?: string; archivedAt?: string }): Kalendereintrag | undefined {
+  return p.archivedAt || !/^\d{4}-\d{2}-\d{2}/.test(p.plannedEnd ?? '') ? undefined : { id: `ende-${p.id}`, title: `${p.name}: Endtermin`, at: p.plannedEnd!, allDay: true };
+}
+/** Hands the browser the file; it opens or saves it (the calendar of the computer or phone takes it from there). */
+export function gibKalenderdatei(e: Kalendereintrag) {
+  const url = URL.createObjectURL(new Blob([kalenderdatei(e, Date.now())], { type: 'text/calendar;charset=utf-8' })); const a = document.createElement('a');
+  a.href = url; a.download = kalendername(e.title); a.click(); setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}

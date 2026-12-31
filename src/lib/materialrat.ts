@@ -15,7 +15,7 @@ export const MATERIALWERTE: Record<string, Werte> = {
 };
 
 export type Zweck = 'draussen' | 'biegsam' | 'hitze' | 'last' | 'deko' | 'essen';
-export interface Rat { zweck: Zweck; wort: string; /** the best first */ gut: { m: string; warum: string }[]; nicht?: { m: string; warum: string }; /** said above the answers, where a warning has to come first */ vorsicht?: string }
+export interface Rat { zweck: Zweck; wort: string; /** the best first */ gut: { m: string; warum: string }[]; nicht?: { m: string; warum: string; /** where "Nicht: <m> <warum>" makes no sentence */ satz?: string }; /** said above the answers, where a warning has to come first */ vorsicht?: string }
 export const RAT: readonly Rat[] = [
   { zweck: 'draussen', wort: 'Draußen', gut: [{ m: 'ASA', warum: 'Hält Sonne und Regen über Jahre aus. Braucht einen geschlossenen Drucker.' }, { m: 'PETG', warum: 'Regen macht ihm nichts, pralle Sonne macht es mit der Zeit spröde.' }], nicht: { m: 'PLA', warum: 'wird in der Sommersonne weich und mit der Zeit brüchig' } },
   { zweck: 'biegsam', wort: 'Biegsam', gut: [{ m: 'TPU', warum: 'Gibt nach und kommt zurück: Dichtungen, Füße, Hüllen.' }, { m: 'PETG', warum: 'Federt, wenn es dünn ist: Clips und Laschen.' }], nicht: { m: 'PLA', warum: 'bricht, statt sich zu biegen' } },
@@ -23,12 +23,17 @@ export const RAT: readonly Rat[] = [
   { zweck: 'last', wort: 'Muss halten', gut: [{ m: 'PETG', warum: 'Zäh: gibt nach, bevor es bricht. Gut für Halter und Winkel.' }, { m: 'ASA', warum: 'Fest und schlagzäh, auch bei Wärme.' }, { m: 'PLA', warum: 'Sehr steif, bricht aber schlagartig und gibt unter Dauerlast langsam nach.' }], nicht: { m: 'TPU', warum: 'gibt unter Last nach' } },
   { zweck: 'deko', wort: 'Deko & Alltag', gut: [{ m: 'PLA', warum: 'Druckt sich am leichtesten, mit den meisten Farben und feinen Details.' }, { m: 'PETG', warum: 'Wenn es feucht wird oder etwas aushalten soll.' }] },
   { zweck: 'essen', wort: 'Lebensmittel', vorsicht: 'Kein Druck ist von selbst lebensmittelecht: In den Rillen zwischen den Schichten bleiben Reste und Keime. Höchstens für kurze Berührung mit Trockenem, nie für Heißes, Feuchtes oder die Spülmaschine.',
-    gut: [{ m: 'PETG', warum: 'Nur eine Sorte, die der Hersteller dafür freigibt, aus einer sauberen Edelstahldüse.' }, { m: 'PLA', warum: 'Dasselbe gilt hier. Verträgt kein heißes Wasser.' }], nicht: { m: 'ABS', warum: 'und ASA sind dafür nicht gedacht' } },
+    gut: [{ m: 'PETG', warum: 'Nur eine Sorte, die der Hersteller dafür freigibt, aus einer sauberen Edelstahldüse.' }, { m: 'PLA', warum: 'Dasselbe gilt hier. Verträgt kein heißes Wasser.' }], nicht: { m: 'ABS', warum: 'ist dafür nicht gedacht', satz: 'ABS und ASA sind dafür nicht gedacht' } },
 ];
 export const rat = (z: Zweck): Rat => RAT.find((r) => r.zweck === z) ?? RAT[0];
 
-/** The spools of a material: "PA" also has PA-CF, "PLA" also "PLA Matte" (never "PLAX"). */
-export const vonMaterial = <T extends { material: string }>(rollen: readonly T[], m: string): T[] => rollen.filter((s) => { const x = s.material.trim().toUpperCase(); return x === m || (x.startsWith(m) && !/^[A-Z0-9]/.test(x.slice(m.length))); });
+/** The spools of a material: "PA" also has PA-CF, PA12 and PA6-GF, "TPU" also TPU95A, "PLA" also "PLA Matte" (never "PLAX"). */
+export const vonMaterial = <T extends { material: string }>(rollen: readonly T[], m: string): T[] => rollen.filter((s) => { const x = s.material.trim().toUpperCase(); return x === m || (x.startsWith(m) && /^(?:\d{1,3}[A-Z]?)?(?![A-Z0-9])/.test(x.slice(m.length))); });
+
+/** Fibres, metal, wood or glow powder in the plastic (named in the material or on the label). */
+const GEFUELLT = /(?:^|[^A-Z])(?:CF|GF|KF|AF|WOOD|HOLZ|METALL?|GLOW|MARBLE|MARMOR|SPARKLE|GLITZER|GLITTER)(?![A-Z])|FASER|FIB(?:ER|RE)|CARBON(?!\s*(?:BLACK|SCHWARZ))|NACHTLEUCHT/;
+/** The spools of a material for a purpose. A filled sort is stiff and sheds what is in it: never for food, never for something that shall bend. */
+export const fuerZweck = <T extends { material: string; label?: string }>(rollen: readonly T[], m: string, z: Zweck): T[] => vonMaterial(rollen, m).filter((s) => !(z === 'essen' || z === 'biegsam') || !GEFUELLT.test(`${s.material} ${s.label ?? ''}`.toUpperCase()));
 
 /** The purpose a project's place of use suggests; undefined when it says nothing about the material. */
 export function zweckFuer(p: { areas: readonly string[] } | undefined): Zweck | undefined {

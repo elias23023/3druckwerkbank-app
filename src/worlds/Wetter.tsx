@@ -168,14 +168,14 @@ export function Wetter() {
         {!d?.hourly.length ? ohneDaten : !reicht ? veraltet : null}
         {reicht && reiter === 'stunden' ? (
           <>
-            <div className="wx-zelle wx-zelle--stunden"><span className="xs faint wx-notiz">{solar ? `Kacheln: Regenrisiko der Stunde · Balken: Solarstrom-Schätzung (${zahl(settings.pvKwp, settings.pvKwp % 1 ? 1 : 0)} kWp)` : 'Kacheln: Regenrisiko der Stunde'}</span><TemperaturVerlauf stunden={hours} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} tage={alleTage} hoehe={74} links={LINKS} ohneAchse /></div>
+            <div className="wx-zelle wx-zelle--stunden"><span className="xs faint wx-notiz">{solar ? `Kacheln: Regenrisiko der Stunde in % · Balken: Solarstrom-Schätzung (${zahl(settings.pvKwp, settings.pvKwp % 1 ? 1 : 0)} kWp)` : 'Kacheln: Regenrisiko der Stunde in %'}</span><TemperaturVerlauf stunden={hours} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} tage={alleTage} hoehe={74} links={LINKS} ohneAchse /></div>
             <div className="hours wx-kacheln" style={{ gridTemplateColumns: `repeat(${hours.length}, minmax(0, 1fr))`, paddingLeft: LINKS, paddingRight: RECHTS }}>
               {hours.map((h, i) => (
                 <div key={h.time} role="img" aria-label={stundeSatz(h, i === 0)} className={`hour${i === 0 ? ' now' : ''}${wahl === i ? ' wx-gewaehlt' : ''}`} onMouseEnter={() => setWahl(i)} onMouseLeave={() => setWahl(null)} title={`${fmtTime(h.time)} bis ${fmtTime(new Date(new Date(h.time).getTime() + 3600_000))}: ${wmo(h.code).label}, ${h.precipProb} % Regenrisiko${h.precip >= 0.1 ? `, ${zahl(h.precip, 1)} mm` : ''}${solar ? `, ${fmtNum(pvKw(h.ghi, settings.pvKwp), 1)} kW Solarstrom (Schätzung)` : ''}`}>
                   <span className="muted">{i === 0 ? 'jetzt' : h.time.slice(11, 13) === '00' ? <b className="wx-tagname">{fmtDayShort(h.time).replace(/\.$/, '')}</b> : fmtTime(h.time).slice(0, 2)}</span>
                   <WeatherIcon code={h.code} isDay={h.isDay} size={18} />
                   <b>{fmtNum(h.temp)}°</b>
-                  <span className="muted wx-risiko" data-nass={h.precipProb >= 50 || undefined}>{h.precipProb}{'\u202f'}%</span>
+                  <span className="muted wx-risiko" data-nass={h.precipProb >= 50 || undefined}>{h.precipProb}</span>
                   {solar ? <div className="pvbar"><i style={{ height: `${(pvKw(h.ghi, settings.pvKwp) / maxPv) * 100}%` }} /></div> : null}
                 </div>
               ))}

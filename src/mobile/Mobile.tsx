@@ -5,7 +5,7 @@ import { useStartSperre } from '../lib/startsperre';
 import { alsNaechstes, ansteht, kindWort, tagesAufgaben } from '../lib/heuteplan';
 import { tipp } from '../ui/tipp';
 import { useBambu, isBusy } from '../lib/bambu';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import './mobile.css';
 import { useWasser } from '../wasser/wasser'; // nach mobile.css: die Stylesheets des Looks kommen zuletzt
 import { useStore, availableGrams, activeProjects, archivedProjects, currentTasks, STAGE_COLOR, isProjectBlocked } from '../store';
@@ -27,6 +27,7 @@ import { bilderVon } from '../lib/projektmappe';
 import { endMarke } from '../lib/projektreihe';
 import { DruckeUndMaterial, useProjektdrucke } from '../ui/Projektdrucke';
 import { Leerreihe, Mappenzeilen } from '../ui/Projektmappe';
+import { leseGrund, useNurLesen } from '../ui/Lesen';
 import { Mehrmenue } from '../ui/Mehrmenue';
 import { Fortschritt, Projektzahlen, useProjekttaten } from '../ui/Projektkopf';
 import { useProjektschritt } from '../ui/Projektschritt';
@@ -402,7 +403,7 @@ const PROJEKT_ZEILEN = 5;
 function MProjekt({ p, now }: { p: Project; now: Date }) {
   const st = useStore(useShallow((s) => ({ tasks: s.tasks, openSheet: s.openSheet, setStage: s.setStage, toggleTask: s.toggleTask })));
   const drucke = useProjektdrucke(p.id, now), schritt = useProjektschritt(p, drucke, now), ende = endMarke(p, now);
-  const taten = useProjekttaten(p, schritt?.knopf?.text === 'Projekt abschließen'), bilder = bilderVon(p).length;
+  const taten = useProjekttaten(p, schritt?.knopf?.text === 'Projekt abschließen'), bilder = bilderVon(p).length, nurLesen = useNurLesen();
   const offen = st.tasks.filter((t) => t.projectId === p.id && !t.done && !t.skipped).sort((a, b) => a.order - b.order);
   const zeigen = offen.slice(0, offen.length === PROJEKT_ZEILEN + 1 ? PROJEKT_ZEILEN + 1 : PROJEKT_ZEILEN), rest = offen.length - zeigen.length;
   const wann = new Map(tagesAufgaben(offen, now).zeilen.map((z) => [z.t.id, z]));
@@ -422,20 +423,20 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
         </div>
         <div className="m-projekt__lage">
           <span className="innen-station" style={{ '--etikett-punkt': STAGE_COLOR[p.stage] ?? '#8a8f96' } as CSSProperties}>
-            {p.archivedAt ? <b>Archiv</b> : <select value={p.stage} aria-label="Entwicklungsstation" onChange={(e) => st.setStage(p.id, e.target.value as Project['stage'])}>{STAGES.map((x) => <option key={x}>{x}</option>)}</select>}
+            {p.archivedAt ? <b>Archiv</b> : <select value={p.stage} disabled={nurLesen} {...leseGrund(nurLesen)} aria-label="Entwicklungsstation" onChange={(e) => st.setStage(p.id, e.target.value as Project['stage'])}>{STAGES.map((x) => <option key={x}>{x}</option>)}</select>}
           </span>
           {ende ? <span className={`innen-ziel${ende.late ? ' innen-ziel--spaet' : ''}`} title={`Endtermin: ${fmtDate(p.plannedEnd)}`}><IFlag aria-hidden />{ende.text}</span> : null}
         </div>
         <Projektweg p={p} platz={4} />
         {schritt ? <div className="m-schritt">
           <p className="m-schritt__zeile"><span>{schritt.marke}{schritt.neben ? <em className={schritt.warn ? 'warn' : undefined}> · {schritt.neben}</em> : null}</span> <b>{schritt.satz}</b></p>
-          {schritt.knopf ? <button type="button" className={`btn m-schritt__knopf${schritt.knopf.haupt ? ' btn--primary' : ''}`} onClick={schritt.knopf.tun}>{schritt.knopf.zeichen}<span>{schritt.knopf.text}</span></button> : null}
+          {schritt.knopf ? <button type="button" className={`btn m-schritt__knopf${schritt.knopf.haupt ? ' btn--primary' : ''}`} disabled={schritt.knopf.zu} {...leseGrund(schritt.knopf.zu)} onClick={schritt.knopf.tun}>{schritt.knopf.zeichen}<span>{schritt.knopf.text}</span></button> : null}
         </div> : null}
         <Projektzahlen p={p} />
         <div className="m-projekt__taten"><button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'projektForm', projectId: p.id })}><IEdit aria-hidden /> Bearbeiten</button><Mehrmenue punkte={taten} /></div>
       </section>
       {offen.length || !p.archivedAt ? <Card title="Aufgaben" icon={<IClock />} count={offen.length || undefined} onMore={alles('aufgaben')}>
-        {zeigen.map((t) => { const z = wann.get(t.id); return <div key={t.id} {...weich(t.id)} className="m-row"><Check on={t.done} label={`„${t.title}“ erledigt`} onClick={() => st.toggleTask(t.id)} /><span className="grow">{t.title}</span>{z && z.lage !== 'ohne' ? <span className={`innen-aufgabe__wann${z.lage === 'ueber' ? ' innen-aufgabe__wann--spaet' : ''}`}>{z.wann}</span> : null}</div>; })}
+        {zeigen.map((t) => { const z = wann.get(t.id); return <div key={t.id} {...weich(t.id)} className="m-row"><Check on={t.done} zu={nurLesen} label={`„${t.title}“ erledigt`} onClick={() => st.toggleTask(t.id)} /><span className="grow">{t.title}</span>{z && z.lage !== 'ohne' ? <span className={`innen-aufgabe__wann${z.lage === 'ueber' ? ' innen-aufgabe__wann--spaet' : ''}`}>{z.wann}</span> : null}</div>; })}
         {rest > 0 ? <button className="link pmehr" onClick={alles('aufgaben')}>{rest} weitere</button> : null}
         {p.archivedAt ? null : <Projektaufgabe key={p.id} projectId={p.id} />}
       </Card> : null}
@@ -454,10 +455,15 @@ function MProjekt({ p, now }: { p: Project; now: Date }) {
 /** From this many spools on the phone offers the search over them (fewer are seen at a glance). */
 const SUCHE_AB = 12;
 
+/** The shell has two columns (the width of handy-breit.css). */
+const zwei = typeof matchMedia === 'undefined' ? null : matchMedia('(min-width: 700px)');
+const useZweispaltig = () => useSyncExternalStore((l) => { zwei?.addEventListener('change', l); return () => zwei?.removeEventListener('change', l); }, () => !!zwei?.matches);
+
 function MMaterial() {
   const { spools, projects, preferred } = useStore(useShallow((st) => ({ spools: st.spools, projects: st.projects, preferred: st.settings.preferredMaterials })));
   const openSheet = useStore((st) => st.openSheet); const open = (id: string) => openSheet({ kind: 'spule', spoolId: id });
   const trocknet = useTrocknung();   // (Runde 3) a drying spool says so on the shelf
+  const breit = useZweispaltig();   // (there the shelf has both columns: src/styles/runde/handy-breit.css)
   // (Runde 3) search and the marks "Wenig"/"Leer", by the rules of the desktop (src/lib/rollensuche.ts)
   const [q, setQ] = useState(''); const [marken, setMarken] = useState<Marke[]>([]);
   const trockenIds = useMemo(() => new Set(trocknet.keys()), [trocknet]);
@@ -467,15 +473,15 @@ function MMaterial() {
   const { vorschlaege, offen } = useEinkauf(); const kaufen = vorschlaege.length + offen, einkauf = useRef<HTMLDivElement>(null);
   return (
     <>
-      <div className="m-grid2"><div className="glass m-stat"><b>{fmtGrams(imRegal.reduce((a, x) => a + availableGrams(x), 0))}</b><span>{imRegal.length === 1 ? 'auf 1 Rolle' : `auf ${imRegal.length} Rollen`}</span></div>
+      <div className="m-grid2"><div className="glass m-stat"><b>{fmtGrams(imRegal.reduce((a, x) => a + availableGrams(x), 0))}</b><span>{imRegal.length === 1 ? 'frei auf 1 Rolle' : `frei auf ${imRegal.length} Rollen`}</span></div>
         <button type="button" className="glass m-stat m-stat--weg" onClick={() => einkauf.current?.scrollIntoView({ block: 'start', behavior: 'auto' })}><b>{kaufen}</b><span>Einkauf</span></button></div>
       <Card title="Regal" icon={<ISpool />} onAdd={imRegal.length ? () => openSheet({ kind: 'spule' }) : undefined} addLabel="Neue Rolle">
         {imRegal.length >= SUCHE_AB || q ? <input className="input m-rollensuche" type="search" enterKeyHint="search" placeholder="Suchen: Material, Farbe, Ort …" aria-label="Rollen durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} /> : null}
         {mats.length > 1 ? <div className="pills"><button aria-pressed={wahl === 'alle'} className={`pill${wahl === 'alle' ? ' pill--on' : ''}`} onClick={() => setMat('alle')}>Alle</button>{mats.map((m) => <button key={m} aria-pressed={wahl === m} className={`pill${wahl === m ? ' pill--on' : ''}`} onClick={() => setMat(m)}>{m}</button>)}</div> : null}
         {imRegal.length === 0 ? <span className="muted small">{spools.length === 0 ? 'Noch keine Rolle im Regal. Mit deinen Rollen siehst du, was da ist und was knapp wird.' : 'Alle Rollen sind aufgebraucht. Lege eine neue an oder sieh unter „Aufgebraucht“ nach.'}</span> : null}
-        {imRegal.length >= SUCHE_AB && (knapp.weitere + knapp.leer > 0 || marken.length) ? <div className="pills pills--frei" role="group" aria-label="Nur zeigen">{marke('wenig', 'Wenig', knapp.weitere)}{marke('leer', 'Leer', knapp.leer)}</div> : null}
+        {(imRegal.length >= SUCHE_AB && knapp.weitere + knapp.leer > 0) || marken.length ? <div className="pills pills--frei" role="group" aria-label="Nur zeigen">{marke('wenig', 'Wenig', knapp.weitere)}{marke('leer', 'Leer', knapp.leer)}</div> : null}
         {imRegal.length > 0 && list.length === 0 ? <div {...leer()} className="row small" style={{ gap: 8, flexWrap: 'wrap' }}><span className="muted grow">Keine Rolle passt zu Suche und Filter.</span><button className="btn btn--sm btn--ghost" onClick={() => { setQ(''); setMarken([]); setMat('alle'); }}>Alle zeigen</button></div> : null}
-        {list.length ? <Regal gruppen={gruppen} je={imRegal.length < SUCHE_AB ? 3 : 4} trocknet={trocknet} bevorzugt={preferred} onOpen={open} /> : null}
+        {list.length ? <Regal gruppen={gruppen} je={(imRegal.length < SUCHE_AB ? 3 : 4) * (breit ? 2 : 1)} trocknet={trocknet} bevorzugt={preferred} onOpen={open} /> : null}
         <Aufgebrauchte spools={spools} onOpen={open} />
         {imRegal.length === 0 ? <button className="btn" onClick={() => openSheet({ kind: 'spule' })}><IPlus width={14} height={14} /> Neue Rolle</button> : null}
         <BambuBibliothek />

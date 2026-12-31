@@ -1,6 +1,6 @@
 /** "Mein Jahr" (src/lib/jahresbild.ts): every number of pieces stands inside the picture and none on another. No browser. */
 import assert from 'node:assert/strict';
-import { BILD, HOECHSTENS, jahreszahlen, lehreDesJahres, plaetzeImBild, werkeDesJahres } from '../src/lib/jahresbild.ts';
+import { BILD, HOECHSTENS, jahreszahlen, lehreDesJahres, plaetzeImBild, werkeDesJahres, zeigbar } from '../src/lib/jahresbild.ts';
 assert.deepEqual(plaetzeImBild(0), []);
 for (let n = 1; n <= 14; n++) {
   const p = plaetzeImBild(n); assert.equal(p.length, Math.min(n, HOECHSTENS));
@@ -10,6 +10,12 @@ for (let n = 1; n <= 14; n++) {
 const am = (m, t = 5) => new Date(2026, m, t, 12).toISOString();
 const p = (id, m, mehr = {}) => ({ id, name: id, createdAt: am(0), archivedAt: am(m), experiences: [], ...mehr });
 assert.deepEqual(werkeDesJahres([p('b', 5), p('a', 2), p('weg', 3, { deletedAt: am(4) }), p('alt', 3, { archivedAt: '2025-05-05T10:00:00Z' })], 2026).werke.map((x) => x.id), ['a', 'b']);
+// a finished piece kept as a template ("Als Vorlage speichern" when closing) is on the picture: pieces and number are the same
+import { yearbook } from '../src/lib/jahrbuch.ts';
+{ const projects = [p('a', 2, { isTemplate: true, history: [] }), p('b', 5, { history: [] })], [buch] = yearbook({ projects, prints: [], reports: [] }, new Date(2026, 11, 31)), b = werkeDesJahres(projects, 2026); assert.equal(b.werke.length + b.weitere, buch.archived); }
+{ const projects = [p('a', 2, { isTemplate: true, archivedAt: undefined, history: [] })], [buch] = yearbook({ projects, prints: [], reports: [] }, new Date(2026, 11, 31)); assert.equal(werkeDesJahres(projects, 2026).werke.length, buch.started, 'the same while nothing is finished'); }
+// a year with nothing but a milestone has no picture: the field in the Archiv stays with the year before
+{ const buecher = yearbook({ projects: [p('a', 5, { history: [{ type: 'meilenstein', at: new Date(2027, 0, 1, 9).toISOString(), title: 'x' }] })], prints: [], reports: [] }, new Date(2027, 0, 2)); assert.equal(buecher[0].year, 2027); assert.equal(buecher.find(zeigbar).year, 2026); }
 const viele = Array.from({ length: 12 }, (_, i) => p('p' + i, i, { favorite: i === 0 })); const w = werkeDesJahres(viele, 2026);
 assert.equal(w.werke.length, 9); assert.equal(w.weitere, 3); assert.equal(w.werke[0].id, 'p0', 'the favourite stays although it is the oldest');
 const idee = werkeDesJahres([p('i', 1, { archivedAt: undefined })], 2026); assert(idee.begonnen); assert.equal(idee.werke.length, 1);

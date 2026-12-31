@@ -26,6 +26,9 @@ export type Wartungsliste = ReturnType<typeof wartungsTermine>;
 
 const uhr = new Intl.DateTimeFormat('de-AT', { hour: '2-digit', minute: '2-digit' });
 const datum = new Intl.DateTimeFormat('de-AT', { day: 'numeric', month: 'numeric' });
+const mitJahr = new Intl.DateTimeFormat('de-AT', { day: 'numeric', month: 'numeric', year: 'numeric' });
+/** "17.11."; with its year once the same day and month could be meant twice (more than eleven months ahead) */
+const tagwort = (at: number, now: Date) => (at >= new Date(now.getFullYear(), now.getMonth() + 11, now.getDate()).getTime() ? mitJahr : datum).format(at);
 const ms = (iso?: string) => { const t = iso ? new Date(iso).getTime() : NaN; return Number.isFinite(t) ? t : undefined; };
 const mitternacht = (now: Date, plus = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + plus).getTime();
 
@@ -50,7 +53,7 @@ export function tagesAufgaben(tasks: readonly Task[], now: Date): Tagesaufgaben 
   const zeilen = tasks.filter((t) => !t.done && !t.skipped).map((t, i): Aufgabenzeile & { i: number } => {
     const at = ms(t.due);
     const lage: Lage = at === undefined ? 'ohne' : at < t0 ? 'ueber' : at < morgen ? 'heute' : 'spaeter';
-    const wann = at === undefined ? '' : lage === 'ueber' ? abstand(at, t0) : lage === 'heute' ? uhr.format(at) : at < ueberm ? `morgen ${uhr.format(at)}` : datum.format(at);
+    const wann = at === undefined ? '' : lage === 'ueber' ? abstand(at, t0) : lage === 'heute' ? uhr.format(at) : at < ueberm ? `morgen ${uhr.format(at)}` : tagwort(at, now);
     return { t, lage, at, wann, i };
   }).sort((a, b) => RANG[a.lage] - RANG[b.lage] || (a.lage === 'ohne' ? a.t.order - b.t.order : (a.at ?? 0) - (b.at ?? 0)) || a.i - b.i)
     .map(({ t, lage, at, wann }) => ({ t, lage, at, wann }));
@@ -100,7 +103,8 @@ export function terminLage(a: Pick<Appointment, 'at' | 'kind' | 'allDay' | 'done
   const t0 = now.getTime(), heute = mitternacht(now), morgen = mitternacht(now, 1), ueberm = mitternacht(now, 2), bleibt = a.kind === 'erinnerung';
   const at = a.allDay ? tagVon(a.at) : ms(a.at); if (at === undefined || a.doneAt) return undefined;
   if (at < (a.allDay ? heute : bleibt ? t0 : t0 - 3600_000)) return bleibt && at >= mitternacht(now, -ERINNERT_TAGE) ? { at, late: true, wann: a.allDay ? tagAbstand(at, now) : abstand(at, t0) } : undefined;
-  return { at, late: false, wann: at < morgen ? (a.allDay ? 'Heute' : uhr.format(at)) : at < ueberm ? (a.allDay ? 'Morgen' : `Morgen ${uhr.format(at)}`) : datum.format(at) };
+  // (just after midnight one that began before it is still on: it says „Gestern“)
+  return { at, late: false, wann: at < morgen ? (a.allDay ? 'Heute' : `${at < heute ? 'Gestern ' : ''}${uhr.format(at)}`) : at < ueberm ? (a.allDay ? 'Morgen' : `Morgen ${uhr.format(at)}`) : tagwort(at, now) };
 }
 
 export interface Anstehend { key: string; art: 'termin' | 'projekt' | 'wartung'; at: number; late: boolean; wann: string; text: string; projectId?: string; deviceId?: string; wartungId?: string; terminId?: string; /** a reminder: it has a tick */ hakbar?: boolean }
@@ -143,7 +147,7 @@ export function alsNaechstes(w: { prints: readonly PrintJob[]; appointments: rea
   const wann = (at: number) => (at < t0 ? 'Jetzt' : at < morgen ? uhr.format(at) : at < ueberm ? 'Morgen' : datum.format(at));
   const out: Naechstes[] = [];
   for (const p of w.prints) { const a = ms(p.startedAt); if (p.status !== 'läuft' || a === undefined) continue; const ende = a + Math.max(1, p.estimatedMinutes) * 60_000; out.push({ key: `d:${p.id}`, art: 'druck', at: ende, t: p.resultDue ? 'Jetzt' : wann(Math.max(ende, t0)), text: p.resultDue ? `Ergebnis buchen: ${p.name}` : `Druck fertig: ${p.name}` }); }
-  for (const a of w.appointments) { const l = terminLage(a, now); if (l && l.at < bis) out.push({ key: `a:${a.id}`, art: 'termin', at: l.at, t: l.late ? 'Jetzt' : a.allDay && l.at < morgen ? 'Heute' : wann(Math.max(l.at, t0)), text: a.title }); }
+  for (const a of w.appointments) { const l = terminLage(a, now); if (l && l.at < bis) out.push({ key: `a:${a.id}`, art: 'termin', at: l.at, t: l.late ? 'Jetzt' : l.at < t0 ? l.wann : wann(l.at), text: a.title }); }
   for (const { d, m, at, late } of w.wartung) out.push({ key: `w:${m.id}`, art: 'wartung', at, t: wann(at), text: `${late ? 'Überfällig · ' : ''}${d.name}: ${m.title}` });
   for (const t of w.tasks) { const at = ms(t.due); if (!t.done && !t.skipped && at !== undefined && at < bis) out.push({ key: `t:${t.id}`, art: 'aufgabe', at, t: wann(at), text: `${at < t0 ? 'Überfällig · ' : ''}${t.title}` }); }
   for (const p of projektTermine(w.projects, now, tage)) out.push({ key: `p:${p.key}`, art: 'projekt', at: p.at, t: p.late ? 'Jetzt' : p.at < morgen ? 'Heute' : wann(p.at), text: `${p.late ? 'Überfällig · ' : ''}${p.text}` });

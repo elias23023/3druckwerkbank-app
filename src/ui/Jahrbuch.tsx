@@ -10,7 +10,7 @@ import { IArrowR, ICal, IChevL, IChevR, IStar } from './Icons';
 import { Jahresbild } from './Jahresbild';
 import { Sheet } from './Sheet';
 import { druckStunden } from '../lib/buchung';
-import { jahreszahlen } from '../lib/jahresbild';
+import { jahreszahlen, zeigbar } from '../lib/jahresbild';
 
 const date = new Intl.DateTimeFormat('de-AT', { day: 'numeric', month: 'long' });
 const month = new Intl.DateTimeFormat('de-AT', { month: 'long' });
@@ -99,22 +99,23 @@ export function useBuecher() {
  */
 export function Jahresfeld({ mobil }: { mobil?: boolean }) {
   const openSheet = useStore(s => s.openSheet);
-  const book = useBuecher()[0];
+  const books = useBuecher(), book = books.find(zeigbar) ?? books[0];   // (a milestone on 1 January does not take the numbers of the old year away)
   if (!book) return null;
   const inhalt = <>
     <div className="jahresfeld__zahlen">{jahreszahlen(book, fmtNum).map(z => <span key={z.wort}><b>{z.wert}</b><small>{z.wort}</small></span>)}</div>
-    <button type="button" className="btn jahresfeld__auf" onClick={() => openSheet({ kind: 'jahrbuch' })}>Jahrbuch und Jahresbild <IArrowR width={14} height={14} /></button>
+    <button type="button" className="btn jahresfeld__auf" onClick={() => openSheet({ kind: 'jahrbuch', year: book.year })}>Jahrbuch und Jahresbild <IArrowR width={14} height={14} /></button>
   </>;
   return mobil ? <section className="glass m-card"><h3><ICal /><span className="m-kopf__titel">Dein Jahr {book.year}</span></h3><div className="jahresfeld">{inhalt}</div></section> : <Panel title={`Dein Jahr ${book.year}`} icon={<ICal />} className="jahresfeld-panel" delay={90}><div className="jahresfeld">{inhalt}</div></Panel>;
 }
 
 /** The book of the years (sheet `jahrbuch`): the picture to keep, the moments one by one, the numbers. No persistent state. */
-export function JahrbuchSheet() {
+export function JahrbuchSheet({ jahr }: { jahr?: number }) {
   const close = useStore(s => s.closeSheet);
   const books = useBuecher();
-  const [year, setYear] = useState<number>();
-  const [view, setView] = useState<'bild' | 'momente' | 'statistik'>('bild');
-  const book = books.find(b => b.year === year) ?? books[0];
+  const [year, setYear] = useState(jahr);
+  const [wahl, setView] = useState<'bild' | 'momente' | 'statistik'>('bild');
+  const book = books.find(b => b.year === year) ?? books.find(zeigbar) ?? books[0];
+  const bild = !!book && zeigbar(book), view = wahl === 'bild' && !bild ? 'momente' : wahl;   // (a year with nothing but a milestone has no picture yet)
   return (
     <Sheet title="Jahrbuch" icon={<ICal />} onClose={close} sofort>
       {!book ? <div className="jahrbuch jahrbuch--leer">
@@ -126,7 +127,7 @@ export function JahrbuchSheet() {
             <select className="select" aria-label="Jahr im Werkstattjahrbuch" value={book.year} onChange={event => setYear(Number(event.target.value))}>
               {books.map(b => <option key={b.year} value={b.year}>{b.year}</option>)}
             </select> : <strong>{book.year}</strong>}
-          <Seg value={view} onChange={setView} options={[{ v: 'bild', l: 'Jahresbild' }, { v: 'momente', l: 'Momente' }, { v: 'statistik', l: 'Statistik' }]} />
+          <Seg value={view} onChange={setView} options={[...(bild ? [{ v: 'bild' as const, l: 'Jahresbild' }] : []), { v: 'momente', l: 'Momente' }, { v: 'statistik', l: 'Statistik' }]} />
         </div>
         {view === 'bild' ? <Jahresbild book={book} /> : view === 'momente' ? <Memories key={book.year} book={book} /> : <Statistics book={book} />}
       </div>}

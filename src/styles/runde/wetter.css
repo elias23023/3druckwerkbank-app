@@ -3,7 +3,7 @@
 /* -- the hour tiles of the desktop stand on the grid of the curve above them (tile i under point i): same count, same
       side margins (inline, from LINKS and RECHTS), no gap between the columns */
 .wx-haupt .hours.wx-kacheln { display: grid; gap: 0; overflow: visible; }
-.wx-haupt .wx-kacheln .hour { margin: 0 2px; padding: 5px 0; }
+.wx-haupt .wx-kacheln .hour { margin: 0 1.5px; padding: 5px 0; }   /* (28 px for „jetzt“ and „100“ at 1920: the % stands in the line above) */
 .hour .wx-risiko { white-space: nowrap; }
 .wx-haupt .wx-kacheln .wx-risiko { font-size: var(--g-12); letter-spacing: -.02em; }
 .hour .wx-risiko[data-nass] { color: var(--wx-regen, #9fd4ff); }
@@ -32,6 +32,7 @@ button.wx-hinweis { width: 100%; margin: 0; font: inherit; color: inherit; text-
 
 /* -- phone: the sentence of the day and the hints inside the first card; larger targets under it */
 .m-wx-satz { margin: 0; line-height: 1.4; }
+.m-wx-gefuehlt { white-space: nowrap; }
 .m-wx-warn { display: flex; align-items: flex-start; gap: 8px; min-height: 40px; padding: 9px 10px; border-radius: 12px; line-height: 1.35; cursor: pointer; background: var(--wx-warn-grund, rgba(255,181,71,.16)); }
 .m-wx-warn > .ico, .m-wx-warn > svg { margin-top: 2px; }
 .m-wx-warn--mehr { min-height: 40px; align-items: center; padding: 0 10px; margin: -4px 0; background: none; }

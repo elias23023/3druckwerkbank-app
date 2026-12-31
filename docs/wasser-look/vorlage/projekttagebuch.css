@@ -1,4 +1,3 @@
-:root [data-wasser] .m-card .tagebuch-oeffnen { min-height: 44px; margin-top: 6px; justify-content: center; }
 :root [data-wasser] .sheet .tagebuch .seg { width: 100%; padding: 3px; border-radius: 22px; }
 @media (max-width: 600px), (pointer: coarse) {
   :root [data-wasser] .sheet .tagebuch :is(.seg button, .btn, .input) { min-height: 44px; }

@@ -41,6 +41,6 @@ export function SheetHost({ sheet }: { sheet: SheetKind }) {
     case 'termin': return <TerminSheet key={sheet.terminId ?? 'neu'} terminId={sheet.terminId} at={sheet.at} />;
     case 'materialrat': return <MaterialratSheet key={sheet.zweck ?? ''} zweck={sheet.zweck} />;
     case 'inseln': return sheet.vorlagen ? <VorlagenSheet /> : <AlleInselnSheet key={sheet.archiv ? 'archiv' : 'reihe'} archiv={sheet.archiv} />;
-    case 'jahrbuch': return <JahrbuchSheet />;
+    case 'jahrbuch': return <JahrbuchSheet jahr={sheet.year} />;
   }
 }

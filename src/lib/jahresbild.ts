@@ -30,9 +30,12 @@ export function plaetzeImBild(anzahl: number): Platz[] {
 }
 
 const jahrVon = (iso?: string) => { const d = new Date(iso ?? ''); return Number.isFinite(d.getTime()) ? d.getFullYear() : undefined; };
-/** The pieces of the year in the order they were finished. Too many: favourites first, then the newest. Nothing finished yet: the ideas that began. */
+/** The year has something to show: a piece or a number. (A milestone or a lesson alone makes a year of the book, but no picture.) */
+export const zeigbar = (b: Pick<Chapter, 'started' | 'archived' | 'prints'>) => b.started + b.archived + b.prints > 0;
+/** The pieces of the year in the order they were finished. Too many: favourites first, then the newest. Nothing finished yet: the ideas that began.
+ *  A piece kept as a template is a piece like the others, as in the numbers under the picture (yearbook, src/lib/jahrbuch.ts). */
 export function werkeDesJahres(projects: readonly Project[], jahr: number): { werke: Project[]; weitere: number; begonnen: boolean } {
-  const da = projects.filter((p) => !p.deletedAt && !p.isTemplate);
+  const da = projects.filter((p) => !p.deletedAt);
   let alle = da.filter((p) => jahrVon(p.archivedAt) === jahr); const begonnen = !alle.length;
   if (begonnen) alle = da.filter((p) => jahrVon(p.createdAt) === jahr);
   const zeit = (p: Project) => Date.parse((begonnen ? p.createdAt : p.archivedAt) ?? '') || 0;

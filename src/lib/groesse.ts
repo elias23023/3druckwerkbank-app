@@ -21,3 +21,6 @@ export function uiScale(width: number, height: number): number {
   const byWidth = Math.max(width / 1920, Math.min(SCALE_SOFT, width / WIDTH_MIN));   // (the same for the width: a 1600 px window has 0.894, it was 0.833)
   return Math.round(Math.max(SCALE_MIN, Math.min(SCALE_MAX, byWidth, byHeight)) * 1000) / 1000;
 }
+
+/** The scene stands in the largest 16:9 frame that fits the window: its share of the width (b) and of the height (h), 0 to 1. */
+export const szene = (width: number, height: number) => (width > 0 && height > 0 ? { b: Math.min(1, (height * 16) / (width * 9)), h: Math.min(1, (width * 9) / (height * 16)) } : { b: 1, h: 1 });

@@ -84,13 +84,16 @@ export function keepFileCacheFor(userId: number) {
   })();
 }
 
+const installed = () => matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+/** Safari, and not the installed app: it deletes what a page has stored after seven days of use without a visit to that page. (Chrome and Firefox on an iPhone carry a name of their own.) */
+export const istSafariTab = () => /^Apple/.test(navigator.vendor ?? '') && /Version\/[\d.]+.*Safari\//.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\//.test(navigator.userAgent) && !installed();
+
 /**
  * The workshop lies in this browser. Installed as an app, ask the browser not to clear it when the disk gets full: Chrome and
  * Safari answer by themselves, without a question. In a tab nothing is asked (Firefox would show a dialog). See docs/PWA.md.
  */
 function keepStorage() {
-  const installed = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  if (installed) void navigator.storage?.persist?.().catch(() => { /* not granted: as before */ });
+  if (installed()) void navigator.storage?.persist?.().catch(() => { /* not granted: as before */ });
 }
 
 export function registerServiceWorker() {

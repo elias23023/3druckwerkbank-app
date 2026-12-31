@@ -68,7 +68,7 @@ try {
   // ---- the report, also of a print that still ran when the project was closed ----
   plane('letzter', { spoolId: 'neu', gramsPlanned: 100, estimatedMinutes: 60 }); st().startNextPrint('a1');
   st().archiveProject('p', 'fertig', []); let r = st().reports[0];
-  ok('the report of the closing says what the project said', r.printsTotal === 3 && r.printsFailed === 1 && r.gramsUsed === 500 && r.hours === 9 && near(r.costEur, vorher), J(r));
+  ok('the report of the closing says what the project said', r.printsTotal === 3 && r.printsFailed === 1 && r.printsCancelled === alles().b.cancelled && r.printsCancelled === 1 && r.gramsUsed === 500 && r.hours === 9 && near(r.costEur, vorher), J(r));
   vor(1); st().finishPrint(dr('letzter').id, 'erfolg', 100); r = st().reports[0];
   ok('a print that ended after the closing is in the report', r.printsTotal === 4 && r.gramsUsed === 600 && r.hours === 10 && r.costEur === alles().b.costEur && st().reports.length === 1, J(r));
 

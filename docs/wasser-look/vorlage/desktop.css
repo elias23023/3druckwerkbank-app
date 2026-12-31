@@ -14,9 +14,9 @@
      .chip (text), .glass.pill       Etikett
      .glass.carousel-nav             Perle
      .flow                           (the running line of a print) a glint of light in a Pegel tube - part 2, by hand
-     .panel .item, .sim-item, .hour, .hours-mini > div, .ams > div, .gcard, .tabs, .col.glass     Mulde (clickable ones: Mulde zum Tippen)
+     .panel .item, .hour, .hours-mini > div, .ams > div, .tabs, .col.glass     Mulde (clickable ones: Mulde zum Tippen)
      .panel (as a ground)            Etikett auf Wasser; Perle mit Schrift (its plain buttons are no live drops)
-     .dock button, .chip, .carousel-nav, .gcard, .back, .topbar .brand, .island, .scroll-hint     Wasserlinie
+     .dock button, .chip, .carousel-nav, .back, .topbar .brand, .island, .scroll-hint     Wasserlinie
    Shared classes (.btn, .pill, .sheet, .toast, .cmd, .input, .check, .progress, .tabs, .seg ...) are in the same lists
    and look as they do on the phone. Here follows only what these elements need ON TOP of their block.
 
@@ -44,9 +44,9 @@
    .glass.carousel-nav.carousel-nav with one class twice: the list of "Perle" is the only one that weighs THREE classes.
    A lighter rule loses without a word, and no still shows it. After writing such a rule look at the COMPUTED value
    (DevTools, or getComputedStyle in a probe) - and press what can be pressed.
-   Three places the app used to style inline carry a class since the look is built in, and are named by it here (part 2):
-   the one large panel of a world (panel--haupt), the current version of a project (col--aktuell), the tile of the
-   "next task" row (thumb--naechstes). Parts 11 to 14 (glass, buttons, fields, light) carry !important throughout: they
+   Two places the app used to style inline carry a class since the look is built in, and are named by it here (part 2):
+   the one large panel of a world (panel--haupt), the current version of a project (col--aktuell).
+   Parts 11 to 14 (glass, buttons, fields, light) carry !important throughout: they
    lie over the materials of kern.css and of parts 2 to 9. The room for the arrow of a small select with an inline
    padding is kept by kern.css (block "Feld", &[style*="padding"]).
    After a change:  node scripts/wasser/desktop.mjs pruefen   (and vergleich.mjs, if kern.css was touched). */
@@ -149,11 +149,8 @@
   @media (prefers-reduced-motion: reduce) { & { animation: none; left: 0; width: 100%; opacity: .5; } }
 }
 @keyframes wa-fluss { to { transform: translateX(434%); } }   /* from 30 % before the tube to its far end: 130 % of the tube = 4.34 times the glint's own width */
-/* two icons that are blue in the app without the look: the sign of a plain note, the tile of the "next task" row in
-   "Aktuelles im Projekt" (the app marks it with the class thumb--naechstes; its three neighbours keep green, violet and
-   amber: those say what kind of row it is). */
+/* an icon that is blue in the app without the look: the sign of a plain note. */
 [data-wasser="desktop"] .panel .alert.info > .ico { color: var(--wa-zeichen); }
-[data-wasser="desktop"] .panel .thumb.thumb--naechstes { background: var(--wa-zeichen-grund); color: var(--wa-zeichen); }
 
 /* == 3. Kopfzeile ================================================================================================ */
 /* The three round buttons are live drops (kern.css, "Tropfen"). The text chips - workspace, search, weather - lie free
@@ -277,9 +274,8 @@
    Nothing else moves. The press answers as on the phone. */
 @media (hover: hover) {
   /* troughs that can be clicked */
-  [data-wasser="desktop"] :is(.item--click, .sim-item, .gcard, .cmd__item, .tile:not(.on), .island-lib > :is(button, label):not(.on)):hover:not(:has(:is(button, a, .check):hover)) { background-color: var(--wa-zeiger); transition-duration: var(--wa-t-fast); }
+  [data-wasser="desktop"] :is(.item--click, .cmd__item, .tile:not(.on), .island-lib > :is(button, label):not(.on)):hover:not(:has(:is(button, a, .check):hover)) { background-color: var(--wa-zeiger); transition-duration: var(--wa-t-fast); }
   [data-wasser="desktop"] .item .item--click { border-radius: 9px; }   /* (the clickable part of a row that is not the whole row) */
-  [data-wasser="desktop"] .gcard:hover { transform: none; }   /* (the app lifts a gallery card by 2 px: the light is the answer here) */
   /* labels to choose from, clickable pills */
   [data-wasser="desktop"] :is(.seg > button, .tabs > button, .pills > .pill, button.pill):not(.on, .pill--on):hover { color: var(--text); }
   /* buttons, the beads (round quiet buttons, the arrows beside the island): they answer with their rim and a little
@@ -470,9 +466,9 @@
   transition: --lo .5s ease; }
 [data-wasser="desktop"] :is(.glass.glass:not(:has(> canvas.w3-drop)), .dock.dock, .island__label--feld > .island__name, .project-hero__schild, .feld-etikett:not(:has(> canvas.w3-drop))):hover { --lo: 1; }
 /* rows you can click: lines at rest (also the similar projects), the light of the pointer when it comes */
-[data-wasser="desktop"] .panel :is(.sim-item, .dev-row) { background: transparent !important; box-shadow: inset 0 -1px 0 rgba(255,255,255,.12) !important; border-radius: 0 !important; }
-[data-wasser="desktop"] .panel :is(.sim-item, .dev-row):last-child { box-shadow: none !important; }
-[data-wasser="desktop"] :is(.panel .item.item--click, .panel .sim-item, .panel .dev-row, .place-hit, .cmd__item):hover { background: radial-gradient(240px circle at var(--lx, 0px) var(--ly, 50%), rgba(var(--li), .13), rgba(var(--li), 0) 72%), linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,0) 85%) !important; }
+[data-wasser="desktop"] .panel .dev-row { background: transparent !important; box-shadow: inset 0 -1px 0 rgba(255,255,255,.12) !important; border-radius: 0 !important; }
+[data-wasser="desktop"] .panel .dev-row:last-child { box-shadow: none !important; }
+[data-wasser="desktop"] :is(.panel .item.item--click, .panel .dev-row, .place-hit, .cmd__item):hover { background: radial-gradient(240px circle at var(--lx, 0px) var(--ly, 50%), rgba(var(--li), .13), rgba(var(--li), 0) 72%), linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,0) 85%) !important; }
 [data-wasser="desktop"] .cmd__item.on { background: linear-gradient(90deg, rgba(var(--fe-warm), .26), rgba(var(--fe-warm), .06)) !important; box-shadow: inset 2px 0 0 rgba(255,214,150,.9) !important; }
 [data-wasser="desktop"] .dock button:not(.on):hover { background-image: radial-gradient(54px circle at var(--lx, 50%) var(--ly, 50%), rgba(var(--li), .22), rgba(var(--li), 0) 75%) !important; }
 [data-wasser="desktop"] .glass.glass.glass.carousel-nav.carousel-nav { background-image: radial-gradient(40px circle at var(--lx, 50%) var(--ly, 0px), rgba(var(--li), calc(.16 * var(--lo))), rgba(var(--li), 0) 80%) !important; }   /* the arrows beside the island: the wide light of a sheet filled the whole disc and it turned pale - a small light, the glyph keeps its ground */
@@ -497,7 +493,6 @@
    without a box. It hangs below the head (in the gap that is there anyway), nothing moves. */
 [data-wasser="desktop"] .glass.panel > .panel__head { position: relative; }
 [data-wasser="desktop"] .glass.panel > .panel__head::after { content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 1px; pointer-events: none; background: linear-gradient(90deg, rgba(var(--gl-kante), .42), rgba(var(--gl-kante), .14) 38%, rgba(var(--gl-kante), 0) 86%); }
-[data-wasser="desktop"] .glass.panel.falt--zu > .panel__head::after { display: none; }   /* (a folded panel is its header line alone: no line under it) */
 
 /* No motion wanted (the app's switch): the fades of light and colour on buttons, chips, selects and the arrows stop as
    well. Their rules in parts 12 and 13 weigh up to seven classes and carry !important - the switches further up lost

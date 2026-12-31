@@ -74,7 +74,7 @@ button.heute-schritt__text:hover b { text-decoration: underline; text-underline-
 .tb-spaeter:hover { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .tb-feld { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 26%); gap: 26px; align-items: end; }
 .tagesfeld--allein .tb-feld { grid-template-columns: minmax(0, 1fr); }
-.tb-bild { position: relative; min-width: 0; }
+.tb-bild { position: relative; min-width: 0; font-size: var(--g-12); /* (src/ui/Tagesband.tsx measures its words with it) */ }
 .tb-worte { position: relative; margin-top: 2px; }
 .tb-nichts { position: absolute; left: 0; bottom: 3px; margin: 0; font-size: 13px; color: var(--text-2); }
 .tb-wort { position: absolute; display: flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px 0 8px; margin: 0; font: inherit; font-size: var(--g-12); line-height: 20px; color: inherit; text-align: left; white-space: nowrap; border-radius: 0 6px 6px 0; }
@@ -112,7 +112,7 @@ button.tb-wort::after { content: ""; position: absolute; inset: -1px 0; }
 }
 /* the phone: the hours of the events on two short lanes, no words */
 .tb-strich { padding-top: 2px; }
-.tb-zeit { position: absolute; padding-left: 5px; font-size: var(--g-12); font-weight: 650; line-height: 16px; font-variant-numeric: tabular-nums; }
+.tb-zeit { position: absolute; padding-left: 5px; font-weight: 650; line-height: 1.24; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tb-zeit[data-rechts] { padding: 0 5px 0 0; text-align: right; }
 .tb-strich .tb-stunden { font-size: var(--g-12); }
 .tb-wetter { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; margin: 0 0 -8px; padding: 0; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }

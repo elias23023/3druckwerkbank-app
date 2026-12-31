@@ -866,9 +866,9 @@
       and the drops. It lies on a sheet; its padding is its own. -- */
 [data-wasser] :is(
   .wa-mulde,
-  .sheet .item, .sheet .konto-side, .sheet .bereich-card, .sheet .tabs, .sheet .sim-item,   /* both shells: rows inside a sheet */
+  .sheet .item, .sheet .konto-side, .sheet .bereich-card, .sheet .tabs,   /* both shells: rows inside a sheet */
   .m-card .m-row, .m-card .m-stat,              /* mobil: rows and number tiles of a card */
-  .panel .item, .panel .sim-item, .panel .tabs, .panel .hour, .hours-mini > div, .ams > div, .panel .gcard,
+  .panel .item, .panel .tabs, .panel .hour, .hours-mini > div, .ams > div,
   .panel .glass:where(.col)                     /* desktop: rows, hour tiles, slots, gallery cards and nested boxes of a panel */
   /* apply this block to further elements here */
 ) {
@@ -886,9 +886,9 @@
       answered by that one alone. (Needs :has(); without it the trough does not light up.) -- */
 [data-wasser] :is(
   .wa-mulde--tipp,
-  .sheet .item--click, .sheet .sim-item,        /* both shells */
+  .sheet .item--click,        /* both shells */
   .m-card .m-row--click,                        /* mobil */
-  .panel .item--click:where(.item), .panel .sim-item, .panel .gcard   /* desktop (only rows that ARE troughs: the app also puts item--click on a part of a row) */
+  .panel .item--click:where(.item)   /* desktop (only rows that ARE troughs: the app also puts item--click on a part of a row) */
   /* apply this block to further elements here */
 ) {
   box-shadow: var(--wa-trough-walls), var(--wa-trough-line);
@@ -1514,9 +1514,9 @@
   /* add further drops and pills here */
 ):focus-visible { outline: var(--wa-focus); outline-offset: var(--wa-focus-gap); --wa-fg: var(--wa-focus-gap); }
 [data-wasser] :is(
-  .check, .seg > button, .tabs > button, .tile, .island-lib > button, .item--click, .toast__undo, .place-hit, .ms__btn, .dev-row, .sim-item, .link, .cmd__item,
+  .check, .seg > button, .tabs > button, .tile, .island-lib > button, .item--click, .toast__undo, .place-hit, .ms__btn, .dev-row, .link, .cmd__item,
   .m-row--click, .m-back, .m-tabs button,       /* mobil */
-  .dock button, .gcard, .back, :where(.topbar) .brand, .island, .scroll-hint   /* desktop */
+  .dock button, .back, :where(.topbar) .brand, .island, .scroll-hint   /* desktop */
   /* add everything else that can take the keyboard focus here */
 ):focus-visible { outline: var(--wa-focus); outline-offset: var(--wa-focus-gap-nah); --wa-fg: var(--wa-focus-gap-nah); }
 
@@ -1891,7 +1891,7 @@
     outline-offset: 2px !important;
   }
 }
-:root [data-wasser] :is(.sheet, .cmd, .panel, .m-card) :is(.item, .sim-item, .cmd__item, .stat, .konto-side, .bereich-card, .dev-row, .tile, .gcard) {
+:root [data-wasser] :is(.sheet, .cmd, .panel, .m-card) :is(.item, .cmd__item, .stat, .konto-side, .bereich-card, .dev-row, .tile) {
   color: var(--day-ink); text-shadow: var(--day-shade);
   --text-2: var(--day-soft); --text-3: var(--day-soft);
 }

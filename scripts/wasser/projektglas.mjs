@@ -42,7 +42,7 @@ async function layout(feld, name, fall) {
         if (!m.contains(n) && trifft(r, m.getBoundingClientRect())) fehler.push(kurz(n) + ' überdeckt ' + kurz(m));
       }
     }
-    for (const n of document.querySelectorAll('.side-panel-l,.side-panel-r,.topbar,.dock,.carousel-nav'))
+    for (const n of document.querySelectorAll('.topbar,.dock,.carousel-nav'))
       if (trifft(box, n.getBoundingClientRect())) fehler.push('Kollision: ' + n.className);
     // Can each button be reached? It is brought into view first: a card taller than the room between the bars has its last
     // button under the strip of the running print or the tabs until one scrolls (320 px, a name of a hundred letters).

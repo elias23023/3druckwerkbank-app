@@ -47,15 +47,17 @@ export const zahl = (v: number, stellen = 0) => { const r = Number(v.toFixed(ste
 const da = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v);
 const tagKurz = (iso: string) => fmtDayShort(iso).replace(/\.$/, '');
 
-/** The width of a diagram's place in CSS pixels (0 until measured, before the first paint). */
-function useBreite(): [React.RefObject<HTMLDivElement | null>, number] {
-  const ref = useRef<HTMLDivElement | null>(null); const [w, setW] = useState(0);
+/** How wide the place of each kind of diagram was when it was last measured: whoever comes back to the page draws it once, not twice. */
+const zuletzt = new Map<string, number>();
+/** The width of a diagram's place in CSS pixels (0 until it is measured for the first time, before the first paint). `art` names the kind of place. */
+function useBreite(art: string): [React.RefObject<HTMLDivElement | null>, number] {
+  const ref = useRef<HTMLDivElement | null>(null); const [w, setW] = useState(() => zuletzt.get(art) ?? 0);
   useLayoutEffect(() => {
     const el = ref.current; if (!el) return;
-    const read = () => setW(Math.round(el.clientWidth)); read();
+    const read = () => { const n = Math.round(el.clientWidth); if (n) zuletzt.set(art, n); setW(n); }; read();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(read); ro.observe(el); return () => ro.disconnect();
-  }, []);
+  }, [art]);
   return [ref, w];
 }
 
@@ -226,7 +228,7 @@ interface GReihe { r: Reihe; laeufe: Lauf[]; y: (v: number) => number }
 interface GFeld { f: Feld; top: number; bottom: number; lo: number; hi: number; ticks: number[]; stellen: number; reihen: GReihe[]; ruhig: boolean }
 
 function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, tage, ohneAchse, pfeile, marke, leer, links: linksFest }: VerlaufProps) {
-  const [ref, W] = useBreite(); const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const [ref, W] = useBreite(`verlauf ${titel}`); const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const n = stunden.length;
   const wahl = useWahl(aktiv, onAktiv, (a, b) => Math.abs(a - b) * ((W || 320) / Math.max(1, n)) <= 14);   // (a tap within 14 px of the chosen hour lets go)
   const zeiten = useMemo(() => stunden.map((h) => new Date(h.time).getTime()), [stunden]);
@@ -459,7 +461,7 @@ interface SaeulenProps {
   aktiv: number | null; onAktiv: (i: number | null) => void;
 }
 function Saeulen_({ titel, tage, heute, werte, auf, ton, name, nameAuf, einheit, stellen = 0, zeile, hoehe = 96, still, leer, aktiv, onAktiv }: SaeulenProps) {
-  const [ref, W] = useBreite(); const n = tage.length;
+  const [ref, W] = useBreite('tage'); const n = tage.length;
   const wahl = useWahl(aktiv, onAktiv, (a, b) => a === b);
   const ganz = werte.map((v, i) => (da(v) ? v + (da(auf?.[i]) ? Math.max(0, (auf![i] as number) - v) : 0) : da(auf?.[i]) ? (auf![i] as number) : undefined));   // the top of each column
   const all = ganz.filter(da);
@@ -571,7 +573,7 @@ export function sonnenWerte(tag: WeatherDay | undefined, lat: number, jetzt: Dat
 
 /** The sun's height over the horizon through the day: its arc, sunrise and sunset, the highest point, and where it stands now. */
 function Sonnenbogen_({ tag, lat, jetzt, hoehe = 104 }: { tag: WeatherDay | undefined; lat: number; jetzt: Date; hoehe?: number }) {
-  const [ref, W] = useBreite(); const uid = useId().replace(/[^a-zA-Z0-9]/g, ''); const [wahl, setWahl] = useState<number | null>(null);   // chosen minute of the day
+  const [ref, W] = useBreite('sonne'); const uid = useId().replace(/[^a-zA-Z0-9]/g, ''); const [wahl, setWahl] = useState<number | null>(null);   // chosen minute of the day
   const zeiger = useWahl(wahl, setWahl, (a, b) => Math.abs(a - b) <= 60);
   const s = sonnenWerte(tag, lat, jetzt);
   if (!s || !tag) return <div className="wx" ref={ref}><p className="wx-leer">Sonnenaufgang und Sonnenuntergang sind gerade nicht bekannt.</p></div>;

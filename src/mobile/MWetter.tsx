@@ -75,6 +75,7 @@ export function MWetter({ now }: { now: Date }) {
   const alerts = useMemo(() => (d?.hourly.length && reicht ? weatherAlerts(d, jetzt).filter((al) => al.kind !== 'trocken' && al.kind !== 'feucht') : []), [d, jetzt, reicht]);   // (what the dew point means stands in the answers for the workshop)
   const satz = useMemo(() => wettersatz(d, jetzt, true), [d, jetzt]);   // (the warnings stand right under it)
   const warnungen = alerts.filter((al) => al.level === 'warn').slice(0, 2);   // these stand in the first card; the notes follow at the end of the page
+  const weitere = alerts.filter((al) => !warnungen.includes(al));
   const plan = useSolarplan(now, dreiTage);
   const fenster = plan.result.best?.mark;
   const turn = sunTurn(d, now);
@@ -114,10 +115,10 @@ export function MWetter({ now }: { now: Date }) {
       <Karte title="Wetter" icon={<ISun />} right={cur?.art === 'vorhersage' ? 'laut Vorhersage' : undefined}>
         {cur ? (
           <>
-            <div className="row" style={{ gap: 14 }}><WetterBild code={cur.code} isDay={cur.isDay} width={92} /><div className="col grow"><b className="m-big">{fmtNum(cur.temp)} °C</b><span className="small muted">{wmo(cur.code).label}{cur.feels !== undefined ? ` · gefühlt ${fmtNum(cur.feels)} °C` : ''}</span></div></div>
+            <div className="row" style={{ gap: 14 }}><WetterBild code={cur.code} isDay={cur.isDay} width={92} /><div className="col grow"><b className="m-big">{fmtNum(cur.temp)} °C</b><span className="small muted">{wmo(cur.code).label}{cur.feels !== undefined ? <> · <span className="m-wx-gefuehlt">gefühlt {fmtNum(cur.feels)} °C</span></> : null}</span></div></div>
             {satz ? <p className="small m-wx-satz">{satz}</p> : null}
             {warnungen.map((al) => <div key={al.kind} className="m-wx-warn" {...tipp(() => zuHinweis(al))}><HinweisZeichen level={al.level} size={16} /><span className="small"><b>{al.title}</b> {al.detail}</span></div>)}
-            {alerts.length > warnungen.length ? <div className="m-wx-warn m-wx-warn--mehr" {...tipp(() => document.getElementById('wx-karte-hinweise')?.scrollIntoView({ block: 'start' }))}><HinweisZeichen level="info" size={16} /><span className="small">{warnungen.length ? (alerts.length - warnungen.length === 1 ? 'und ein weiterer Hinweis' : `und ${alerts.length - warnungen.length} weitere Hinweise`) : alerts.length === 1 ? `${alerts[0].title}: ein Hinweis aus der Vorhersage` : `${alerts.length} Hinweise aus der Vorhersage`}</span></div> : null}
+            {weitere.length ? <div className="m-wx-warn m-wx-warn--mehr" {...tipp(() => document.getElementById('wx-karte-hinweise')?.scrollIntoView({ block: 'start' }))}><HinweisZeichen level="info" size={16} /><span className="small">{weitere.length === 1 ? <><b>{weitere[0].title}</b> {weitere[0].detail.split(':')[0]}</> : warnungen.length ? `und ${weitere.length} weitere Hinweise` : `${weitere.length} Hinweise aus der Vorhersage`}</span></div> : null}
             <div className="m-wx-werte">
               <div className="m-stat"><span><IWind />Wind</span><b>{fmtNum(cur.wind)} km/h</b><small>{cur.windDir !== undefined ? <><WindPfeil grad={cur.windDir} size={12} />{windAus(cur.windDir)}</> : null}{cur.windDir !== undefined && cur.gust !== undefined ? ' · ' : ''}{cur.gust !== undefined ? `Böen ${fmtNum(cur.gust)}` : cur.windDir === undefined ? 'in 10 m Höhe' : ''}</small></div>
               <div className="m-stat"><span><IDrop />Luftfeuchte</span><b>{cur.humidity !== undefined ? `${zahl(cur.humidity)} %` : '–'}</b><small>{cur.humidity !== undefined ? `draußen · Wolken ${zahl(cur.cloud)} %` : `Bewölkung ${fmtNum(cur.cloud)} %`}</small></div>

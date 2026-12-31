@@ -24,6 +24,8 @@ export function terminFelder(a: Pick<Appointment, 'at' | 'allDay'>): Terminfelde
   if (a.allDay) return { tag: a.at.slice(0, 10), zeit: '' };
   const d = new Date(a.at); return Number.isFinite(d.getTime()) ? { tag: tagText(d), zeit: zeitText(d) } : { tag: '', zeit: '' };
 }
+/** The hour that is stored when the chosen one does not exist on that day (the clocks go forward: 02:30 becomes 03:30), else undefined. */
+export function andereZeit(f: Terminfelder): string | undefined { const z = terminZeit(f); if (!z || z.allDay) return undefined; const { zeit } = terminFelder(z); return zeit === f.zeit.slice(0, 5) ? undefined : zeit; }
 /** What a new one starts with: the moment that was tapped on the band, else the next full hour, late in the evening tomorrow at nine. */
 export function terminStart(now: Date, at?: number): Terminfelder {
   const d = new Date(at ?? now); if (at === undefined) { if (d.getHours() >= 21) { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); } else d.setHours(d.getHours() + 1, 0, 0, 0); }

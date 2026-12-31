@@ -24,7 +24,7 @@ import { weich } from './gehen';
  * Sizes: src/styles/runde/heute.css. Colours: the look (bogenglas.css, „Runde 3c: tagesband“).
  */
 const STUNDE = 3600_000;
-const SPURHOEHE = 21, LAUFHOEHE = 6, ZEITWEITE = 40, TAGWEITE = 92;
+const SPURHOEHE = 21, LAUFHOEHE = 6, ZEITHOEHE = 1.24;
 
 /** `null`: nothing to draw, so there is no field. */
 export function useTagesband(now: Date): Band | null {
@@ -62,21 +62,28 @@ function geheZu(p: Bandpunkt) {
 }
 const WOHIN: Record<Bandpunkt['art'], string> = { ergebnis: 'Druck öffnen', druck: 'Druck öffnen', aufgabe: 'Aufgabe zeigen', termin: 'Termin öffnen', wartung: 'Gerät öffnen' };
 
-function useBreite(): [RefObject<HTMLDivElement | null>, number] {
-  const ref = useRef<HTMLDivElement | null>(null); const [w, setW] = useState(0);
+/** The width of the picture and its small type in px, as last measured: whoever comes back to the page draws it once, not twice. */
+const zuletzt = { feld: { w: 0, f: 12 }, strich: { w: 0, f: 13 } };
+function useBreite(art: keyof typeof zuletzt): [RefObject<HTMLDivElement | null>, number, number] {
+  const ref = useRef<HTMLDivElement | null>(null); const [{ w, f }, setMass] = useState(zuletzt[art]);
   useLayoutEffect(() => {
-    const el = ref.current; if (!el) return; const lies = () => setW(Math.round(el.clientWidth)); lies();
+    const el = ref.current; if (!el) return;
+    const lies = () => { const n = { w: Math.round(el.clientWidth), f: parseFloat(getComputedStyle(el).fontSize) || 12 }; zuletzt[art] = n; setMass((m) => (n.w === m.w && n.f === m.f ? m : n)); }; lies();
     if (typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(lies); ro.observe(el); return () => ro.disconnect();
-  }, []);
-  return [ref, w];
+  }, [art]);
+  return [ref, w, f];
 }
 let stift: CanvasRenderingContext2D | null | undefined;
-/** how wide the words of an event are, in px (the font of .tb-wort, with a little to spare) */
-function wortweite(p: Bandpunkt): number {
+/** how wide a text is in px, in the small type of the band (`f` px), with a little to spare */
+function textweite(text: string, f: number): number {
   if (stift === undefined) stift = document.createElement('canvas').getContext('2d');
-  if (!stift) return (p.zeit.length + p.text.length + 1) * 7 + 16;
-  stift.font = '600 12.5px Inter, system-ui, sans-serif'; return Math.ceil(stift.measureText(`${p.zeit} `).width + stift.measureText(p.text).width * 0.985) + 20;
+  if (!stift) return text.length * f * 0.58;
+  stift.font = `600 ${f * 1.04}px Inter, system-ui, sans-serif`; return stift.measureText(text).width;
 }
+/** ... the words of an event (.tb-wort) */
+const wortweite = (p: Bandpunkt, f: number): number => Math.ceil(textweite(`${p.zeit} `, f) + textweite(p.text, f) * 0.985) + 20;
+/** ... an hour on the phone's line (.tb-zeit; every digit is as wide as a 0) */
+const zeitweite = (t: string, f: number): number => Math.ceil(textweite(t.replace(/\d/g, '0'), f)) + 7;
 
 const prozent = (x: number) => `${(x * 100).toFixed(3)}%`;
 /** The ground of the line: day, night, and the low sun between them, in the colours of the sky band of the weather world. Without a forecast it is plain. */
@@ -120,15 +127,15 @@ export function Tageslinie({ b, w, jede = 2, still }: { b: Band; w: number; jede
 
 /** The phone's card: the line with the hour of every event above it, no words (they stand in the rows below it on that page). */
 export function Tagesstrich({ b }: { b: Band }) {
-  const [ref, w] = useBreite();
+  const [ref, w, f] = useBreite('strich');
   // the first hour of a new day says it („morgen 06:20“): late in the evening the weekday on the axis falls into the place of „jetzt“
-  const neu = b.punkte.find((p) => p.voll !== p.zeit)?.key, a = useMemo(() => legeAus(b.punkte, w, (i) => (b.punkte[i].key === neu || b.punkte[i].danach ? TAGWEITE : ZEITWEITE), { spuren: 2, knapp: TAGWEITE, luft: 2 }), [b, w, neu]);
-  const fenster = b.fenster?.titel ?? b.spaeter;
+  const neu = b.punkte.find((p) => p.voll !== p.zeit)?.key, a = useMemo(() => legeAus(b.punkte, w, (i) => zeitweite(b.punkte[i][b.punkte[i].key === neu ? 'voll' : 'zeit'], f), { spuren: 2, knapp: Infinity, luft: 2 }), [b, w, f, neu]);
+  const fenster = (b.fenster?.titel ?? b.spaeter)?.replace(/≈ (\S+) kWh/, '≈\u00a0$1\u00a0kWh');   // (a line never ends with the sign)
   return (
     <>
       <div className="tb-bild tb-strich" ref={ref} role="img" aria-label={`Von jetzt bis in die Nacht: ${bandSatz(b)}.`}>
-        {b.punkte.length ? <div className="tb-worte" style={{ height: Math.max(1, a.spuren) * 16 }}>{a.plaetze.map((l) => <span key={l.key} className="tb-zeit" data-rechts={l.rechts || undefined} style={{ left: l.links, width: l.breite, top: l.spur * 16 }}>{b.punkte.find((p) => p.key === l.key)?.[l.key === neu ? 'voll' : 'zeit']}</span>)}</div> : <p className="small muted">Bis in die Nacht steht nichts mit Uhrzeit an.</p>}
-        {b.punkte.map((p) => { const l = a.plaetze.find((x) => x.key === p.key); return l ? <i key={p.key} className="tb-pfahl" data-art={p.art} style={{ left: prozent(p.x), top: l.spur * 16 + 3, bottom: 42 }} /> : null; })}
+        {b.punkte.length ? <div className="tb-worte" style={{ height: `${Math.max(1, a.spuren) * ZEITHOEHE}em` }}>{a.plaetze.map((l) => <span key={l.key} className="tb-zeit" data-rechts={l.rechts || undefined} style={{ left: l.links, width: l.breite, top: `${l.spur * ZEITHOEHE}em` }}>{b.punkte.find((p) => p.key === l.key)?.[l.key === neu ? 'voll' : 'zeit']}</span>)}</div> : <p className="small muted">Bis in die Nacht steht nichts mit Uhrzeit an.</p>}
+        {b.punkte.map((p) => { const l = a.plaetze.find((x) => x.key === p.key); return l ? <i key={p.key} className="tb-pfahl" data-art={p.art} style={{ left: prozent(p.x), top: `calc(${l.spur * ZEITHOEHE}em + 3px)`, bottom: 42 }} /> : null; })}
         <Tageslinie b={b} w={w} jede={w < 560 ? 4 : 2} still />
       </div>
       {fenster ? <button type="button" className="tb-wetter xs muted" onClick={() => navigate({ world: 'wetter' })}><ISun width={14} height={14} aria-hidden /><span className="grow">{fenster}</span><IChevR width={14} height={14} aria-hidden /></button> : null}
@@ -186,12 +193,12 @@ export function TerminKnopf({ className = '' }: { className?: string }) {
 }
 
 export function Tagesfeld({ now, b }: { now: Date; b: Band }) {
-  const [ref, w] = useBreite(); const { openSheet, toggleMaintenance, tickTermin } = useStore(useShallow((s) => ({ openSheet: s.openSheet, toggleMaintenance: s.toggleMaintenance, tickTermin: s.tickTermin })));
+  const [ref, w, f] = useBreite('feld'); const { openSheet, toggleMaintenance, tickTermin } = useStore(useShallow((s) => ({ openSheet: s.openSheet, toggleMaintenance: s.toggleMaintenance, tickTermin: s.tickTermin })));
   const { prints, devices, spools, projects, appointments } = useStore(useShallow((s) => ({ prints: s.prints, devices: s.devices, spools: s.spools, projects: s.projects, appointments: s.appointments })));
   const minute = Math.floor(now.getTime() / 60_000);
   // the next print that cannot start because its spool is too short: a warning, so it stands beside the hours, and only then
   const mangel = useMemo(() => druckplan({ prints, devices, spools }, minute * 60_000).queue.filter((q) => rolleWaehlen(q.reason)), [prints, devices, spools, minute]);
-  const a = useMemo(() => legeAus(b.punkte, w, (i) => wortweite(b.punkte[i])), [b, w]);
+  const a = useMemo(() => legeAus(b.punkte, w, (i) => wortweite(b.punkte[i], f)), [b, w, f]);
   const platz = new Map(a.plaetze.map((p) => [p.key, p])), ohne = b.punkte.filter((p) => a.ohne.includes(p.key));
   const terminProjekt = (aid: string) => { const pid = appointments.find((x) => x.id === aid)?.projectId; return pid ? projects.find((p) => p.id === pid && !p.deletedAt)?.name : undefined; };
   const zeilen: Zusatz[] = [

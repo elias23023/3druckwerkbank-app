@@ -20,6 +20,7 @@ export const LIMITS = { entries: Number(process.env.WB_MAX_ENTRIES) || 50_000, r
 const DELETED_DAYS = 180; // an empty row stays this long; at the limit of rows the oldest go earlier, down to a quarter of it
 const STREAM_BYTES = 64 * 1024; // what may wait for a slow live channel (a line is about 60 bytes)
 const MAX_LOADS = 8; // answers with a whole workshop under way per account
+const MAX_PULLS = 64; const SMALL_PULL = 256 * 1024; // ... and answers with what is new: after a save every open window and device of an account asks at once
 const READER_BYTES = 64 * 1024; // the whole request of a reader: one settings entry is a few hundred bytes
 const SAME_ID = new Intl.Collator('en', { sensitivity: 'base' }); // roughly how the column `id` compares: without case and accents
 
@@ -67,19 +68,32 @@ export function sameJson(a, b) {
  *   - written after `base` and different: NOT stored, named in `conflicts` with what is stored, so the sender can merge and try again
  *   - the own settings never conflict (only their owner writes them); a change the server itself put in place of the sent one
  *     (`held`: a booked print stays booked) is stored as ever; a stored entry nobody can read (`broken`) protects nothing
- * Returns { write, conflicts, same }: `write` in the order sent, each conflicting entry named once, `same` = how many changes were
- * left out because they equal what is stored.
+ * Returns { write, conflicts, same, left }: `write` in the order sent, each conflicting entry named once, `same` = how many changes
+ * were left out because they equal what is stored, `left` = which ones (`coll/id`).
  */
 export function sift(ops, stored, base) {
-  const write = []; const conflicts = []; const named = new Set(); let same = 0;
+  const write = []; const conflicts = []; const named = new Set(); const left = []; let same = 0;
   for (const op of ops) {
     const key = `${op.coll}/${op.id}`; const have = op.held || op.coll === 'settings' ? undefined : stored.get(key);
     if (!have || !(have.rev > base) || have.broken) { write.push(op); continue; }
     let equal = false; try { equal = sameJson(have.value, op.value); } catch { equal = false; /* nested too deep to compare: treated as different */ }
-    if (equal) { same += 1; continue; }
+    if (equal) { same += 1; left.push(key); continue; }
     if (!named.has(key)) { named.add(key); conflicts.push({ coll: op.coll, id: op.id, rev: have.rev, value: have.value, by: have.by ?? null }); }
   }
-  return { write, conflicts, same };
+  return { write, conflicts, same, left };
+}
+
+/**
+ * A booked print stays booked: a device that slept through the booking sends its old "still running" copy, and the stored one takes
+ * its place (`held`). `booked`: id -> { rev, value } of the stored booked prints among `ops`. A sender whose `base` covers the
+ * booking knew it: it takes its own booking back ("Rückgängig" stands for eight seconds, the save goes out after one), and the print
+ * runs again together with its spool and its printer. Refused, the two came back alone and the printer stayed busy for ever.
+ */
+export function keepBooked(ops, booked, base) {
+  return ops.map((o) => {
+    const have = o.coll === 'prints' && o.value && o.value.booked !== true ? booked.get(o.id) : undefined;
+    return have && (base === null || have.rev > base) ? { ...o, value: have.value, held: true } : o;
+  });
 }
 
 /**
@@ -271,8 +285,9 @@ export function mountWorkshops(api, d) {
   api.get('/workshops/:id/items', wrap(async (req, res) => {
     const { u, id, role } = await access(req);
     // The answer can be 40 MB and stays in memory until the browser has taken it: fourteen that nobody read took 850 MB.
-    oneMoreBody(req, res, `laden:${u.id}`, MAX_LOADS);
-    const since = Math.max(0, Number(req.query.since) || 0);
+    // What is new since a revision is mostly tiny and counted apart; when it is large it needs one of the same eight places (below).
+    const since = Math.max(0, Number(req.query.since) || 0); const load = () => oneMoreBody(req, res, `laden:${u.id}`, MAX_LOADS);
+    if (since === 0) load(); else oneMoreBody(req, res, `nachladen:${u.id}`, MAX_PULLS);
     // the revision first: a change committed between the two reads is then delivered again with the next pull instead of being skipped
     const { rev, tidied } = await one('SELECT rev, tidied_rev AS tidied FROM workshops WHERE id = ?', [id]).then((r) => ({ rev: Number(r.rev), tidied: Number(r.tidied) }));
     // Deletions after `since` whose rows are gone (see dropEmpty): this browser has to load everything. 404 because that is the answer
@@ -283,7 +298,8 @@ export function mountWorkshops(api, d) {
     // `by`: the account that wrote the entry last (null if unknown), so the app can say who changed something
     const mine = `u${u.id}`;
     const parts = rows.filter((r) => r.coll !== 'settings' || r.id === mine).map((r) => `{"coll":"${r.coll}","id":${JSON.stringify(r.id)},"rev":${Number(r.rev)},"by":${r.updated_by === null || r.updated_by === undefined ? 'null' : Number(r.updated_by)},"value":${Number(r.deleted) || r.json === null ? 'null' : r.json}}`);
-    res.type('json').send(`{"ok":true,"rev":${rev},"role":"${role}","items":[${parts.join(',')}]}`);
+    const text = `{"ok":true,"rev":${rev},"role":"${role}","items":[${parts.join(',')}]}`; if (since > 0 && text.length > SMALL_PULL) load();
+    res.type('json').send(text);
   }));
 
   // session, role and write limit before the (possibly large) body is read
@@ -332,29 +348,32 @@ export function mountWorkshops(api, d) {
     // A booked print stays booked: a device that slept through the booking (closed, offline) would otherwise send its old "still running"
     // copy and the material could be booked a second time. Its copy is replaced by the stored one, which every device then loads again.
     // This comes first: a print put in place here is stored as ever and is never a conflict.
-    const { rev, kept, conflicts, wrote } = await inTx(async (conn) => {
+    const { rev, kept, conflicts, left, wrote } = await inTx(async (conn) => {
       // The row of the workshop first, locked: the saves of one workshop go one after the other from here on, so two requests at the
       // same moment cannot both look at the entries before either has written (and both pass).
-      const [[ws]] = await conn.execute('SELECT rev FROM workshops WHERE id = ? FOR UPDATE', [id]);
+      const [[ws]] = await conn.execute('SELECT rev, tidied_rev AS tidied FROM workshops WHERE id = ? FOR UPDATE', [id]);
       if (!ws) fail(404, 'Werkstatt nicht gefunden.'); // deleted since the role was read
       // the role once more: it was read before the change arrived, and a change can be under way for minutes. A member removed or made a
       // reader in the meantime must not finish it.
       const [[now]] = await conn.execute('SELECT role FROM members WHERE workshop_id = ? AND user_id = ? LOCK IN SHARE MODE', [id, u.id]);
       if (!now) fail(404, 'Werkstatt nicht gefunden.');
       if (now.role === 'reader' && role !== 'reader') readOnly();
-      const old = clean.filter((o) => o.coll === 'prints' && o.value && o.value.booked !== true); let list = clean; let kept = false;
+      const old = clean.filter((o) => o.coll === 'prints' && o.value && o.value.booked !== true); let list = clean; let kept = false; let left = []; // (`left`: which entries of the request are not in the account as sent and are no conflict either; the browser needs it for the grams of a print two people ended)
       if (old.length) {
-        const [rows] = await conn.query(`SELECT id, json FROM items WHERE workshop_id = ? AND coll = 'prints' AND deleted = 0 AND id IN (${old.map(() => '?').join(',')}) FOR UPDATE`, [id, ...old.map((o) => o.id)]);
-        const booked = new Map(); for (const r of rows) { try { const v = JSON.parse(r.json); if (v && v.booked === true) booked.set(String(r.id), v); } catch { /* unreadable: nothing to protect */ } }
-        if (booked.size) { kept = true; list = clean.map((o) => (o.coll === 'prints' && o.value && o.value.booked !== true && booked.has(o.id) ? { ...o, value: booked.get(o.id), held: true } : o)); }
+        const [rows] = await conn.query(`SELECT id, json, rev FROM items WHERE workshop_id = ? AND coll = 'prints' AND deleted = 0 AND id IN (${old.map(() => '?').join(',')}) FOR UPDATE`, [id, ...old.map((o) => o.id)]);
+        const booked = new Map(); for (const r of rows) { try { const v = JSON.parse(r.json); if (v && v.booked === true) booked.set(String(r.id), { rev: Number(r.rev), value: v }); } catch { /* unreadable: nothing to protect */ } }
+        list = keepBooked(clean, booked, base); left = list.filter((o) => o.held).map((o) => `prints/${o.id}`); if (left.length) kept = true;
       }
       let conflicts = [];
       if (base !== null) {
         // only entries written after `base` can conflict, so only those are read (and locked): mostly none
+        // A sender from before the rows of deleted entries went (see dropEmpty): an entry without a row may be one of them. It is named
+        // as deleted; the sender then asks for what is new, is told to load anew, and lays both together as with any deletion.
+        const early = base > 0 && base < Number(ws.tidied);
         const ask = list.filter((o) => !o.held && o.coll !== 'settings'); const stored = new Map();
         for (const coll of new Set(ask.map((o) => o.coll))) {
           const ids = [...new Set(ask.filter((o) => o.coll === coll).map((o) => o.id))];
-          const [rows] = await conn.query(`SELECT id, json, rev, deleted, updated_by FROM items WHERE workshop_id = ? AND coll = ? AND rev > ? AND id IN (${ids.map(() => '?').join(',')}) FOR UPDATE`, [id, coll, base, ...ids]);
+          const [rows] = await conn.query(`SELECT id, json, rev, deleted, updated_by FROM items WHERE workshop_id = ? AND coll = ? AND rev > ? AND id IN (${ids.map(() => '?').join(',')}) FOR UPDATE`, [id, coll, early ? 0 : base, ...ids]);
           for (const r of rows) {
             const have = { rev: Number(r.rev), value: null, by: r.updated_by === null || r.updated_by === undefined ? null : Number(r.updated_by) };
             if (!Number(r.deleted) && r.json !== null) { try { have.value = JSON.parse(r.json); } catch { have.broken = true; /* unreadable: nothing to protect */ } }
@@ -363,20 +382,21 @@ export function mountWorkshops(api, d) {
             const hits = ids.includes(String(r.id)) ? [String(r.id)] : ids.filter((x) => SAME_ID.compare(x.trimEnd(), String(r.id).trimEnd()) === 0);
             for (const x of hits) stored.set(`${coll}/${x}`, have);
           }
+          if (early) for (const x of ids) if (!stored.has(`${coll}/${x}`)) stored.set(`${coll}/${x}`, { rev: Number(ws.tidied), value: null, by: null });
         }
         const out = sift(list, stored, base); list = out.write; conflicts = out.conflicts;
         // Left out because it equals the newer stored entry: the server kept its own, as with a booked print, and `kept` tells the
         // sender to load. It has to: that entry was written after its `base`, in a revision it has not seen, and when nothing of
         // the request is stored the revision in the answer alone (base + 1, as after a plain save) would not show that.
-        if (out.same) kept = true;
+        if (out.same) { kept = true; left = [...left, ...out.left]; }
       }
       // nothing left to store (every change conflicted, or is what is stored already): no new revision
-      if (!list.length) return { rev: Number(ws.rev), kept, conflicts, wrote: false };
+      if (!list.length) return { rev: Number(ws.rev), kept, conflicts, left, wrote: false };
       await checkRoom(conn, id, list);
-      return { rev: await writeItems(conn, id, u.id, list), kept, conflicts, wrote: true };
+      return { rev: await writeItems(conn, id, u.id, list), kept, conflicts, left, wrote: true };
     });
     if (wrote) tell(id, { rev, by: u.id, client: kept ? '' : str(req.body?.client, 40) }); // kept: the sender has to load what the server kept as well
-    res.json({ ok: true, rev, kept, ...(conflicts.length ? { conflicts } : {}) });
+    res.json({ ok: true, rev, kept, ...(kept ? { left } : {}), ...(conflicts.length ? { conflicts } : {}) });
   }));
 
   // live channel: one small message per change, the browser then fetches what is new

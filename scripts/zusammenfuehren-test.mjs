@@ -1,7 +1,7 @@
 // node scripts/zusammenfuehren-test.mjs
 // Two people, one entry: the rules of src/lib/zusammenfuehren.ts, without a browser and without a server.
 import assert from 'node:assert/strict';
-import { merge3, sameValue, fieldWords, entryWords, memberWords, mergeNotice, foreignNotice, foreignWhat, settleProject, settleSpool, doubledBy, wokenPrints } from '../src/lib/zusammenfuehren.ts';
+import { merge3, sameValue, fieldWords, entryWords, memberWords, mergeNotice, foreignNotice, foreignWhat, settleProject, settleSpool, settlePrinter, touchedBy, countedBy, doubledBy, wokenPrints } from '../src/lib/zusammenfuehren.ts';
 
 let n = 0; const ok = (name) => { n += 1; console.log('OK ' + name); };
 const base = { id: 'p1', name: 'Gartenhaus', notes: '', stage: 'Idee', tags: ['holz'], island: { kind: 'bibliothek', libraryId: 'werkstatt' }, updatedAt: '2026-12-30T10:00:00.000Z',
@@ -297,6 +297,15 @@ ok('gleicher Inhalt, egal in welcher Reihenfolge der Schlüssel');
   ok('... zweimal gewogen: das spätere Gewicht gilt');
   r = M(weigh(spool, 300, 5), spool, book(weigh(spool, 300, 5), 40, 9)); assert.equal(r.value.remainingGrams, 460);
   ok('... das Wiegen hier zurückgenommen, dort 40 g gebucht: 500 weniger 40');
+  // one stamp for the last booking does not tell which ones the scales had seen: every booking has its own time
+  for (const [m, t] of [[weigh(spool, 460, 5), book(book(spool, 40, 1), 60, 9)], [book(book(spool, 40, 1), 60, 9), weigh(spool, 460, 5)]]) assert.equal(M(spool, m, t).value.remainingGrams, 400);
+  for (const [m, t] of [[weigh(spool, 448, 5), book(weigh(spool, 450, 1), 50, 9)], [book(weigh(spool, 450, 1), 50, 9), weigh(spool, 448, 5)]]) assert.equal(M(spool, m, t).value.remainingGrams, 398);
+  ok('... eine Buchung vor dem Wiegen, eine danach: nur die zweite geht ab, auch wenn beide gewogen haben');
+  // the answer to a save was lost: what the account has is my own first booking
+  r = M(spool, book(book(spool, 100, 1), 60, 3), book(spool, 100, 1)); assert.equal(r.value.remainingGrams, 340); assert.equal(r.value.handBookings.length, 2); assert.equal(r.value.notes.split('\n').length, 2);
+  r = M(spool, book(book(spool, 100, 1), 60, 3), book(book(spool, 100, 1), 20, 4)); assert.equal(r.value.remainingGrams, 320); assert.equal(r.value.notes.split('\n').length, 3);
+  assert.equal(M(spool, book(weigh(spool, 450, 1), 60, 3), weigh(spool, 450, 1)).value.remainingGrams, 390);
+  ok('eine Buchung, die das Konto schon hat (die Antwort ging verloren), geht kein zweites Mal ab');
   // old entries without stamps, and lists that have no amounts
   assert.equal(M({ ...spool }, { ...spool, remainingGrams: 460 }, { ...spool, remainingGrams: 440 }).value.remainingGrams, 400);
   r = merge3(spool, { ...spool, remainingGrams: 460 }, { ...spool, remainingGrams: 440 }); assert.equal(r.value.remainingGrams, 460); assert.deepEqual(r.kept, ['remainingGrams']);
@@ -318,6 +327,20 @@ ok('gleicher Inhalt, egal in welcher Reihenfolge der Schlüssel');
   const ab = { ...druck, status: 'abgebrochen', gramsUsed: 20, finishedAt: T(30) }, th = fertig(50), m = merge3(druck, ab, th, { coll: 'prints' }); assert(m.booked);
   assert.equal(M(b, nach(20, 1), nach(50, 2), { doubled: doubledBy([{ base: druck, mine: ab, theirs: th, merged: m.value }], 'spools', 's1', b) }).value.remainingGrams, 450);
   ok('... hier abgebrochen, dort gebucht: es gilt die Buchung, einmal');
+
+  // the scales and the prints: only a print the scales had not seen goes off, by the time it was booked (its end is hours before)
+  { const at = (p, m) => ({ ...p, takenAt: T(m) }), sp = (g, r, m, w) => ({ ...b, remainingGrams: g, reservedGrams: r, ...(m ? { drawnAt: T(m) } : {}), ...(w ? { weighedAt: T(w) } : {}) });
+    const C = (mine, theirs, p, l = [p]) => M(b, mine, theirs, countedBy(l, 'spools', 's1', b)).value.remainingGrams; const x40 = fertig(40);
+    // booked by both, weighed by me in between
+    assert.equal(C(sp(395, 0, 1, 5), sp(460, 0, 9), { base: druck, mine: at(x40, 1), theirs: at(x40, 9), merged: at(x40, 1) }), 395);
+    // booked only there: after my weighing, before it, and a print the merge did not touch
+    assert.equal(C(sp(395, 50, 0, 5), sp(460, 0, 9), { base: druck, mine: druck, theirs: at(x40, 9), merged: x40 }), 355);
+    assert.equal(C(sp(395, 50, 0, 5), sp(460, 0, 3), { base: druck, mine: druck, theirs: at(x40, 3), merged: x40 }), 395);
+    // (booked before the prints had a time of their own: the stamp of the spool, as until now)
+    assert.equal(C(sp(395, 50, 0, 5), sp(460, 0, 9), { base: druck, mine: druck, theirs: x40, merged: x40 }), 355);
+    const g = { id: 'd', hoursTotal: 10 }, h = countedBy([{ base: druck, mine: druck, theirs: at(x40, 9), merged: x40 }], 'devices', 'd', g);
+    assert.equal(merge3(g, { ...g, hoursTotal: 200, hoursSetAt: T(5) }, { ...g, hoursTotal: 12 }, { coll: 'devices', ...h }).value.hoursTotal, 202);
+    ok('gewogen und Drucke gebucht: ab geht, was nach dem Wiegen gebucht wurde und diese Seite nicht schon hat, ebenso Druckstunden'); }
 
   // chance: two sides, many steps, against one person who did it all in order
   let z = 7; const rnd = (k) => { z = (z * 1103515245 + 12345) % 2147483648; return z % k; };
@@ -346,5 +369,28 @@ ok('gleicher Inhalt, egal in welcher Reihenfolge der Schlüssel');
   assert.deepEqual(w.map((x) => [x.id, x.status, 'finishedAt' in x]), [['a', 'wartend', false]]);
   assert.equal(wokenPrints(p, { id: 'p1' }, [pr()]).length, 1); assert.equal(wokenPrints({ id: 'p1' }, { id: 'p1' }, [pr()]).length, 0);
   ok('Projekt aus dem Papierkorb zurück: nur die Drucke, die das Löschen aus der Reihe nahm, warten wieder');
+}
+// ---- two people, the same print ----
+{
+  const w = { id: 'x', name: 'Clip', status: 'wartend', spoolId: 'r', printerId: 'd', gramsPlanned: 100, estimatedMinutes: 60 }, los = { ...w, status: 'läuft', startedAt: '2026-12-30T10:00:00.000Z' }, P = (b, m, t) => merge3(b, m, t, { coll: 'prints' });
+  const fertig = { ...los, status: 'fertig', booked: true, gramsUsed: 100, finishedAt: '2026-12-30T11:00:00.000Z' }, weg = { ...w, status: 'abgebrochen', finishedAt: '2026-12-30T10:05:00.000Z' }, andere = { ...w, spoolId: 'r2', gramsPlanned: 80, name: 'Clip 2' };
+  let r = P(w, weg, los); assert.equal(r.value.status, 'läuft'); assert(r.stays && r.same); r = P(w, los, weg); assert.equal(r.value.status, 'läuft'); assert(r.back && !r.same); assert.equal('finishedAt' in r.value, false);
+  ok('aus der Reihe genommen und gleichzeitig gestartet: der Druck läuft, egal wer zuerst da war');
+  for (const an of [los, fertig]) { r = P(w, an, andere); assert.equal(r.value.spoolId, 'r'); assert.equal(r.value.gramsPlanned, 100); assert.equal(r.value.name, 'Clip 2'); assert(r.kept.includes('spoolId')); assert(!r.same); }
+  r = P(w, andere, los); assert.equal(r.value.spoolId, 'r'); assert.equal(r.value.status, 'läuft'); assert.equal(r.value.name, 'Clip 2');
+  assert.equal(P(w, los, { ...w, spoolId: undefined, material: 'PLA' }).value.spoolId, undefined); // (the spool was deleted there: the print does not name it any more)
+  ok('andere Rolle eingetragen, während der Druck startete: er druckt mit der, mit der er gestartet ist');
+  r = P(fertig, los, { ...fertig, projectId: 'p' }); assert.equal(r.value.booked, undefined); assert.equal(r.value.status, 'läuft'); assert.equal(r.value.projectId, 'p'); assert.equal(P(fertig, { ...fertig, projectId: 'p' }, los).value.booked, undefined);
+  assert(P(los, { ...los, resultDue: true }, fertig).booked);
+  ok('eine Buchung, die beide kannten, lässt sich zurücknehmen; eine, die hier niemand sah, bleibt');
+  const t = touchedBy([{ base: w, mine: andere, theirs: los, merged: r.value }, { base: w, mine: w, theirs: { ...w, spoolId: 'r9' }, merged: w }]); assert.deepEqual([...t.spools].sort(), ['r', 'r2']); assert.deepEqual([...t.printers], ['d']);
+  const d = { id: 'd', status: 'druckt' }; assert.equal(settlePrinter(d, [w, fertig]).status, 'bereit'); assert.equal(settlePrinter(d, [los]), d); assert.equal(settlePrinter({ ...d, status: 'bereit' }, [los]).status, 'druckt'); assert.equal(settlePrinter({ ...d, status: 'wartung' }, [los]).status, 'wartung');
+  ok('ein Drucker druckt genau dann, wenn ein Druck auf ihm läuft');
+}
+// ---- an appointment: the moment and "whole day" are one value ----
+{
+  const a = { id: 'a', title: 'T', at: '2027-01-04T09:00:00.000Z' }, stunde = { ...a, at: '2027-01-05T23:30:00.000Z' }, tag = { ...a, at: '2027-01-08T00:00:00.000Z', allDay: true }, M = (m, t) => merge3(a, m, t, { coll: 'appointments' }).value;
+  assert.deepEqual(M(stunde, tag), stunde); assert.deepEqual(M(tag, stunde), tag); assert.deepEqual(M({ ...a, title: 'Neu' }, tag), { ...tag, title: 'Neu' }); assert.deepEqual(M(tag, { ...a, title: 'Neu' }), { ...tag, title: 'Neu' });
+  ok('Termin: wer ihn verlegt, bestimmt auch, ob er ganztägig ist');
 }
 console.log(`${n} Gruppen bestanden`);

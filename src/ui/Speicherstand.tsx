@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { flushStore, storeWriteFailed, useStore } from '../store';
 import { useAuth } from '../lib/cloud';
 import { fmtNum, mehr } from '../lib/format';
+import { istSafariTab } from '../lib/pwa';
 import { FAST_VOLL, belegung, fotosJeProjekt, speicherHinweis, speicherSchritt, SCHRITT_WORT, GRENZE, type Belegung, type Schritt } from '../lib/speicher';
 import { isDemo, storageName } from '../lib/workspace';
 import type { Project } from '../types';
@@ -34,6 +35,7 @@ export function Speicherstand({ takt, sichern, zeig }: { takt: unknown; /** the 
   const [weg, setWeg] = useState(0);
   const { b, voll, schritt, fotos, kopie } = useSpeicherlage(`${String(takt)}|${weg}`);
   const papierkorb = useStore((s) => s.projects.some((p) => p.deletedAt)); const openSheet = useStore((s) => s.openSheet); const closeSheet = useStore((s) => s.closeSheet);
+  const auth = useAuth(); const siebenTage = !isDemo && !auth.user && !auth.last && istSafariTab();   // (an account that is known here has the entries on the server)
   const satz = speicherHinweis(b, voll, schritt, mb); const eng = voll || b.anteil >= FAST_VOLL;
   const kopieWeg = () => { try { localStorage.removeItem(KOPIE); } catch { /* no storage */ } flushStore(true); setWeg(weg + 1); };
   return (
@@ -54,6 +56,7 @@ export function Speicherstand({ takt, sichern, zeig }: { takt: unknown; /** the 
       </div> : null}
       {kopie > 2 ? <div {...weich('speicher-kopie')} className="row small"><span className="grow">Kopie nach einem Fehler beim Start <span className="muted">· {mb(kopie)}</span></span><button type="button" className="btn btn--sm btn--ghost" onClick={kopieWeg}><ITrash width={12} height={12} aria-hidden /> Entfernen</button></div> : null}
       <span className="xs muted">{isDemo ? 'Die Beispiel-Werkstatt liegt nur in diesem Browser.' : 'Die Daten liegen in diesem Browser. Bist du angemeldet, zusätzlich in deinem Konto.'}</span>
+      {siebenTage ? <span className="xs">Safari löscht, was diese Seite hier speichert, wenn du sie sieben Tage lang nicht benutzt: Lade regelmäßig eine Sicherung herunter{auth.configured ? ' oder melde dich an' : ''}.</span> : null}
     </div>
   );
 }

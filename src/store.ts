@@ -4,7 +4,8 @@ import { STAGES } from './types';
 import type { Appointment, ArchiveReport, Device, DeviceKind, EnergyEntry, HistoryEvent, HistoryType, Milestone, PersistedState, PrintJob, Project, Settings, ShoppingItem, Spool, Task, Version, VersionStatus, WeatherCache, MaintenanceItem } from './types';
 import { makeSeed, makeEmptySeed, DEFAULT_SETTINGS, NO_PLACE } from './seed';
 import { isDemo, storageName } from './lib/workspace';
-import { id, nowIso, clamp, fmtGrams, resultLabel } from './lib/format';
+import { id, nowIso, clamp, fmtGrams, mehr, resultLabel } from './lib/format';
+import { davonHier, flicken } from './lib/sicherung';
 import { projektBedarf } from './lib/bedarf';
 import { aufMorgen, hake, hakenHinweis, wartungHinweis } from './lib/heuteplan';
 import { druckEnde, bleibendeEntwuerfe, entwuerfeZurueck, projektbilanz, stationBeimStart } from './lib/buchung';
@@ -13,7 +14,7 @@ import { offer, dropNotice, currentNotice } from './lib/notice';
 import { rolleLeer, druckFilament } from './lib/rollenform';
 import { aufStand } from './lib/weather';
 import { werkstattSpeicher } from './lib/speicher';
-import { doubledBy, merge3 } from './lib/zusammenfuehren';
+import { countedBy, merge3, settlePrinter, settleSpool, touchedBy } from './lib/zusammenfuehren';
 import { bogenNurZumSchreiben, leserJetzt, leserSatz } from './lib/lesen';
 
 export const taskDraftKey = (projectId: string) => 'aufgabe:' + projectId;
@@ -42,7 +43,7 @@ export type SheetKind =
   | { kind: 'ort' }
   | { kind: 'materialrat'; zweck?: import('./lib/materialrat').Zweck }   // which material for what (src/ui/Materialrat.tsx)
   | { kind: 'inseln'; archiv?: boolean; /** the templates instead: a click begins a project from one */ vorlagen?: boolean }   // (Runde 3) every project island at one glance (src/ui/AlleInseln.tsx)
-  | { kind: 'jahrbuch' }   // the book of the years and the picture of a year (src/ui/Jahrbuch.tsx)
+  | { kind: 'jahrbuch'; /** the year it opens with; without one the newest that has something to show */ year?: number }   // the book of the years and the picture of a year (src/ui/Jahrbuch.tsx)
   /** what is stored where, and the way to delete the account (src/ui/Datenschutz.tsx) */
   | { kind: 'datenschutz' } | { kind: 'werkstatt' }
   /** an appointment or a reminder (src/forms/TerminForm.tsx); `at`: the moment a new one starts with (ms) */
@@ -59,7 +60,7 @@ export interface Store extends PersistedState {
   pauseUndo: (id: number, paused: boolean) => void;
   // settings / data mgmt
   setSettings: (patch: Partial<Settings>) => void; setLocation: (loc: Settings['location']) => void; setWeather: (w: WeatherCache) => void;
-  resetDemo: () => void; exportJson: () => string; importJson: (text: string, mode?: 'ersetzen' | 'hinzufuegen') => { ok: boolean; error?: string; added?: number };
+  resetDemo: () => void; exportJson: () => string; importJson: (text: string, mode?: 'ersetzen' | 'hinzufuegen', /** files that were missing here and are stored again (old number -> new address): put into the entries that name them */ neu?: Map<string, string>) => { ok: boolean; error?: string; added?: number };
   // projects
   upsertProject: (p: Project) => void; deleteProject: (pid: string) => void; duplicateProject: (pid: string) => string;
   toggleFavorite: (pid: string) => void; setProgress: (pid: string, progress: number, manual?: boolean) => void; setStage: (pid: string, stage: Project['stage']) => void;
@@ -204,7 +205,8 @@ const speicher = werkstattSpeicher({
     storeWriteFailed = !ok; if (ok || Date.now() - quotaWarned <= 60_000) return; quotaWarned = Date.now();
     setTimeout(() => { const n = offer('Speicher des Browsers ist voll: Neues geht beim Schließen verloren.', 'Was tun?', () => { dropNotice(n); useStore.getState().openSheet({ kind: 'einstellungen', focus: 'speicher' }); }); }, 0);
   },
-  eintrag: (base, mine, theirs, coll, prints) => merge3(base, mine, theirs, { coll, doubled: coll && prints ? doubledBy(prints, coll, String((mine ?? theirs)?.id), base) : undefined }).value,
+  eintrag: (base, mine, theirs, coll, prints) => merge3(base, mine, theirs, { coll, ...(coll && prints ? countedBy(prints, coll, String((mine ?? theirs)?.id), base) : {}) }).value,
+  passt: (coll, x, prints, drucke) => { const t = touchedBy(drucke); return coll === 'spools' ? (t.spools.has(String(x.id)) ? settleSpool(x, prints) : x) : t.printers.has(String(x.id)) ? settlePrinter(x, prints) : x; },
   fremd: () => anderesFenster(),
 });
 /** Another window wrote the shared text: read it if no account keeps the windows in step (src/lib/cloud.ts knows, and sets this). */
@@ -220,7 +222,7 @@ export const useStore = create<Store>()(
     (set, get) => {
       const updProject = (pid: string, fn: (p: Project) => Project) => set((s) => ({ projects: s.projects.map((p) => (p.id === pid ? touch(fn(p)) : p)) }));
       // the numbers of a project's report, the same reckoning the opened project shows (src/lib/buchung.ts) ...
-      const berichtZahlen = (pid: string) => { const s = get(), b = projektbilanz(pid, s.prints, s.spools, s.devices, s.settings); return { printsTotal: b.prints, printsFailed: b.failed, gramsUsed: Math.round(b.grams * 10) / 10, hours: Math.round(b.hours * 10) / 10, costEur: b.costEur }; };
+      const berichtZahlen = (pid: string) => { const s = get(), b = projektbilanz(pid, s.prints, s.spools, s.devices, s.settings); return { printsTotal: b.prints, printsFailed: b.failed, printsCancelled: b.cancelled, gramsUsed: Math.round(b.grams * 10) / 10, hours: Math.round(b.hours * 60) / 60, costEur: b.costEur }; };
       // ... and again when a print that still ran at the closing ends (closing lets it run on): the archive knew nothing of it
       const berichtNach = (pid: string) => { const s = get(); if (!s.projects.find((p) => p.id === pid)?.archivedAt || !s.reports.some((r) => r.projectId === pid)) return; const z = berichtZahlen(pid), last = s.reports.find((r) => r.projectId === pid); set({ reports: s.reports.map((r) => (r === last ? { ...r, ...z } : r)) }); };
       const updSpool = (sid: string, fn: (sp: Spool) => Spool) => set((s) => ({ spools: s.spools.map((sp) => (sp.id === sid ? fn(sp) : sp)) }));
@@ -311,17 +313,17 @@ export const useStore = create<Store>()(
         // Live-Abgleich: Daten ersetzen, die Oberfläche (offene Panels, Entwürfe) bleibt unberührt
         applyLive: (j, andere) => { if (andere) forgetSteps(); set((s) => normalizeOver(j, s)); if (andere) flushStore(); /* (another workshop: its predecessor does not stay in the storage a moment longer) */ },   // (entries that did not change stay the same objects: src/lib/live.ts hands in the whole workshop for one foreign change)
         applyCloudState: (j) => { forgetSteps(); set((s) => ({ ...normalizeState(j), ui: { ...s.ui, sheet: s.ui.sheet && ['konto', 'einstellungen', 'bereich', 'ueber'].includes(s.ui.sheet.kind) ? s.ui.sheet : undefined } })); flushStore(); },
-        importJson: (text, mode = 'ersetzen') => {
+        importJson: (text, mode = 'ersetzen', neu = new Map()) => {
           try {
             const j = JSON.parse(text);
             if (!j || j.version !== 1 || !Array.isArray(j.projects)) return { ok: false, error: 'Das ist keine Sicherung der 3Druckwerkbank.' };
             if (mode === 'hinzufuegen') {
               // zusammenführen: nur Einträge, deren Kennung es noch nicht gibt; Einstellungen bleiben
               const n = normalizeState(j); const cur = get(); let added = 0;
-              const join = <T extends { id: string }>(have: T[], more: T[]) => { const ids = new Set(have.map((x) => x.id)); const extra = more.filter((x) => !ids.has(x.id)); added += extra.length; return [...have, ...extra]; };
+              const join = <T extends { id: string }>(have: T[], more: T[]) => { const ids = new Set(have.map((x) => x.id)); const extra = more.filter((x) => !ids.has(x.id)); added += extra.length; return [...flicken(have, neu), ...extra]; }; const ergaenzt = davonHier(cur, neu);
               const next = { projects: join(cur.projects, n.projects), devices: join(cur.devices, n.devices), spools: join(cur.spools, n.spools), tasks: join(cur.tasks, n.tasks), prints: join(cur.prints, n.prints), reports: join(cur.reports, n.reports), appointments: join(cur.appointments, n.appointments), shopping: join(cur.shopping, n.shopping), energy: join(cur.energy ?? [], n.energy ?? []) };
-              if (added) set(next);   // nothing new: nothing is touched, so there is nothing to take back either
-              return { ok: true, added };
+              if (added || ergaenzt) set(next);   // nothing new: nothing is touched, so there is nothing to take back either
+              return { ok: true, added: added + ergaenzt };
             }
             set((s) => ({ ...normalizeState(j), ui: { ...s.ui, sheet: undefined, drafts: bleibendeEntwuerfe(s.ui.drafts) } }));
             return { ok: true };
@@ -497,7 +499,7 @@ export const useStore = create<Store>()(
           const p = get().prints.find((x) => x.id === prid); if (!p || p.booked || !(p.status === 'wartend' || p.status === 'läuft' || p.status === 'geplant')) return;
           const ran = p.status === 'läuft'; const end = ran ? druckEnde(p, Date.now()) : undefined;
           const used = ran && Number.isFinite(gramsUsed) && (gramsUsed as number) > 0 ? (gramsUsed as number) : 0;
-          set((s) => ({ prints: s.prints.map((x) => (x.id === prid ? { ...x, status: 'abgebrochen', finishedAt: end?.finishedAt ?? nowIso(), ...(used ? { gramsUsed: used } : {}) } : x)), devices: s.devices.map((d) => (d.id === p.printerId && ran ? { ...d, status: 'bereit', hoursTotal: d.hoursTotal + (end?.hours ?? 0) } : d)) }));
+          set((s) => ({ prints: s.prints.map((x) => (x.id === prid ? { ...x, status: 'abgebrochen', finishedAt: end?.finishedAt ?? nowIso(), ...(ran ? { takenAt: nowIso() } : {}), ...(used ? { gramsUsed: used } : {}) } : x)), devices: s.devices.map((d) => (d.id === p.printerId && ran ? { ...d, status: 'bereit', hoursTotal: d.hoursTotal + (end?.hours ?? 0) } : d)) }));
           if (p.spoolId && !p.booked) updSpool(p.spoolId, (sp) => ({ ...sp, remainingGrams: Math.max(0, sp.remainingGrams - used), reservedGrams: Math.max(0, sp.reservedGrams - p.gramsPlanned), heldAt: nowIso(), ...(used ? { drawnAt: nowIso() } : {}) }));
           if (ran && p.projectId) { get().addHistory(p.projectId, 'druck', `Druck abgebrochen: ${p.name}`, used ? `${used} g verbraucht` : 'kein Material gebucht'); berichtNach(p.projectId); }
         },
@@ -513,7 +515,7 @@ export const useStore = create<Store>()(
           const used = Number.isFinite(gramsUsed) && (gramsUsed as number) >= 0 ? (gramsUsed as number) : p.gramsPlanned;
           // the end is when the estimated time ran out, not when the result is booked (often the next morning); the printer worked until then, a failed print booked early only until now
           const end = druckEnde(p, Date.now());
-          set((s) => ({ prints: s.prints.map((x) => (x.id === prid ? { ...x, status: 'fertig', result, finishedAt: end.finishedAt, gramsUsed: used, booked: true, ...(s.prints.some((o) => o.booked) ? {} : { bookedAt: nowIso() }) } : x)), devices: s.devices.map((d) => (d.id === p.printerId ? { ...d, status: 'bereit', hoursTotal: d.hoursTotal + end.hours } : d)) }));
+          set((s) => ({ prints: s.prints.map((x) => (x.id === prid ? { ...x, status: 'fertig', result, finishedAt: end.finishedAt, gramsUsed: used, booked: true, takenAt: nowIso(), ...(s.prints.some((o) => o.booked) ? {} : { bookedAt: nowIso() }) } : x)), devices: s.devices.map((d) => (d.id === p.printerId ? { ...d, status: 'bereit', hoursTotal: d.hoursTotal + end.hours } : d)) }));
           if (p.spoolId) updSpool(p.spoolId, (sp) => ({ ...sp, remainingGrams: Math.max(0, sp.remainingGrams - used), reservedGrams: Math.max(0, sp.reservedGrams - p.gramsPlanned), drawnAt: nowIso() }));
           if (p.projectId) {
             const label = result === 'erfolg' ? 'erfolgreich' : result === 'fehldruck' ? 'Fehldruck' : 'mit Nacharbeit';
@@ -645,7 +647,7 @@ export const useStore = create<Store>()(
       wrap('deleteShopping', (sid: string) => `${genannt(get().shopping.find((x) => x.id === sid)?.title, 'Eintrag')} von der Einkaufsliste entfernt`);
       wrap('deleteEnergy', () => 'Eintrag gelöscht');
       wrap('resetDemo', () => (isDemo ? 'Demodaten zurückgesetzt' : 'Werkstatt geleert'));
-      wrap('importJson', (_t: string, mode?: string) => (mode === 'hinzufuegen' ? 'Einträge aus der Datei hinzugefügt' : 'Daten importiert'));
+      wrap('importJson', (_t: string, mode?: string, neu?: Map<string, string>) => { const n = mode === 'hinzufuegen' && neu ? davonHier(get(), neu) : 0; return n ? `Aus der Datei ergänzt: ${mehr(n, 'fehlende Datei', 'fehlende Dateien')}` : mode === 'hinzufuegen' ? 'Einträge aus der Datei hinzugefügt' : 'Daten importiert'; });
       return api;
     },
     {

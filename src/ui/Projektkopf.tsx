@@ -3,24 +3,23 @@ import { useShallow } from 'zustand/react/shallow';
 import { projektbilanz } from '../lib/buchung';
 import { fmtDuration, fmtEur, fmtGrams, fmtNum, mehr } from '../lib/format';
 import { archiveReports } from '../lib/jahrbuch';
+import { projekttaten, type Tatart } from '../lib/projekttaten';
 import { navigate } from '../router';
 import { useStore } from '../store';
 import type { Project } from '../types';
 import { ProgressDial } from './Glass';
-import { IArchive, IBolt, IClock, ICopy, IFlag, ILayers, IPrinter, ISpool, IStar } from './Icons';
+import { IArchive, IBolt, ICal, IClock, ICopy, IFlag, ILayers, IPrinter, ISpool, IStar } from './Icons';
+import { useNurLesen } from './Lesen';
 import type { Menuepunkt } from './Mehrmenue';
 
-/** The rarely used actions of the opened project, the same list on both shells. `ohneAbschluss`: closing already is the main button. */
+const ZEICHEN: Record<Tatart, (p: Project) => ReactNode> = {
+  meilensteine: () => <IFlag aria-hidden />, druck: () => <IPrinter aria-hidden />, favorit: (p) => <IStar aria-hidden fill={p.favorite ? 'currentColor' : 'none'} />, duplizieren: () => <ICopy aria-hidden />,
+  vorlage: () => <ILayers aria-hidden />, kalender: () => <ICal aria-hidden />, abschliessen: () => <IArchive aria-hidden />,
+};
+/** The menu "Mehr" of the opened project, the same on both shells (the list: src/lib/projekttaten.ts). `ohneAbschluss`: closing already is the main button. */
 export function useProjekttaten(p: Project, ohneAbschluss: boolean): Menuepunkt[] {
-  const { openSheet, duplicateProject, setTemplate, toggleFavorite } = useStore(useShallow((s) => ({ openSheet: s.openSheet, duplicateProject: s.duplicateProject, setTemplate: s.setTemplate, toggleFavorite: s.toggleFavorite })));
-  return [
-    { key: 'meilensteine', text: 'Meilensteine', zeichen: <IFlag aria-hidden />, tun: () => openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'meilensteine' }) },
-    ...(p.archivedAt ? [] : [{ key: 'druck', text: 'Druck planen', zeichen: <IPrinter aria-hidden />, tun: () => openSheet({ kind: 'neuerDruck', projectId: p.id }) }]),
-    { key: 'favorit', text: p.favorite ? 'Kein Favorit mehr' : 'Als Favorit', zeichen: <IStar aria-hidden fill={p.favorite ? 'currentColor' : 'none'} />, tun: () => toggleFavorite(p.id) },
-    { key: 'duplizieren', text: 'Duplizieren', zeichen: <ICopy aria-hidden />, tun: () => { const nid = duplicateProject(p.id); if (nid) navigate({ world: 'projekte', projectId: nid }); } },
-    { key: 'vorlage', text: p.isTemplate ? 'Keine Vorlage mehr' : 'Als Vorlage', zeichen: <ILayers aria-hidden />, tun: () => setTemplate(p.id, !p.isTemplate) },
-    ...(p.archivedAt || ohneAbschluss ? [] : [{ key: 'abschliessen', text: 'Abschließen', zeichen: <IArchive aria-hidden />, tun: () => openSheet({ kind: 'abschliessen', projectId: p.id }) }]),
-  ];
+  const taten = useStore(useShallow((s) => ({ openSheet: s.openSheet, duplicateProject: s.duplicateProject, setTemplate: s.setTemplate, toggleFavorite: s.toggleFavorite }))), nurLesen = useNurLesen();
+  return projekttaten(p, taten, (projectId) => navigate({ world: 'projekte', projectId }), { ohneAbschluss, nurLesen }).map((x) => ({ ...x, zeichen: ZEICHEN[x.key](p) }));
 }
 
 /** How far it is, once it has begun: the dial opens the milestones, where the percentage is set as well. */
@@ -34,10 +33,11 @@ export function Fortschritt({ p }: { p: Project }) {
 export function Projektzahlen({ p }: { p: Project }) {
   const { prints, spools, devices, settings, reports } = useStore(useShallow((s) => ({ prints: s.prints, spools: s.spools, devices: s.devices, settings: s.settings, reports: s.reports })));
   const b = projektbilanz(p.id, prints, spools, devices, settings), r = p.archivedAt ? archiveReports({ projects: [p], reports }).get(p.id) : undefined;
-  const w = r ? { n: r.printsTotal, fehl: r.printsFailed, g: r.gramsUsed, h: r.hours, kwh: 0, eur: r.costEur } : { n: b.prints + b.cancelled, fehl: b.failed + b.cancelled, g: b.grams, h: b.hours, kwh: b.kwh, eur: b.costEur };
-  if (!w.n) return null;
+  // one way of counting, open or closed: prints with a result, of them failed, and the cancelled ones apart (their grams are in the sums). A report from before 12/2026 names no cancelled ones: the prints of the project know them.
+  const w = r ? { n: r.printsTotal, fehl: r.printsFailed, aus: r.printsCancelled ?? b.cancelled, g: r.gramsUsed, h: r.hours, kwh: r.printsTotal === b.prints ? b.kwh : 0, eur: r.costEur } : { n: b.prints, fehl: b.failed, aus: b.cancelled, g: b.grams, h: b.hours, kwh: b.kwh, eur: b.costEur };
+  if (!w.n && !w.aus) return null;
   const teile: [string, ReactNode, string][] = [
-    ['drucke', <IPrinter aria-hidden />, `${mehr(w.n, 'Druck', 'Drucke')}${w.fehl ? `, ${fmtNum(w.fehl)} misslungen` : ''}`],
+    ['drucke', <IPrinter aria-hidden />, [w.n ? mehr(w.n, 'Druck', 'Drucke') : '', w.fehl ? mehr(w.fehl, 'Fehldruck', 'Fehldrucke') : '', w.aus ? mehr(w.aus, 'Abbruch', 'Abbrüche') : ''].filter(Boolean).join(', ')],
     ['material', <ISpool aria-hidden />, fmtGrams(w.g)], ['zeit', <IClock aria-hidden />, fmtDuration(w.h * 60)],
     ...(w.kwh > 0 ? [['strom', <IBolt aria-hidden />, `${fmtNum(w.kwh, w.kwh < 1 ? 2 : 1)} kWh`] as [string, ReactNode, string]] : []),
     ['kosten', null, `≈ ${fmtEur(w.eur)}`],

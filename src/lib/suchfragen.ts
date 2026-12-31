@@ -6,6 +6,7 @@
  */
 import type { Appointment, Device, PrintJob, Project, ShoppingItem, Spool, Task, WeatherData } from '../types';
 import { DRYING_PROFILES } from '../types';
+import { fehlend } from './bedarf';
 import { einkaufsbedarf } from './einkauf';
 import { fmtGrams, fmtTime, fold, mehr } from './format';
 import { ansteht, tagesAufgaben } from './heuteplan';
@@ -60,15 +61,22 @@ export function antworten(w: Fragewelt, frage: string, now: number): Suchantwort
   }
   // ---- shopping ----
   if (hat(q, / (einkauf\w*|kaufen|nachkaufen|besorgen|bestellen|knapp|leer|geht aus|ausgeht) /) && !mat && !farbe) {
-    const wenig = regal.filter((s) => fastLeer(s) && s.remainingGrams >= 0.5), { vorschlaege } = einkaufsbedarf([], wenig.map((rolle) => ({ rolle, frei: freiGramm(rolle) })), w.shopping, now), offen = w.shopping.filter((x) => !x.done);
+    const wenig = regal.filter((s) => fastLeer(s) && s.remainingGrams >= 0.5), { vorschlaege, unterwegs } = einkaufsbedarf(fehlend(w.projects, w.spools, w.prints), wenig.map((rolle) => ({ rolle, frei: freiGramm(rolle) })), w.shopping, now, regal.map((rolle) => ({ rolle, frei: freiGramm(rolle) }))), offen = w.shopping.filter((x) => !x.done);
     const n = vorschlaege.length + offen.length;
-    return [{ id: 'f-einkauf', title: n ? `Einkauf: ${mehr(n, 'Eintrag', 'Einträge')}` : 'Nichts ist knapp', subtitle: [...vorschlaege.map((b) => `${b.rolle.label} fast leer`), ...offen.map((x) => x.title)].slice(0, 3).join(', ') || 'Auch die Einkaufsliste ist leer', ziel: { art: 'welt', welt: 'material' } }];
+    if (!n && unterwegs.length) return [{ id: 'f-einkauf', title: `${unterwegs[0].rolle.label} ist besorgt`, subtitle: 'Die neue Rolle fehlt noch im Regal', ziel: { art: 'welt', welt: 'material' } }];
+    return [{ id: 'f-einkauf', title: n ? `Einkauf: ${mehr(n, 'Eintrag', 'Einträge')}` : 'Nichts ist knapp', subtitle: [...vorschlaege.map((b) => (b.art === 'fehlt' ? `${b.rolle.label}, ${fmtGrams(b.gramm)} fehlen` : `${b.rolle.label} fast leer`)), ...offen.map((x) => x.title)].slice(0, 3).join(', ') || 'Auch die Einkaufsliste ist leer', ziel: { art: 'welt', welt: 'material' } }];
   }
+  // ---- from which heat a material gives way ----
+  if (mat && MATERIALWERTE[M] && hat(q, / (weich|schmilzt|verformt|hitzefest) /) && hat(q, / (wann|ab|grad|temperatur|wieviel|viel) /) && !hat(q, / (duese|bett|drucken) /))
+    return [{ id: 'f-weich', title: `${M} wird ab etwa ${MATERIALWERTE[M].weich} °C weich`, subtitle: 'Richtwert, mehr unter „Wird warm“', ziel: { art: 'rat', zweck: 'hitze' } }];
   // ---- which material for what ----
+  // (a thing of the workshop that carries every word in its name is meant, not the question: "halterung petg" is „Halterung PETG Router“)
+  const heisstSo = [...w.projects.filter((p) => !p.deletedAt).map((p) => p.name), ...w.prints.map((p) => p.name), ...w.tasks.map((t) => t.title), ...w.devices.map((d) => d.name), ...regal.map((s) => s.label)].some((n) => { const k = klar(n); return worte.every((x) => k.includes(x)); });
   const zweck = ZWECKE.find(([, r]) => hat(q, r))?.[0];
-  if (zweck && !farbe && (hat(q, / (material\w*|filament\w*|woraus|kunststoff|nehmen|nehme|geeignet\w*|drucken) /) || (mat && worte.length > 1 && !hat(q, / (wieviel|viel|menge|gramm|rest) /))) && !hat(q, / (lackier\w*|kleben|lueft\w*|wetter|heute) /)) {
+  if (zweck && !farbe && !heisstSo && (hat(q, / (material\w*|filament\w*|woraus|kunststoff|nehmen|nehme|geeignet\w*|drucken) /) || (mat && worte.length > 1 && !hat(q, / (wieviel|viel|menge|gramm|rest) /))) && !hat(q, / (lackier\w*|kleben|lueft\w*|wetter|heute) /)) {
     const r = rat(zweck), g = mat ? r.gut.find((x) => x.m === M) : r.gut[0];
-    return [{ id: 'f-rat', title: mat && !g ? (r.nicht?.m === M ? `Nicht ${M}: ${r.nicht.warum}` : `${r.wort}: besser ${r.gut[0].m}`) : `${r.wort}: ${zweck === 'essen' ? 'mit Vorsicht' : g!.m}`, subtitle: zweck === 'essen' ? 'Kein Druck ist von selbst lebensmittelecht' : (g ?? r.gut[0]).warum, ziel: { art: 'rat', zweck } }];
+    const warnt = mat && !g && (r.nicht?.m === M || (zweck === 'essen' && M === 'ASA')) ? r.nicht!.satz ?? `Nicht ${M}: ${r.nicht!.warum}` : '';
+    return [{ id: 'f-rat', title: warnt || `${r.wort}: ${zweck === 'essen' ? 'mit Vorsicht' : g ? g.m : `besser ${r.gut[0].m}`}`, subtitle: zweck === 'essen' ? 'Kein Druck ist von selbst lebensmittelecht' : (g ?? r.gut[0]).warum, ziel: { art: 'rat', zweck } }];
   }
   // ---- how much, where ----
   if ((mat || farbe) && rollen.length && (nur(/^(wieviel|menge|gramm|kilo|rest|vorrat|bestand|uebrig|frei|rolle|rollen|filament|liegt|steckt|finde|regal)$/) || worte.every((x) => FRAGEWOERTER.has(x) || x === mat || x === 'nylon' || FARBEN.test(x) || /^(wieviel|menge|gramm|kilo|rest|vorrat|bestand|uebrig|frei|rolle|rollen|filament|liegt|steckt|finde|regal)$/.test(x)))) {
@@ -78,7 +86,7 @@ export function antworten(w: Fragewelt, frage: string, now: number): Suchantwort
   }
   if (mat && !rollen.length && hat(q, / (wieviel|wie viel|habe|hab|noch|wo|rest) /)) return [{ id: 'f-menge', title: `Kein ${name} im Regal`, ziel: { art: 'welt', welt: 'material' } }];
   // ---- care, appointments (before the prints: "wann ist die wartung fertig") ----
-  if (hat(q, / (wartung\w*|warten|reinigen|schmieren) /)) {
+  if (hat(q, / (wartung\w*|reinigen|schmieren) /) || (hat(q, / warten /) && hat(q, / (muss|soll|drucker|geraet\w*) /) && !hat(q, / drucke? /))) {   // ("welche drucke warten" asks for the queue)
     const m = wartungsTermine(w.devices, tag, 24 * 365)[0];
     return [m ? { id: 'f-wartung', title: `Nächste Wartung: ${m.m.title}`, subtitle: `${m.d.name}, ${m.wann}`, ziel: { art: 'geraet', deviceId: m.d.id } } : { id: 'f-wartung', title: 'Keine Wartung steht an', ziel: { art: 'welt', welt: 'druck' } }];
   }

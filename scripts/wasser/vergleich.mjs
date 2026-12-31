@@ -194,7 +194,7 @@ async function compare(name, pages, custom, scopeSel = null, quietIfEqual = fals
   return n;
 }
 // everything that can be tapped or focused, tagged so that both pages agree on the order
-const TAPPABLE = 'button, a, input, select, textarea, [role="button"], .btn, .pill, .check, .m-row--click, .item--click, .sim-item, .tile, .m-ico, .m-back, .brand, .cmd__item, .link, .toast__undo, .wa-mulde--tipp, .wa-perle, .wa-haken';
+const TAPPABLE = 'button, a, input, select, textarea, [role="button"], .btn, .pill, .check, .m-row--click, .item--click, .tile, .m-ico, .m-back, .brand, .cmd__item, .link, .toast__undo, .wa-mulde--tipp, .wa-perle, .wa-haken';
 async function states(name, pages, custom) {
   if (a.engine !== 'chromium') return;
   const cdp = []; for (const p of pages) { const c = await p.context().newCDPSession(p); await c.send('DOM.enable'); await c.send('CSS.enable'); cdp.push(c); }

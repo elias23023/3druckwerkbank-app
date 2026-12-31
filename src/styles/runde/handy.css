@@ -103,12 +103,14 @@
 .m-shell .m-seiteninsel--material { right: 10px; width: 86px; }   /* (ends above the figure in the tile below) */
 .m-shell .m-seiteninsel--wetter { top: 8px; right: 22px; width: 104px; }
 .m-shell .m-kachel > .m-kachel__insel { grid-row: 1 / span 2; width: 52px; height: auto; margin: -6px -2px -6px -6px; pointer-events: none; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, .42)); }
-.m-shell .m-main:has(.jahrbuch--leer) .m-seiteninsel { display: none; }   /* (the empty year book shows the same island) */
 @media (orientation: landscape) and (max-height: 500px) { .m-shell .m-seiteninsel { display: none; } }
+
+/* under 380 px the words of the weather reach under its island: it is smaller there */
+@media (max-width: 379px) { .m-shell .m-seiteninsel--wetter { width: 84px; right: 16px; } }
 
 /* ---- Narrow phones (360 px) ---- nothing is cut or breaks in the middle of a word group */
 @media (max-width: 374px) {
-  .m-shell .m-today .tk__wx .xs { letter-spacing: 0; white-space: nowrap; }
+  .m-shell .m-today .tk__wx .xs { white-space: nowrap; }
   .m-shell .m-main .m-wx-werte .m-stat small { white-space: normal; overflow: visible; text-wrap: balance; }
 }
 

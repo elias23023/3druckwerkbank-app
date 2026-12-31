@@ -9,7 +9,7 @@
  *   Ergebnis buchen > Wird gedruckt > Blockiert > station. With `lauf` (laeufe, src/lib/tagwerk.ts) what the printer reports counts before the estimate.
  * - `projekteStand`: the quiet sentence on the sign of the Projekte main island ("2 Ideen", "3 Projekte, 1 in Arbeit").
  * - `sortiere`: the orders of the overview sheet.
- * - `archivHeu`, `archivMonate`, `wiederentdeckt`: search, months and the daily find of the archive.
+ * - `archivHeu`, `wiederentdeckt`: search and the daily find of the archive.
  */
 import type { ArchiveReport, PrintJob, Project, Stage } from '../types';
 import type { Lauf } from './tagwerk';
@@ -105,15 +105,6 @@ export const findet = (heu: string, frage: string) => { const w = falte(frage).s
 export function archivHeu(p: Pick<Project, 'name' | 'type' | 'tags' | 'areas' | 'description' | 'archivedAt'> & Partial<Pick<Project, 'experiences'>>, report: Pick<ArchiveReport, 'result' | 'lessons'> | undefined, materials: readonly string[], printers: readonly string[]) {
   const jahr = p.archivedAt ? new Date(p.archivedAt).getFullYear() : NaN;
   return falte([p.name, p.type, ...p.tags.map((t) => `#${t}`), ...p.areas, p.description ?? '', ...(p.experiences ?? []), report?.result ?? '', ...(report?.lessons ?? []), ...materials, ...printers, Number.isFinite(jahr) ? String(jahr) : ''].join(' '));
-}
-
-export interface Monat { key: string; kurz: string; lang: string; n: number }
-const mKurz = new Intl.DateTimeFormat('de-AT', { month: 'short' }), mLang = new Intl.DateTimeFormat('de-AT', { month: 'long', year: 'numeric' });
-export const monatKey = (iso?: string) => { const d = iso ? new Date(iso) : undefined; return d && Number.isFinite(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : ''; };
-/** The last twelve months up to `now` (local calendar), oldest first, with the number of projects closed in each. */
-export function archivMonate(archived: readonly Pick<Project, 'archivedAt'>[], now: Date): Monat[] {
-  const zahlen = new Map<string, number>(); for (const p of archived) { const k = monatKey(p.archivedAt); if (k) zahlen.set(k, (zahlen.get(k) ?? 0) + 1); }
-  return Array.from({ length: 12 }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - (11 - i), 1); const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; return { key, kurz: mKurz.format(d).replace('.', ''), lang: mLang.format(d), n: zahlen.get(key) ?? 0 }; });
 }
 
 /**

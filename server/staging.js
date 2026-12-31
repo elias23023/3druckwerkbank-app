@@ -52,14 +52,39 @@ export function checkStagingStorage({ files, access }) {
   } catch { throw new Error('Die eigene Dateiablage der Baustelle fehlt, ist verlinkt oder nicht beschreibbar.'); }
 }
 
-// The periodic file sweep normally creates an auxiliary table when it is missing.
-// During the preview neither that DDL nor automatic file deletions are allowed.
-export function startupSteps(staging, { migrate, ensurePrivateAccounts, files, bambu }) {
-  const steps = [['private-accounts', ensurePrivateAccounts]];
-  if (!staging) {
-    steps.unshift(['migrate', migrate]);
-    steps.push(['sweep', () => files.startSweep()]);
-  }
+/**
+ * What `migrate` would still change, as the statements themselves, without changing anything: it runs with a stand-in for the
+ * database that answers questions and only notes the rest. So the list can never differ from what the program needs.
+ */
+export async function pendingSchema(migrate, q) {
+  const list = [];
+  await migrate(async (sql, params) => {
+    if (/^\s*SELECT\b/i.test(sql)) return q(sql, params);
+    const table = /^\s*CREATE TABLE IF NOT EXISTS (\w+)/i.exec(sql)?.[1];
+    if (table && (await q('SELECT 1 AS x FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [table])).length) return [];
+    list.push(sql.trim()); return [];
+  });
+  return list;
+}
+
+/**
+ * The staging site changes its tables only when it is told to (WERKBANK_SCHEMA=anlegen, or an archive packed with it, see
+ * scripts/paket.sh). Without that it compares: tables older than the program stop the start chain, and the log names the statements
+ * that are missing. It used to say nothing, looked healthy and answered every request for a workshop with an error.
+ */
+export function schemaCheck(migrate, q, log = console.error) {
+  let said = '';
+  return async () => {
+    const list = await pendingSchema(migrate, q); if (!list.length) return;
+    if (said !== list.join()) { said = list.join(); log(`note Die Tabellen der Baustelle sind älter als das Programm. Es fehlen ${list.length} Schritte (von Hand anlegen, oder einmal mit WERKBANK_SCHEMA=anlegen starten):\n${list.map((s) => `${s};`).join('\n')}`); }
+    throw Object.assign(new Error('schema'), { code: 'SCHEMA_OLD' });
+  };
+}
+
+// The periodic file sweep and the tidying of deleted entries remove things by themselves: never on the staging site.
+export function startupSteps(staging, { migrate, checkSchema, mayMigrate = false, ensurePrivateAccounts, files, ws, bambu }) {
+  const steps = [staging && !mayMigrate ? ['schema', checkSchema] : ['migrate', migrate], ['private-accounts', ensurePrivateAccounts]];
+  if (!staging) steps.push(['sweep', () => { files.startSweep(); ws.startTidy(); }]);
   steps.push(['bambu', () => bambu.startAll()]);
   return steps;
 }

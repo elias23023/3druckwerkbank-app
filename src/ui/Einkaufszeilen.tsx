@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { ShoppingItem, Spool } from '../types';
-import { einkaufsbedarf, einkaufsreihen, eintragFuer, nachbar, type Bedarf } from '../lib/einkauf';
+import { einkaufsbedarf, einkaufsreihen, eintragFuer, nachbar, rollenFuer, type Bedarf } from '../lib/einkauf';
 import { fmtEur, fmtGrams } from '../lib/format';
 import { fehlmengen } from '../lib/material';
 import { currentNotice, dropNotice, offer } from '../lib/notice';
@@ -23,7 +23,7 @@ export function useEinkauf() {
   return useMemo(() => {
     // (an empty spool nobody needs is not bought again by itself: it is asked for by a project, or it is put away as used up)
     const wenig = rollenordnung(imRegal(spools).filter((s) => rollenzustand(s, FAST_LEER_G) === 'wenig'), 'avail').map((rolle) => ({ rolle, frei: availableGrams(rolle) }));
-    return { ...einkaufsbedarf(fehlmengen(projects, spools, prints), wenig, shopping, tag), offen: shopping.filter((x) => !x.done).length };
+    return { ...einkaufsbedarf(fehlmengen(projects, spools, prints), wenig, shopping, tag, imRegal(spools).map((rolle) => ({ rolle, frei: availableGrams(rolle) }))), offen: shopping.filter((x) => !x.done).length };
   }, [spools, projects, prints, shopping, tag]);
 }
 
@@ -38,7 +38,7 @@ const VORSCHLAEGE = 3, EINTRAEGE = 6;
  */
 export function Einkaufsfeld({ alles = false }: { alles?: boolean }) {
   const { shopping, projects, openSheet, addShopping, deleteShopping } = useStore(useShallow((s) => ({ shopping: s.shopping, projects: s.projects, openSheet: s.openSheet, addShopping: s.addShopping, deleteShopping: s.deleteShopping })));
-  const { vorschlaege, gruende } = useEinkauf(); const nurLesen = useNurLesen();
+  const { vorschlaege, gruende, unterwegs } = useEinkauf(); const nurLesen = useNurLesen();
   const [neu, setNeu] = useState(''); const [auf, setAuf] = useState(false); const [ganz, setGanz] = useState(alles);
   const { offen, erledigt } = einkaufsreihen(shopping);
   const v = ganz ? vorschlaege : vorschlaege.slice(0, VORSCHLAEGE), o = ganz ? offen : offen.slice(0, EINTRAEGE), mehr = vorschlaege.length - v.length + offen.length - o.length;
@@ -47,11 +47,11 @@ export function Einkaufsfeld({ alles = false }: { alles?: boolean }) {
     const b = it.done ? undefined : gruende.get(it.id), projekt = projects.find((p) => p.id === it.projectId)?.name;
     const neben = b ? grund(b) : projekt ? `für ${projekt}` : '';
     return <div key={it.id} {...weich(it.id)} className={`ek-zeile m-shop${it.done ? ' ek-zeile--erledigt' : ''}`}>
-      <Check on={it.done} onClick={() => hakeEinkauf(it.id)} label={it.done ? `${it.title}: erledigt` : `${it.title}: offen`} />
+      <Check on={it.done} zu={nurLesen} onClick={() => hakeEinkauf(it.id)} label={it.done ? `${it.title}: erledigt` : `${it.title}: offen`} />
       <span className="ek-worte"><b>{it.title}{it.qty && it.qty !== '1' ? <i> × {it.qty}</i> : null}</b>{neben ? <small className={b ? 'ek-warm' : undefined}>{neben}</small> : null}</span>
       {it.url && /^https?:\/\//i.test(it.url) ? <a className="ek-link" href={it.url} target="_blank" rel="noreferrer noopener" title="Öffnet den Laden, bestellt nichts">Link</a> : null}
       {it.price ? <span className="ek-preis">{fmtEur(it.price)}</span> : null}
-      <button type="button" className="btn btn--icon btn--ghost ek-weg" aria-label={`${it.title} von der Liste entfernen`} title="Entfernen" onClick={() => deleteShopping(it.id)}><IX width={12} height={12} /></button>
+      <button type="button" className="btn btn--icon btn--ghost ek-weg" aria-label={`${it.title} von der Liste entfernen`} title="Entfernen" disabled={nurLesen} {...leseGrund(nurLesen)} onClick={() => deleteShopping(it.id)}><IX width={12} height={12} /></button>
     </div>;
   };
   // one list with keys: with the fold open, a ticked row moves below it instead of being built anew; the bought rows are only built while the fold is open
@@ -59,13 +59,18 @@ export function Einkaufsfeld({ alles = false }: { alles?: boolean }) {
     {v.map((b) => <div key={`v-${b.rolle.id}`} {...weich(`v-${b.rolle.id}`)} className="ek-zeile ek-zeile--vorschlag">
       <i className="ek-farbe" style={{ backgroundColor: b.rolle.colorHex }} aria-hidden="true" />
       <button type="button" className="ek-worte" onClick={() => openSheet({ kind: 'spule', spoolId: b.rolle.id })}><b>{b.rolle.label}</b><small className="ek-warm">{grund(b)}</small></button>
-      <button type="button" className="btn btn--sm ek-dazu" aria-label={`${b.rolle.label} auf die Einkaufsliste`} onClick={() => addShopping({ title: `${b.rolle.label} nachkaufen`, qty: '1', price: b.rolle.price, projectId: b.projectId, url: b.rolle.reorderUrl, spoolId: b.rolle.id })}><IPlus width={12} height={12} /> Liste</button>
+      <button type="button" className="btn btn--sm ek-dazu" aria-label={`${b.rolle.label} auf die Einkaufsliste`} disabled={nurLesen} {...leseGrund(nurLesen)} onClick={() => addShopping({ title: `${b.rolle.label} nachkaufen`, qty: String(b.art === 'fehlt' ? rollenFuer(b.gramm, b.rolle) : 1), price: b.rolle.price, projectId: b.projectId, url: b.rolle.reorderUrl, spoolId: b.rolle.id })}><IPlus width={12} height={12} /> Liste</button>
+    </div>)}
+    {unterwegs.map((b) => <div key={`u-${b.rolle.id}`} {...weich(`u-${b.rolle.id}`)} className="ek-zeile ek-zeile--vorschlag">
+      <i className="ek-farbe" style={{ backgroundColor: b.rolle.colorHex }} aria-hidden="true" />
+      <button type="button" className="ek-worte" onClick={() => openSheet({ kind: 'spule', spoolId: b.rolle.id })}><b>{b.rolle.label}</b><small>besorgt, noch nicht im Regal</small></button>
+      <button type="button" className="btn btn--sm ek-dazu" aria-label={`Neue Rolle wie ${b.rolle.label} anlegen`} disabled={nurLesen} {...leseGrund(nurLesen)} onClick={() => { merkeVorlage(b.rolle); openSheet({ kind: 'spule' }); }}><IPlus width={12} height={12} /> Rolle</button>
     </div>)}
     {[...o.map(zeile),
       ...(mehr > 0 ? [<button key="ek-mehr" type="button" className="ek-falte" onClick={() => setGanz(true)}>{mehr} weitere zeigen</button>] : []),
       ...(erledigt.length ? [<button key="ek-erledigt" type="button" data-einkauf-erledigt="" className="ek-falte" aria-expanded={auf} onClick={() => setAuf(!auf)}>Erledigt ({erledigt.length})</button>] : []),
       ...(auf ? erledigt.map(zeile) : [])]}
-    {!vorschlaege.length && !offen.length ? <p {...leer()} className="muted small ek-leer">{erledigt.length ? 'Alles besorgt.' : 'Nichts ist knapp, nichts auf der Liste.'}</p> : null}
+    {!vorschlaege.length && !offen.length && !unterwegs.length ? <p {...leer()} className="muted small ek-leer">{erledigt.length ? 'Alles besorgt.' : 'Nichts ist knapp, nichts auf der Liste.'}</p> : null}
     <div className="ek-neu">
       <input className="input" placeholder={nurLesen ? 'Nur lesen' : 'Noch etwas besorgen …'} readOnly={nurLesen} {...leseGrund(nurLesen)} aria-label="Auf die Einkaufsliste" enterKeyHint="done" value={neu} maxLength={80} onChange={(e) => setNeu(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') dazu(); }} />
       <button type="button" className="btn btn--sm ek-dazu" disabled={!neu.trim()} onClick={dazu}><IPlus width={12} height={12} /> Dazu</button>

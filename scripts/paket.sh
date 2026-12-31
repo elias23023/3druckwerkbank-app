@@ -36,6 +36,11 @@ NODE
 else
   cp server/package.json "$META/package.json"
 fi
+# WERKBANK_SCHEMA=anlegen bash scripts/paket.sh …: this one archive may bring the tables of the test database up to date (server/staging.js; the main site always does)
+if [ "${WERKBANK_SCHEMA:-}" = anlegen ]; then
+  node -e "const fs = require('fs'), f = process.argv[1]; fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), werkbankSchema: 'anlegen' }, null, 2))" "$META/package.json"
+  echo "Dieses Paket bringt die Tabellen der Baustelle auf seinen Stand"
+fi
 rm -f "$OUT"
 (cd "$META" && zip -q "$OUT" package.json)
 (cd server && zip -q -r "$OUT" package-lock.json ./*.js public)

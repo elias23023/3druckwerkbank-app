@@ -24,7 +24,7 @@ import { oneLine } from './text.js';
 import { migrateBackup, mountBackup } from './sicherung.js';
 
 import os from 'node:os';
-import { stagingDomain, isStaging, checkStagingDb, checkStagingStorage, stagingPaths, startupSteps } from './staging.js';
+import { stagingDomain, isStaging, checkStagingDb, checkStagingStorage, stagingPaths, startupSteps, schemaCheck } from './staging.js';
 
 /**
  * Configuration: environment variables win; otherwise the existing config of the PHP layer is read (same file, outside the web root:
@@ -68,7 +68,7 @@ function loadConfig() {
   return out;
 }
 const appFile = fileURLToPath(import.meta.url);
-const { werkbankTarget } = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+const { werkbankTarget, werkbankSchema = process.env.WERKBANK_SCHEMA } = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const onStaging = isStaging(appFile, werkbankTarget);
 const staging = onStaging ? stagingPaths(appFile, process.env) : null;
 if (onStaging) checkStagingDb(process.env);
@@ -163,15 +163,15 @@ const str = (v, max = 300) => (typeof v === 'string' ? v.slice(0, max) : '');
  */
 const sameEmail = (row, email) => (row && String(row.email ?? '').toLowerCase() === email ? row : null);
 
-/** Tables as created by the PHP layer; every step is repeatable. */
-async function migrate() {
+/** Tables as created by the PHP layer; every step is repeatable. Called with a stand-in for `q` it only tells what is missing (staging.js): questions as SELECT, nothing else reads. */
+async function migrate(q) {
   await q(`CREATE TABLE IF NOT EXISTS users (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, email VARCHAR(190) NOT NULL UNIQUE, password_hash VARCHAR(255) NULL, google_sub VARCHAR(64) NULL UNIQUE, name VARCHAR(120) NULL, avatar_url VARCHAR(500) NULL, email_verified TINYINT(1) NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, last_login_at DATETIME NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   await q(`CREATE TABLE IF NOT EXISTS sessions (token_hash CHAR(64) PRIMARY KEY, user_id INT UNSIGNED NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, expires_at DATETIME NOT NULL, INDEX (user_id), INDEX (expires_at), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   await q(`CREATE TABLE IF NOT EXISTS werkstatt (user_id INT UNSIGNED PRIMARY KEY, state LONGTEXT NOT NULL, updated_at DATETIME(3) NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   await q(`CREATE TABLE IF NOT EXISTS resets (token_hash CHAR(64) PRIMARY KEY, user_id INT UNSIGNED NOT NULL, expires_at DATETIME NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   // registrations waiting for the confirmation link from the mail
   await q(`CREATE TABLE IF NOT EXISTS pending (token_hash CHAR(64) PRIMARY KEY, email VARCHAR(190) NOT NULL, password_hash VARCHAR(255) NOT NULL, expires_at DATETIME NOT NULL, INDEX (email), INDEX (expires_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
-  await exactEmails();
+  await exactEmails(q);
   await q(`CREATE TABLE IF NOT EXISTS attempts (ip VARBINARY(45) NOT NULL, at DATETIME NOT NULL, INDEX (ip, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   await q('CREATE TABLE IF NOT EXISTS dropped (hash CHAR(64) PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=ascii'); // accounts of privat.json their owner deleted (see ensurePrivateAccounts)
   await migrateAccess(q);
@@ -188,9 +188,9 @@ async function migrate() {
  * any) are made small first, or their account would not be found any more. Waits 5 s at most for the table, then the start chain
  * tries again. `sameEmail` stays: it costs nothing and holds should a table be made anew by hand.
  */
-async function exactEmails() {
+async function exactEmails(q) {
   for (const table of ['users', 'pending']) {
-    const c = await one("SELECT COLLATION_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'email'", [table]);
+    const [c] = await q("SELECT COLLATION_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'email'", [table]);
     if (c?.c === 'utf8mb4_bin') continue;
     await q(`UPDATE ${table} SET email = LOWER(email) WHERE BINARY email <> BINARY LOWER(email)`);
     await q(`ALTER TABLE ${table} WAIT 5 MODIFY email VARCHAR(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL`);
@@ -954,7 +954,7 @@ server.keepAliveTimeout = 65_000; server.headersTimeout = 66_000;
  */
 let closing = false;
 async function startUp() {
-  const steps = startupSteps(onStaging, { migrate, ensurePrivateAccounts, files, bambu });
+  const steps = startupSteps(onStaging, { migrate: () => migrate(q), checkSchema: schemaCheck(migrate, q), mayMigrate: werkbankSchema === 'anlegen', ensurePrivateAccounts, files, ws, bambu });
   let i = 0; let wait = 2000;
   while (i < steps.length && !closing) {
     try { await steps[i][1](); i += 1; wait = 2000; }
@@ -962,7 +962,7 @@ async function startUp() {
   }
   started = i === steps.length;
 }
-if (configured) { void startUp(); ws.startTidy(); }
+if (configured) void startUp();
 /**
  * Packs the text files of the build once after the start, one after the other and off the main thread (about 2 s of one core for
  * the whole build), so the first visitor after a deploy does not wait for the largest script. A file that is asked for before its

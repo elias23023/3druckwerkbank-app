@@ -96,6 +96,8 @@ export interface PrintJob {
   material?: string; eurPerKg?: number;
   /** (Runde 3c) when the result was entered, kept for the first booked print of a workshop only: its small feast lasts for the rest of that day (ersterDruckFrisch, src/lib/erstertag.ts) */
   bookedAt?: ISODate;
+  /** when its grams and hours were taken off (finishPrint, cancelPrint): `finishedAt` is the end of the print, often hours before. Tells a booking after a weighing from one before it (src/lib/zusammenfuehren.ts, `countedBy`) */
+  takenAt?: ISODate;
 }
 export interface FileRef { id: Id; name: string; kind: 'foto' | 'skizze' | 'stl' | '3mf' | 'zeitraffer' | 'sonstiges'; createdAt: ISODate; /** Bild: eingebettete Bilddaten oder Adresse einer Datei auf dem Server */ dataUrl?: string; /** Datei auf dem Server zum Herunterladen */ url?: string; size?: number }
 export type HistoryType = 'angelegt' | 'meilenstein' | 'version' | 'druck' | 'entscheidung' | 'fehler' | 'erfahrung' | 'material' | 'abgeschlossen' | 'notiz';
@@ -156,7 +158,7 @@ export interface Spool {
 
 export interface ArchiveReport {
   id: Id; projectId: Id; completedAt: ISODate; result: string; versionsUsed: string[];
-  printsTotal: number; printsFailed: number; gramsUsed: number; hours: number; costEur: number; lessons: string[];
+  printsTotal: number; printsFailed: number; /** cancelled prints that used filament or time (missing in reports from before 30.12.2026) */ printsCancelled?: number; gramsUsed: number; hours: number; costEur: number; lessons: string[];
 }
 
 /** `at`: the moment, or with `allDay` the day alone (UTC midnight of that day, read from the text like the dates of a project). `doneAt`: a reminder that was ticked. */

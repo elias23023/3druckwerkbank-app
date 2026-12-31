@@ -85,7 +85,11 @@
 
 /* the flowing page (below the fixed stage): the shelf takes the height its pieces need */
 @media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
-  .stage .ui > .panel--werkschau .werkschau__brett { flex: none; grid-auto-rows: 196px; }
+  .stage .ui > .panel--werkschau .werkschau__brett { flex: none; grid-auto-rows: minmax(196px, auto); }
+  [data-schrift-gross] .panel--werkschau .werk { padding-block: 14px; }
+  [data-schrift-gross] .panel--werkschau .werk :is(.werk__name, .werk__satz, .werk__lehre > span) { display: block; overflow: visible; }   /* (who asked for large type wants to read all of it) */
+  [data-schrift-gross] .panel--werkschau .werk .werk__name { font-size: 18px; overflow-wrap: break-word; }
+  [data-schrift-gross] .panel--werkschau .archiv-suche { width: 270px; }
   /* the selects always have a line of their own here: the head keeps its height when a filter brings „Alle zeigen“ */
   .panel--werkschau > .panel__head { align-items: flex-start; }
   .archiv-filter { order: 9; flex: 1 0 100%; justify-content: flex-end; }

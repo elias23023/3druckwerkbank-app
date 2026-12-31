@@ -43,6 +43,11 @@ const zifferblatt = (x: number, y: number, rx: number, ry: number): CSSPropertie
 export const UHR_BOX = zifferblatt(800, 306, 66, 75);
 /** below this width (cqw of the stage) the name on the panel would be smaller than about 11 px: the drawn sign below the island takes over */
 const TAFEL_AB = 19;
+/** ... and below this many px of its letters (3.1 % of the island's width) on the island of an open world: on the flowing page and with
+ *  „Schrift: Groß“ it is drawn small. (On Start the look gives the letters a floor of their own: kristall.css.) */
+const TAFEL_PX = 10;
+/** How far the wooden sign climbs so that it lies over the glass of the panel (margin-top, percent of the island's width): each picture has its glass elsewhere. */
+const ueberTafel = (image: LibraryIsland): string => `${(-(100 - parseFloat(String(SCHILD_BOX[image]!.top))) * ISLAND_META[image].h / ISLAND_META[image].w - 2.5).toFixed(1)}%`;
 /** Where a photo goes on the two frame islands (percent of the sprite box): the board face / the opening of the easel frame. */
 export const FRAME_BOX: Partial<Record<LibraryIsland, CSSProperties>> = {
   rahmen: { left: '26.7%', right: '26.64%', top: '6.09%', bottom: '58.65%' },
@@ -119,7 +124,8 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
   const src = inselDatei(image, w, false), nachtSrc = inselDatei(image, wNacht, true);
   // by night the island's night picture fades in over the day picture, which goes once the night picture has loaded
   // the name stands on the painted board when the island has one and is large enough to read it
-  const aufTafel = !!tafel && !!SCHILD_BOX[image] && size >= TAFEL_AB;
+  const aufTafel = !!tafel && mainIsland && size >= TAFEL_AB && (!active || breit / (window.devicePixelRatio || 1) * 0.031 >= TAFEL_PX);
+  const holz = aufTafel ? undefined : label ?? (active && mainIsland ? tafel : undefined);   // the name on the wooden sign
   // the pictures of 2 Dec 2026 are strong in colour and well lit by night on their own: they get no boost (global.css, .island__img--neu)
   const neu = mainIsland;
   const nachtZeit = useContext(NachtContext);
@@ -192,10 +198,10 @@ export function Island({ image: imageIn, x, y, size, depth, active, opacity, lab
         {aufTafel ? <div className="island__tafel" style={SCHILD_BOX[image]}><b>{tafel}</b></div> : null}
         {aufTafel && zeichen ? <Haengeschild text={zeichen.text} color={zeichen.color} style={unterTafel(SCHILD_BOX[image]!)} /> : null}
       </div>
-      {label && !aufTafel ? (
-        <div className={`island__label island__label--${labelSize} island__label--schild${SCHILD_BOX[image] ? ' island__label--auf' : ''}`}>
+      {holz ? (
+        <div className={`island__label island__label--${labelSize} island__label--schild${mainIsland ? ' island__label--auf' : ''}${depth >= .7 ? ' island__label--fern' : ''}`} style={mainIsland ? { ['--auf' as string]: ueberTafel(image) } : undefined}>
           <div className="island__name">
-            <b>{label}</b>
+            <b>{holz}</b>
             {status ? <span className={`island__status${status.zeichen ? ' island__status--zeichen' : ''}`}><i className="dot" style={{ background: status.color }} />{status.text}</span> : null}
             {status && typeof status.weit === 'number' ? <i className="island__weit" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, status.weit))}%` }} /></i> : null}
           </div>

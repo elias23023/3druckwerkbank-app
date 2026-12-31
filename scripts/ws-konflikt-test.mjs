@@ -2,7 +2,7 @@
 // What the route does around it (lock, transaction, live channel, `by` in the entries) is tested by scripts/ws-api.mjs against a server.
 // node scripts/ws-konflikt-test.mjs
 import fs from 'node:fs';
-import { sift, sameJson } from '../server/workshops.js';
+import { keepBooked, sift, sameJson } from '../server/workshops.js';
 
 const out = []; const ok = (name, cond, info = '') => { out.push(!!cond); console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${cond ? '' : info}`); };
 const op = (coll, id, value, more = {}) => ({ coll, id, value: value === null ? null : { id, ...value }, ...more });
@@ -48,6 +48,15 @@ ok('a stored entry nobody can read protects nothing', ids(r.write) === 'projects
 r = sift([op('projects', 'p-1', { name: 'Meins' })], store({ 'projects/p-1': { rev: 9, value: { id: 'p-1' } } }), 5);
 ok('a writer nobody knows is null', r.conflicts.length === 1 && r.conflicts[0].by === null, JSON.stringify(r));
 
+// --- a booked print stays booked, unless the sender knew the booking and takes it back
+{
+  const db = new Map([['pr-1', { rev: 9, value: { id: 'pr-1', booked: true } }]]), laeuft = [op('prints', 'pr-1', { status: 'läuft' }), op('spools', 's-1', { rest: 500 }), op('prints', 'pr-2', { status: 'läuft' })];
+  let l = keepBooked(laeuft, db, 8); ok('a sender who has not seen the booking: the stored print takes the place of the copy', l[0].held === true && l[0].value.booked === true && l[1] === laeuft[1] && l[2] === laeuft[2], JSON.stringify(l));
+  l = keepBooked(laeuft, db, null); ok('... an older browser without a base as well', l[0].held === true);
+  l = keepBooked(laeuft, db, 9); ok('a sender who knew it takes it back ("Rückgängig" after the save)', l.every((o, i) => o === laeuft[i]), JSON.stringify(l));
+  const s = sift([op('prints', 'pr-1', { booked: true }), op('tasks', 't-1', { title: 'x' })], store({ 'prints/pr-1': have(9, { id: 'pr-1', booked: true }) }), 5); ok('what was left out because it is stored already is named', s.left.join() === 'prints/pr-1' && s.same === 1, JSON.stringify(s));
+}
+
 // --- a whole request: the rest is stored, in the order sent
 const mixed = [op('projects', 'p-1', { name: 'Meins' }), op('tasks', 't-1', { title: 'frei' }), op('spools', 's-1', { rest: 40 }), op('tasks', 't-2', null), { coll: 'settings', id: 'u4', value: { theme: 'hell' } }, op('devices', 'd-1', { name: 'X1' })];
 r = sift(mixed, store({ 'projects/p-1': have(8, { id: 'p-1', name: 'Ihres' }), 'spools/s-1': have(7, { id: 's-1', rest: 40 }), 'tasks/t-2': have(2, { id: 't-2', title: 'alt' }), 'devices/d-1': have(6, { id: 'd-1', name: 'P1S' }, 2) }), 5);
@@ -69,12 +78,12 @@ const route = src.slice(src.indexOf("api.post('/workshops/:id/ops'"), src.indexO
 const at = (t) => route.indexOf(t);
 ok('the row of the workshop is locked before any entry is read', at('FROM workshops WHERE id = ? FOR UPDATE') > 0 && at('FROM workshops WHERE id = ? FOR UPDATE') < at("coll = 'prints'") && at("coll = 'prints'") < at('rev > ?'), 'order of the reads');
 ok('the entries are read FOR UPDATE, only those newer than base', /FROM items WHERE workshop_id = \? AND coll = \? AND rev > \? AND id IN \([^)]*\)[^`]*\) FOR UPDATE`/.test(route) || /rev > \? AND id IN \(\$\{[^`]*\) FOR UPDATE`/.test(route), 'query');
-ok('booked stays booked comes first, and what it put in place is marked', at('held: true') > 0 && at('held: true') < at('sift(list, stored, base)'));
-ok('left out as equal: the answer says kept, so the sender loads what it has not seen', /if \(out\.same\) kept = true;/.test(route));
+ok('booked stays booked comes first, and what it put in place is marked', at('keepBooked(clean, booked, base)') > 0 && at('keepBooked(clean, booked, base)') < at('sift(list, stored, base)'));
+ok('left out as equal: the answer says kept, so the sender loads what it has not seen', /if \(out\.same\) \{ kept = true; left = \[\.\.\.left, \.\.\.out\.left\]; \}/.test(route));
 ok('without base nothing is looked at', /if \(base !== null\) \{[\s\S]*sift\(list, stored, base\)/.test(route) && /const base = req\.body\?\.base \?\? null;/.test(route));
 ok('a base that is no whole number >= 0 is refused', /base !== null && !\(Number\.isSafeInteger\(base\) && base >= 0\)\) fail\(400/.test(route));
-ok('nothing to store: no new revision and no message on the live channel', /if \(!list\.length\) return \{ rev: Number\(ws\.rev\), kept, conflicts, wrote: false \}/.test(route) && /if \(wrote\) tell\(id, /.test(route));
-ok('the answer names conflicts only when there are some', /res\.json\(\{ ok: true, rev, kept, \.\.\.\(conflicts\.length \? \{ conflicts \} : \{\}\) \}\)/.test(route));
+ok('nothing to store: no new revision and no message on the live channel', /if \(!list\.length\) return \{ rev: Number\(ws\.rev\), kept, conflicts, left, wrote: false \}/.test(route) && /if \(wrote\) tell\(id, /.test(route));
+ok('the answer names conflicts only when there are some', /res\.json\(\{ ok: true, rev, kept, \.\.\.\(kept \? \{ left \} : \{\}\), \.\.\.\(conflicts\.length \? \{ conflicts \} : \{\}\) \}\)/.test(route));
 ok('every write notes who wrote', /ON DUPLICATE KEY UPDATE json = VALUES\(json\), rev = VALUES\(rev\), deleted = VALUES\(deleted\), updated_by = VALUES\(updated_by\)/.test(src));
 ok('the entries carry `by`', /"by":\$\{r\.updated_by === null/.test(src) && /SELECT coll, id, json, rev, deleted, updated_by FROM items/.test(src));
 

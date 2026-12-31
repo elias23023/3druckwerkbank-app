@@ -57,4 +57,40 @@ const fail = (status, message) => { throw Object.assign(new Error(message), { st
 
 // ---- names are one plain line ----
 ok('the reading direction cannot be turned in a name', oneLine('Rechnung\u202Efdp.exe') === 'Rechnungfdp.exe' && oneLine('a\u2066b\u200bc\u00add') === 'abcd'); ok('line breaks become spaces, emoji stay whole', oneLine(' A\n\tB\u0085C ') === 'A B C' && oneLine('👩‍🔧 Werkstatt') === '👩‍🔧 Werkstatt');
+
+// ---- a full backup does not hold one of the two places for ever, and ends with the session ----
+{
+  const { mountBackup } = await load('sicherung.js'); const { Writable } = await import('node:stream'); const { mock } = await import('node:test');
+  const run = async (perSecond, signedOut = false) => { // a reader who takes `perSecond`; how the download stands after 80 s
+    const routes = new Map(); let member = true; const api = { get: (p, h) => routes.set(p, h), post: (p, h) => routes.set(p, h) };
+    const conn = { query: async () => [[]], execute: async () => [[]], release() {} };
+    mountBackup(api, { q: async () => [], one: async (sql) => (/COUNT/.test(sql) ? { n: 0, bytes: 0 } : { name: 'W' }), pool: { getConnection: async () => conn }, fail, wrap: (fn) => fn, access: async () => { if (!member) fail(401, 'weg'); return { u: { id: 1 }, id: 1 }; }, count: async () => 0, keyOf: () => 'k', tooMany: fail, freeIn: async () => 1, writeLimit() {}, files: { pathOf: () => null }, sha256: (s) => s, cookieOf: () => 'c', logError() {} });
+    mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1_800_000_000_000 });
+    try {
+      const req = { params: { id: '1' }, socket: { bytesWritten: 500, writableLength: 0 } }; let url; await routes.get('/workshops/:id/backup')(req, { json: (x) => { url = x.url; } });
+      let begun; const first = new Promise((r) => { begun = r; }); const res = new Writable({ highWaterMark: 1, write() { begun(); /* and never taken: the archive waits */ } }); res.set = () => {}; res.setTimeout = () => {}; res.headersSent = true; res.on('error', () => {});
+      const end = routes.get('/workshops/:id/backup/:ticket')({ ...req, params: { id: '1', ticket: url.split('/').pop() } }, res); await first;
+      for (let s = 0; s < 8 && !res.destroyed; s++) { if (signedOut && s === 1) member = false; req.socket.bytesWritten += perSecond * 10; mock.timers.tick(10_000); await wait(2); }
+      const cut = res.destroyed; res.destroy(); await end; member = true; let free; await routes.get('/workshops/:id/backup')(req, { json: (x) => { free = !!x.url; } }).catch(() => { free = false; }); return { cut, free };
+    } finally { mock.timers.reset(); }
+  };
+  const slow = await run(5_000), fair = await run(80_000), out = await run(80_000, true);
+  ok('a reader at 5 kB/s loses the place after a minute, one at 80 kB/s keeps it, one signed out loses it at once', slow.cut && slow.free && !fair.cut && fair.free && out.cut && out.free, JSON.stringify([slow, fair, out]));
+}
+
+// ---- a full backup: nothing a member writes stops the archive or the server ----
+{
+  const { pathMaker, onceOnly, safeName } = await load('sicherung.js'); const { zipWriter } = await load('zip.js'); const { overviewPage } = await load('sicherungsseite.js'); const { Writable } = await import('node:stream');
+  const t = Date.now(); const path = pathMaker(), folder = onceOnly(); const all = new Set(); for (let i = 0; i < 30_000; i++) { all.add(path('P', 'a', 'image/png')); folder('a'); }
+  ok('30 000 pictures and folders of one name: all different, in no time', all.size === 30_000 && all.has('P/a (30000).png') && folder('A') === 'A (30001)' && Date.now() - t < 2000, `${Date.now() - t} ms`);
+  { const p = pathMaker(); const got = [p('P', 'a (2).png', 'image/png'), p('P', 'a.png', 'image/png'), p('P', 'A.png', 'image/png'), p('P', 'a.png', 'image/png')]; ok('a name somebody numbered by hand is not given out twice', got.join() === 'P/a (2).png,P/a.png,P/A (3).png,P/a (4).png', got.join()); }
+  const long = 'Gridfinity Werkzeugkasten fuer Schraubendreher und Bits mit Deckel und Magneten Version 2 final'; const p3 = pathMaker()('x', `${long}.3mf`, 'application/octet-stream');
+  ok('a long name keeps its ending', p3 === `x/${long.slice(0, 80).trim()}.3mf`, p3); { const t1 = Date.now(); const p = pathMaker()('x', `a${'.'.repeat(1_000_000)}x.stl`, 'application/octet-stream'); ok('a name of a million dots costs nothing', p.endsWith('.stl') && Date.now() - t1 < 500, `${Date.now() - t1} ms`); }
+  ok('an SVG opened by itself runs its scripts: put away like a page', pathMaker()('x', 'bild.svg', 'application/octet-stream') === 'x/bild.svg.bin');
+  const odd = { toString: 1, valueOf: 1 }; ok('a name that is no text', oneLine(odd) === '' && oneLine(undefined) === '' && safeName(odd, 'Projekt') === 'Projekt' && safeName(undefined, 'Projekt') === 'Projekt');
+  let page = ''; try { page = overviewPage({ name: 'W', at: new Date(), missing: 0, spools: [{ label: odd, material: odd, brand: odd, colorHex: odd, remainingGrams: odd }], projects: [{ name: odd, description: odd, notes: odd, stage: odd, type: odd, progress: odd, archivedAt: odd, milestones: [{ title: odd }], experiences: [odd], pictures: [], attached: [{ name: 'x', file: null, inJson: true }] }, { createdAt: odd, pictures: [], attached: [] }] }); } catch (e) { page = String(e); }
+  ok('the page shows entries whose fields are no text', page.includes('Ohne Namen') && page.includes('das Bild steht in werkstatt.json'), page.slice(0, 100));
+  let turns = 0; const beat = setInterval(() => { turns += 1; }, 5); const zip = zipWriter(new Writable({ highWaterMark: 1e9, write: (_c, _e, done) => done() })); const t0 = Date.now(); while (Date.now() - t0 < 300) await zip.buffer('a.png', Buffer.alloc(70)); clearInterval(beat);
+  ok('thousands of small entries let other requests in between', turns >= 5, `${turns} turns in 300 ms`);
+}
 console.log(bad ? `${bad} FAIL` : 'alles bestanden'); process.exit(bad ? 1 : 0);

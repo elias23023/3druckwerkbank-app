@@ -7,16 +7,23 @@
 import { once } from 'node:events';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import { setImmediate as turn } from 'node:timers/promises';
+
+/** For long work made of many small steps: awaited at every step, it lets the other requests in once 20 ms have passed. */
+export function breather() {
+  let since = performance.now();
+  return async () => { if (performance.now() - since > 20) { await turn(); since = performance.now(); } };
+}
 
 const dosTime = (d) => ({ time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date: ((Math.max(1980, d.getFullYear()) - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate() });
 
 /** out: the stream to write to. Every call has to be awaited before the next one. */
 export function zipWriter(out, at = new Date()) {
-  const list = []; let offset = 0; const { time, date } = dosTime(at);
+  const list = []; let offset = 0; const { time, date } = dosTime(at); const breathe = breather();
   /** Waits until the other side has taken what was written: a slow line must not make the server collect the whole archive. */
   async function put(buf) {
     if (out.destroyed) throw Object.assign(new Error('closed'), { code: 'ZIP_CLOSED' });
-    offset += buf.length; if (out.write(buf)) return;
+    offset += buf.length; if (out.write(buf)) return breathe(); // (thousands of small entries never fill the line, so nothing else would make this wait)
     const gone = new AbortController(); const closed = () => gone.abort(); out.once('close', closed);
     try { await once(out, 'drain', { signal: gone.signal }); } catch { throw Object.assign(new Error('closed'), { code: 'ZIP_CLOSED' }); } finally { out.off('close', closed); }
   }

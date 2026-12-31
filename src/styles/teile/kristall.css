@@ -1,7 +1,7 @@
 /* Bauteil „kristall“: Aufbau und Größen (App). Stand bis 30.12. in der Vorlage des Looks (docs/wasser-look/vorlage/kristall.css), ohne die
    Wurzel des Looks; seitdem hier, vor dem Look geladen (teile/index.css). Farben, die dem Look gehören, stehen weiter dort. */
 @media (min-width: 1600px) and (min-height: 906px) {
-  .stage .ui .start-neben { left:3.2%;top:41%;width:17cqw;bottom:40%; }
+  .stage .ui .start-neben { left:3.2%;top:41%;width:calc(17% * var(--ui-scale, 1));bottom:40%; }
   .stage .ui > .start-weekday { font-size:min(2.35vw,4.2vh); font-variant:normal; letter-spacing:.03em; gap:1.15vw; }
   .stage .ui > .start-weekday span { font-weight:550; letter-spacing:-.02em; padding:0; }
   .stage .ui > .start-weekday span::before { inset:-1.5em -7em; background:radial-gradient(ellipse closest-side,var(--day-glow) 22%,transparent 84%); }

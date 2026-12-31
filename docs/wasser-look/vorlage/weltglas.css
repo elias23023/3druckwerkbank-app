@@ -158,7 +158,7 @@
   }
   :root [data-wasser] .feld-kopf--gruss h1 { color: var(--wg-farbe); }
   :root [data-wasser] .feld-kopf .feld-kopf__sub { color: var(--day-soft); }
-  :root [data-wasser] :is(.heute-time .tagesstand.feld-etikett, .m-main .m-back, .scroll-hint.feld-etikett) {
+  :root [data-wasser] :is(.heute-time .tagesstand.feld-etikett, .heute-time > .heute-termin-neu, .m-main .m-back, .scroll-hint.feld-etikett) {
     background: var(--wg-fenster) !important;
     border-color: transparent !important;
     box-shadow: var(--wg-rand),0 8px 17px -9px var(--k-tiefe) !important;
@@ -175,9 +175,9 @@
     text-underline-offset: .22em;
   }
   /* Im Lesebereich ruhige Reihen, beim Zeigen oder Tippen eine eigene Linse. */
-  :root [data-wasser] :is(.glass.panel,.glass.m-card) :is(.item,.sim-item,.dev-row,.m-row)
+  :root [data-wasser] :is(.glass.panel,.glass.m-card) :is(.item,.dev-row,.m-row)
     :where(.small,.xs) { text-shadow: var(--day-shade); }
-  :root [data-wasser] :is(.glass.panel,.glass.m-card) :is(.item,.sim-item,.dev-row,.m-row):not(
+  :root [data-wasser] :is(.glass.panel,.glass.m-card) :is(.item,.dev-row,.m-row):not(
     .tk-fact,.project-preview,.rollenkarte,.item--on,:where(.tk *, .feld-spruch *)) {
     background: linear-gradient(114deg,#ffffff09,transparent 65%) !important;
     border-radius: 14px !important;
@@ -190,8 +190,8 @@
     box-shadow: var(--wg-innen) !important;
     border-radius: 16px;
   }
-  :root [data-wasser] :is(.panel, .sheet, .m-card) :is(.item,.sim-item,.dev-row,.m-row):is(
-    .item--click,.sim-item,.dev-row,.m-row--click):is(:hover,:focus-visible):not(.project-preview,.rollenkarte) {
+  :root [data-wasser] :is(.panel, .sheet, .m-card) :is(.item,.dev-row,.m-row):is(
+    .item--click,.dev-row,.m-row--click):is(:hover,:focus-visible):not(.project-preview,.rollenkarte) {
     background: var(--wg-platte) !important;
     box-shadow: var(--wg-rand) !important;
   }

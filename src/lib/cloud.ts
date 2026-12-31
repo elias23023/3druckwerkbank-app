@@ -270,6 +270,7 @@ export function saveWarning(): string | null {
 // ---- The copy on this device when the account leaves (sign-out with a foreign workshop open, deleting the account) ----
 const LIVE_META = '3druckwerkbank:live'; // the same key as META_KEY in src/lib/live.ts: which workshop the copy in this browser belongs to
 const ECHT_KEY = '3druckwerkbank:echt:v1';
+const MERK_KEY = '3druckwerkbank:einlesen'; // the same key as in src/lib/dateienZurueck.ts: which files of a backup are stored already
 /** The record the live sync left here: it names the account (and the workshop) the copy in this browser belongs to. */
 const copyMark = (): { userId?: unknown; wid?: unknown } | null => { try { return JSON.parse(localStorage.getItem(LIVE_META) ?? 'null') as { userId?: unknown; wid?: unknown } | null; } catch { return null; } };
 let copyRemoved = false;
@@ -297,7 +298,7 @@ async function foreignCopy(): Promise<boolean> {
 export async function clearDeviceCopy(all = true): Promise<boolean> {
   if (auth.user) return false;
   if (liveLoaded) { try { (await liveMod()).stop(); } catch { /* nothing runs */ } }
-  try { for (const k of all ? [LIVE_META, META_KEY, BACKUP_KEY, KONTO_KEY] : [LIVE_META]) localStorage.removeItem(k); } catch { /* no storage */ }
+  try { for (const k of all ? [LIVE_META, META_KEY, BACKUP_KEY, KONTO_KEY, MERK_KEY] : [LIVE_META]) localStorage.removeItem(k); } catch { /* no storage */ }
   if (all && auth.last) setAuth({ last: null });
   if (isDemo) { try { localStorage.removeItem(ECHT_KEY); } catch { /* no storage */ } return true; } // the example is open: the other workspace is only a stored text
   const s = useStore.getState(); const empty = makeEmptySeed();
@@ -336,7 +337,7 @@ export async function deleteAccount(password: string): Promise<{ private: boolea
   leaving = false;
   if (r.private) { leavePrivate(); return { private: true, foreign }; }
   await forgetFiles();
-  try { for (const k of [LIVE_META, META_KEY, `3druckwerkbank:werkstatt:${account.id}`]) localStorage.removeItem(k); } catch { /* no storage */ }
+  try { for (const k of [LIVE_META, META_KEY, MERK_KEY, `3druckwerkbank:werkstatt:${account.id}`]) localStorage.removeItem(k); } catch { /* no storage */ }
   if (foreign) await clearDeviceCopy(false);
   return { private: false, foreign };
 }
@@ -535,8 +536,12 @@ export async function legeDateiAb(wid: number, file: Blob, name: string, signal:
   const r = await fetch(`${API}/workshops/${wid}/files`, { method: 'POST', credentials: 'same-origin', signal, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(name.replace(/[\uD800-\uDFFF]/gu, '_')) }, body: file });
   const j = await r.json().catch(() => null) as { ok?: boolean; url?: string; error?: string } | null;
   if (r.status === 429) return null;
-  if (!r.ok || !j?.ok || !j.url) throw new Error(j?.error ?? 'Eine Datei konnte nicht hochgeladen werden.');
+  if (!r.ok || !j?.ok || !j.url) throw Object.assign(new Error(j?.error ?? 'Eine Datei konnte nicht hochgeladen werden.'), { status: r.status });
   return j.url;
+}
+/** Removes a stored file that no entry names. True when it is settled (also: it is gone already, or it is in use after all), false when the server wants a pause. */
+export async function entferneDatei(id: string): Promise<boolean> {
+  try { await mine(call(`/files/${id}/delete`, { json: {} })); return true; } catch (e) { const s = (e as { status?: number }).status; if (s === 429) return false; if (s === 404 || s === 409) return true; throw e; }
 }
 
 export function stopSync() {

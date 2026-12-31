@@ -21,7 +21,7 @@ Einstellungen, „Daten & Konto“, „Sicherung“. Nur der Eigentümer einer W
 
 - `werkstatt.json`: alle Einträge, dasselbe Format wie „JSON exportieren“ (die Einstellungen sind die des Eigentümers)
 - `Bilder und Dateien/<Projekt>/…`: alle Dateien der Werkstatt und die eingebetteten Bilder unter lesbaren Namen. Was beim Anklicken
-  etwas starten könnte (Seiten, Skripte, Programme), endet auf `.bin`
+  etwas starten könnte (Seiten, SVG, Skripte, Programme), endet auf `.bin`
 - `Übersicht.html`: die Projekte mit Bildern, zum Ansehen ohne App, Server und Internet (zuerst das ganze ZIP entpacken)
 - `zuordnung.json`: welche Datei der Werkstatt unter welchem Namen liegt; die App braucht sie beim Einlesen
 
@@ -31,7 +31,9 @@ entsteht beim Senden (`server/sicherung.js`, `server/zip.js`), auf dem Server bl
 
 Zurück: in einer leeren Werkstatt anmelden, „Sicherung einlesen“, das ZIP wählen. Zuerst werden die Bilder und Dateien
 hochgeladen, die der Werkstatt fehlen (höchstens 60 in der Minute, bei vielen Bildern dauert es also), dann erst kommen die
-Einträge. Bricht es dazwischen ab, ist die Werkstatt unverändert. Nicht im ZIP: Konten, Mitglieder, der Bambu-Zugang und was nur
+Einträge. Bricht es dazwischen ab, ist die Werkstatt unverändert; mit derselben Sicherung geht es im selben Browser dort
+weiter, wo es stand (`src/lib/dateienZurueck.ts`). „Nur hinzufügen“ legt auch Bilder zurück, die bei vorhandenen Einträgen
+fehlen. Ein entpacktes und neu gepacktes ZIP geht ebenso, auch mit einem Ordner darum. Nicht im ZIP: Konten, Mitglieder, der Bambu-Zugang und was nur
 in einem Browser liegt (Entwürfe, Ersatzteilbestand).
 
 Auf der Baustelle gibt es einen stündlichen Cron-Auftrag `baustelle-sichern.js`. Er gehört zu einem Stand von Codex, der

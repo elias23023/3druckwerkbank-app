@@ -7,6 +7,8 @@ import { startSperre } from './startsperre';
 import { ansteht } from './heuteplan';
 import { antworten, FRAGEWOERTER, type Antwortziel } from './suchfragen';
 import type { Meldung } from './tagwerk';
+import { darfSchreiben } from './lesen';
+import { projekttaten } from './projekttaten';
 import { currentTasks } from '../store';
 
 export interface Hit { group: string; id: string; title: string; subtitle?: string; keywords: string; action: () => void;
@@ -30,6 +32,9 @@ const INHALT: Record<string, string> = {
   material: 'regal rollen materialbestand einkauf einkaufsliste fehlmengen trocknung trocknen qr-etikett', wetter: 'lüften taupunkt luftfeuchte lackieren kleben werkstattwetter solarplanung solarstrom solarfenster energie vorhersage regen wind tageslicht sonne', archiv: 'jahrbuch werkstattjahrbuch jahresbild zeitreise erfahrungen berichte statistik',
 };
 
+/** What else one types for an action of the opened project. */
+const TATWORTE: Record<string, string> = { duplizieren: 'kopieren kopie', vorlage: 'template', abschliessen: 'fertig beenden archivieren ins archiv', kalender: 'endtermin termin ics exportieren', meilensteine: 'fortschritt', favorit: 'stern merken' };
+
 /** Where a row of "Jetzt" leads (src/lib/kompass.ts). */
 export function gehe(s: Store, nav: (h: string) => void, z: Ziel) {
   const page = (pid: string) => `#/projekte/${encodeURIComponent(pid)}`;
@@ -44,7 +49,7 @@ export function gehe(s: Store, nav: (h: string) => void, z: Ziel) {
   }
 }
 
-export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(), amWerk?: ReadonlySet<string>): Hit[] {
+export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(), amWerk?: ReadonlySet<string>, /** the project that is open behind the search */ offen?: string): Hit[] {
   const out: Hit[] = [];
   const page = (pid: string) => `#/projekte/${encodeURIComponent(pid)}`;
   // (Runde 3) a hit inside a project opens the project AND the sheet that shows it (before: the top of the project, nothing marked)
@@ -68,6 +73,8 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(),
   // ---- commands: each one only opens or switches what exists ----
   const a = (id: string, title: string, keywords: string, action: () => void, subtitle?: string) => out.push({ group: 'Aktionen', id, title, subtitle, keywords, gewicht: GEWICHT.aktion, action });
   if (s.ui?.toast?.undo) a('a-undo', 'Rückgängig', 'rückgängig zurücknehmen undo wiederherstellen', () => s.undo(), s.ui.toast.text);
+  // the menu "Mehr" of the opened project (src/lib/projekttaten.ts)
+  const auf = projekt(offen); if (auf) for (const t of projekttaten(auf, s, (id) => nav(page(id)), { nurLesen: !darfSchreiben() })) a(`a-projekt-${t.key}`, t.text, `${t.text} dieses projekt ${TATWORTE[t.key] ?? ''}`, t.tun, auf.name);
   a('a-new', 'Neues Projekt anlegen', 'neu projekt anlegen erstellen idee festhalten', () => s.openSheet({ kind: 'projektForm' }));
   out.push({ group: 'Aktionen', id: 'a-task', title: 'Neue Aufgabe', subtitle: 'Auf Heute eintragen', keywords: 'neu aufgabe anlegen hinzufügen todo erledigen', gewicht: GEWICHT.aktion, fokus: 'input[aria-label="Neue Aufgabe"]', action: () => nav('#/heute') });
   a('a-termin', 'Termin eintragen', 'neu termin erinnerung kalender eintragen anlegen merken', () => s.openSheet({ kind: 'termin' }), 'Oder eine Erinnerung');

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
+import { LESE_TITEL } from '../lib/lesen';
 import { HAKEN_SVG } from './haken';
 
 export function Panel({ title, icon, children, style, foot, className, delay = 0, strong, right }: { title?: string; icon?: ReactNode; children: ReactNode; style?: CSSProperties; foot?: ReactNode; className?: string; delay?: number; strong?: boolean; right?: ReactNode }) {
@@ -38,9 +39,9 @@ export function Stack({ parts }: { parts: { value: number; color: string; title?
   return <div className="stack">{parts.map((p, i) => <i key={i} style={{ width: `${(Math.max(0, p.value) / total) * 100}%`, background: p.color }} title={p.title} />)}</div>;
 }
 
-export function Check({ on, skip, onClick, label }: { on: boolean; skip?: boolean; onClick?: () => void; label?: string }) {
+export function Check({ on, skip, onClick, label, zu }: { on: boolean; skip?: boolean; onClick?: () => void; label?: string; /** a reader cannot tick it (src/ui/Lesen.tsx) */ zu?: boolean }) {
   return (
-    <button className={`check${on ? ' check--on' : ''}${skip ? ' check--skip' : ''}`} onClick={onClick} aria-label={label ?? (on ? 'Erledigt' : 'Offen')} aria-pressed={on} dangerouslySetInnerHTML={on ? { __html: HAKEN_SVG } : undefined} />
+    <button className={`check${on ? ' check--on' : ''}${skip ? ' check--skip' : ''}`} onClick={onClick} disabled={zu} title={zu ? LESE_TITEL : undefined} aria-label={label ?? (on ? 'Erledigt' : 'Offen')} aria-pressed={on} dangerouslySetInnerHTML={on ? { __html: HAKEN_SVG } : undefined} />
   );
 }
 

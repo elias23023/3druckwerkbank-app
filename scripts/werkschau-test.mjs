@@ -1,6 +1,6 @@
 /** The shelf of the Archiv (src/lib/werkschau.ts): order, places, the line of the year. No browser. */
 import assert from 'node:assert/strict';
-import { alsReihe, foto, jahre, jahreslinie, klemme, lehren, naechstes, plaetze } from '../src/lib/werkschau.ts';
+import { alsReihe, foto, jahre, jahresfenster, jahreslinie, klemme, lehren, naechstes, plaetze } from '../src/lib/werkschau.ts';
 const am = (j, m, t) => new Date(j, m, t, 12).toISOString();
 const reihe = alsReihe([{ id: 'c', name: 'C', archivedAt: am(2026, 11, 31) }, { id: 'a', name: 'A', archivedAt: am(2025, 0, 1) }, { id: 'b', name: 'B', archivedAt: am(2026, 1, 14) }, { id: 'x', name: 'X', archivedAt: 'quatsch' }]);
 assert.deepEqual(reihe.map((p) => p.id), ['x', 'a', 'b', 'c'], 'oldest first, one without a date at the very left');
@@ -20,4 +20,8 @@ assert.equal(foto({ files: [{ kind: 'foto', createdAt: am(2026, 1, 1), dataUrl: 
 assert.equal(foto({ files: [], island: { kind: 'eigenes', photoDataUrl: 'insel' } }), 'insel');
 assert.equal(foto({ files: [], island: { kind: 'bibliothek', photoDataUrl: 'insel' } }), undefined);
 assert.equal(naechstes([{ progress: 90, stage: 'Idee' }, { progress: 20, stage: 'Druck' }, { progress: 60, stage: 'Druck' }]).progress, 60); assert.equal(naechstes([]), undefined);
+// the years as buttons: the newest four; further back they walk along, the year in sight is always among them
+{ const js = [2020, 2021, 2022, 2023, 2024, 2025, 2026].map((jahr) => ({ jahr })), f = (j, l = js) => jahresfenster(l, j).map((x) => x.jahr);
+  assert.deepEqual(f(2026), [2023, 2024, 2025, 2026]); assert.deepEqual(f(2023), [2022, 2023, 2024, 2025]); assert.deepEqual(f(2020), [2020, 2021, 2022, 2023]); assert.deepEqual(f(NaN), [2023, 2024, 2025, 2026]);
+  for (const { jahr } of js) assert(f(jahr).includes(jahr)); assert.deepEqual(f(2025, js.slice(5)), [2025, 2026]); assert.deepEqual(f(2025, []), []); }
 console.log('werkschau ok');

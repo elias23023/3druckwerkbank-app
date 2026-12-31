@@ -4,7 +4,7 @@
  * Pure, without store and React (scripts/suche-test.mjs). The search turns each row into a hit with its step.
  */
 import type { Device, PrintJob, Project, Spool, Task } from '../types';
-import { naechsterSchritt, type Schritt, type Sperre } from './naechsterSchritt';
+import { naechsterSchritt, wieGemeldet, type Schritt, type Sperre } from './naechsterSchritt';
 import { fastLeer, ueberfaellig } from './tagwerk';
 
 export type Ziel =
@@ -25,7 +25,8 @@ export function jetzt(w: Lage, now: number): Jetzt[] {
   const faellig = w.prints.filter((pr) => pr.status === 'läuft' && pr.resultDue && !w.amWerk?.has(pr.id));
   for (const pr of faellig) out.push({ id: `j-buchen-${pr.id}`, title: `Ergebnis buchen: ${pr.name}`, subtitle: 'Die Druckzeit ist um', befehl: true, ziel: { art: 'druck', printId: pr.id } });
   // 2. the next step of the running projects (without the bookings said above)
-  const schritte = laufend.map((p) => ({ p, s: naechsterSchritt(p, w.tasks, w.prints, w.sperre) }))
+  const wahr = wieGemeldet(w.prints, [...(w.amWerk ?? [])].map((printId) => ({ printId })));
+  const schritte = laufend.map((p) => ({ p, s: naechsterSchritt(p, w.tasks, wahr, w.sperre) }))
     .filter((x): x is { p: Project; s: Schritt } => !!x.s && x.s.art !== 'buchen')
     .sort((a, b) => RANG[a.s.art] - RANG[b.s.art] || Number(!!a.s.gesperrt) - Number(!!b.s.gesperrt) || Number(b.p.favorite) - Number(a.p.favorite));
   for (const { p, s } of schritte.slice(0, 2)) out.push({ id: `j-schritt-${p.id}`, title: `${s.titel}: ${p.name}`, subtitle: s.gesperrt ?? s.hinweis, befehl: s.art !== 'aufgabe', ziel: s.art === 'starten' && s.printId && s.rolle ? { art: 'aendern', projectId: p.id, printId: s.printId } : s.art === 'starten' && s.printId ? { art: 'druck', printId: s.printId } : { art: 'projekt', projectId: p.id, ...(s.art === 'aufgabe' ? { tab: 'aufgaben' as const } : {}) } });

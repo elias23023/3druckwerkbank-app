@@ -229,7 +229,7 @@
   }
   :root [data-wasser="desktop"][data-world="start"][data-look="nacht"] .start-weekday { --day-glow:transparent; }
 }
-:root [data-wasser][data-world="start"] .island__tafel b { font-size:clamp(13px,calc(1.18 * var(--fs)),min(19cqw,76cqh)); }
+:root [data-wasser][data-world="start"] .island__tafel b { font-size:min(max(13px,calc(1.18 * var(--fs))),19cqw,76cqh); }   /* (the glass is the limit: clamp() let the 13 px win, and „3D-Druck“ ran over its frame in a small window) */
 :root [data-wasser="mobil"] :is(.sheet__head [aria-label="Schließen"],.sheet__foot .btn) {
   min-width:44px; min-height:44px;
 }

@@ -1,5 +1,5 @@
 // node scripts/naechsterschritt-test.mjs   the one next step of an opened project (src/lib/naechsterSchritt.ts), without a browser.
-const { naechsterSchritt, ohneSchritt } = await import('../src/lib/naechsterSchritt.ts');
+const { naechsterSchritt, ohneSchritt, wieGemeldet } = await import('../src/lib/naechsterSchritt.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 
@@ -116,6 +116,12 @@ ok('the open milestone is the first by order, not by place', ohneSchritt(p, [], 
   x = naechsterSchritt(projekt(), [], [laeuft('r', { resultDue: true }), druck('a', { printerId: 'd2' })], () => 'Drucker offline');
   ok('a due result still comes first, the lock is not asked', art(x) === 'buchen' && x.gesperrt === undefined, J(x));
   ok('a locked start is still a step: no "nothing to do" sentence', ohneSchritt(projekt(), [], ps2) === undefined);
+}
+
+{ // the estimate is over, the printer still works on it: nothing to book yet (src/lib/tagwerk.ts, laeufe)
+  const ps = [laeuft('r', { resultDue: true }), druck('b')];
+  ok('the printer still works on it: no result asked for', art(naechsterSchritt(projekt(), [], wieGemeldet(ps, [{ printId: 'r' }]))) !== 'buchen');
+  ok('no run any more: the result is due, and nothing is copied', art(naechsterSchritt(projekt(), [], wieGemeldet(ps, [{ printId: 'x' }]))) === 'buchen' && wieGemeldet(ps, []) === ps && ps[0].resultDue);
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nall good');

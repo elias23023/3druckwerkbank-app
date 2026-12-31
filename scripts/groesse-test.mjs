@@ -1,6 +1,6 @@
 // The zoom of the desktop panels and the border between the fixed stage and the flowing page (src/lib/groesse.ts). node scripts/groesse-test.mjs
 import fs from 'node:fs'; import path from 'node:path';
-const { uiScale, SCALE_SOFT, WIDE_W, WIDE_H } = await import('../src/lib/groesse.ts');
+const { szene, uiScale, SCALE_SOFT, WIDE_W, WIDE_H } = await import('../src/lib/groesse.ts');
 let bad = 0; const ok = (name, got, want) => { const good = got === want; if (!good) bad++; console.log(`${good ? 'ok  ' : 'FAIL'} ${name}${good ? '' : `: ${got}, expected ${want}`}`); };
 ok('1920x1080 is the measure', uiScale(1920, 1080), 1);
 ok("the owner's 2000x993 keeps 0.95 (was 0.919)", uiScale(2000, 993), SCALE_SOFT);
@@ -26,5 +26,6 @@ for (const f of files) for (const m of fs.readFileSync(path.join(root, f), 'utf8
   if ((what === 'width' ? v >= 1400 && v <= 1700 : v >= 821 && v <= 1000) && v !== edge) strange.push(`${f}: ${m[0]}`);
 }
 ok(`every media query about the fixed stage names ${WIDE_W}x${WIDE_H}`, strange.join(' | '), '');
+for (const [w, h] of [[1920, 1080], [2000, 993], [1920, 1200], [1600, 906]]) { const f = szene(w, h); ok(`the 16:9 scene in ${w}x${h}`, [(f.b * w).toFixed(2), (f.h * h).toFixed(2)].join(' '), [Math.min(w, h * 16 / 9).toFixed(2), Math.min(w * 9 / 16, h).toFixed(2)].join(' ')); }
 if (bad) { console.error(`${bad} failed`); process.exit(1); }
 console.log('groesse: all passed');

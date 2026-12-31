@@ -34,7 +34,8 @@ async function check(width, height, ton) {
     await setTheme(page, ton);
     await page.waitForSelector('.tk-day');
     assert.equal(await tonOf(page), ton);
-    const einstellungen = () => page.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:v1')).state.settings);
+    // (the demo starts without the key `season`; loaded again it is written out as 'auto': both say the same)
+    const einstellungen = async () => ({ season: 'auto', ...await page.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:v1')).state.settings) });
     const profil = () => page.evaluate(() => localStorage.getItem('3druckwerkbank:designprofil:1'));
     const vorher = await einstellungen();
     const studio = page.locator('.designstudio');
@@ -62,7 +63,7 @@ async function check(width, height, ton) {
       assert.equal(await page.locator(mobil ? '.m-islands button' : '.island__body').count(), 6);
       if (mobil) assert.equal((await page.locator('.m-islands button .island__name').first().textContent()).trim(), 'Archiv');
       else assert.match(await page.locator('.scroll-hint').textContent(), /Archiv/);
-      assert.deepEqual(await einstellungen(), { season: 'auto', ...vorher });   // (a stored workshop is normalised on load: 'auto' is written out)
+      assert.deepEqual(await einstellungen(), vorher);
     };
     await oeffnen();
     await auswahl.selectOption('archiv');

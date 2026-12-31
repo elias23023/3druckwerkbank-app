@@ -33,6 +33,12 @@ export function jahre(reihe: readonly Stueck[]): { jahr: number; erst: number; l
   return out;
 }
 
+/** The years that get a button: at most `n` side by side, the newest ones; further back they walk along, with the year in sight and the one before it. */
+export function jahresfenster<J extends { jahr: number }>(liste: readonly J[], jahr: number, n = 4): J[] {
+  const i = liste.findIndex((x) => x.jahr === jahr), ab = Math.max(0, Math.min(liste.length - n, i < 0 ? Infinity : Math.max(0, i - 1)));
+  return liste.slice(ab, ab + n);
+}
+
 /** One year as a line: twelve equal months, each piece a dot at its day. */
 export function jahreslinie(reihe: readonly Stueck[], jahr: number): Jahreslinie {
   const monate: Linienmonat[] = Array.from({ length: 12 }, (_, m) => ({ kurz: kurz.format(new Date(jahr, m, 1)).replace('.', ''), lang: lang.format(new Date(jahr, m, 1)), n: 0 }));

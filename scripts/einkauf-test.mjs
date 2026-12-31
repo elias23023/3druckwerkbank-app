@@ -1,7 +1,7 @@
 // node scripts/einkauf-test.mjs   the order of the shopping list (src/lib/einkauf.ts), and that both shells draw it that way. Without a browser.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { einkaufsbedarf, einkaufsreihen, eintragFuer, nachbar } from '../src/lib/einkauf.ts';
+import { einkaufsbedarf, einkaufsreihen, eintragFuer, nachbar, rollenFuer, stueck } from '../src/lib/einkauf.ts';
 
 const ids = (l) => l.map((x) => x.id).join('');
 const liste = [['a', 1], ['b', 0], ['c', 1], ['d', 0], ['e', 0]].map(([id, d]) => ({ id, done: !!d }));
@@ -33,5 +33,14 @@ assert.equal(eintragFuer(R('s1', 'ABS'), [E('a', 'ABS', { done: true })]), undef
   const kuerzlich = (d) => einkaufsbedarf([], [{ rolle: b, frei: 90 }], [E('x', 'ABS Grau 1 kg', { done: true, doneAt: new Date(0).toISOString() })], d * 86400_000).vorschlaege.length;
   assert.deepEqual([kuerzlich(1), kuerzlich(30)], [0, 1], 'just bought: not suggested again; weeks later it may be');
   assert.equal(gruende.get('e')?.gramm, 90, 'the reason stands at the entry');
+}
+{ // bought but not on the shelf yet: not "everything is done", and suggested again when the projects lack more than was bought
+  const g = { ...R('g', 'PETG Grün'), material: 'PETG', colorHex: '#0A0', initialGrams: 1000 }, neu = { ...g, id: 'n', colorHex: '#0a0' };
+  const lage = (gramm, liste, regal) => { const r = einkaufsbedarf([{ sp: g, missing: gramm, p: P('p', 'Halter') }], [], liste, 86400_000, regal); return [r.vorschlaege.length, r.unterwegs.length]; };
+  const ab = (qty, id = 'x') => E(id, 'PETG Grün nachkaufen', { spoolId: 'g', done: true, doneAt: new Date(0).toISOString(), qty });
+  assert.deepEqual(lage(600, [ab('1')]), [0, 1]); assert.deepEqual(lage(1500, [ab('1')]), [1, 0], 'one spool does not cover it any more');
+  assert.deepEqual(lage(1500, [ab('2')]), [0, 1]); assert.deepEqual(lage(1500, [ab('1'), ab('1', 'y')]), [0, 1], 'bought twice');
+  assert.deepEqual(lage(600, [ab('1')], [{ rolle: neu, frei: 1000 }]), [0, 0], 'the new spool stands on the shelf'); assert.deepEqual(lage(600, [ab('1')], [{ rolle: { ...neu, colorHex: '#00f' }, frei: 1000 }, { rolle: g, frei: 700 }]), [0, 1]);
+  assert.deepEqual(['1', '2 Rollen', '3x', '1 kg', '', undefined].map(stueck), [1, 2, 3, 1, 1, 1]); assert.deepEqual([rollenFuer(600, g), rollenFuer(1001, g), rollenFuer(300, { initialGrams: 250 })], [1, 2, 2]);
 }
 console.log('einkauf-test: OK');

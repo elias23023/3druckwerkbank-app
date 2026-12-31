@@ -4,6 +4,7 @@
 .sicherung__alles > .col { gap: 2px; min-width: 0; }
 .sicherung__alles > .btn { flex: none; }
 .sicherung__reihe { gap: 8px; flex-wrap: wrap; }
+.sicherung__frage { flex-basis: 100%; }
 .sicherung .xs { font-size: 12px; }
 .m-shell .sicherung .xs { font-size: 13px; }
 .m-shell .sicherung__alles { flex-wrap: wrap; }

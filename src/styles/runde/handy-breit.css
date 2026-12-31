@@ -11,6 +11,9 @@
   .m-shell .m-main > .m-card:not(.tk):is(:only-child, .m-insel + .m-card, :has(+ .wx-tabs)) { grid-column: 1 / -1; }
   /* Heute: the tasks are the long card, the two others stand one under the other beside it */
   .m-shell .m-main > .m-card:first-child:has(+ .m-card + .m-card:last-child) { grid-row: span 2; }
+  /* the shelf is as long as the workshop has spools: across both columns, with twice as many on a board (MMaterial in Mobile.tsx) */
+  .m-shell .m-main > .m-card:not(.tk):has(.regal) { grid-column: 1 / -1; }
+  .m-shell .m-seiteninsel--wetter { right: calc(50% + 22px); }   /* on the first card, which is the left one here (it lay on the head of the chart) */
   .m-shell .m-main > .m-back { justify-self: start; }
   .m-shell .m-main > .btn { justify-self: center; min-width: 320px; }
 }

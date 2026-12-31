@@ -20,6 +20,8 @@ import { zahl, ganz } from '../lib/zahl';
 import { verbrauchVorschlag, rolleLeerSatz, druckStunden, druckKwh, druckerVon, druckMaterialEur, nochmal, druckStatusWort, type Ausgang } from '../lib/buchung';
 import { projektBedarf, druckVorschlag } from '../lib/bedarf';
 import { druckplan, rolleWaehlen } from '../lib/druckplan';
+import { wieGemeldet } from '../lib/naechsterSchritt';
+import { druckzeilen, laeufe, laufWort } from '../lib/tagwerk';
 import { bieteMeilenstein } from '../ui/fortschritt';
 import { Materialfalte } from '../ui/Materialrat';
 
@@ -36,7 +38,7 @@ export function GeraetSheet({ deviceId }: { deviceId: string }) {
   const [kal, setKal] = useState(false);
   const d = s.devices.find((x) => x.id === deviceId); if (!d) return null;
   const t = Math.max(now.getTime(), Date.now());   // (the clock ticks every ten seconds: what was booked or ticked since then counts too)
-  const job = s.prints.find((p) => p.printerId === d.id && p.status === 'läuft');
+  const job = wieGemeldet(s.prints, laeufe(s, t, bambu.devices)).find((p) => p.printerId === d.id && p.status === 'läuft');   // (while the printer still works on it there is no result to book)
   const verlauf = druckhistorie(s.prints, t, { printerId: d.id });
   const parent = d.parentId ? s.devices.find((x) => x.id === d.parentId) : undefined;
   const bd = d.kind === 'drucker' && bambu.linked ? bambuFor(bambu, d) : undefined;
@@ -98,7 +100,7 @@ const ERGEBNIS_KURZ: Record<Ergebnis, string> = { erfolg: 'Erfolg', nacharbeit: 
 const ERGEBNIS_FARBE: Record<Ergebnis, string> = { erfolg: '#4ccf7a', nacharbeit: '#ffb547', fehldruck: '#ff6b6b', abgebrochen: '#8a8f96' };   // (the status colours of the devices: STATUS_COLOR)
 
 export function DruckSheet({ printId, wahl: zuerst }: { printId: string; wahl?: 'abgebrochen' }) {
-  const s = useStore(); const now = useNow(10_000);
+  const s = useStore(); const now = useNow(10_000); const meldungen = useBambu().devices;
   const p = s.prints.find((x) => x.id === printId);
   const [gramsIn, setGrams] = useState<string | null>(null);
   // nothing is chosen for the user: a result is booked with two taps (the cancel buttons open the sheet with „Abgebrochen“ chosen)
@@ -114,6 +116,10 @@ export function DruckSheet({ printId, wahl: zuerst }: { printId: string; wahl?: 
   // the start follows the plan of the print world (src/lib/druckplan.ts): what is locked there is locked here, with the same reason
   const slot = p.status === 'wartend' ? druckplan({ devices: s.devices, prints: s.prints, spools: s.spools }, now.getTime()).queue.find((x) => x.job.id === p.id) : undefined;
   const sperre = slot?.ready ? undefined : slot?.reason ?? 'Noch nicht an der Reihe';
+  // while it runs: the numbers of every other row of this print (druckzeilen). What the printer reports counts before the estimate, also when the estimated time is over
+  const zeile = p.status === 'läuft' ? druckzeilen(s, now.getTime(), meldungen).find((x) => x.print?.id === p.id) : undefined;
+  const lauf = laeufe(s, now.getTime(), meldungen).find((l) => l.printId === p.id), nurZeit = laeufe(s, now.getTime()).find((l) => l.printId === p.id);
+  const vomDrucker = !!lauf && (lauf.zustand !== 'druckt' || lauf.anteil !== nurZeit?.anteil || lauf.restMin !== nurZeit?.restMin);
   const leerSatz = wahl ? rolleLeerSatz(used, sp, fmtGrams) : undefined;
   const hours = p.status === 'fertig' || p.status === 'abgebrochen' ? druckStunden(p) : p.estimatedMinutes / 60;
   const kwh = druckKwh(hours, druckerVon(p, s.devices), s.settings); const matEur = sp || p.eurPerKg !== undefined ? druckMaterialEur(p.gramsUsed ?? (p.status === 'abgebrochen' ? 0 : p.gramsPlanned), p, sp) : 0;   // (a deleted spool: the price per kg the print kept)
@@ -140,8 +146,8 @@ export function DruckSheet({ printId, wahl: zuerst }: { printId: string; wahl?: 
         <button className="btn btn--primary" onClick={() => s.openSheet({ kind: 'neuerDruck', projectId: pr.id, vorlage: p.id })}>Nochmal drucken</button>
         <button className="btn btn--ghost" onClick={s.closeSheet}>Schließen</button>
       </> : undefined}>
-      <div className="grid3"><Stat value={druckStatusWort(p, resultLabel(p.result))} label="Status" /><Stat value={fmtDuration(p.status === 'fertig' || p.status === 'abgebrochen' ? hours * 60 : p.estimatedMinutes)} label={p.status === 'fertig' || p.status === 'abgebrochen' ? 'Druckzeit' : 'Dauer'} /><Stat value={`${p.gramsUsed ?? (p.status === 'abgebrochen' ? 0 : p.gramsPlanned)} g`} label={p.booked || p.status === 'abgebrochen' ? 'verbraucht' : 'geplant'} /></div>
-      {p.status === 'läuft' ? <><Progress value={printProgress(p, now.getTime()) * 100} /><span className="xs muted">Start {p.startedAt ? fmtTime(p.startedAt) : '–'} · {p.resultDue ? 'geschätzte Druckzeit abgelaufen. Bitte unten das Ergebnis buchen.' : `noch ${fmtDuration(printRemainingMin(p, now.getTime()))} (Schätzung)`}</span></> : null}
+      <div className="grid3"><Stat value={druckStatusWort(lauf ? { ...p, resultDue: false } : p, resultLabel(p.result))} label="Status" /><Stat value={fmtDuration(p.status === 'fertig' || p.status === 'abgebrochen' ? hours * 60 : p.estimatedMinutes)} label={p.status === 'fertig' || p.status === 'abgebrochen' ? 'Druckzeit' : 'Dauer'} /><Stat value={`${p.gramsUsed ?? (p.status === 'abgebrochen' ? 0 : p.gramsPlanned)} g`} label={p.booked || p.status === 'abgebrochen' ? 'verbraucht' : 'geplant'} /></div>
+      {zeile ? <><Progress value={zeile.pct} /><span className="xs muted">Start {p.startedAt ? fmtTime(p.startedAt) : '–'} · {!lauf ? 'geschätzte Druckzeit abgelaufen. Bitte unten das Ergebnis buchen.' : `${Math.round(zeile.pct)} % · ${laufWort(lauf)} (${vomDrucker ? 'laut Drucker' : 'Schätzung'})`}</span></> : null}
       {p.status === 'läuft' ? (
         <div className="field ergebniswahl" role="group" aria-labelledby="ergebniswahl-titel"><label id="ergebniswahl-titel">Ergebnis buchen</label>
           <div className="pills pills--frei ergebniswahl__knoepfe">{ERGEBNISSE.map((r) => <button key={r} type="button" aria-pressed={wahl === r} className={`pill${wahl === r ? ' pill--on' : ''}`} onClick={() => waehle(r)}><i className="dot" style={{ background: ERGEBNIS_FARBE[r] }} />{ERGEBNIS_KURZ[r]}</button>)}</div>
@@ -267,7 +273,7 @@ export function BerichtSheet({ reportId }: { reportId: string }) {
     <Sheet title={p?.name ?? 'Bericht'} icon={<IArchive />} onClose={s.closeSheet}
       foot={<><button className="btn btn--primary" onClick={() => { const nid = s.projectFromTemplate(r.projectId); s.closeSheet(); navigate({ world: 'projekte', projectId: nid }); }} title="Legt ein neues Projekt mit den Meilensteinen, Tags und Notizen dieses Projekts an">Als Vorlage nutzen</button>{p ? <button className="btn" data-lesen="frei" onClick={() => { s.closeSheet(); navigate({ world: 'projekte', projectId: p.id }); }}>Projekt ansehen</button> : null}{p?.archivedAt ? <button className="btn" title="Das Projekt läuft wieder: Station und Fortschritt wie vor dem Abschluss" onClick={() => { s.reopenProject(p.id); s.closeSheet(); navigate({ world: 'projekte', projectId: p.id }); }}>Wieder öffnen</button> : null}</>}>
       <p className="small">{r.result}</p>
-      <div className="grid3"><Stat value={r.printsTotal} label={`${r.printsTotal === 1 ? 'Druck' : 'Drucke'} (${r.printsFailed === 0 ? 'kein Fehldruck' : mehr(r.printsFailed, 'Fehldruck', 'Fehldrucke')})`} /><Stat value={fmtGrams(r.gramsUsed)} label="Material" /><Stat value={`${fmtNum(r.hours, 1)} h`} label="Druckzeit" /><Stat value={fmtEur(r.costEur)} label="Kosten (Schätzung)" /><Stat value={r.versionsUsed.join(', ') || '–'} label="Versionen" /><Stat value={fmtDate(r.completedAt)} label="Abgeschlossen" /></div>
+      <div className="grid3"><Stat value={r.printsTotal} label={`${r.printsTotal === 1 ? 'Druck' : 'Drucke'} (${r.printsFailed === 0 ? 'kein Fehldruck' : mehr(r.printsFailed, 'Fehldruck', 'Fehldrucke')}${r.printsCancelled ? `, ${mehr(r.printsCancelled, 'Abbruch', 'Abbrüche')}` : ''})`} /><Stat value={fmtGrams(r.gramsUsed)} label="Material" /><Stat value={`${fmtNum(r.hours, 1)} h`} label="Druckzeit" /><Stat value={fmtEur(r.costEur)} label="Kosten (Schätzung)" /><Stat value={r.versionsUsed.join(', ') || '–'} label="Versionen" /><Stat value={fmtDate(r.completedAt)} label="Abgeschlossen" /></div>
       {r.lessons.length ? <Field label="Erfahrungen">{r.lessons.map((l, i) => <span key={i} className="small">• {l}</span>)}</Field> : null}
       {p?.history.length ? <Field label="Historie">{p.history.slice(0, 8).map((h) => <span key={h.id} className="small"><span className="muted">{fmtDate(h.at)}</span> {h.title}</span>)}</Field> : null}
     </Sheet>

@@ -6,18 +6,12 @@ import { Field, Seg } from '../ui/Glass';
 import { ICal, ICheck, IDownload } from '../ui/Icons';
 import { fmtLongDate, id } from '../lib/format';
 import { useNow } from '../lib/time';
-import { tagwahl, terminFelder, terminStart, terminZeit, vorbei } from '../lib/termin';
+import { andereZeit, tagwahl, terminFelder, terminStart, terminZeit, vorbei } from '../lib/termin';
 import { ERINNERT_TAGE, tagAbstand } from '../lib/heuteplan';
-import { kalenderdatei, kalendername } from '../lib/kalender';
+import { gibKalenderdatei } from '../lib/kalender';
 import type { Appointment } from '../types';
 
 const ARTEN: { v: Appointment['kind']; l: string }[] = [{ v: 'termin', l: 'Termin' }, { v: 'erinnerung', l: 'Erinnerung' }];
-
-/** Hands the browser a file it opens or saves (the calendar of the computer or phone takes it from there). */
-function speichereDatei(name: string, inhalt: string) {
-  const url = URL.createObjectURL(new Blob([inhalt], { type: 'text/calendar;charset=utf-8' })); const a = document.createElement('a');
-  a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
 
 /**
  * An appointment or a reminder: new (from the band of the day, its hour is the one that was tapped; from the search; from the
@@ -34,6 +28,7 @@ export function TerminSheet({ terminId, at }: { terminId?: string; at?: number }
   const verschoben = !alt || (!!zeit && (zeit.at !== alt.at || !!zeit.allDay !== !!alt.allDay));
   const grund = !d.title.trim() ? 'Titel fehlt' : !zeit ? 'Tag fehlt' : verschoben && vorbei(d, now) ? 'Die Zeit ist schon vorbei' : '';
   const tag = zeit ? new Date(`${d.tag}T12:00:00`) : undefined;
+  const gilt = andereZeit(d);
   const speichern = () => {
     if (grund || !zeit) return;
     // (moved to a new time a reminder that was ticked is open again)
@@ -52,12 +47,12 @@ export function TerminSheet({ terminId, at }: { terminId?: string; at?: number }
         <Field label="Tag"><input className="input" type="date" value={d.tag} onChange={(e) => setD({ ...d, tag: e.target.value })} /></Field>
         <div className="field"><label htmlFor="termin-zeit">Uhrzeit</label><div className="termin-zeit"><input id="termin-zeit" className="input" type="time" value={d.zeit} onChange={(e) => setD({ ...d, zeit: e.target.value })} /><button type="button" className={`pill${d.zeit ? '' : ' pill--on'}`} aria-pressed={!d.zeit} onClick={() => setD({ ...d, zeit: d.zeit ? '' : terminStart(new Date()).zeit })}>Ganzer Tag</button></div></div>
       </div>
-      <p className="small muted termin-satz" role="status">{tag ? `${tagAbstand(new Date(tag.getFullYear(), tag.getMonth(), tag.getDate()).getTime(), now).replace(/^./, (c) => c.toUpperCase())}, ${fmtLongDate(tag)}${d.zeit ? `, ${d.zeit} Uhr` : ''}.` : 'Wähl einen Tag.'}{d.kind === 'erinnerung' ? ` Bleibt auf Heute, bis du sie abhakst, höchstens ${ERINNERT_TAGE} Tage.` : ''}</p>
+      <p className="small muted termin-satz" role="status">{tag ? `${tagAbstand(new Date(tag.getFullYear(), tag.getMonth(), tag.getDate()).getTime(), now).replace(/^./, (c) => c.toUpperCase())}, ${fmtLongDate(tag)}${d.zeit ? `, ${gilt ?? d.zeit} Uhr` : ''}.${gilt ? ` ${d.zeit} Uhr gibt es an diesem Tag nicht, die Uhren werden vorgestellt.` : ''}` : 'Wähl einen Tag.'}{d.kind === 'erinnerung' ? ` Bleibt auf Heute, bis du sie abhakst, höchstens ${ERINNERT_TAGE} Tage.` : ''}</p>
       {projekte.length || projekt ? <Field label="Projekt"><select className="select" value={projekt ? d.projectId : ''} onChange={(e) => setD({ ...d, projectId: e.target.value })}><option value="">ohne Projekt</option>{projekte.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}{projekt && !projekte.includes(projekt) ? <option value={projekt.id}>{projekt.name}</option> : null}</select></Field> : null}
       {alt ? (
         <div className="termin-taten">
           {alt.kind === 'erinnerung' && !alt.doneAt ? <button type="button" className="btn btn--sm" onClick={() => { s.tickTermin(alt.id); s.closeSheet(); }}><ICheck width={14} height={14} aria-hidden /> Erledigt</button> : null}
-          <button type="button" className="btn btn--sm" data-lesen="frei" title="Eine Kalenderdatei (.ics) mit dem gespeicherten Termin" onClick={() => speichereDatei(kalendername(alt.title), kalenderdatei({ ...alt, erinnerung: alt.kind === 'erinnerung', notiz: s.projects.find((p) => p.id === alt.projectId)?.name }, Date.now()))}><IDownload width={14} height={14} aria-hidden /> In den Kalender</button>
+          <button type="button" className="btn btn--sm" data-lesen="frei" title="Eine Kalenderdatei (.ics) mit dem gespeicherten Termin" onClick={() => gibKalenderdatei({ ...alt, erinnerung: alt.kind === 'erinnerung', notiz: s.projects.find((p) => p.id === alt.projectId)?.name })}><IDownload width={14} height={14} aria-hidden /> In den Kalender</button>
           {projekt && alt.projectId === projekt.id ? <button type="button" className="btn btn--sm" data-lesen="frei" onClick={() => { s.closeSheet(); navigate({ world: projekt.archivedAt ? 'archiv' : 'projekte', projectId: projekt.id }); }}>Projekt öffnen</button> : null}
           <button type="button" className="btn btn--sm btn--ghost btn--danger" onClick={() => { s.deleteTermin(alt.id); s.closeSheet(); }}>Löschen</button>
         </div>

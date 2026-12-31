@@ -78,12 +78,14 @@
      the picture of the Projekte island 33.1 % of the frame's width left of the middle.
    With its foot the card needs 24 px more height than the look's column gives, so the column goes down to 5 px above the
    Material island; and it ends 10 px left of the Projekte island (at 16:9 and 16:10 the look's 17cqw reached up to 64 px
-   into that island's picture, the card stood on its first tree). The column is zoomed, so lengths are reckoned back.
+   into that island's picture, the card stood on its first tree). The column is zoomed, and Safari and Firefox
+   do not zoom cqw, vw and vh with it as Chromium does: only percent and px mean the same in all of them. How much of the window
+   the picture of the landscape takes at 16:9 comes as two plain numbers from src/lib/groesse.ts (--szene-b, --szene-h).
    The selector outweighs the look's (.stage .ui .start-neben), which comes later in the stylesheet. */
 @media (min-width: 1600px) and (min-height: 906px) {
   .stage .ui .panel-col.start-neben:has(> .es) {
-    bottom: calc((50vh - 0.13 * min(56.25vw, 100vh) + 5px) / var(--ui-scale, 1));
-    width: min(17cqw, calc((46.8vw - 0.33125 * min(100vw, 177.78vh) - 10px) / var(--ui-scale, 1)));
+    bottom: calc(50% - 13% * var(--szene-h, 1) + 5px / var(--ui-scale, 1));
+    width: min(calc(17% * var(--ui-scale, 1)), calc(46.8% - 33.125% * var(--szene-b, 1) - 10px / var(--ui-scale, 1)));
   }
 }
 /* narrower than 16:9 the card is too narrow for both links with the word in brackets (the title of the link still says it) */

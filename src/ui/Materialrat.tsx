@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { fmtGrams, mehr } from '../lib/format';
-import { MATERIALWERTE, RAT, rat, vonMaterial, zweckFuer, type Zweck } from '../lib/materialrat';
+import { MATERIALWERTE, RAT, fuerZweck, rat, vonMaterial, zweckFuer, type Zweck } from '../lib/materialrat';
 import { imRegal, materialfarbe } from '../lib/rollensuche';
 import { availableGrams, useStore } from '../store';
 import { FILAMENT_CATALOG } from '../types';
@@ -10,8 +10,8 @@ import { Sheet } from './Sheet';
 
 const punkte = (n: number) => '●'.repeat(n) + '○'.repeat(5 - n);
 /** The spools of the workshop of one material, as faces; a tap names one (opens it, or takes it for the print that is planned). */
-function ImRegal({ m, onRolle, wort }: { m: string; onRolle: (id: string) => void; wort: string }) {
-  const rollen = vonMaterial(imRegal(useStore((s) => s.spools)), m).filter((s) => s.remainingGrams >= 0.5).sort((a, b) => availableGrams(b) - availableGrams(a));
+function ImRegal({ m, zweck, onRolle, wort }: { m: string; zweck: Zweck; onRolle: (id: string) => void; wort: string }) {
+  const rollen = fuerZweck(imRegal(useStore((s) => s.spools)), m, zweck).filter((s) => s.remainingGrams >= 0.5).sort((a, b) => availableGrams(b) - availableGrams(a));
   if (!rollen.length) return <span className="mr-regal muted">nicht im Regal</span>;
   return <span className="mr-regal">
     {rollen.slice(0, 5).map((s) => <button key={s.id} type="button" className="mr-rolle" data-lesen="frei" title={`${s.label}, ${fmtGrams(availableGrams(s))} frei`} aria-label={`${s.label}, ${fmtGrams(availableGrams(s))} frei: ${wort}`} onClick={() => onRolle(s.id)}><Rollenfront spool={s} /></button>)}
@@ -29,9 +29,9 @@ export function Materialrat({ start, onRolle, rolleWort }: { start?: Zweck; onRo
       {r.gut.map((g, i) => <div key={g.m} className={`mr-zeile${i === 0 ? ' mr-zeile--erste' : ''}`}>
         <b className="mr-name"><i style={{ background: materialfarbe(g.m) }} aria-hidden="true" />{g.m}</b>
         <span className="mr-warum">{g.warum}</span>
-        <ImRegal m={g.m} onRolle={onRolle} wort={rolleWort} />
+        <ImRegal m={g.m} zweck={z} onRolle={onRolle} wort={rolleWort} />
       </div>)}
-      {r.nicht ? <p className="mr-nicht muted">Nicht: {r.nicht.m} {r.nicht.warum}.</p> : null}
+      {r.nicht ? <p className="mr-nicht muted">{r.nicht.satz ?? `Nicht: ${r.nicht.m} ${r.nicht.warum}`}.</p> : null}
     </div>
   </div>;
 }

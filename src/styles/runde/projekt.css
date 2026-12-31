@@ -61,6 +61,6 @@
 @media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
   /* the island stands in the middle of the strip, whole: 14 to 59 % of the frame (projectInner, src/scene/worldLayouts.ts) */
   .stage.stage.stage:has(.innen-haupt) { --fh: calc(var(--streif) / .45); --cut: calc(var(--fh) * .14); --fl: calc((100vw - var(--fw)) / 2); }
-  .stage .innen-zurueck { position: relative; left: auto; top: auto; grid-area: 1 / 1 / 2 / 2; place-self: start; z-index: 1; }
+  .stage .ui > .innen-zurueck { position: relative; left: auto; top: auto; grid-area: 1 / 1 / 2 / 2; place-self: start; z-index: calc(var(--z-ui) + 1); }
   .stage .ui .panel-col > .panel.innen-bilder .pbild { flex: none; height: 270px; }
 }

@@ -6,15 +6,17 @@
  *   zuordnung.json          which stored file lies under which name: with it the app brings the files back (src/lib/sicherungZip.ts)
  * Two steps: POST checks and answers with an address that is good for a minute and once (so the page can show a refusal in its own
  * words), GET sends the archive while it is made. One at a time per account, two at a time on the server, five a day per account.
+ * Everything in the entries was written by a member, not by the owner who saves: nothing in them may stop the archive or the server.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { oneLine } from './text.js';
-import { zipWriter, packer } from './zip.js';
+import { zipWriter, packer, breather } from './zip.js';
 import { overviewPage } from './sicherungsseite.js';
 import { COLLECTIONS, IMAGE_DATA } from './workshops.js';
 
-const PER_DAY = 5; const AT_ONCE = 2; const TICKET_MS = 60_000; const STALL_MS = 60_000; const MAX_FILES = 60_000;
+const PER_DAY = 5; const AT_ONCE = 2; const TICKET_MS = 60_000; const STALL_MS = 60_000; const MIN_PACE = 50_000; // bytes a second
+const MAX_FILES = 60_000; // stored files and embedded pictures together (a plain ZIP holds 65 535 entries)
 export const FOLDER = 'Bilder und Dateien';
 const LISTS = COLLECTIONS.filter((c) => c !== 'settings');
 
@@ -23,22 +25,32 @@ export async function migrateBackup(q) {
 }
 
 const ENDING = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
-// Endings that stay as they are. Anything else (a page, a script, a program somebody uploaded) gets ".bin", so a double click in the unpacked folder runs nothing.
-const KEEP = /^(?:jpe?g|png|webp|avif|gif|svg|heic|stl|3mf|obj|step|stp|iges|igs|amf|f3d|f3z|fcstd|blend|scad|skp|dxf|dwg|lbrn2?|gcode|bgcode|pdf|mp4|mov|webm|txt|md|csv|json|xlsx|docx|odt|ods|zip)$/i;
+// Endings that stay as they are. Anything else (a page, a script, a program somebody uploaded, an SVG: opened by itself it is a page with scripts) gets ".bin", so a double click in the unpacked folder runs nothing.
+const KEEP = /^(?:jpe?g|png|webp|avif|gif|heic|stl|3mf|obj|step|stp|iges|igs|amf|f3d|f3z|fcstd|blend|scad|skp|dxf|dwg|lbrn2?|gcode|bgcode|pdf|mp4|mov|webm|txt|md|csv|json|xlsx|docx|odt|ods|zip)$/i;
+const plain = (text) => oneLine(text).normalize('NFC').replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '');
 /** One part of a path that every system takes: no separators, no reserved names, no dot or space at its end, at most 80 characters. */
 export function safeName(text, instead = 'Datei') {
-  let s = oneLine(text).normalize('NFC').replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '').slice(0, 80).replace(/[. ]+$/, '').toWellFormed();
+  let s = plain(text).slice(0, 80).replace(/[. ]+$/, '').toWellFormed();
   if (/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(s)) s = `_${s}`;
   return s || instead;
 }
-/** Hands out paths, each once (also where capitals do not count): "Foto.jpg", "Foto (2).jpg". */
+/** Hands out names, each once (also where capitals do not count): "a", "a (2)". It goes on counting where it stopped: thousands of equal names would otherwise be tried against each other. */
+export function onceOnly() {
+  const taken = new Set(); const next = new Map();
+  return (stem, end = '') => {
+    const key = `${stem}/${end}`.toLowerCase(); let n = next.get(key) ?? 1; let name;
+    do { name = `${stem}${n > 1 ? ` (${n})` : ''}${end}`; n += 1; } while (taken.has(name.toLowerCase()));
+    next.set(key, n); taken.add(name.toLowerCase()); return name;
+  };
+}
+/** Hands out paths, each once: "Foto.jpg", "Foto (2).jpg". A long name is cut before its ending, never through it. */
 export function pathMaker() {
-  const taken = new Set();
+  const once = onceOnly();
   return (folder, name, mime) => {
-    const clean = safeName(name); const dot = clean.lastIndexOf('.'); const had = dot > 0 ? clean.slice(dot + 1) : '';
+    const all = plain(name); const clean = (all.length > 200 ? all.slice(0, 100) + all.slice(-100) : all).replace(/[. ]+$/, ''); const dot = clean.lastIndexOf('.'); const had = dot > 0 ? clean.slice(dot + 1) : '';
     const ending = ENDING[mime] ? (had && ENDING[mime] === had.toLowerCase().replace('jpeg', 'jpg') ? had : ENDING[mime]) : had && KEEP.test(had) ? had : 'bin';
-    const stem = (had && (had === ending || (ENDING[mime] && /^(?:jpe?g|png|webp|gif|avif|heic)$/i.test(had))) ? clean.slice(0, dot) : clean) || 'Datei';
-    for (let n = 1; ; n++) { const p = `${folder}/${stem}${n > 1 ? ` (${n})` : ''}.${ending}`; const k = p.toLowerCase(); if (!taken.has(k)) { taken.add(k); return p; } }
+    const stem = safeName(had && (had === ending || (ENDING[mime] && /^(?:jpe?g|png|webp|gif|avif|heic)$/i.test(had))) ? clean.slice(0, dot) : clean);
+    return once(`${folder}/${stem}`, `.${ending}`);
   };
 }
 
@@ -71,21 +83,28 @@ export function mountBackup(api, d) {
     tickets.delete(String(req.params.ticket)); // (nothing is awaited between here and `running.add`: of two at the same moment one goes on)
     if (running.has(u.id) || running.size >= AT_ONCE) fail(429, 'Es läuft schon eine Sicherung.', 'rate', 60);
     if (res.destroyed) return;
-    running.add(u.id);
+    running.add(u.id); let watch = null;
     try {
       await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key(u.id)]);
       const ws = await one('SELECT name FROM workshops WHERE id = ?', [id]); const at = new Date(); const day = at.toISOString().slice(0, 10);
       const { json, projects, spools } = await entriesOf(id, u.id);
       res.set({ 'Content-Type': 'application/zip', 'Cache-Control': 'private, no-store, no-transform', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${safeName(ws.name, 'Werkstatt')} ${day}.zip`)}` });
       res.setTimeout(STALL_MS, () => res.destroy()); // nobody takes anything for a minute: the place is free again
-      const done = await send(res, { id, name: ws.name, at, json, projects, spools, still: () => access(req, 'owner') });
+      // The archive can take minutes. Whoever is signed out or no longer the owner meanwhile gets no more of it; and whoever takes less
+      // than MIN_PACE on average gives the place back: two slow readers would otherwise keep it from everybody.
+      const from = Date.now(); const { socket } = req; const sent = () => socket.bytesWritten - socket.writableLength; const start = sent();
+      watch = setInterval(() => {
+        const s = (Date.now() - from) / 1000; if (s > 60 && sent() - start < MIN_PACE * s) return res.destroy();
+        access(req, 'owner').catch(() => res.destroy());
+      }, 10_000); watch.unref();
+      const done = await send(res, { id, name: ws.name, at, json, projects, spools });
       await new Promise((ok, bad) => { res.once('close', () => (res.writableFinished ? ok() : bad(Object.assign(new Error('closed'), { code: 'ZIP_CLOSED' })))); res.end(); });
       await q('INSERT INTO backups (workshop_id, at, bytes, files) VALUES (?, NOW(), ?, ?) ON DUPLICATE KEY UPDATE at = NOW(), bytes = VALUES(bytes), files = VALUES(files)', [id, done.bytes, done.files]);
     } catch (e) {
       if (!res.headersSent) throw e;
       if (e?.code !== 'ZIP_CLOSED' && !(e?.status < 500)) logError('backup', e, req, 500);
       res.destroy(); // a broken-off download is shown as failed by the browser, never as a complete archive
-    } finally { running.delete(u.id); }
+    } finally { clearInterval(watch); running.delete(u.id); }
   }));
 
   /** The entries as one state (a snapshot of the database), packed; of the projects and spools what the page shows. Pictures inside the entries stay out of memory. */
@@ -116,35 +135,33 @@ export function mountBackup(api, d) {
     return { ...p, island: { photoDataUrl: mark(p.island?.photoDataUrl) }, files: files.map((f) => ({ ...f, dataUrl: mark(f.dataUrl) })) };
   }
 
-  async function send(res, { id, name, at, json, projects, spools, still }) {
-    const zip = zipWriter(res, at); const path = pathMaker(); let n = 0; let asked = Date.now();
-    /** The archive can take minutes: whoever is signed out or no longer the owner meanwhile gets no more of it. */
-    const check = async () => { if (Date.now() - asked > 10_000) { await still(); asked = Date.now(); } };
+  async function send(res, { id, name, at, json, projects, spools }) {
+    const zip = zipWriter(res, at); const path = pathMaker(); let n = 0; const breathe = breather();
     await zip.packed('werkstatt.json', json);
     const rows = new Map((await q('SELECT id, name, mime, size FROM files WHERE workshop_id = ? ORDER BY created_at, id', [id])).map((r) => [String(r.id), r]));
-    const placed = new Map(); const map = []; const folders = new Set(); const shown = []; let missing = 0;
+    const placed = new Map(); const map = []; const folderOf = onceOnly(); const shown = []; let missing = 0; let room = MAX_FILES - rows.size; // for embedded pictures
     const store = async (row, folder, label, project) => {
       if (placed.has(row.id)) return placed.get(row.id);
-      await check(); const from = files.pathOf(id, row.id); const file = path(`${FOLDER}/${folder}`, label || row.name, row.mime);
+      const from = files.pathOf(id, row.id); const file = path(`${FOLDER}/${folder}`, label || row.name, row.mime);
       if (!from) { missing += 1; placed.set(row.id, null); return null; }
       await zip.file(file, from); n += 1; placed.set(row.id, file); map.push({ id: row.id, file, project: project ?? null, name: row.name, mime: row.mime }); return file;
     };
     for (const p of projects) {
-      let folder = safeName(p.name, 'Projekt'); for (let i = 2; folders.has(folder.toLowerCase()); i++) folder = `${safeName(p.name, 'Projekt')} (${i})`; folders.add(folder.toLowerCase());
-      const out = { ...p, cover: null, pictures: [], attached: [] }; let full;
+      await breathe(); const folder = folderOf(safeName(p.name, 'Projekt'));
+      const out = { ...p, cover: null, pictures: [], attached: [] }; let full, embedded;
       const take = async (value, label, pick) => {
         const stored = typeof value === 'string' ? /^\/api\/files\/([a-f0-9]{32})$/.exec(value)?.[1] : null;
         if (stored) return rows.has(stored) ? store(rows.get(stored), folder, label, p.id) : null;
-        if (value !== 'data:') return null;
+        if (value !== 'data:' || room < 1) return null; // no room: it stands in werkstatt.json all the same, and the page says so
         if (full === undefined) { try { full = JSON.parse((await one("SELECT json FROM items WHERE workshop_id = ? AND coll = 'projects' AND id = ? AND deleted = 0", [id, p.id]))?.json ?? 'null'); } catch { full = null; } }
         const data = full ? pick(full) : null; if (typeof data !== 'string' || !IMAGE_DATA.test(data)) return null; // changed since the snapshot: it still stands in werkstatt.json
-        await check(); const mime = data.slice(5, data.indexOf(';')); const file = path(`${FOLDER}/${folder}`, label, mime); await zip.buffer(file, Buffer.from(data.slice(data.indexOf(',') + 1), 'base64')); n += 1; return file;
+        room -= 1; const mime = data.slice(5, data.indexOf(';')); const file = path(`${FOLDER}/${folder}`, label, mime); await zip.buffer(file, Buffer.from(data.slice(data.indexOf(',') + 1), 'base64')); n += 1; return file;
       };
       out.cover = await take(p.island?.photoDataUrl, 'Inselbild', (x) => x.island?.photoDataUrl);
       for (const f of p.files) {
         const label = typeof f.name === 'string' && f.name ? f.name : 'Datei';
-        const picture = await take(f.dataUrl, label, (x) => (Array.isArray(x.files) ? x.files.find((y) => y?.id === f.id)?.dataUrl : null)); if (picture) out.pictures.push({ name: label, file: picture });
-        const file = f.url && f.url !== f.dataUrl ? await take(f.url, label, () => null) : null; if (file) out.attached.push({ name: label, file }); else if (!picture) out.attached.push({ name: label, file: null });
+        const picture = await take(f.dataUrl, label, (x) => (embedded ??= new Map((Array.isArray(x.files) ? x.files : []).filter(Boolean).reverse().map((y) => [y.id, y.dataUrl]))).get(f.id)); if (picture) out.pictures.push({ name: label, file: picture });
+        const file = f.url && f.url !== f.dataUrl ? await take(f.url, label, () => null) : null; if (file) out.attached.push({ name: label, file }); else if (!picture) out.attached.push({ name: label, file: null, inJson: f.dataUrl === 'data:' });
       }
       shown.push(out);
     }

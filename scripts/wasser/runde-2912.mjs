@@ -219,18 +219,20 @@ function messeZiele([ziel, schrift]) {
   const vw = innerWidth, vh = innerHeight, out = { n: 0, rund: 0, verdeckt: [], klein: [], schrift: [], kleinste: 999, minSchrift: 999, textarea: 0 };
   const name = (el) => (el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent.trim() || el.getAttribute('placeholder') || el.getAttribute('name') || el.type || el.className || el.tagName).toString().replace(/\s+/g, ' ').slice(0, 28);
   for (const el of sheet.querySelectorAll('button, select, input, .check')) {
-    if (el.disabled || el.type === 'hidden' || el.hidden || el.classList.contains('datei-leise') || el.closest('[inert], [aria-hidden="true"]')) continue;
+    if (el.disabled || el.type === 'hidden' || el.hidden || el.classList.contains('datei-leise') || el.closest('[inert], [aria-hidden="true"]') || !el.checkVisibility()) continue;   // (checkVisibility: what stands in a closed <details> is no target yet)
     const c = getComputedStyle(el); if (c.display === 'none' || c.visibility === 'hidden' || c.pointerEvents === 'none') continue;
     el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
     const own = (x, y) => { const h = document.elementFromPoint(Math.min(vw - 1, Math.max(1, x)), Math.min(vh - 1, Math.max(1, y))); if (!h) return false; if (h === el || el.contains(h)) return true; const lab = h.closest('label'); return !!lab && (lab.contains(el) || lab.control === el); };
     if (!own(cx, cy)) { out.verdeckt.push(name(el)); continue; }   // something lies over its centre: not a target as it stands, said in the line
     out.n += 1;
+    // a tick in front of its words: the label takes the tap, its area lies to the right of the tick and not around it
+    if (el.type === 'checkbox' && el.closest('label')) { let l = 0, q = 0; while (l < 30 && own(cx - l - 1, cy)) l++; while (q < 30 && own(cx + q + 1, cy)) q++; if (q > l) cx += Math.min(ziel / 2 - l, q - l); }
     // the four corners of the box; a round control (the X, a round sign button, the end of a pill) takes the finger on the
     // disc of the same width instead: eight points on its edge
-    const k = ziel / 2 - 0.5, d = k * Math.SQRT1_2;
-    const eckig = own(cx - k, cy - k) && own(cx + k, cy - k) && own(cx - k, cy + k) && own(cx + k, cy + k);
+    const k = ziel / 2 - 0.5, d = k * Math.SQRT1_2, hoch = el.closest('.tabs, .seg') ? 34 / 2 - 0.5 : k;   // (a row of choices in a sheet is 34 px high: a rule of the app since 30.12.)
+    const eckig = own(cx - k, cy - hoch) && own(cx + k, cy - hoch) && own(cx - k, cy + hoch) && own(cx + k, cy + hoch);
     const rund = !eckig && own(cx - k, cy) && own(cx + k, cy) && own(cx, cy - k) && own(cx, cy + k) && own(cx - d, cy - d) && own(cx + d, cy - d) && own(cx - d, cy + d) && own(cx + d, cy + d);
     const ok = eckig || rund; if (rund) out.rund += 1;
     // the stretch it really takes through its centre (up to 60 px), for the number in the line

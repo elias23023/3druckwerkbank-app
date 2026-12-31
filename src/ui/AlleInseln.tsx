@@ -12,6 +12,8 @@ import { useNow } from '../lib/time';
 import { archiveReports } from '../lib/jahrbuch';
 import { archivHeu, falte, findet, passt, projektZustand, sortiere, type Ordnung, type Zustand } from '../lib/projektreihe';
 import { useProjektFilter } from '../lib/projektfilter';
+import { useBambu } from '../lib/bambu';
+import { laeufe } from '../lib/tagwerk';
 
 const REIHE: { v: Ordnung; l: string }[] = [{ v: 'reihe', l: 'Reihe' }, { v: 'neu', l: 'Zuletzt geändert' }, { v: 'name', l: 'Name' }, { v: 'station', l: 'Station' }];
 const ARCHIV: { v: Ordnung; l: string }[] = [{ v: 'reihe', l: 'Zuletzt abgeschlossen' }, { v: 'name', l: 'Name' }];
@@ -27,7 +29,7 @@ const bild = (p: Project) => (p.island.kind === 'eigenes' && p.island.photoDataU
 export function AlleInselnSheet({ archiv }: { archiv?: boolean }) {
   const close = useStore((s) => s.closeSheet); const openSheet = useStore((s) => s.openSheet);
   const { projects, prints, spools, devices, reports } = useStore(useShallow((s) => ({ projects: s.projects, prints: s.prints, spools: s.spools, devices: s.devices, reports: s.reports })));
-  const now = useNow('minute').getTime();
+  const now = useNow('minute').getTime(), lauf = laeufe({ prints, devices }, now, useBambu().devices);   // (what the printers report counts before the estimate, as on the signs behind the sheet)
   const [q, setQ] = useState(''); const [wie, setWie] = useState<Ordnung>('reihe');
   const grid = useRef<HTMLDivElement>(null);
   const all = useMemo(() => (archiv ? archivedProjects(projects).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')) : activeProjects(projects)), [projects, archiv]);
@@ -71,7 +73,7 @@ export function AlleInselnSheet({ archiv }: { archiv?: boolean }) {
           : list.length === 0 ? <p className="muted small">Nichts gefunden. <button className="link" onClick={() => setQ('')}>Suche leeren</button></p>
           : <div className="inseln__raster" ref={grid} onKeyDown={walk}>
             {list.map((p) => {
-              const zu = archiv ? undefined : projektZustand(p, prints, isProjectBlocked(p, { spools, prints, devices }, now), now); const r = byProject.get(p.id);
+              const zu = archiv ? undefined : projektZustand(p, prints, isProjectBlocked(p, { spools, prints, devices }, now), now, lauf); const r = byProject.get(p.id);
               return (
                 <button key={p.id} type="button" className={`inseln__kachel${zu && zu.art !== 'station' ? ` inseln__kachel--${zu.art}` : ''}`} onClick={() => pick(p)} title={p.name}>
                   <img src={bild(p)} alt="" loading="lazy" />

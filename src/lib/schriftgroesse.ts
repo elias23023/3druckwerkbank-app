@@ -57,6 +57,8 @@ export function ohneFeste(liste: string): string[] | undefined {
 }
 
 let zurueck: (() => void)[] = [];
+/** what a `font:` shorthand sets back when it is written again: a rule that names one of these behind it keeps its own */
+const NEBEN = ['font-style', 'font-weight', 'font-stretch', 'line-height', 'font-family', 'font-variant-numeric'];
 
 function regel(r: CSSRule) {
   if (r instanceof CSSStyleRule) {
@@ -64,7 +66,8 @@ function regel(r: CSSRule) {
     const neu = groesser(eigen || (kurz ? groesseAusKurzform(kurz) ?? '' : ''));
     if (neu) {
       const wichtig = st.getPropertyPriority(eigen ? 'font-size' : 'font'); const teile = ohneFeste(r.selectorText);
-      if (!teile) { const vorher = st.cssText; st.setProperty('font-size', neu, wichtig); zurueck.push(() => { st.cssText = vorher; }); }
+      // (back: only this one property. Writing the whole cssText back lost what a shorthand with var() had set beside it)
+      if (!teile) { const neben = eigen ? [] : NEBEN.map((n) => [n, st.getPropertyValue(n), st.getPropertyPriority(n)] as const).filter((x) => x[1]); st.setProperty('font-size', neu, wichtig); zurueck.push(() => { if (eigen) { st.setProperty('font-size', eigen, wichtig); return; } st.setProperty('font', kurz, wichtig); for (const [n, w, p] of neben) st.setProperty(n, w, p); }); }
       else if (teile.length) {   // its own rule right behind for those that take part
         const haus = (r.parentRule ?? r.parentStyleSheet) as CSSGroupingRule | CSSStyleSheet; const nr = [...haus.cssRules].indexOf(r) + 1;
         haus.insertRule(`${teile.join(', ')} { font-size: ${neu}${wichtig ? ' !important' : ''}; }`, nr); const dazu = haus.cssRules[nr];

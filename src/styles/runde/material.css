@@ -22,7 +22,7 @@
    its place allows, so nothing rolls. */
 .stage .rollenpanel > .panel__body { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; padding-bottom: 0; }
 .stage .rollenpanel:has(.spool-grid) > .panel__body { overflow: auto; }
-.regal { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; }
+.regal { position: relative; display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; }
 .regal__brett { position: relative; display: flex; align-items: stretch; flex: 1 1 0; min-height: 0; padding: 0 8px; }
 .regal__brett::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--rg-kante); border-radius: 4px 5px 6px 5px; background: var(--rg-holz, linear-gradient(#b07a42, #744822)); box-shadow: var(--rg-holz-licht, 0 8px 14px -6px #0006); }
 .regal__gruppe { position: relative; display: flex; flex-direction: column; flex: var(--rg-n) 1 0; max-width: calc(var(--rg-n) * var(--rg-platz)); min-width: 0; }
@@ -41,18 +41,19 @@
 .regal__rest { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .regal__lage { max-width: 100%; font-size: 12.7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .regal__lage--warm { color: var(--day-warm, #f0b35c); font-weight: 650; }
-.regal__schild { position: absolute; left: 6px; bottom: 0; height: var(--rg-kante); max-width: calc(100% - 8px); display: inline-flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 13px; white-space: nowrap; overflow: hidden; pointer-events: none; color: var(--rg-schrift, #fff3dc); text-shadow: 0 -1px 0 var(--rg-schrift-tief, #281405cc); }
+/* (one line as high as the board: where a lone spool leaves no room for the last word, "frei" falls into the hidden second line instead of being cut) */
+.regal__schild { position: absolute; left: 6px; bottom: 0; height: var(--rg-kante); max-width: calc(100% - 8px); display: inline-flex; flex-wrap: wrap; align-content: flex-start; gap: 0 6px; padding: 0 2px; font-size: 13px; white-space: nowrap; overflow: hidden; pointer-events: none; color: var(--rg-schrift, #fff3dc); text-shadow: 0 -1px 0 var(--rg-schrift-tief, #281405cc); }
 .regal__schild > b { font: 600 14px/1 var(--display); }
 .regal__schild > i { font-style: normal; font-variant-numeric: tabular-nums; }
-.regal__schild > svg { flex: none; }
+.regal__schild > * { flex: none; display: inline-flex; align-items: center; height: var(--rg-kante); }
 .regal--gross { --rg-kante: 25px; --rg-hoch: 164px; --rg-platz: 172px; }
 .regal--mittel { --rg-kante: 20px; --rg-hoch: 66px; --rg-platz: 190px; }
 .regal--mittel .regal__text { padding-bottom: 2px; }
 .regal--mittel .regal__text > b { display: block; font-size: 13.5px; white-space: nowrap; text-overflow: ellipsis; }
 .regal--mittel .regal__rest { font-size: 13px; }
-.regal--mittel .regal__lage { display: none; }   /* (the card beside the pointer has it) */
+.regal--mittel .regal__lage { display: none; }   /* (the card above the spool has it) */
 .regal--klein { --rg-kante: 18px; --rg-hoch: 56px; --rg-platz: 74px; gap: 5px; }
-.regal--klein .regal__schild { font-size: 12.7px; gap: 4px; left: 3px; }
+.regal--klein .regal__schild { font-size: 12.7px; gap: 0 4px; left: 3px; }
 .regal--klein .regal__schild > b { font-size: 13px; }
 .regal--klein .regal__rolle { padding: 0 1px; }
 .regal--klein .regal__rolle--wenig > svg { filter: drop-shadow(0 0 3px var(--sym-warn, #f0a93c)) drop-shadow(0 0 1px var(--sym-warn, #f0a93c)); }
@@ -69,10 +70,9 @@
 .rollenfront__kern { stroke-width: .9; }   /* (the colours of the drawn spool stand in the drawing, as in the big one) */
 .rollenfront__reserviert { fill: none; stroke-width: 3; }
 .rollenfront__reserviert--hell { stroke-width: 2.2; stroke-dasharray: 1.7 1.7; }
-/* the card of the spool under the pointer: on the half of the panel where the pointer is not, it takes no click */
-.stage .regal__karte.rollenkarte { position: absolute; z-index: 3; top: 48px; left: 14px; right: auto; width: min(340px, 47%); padding: 8px 14px; border-radius: 16px; pointer-events: none; font-size: 13px;
+/* the card of the spool under the pointer: right above it, kept inside the shelf at both ends, it takes no click */
+.stage .regal__karte.rollenkarte { --rk-b: min(340px, 47%); position: absolute; z-index: 3; bottom: calc(var(--rk-hoch, 50%) + 5px); left: clamp(0px, calc(var(--rk-x, 50%) - var(--rk-b) / 2), calc(100% - var(--rk-b))); width: var(--rk-b); padding: 8px 14px; border-radius: 16px; pointer-events: none; font-size: 13px;
   background: rgb(var(--day-base, 23, 33, 44)); box-shadow: 0 10px 28px var(--rm-karte-schatten, #0000005c), 0 0 0 1px color-mix(in srgb, var(--day-ink, #dfe9ee) 26%, transparent); }
-.stage .regal__karte--rechts.rollenkarte { left: auto; right: 14px; }
 .stage .regal__karte .filamentrolle { width: 72px; }
 @media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
   .stage .regal__brett { flex: none; }   /* (the page flows: a board is as high as what stands on it) */
@@ -136,6 +136,7 @@ button.ek-worte:is(:hover, :focus-visible) > b { text-decoration: underline; tex
 /* ---- Welches Material wofür? (src/ui/Materialrat.tsx) ---- the answer keeps the height of the longest one: nothing jumps with the choice */
 .material-rat { align-self: flex-start; margin-top: 3px; }
 .mr { display: flex; flex-direction: column; gap: 12px; }
+.mr > .pills { display: grid; grid-template-columns: repeat(3, auto); }   /* (two full rows: „Lebensmittel“ stood alone in the second) */
 .mr-antwort { display: flex; flex-direction: column; min-height: 318px; }
 .mr-vorsicht { margin: 0 0 4px; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.45; background: color-mix(in srgb, var(--day-warm, #f0b35c) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--day-warm, #f0b35c) 45%, transparent); }
 .mr-zeile { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 3px 10px; padding: 10px 2px; border-bottom: 1px solid color-mix(in srgb, currentColor 13%, transparent); font-size: 14px; line-height: 1.4; }

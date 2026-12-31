@@ -25,16 +25,12 @@
   .stage .ui > .topbar .topbar__search + * { margin-left: auto; }
 }
 /* the card of the day fits its content itself (a zoom from Tageskarte.tsx): its body never rolls. At a scale just under 1 the
-   rounding of that fit left 2 to 3 px to roll. The place line: 10.5 px without the wide tracking (the same width as before). */
+   rounding of that fit left 2 to 3 px to roll. */
 .stage .ui .panel-col > .tk.tk--desk > .panel__body { overflow: hidden; }
-.stage .ui .tk--desk .tk__wx > .xs { font-size: var(--g-12); letter-spacing: 0; text-transform: none; }
 .stage .ui .tk--desk .tk-fact span { font-size: var(--g-12); letter-spacing: 0; }
 /* LW-6: the canvas of the look's drop hangs 10 px out of a primary button (it is not shown on the desktop). As the last thing in
    a field it made the whole field roll by that much under the wheel. The button keeps its canvas inside. */
 .stage .ui .panel__body .btn.btn--primary { overflow: clip; }
-/* Projekte: the two side panels may reach as far down as the columns of the other worlds (they ended at 90.5 %, the last
-   row of „Aktuelles im Projekt“ was cut by 4 px at 1920x1080 once the small type grew) */
-.stage .ui > .reihe-ruhe { max-height: 27%; }
 
 /* ---- BQ3, H8: the flowing layout shows content on the first screen ----
    (a laptop, a small window, a tablet in landscape, a zoomed browser.) Until now every world opened with the whole scene
@@ -60,7 +56,7 @@
   .stage:not([data-world="start"]) .ui .panel-col > .panel.feld-spruch { order: 99; grid-column: 1 / -1; }
   .stage:not([data-world="start"]) .ui .panel--haupt { order: -1; }
   /* a tall field takes two rows, so the next short one stands under its short neighbour and not under a hole */
-  .stage .ui :is(.heute-aufgaben, .jahrbuch-panel, .dp-panel) { grid-row: span 2; }
+  .stage .ui :is(.heute-aufgaben, .dp-panel) { grid-row: span 2; }
   /* Wetter: its five values in one row (ten narrow columns; a field takes five of them, a value two) */
   .stage[data-world="wetter"] .ui { grid-template-columns: repeat(10, minmax(0, 1fr)); }
   .stage[data-world="wetter"] .ui .panel { grid-column: span 5; }
@@ -77,12 +73,11 @@
   .stage[data-world="projekte"] .ui .feld-kopf .pills > button { padding: 4px 7px !important; font-size: var(--g-12) !important; }
   .stage[data-world="projekte"] .ui .feld-kopf .reihe-ort__platz > .xs { display: none; }
   .stage[data-world="projekte"] .ui .feld-kopf:has(.pills) .feld-kopf__sub { display: none; }
+  .stage[data-world="projekte"] .island__label--fern :is(.island__status, .island__weit) { display: none; }   /* (the outer two carry their name only: their second line went behind the island in front) */
   .stage .ui .carousel-nav { top: calc(var(--fh) * .5 - var(--cut)); }
   .stage .ui .carousel-nav:not(.carousel-nav ~ .carousel-nav) { left: calc(var(--fl) - var(--ul) + var(--fw) * .29) !important; }
   .stage .ui .carousel-nav ~ .carousel-nav { right: calc(var(--ul) + var(--ub) - var(--fl) - var(--fw) * .71) !important; }
   /* an opened project: its head (name, stage, next step) fills the left half of the strip, the island floats in the right half */
-  .stage:has(.feld-kopf--projekt) { --fh: min(calc(var(--streif) / .42), calc((100vw - var(--ub) / 2) * 9 / 16)); --cut: calc(var(--fh) * .55 - var(--streif) / 2); --fl: calc(var(--ul) + var(--ub) * .75 - var(--fw) / 2); }
-  .stage:has(.feld-kopf--projekt) .ui .panel-col > .panel.feld-kopf { place-self: stretch; width: 100% !important; max-width: none; }
 }
 /* H8: a finger on the desktop stage (a tablet in landscape): the small targets of the fields grow to 40 px. */
 @media (min-width: 901px) and (pointer: coarse) {
@@ -93,7 +88,6 @@
   .stage .ui .panel .check { --wa-haken-hit: -7px; }   /* (the reach of the tick, see boegen.css; its picture keeps its size) */
 }
 /* two fields that were 3 and 5 px too short at a scale just under 1: a little less room inside */
-.stage .ui .bottom-row--innen > .panel { padding-block: 13px; }
 .stage .ui .start-neben > .panel.es { padding-block: 10px; }
 
 /* „Schrift: Groß“ (src/lib/schriftgroesse.ts does the sizes). The phone is narrow: it takes a fifth, the desktop a quarter. */

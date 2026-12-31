@@ -110,6 +110,14 @@ const bucheDruck = async (X, g) => { await closeSheet(X.p); await X.p.evaluate((
 const std0 = (await onServer('devices', teamDrucker.id)).hoursTotal ?? 0;
 await cut(B, true); await bucheDruck(B, 100); await bucheDruck(A, 100); await waitFor(async () => (await onServer('prints', 'd-team'))?.booked === true); await cut(B, false);
 ok('both book the same finished print: 100 g and one hour once, nothing held any more', await ueberall('spools', 's-team', rest(300, 0, 2)) && await ueberall('devices', teamDrucker.id, (x) => x?.hoursTotal === std0 + 1, 15000), JSON.stringify([await stand('spools', 's-team'), await stand('devices', teamDrucker.id)]));
+// a booking taken back after it reached the account ("Rückgängig" stands for 8 s, the save goes out after one): the print runs again
+// everywhere, with its grams held; before 31.12. the account kept the booking and only the spool and the printer went back
+await api(A.p, `/workshops/${W}/ops`, { ops: [{ coll: 'prints', id: 'd-undo', value: { id: 'd-undo', printerId: teamDrucker.id, spoolId: 's-team', name: 'Fehlgriff', kind: 'final', status: 'läuft', startedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), estimatedMinutes: 60, gramsPlanned: 50, queueOrder: 0, resultDue: true } }, { coll: 'spools', id: 's-team', value: { ...(await onServer('spools', 's-team')), reservedGrams: 50 } }] });
+await waitFor(async () => !!(await entry(A.p, 'prints', 'd-undo')) && !!(await entry(B.p, 'prints', 'd-undo')) && (await entry(A.p, 'spools', 's-team'))?.reservedGrams === 50);
+await bucheDruck(A, 50); const kam = await waitFor(async () => (await onServer('prints', 'd-undo'))?.booked === true && (await onServer('spools', 's-team'))?.remainingGrams === 250, 6000);
+await A.p.locator('.toast button', { hasText: 'Rückgängig' }).first().click({ timeout: 3000 }).catch(() => {});
+ok('"Rückgängig" after the booking reached the account: the print runs again everywhere and holds its 50 g', kam && await ueberall('prints', 'd-undo', (x) => x?.status === 'läuft' && !x.booked, 15000) && await ueberall('spools', 's-team', rest(300, 50, 2), 15000), JSON.stringify([kam, await onServer('prints', 'd-undo'), await stand('spools', 's-team')]));
+await bucheDruck(A, 50); ok('... and can be booked anew, once', await ueberall('spools', 's-team', rest(250, 0, 2), 20000), await stand('spools', 's-team'));
 // a project thrown away by one and changed by the other comes back WITH the print that waited for it (throwing away cancels the queue)
 const korb = { ...(await onServer('projects', 'p-zwei')), id: 'p-korb', name: 'Vogelhaus', stage: 'Idee', history: [], milestones: [] };
 const wartet = { id: 'd-korb', projectId: 'p-korb', printerId: teamDrucker.id, spoolId: 's-team', name: 'Dach', kind: 'final', status: 'wartend', estimatedMinutes: 60, gramsPlanned: 80, queueOrder: 5 };

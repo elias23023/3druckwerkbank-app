@@ -2,7 +2,7 @@
 // part 13). This only writes the place of the pointer as --lx / --ly (px inside the element) on the sheet and on the
 // button under it; whether and how it shows is CSS. Following needs a mouse (one write per frame at most, nothing at rest); a press or a touch writes its place once.
 const SHEET = '.glass, .dock, .feld-etikett, .island__name, .project-hero__schild';
-const KNOB = '.btn, [data-w3], .pill, .chip, .seg > button, .tabs > button, .dock button, .input, .select, .textarea, .item--click, .sim-item, .dev-row, .place-hit, .cmd__item, .tile, .m-row--click, .m-ico';
+const KNOB = '.btn, [data-w3], .pill, .chip, .seg > button, .tabs > button, .dock button, .input, .select, .textarea, .item--click, .dev-row, .place-hit, .cmd__item, .tile, .m-row--click, .m-ico';
 
 /** A range input shows how far it is filled (the look draws the track from --p). */
 export const fuell = (value: number, min: number, max: number) => ({ '--p': `${max > min ? Math.round(((value - min) / (max - min)) * 1000) / 10 : 0}%` }) as React.CSSProperties;

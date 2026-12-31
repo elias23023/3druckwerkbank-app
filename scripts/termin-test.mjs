@@ -1,8 +1,8 @@
 /** Appointments: the fields of the sheet and what is stored, the calendar file, and where an appointment stands on the day (src/lib/termin.ts, kalender.ts, heuteplan.ts). Run in Europe/Vienna: `node scripts/termin-test.mjs` */
 process.env.TZ = 'Europe/Vienna';
 import assert from 'node:assert/strict';
-const { terminZeit, terminFelder, terminStart, vorbei, tagwahl } = await import('../src/lib/termin.ts');
-const { kalenderdatei, kalendername } = await import('../src/lib/kalender.ts');
+const { terminZeit, terminFelder, terminStart, vorbei, tagwahl, andereZeit } = await import('../src/lib/termin.ts');
+const { endEintrag, kalenderdatei, kalendername } = await import('../src/lib/kalender.ts');
 const { ansteht, alsNaechstes, tagessatz, terminLage, ERINNERT_TAGE } = await import('../src/lib/heuteplan.ts');
 const { tagesband, bandzeit } = await import('../src/lib/tagesband.ts');
 let n = 0; const ok = (name, a, ...r) => { const b = r.length ? r[0] : true; assert.deepEqual(a, b, name); n++; console.log(`ok   ${name}`); };
@@ -48,6 +48,17 @@ b = { von: NOW.getTime(), bis: NOW.getTime() + 12 * 3600_000 };
 ok('a click on the band: the quarter hour, never one that is over', [0, 0.5, 1].map((x) => new Date(bandzeit(b, x)).getMinutes() % 15), [0, 0, 0]);
 ok('... the left edge is still to come', bandzeit(b, 0) > b.von);
 
+// what began a moment ago, just after midnight, and a date a year away
+const NACHTS = new Date(2026, 10, 14, 0, 10), DAVOR = lokal(2026, 11, 13, 23, 40);
+ok('begun before midnight: it says Gestern', terminLage(T(DAVOR), NACHTS).wann, 'Gestern 23:40');
+const naechst = (a, now) => alsNaechstes({ prints: [], appointments: [a], wartung: [], tasks: [], projects: [] }, now).map((x) => x.t);
+ok('"Als Nächstes" of the phone: a begun appointment keeps its own hour, not the one on the clock', [naechst(T(lokal(2026, 11, 13, 11, 40)), new Date(2026, 10, 13, 12, 20)), naechst(T(DAVOR), NACHTS), naechst(T(lokal(2026, 11, 14, 9)), NOW)], [['11:40'], ['Gestern 23:40'], ['Morgen']]);
+ok('a date that far away carries its year', [terminLage(T(lokal(2027, 11, 13, 15)), NOW).wann, terminLage(T(lokal(2027, 9, 1, 15)), NOW).wann], ['13.11.2027', '1.9.']);
+// the hour that does not exist (only where the clocks change; TZ of the machine)
+{ const tz = process.env.TZ; process.env.TZ = 'Europe/Vienna';
+  ok('the clocks go forward: 02:30 is kept as 03:30, and the sheet can say so', [andereZeit({ tag: '2027-03-28', zeit: '02:30' }), andereZeit({ tag: '2027-03-28', zeit: '03:30' }), andereZeit({ tag: '2027-03-28', zeit: '' }), andereZeit({ tag: '2027-03-27', zeit: '02:30' })], ['03:30', undefined, undefined, undefined]);
+  if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+
 // the calendar file
 const zeilen = (s) => s.replace(/\r\n /g, '').split('\r\n');
 let k = kalenderdatei({ id: 'a-1', title: 'Dübel, 6 mm; \\ und\nmehr', at: '2026-07-01T07:00:00.000Z', notiz: 'Regal' }, Date.parse('2026-06-01T10:00:00Z'));
@@ -59,5 +70,8 @@ ok('a reminder rings, an appointment has no alarm of its own', [kalenderdatei({ 
 k = kalenderdatei({ id: 'x', title: 'Größe 🧵 '.repeat(20), at: lokal(2026, 11, 13, 15) }, 0);
 ok('long lines are folded at 75 bytes, no letter is cut', k.split('\r\n').every((l) => Buffer.byteLength(l) <= 75) && zeilen(k).some((x) => x === `SUMMARY:${'Größe 🧵 '.repeat(20)}`));
 ok('a title cannot smuggle lines into the file', !zeilen(kalenderdatei({ id: 'x\r\nX:1', title: 'a\r\nEND:VEVENT', at: lokal(2026, 11, 13, 15) }, 0)).some((l) => l === 'X:1') && zeilen(kalenderdatei({ id: 'x', title: 'a\r\nEND:VEVENT', at: lokal(2026, 11, 13, 15) }, 0)).filter((l) => l === 'END:VEVENT').length === 1);
+{ const e = endEintrag({ id: 'p1', name: 'Halter', plannedEnd: '2026-12-31' });
+  ok('the planned end of a project is a whole day', zeilen(kalenderdatei(e, 0)).filter((x) => /^(DT(START|END)|SUMMARY)/.test(x)), ['DTSTART;VALUE=DATE:20261231', 'DTEND;VALUE=DATE:20270101', 'SUMMARY:Halter: Endtermin']);
+  ok('no end, a broken one or a closed project: no entry', [endEintrag({ id: 'p', name: 'x' }), endEintrag({ id: 'p', name: 'x', plannedEnd: 'bald' }), endEintrag({ id: 'p', name: 'x', plannedEnd: '2026-12-31', archivedAt: '2026-12-01' })].every((x) => x === undefined), true); }
 ok('the name of the file', [kalendername('Paket abholen (Post/Hermes)'), kalendername('!!!')], ['Paket-abholen-Post-Hermes.ics', 'Termin.ics']);
 console.log(`\n${n} ok`);

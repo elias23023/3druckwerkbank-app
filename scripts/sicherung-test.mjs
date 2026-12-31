@@ -1,9 +1,9 @@
 // node scripts/sicherung-test.mjs   what a backup file holds before it replaces the workshop (src/lib/sicherung.ts): the name of
 // an export, the counts, the warning, and reading a ZIP back. The archive is made by the server's own writer
 // (server/zip.js, server/sicherung.js), so both sides of "Alles herunterladen" are held together here, without a server.
-import { deflateRawSync } from 'node:zlib';
+import { deflateRawSync, crc32 as zlibCrc } from 'node:zlib';
 process.env.TZ = 'Europe/Vienna';
-const { sicherungName, inhalt, inhaltSatz, warnung, sicherungFehler, sicherungText, oeffneSicherung, sicherungStand, genannteDateien, mitNeuenAdressen } = await import('../src/lib/sicherung.ts');
+const { sicherungName, inhalt, inhaltSatz, warnung, sicherungFehler, sicherungText, oeffneSicherung, sicherungStand, genannteDateien, mitNeuenAdressen, gebrauchteDateien, davonHier, flicken, leer, crc32 } = await import('../src/lib/sicherung.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const tag = (iso) => new Date(iso).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' });
@@ -12,9 +12,11 @@ ok('the name says which workshop', sicherungName('demo', new Date(2026, 11, 28, 
 
 const datei = { version: 1, bereich: 'beispiel', projects: [{ id: 'a', updatedAt: '2026-12-20T10:00:00Z' }, { id: 'b', updatedAt: '2026-12-28T09:00:00Z' }, { id: 'c', deletedAt: '2026-12-29T00:00:00Z', updatedAt: '2026-12-29T00:00:00Z' }, null], spools: [{}, {}, {}], prints: [{}], devices: [{}, {}], tasks: [{}] };
 let i = inhalt(datei);
-ok('counts: projects in the bin and broken entries are left out, the latest change is the date', J(i) === J({ projects: 2, spools: 3, prints: 1, devices: 2, tasks: 1, stand: '2026-12-28T09:00:00Z', bereich: 'demo' }), J(i));
-ok('the line', inhaltSatz(i, tag) === '2 Projekte, 3 Rollen, 1 Druck, 2 Geräte, Stand 28.12.', inhaltSatz(i, tag));
+ok('counts: projects in the bin and broken entries are left out, the latest change is the date', J(i) === J({ projects: 2, spools: 3, prints: 1, devices: 2, tasks: 1, appointments: 0, shopping: 0, reports: 0, energy: 0, papierkorb: 1, stand: '2026-12-28T09:00:00Z', bereich: 'demo' }), J(i));
+ok('the line', inhaltSatz(i, tag) === '2 Projekte, 3 Rollen, 1 Druck, 2 Geräte, 1 Aufgabe, 1 Projekt im Papierkorb, Stand 28.12.', inhaltSatz(i, tag));
 ok('an empty workshop: "nichts"', inhaltSatz(inhalt({ version: 1, projects: [] }), tag) === 'nichts' && inhaltSatz(inhalt(null), tag) === 'nichts');
+ok('a workshop with nothing but an appointment and a shopping entry is not empty, and both are named', inhaltSatz(inhalt({ projects: [], appointments: [{}], shopping: [{}, {}] }), tag) === '1 Termin, 2 Einkäufe' && !leer(inhalt({ projects: [], appointments: [{}] })));
+ok('nothing is lost only in a workshop without anything', ['spools', 'prints', 'devices', 'tasks', 'appointments', 'shopping', 'reports', 'energy'].every((k) => !leer(inhalt({ [k]: [{}] }))) && !leer(inhalt({ projects: [{ deletedAt: '2026-12-29T00:00:00Z' }] })) && leer(inhalt({ projects: [], energy: undefined })));
 ok('one of each', inhaltSatz(inhalt({ projects: [{}], spools: [{}], prints: [], devices: [{}] }), tag) === '1 Projekt, 1 Rolle, 1 Gerät');
 ok('an older file names no workshop', inhalt({ projects: [] }).bereich === undefined && inhalt({ bereich: 'meine-werkstatt' }).bereich === 'echt' && inhalt({ bereich: 'x' }).bereich === undefined);
 ok('the example into the own workshop: a warning', /Beispiel-Werkstatt/.test(warnung('demo', 'echt') ?? '') && /ersetzen/.test(warnung('demo', 'echt') ?? ''));
@@ -55,11 +57,11 @@ ok('names every system takes', safeName('../../etc/passwd') === '_.._etc_passwd'
 // a hand-made archive, entry deflated (packed again by another tool)
 function zip(entries, method) {
   const parts = [], central = []; let off = 0;
-  for (const [name, text] of entries) {
-    const n = enc.encode(name), raw = enc.encode(text), data = method === 8 ? new Uint8Array(deflateRawSync(raw)) : raw;
+  for (const [name, text] of entries) {   // (a name as bytes: written by a program that does not say in which code page)
+    const n = typeof name === 'string' ? enc.encode(name) : name, raw = enc.encode(text), crc = zlibCrc(raw), data = method === 8 ? new Uint8Array(deflateRawSync(raw)) : raw;
     const lh = new DataView(new ArrayBuffer(30)); lh.setUint32(0, 0x04034b50, true); lh.setUint16(8, method, true); lh.setUint32(18, data.length, true); lh.setUint32(22, raw.length, true); lh.setUint16(26, n.length, true);
     parts.push(new Uint8Array(lh.buffer), n, data);
-    const ch = new DataView(new ArrayBuffer(46)); ch.setUint32(0, 0x02014b50, true); ch.setUint16(10, method, true); ch.setUint32(20, data.length, true); ch.setUint32(24, raw.length, true); ch.setUint16(28, n.length, true); ch.setUint32(42, off, true);
+    const ch = new DataView(new ArrayBuffer(46)); ch.setUint32(0, 0x02014b50, true); ch.setUint16(10, method, true); ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, raw.length, true); ch.setUint16(28, n.length, true); ch.setUint32(42, off, true);
     central.push(new Uint8Array(ch.buffer), n); off += 30 + n.length + data.length;
   }
   const clen = central.reduce((a, x) => a + x.length, 0);
@@ -69,12 +71,58 @@ function zip(entries, method) {
 ok('a stored archive with other files first', await sicherungText(zip([['zuordnung.json', '{}'], ['werkstatt.json', json]], 0)) === json);
 ok('a deflated archive is read as well', await sicherungText(zip([['werkstatt.json', json]], 8)) === json);
 const wirft = async (b) => { try { await sicherungText(b); return ''; } catch (e) { return e.message; } };
+// (review of 30 Dec, S3/S4/S8) the archive went through another program, or a part of it is damaged
+{
+  const f1 = 'Bilder und Dateien/Größe/Tür grün.jpg', liste = J({ zuordnung: [{ id: id1, file: f1, name: 'Tür grün.jpg' }, { id: id2, file: 'Bilder und Dateien/weg.stl', name: 'weg.stl' }] });
+  const pack = (name, vor = '') => zip([[`${vor}werkstatt.json`, json], [name, 'bild'], [`${vor}zuordnung.json`, liste]], 0);
+  const gibt = async (b) => { const x = await oeffneSicherung(new Blob([b])); const f = x.dateien.get(id1); return x.text === json && f?.name === 'Tür grün.jpg' && await (await f.lies()).text() === 'bild' && J(x.fehlt) === J([id2]); };
+  ok('unpacked and packed again as a folder', await gibt(pack(`Meine Werkstatt 2026-12-30/${f1}`, 'Meine Werkstatt 2026-12-30/')) && await gibt(pack(`a/b/${f1}`, 'a/b/')));
+  ok('the shadow files of a Mac are no backup', await wirft(zip([['__MACOSX/x/werkstatt.json', 'x']], 0)) === 'In diesem ZIP liegt keine werkstatt.json.' && await sicherungText(zip([['x/werkstatt.json', json], ['__MACOSX/x/werkstatt.json', 'x']], 0)) === json);
+  ok('two backups in one archive: the app does not pick one', /mehrere Sicherungen/.test(await wirft(zip([['a/werkstatt.json', json], ['b/werkstatt.json', json]], 0))));
+  ok('umlauts as a Mac writes them (letter and dots)', await gibt(pack(f1.normalize('NFD'))));
+  ok('umlauts in the DOS code page of Windows, and "\\" between the folders', await gibt(pack(Uint8Array.from([...f1.replaceAll('/', '\\')].map((c) => ({ ö: 0x94, ß: 0xe1, ü: 0x81 })[c] ?? c.charCodeAt(0))))));
+  ok('the checksum is the one every program writes', crc32(enc.encode('123456789')) === 0xcbf43926 && crc32(new Uint8Array()) === 0);
+  for (const m of [0, 8]) {
+    const z = zip([['werkstatt.json', json], [f1, 'x'.repeat(20) + 'bild'], ['zuordnung.json', liste]], m); const at = Buffer.from(z).indexOf(enc.encode(f1)) + enc.encode(f1).length; z[at + (m ? 1 : 5)] ^= 1; const x = await oeffneSicherung(new Blob([z]));
+    ok(`a damaged picture is refused when it is read, the rest is not (${m ? 'deflated' : 'stored'})`, x.text === json && await x.dateien.get(id1).lies().then(() => false, (e) => e.name === 'Error'));
+  }
+  const z = zip([['werkstatt.json', json]], 0); z[60] ^= 1; ok('damaged entries are refused', await wirft(z) === 'Das ZIP ist beschädigt.');
+}
 ok('a ZIP without werkstatt.json says so', await wirft(zip([['anderes.txt', 'x']], 0)) === 'In diesem ZIP liegt keine werkstatt.json.');
 ok('a cut-off ZIP says so', (await wirft(zip([['werkstatt.json', json]], 0).subarray(0, 60))) === 'Das ZIP ist unvollständig.');
 
 ok('a list that points outside of the file says so', await wirft((() => { const z = zip([['werkstatt.json', json]], 0); new DataView(z.buffer).setUint32(z.length - 6, 0xfffffff0, true); return z; })()) === 'Das ZIP ist unvollständig.');
 ok('a small archive that unpacks to more than 64 MB is refused', await wirft(zip([['werkstatt.json', ' '.repeat(65 * 1024 * 1024)]], 8)) === 'Diese Sicherung ist zu groß.');
 ok('a file of 100 MB that is no backup is refused before it is read', await (async () => { let gelesen = 0; const gross = { size: 100 * 1024 * 1024, slice: () => new Blob(['{"ve']), text: () => { gelesen += 1; return ''; } }; try { await oeffneSicherung(gross); return false; } catch (e) { return e.message === 'Diese Sicherung ist zu groß.' && gelesen === 0; } })());
+
+// ---- which files an import needs, and putting back what is missing (review of 30 Dec, S2/S6) ----
+{
+  const u = (x) => `/api/files/${x}`; const hier = { projects: [{ id: 'a', files: [{ url: u(id1) }] }, { id: 'z', name: 'eigenes' }], tasks: [], energy: undefined };
+  const text = J({ version: 1, projects: [{ id: 'a', files: [{ url: u(id1) }, { url: u(id2) }] }, { id: 'n', files: [{ dataUrl: u(id3) }] }] });
+  ok('replacing needs every file, adding only those of new entries and those the entries here name', J(gebrauchteDateien(text)) === J([id1, id2, id3]) && J(gebrauchteDateien(text, hier)) === J([id3, id1]));
+  const neu = new Map([[id1, u('d'.repeat(32))]]); const l = flicken(hier.projects, neu);
+  ok('a missing file gets its new address in the entry here, other entries stay the same object', davonHier(hier, neu) === 1 && l[0].files[0].url === u('d'.repeat(32)) && l[1] === hier.projects[1] && flicken(hier.projects, new Map()) === hier.projects);
+
+  const speicher = new Map(); globalThis.localStorage = { getItem: (k) => speicher.get(k) ?? null, setItem: (k, v) => { speicher.set(k, v); } };
+  const { bringeDateien, merk, verwendet, raeumeAuf } = await import('../src/lib/dateienZurueck.ts');
+  const da = new Set(); let n = 0, gewartet = []; const nr = () => (++n).toString(16).padStart(32, '0'); const ctrl = new AbortController(); let stoer = () => null;
+  const w = { ort: '1/2', da, signal: ctrl.signal, gleich: () => {}, sagt: () => {}, warte: async (ms) => { gewartet.push(ms); }, lege: async (b, name) => { const s = stoer(name); if (s === 'warte') return null; if (s) throw s; const x = nr(); da.add(x); return u(x); } };
+  const d = new Map([[id1, 'eins'], [id2, 'zwei'], [id3, 'drei']].map(([id, name]) => [id, { name, lies: async () => { if (name === 'drei' && stoer === kaputt) throw new Error('Das ZIP ist beschädigt.'); return new Blob([name]); } }])); const kaputt = () => null; const alle = [id1, id2, id3];
+  const fehler = (status) => Object.assign(new Error('nein'), status ? { status } : {});
+  stoer = (name) => (name === 'drei' ? fehler(413) : null);
+  const erst = await bringeDateien(alle, d, w).then(() => '', (e) => e.message);
+  ok('an attempt that ends keeps in mind what it stored', erst === 'nein' && da.size === 2 && merk('1/2').offen.length === 2 && !gewartet.length && merk('1/3').offen.length === 0);
+  stoer = () => null; const zwei = await bringeDateien(alle, d, w);
+  ok('the next one stores only the rest', da.size === 3 && zwei.neu.size === 3); verwendet('1/2', zwei.neu);
+  const drei = await bringeDateien(alle, d, w); ok('the same backup once more stores nothing, and nothing counts as left over', da.size === 3 && J([...drei.neu]) === J([...zwei.neu]) && !merk('1/2').offen.length);
+  da.delete(zwei.neu.get(id2).slice(11)); await bringeDateien(alle, d, w); ok('what the server has cleaned up is stored again', da.size === 3);
+  da.clear(); speicher.clear(); let mal = 0; stoer = () => (++mal === 1 ? fehler() : mal === 2 ? fehler(503) : mal === 3 ? 'warte' : null); gewartet = [];
+  ok('a dropped connection, a server that is away and "too many" are waited out', (await bringeDateien(alle, d, w)).neu.size === 3 && J(gewartet) === J([2000, 5000, 10000]), J(gewartet));
+  da.clear(); speicher.clear(); stoer = () => fehler(); gewartet = []; ok('a connection that stays away ends it after three more tries', await bringeDateien(alle, d, w).then(() => false, () => gewartet.length === 3));
+  stoer = kaputt; const k = await bringeDateien(alle, d, w); ok('a damaged file is named and left out, the others are stored', J(k.kaputt) === J(['drei']) && k.neu.size === 2 && !k.neu.has(id3));
+  let weg = 0; gewartet = []; await raeumeAuf('1/2', async () => ++weg !== 2, w); ok('left-over files are removed one by one, with the pauses the server asks for', weg === 3 && gewartet.length === 1 && !merk('1/2').offen.length);
+  speicher.set('3druckwerkbank:einlesen', '{"ort":"1/2","neu":{"../x":"y"},"offen":["../../x",5]}'); ok('a spoiled memory is no memory', J(merk('1/2')) === J({ ort: '1/2', neu: {}, offen: [] }));
+}
 
 // (review of round 3, buchung-5) every export of the app is named by sicherungName: no place writes a name of its own
 {
