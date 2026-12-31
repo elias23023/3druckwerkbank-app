@@ -1,3 +1,5 @@
+> Geschichte, gilt nicht mehr. Heutige Regeln: `CLAUDE.md` und `docs/regeln/`.
+
 # 3Druckwerkbank · Abnahme auf baustelle
 
 Stand 16. Dezember 2026. Nur der Zweig `baustelle`. Die nachfolgenden Ergebnisse stammen aus der lokalen Vorschau mit Beispieldaten. Auf der privaten Testseite war von außen nur die Anmeldung zu sehen. Es gab keinen Upload, keinen Zugriff auf eine echte Datenbank und keinen Test mit einem echten Drucker.

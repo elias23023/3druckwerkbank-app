@@ -1,0 +1,80 @@
+# Abgleich, Speicher, Zusammenführen, Buchungen
+
+Lies das, bevor du `src/store.ts`, `src/types.ts`, `src/lib/live.ts`, `src/lib/syncBatch.ts`, `src/lib/zusammenfuehren.ts`, `src/lib/abgleich*.ts`, `src/lib/speicher.ts`, `src/lib/druckbuchung.ts`, `src/lib/druckteile.ts`, `src/lib/rueckgaengig.ts` oder `/ops` in `server/workshops.js` anfasst.
+
+## Zwei Bereiche
+- `demo` = Beispiel-Werkstatt (Schlüssel `3druckwerkbank:v1`), `echt` = Meine Werkstatt (`3druckwerkbank:echt:v1`, beginnt mit `makeEmptySeed()`, auch ohne Geräte). Umschalten im Chip der Kopfzeile. **Abgleich gibt es nur in `echt`.**
+- Jede neue Funktion läuft in beiden Bereichen, besonders mit leeren Listen. Nie Ids der Beispieldaten (`d-x1c`, `d-p1s`) voraussetzen. Jede Ansicht hat einen Zustand ohne Drucker.
+- Die leere Werkstatt wird beim Start nicht sofort in den Browser geschrieben.
+
+## Fremde Daten
+- Import, Konto und alter Speicher laufen immer durch `normalizeState` (`src/store.ts`). Ein neues Feld gehört dort hinein, sonst kommt Ungeprüftes in die App.
+- Ein neues Feld, das selbst ein Objekt ist, steht bei seinem Teil in `behalte` (`teil()`). Werte mit fester Auswahl laufen durch `oneOf`. Adressen nur mit http(s), Farben nur als Hex.
+- `normalizeState(j, geraete?)`: Das zweite Argument nennt alle Geräte, wenn `j` nur geänderte Einträge hält.
+- **Eine neue Liste des Stores** gehört an alle diese Stellen: `LISTEN` in `src/store.ts` (`normalizeOver`), `COLLS` in `src/lib/live.ts` und `src/lib/abgleichBasisWacht.ts`, `LISTEN` in `src/lib/verbindung.ts` und `src/lib/sicherung.ts`, dazu `COLLECTIONS` in `server/workshops.js`.
+
+## Speicher im Browser
+- Ab 200 kB schreibt der Store höchstens einmal je Sekunde. Wer die Werkstatt direkt aus `localStorage` liest oder den Schlüssel wechselt, ruft vorher `flushStore()`.
+- `src/lib/speicher.ts`: `getItem` liest den Stand eines anderen Fensters und legt die eigenen Änderungen darüber. Nie zuerst schreiben.
+- **Werkstatt und Abgleich-Protokoll sind je Fenster ein Paar.** Das Protokoll (`3druckwerkbank:live`) liest und schreibt nur `abgleichBeleg` (`src/store.ts`: `lies`, `setze`, `kopie`, `verdraengt`, `geschrieben`), nie `localStorage` direkt. Sonst löscht ein zweites Fenster Einträge im Konto. Nur `src/ui/Bereich.tsx` liest es zur Anzeige.
+- Das Protokoll darf nur neben einer vorhandenen Werkstatt stehen, sonst löscht der nächste Start sie im Konto. „Bereich zurücksetzen“ entfernt deshalb zuerst das Protokoll (`recordsOf` in `src/ui/ErrorBoundary.tsx`).
+- Was ein geschlossenes Fenster nicht mehr senden konnte, liegt unter `3druckwerkbank:offen:<Kennung>` (`src/lib/abgleichNotiz.ts`). Das sind Werkstattdaten: Weg nur über `dropSyncMarks()` (`src/lib/cloud.ts`) oder `dropNotes()`.
+- Die gespeicherte Werkstatt trägt `gehoert` (Konto und Werkstatt). Sicherungen und Exporte enthalten es nicht (`ohneMarke`).
+- Die App warnt ab 80 % des Browser-Speichers (Bogen `einstellungen` mit `focus: 'speicher'`). Große Beispieldaten: `scripts/daten-gross.mjs`.
+
+## So läuft der Abgleich
+- Der Store ist die lokale Kopie der gewählten Werkstatt. Etwa 0,7 s nach der Eingabe gehen geänderte Einträge einzeln an `POST /api/workshops/:id/ops`; Fremdes kommt über den Live-Kanal (`GET …/events`) und wird mit `GET …/items?since=<Revision>` geholt.
+- Die Kopie einer anderen Werkstatt wird nie in die geöffnete geschrieben. Wer den Store durch eine andere Werkstatt ersetzt, ruft `applyLive(stand, true)` oder `applyCloudState`, sonst bringt „Rückgängig“ Einträge in die falsche.
+- Einstellungen sind je Mitglied getrennt (`settings/u<Konto-Id>`).
+- Rollen: `owner`, `editor`, `reader`. Ein Leser schreibt über `/ops` nur seinen eigenen Einstellungs-Eintrag (unverpackt, unter 64 kB). Welche Werkstatt offen ist und welche Rolle gilt, sagt die Liste (`offeneWerkstatt()` in `src/ui/Bereich.tsx`), nie `live.role`.
+- **Eine neue Store-Aktion ist für Leser gesperrt**, bis sie in `FREE` steht (Wächter am Ende von `src/store.ts`).
+- Der Abgleich hört auf `online` und auf das Zurückkehren in den Tab.
+- Abgelehnte Einträge stehen in `live.rejected`, wartende in `live.waiting`; „Ansehen“ führt zum Eintrag (`src/lib/eintragZiel.ts`).
+- Fremde Änderungen sagt ein leiser Hinweis, höchstens einer je 10 s, nie über einem „Rückgängig“ (`HintQueue` in `src/lib/syncBatch.ts`, `src/lib/notice.ts`).
+
+## Gleichzeitig bearbeiten
+- `/ops` nimmt `base` (die geladene Revision). Hat inzwischen jemand anders den Eintrag geändert, speichert der Server ihn nicht und nennt ihn in `conflicts`. Gleiche Werte lässt er aus. `kept` heißt: Der Server behielt etwas Eigenes; was, steht in `left`: dann laden. Er entscheidet in `sift` (`server/workshops.js`).
+- Der Browser führt Feld für Feld zusammen (`merge3`): nur von ihnen geändert = ihres, nur von mir = meins, beide verschieden = meins, und es wird gesagt. Listen mit `id` je Element. Papierkorb zählt als Löschen; gelöscht gegen geändert: der geänderte Eintrag bleibt. Höchstens `MERGE_ROUNDS` (6) Runden je Eintrag. Alle Regeln stehen im Kopf von `src/lib/zusammenfuehren.ts`.
+- **Mengen werden zusammengezählt**, nicht überschrieben (`AMOUNTS`: Rest, Reserviert, Druckerstunden; 500 − 40 − 60 = 400). Eine von Hand gesetzte Zahl ist eine Meinung und gewinnt.
+- Eine Store-Aktion, die `remainingGrams`, `reservedGrams` oder `hoursTotal` ändert, setzt deshalb ihre Marke (`weighedAt`, `drawnAt`, `heldAt`, `hoursSetAt`). **Neue Zeitpunkte für Mengen und Buchungen kommen aus `stempel()`** (`src/lib/serverzeit.ts`), nie aus der Uhr des Geräts.
+- Jede Buchung braucht ihren eigenen Zeitpunkt (`handBookings[].at`, `PrintJob.takenAt`). `bookedAt` gehört der Feier des ersten Drucks.
+- `reservedGrams` und „druckt“ werden nach dem Zusammenführen aus den Drucken gerechnet (`reckoned`), nie addiert.
+- Die Basis je Eintrag steht im Protokoll (`bases`, bis 150 kB je Eintrag) und wird auch ohne laufenden Abgleich gemerkt (`src/lib/abgleichBasis.ts`).
+- Eine Löschung legt am Server nie eine Zeile an. Leere Zeilen gelöschter Einträge gehen nach 180 Tagen; `/items?since=` antwortet dann 404 mit `kind: "reload"`, der Browser lädt neu.
+- Grenzen je Werkstatt: 50 000 Einträge, 200 000 Zeilen, 40 MB.
+- Beim ersten Abgleich mit Daten auf beiden Seiten entscheidet der Nutzer. Die unterlegene Seite wird zuerst als Sicherung geschrieben und zurückgelesen, dann erst ersetzt.
+
+## Drucke buchen
+- **Drucke buchen sich nie selbst.** Ist die Zeit um, setzt `tickPrints` nur `resultDue`; das Ergebnis bestätigt der Nutzer.
+- **Ein Druck kann aus mehreren Rollen kommen** (`PrintJob.parts`). Was er von welcher Rolle nimmt, sagt nur `src/lib/druckteile.ts` (`teileVon`, `jetzigeTeile`, `rollenVon`, `jetzigeRolle`; bauen mit `mitTeilen`). Nie `pr.parts` direkt lesen, nie `pr.spoolId` neben `pr.gramsUsed`: Diese Felder gelten dem ganzen Druck und halten ältere Fassungen der App richtig.
+- **Jede Store-Aktion, die einen Druck ändert, geht über `setzeDruck(vorher, nachher)`** und damit durch `buche` (`src/lib/druckbuchung.ts`). Dort entstehen Reservierung, Rest, Druckerstunden und Marken.
+- Aktionen: `enqueuePrint`, `planAndStart`, `enterPastPrint`, `updatePrint` (wartend), `startNextPrint`, `correctStart`, `switchSpool`, `finishPrint(id, ergebnis, used?, extra?)`, `cancelPrint(id, used?, extra?)`, `correctPrint`, `removePrint`, `assignPrint`, `projectFromPrint`, `ignorePrint`. `used` ist eine Summe oder eine Liste je Teil, `extra` ist `{ reasons, note, minutes, endedAt }`.
+- `planAndStart`, `enterPastPrint`, `correctStart`, `switchSpool`, `correctPrint`, `removePrint` antworten `{ ok, error?, id? }`: bei `ok: false` den Satz im Bogen zeigen und ihn offen lassen.
+- Station und Meilensteine wandern beim Start und beim guten Ergebnis von selbst mit (`PrintJob.moved`). Nicht extra fragen.
+- Die Notiz eines Drucks liest man mit `notizVon(pr)` (`src/lib/druckgrund.ts`), nie aus `pr.notes`: Bei übernommenen Drucken steht dort die Nummer der Cloud.
+- Vor dem Speichern einer Korrektur sagt `vorschau`/`vorschauSaetze`, was sich an Rollen und Stunden ändert. Eine danach gewogene Rolle bleibt, wie sie ist.
+- Ein spät gebuchtes Ergebnis trägt die Endzeit des Drucks, nicht die der Buchung.
+- Stunden eines Drucks nur über `druckStunden`, sein Drucker über `druckerVon`, das Wort zum Ergebnis über `resultLabel()`.
+- Ausführlich mit Absagen und Vorschlägen für die Felder: `docs/regeln/druckmodell.md`.
+
+## „Rückgängig“
+- Löschende und buchende Aktionen sind am Ende von `src/store.ts` mit `wrap('<aktion>', …)` angemeldet und bringen ihren Hinweis mit. **Neue Lösch-Aktionen dort eintragen und danach keinen eigenen Toast setzen.**
+- Es ist ein Stapel (`src/lib/rueckgaengig.ts`, höchstens 8 Schritte, solange der Hinweis steht). Jeder Schritt nimmt nur seine eigenen Einträge zurück.
+- `importJson` ist mit angemeldet; der Import behält Ersatzteile und Entwürfe.
+
+## Fotos
+- Mit Konto lädt `useAddPhoto` Fotos hoch (bis 2000 px) und speichert die Adresse in `dataUrl`; andere Dateien (STL, 3MF) stehen in `url`. Ohne Konto bleibt das kleine eingebettete Bild.
+- Alte eingebettete Fotos ziehen von selbst um (`moveNext` in `src/lib/live.ts`): nur in `echt`, ab Bearbeiter, 25 bis 40 s nach dem Öffnen, einzeln, nur wenn alles gesendet ist. Die Datei wird zurückgelesen, dann ersetzt `moveFilePicture` die Bilddaten. Jeder Fehler beendet den Umzug bis zum nächsten Start.
+- Das Inselbild (`island.photoDataUrl`) bleibt eingebettet, damit es ohne Verbindung da ist.
+
+## Sicherung einlesen
+- `src/ui/Sicherung.tsx` liest mit `oeffneSicherung` stückweise: zuerst die Dateien, dann die Einträge. `3druckwerkbank:einlesen` merkt ein begonnenes Einlesen. Sicherungen heißen nach der Werkstatt (`sicherungName`). Ältere ZIPs lassen sich weiter einlesen.
+
+## Prüfen
+- Nach **jeder** Änderung am Abgleich, an den Mengen oder an Druck-Aktionen: `node scripts/geschichten.mjs --bis=2000`, auch mit `--fenster` und `--traege=8`. Nur Drucke: `--nur=book,weigh,plan,begin,finish,cancel,change,colours,swap,correct,remove,past,clock,undo`.
+- Bekannte Reste (etwa 1 bis 3 von 1000, vor allem zwei Fenster an langsamer Leitung) sind kein Freibrief für neue. Einen Fall ansehen: `--von=<n> --bis=<n> --zeig`.
+- Eine neue Mengen- oder Buchungsaktion bekommt eine eigene Aktion in `scripts/geschichten/stories.mjs`, eine neue Regel beim Zusammenführen einen Fall in `scripts/zwei-browser-test.mjs`.
+- Mit Server: `bash scripts/ws-lokal.sh beide`.
+
+## Neu (noch einzuordnen)
+- (Platz für Regeln aus den Reparaturen der Runde 5.)

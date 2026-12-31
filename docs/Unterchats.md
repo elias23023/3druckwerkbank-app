@@ -1,33 +1,39 @@
-# Unterchats: ein Chat je Welt bzw. Seite
+# Unterchats: ein Chat je Bereich
 
-Jeder Unterchat bekommt einen Bereich, einen Branch und die Dateien, die er anfassen darf. Deploy und Zusammenführen macht nur der Hauptchat. Vor der Arbeit: `CLAUDE.md` und `docs/Brainstorm-Info.md` lesen, `npm install`, `npm run build`.
+Ein Unterchat bekommt einen Bereich, einen Branch und die Dateien, die er ändern darf. Einspielen und Zusammenführen macht nur der Hauptchat. Vor der Arbeit `CLAUDE.md` lesen und dort in der Tabelle nachsehen, welche Regeln zum Bereich gehören.
 
-| Chat | Branch | Dateien (nur diese ändern) | Was dort hingehört |
+| Bereich | Branch | Dateien | Regeln |
 |---|---|---|---|
-| **Start** | `welt/start` | `src/worlds/Start.tsx`, `src/scene/worldLayouts.ts` (nur `START_POS`), CSS-Block Start | Uhr, Datum, Jahreszeit, Spruch, Wetter-Chip, Anordnung der sechs Inseln, Einstieg |
-| **Heute** | `welt/heute` | `src/worlds/Heute.tsx`, `src/ui/Tagesportal.tsx`, CSS-Blöcke `.portal*`, `.heute-*`, `.bottom-row` | Tagesportal im gemalten Ring, Panels Aktive Drucke, Aufgaben, Wetter, Termine, Material, Wartung, Druckfenster |
-| **Projekte** | `welt/projekte` | `src/worlds/Projekte.tsx`, `src/forms/ProjektForm.tsx`, `src/scene/worldLayouts.ts` (nur `projectCarousel`), CSS-Blöcke Projekte/Karussell | Karussell, Filter, Projektkarte, Projektformular (5 Schritte, Inselbibliothek, eigenes Foto) |
-| **Projekt-Innenwelt** | `welt/innenwelt` | `src/worlds/ProjektInnen.tsx`, `src/forms/ProjektDetail.tsx`, `src/forms/Kleine.tsx`, `worldLayouts.ts` (nur `projectInner`), CSS-Block Innenwelt | Meilensteine, Versionen, Material, Drucke, Dateien, Aufgaben, Werkzeuge, Bilder/3D/Notizen, Historie, Abschluss |
-| **3D-Druck** | `welt/druck` | `src/worlds/Druck.tsx`, CSS-Block Druck | Drucker, AMS, laufender Druck, Warteschlange mit Wartegrund, Wartung, Statistik, Eingang |
-| **Material** | `welt/material` | `src/worlds/Material.tsx`, `src/forms/SpuleForm.tsx`, CSS-Block Material | Bestand, Rollen, Trocknung, Eigenschaften vergleichen, Fehlmengen & Einkauf |
-| **Wetter** | `welt/wetter` | `src/worlds/Wetter.tsx`, `src/lib/weather.ts`, `src/lib/season.ts`, CSS-Blöcke Wetter/Season | Chips um die Insel, 24 h, 7 Tage, Tageslicht, beste Stunden, Hinweise, Jahreszeiten-Tipps |
-| **Archiv** | `welt/archiv` | `src/worlds/Archiv.tsx`, CSS-Block Archiv | Zeitreise, Tags, Wiederentdecken, Galerie, Vorlagen, Erfahrungen, Berichte |
-| **Mobil** | `welt/mobil` | `src/mobile/Mobile.tsx`, `src/mobile/mobile.css` | Mobiler Begleiter (unter 900 px): Reiter Start, Heute, Projekte, Material, Mehr |
-| **Szene & Bilder** | `welt/szene` | `src/scene/*` (außer worldLayouts), `src/scene/looks.ts`, `scripts/cutout-*.mjs`, `scripts/optimize-*.mjs`, `assets-src/`, `public/img/` | Landschaften, Looks nach Sonnenstand, Wolken, Jahreszeiten-Partikel, neue Inselbilder, Prompts |
+| Start und Tageskarte | `welt/start` | `src/worlds/Start.tsx`, `src/ui/Tageskarte.tsx`, `src/mobile/MStart.tsx`, `src/styles/runde/start.css`, `tageskarte.css` | `welten.md` |
+| Heute | `welt/heute` | `src/worlds/Heute.tsx`, `src/ui/Tagesband.tsx`, `src/mobile/MHeute.tsx`, `src/lib/heuteplan.ts`, `tagesband.ts`, `src/styles/runde/heute.css` | `welten.md` |
+| Projekte und geöffnetes Projekt | `welt/projekte` | `src/worlds/Projekte.tsx`, `ProjektInnen.tsx`, `src/ui/Projekt*.tsx`, `src/forms/Projekt*.tsx`, `src/mobile/MProjekt*.tsx`, `src/lib/projekt*.ts`, `src/styles/runde/projekt*.css` | `welten.md`, `oberflaeche.md` |
+| 3D-Druck und Druck-Bögen | `welt/druck` | `src/worlds/Druck.tsx`, `src/ui/Druck*.tsx`, `src/forms/DruckSheet.tsx`, `NeuerDruckSheet.tsx`, `Geraet*.tsx`, `src/mobile/MDruck.tsx`, `src/lib/druck*.ts` | `welten.md`, `druckmodell.md`, `abgleich.md` |
+| Material und Rollen | `welt/material` | `src/worlds/Material.tsx`, `src/ui/Regal.tsx`, `Fachwahl.tsx`, `src/forms/SpuleForm.tsx`, `src/mobile/MMaterial.tsx`, `src/lib/rollen*.ts`, `regal.ts`, `bedarf.ts` | `welten.md`, `bambu.md` |
+| Wetter | `welt/wetter` | `src/worlds/Wetter.tsx`, `src/ui/WetterDiagramme.tsx`, `src/mobile/MWetter.tsx`, `src/lib/weather.ts`, `wetterlage.ts`, `werkstattwetter.ts` | `welten.md` |
+| Archiv, Jahrbuch, Album | `welt/archiv` | `src/worlds/Archiv.tsx`, `src/ui/Werkschau.tsx`, `Jahrbuch.tsx`, `Jahresbild.tsx`, `src/forms/BerichtSheet.tsx`, `src/mobile/MArchiv.tsx` | `welten.md` |
+| Handy-Hülle | `welt/handy` | `src/mobile/Mobile.tsx`, `Karte.tsx`, `NeuBogen.tsx`, `Szene.tsx`, `src/lib/handy.ts`, `src/styles/runde/handy.css` | `oberflaeche.md` |
+| Look | `welt/look` | `docs/wasser-look/vorlage/*`, dann `uebernehmen.mjs` | `look.md` |
+| Szene und Bilder | `welt/szene` | `src/scene/*`, `assets-src/`, `public/img/`, Bildwerkzeuge in `scripts/` | `bilder.md` |
+| Server und Zugang | `welt/server` | `server/*`, `src/lib/cloud.ts` | `server.md`, `zugang.md` |
 
-Querschnitt (Kopfzeile, Dock, Suche, Hinweise-Glocke, Einstellungen, Store, Typen) bleibt im Hauptchat.
+Beim Hauptchat bleiben: Kopfzeile, Suche, Hinweise, Einstellungen, `src/store.ts`, `src/types.ts`, der Abgleich, `src/styles/global.css`. Braucht ein Unterchat dort etwas, macht er die Änderung klein und nennt sie am Ende.
 
 ## Ablauf in einem Unterchat
-1. `git checkout -b welt/<name>` (oder den Branch holen, falls er schon existiert).
-2. Ändern, `npm run build`, `node scripts/verify.mjs`, Screenshots in 1920×1080 und 2000×993 ansehen.
-3. Committen, `git push -u origin welt/<name>`.
-4. Dem Nutzer Screenshots zeigen und sagen, dass der Branch bereit ist. Nicht deployen.
+1. Vom Arbeitsbranch, den der Hauptchat nennt: `git checkout -b welt/<name>`, `npm ci`, `npm run build`.
+2. Ändern. Rechnungen als reine Funktion nach `src/lib` mit Test.
+3. Prüfen: `npm test`, `npm run build`, die passenden Zeilen in `docs/regeln/pruefen.md`. Ansehen bei 1920×1080, 2000×993 und 390×844, hell und dunkel.
+4. Committen, `git push -u origin welt/<name>`.
+5. Dem Eigentümer die Bilder zeigen, neue Regeln und offene Punkte nennen und sagen: „Branch `welt/<name>` ist bereit zum Zusammenführen im Hauptchat.“ Nicht einspielen.
 
 ## Ablauf im Hauptchat
-`git fetch`, Branch ansehen, auf `main` mergen, Build, `verify.mjs`, Zip, TUS-Upload, `hosting_websites_deploy-static-site-archive` mit `archive_path: "site.zip"`, Live-Hash prüfen, Screenshots, **Xmind-Mindmap `VtPUHiU1` aktualisieren** (Stand heute / Was noch fehlt).
+Branch holen und ansehen, in den Arbeitsbranch zusammenführen, voller Prüflauf, neue Regeln in ihre Datei unter `docs/regeln/`, auf der Baustelle einspielen (`docs/regeln/server.md`), Abschnitt „Stand“ in `CLAUDE.md` und die Mindmap nachziehen. Die Hauptseite nur auf das Wort des Eigentümers.
 
 ## Bildstil (für Prompts)
-Schwebende Felsinsel mit Moos, Wurzeln und Farnen unten, saftiges Gras und Wildblumen oben, warmes Nachmittagslicht von rechts oben, hell und freundlich (nicht dunkel), malerisch-realistischer 3D-Look, klare Kanten, auf reinem Weiß, 1254×1254, Insel füllt etwa 85 % der Breite. Stilreferenz: zwei vorhandene Inseln anhängen (z. B. Garten und Büro). Dateiname immer `insel-<name>.png`. Landschaften: 1672×941, gleiches Tal und gleiche Kamera, nur das Licht wechselt, Dateiname `landschaft-NN-<look>.png`.
-
-## Was fertig ist (Stand 7. 11. 2026, abends)
-Sechs neue Hauptinseln (Breitformat), 33 Bibliotheksinseln, 17 Jahreszeiten-Landschaften (4 × 4 plus Regen), 8 Szenen als Mobil-Hintergründe, Tagesportal im gemalten Ring der Heute-Insel, Jahreszeiten, Mobil, Domain, GitHub-Repo `elias23023/3druckwerkbank-app`. Offen aus dem Brainstorming: Scheibe/Ring-Details, weitere Wetter-Landschaften (Gewitter, Schnee, nach dem Regen), echte Jahreszeiten-Landschaften, Nacht auf der Heute-Insel, Druckeranbindung, Login/Sync.
+Die App zeigt fotografische Felsinseln in den Alpen, hoch über einem Wolkenmeer. Oben Bergwiese, Latschen, Moos und eine kleine Hütte oder Werkstatt aus Lärche, Schindeln und Kalkstein, unten rauer Fels mit Gras, bei manchen ein Wasserfall. Helles, weiches Tageslicht, natürliche Farben, echte Materialien mit Gebrauchsspuren. Nachts dieselbe Insel mit warmen Laternen, hell genug zum Arbeiten, ohne Blau- oder Lilastich.
+- Keine Kreuze, keine Schrift, keine Menschen. Die gerahmte Glastafel im Fels bleibt leer, den Namen schreibt die App.
+- Die Insel steht frei auf reinem Weiß, mit Rand ringsum, nichts angeschnitten.
+- Vorlage ist immer das heutige Bild derselben Insel: „jedes Teil bleibt an seinem Platz“. Sonst sitzen Schild, Uhr und Rauch falsch.
+- Das Nachtbild entsteht aus dem Tagbild, gleicher Ausschnitt.
+- Landschaft: dasselbe Foto, derselbe Ort, nur Licht oder Jahreszeit wechseln.
+- Fertige englische Texte je Motiv: `scripts/bildwelt/katalog.mjs`. Schritte und Dateinamen: `docs/regeln/bilder.md`.
+- Bilder gibt es nur auf Wunsch des Eigentümers, mit den Kosten vorher genannt.

@@ -1,3 +1,5 @@
+> Geschichte, gilt nicht mehr. Heutige Regeln: `CLAUDE.md` und `docs/regeln/`.
+
 # Nachsehen für Fable – alles vom 14. und 15. November
 
 Gesammelt am 15.11. um 13 Uhr. Alles hier ist live (main 0d3d185, Bundle index-CbzF23aP.js). Die Listen der einzelnen Schritte stehen unten unverändert; zuerst die Punkte des Hauptchats.

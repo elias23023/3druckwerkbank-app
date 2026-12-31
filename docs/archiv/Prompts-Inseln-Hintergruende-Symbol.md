@@ -1,3 +1,5 @@
+> Geschichte, gilt nicht mehr. Heutige Regeln: `CLAUDE.md` und `docs/regeln/`. Bilder: `docs/regeln/bilder.md`.
+
 # Prompts: Hauptinseln, Handy-Hintergründe, App-Symbol (14. 11. 2026)
 
 Alle Bilder erzeugt der Nutzer selbst. Jeder Prompt steht in einem eigenen Kasten zum Kopieren.

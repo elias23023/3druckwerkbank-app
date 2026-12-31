@@ -29,7 +29,7 @@ make the app more itself, more alive, more beautiful and more useful, shown so c
 - Pictures of the whole build exist: `S/sicht/*.png` (94 pictures) and contact sheets `S/sicht/bogen/*.jpg`. LOOK AT
   THEM FIRST (Read the image files), then at the running app.
 - Read: `docs/wasser-look/entwurf/entscheidungen.md` and `docs/Design-Check-2026-12.md` (decisions of the owner),
-  `docs/Wasser-Look.md` (how the look is built), `docs/Prompts-Hauptinseln-2026-12.md` (how picture prompts are written
+  `docs/Wasser-Look.md` (how the look is built), `docs/archiv/Prompts-Hauptinseln-2026-12.md` (how picture prompts are written
   here). `CLAUDE.md` is in your context. Code of the scene: `src/scene/*` (Stage, Island, Landscape, looks.ts,
   worldLayouts.ts), `src/ui/Tageskarte.tsx`, `src/ui/Inseluhr.tsx`, `src/worlds/*`, `src/mobile/*`; the look:
   `docs/wasser-look/vorlage/{kern,desktop,mobil}.css`, tokens `--gl-*` (glass), `--gk-*` (glass buttons), `--wa-*` (water).

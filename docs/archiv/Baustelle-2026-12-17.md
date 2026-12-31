@@ -1,3 +1,5 @@
+> Geschichte, gilt nicht mehr. Heutige Regeln: `CLAUDE.md` und `docs/regeln/`. Bilder: `docs/regeln/bilder.md`.
+
 # Die Werkbank am 17. Dezember 2026
 
 Diese Fassung gehört ausschließlich zur privaten Testseite. Die Serverdateien bleiben auf dem geprüften Stand von 913eaa3. Der Paketbau muss die Zielbindung an die Testdomain setzen.

@@ -4,7 +4,7 @@ Persönliche digitale Werkstatt für 3D-Druck-Projekte als räumliche Inselwelt:
 
 - **Oberfläche** (`src/`): Vite, React, TypeScript, Zustand. Läuft auch ganz ohne Server, dann liegt alles im Browser.
 - **Server** (`server/`): Node.js mit Express und MySQL. Er liefert die gebaute Oberfläche aus und bringt Konto, gemeinsame Werkstätten mit Live-Abgleich, Dateien und die Bambu-Anbindung (nur lesen).
-- **Arbeitsregeln, Entscheidungen und offene Punkte** stehen in `CLAUDE.md`. Wer etwas ändert, liest sie zuerst.
+- **Arbeitsregeln** stehen in `CLAUDE.md`, die Einzelheiten je Bereich in `docs/regeln/`. Wer etwas ändert, liest sie zuerst.
 
 ## Entwickeln
 
@@ -25,7 +25,7 @@ npm run preview &  node scripts/verify.mjs      # Playwright-Prüfungen gegen de
 bash scripts/ws-lokal.sh beide                  # Schnittstelle und zwei Browser gegen einen lokalen Server
 ```
 
-Die Prüfungen des Aussehens liegen in `scripts/wasser/` (Übersicht in `CLAUDE.md`, „Wasser-Look“ und „Prüfen“). Bei jedem Push laufen Typen, Tests ohne Browser, Build und `npm audit` als GitHub-Workflow (`.github/workflows/pruefen.yml`).
+Die Prüfungen des Aussehens liegen in `scripts/wasser/` (Übersicht in `docs/regeln/pruefen.md`). Bei jedem Push laufen Typen, Tests ohne Browser, Build und `npm audit` als GitHub-Workflow (`.github/workflows/pruefen.yml`).
 
 ## Aufbau
 
@@ -46,7 +46,7 @@ Die Prüfungen des Aussehens liegen in `scripts/wasser/` (Übersicht in `CLAUDE.
 
 ## Einspielen
 
-Die Seite läuft unter https://3druckwerkbank.com, die Baustelle zum Testen auf einer eigenen Adresse mit eigener Datenbank. `bash scripts/paket.sh <ausgabe.zip>` baut das fertige Archiv; der ganze Ablauf samt Rückweg steht in `CLAUDE.md`, „Node.js-Server“. Zugangsdaten liegen nur auf dem Server außerhalb des Webroots (Vorlage `docs/werkbank-config.example.php`, Einrichtung `docs/Login-Einrichtung.md`), nie im Repository.
+Die Seite läuft unter https://3druckwerkbank.com, die Baustelle zum Testen auf einer eigenen Adresse mit eigener Datenbank. `bash scripts/paket.sh <ausgabe.zip>` baut das fertige Archiv; der ganze Ablauf samt Rückweg steht in `docs/regeln/server.md`. Zugangsdaten liegen nur auf dem Server außerhalb des Webroots (Vorlage `docs/werkbank-config.example.php`, Einrichtung `docs/Login-Einrichtung.md`), nie im Repository.
 
 ## Weitere Dokumente
 
@@ -54,4 +54,4 @@ Die Seite läuft unter https://3druckwerkbank.com, die Baustelle zum Testen auf 
 - `docs/Sicherung.md`: Sicherung der Datenbank und Dateien
 - `docs/Wasser-Look.md`: das Aussehen und seine Werkzeuge
 - `docs/Sichtung-Zugang-2026-12.md`, `docs/Sichtung-Welten-2026-12.md`, `docs/Verbesserungen-2026-12.md`: Durchsichten mit Belegen
-- Bilder erzeugen und einbauen: `CLAUDE.md`, „Bilder“
+- Bilder erzeugen und einbauen: `docs/regeln/bilder.md`

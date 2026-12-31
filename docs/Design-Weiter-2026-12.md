@@ -6,7 +6,7 @@ verbessern, sondern auch weiterentwickeln.“
 Zwei Entwerfer haben je vier Konzepte ausgearbeitet und als Prototyp auf der laufenden App gezeigt (eingespieltes CSS
 und Skript, nichts am Code geändert). Die Bilder liegen in `docs/design-weiter-2026-12/`, die Prototyp-Dateien in
 `docs/design-weiter-2026-12/prototyp/`, die vollen Texte des ersten Entwerfers in `prototyp/welt/konzepte.json`.
-Gebaut ist davon nichts. Der Nutzer wählt.
+Als dieses Blatt entstand, war davon nichts gebaut. Inzwischen gebaut: Richtung A (Lebenszeichen, Licht, Tagwerk) und „Messing misst“ (B1).
 
 **Grenzen dieser Runde** (Verbrauchsgrenze): Drei weitere Blickwinkel sind nicht gelaufen (Raum und Bewegung, Daten als
 Bild, das Handy als eigenes Erlebnis). Eine Jury gab es nicht, die Auswahl unten stammt vom Hauptchat. Der zweite

@@ -1,0 +1,91 @@
+# Welten: Heute, Projekte, 3D-Druck, Material, Wetter, Archiv
+
+Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/lib/**` mit Rechnungen einer Welt oder die passenden Bögen in `src/forms/**` anfasst. Buchungen und Abgleich: `docs/regeln/abgleich.md`. Aussehen und Raster: `docs/regeln/look.md`, `docs/regeln/oberflaeche.md`.
+
+## Für alle Welten
+- **Jede Rechnung hat genau eine Stelle** in `src/lib`, rein und mit Test. Ansichten rechnen nie selbst. Handy, Tisch, Suche und Hinweise fragen dieselbe Funktion.
+- **Jede Angabe steht an genau einem Platz.** Felder ohne Inhalt entfallen, Leeres wird als leise Reihe angeboten („+ Bild“).
+- Eine Tat je Fläche ist der Hauptknopf.
+- Jede Ansicht hat einen Zustand ohne Drucker, ohne Ort, ohne Verbindung und mit sehr vielen Einträgen.
+- Nie mit festen 24 Stunden über Mitternacht rechnen (`setDate`, nicht `+ 86400000`): Der Tag der Zeitumstellung hat 23 oder 25.
+- Was läuft, sagt überall dasselbe: `laeufe()`, `druckzeilen()`, `laufWort()` (`src/lib/tagwerk.ts`). Die Meldung des Druckers zählt vor der Schätzung und gilt 15 Minuten, in Pause 12 Stunden.
+- Was als Nächstes kommt: `schrittreihe` (`src/lib/naechste.ts`). Was ausgeht: `gehtAus` und `hatErsatz` (`src/lib/tagwerk.ts`), „fast leer“ heißt überall unter `FAST_LEER_G` (100 g frei). Der Satz unter dem Namen einer Welt: `src/lib/weltsatz.ts`. Der Satz am Start: `src/lib/startsatz.ts`.
+
+## Inseln und Start
+- Höchstens zwei Schilder an den Hauptinseln, in dieser Reihenfolge: Ergebnis buchen, Druck läuft, Wartung überfällig, Rolle fast leer, Trockner (`lebenszeichen()`). Den Satz für beide Hüllen gibt `src/lib/inselstand.ts`.
+- Ganz ferne Inseln haben Deckkraft 0 und sind nicht anklickbar. Die Insel selbst öffnet, es gibt keinen „Öffnen“-Knopf. Kein Schleier, keine Unschärfe auf hinteren Inseln.
+- Die Szene wartet nie: `KAMERA = false` (`src/scene/kamera.ts`, Kamerafahrt beim Weltwechsel) bleibt aus, bis der Eigentümer sie am echten Rechner gesehen hat.
+- Die Tageskarte passt am Desktop ohne Verkleinern in ihr Feld (`style.zoom` an `.tk__fit` bleibt 1). Die Zahl 44/60 in `src/styles/runde/tageskarte.css` gehört zu den Maßen der Sonnenkurve in `src/ui/Tageskarte.tsx`.
+- Der Spruch steht nur auf der Startseite.
+- Erster Tag: `src/ui/Erststart.tsx`, Rechnung `src/lib/erstertag.ts`, Schlüssel `3druckwerkbank:willkommen`. „Erste Schritte“ lässt sich in den Einstellungen wieder zeigen. Der erste gebuchte Druck wird bis 5 Uhr früh gefeiert (`PrintJob.bookedAt`).
+
+## Heute
+- Aufgaben in der Reihenfolge des Tages: `tagesAufgaben` (`src/lib/heuteplan.ts`: überfällig, heute nach Uhrzeit, ohne Termin, später). Sechs Zeilen, dann „n weitere“. Der Haken merkt sich seine Zeit (`Task.doneAt`), „Heute erledigt“ nimmt ihn zurück; bei einer Trocknung bekommt die Rolle ihr früheres Datum wieder (`hake`). Gezeigt werden nur `currentTasks` (ohne archivierte und gelöschte Projekte).
+- „Auf morgen“ (`postponeTask`) verschiebt nie eine Trocknung: Ihr `due` ist das Ende der Trocknung.
+- „Dein Tag“ ist ein Band vom Jetzt bis in die Nacht: `src/lib/tagesband.ts`, `src/ui/Tagesband.tsx`, Klassen `.tb-…`. `.tb` allein gehört dem Sonnenweg der Tageskarte. Material steht dort nur, wenn ein wartender Druck deshalb nicht starten kann.
+- Sind alle heutigen Aufgaben erledigt, leuchtet die Hütte bis Mitternacht (`tagGeschafft`). Von Sonntag 18 Uhr bis Montag Mittag erzählt „Tagwerk“ die Woche (`erzaehlteWoche`).
+- Einkauf kommt nur aus `src/ui/Einkaufszeilen.tsx`.
+
+## Projekte
+- Der Filter entscheidet, welche Inseln schweben. Er wird nur aufgehoben, wo der Nutzer ein verstecktes Projekt nennt oder eine andere Werkstatt öffnet (`turnTo` in `src/worlds/Projekte.tsx`). Filter erscheinen ab acht Projekten (`FILTER_AB`).
+- „Alle Inseln“ (Taste A) ist ein Bogen (`{ kind: 'inseln' }`). Schilder der Nachbarinseln: `projektZustand` (`src/lib/projektreihe.ts`).
+- Neues Projekt: Vorschläge für die Insel aus `src/lib/projektwelt.ts`. `projektwelt-test` liest `LIB` aus `src/forms/ProjektForm.tsx` als Text: Wandert `LIB`, wandert der Test mit. „Als Idee speichern“ braucht nur einen Namen.
+- **Geöffnetes Projekt:** ein Hauptfeld (Name, Stationen, nächster Schritt mit einem Knopf, Zahlen), dazu Aufgaben, Drucke & Material, Mappe, Bilder. Rechnung: `src/lib/projektweg.ts`, `projektdrucke.ts`, `projektmappe.ts`.
+- **Der Hauptknopf kommt aus `naechsterSchritt()`** (`src/lib/naechsterSchritt.ts`), mit `useStartSperre()`. Drucke gehen vorher immer durch `wieGemeldet`.
+- Seltene Taten stehen in `src/lib/projekttaten.ts`: Mehrmenü und Suche lesen dieselbe Liste. Neue Taten gehören dorthin.
+- Stationen und Meilensteine wandern beim Start und beim guten Ergebnis von selbst mit, im selben Schritt von „Rückgängig“.
+- Termine: Bogen `termin`, `src/lib/termin.ts`, Kalenderdatei `src/lib/kalender.ts`. Wo ein Termin erscheint, entscheidet allein `terminLage` (`src/lib/heuteplan.ts`).
+
+## 3D-Druck
+- Das Hauptfeld folgt dem Druck, der dich braucht (`hauptdruck`). Je Drucker eine Kachel mit Uhr, einer Zeile und genau einer Tat: `src/lib/werkbank.ts`. Die Reihenfolge der Kacheln ist fest.
+- Die Seite rechnet mit einem gemeinsamen Zeitpunkt (`jetzt` in `src/worlds/Druck.tsx`), sonst steht „22:59“ neben „23:00“.
+- Sätze neben der Druckerbank rechnet nur `src/lib/druckecke.ts`. Der Plan: `druckplan()`, das Band: `src/lib/druckband.ts`.
+- **„Start eintragen“ ruft immer `starteDruck(printId)`** (`src/ui/druckStarten.ts`): ein Tipp, wenn nichts dagegen spricht, sonst der Druck-Bogen mit dem Grund.
+- Überfällige Wartung sperrt nichts, sie warnt. Fehlendes Material und eine abgelegte Rolle sperren den Start (`isProjectBlocked`, `rolleWaehlen`).
+- **Drucke buchen sich nie selbst.** Ist die Zeit um, steht nur `resultDue`; das Ergebnis bestätigt der Nutzer. Ein laufender Druck endet über `{ kind: 'druck', printId, wahl: 'abgebrochen' }`.
+- „Druck planen“ (`src/forms/NeuerDruckSheet.tsx`, Startwerte `src/lib/druckform.ts`) erfindet keine Gramm und keine Dauer. Eine nicht gewählte Rolle ist etwas anderes als „ohne Rolle“. Der Bogen kennt `wann`: geplant, jetzt gestartet, war schon fertig.
+- Importierte Drucke warten im Bogen `eingang`, bis sie zugeordnet oder ignoriert werden (`PrintJob.ignored`).
+- Druckermodelle stehen in `MODELLE` (`src/lib/geraeteform.ts`) nur mit gesicherten Angaben, die Leistung bleibt leer.
+- Die Simulation (`src/ui/Druckprobe.tsx`) gibt es nur in der Beispiel-Werkstatt.
+- Anker der Prüfwerkzeuge nicht umbenennen: `.druck-haupt .bank__oeffnen`, `.panel--haupt .druck-oeffnen.btn--primary`, `.dp-panel`, `.dp-eingang`, `.wx-jetztfeld .wx-uhr`.
+
+## Wartung
+- Eine Checkliste je Gerät (`src/ui/Wartung.tsx`): Haken, freies Feld „Womit?“, Link zum Hersteller. Abgehaktes bleibt als Protokoll, ein wiederkehrender Punkt (`everyDays`) bekommt seinen nächsten Termin.
+- **Keine eigenen Anleitungen schreiben.** Das Wie steht beim Hersteller. Bekannte Seiten: `src/lib/wartung.ts`; `Device.maintenanceUrl` hat Vorrang.
+- Druckstunden und Gramm seit der letzten Wartung zeigt `src/lib/wartungsplan.ts`. Der Geräte-Bogen entscheidet seinen Reiter einmal beim Öffnen (`geraetReiter`).
+
+## Material
+- **Wo eine Rolle liegt, wird gerechnet:** `rollenort()` (`src/lib/rollenort.ts`: Meldung des Druckers `Spool.tray`, dann Slot, dann Lagerort). In `Spool.location` steht nur der Lagerort des Nutzers. Kopien aus `mitOrt()` werden nie gespeichert.
+- Eine Rolle für einen Slot wählt man nur mit `src/ui/Fachwahl.tsx`.
+- **Der Materialbedarf kommt nur aus `src/lib/bedarf.ts`**, nie „Rest minus reserviert“ von Hand.
+- Aufgebraucht ablegen (`retireSpool`, `Spool.emptiedAt`): Eine abgelegte Rolle erscheint in keiner Auswahl (`waehlbar`), hält keinen Bedarf, geht in kein Fach und wird vom Abgleich mit Bambu nicht übernommen. Sie kommt zurück, wenn sie mit Filament in einem Drucker steckt.
+- Wird eine Rolle gelöscht, behalten ihre Drucke Material und Preis (`PrintJob.material`, `eurPerKg`).
+- Eine Buchung, die mehr nimmt, als auf der Rolle ist, wird abgelehnt (`rolleLeer`).
+- Trocknen ist ein Zustand der Rolle (`startDrying`, Aufgabe mit `spoolId`). Profile nur zur Materialfamilie (`src/lib/rollenform.ts`); eigene Temperaturen erfindet die App nicht.
+- Regal: bis 10 Rollen ein Brett ohne Bedienung (`EIN_BRETT`), darüber mit Suche und Farben (`src/lib/regal.ts`). `materialrat.ts` ist allgemeines Wissen, keine Herstellerangabe, und sagt das.
+- Lebenslinie: `src/lib/rollenleben.ts` rechnet rückwärts vom heutigen Rest. Was keinem Druck gehört, ist gestrichelt.
+- Der gedruckte Code einer Rolle öffnet `#/material/<24 Zeichen>`.
+
+## Wetter
+- **Nie `weather.data.current` lesen:** `jetztWerte(data, now)` und `jetztCode(data, now)` (`src/lib/wetterlage.ts`). Ist die Vorhersage zu alt, sagt die App das.
+- **Zeiten von Open-Meteo gehen immer durch `nachUhr()`** (`src/lib/weather.ts`): Eine Antwort kennt nur einen festen Zeitversatz.
+- Regen, Regenrisiko, Strahlung und Böen gelten bei Open-Meteo für die Stunde davor. `readHourly` legt sie auf ihre Stunde.
+- Neue Felder der Anfrage: in `types.ts` optional, `WEATHER_FIELDS` erhöhen **und** `aufStand()` beibringen, den vorigen Stand umzurechnen.
+- Ohne Ort gibt es kein Wetter: vorher `hasPlace(settings.location)` fragen, Bausteine `KeinOrt` und `OrtKnopf`, Bogen `ort`. Ein Ort ändert sich nur über `setLocation` (leert das alte Wetter), gesucht wird mit `searchPlaces`. Nie einen Ort fest im Text nennen.
+- „Für die Werkstatt“: drei Antworten nur aus `src/lib/werkstattwetter.ts`. Die Schwellen sind Faustregeln der App und stehen so da. `draussenGrund()` ist die eine Regel für draußen, `dryWindow` braucht die Tage der Vorhersage. Regen und Schnee sagt überall `regenAussicht`.
+- Diagramme sind Inline-SVG ohne Bibliothek (`src/ui/WetterDiagramme.tsx`). Je Feld eine Achse, nie zwei Skalen. Jedes Diagramm hat einen Zustand ohne seine Werte.
+- Solarplan: Er empfiehlt nur, er steuert nichts.
+- Tage bis zur nächsten Jahreszeit: `daysUntilNextSeason` von Mitternacht zu Mitternacht. Tipps der Jahreszeit höchstens 58 Zeichen.
+
+## Archiv
+- Werkschau: `src/ui/Werkschau.tsx`, `src/lib/werkschau.ts`. Gezählt wird überall wie im Jahrbuch: jeder Druck, der im Jahr geendet hat.
+- Von welchem Jahr das Archiv spricht, entscheidet allein `buchJahr` (`src/lib/jahresbild.ts`). Der Januar gehört dem alten Jahr.
+- Der Bericht eines Projekts ist ein Album (`src/forms/BerichtSheet.tsx`, `src/lib/album.ts`), geprüft mit `album.mjs`. Das Jahresbild zeichnet der Browser (2160×2700).
+- Zurückholen: `reopenProject`, mit „Rückgängig“.
+- Zahlen eines Drucks nur über `druckStunden`, `druckerVon`, `bilanz` (`src/lib/buchung.ts`).
+
+## Messinstrumente
+- Instrumente stehen in `src/ui/Messing.tsx` (`Druckuhr`, `Zeigerblatt`, `AmsKlima`), dieselbe Familie wie die Inseluhr. **Neue Messwerte bekommen ein Instrument daraus, keinen neuen Ring.** Die Zahl steht immer als Text dabei. Skalen in `SKALA`. Ihre Farben stehen im Bauteil, weil Messing in beiden Tönen gleich ist. Die Feuchtegrenzen 20 und 40 % sind eine Faustregel der App.
+
+## Neu (noch einzuordnen)
+- (Platz für Regeln aus den Reparaturen der Runde 5.)

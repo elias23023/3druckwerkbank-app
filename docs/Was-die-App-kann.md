@@ -1,0 +1,45 @@
+# Was die App kann
+
+Kurz und ohne Fachwörter. Stand 31. Dezember 2026, so wie die Werkbank auf der Testseite und im aktuellen Entwurf aussieht. Auf der Hauptseite läuft noch die ältere Fassung, bis du das Umstellen freigibst.
+
+## Die sechs Inseln
+**Heute.** Deine Aufgaben in der Reihenfolge des Tages. „Dein Tag“ zeigt als Band, was bis in die Nacht noch kommt: Drucke, Termine, Regen, Sonne. Aufgaben kannst du abhaken, überspringen oder auf morgen schieben. Dazu laufende Drucke, das Wetter und die nächsten Schritte deiner Projekte.
+
+**Projekte.** Jedes Projekt ist eine Insel. Es geht von der Idee über Konstruktion, Druck und Nacharbeit bis zum Abschluss, und die App sagt dir immer den nächsten Schritt. In der Mappe liegen Bilder, Dateien, Versionen, Notizen und was du gelernt hast. STL-Dateien kannst du dir in 3D ansehen. Mit der Taste A siehst du alle Inseln auf einmal.
+
+**3D-Druck.** Je Drucker eine Kachel mit Messinguhr: was läuft, wie lange noch, was er von dir braucht. Du planst Drucke, startest sie oder trägst nach, was schon fertig ist, auch mit mehreren Farben und ohne Projekt. Eine Buchung lässt sich später ändern oder entfernen. Fehldrucke merken sich ihren Grund. Jedes Gerät hat eine Checkliste für die Wartung mit dem Link zum Hersteller.
+
+**Material.** Alle Rollen im Regal, mit Rest, Reserviertem und Lagerort. Die App weiß, welche Rolle im AMS steckt, was knapp wird und was du nachkaufen musst. Sie hilft bei der Frage „Welches Material wofür?“, merkt sich Trocknungen und druckt Etiketten mit einem Code, der die Rolle am Handy öffnet.
+
+**Wetter.** Jetzt, Stunde für Stunde und die Woche, dazu drei Antworten für die Werkstatt: Wann lohnt sich Drucken mit Sonnenstrom, wann lüften, wann draußen lackieren.
+
+**Archiv.** Deine fertigen Stücke als Werkschau. Jedes Projekt lässt sich wie ein Album blättern. Zu jedem Jahr gibt es ein Jahrbuch und ein Bild zum Herzeigen.
+
+## Überall
+- **Suche** mit Strg + K: findet Projekte, Rollen, Drucke und Einstellungen und beantwortet Fragen wie „Was habe ich im November gedruckt?“
+- **„Rückgängig“** nach fast allem, auch mit Strg + Z.
+- **Hinweise** am Blitz: fertige Drucke, überfällige Wartung, knappe Rollen. „Später“ legt einen Hinweis für eine Woche weg.
+- **Aussehen:** hell, dunkel oder nach Tageszeit, größere Schrift, mehr Kontrast, weniger Bewegung. Die Landschaft folgt Uhrzeit, Wetter und Jahreszeit an deinem Ort.
+- **Am Handy** eine eigene Ansicht mit Leiste unten und einem Plus für alles Neue. Die Werkbank lässt sich wie eine App installieren und startet auch ohne Netz.
+
+## Konto und gemeinsame Werkstatt
+- Mit Konto ist deine Werkstatt auf allen Geräten gleich. Ohne Konto bleibt alles in diesem Browser.
+- Du kannst andere einladen, zum Mitarbeiten oder nur zum Lesen. Ändern zwei dasselbe, führt die App es zusammen und sagt, was sie getan hat.
+- Schutz: Die Seite ist privat, nur Adressen von deiner Liste kommen hinein. Ein zweiter Schritt mit einem Code aus einer App ist möglich. Du siehst, welche Geräte angemeldet sind, und kannst sie abmelden.
+- „Alles herunterladen“ packt die ganze Werkstatt samt Fotos in eine Datei. Sie lässt sich auch ohne die App lesen und wieder einlesen.
+- Konto löschen geht in der App.
+
+## Bambu-Drucker
+Einmal mit deinem Bambu-Konto verbunden, zeigt die App Zustand, Restzeit, Temperaturen und die Rollen im AMS und übernimmt auf Wunsch deine Rollen-Bibliothek. Sie liest nur. Bambu hat diesen Weg nicht offiziell beschrieben, er kann sich also ändern.
+
+## Was sie mit Absicht nicht tut
+- Sie steuert keinen Drucker und keine Solaranlage.
+- Sie bucht nichts von selbst. Ob ein Druck gelungen ist, sagst du.
+- Sie erfindet keine Werte. Was niemand weiß, bleibt leer.
+- Sie schickt keine Nachrichten aufs Handy, wenn sie geschlossen ist.
+
+## Zum Ausprobieren
+Oben in der Kopfzeile wechselst du zwischen der **Beispiel-Werkstatt** (erfundene Daten, kaputtmachen erlaubt) und **deiner Werkstatt**. Beide sind streng getrennt.
+
+## Noch nie ausprobiert
+Auf echten Handys, in Safari auf dem iPhone und mit deinem Bambu-Drucker im neuen Aufbau hat das noch niemand geprüft. Wenn dort etwas komisch aussieht, bist du der Erste, der es sieht: Ein Bildschirmfoto genügt.

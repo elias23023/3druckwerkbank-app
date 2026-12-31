@@ -14,7 +14,7 @@ import { spiegelung } from './Glaskante';
 /**
  * The head of a world: title, one line about it and (optional) the world's own controls (filters, actions of a project).
  * Same place in every world: top left, under the top bar, where the card of the day stands on Start.
- * `width` is the column's width (percent of the stage); keep it clear of the small islands top left (measured: docs/NACHSEHEN-FABLE-felder.md).
+ * `width` is the column's width (percent of the stage); keep it clear of the small islands top left (measured: docs/archiv/NACHSEHEN-FABLE-felder.md).
  */
 export function Weltkopf({ title, sub, children, width = '17.5%', className, before }: { title: ReactNode; sub?: ReactNode; children?: ReactNode; width?: string; className?: string; before?: ReactNode }) {
   return (

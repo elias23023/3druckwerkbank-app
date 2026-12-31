@@ -1,5 +1,7 @@
 # Wasser-Look: Anleitung
 
+> Kurz und aktuell: `docs/regeln/look.md`. Diese lange Anleitung stammt vom November. Bausteine (4), Dosierung (5), Töne (6) und Fallstricke (9) helfen weiter, Fahrplan (8), Zahlen der Prüfungen und Wassertropfen auf Knöpfen gelten nicht mehr. Wo sich beide widersprechen, gilt `docs/regeln/look.md`.
+
 Stand 15.11., früh morgens: **Der Feinschliff ist fertig und abschließend geprüft** (Schritte 8 bis 11, Abschnitt 8 und 11; nichts davon ist live, der Besitzer hat ihn noch nicht gesehen). Für alle, die den Wasser-Look ansehen, anwenden oder weiter an ihm bauen.
 **Der Look ist in die App eingebaut, am Handy und am Desktop** (`src/wasser/`), und live: das Handy seit 14.11. vormittags, der Desktop seit 14.11. gegen 13 Uhr (Entscheidung 13; Stand `9c4afa7`). Dieser Branch (`wasser-look`) trägt den Feinschliff danach; `main` ist inzwischen eigene Wege gegangen (8.1). Was getan ist und was als Nächstes kommt: Abschnitt 8. Der Stand bewegt sich – 8.1 sagt, wie man ihn nachsieht.
 **Die Werkzeuge messen seit dem Einbau den eingebauten Look** – nicht mehr die Vorlage, die sie obendrauf legen. Was `--look` jetzt heißt: 8.3.

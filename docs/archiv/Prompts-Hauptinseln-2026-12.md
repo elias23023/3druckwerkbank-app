@@ -1,3 +1,5 @@
+> Geschichte, gilt nicht mehr. Heutige Regeln: `CLAUDE.md` und `docs/regeln/`. Diese Inseln („Gipfelkronen“) sind seit 17. 12. ersetzt. Bilder: `docs/regeln/bilder.md`.
+
 # Prompts: Hauptinseln „Gipfelkronen“, Runde 2 (2. 12. 2026)
 
 Die sechs Hauptinseln, die seit dem 2. 12. in der App sind. Erzeugt über das Higgsfield-Konto des Nutzers mit **Nano Banana Pro in 4K** (5056 × 3392, je 8 Credits), nur aus Text, ohne Vorlagebild. Runde 1 (gleiches Konzept, frontale Kamera, Rasendeckel) hat der Nutzer verworfen: „Runde 2 besser“.

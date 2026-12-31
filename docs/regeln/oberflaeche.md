@@ -1,0 +1,86 @@
+# Oberfläche: Hüllen, Bögen, Suche, Leser, Handy, installierbare App
+
+Lies das, bevor du `src/App.tsx`, `src/router.ts`, `src/ui/**` (Bögen, Kopf, Suche, Hinweise), `src/mobile/**`, `src/forms/**`, `src/scene/Stage.tsx`, `src/styles/**`, `public/sw.js`, `src/lib/pwa.ts` anfasst. Farben und Knöpfe: `docs/regeln/look.md`. Einzelne Welten: `docs/regeln/welten.md`.
+
+## Drei Darstellungen
+- **Feste Bühne** ab 1600×906 (Felder rund um die Szene), darunter **fließende Seite**, auf dem Handy die **Handy-Hülle**. Die Zahlen stehen in Media-Queries und in `src/lib/groesse.ts`; `groesse-test` hält sie zusammen.
+- Die Bedingung für die Handy-Hülle steht zweimal: `MOBILE_QUERY` (`src/ui/Lazy.tsx`) und `HANDY` (`vite.config.ts`). Beide gemeinsam ändern (`handy-test`).
+- Layout immer ansehen bei 1920×1080 und 2000×993 (Bildschirm des Eigentümers), Handy bei 390×844 und 360×740, hell und dunkel, mit „Schrift: Groß“, in der leeren Werkstatt und als Leser.
+- Kein Feld einer Welt rollt bei 1920×1080 und 2000×993. Inseln werden nie von Texten oder Feldern überdeckt.
+- **Raster:** Spalten und Hauptfeld kommen aus `src/ui/spalten.ts` (Seite 22 %, Hauptfeld 46 % ab 27 %, untere Linie `UNTEN` 10,5 %). Felder wachsen von der unteren Linie nach oben. Seitenfelder liegen in `PanelColumn`. Nach Änderungen: `raster.mjs`.
+- Regeln für die Höhe einer Spalte stehen nur in der Media-Query der festen Bühne, sonst zerstören sie die fließende Seite.
+- In einer vollen Spalte gibt nur das letzte Feld nach (`flex-shrink: 1000`). Der Inhalt eines Feldes hat innen 3 px Luft für den Fokusrand.
+- Fließende Seite: Die Szene ist außer am Start ein Streifen, das Hauptfeld kommt zuerst. Am Start ist `.stage` selbst das Raster und `.ui` steht auf `display: contents` (`src/styles/runde/start.css`): Wer über den Inseln etwas ergänzt, erhöht `--kopf`, sonst rutschen die unteren Inseln vom ersten Bildschirm.
+- Die weiche Kante unter Kopf und Leiste sind zwei Unschärfestreifen (`.stage::before`, `::after`), nie eine Maske.
+- Größen je Thema stehen in `src/styles/runde/<thema>.css`. Eigene Regeln einer Welt gehören in ihre Datei, nicht nach `global.css`.
+- Eine Reihe springt nicht, wenn ihre Wahl den Inhalt darunter ändert: `tab-ruhe` hält die Höhe unter Reitern, `feld-wechsel` im Bogen, `grid2 grid2--wahl` legt Optionen am Handy untereinander, `feld-breit` nimmt die ganze Breite.
+- Tippflächen am Handy: 40 px auf Seiten, Reiter in Bögen 34 px, Knöpfe im Fuß eines Bogens 42 px.
+
+## Rendern
+- **Nie eine Komponente innerhalb einer Komponente anlegen:** Sie wird bei jedem Durchlauf ersetzt, Fokus und gehaltener Druck gehen verloren.
+- Eine gemeinsame Uhr: `useNow('second' | 'minute' | ms)`, `onClock()` (`src/lib/time.ts`). Welten laufen mit `'minute'` oder `10_000`, nur die Inseluhr mit `'second'`. Für gerade Gebuchtes `Math.max(now, Date.now())`. Im verdeckten Tab steht die Uhr.
+- Die App lädt in Teilen (`src/ui/Lazy.tsx`): Welten, Hüllen, Bögen. Ein Ladefehler wird neu versucht, jeder Teil hat seine Fehlergrenze.
+- Den Titel des Tabs schreibt nur `src/App.tsx`; den Namen der offenen Werkstatt gibt `useOffenerName()` (`src/ui/Bereich.tsx`).
+- `--px` und `--py` (Parallaxe) werden nicht vererbt: Wer sie liest, steht in `MOVED` (`src/scene/Stage.tsx`).
+
+## Bögen (`src/ui/Sheet.tsx`)
+- **Immer über `navigate()` gehen, nie `location.hash` setzen.** Ein offener Bogen und die offene Suche sind je ein Eintrag im Verlauf (`src/lib/verlauf.ts`).
+- Ein Bogen mit Feldern fragt vor dem Schließen „Eingaben verwerfen?“. Schreibt er sofort in den Store, braucht er `sofort` (einzelne Felder `data-sofort`). Bleibt er nach dem Speichern offen, zählt er `stand` hoch, sonst fragt er nach längst Gespeichertem. Zeigt er etwas nur einmal (Wiederherstellungscodes), bekommt er `haelt`; die Frage stellt dann sein `onClose`.
+- Höhe am Desktop: so hoch wie der Inhalt, mit Reitern oder Schritten fest 640 px (`--bogen-fest`), offen nie niedriger. Am Handy mit Reitern fest.
+- **Am Handy ergänzt der Bogen selbst „Fertig“**, wenn kein Knopf im Fuß ein Wort aus `SCHLIESST` trägt. Keinen eigenen Schließen-Knopf dafür bauen.
+- Der Schleier `.sheet-back` steht vor dem Bogen im Dokument, sonst rutscht die Bühne. Der Fokus kehrt zum Öffner zurück, sonst zum nächsten vorhandenen Elternteil. Über der Bildschirmtastatur hebt sich der Bogen.
+- Solange ein Bogen offen ist, wechselt die Hülle nicht (`useHeld`): Drehen verliert keine Eingabe.
+- **Keine Browser-Dialoge** (`confirm`): der Hinweis mit „Rückgängig“ oder eine Frage im Bogen (`.import-frage`, `.konto-frage`). `buchung-test` prüft das.
+- Eine neue Bogenart: Eintrag in `SheetKind` (`src/store.ts`), Fall in `src/ui/SheetHost.tsx`, Entscheidung in `src/lib/lesen.ts`.
+- Zeilen mit Bedienteilen im Bogen: `zeile2` mit `zeile2__taten`, im Rollen-Bogen `.rollenzeile`. Eine versteckte Datei-Eingabe trägt `datei-leise` statt `hidden`.
+- Einstellungen haben Abschnitte mit Sprungleiste (`src/ui/Sprungleiste.tsx`).
+
+## Formulare
+- Zahlen über `Zahlfeld` (`src/ui/Zahlfeld.tsx`, Regeln `src/lib/zahl.ts`): Das Feld hält Text, gespeichert werden Zahlen. Dauer versteht `3h24`, `3:24`, `204`.
+- **Ein gesperrter Hauptknopf nennt seinen Grund.**
+- Die App erfindet nichts: keine Gramm, keine Dauer, keine Temperatur, keine Leistung. Unbekanntes bleibt leer.
+- Adressen von Modellen nur mit http(s) (`Project.modelUrl`, `modellAdresse`).
+
+## Suche und Tasten
+- Strg+K öffnet und schließt die Suche. Zahlen 0 bis 6 wechseln die Welt, `A` zeigt „Alle Inseln“.
+- Neuer Befehl: in `buildIndex` (`src/lib/search.ts`) mit `a(...)`. Neues Feld einer Welt: ein Wort in `INHALT`. Die leere Suche beginnt mit „Jetzt“ (`src/lib/kompass.ts`). Fragen beantworten `src/lib/suchfragen.ts` und `src/lib/zeitsuche.ts`.
+- Wer nach einem Weltwechsel den Fokus setzt, nimmt `fokusNach()`, nie sofort: Der schließende Bogen gibt ihn sonst zurück.
+- Zeilen, die man tippen kann, bekommen `tipp()` (`src/ui/tipp.ts`).
+
+## Hinweise
+- Löschen und Buchen bringen ihren Hinweis mit „Rückgängig“ selbst mit (`docs/regeln/abgleich.md`): danach keinen eigenen Toast.
+- `Ansage` in `src/ui/Toast.tsx` spricht die Hinweise; `.toast` bekommt keine Rolle. Ein Feld ist ein benannter Bereich mit Überschrift 2.
+- Die Liste am Blitz kommt aus `src/lib/hinweisliste.ts` („Später“ 7 Tage, die Zahl zählt nur Neues). Leise Zeiten unterdrücken nur die Zahl.
+
+## Wer nur liest
+- Allein `src/lib/lesen.ts` sagt, ob jemand nur liest; Hooks in `src/ui/Lesen.tsx`. Am Store sperrt der Wächter (`docs/regeln/abgleich.md`).
+- **Ein Bogen, der Einträge ändert, gehört in `BEARBEITEN`**, `Sheet.tsx` sperrt darin von selbst. Bögen nur zum Schreiben stehen in `bogenNurZumSchreiben`. `lesen-test` verlangt für jede Bogenart eine Entscheidung.
+- `data-lesen="frei"` an Knöpfen, die nur zeigen, `data-lesen="zu"` an schreibenden Teilen in freien Bögen. Datei-Eingabe außerhalb eines Bogens: `onClick={haltLeser}`.
+
+## Handy (`src/mobile/`, eine Datei je Seite)
+- Leiste: Start, Heute, Projekte, Wetter, Mehr. `#/mehr` ist eine eigene Seite; 3D-Druck (`#/druck`), Material und Archiv liegen dahinter, mit Zurück-Marke. Am Schreibtisch läuft jede Adresse über `amSchreibtisch()` (`src/router.ts`), dort gibt es keine Welt „mehr“.
+- Kopf: Suche, Hinweise, Menü (Bogen `menue` in `src/ui/Bereich.tsx`).
+- Zurück-Marken gehen über `zurueckZu()` (`src/lib/zurueck.ts`), nie über `navigate()`.
+- Das runde Plus steht neben der Leiste, nie über dem Inhalt. Was es anbietet, steht nur im Bogen `neu` (`src/mobile/NeuBogen.tsx`).
+- Karten: `Card` (`src/mobile/Karte.tsx`) kennt `onMore` (ganzer Kopf tippbar) und `onAdd` mit `addLabel`. `onAdd` schreibt immer, deshalb blendet `Karte.tsx` es für Leser aus.
+- Ob ein Wisch zählt und was er tut, entscheiden allein `wischt` und `wischZiel` (`src/lib/handy.ts`). Jede wischbare Zeile behält ihre Knöpfe, der Bildschirmrand gehört der Zurück-Geste.
+- Jetzt-Streifen über der Leiste: `src/lib/jetzt.ts` mit `laeufe()`.
+- Seiteninseln: `SEITENINSEL` in `src/mobile/Inselbilder.tsx` (Material, Archiv, Wetter), „Mehr“ in Kacheln; Heute und Projekte bewusst ohne.
+- Hintergrundbilder je Seite: `docs/regeln/bilder.md`.
+
+## Installierbare App
+- `public/manifest.webmanifest`, `public/sw.js` (nur die Vorlage, der Build füllt sie in `vite.config.ts`), `src/lib/pwa.ts`. Beschreibung und Notausgang: `docs/PWA.md`. **`sw.js` nie löschen oder umbenennen.**
+- Alle Skripte stehen im Vorrat des Service Workers. Bilder kommen bei Gebrauch dazu, ihr Speicher hängt an `ASSET_VERSION`.
+- Private Fotos ohne Netz: `GET /api/files/<id>` für ein `<img>` kommt zuerst aus `wb-files-1` (bis 4 MB, höchstens 120). Der Speicher gehört dem angemeldeten Konto; jeder neue Weg, auf dem ein Konto geht, ruft `clearFileCache` auf. Alles andere unter `/api/` fasst der Worker nicht an.
+- Messungen, die Dateien ersetzen oder zählen, brauchen `serviceWorkers: 'block'` im Kontext von Playwright.
+- Nach einem Vite-Update: „PWA: service worker controls the page“ in `verify.mjs` ansehen. Ändert sich die Schreibweise in `index.html`, scheitert die Installation still.
+
+## Kleine Helfer
+- `mehr()` und `resultLabel()`, `wann()` (`src/lib/format.ts`): Einzahl und Mehrzahl, Ergebniswort, Zeitpunkte, die nicht heute sein müssen.
+- In die Zwischenablage nie nach einem `await` schreiben (Safari): `src/lib/kopieren.ts`.
+- Die Kennung des Stands steht nur in der Seite (`wb-stand`, `wb-stand-datum`), nie im Bündel.
+- Dateien in `src/lib`, die ein Test ohne Bündler lädt, importieren nur Typen oder nennen die Endung `.ts`. Deshalb hat `weather.ts` eigene Kopien von `fmtNum` und `fmtDayShort` und `projektreihe.ts` eine von `STAGES`: gemeinsam ändern.
+- Reine Regeln gehören nach `src/lib` mit einem Test `scripts/<name>-test.mjs`.
+
+## Neu (noch einzuordnen)
+- (Platz für Regeln aus den Reparaturen der Runde 5.)

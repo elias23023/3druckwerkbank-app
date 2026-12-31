@@ -1,3 +1,5 @@
+> Geschichte, gilt nicht mehr. Heutige Regeln: `CLAUDE.md` und `docs/regeln/`.
+
 # NACHSEHEN – neue Bilder (Branch `welt/neue-bilder`, 15.11.)
 
 Zusammengeführt: `welt/neue-bilder-inseln` (neun Projektinseln) und `welt/neue-bilder-hintergruende` (Alpensee, 24 + 24 Bilder, graue Regenfassung) auf `origin/main` mit dem Wasser-Look-Feinschliff.

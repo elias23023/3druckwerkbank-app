@@ -1,3 +1,5 @@
+> Geschichte, gilt nicht mehr. Heutige Regeln: `CLAUDE.md` und `docs/regeln/`.
+
 # Für Fable zum Nachsehen: Zweig `welt/desktop-felder`
 
 Gebaut am 14.11. von einem Unterchat auf Opus 5.5 (der erste Versuch auf Fable 5.2 wurde vor dem ersten Push gestoppt).

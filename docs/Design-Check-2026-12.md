@@ -1,5 +1,7 @@
 # Design-Check vom 2. 12. 2026
 
+> Die Wünsche des Eigentümers darin gelten weiter (ruhiger, heller, Glas, Inseln zuerst). „Offen“ unten ist vom Dezember-Anfang und zum größten Teil gebaut. Heutige Regeln: `docs/regeln/look.md`.
+
 Der Nutzer hat 58 Aussagen zum Design beantwortet (Seite zum Durchtippen, Bilder der Beispiel-Werkstatt). Dieses Blatt hält fest, was daraus folgt, damit es nicht wieder verloren geht.
 
 ## Am meisten stört
@@ -61,7 +63,7 @@ Richtung: **ruhiger** und **heller und luftiger**. Die Kästen bleiben Glas („
 - Nachts ist das Bild noch zu dunkel. Die fliegenden Blätter lenken ab.
 - „Ich finde Dinge nicht dort, wo ich sie erwarte“: noch nachfragen, was genau.
 - Der Spruch soll bleiben und schöner werden (ihm wichtig).
-- Neue Hauptinseln: `docs/Prompts-Hauptinseln-Wahrzeichen.md`.
+- Neue Hauptinseln: Prompts in `docs/archiv/Prompts-Hauptinseln-2026-12.md`.
 
 ## Passt so (nicht anfassen)
 Die Karte links oben am Start, der Spruch, die Zahl der Kästen und ihr Raster auf „Heute“, die Schriftgröße in den Kästen, die kleinen Nachbar-Inseln, die Pfeil-Knöpfe in den Kastenecken, die Werte-Kacheln, der Farbwechsel der Kästen mit der Tageszeit, die Zustandsfarben, die drei Schriften samt Schreibschrift und Großbuchstaben, die Suche in der Mitte, die Leiste unten am Desktop mit dem Wassertropfen, die Länge der Handy-Karten, der Unterschied zwischen Handy und Desktop, der orange markierte Reiter, die Bewegung insgesamt. Es wirkt für ihn nicht wie ein Spiel.

@@ -1,3 +1,5 @@
+> Geschichte, gilt nicht mehr. Heutige Regeln: `CLAUDE.md` und `docs/regeln/`.
+
 # Prompt: Heute-Insel mit Holzgestell für den Ring
 
 Ziel: dieselbe Heute-Insel wie bisher („Schwebende Insel mit Eiche und Werkstatt“), aber auf dem Steinsockel steht ein niedriges Holzgestell, auf dem die App später den Ring zeichnet. Der Ring selbst darf **nicht** im Bild sein.

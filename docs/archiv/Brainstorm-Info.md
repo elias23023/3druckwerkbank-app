@@ -1,3 +1,5 @@
+> Geschichte, gilt nicht mehr. Heutige Regeln: `CLAUDE.md` und `docs/regeln/`. Was die App heute kann: `docs/Was-die-App-kann.md`.
+
 # 3Druckwerkbank – Info-Dokument für Brainstorming
 
 Stand: 5. November 2026. Prototyp live unter https://3druckwerkbank.com (Hostinger, statische Website, kein Server, kein Login). Die frühere Codex-App ist unter https://snow-salmon-793472.hostingersite.com erreichbar.

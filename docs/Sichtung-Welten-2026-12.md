@@ -2,7 +2,7 @@
 
 Neun Kritiker haben in der Nacht auf den 30.12. die Welten selbst angesehen und nachgemessen: Start und Heute, Projekte und Archiv, 3D-Druck und Material, Wetter, die Handy-Hülle, die Bedienung quer durch die App, „Meine Werkstatt“ vom leeren Zustand bis zur ersten Woche, eine Woche Alltag mit Nachrechnen aller Zahlen, und die Technik der Oberfläche. Stand `1e858b8`, lokaler Server, Chromium, Desktop 1920×1080 und 2000×993, Handy 390×844. Zusammen 123 Funde und 27 Ideen.
 
-Die Berichte sind so wiedergegeben, wie die Kritiker sie geschrieben haben (englisch). Bildpfade zeigen in den Arbeitsordner der Sitzung und sind nicht im Repository. Was davon gebaut ist, steht in CLAUDE.md („Runde 30.12.“); die Marke hinter jedem Fund sagt, in welche Welle er ging: **A** = Welten (Heute, Projekte/Archiv, 3D-Druck, Material, Wetter, Buchhaltung), **B** = Hülle und Fundament (Handy, Suche und Tasten, Größen und Ton, Technik).
+Die Berichte sind so wiedergegeben, wie die Kritiker sie geschrieben haben (englisch). Bildpfade zeigen in den Arbeitsordner der Sitzung und sind nicht im Repository. Was davon gebaut ist, steht in `docs/regeln/geschichte.md` („Runde 30.12.“); die Marke hinter jedem Fund sagt, in welche Welle er ging: **A** = Welten (Heute, Projekte/Archiv, 3D-Druck, Material, Wetter, Buchhaltung), **B** = Hülle und Fundament (Handy, Suche und Tasten, Größen und Ton, Technik).
 
 Nicht geprüft: echte Geräte, Safari und Firefox, echte Wetterdaten (Open-Meteo war nicht erreichbar, alle Ansichten liefen mit erfundenem Wetter), ein echter Bambu-Drucker. Zeitmessungen stammen von einer Maschine ohne Grafikkarte, auf der mehrere Kritiker gleichzeitig arbeiteten; Zählungen sind genau.
 
