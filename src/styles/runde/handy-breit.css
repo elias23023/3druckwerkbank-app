@@ -51,3 +51,18 @@
   .m-shell .toast.toast { left: calc(var(--m-schiene) + 8px); bottom: calc(10px + env(safe-area-inset-bottom)); }
   .m-shell[data-jetzt] .toast.toast { bottom: calc(60px + env(safe-area-inset-bottom)); }
 }
+
+/* ---- Runde 5, second reading: a tablet held sideways shows the desktop's page, but a finger works it ---- the rows that open
+   something are 40 px high like its buttons (groessen.css, H8), and the signs of the islands beside the page can be read
+   (they shrink with their island: 9 px were left of 12). Only where the page flows, so nothing has to fit. */
+@media (min-width: 901px) and (max-width: 1599px) and (pointer: coarse) {
+  .stage .ui :is(.hero-schritt, .pdruck, .mappe__zeile, .dp-eingang, .dp-details, .wx-tageszeile, .pflege__text, .tb-dazu__mehr) { min-height: 40px; }
+  .stage .hero-schritt { min-height: 40px; }
+  .stage .ui .panel :is(.tb-wort, .heute-termin__text) { min-height: 38px; }
+  .stage .ort-knopf { position: relative; }
+  .stage .ort-knopf::before { content: ""; position: absolute; inset: -11px -6px; }   /* (a word in a line: it is reached from further away, the line keeps its height) */
+  .stage:not([data-world="start"]) .island__label--small.island__label--schild b { font-size: 16.5px; }
+  /* the sheets on that page: buttons and choices as in the phone's sheets, rows of tabs 34 px */
+  .stage .sheet.sheet :is(.btn, .select, .input:not(textarea)) { min-height: 40px; }
+  .stage .sheet.sheet :is(.tabs, .seg, .pills) > button, .stage .sheet.sheet button.pill { min-height: 34px; }
+}

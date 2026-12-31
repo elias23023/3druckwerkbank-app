@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import { FILE_URL } from './files.js'; // a file stored by files.js
 import { oneLine, asName } from './text.js';
+import { inTransaction } from './tx.js';
 
 export const COLLECTIONS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'energy', 'settings'];
 const ROLES = ['owner', 'editor', 'reader'];
@@ -223,7 +224,7 @@ export function mountWorkshops(api, d) {
     }
     return Number(rev);
   }
-  const inTx = async (fn) => { const conn = await pool.getConnection(); try { await conn.beginTransaction(); const r = await fn(conn); await conn.commit(); return r; } catch (e) { try { await conn.rollback(); } catch { /* closed */ } throw e; } finally { conn.release(); } };
+  const inTx = (fn) => inTransaction(pool, fn);
 
   /**
    * The saves of one workshop wait for each other here, before they take one of the five connections to the database. There they would

@@ -1,9 +1,5 @@
 /* ---- Runde 3 (30.12.): buchung. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
 
-/* The result sheet: one line under the grams says what the choice means for the stock. It has its place before a choice is
-   made, so the row of the four results and the field do not jump when it speaks. */
-.ergebniswahl__folge { display: block; min-height: 2.7em; line-height: 1.35; }
-
 /* What a project has cost so far ("3 Drucke · 543 g · 12 h · ≈ 11,51 €"): one line, cut with an ellipsis where the panel is narrow. */
 .projekt-bilanz { margin: 0; font-variant-numeric: tabular-nums; }
 .projekt-bilanz--fuss { flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

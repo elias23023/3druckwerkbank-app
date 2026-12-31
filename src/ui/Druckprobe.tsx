@@ -4,7 +4,7 @@ import { isDemo } from '../lib/workspace';
 
 const examples = {
   druck: { label: 'Druck', title: 'Windlicht · 64 %', note: 'Schicht 128 von 200 · noch 36 Min.', fill: 64 },
-  leer: { label: 'AMS', title: 'Rolle leer', note: 'Fach 2 · PLA Eisblau · 0 g übrig', fill: 0 },
+  leer: { label: 'AMS', title: 'Rolle leer', note: 'Slot 2 · PLA Eisblau · 0 g übrig', fill: 0 },
   fehler: { label: 'Fehler', title: 'Druck unterbrochen', note: 'Filamentzufuhr blockiert · Schicht 72 von 200', fill: 36 },
   pflege: { label: 'Wartung', title: 'Wartung fällig', note: 'Die nächste Geräteprüfung steht an.', fill: null },
   fertig: { label: 'Fertig', title: 'Windlicht fertig', note: '2 Std. 12 Min. · 46 g PLA · kein Material abgebucht', fill: 100 },

@@ -239,7 +239,7 @@
   --wa-ink-2-trough: rgba(244, 246, 251, .8);
   --wa-ink-3-trough: rgba(244, 246, 251, .64);
   --wa-shade: 0 1px 2px rgba(4, 7, 9, .5), 0 0 10px rgba(4, 7, 9, .42);
-  --wa-shade-pill: 0 1px 2px rgba(4, 7, 9, .45);
+  --wa-shade-pill: none;                        /* (the labels are dark ink here: a dark shade made them look smudged) */
   --wa-pill-line: rgba(var(--wa-core), .14);
   --wa-pill-on-bg: rgba(var(--wa-core), .14);
   --wa-pill-on-edge: rgba(var(--wa-core), .42);
@@ -842,8 +842,7 @@
 
 [data-wasser] :is(
   .wa-wasser,
-  .glass.m-stat,                                /* mobil: the free-standing number tiles */
-  .glass.wchip                                  /* desktop: the small weather signs on the island */
+  .glass.m-stat                                 /* mobil: the free-standing number tiles */
   /* apply this block to further elements here */
 ) {
   border: 0;
@@ -948,7 +947,7 @@
   .wa-becken, .wa-wasser, .wa-wasser--dicht,
   .sheet, .cmd, .toast,                         /* both shells */
   .m-card,                                      /* mobil */
-  .panel, .wchip                                /* desktop */
+  .panel                                        /* desktop */
   /* add further sheets here */
 ) .pill {
   box-shadow: none; border-color: var(--wa-pill-line); text-shadow: var(--wa-shade-pill);
@@ -1554,6 +1553,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;                                  /* under rows, text and drops; above the first depth step, under the deep middle */
+  overflow: clip; border-radius: inherit;       /* (in a very tall card the turned light on the floor reached past its side: the whole page could be pulled sideways) */
   pointer-events: none;
   --wa-zug: 0;                                  /* the pull of scrolling, -1 .. 1, set by wasser.js on this element only (a property set on the root would restyle every element of the page with every picture) */
 
@@ -1921,14 +1921,9 @@
 :root [data-wasser] :is(.panel__head > .ico:first-child, .feld-kopf--gruss h1) {
   color: var(--day-warm); text-shadow: var(--day-shade);
 }
-:root [data-wasser] .glass.wchip {
-  --text-2: var(--day-soft); --text-3: var(--day-soft);
-  color: var(--day-ink); background-color: rgba(var(--day-base), .86) !important; text-shadow: var(--day-shade);
-}
-:root [data-wasser] .glass.wchip .ico { color: var(--day-warm); }
 :root [data-wasser] .m-card:not(.tk) .m-row { background-color: transparent !important; box-shadow: inset 0 -1px 0 #7da2bc55 !important; }
 :root [data-wasser] .m-card:not(.tk) .m-row:last-child { box-shadow: none !important; }
-:root [data-wasser] :is(.heute-time .feld-etikett, .m-kacheln .glass.m-kachel) {
+:root [data-wasser] .m-kacheln .glass.m-kachel {
   color: var(--day-ink) !important; background-color: rgba(var(--day-base), .86) !important; text-shadow: var(--day-shade);
 }
 :root [data-wasser] .m-kacheln .m-kachel span { color: var(--day-soft); }
@@ -2052,4 +2047,9 @@
 [data-wasser] :is(.feld-spruch--tw,.tk__quote--tw) :is(.feld-spruch__text,.tk__quote-text) {
   font-size: 22px; padding-inline-end: 29%;
 }
+/* the small sheet of the other worlds: the house stands further right and the hand is a little smaller, so the end of the sentence
+   does not run into the dark wood, and the sheet stays as low as it was (an island hangs right under it) */
+[data-wasser] .feld-spruch--tw:not(:has(.idee-merken)) .feld-spruch__text { font-size: 20px; padding-inline-end: 27%; }
+[data-wasser] .feld-spruch--tw:not(:has(.idee-merken)) .blatt-landschaft::before { translate: 11% 0; }
+[data-wasser] .feld-spruch--tw:not(:has(.idee-merken)) .blatt-fenster { left: 11%; }
 [data-wasser] .tw-fakten { font-family: var(--font); letter-spacing: 0; }

@@ -4,7 +4,7 @@ import { useStore, availableGrams } from '../store';
 import { Sheet } from '../ui/Sheet';
 import { Field, Seg } from '../ui/Glass';
 import { AREAS, PROJECT_TYPES, MILESTONE_TEMPLATES, type LibraryIsland, type Project } from '../types';
-import { id, nowIso, fmtGrams } from '../lib/format';
+import { id, nowIso, fmtGrams, fmtNum } from '../lib/format';
 import { weltAuswahl, weltVorwahl } from '../lib/projektwelt';
 import { islandSrc, ISLAND_META, FRAME_BOX } from '../scene/Island';
 import { navigate } from '../router';
@@ -68,11 +68,12 @@ const KEINE_WELT = ['rahmen', 'staffelei'];
 /** the height of a text field follows what it holds (where the browser cannot do it by itself: field-sizing in projektform.css) */
 const textRows = (t: string) => Math.min(10, Math.max(3, t.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 40)), 0)));
 
-export function ProjektForm({ projectId }: { projectId?: string }) {
+export function ProjektForm({ projectId, titel }: { projectId?: string; titel?: string }) {
   const s = useStore();
   const existing = projectId ? s.projects.find((p) => p.id === projectId) : undefined;
   const key = `projekt:${projectId ?? 'neu'}`;
-  const [d, setD] = useState<Draft>(() => (existing ? undefined : (s.ui.drafts[key] as Draft | undefined)) ?? (existing ? { name: existing.name, description: existing.description, type: existing.type, areas: existing.areas, tags: existing.tags, priority: existing.priority, difficulty: existing.difficulty, island: existing.island, requiredSpools: existing.requiredSpools, plannedHours: existing.plannedHours, plannedStart: existing.plannedStart, plannedEnd: existing.plannedEnd, difficultyReason: existing.difficultyReason, modelUrl: existing.modelUrl, modelLicence: existing.modelLicence } : blank()));
+  const neu = () => (titel ? { ...blank(), name: titel } : blank());   // (the words typed in „Neu“ on the phone; a draft that waits goes first, „Neu beginnen“ brings them)
+  const [d, setD] = useState<Draft>(() => (existing ? undefined : (s.ui.drafts[key] as Draft | undefined)) ?? (existing ? { name: existing.name, description: existing.description, type: existing.type, areas: existing.areas, tags: existing.tags, priority: existing.priority, difficulty: existing.difficulty, island: existing.island, requiredSpools: existing.requiredSpools, plannedHours: existing.plannedHours, plannedStart: existing.plannedStart, plannedEnd: existing.plannedEnd, difficultyReason: existing.difficultyReason, modelUrl: existing.modelUrl, modelLicence: existing.modelLicence } : neu()));
   const [step, setStep] = useState(existing ? 5 : 1);
   // a draft came back (only a new project keeps one): the form says so, and that its picture has to be chosen again
   const [restored, setRestored] = useState(() => { const dr = existing ? undefined : (s.ui.drafts[key] as Draft | undefined); return !!dr && !!(dr.name?.trim() || dr.description?.trim() || dr.type); });
@@ -131,7 +132,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
     draftTimer.current = null;
     pending.current = null;
     s.clearDraft(key);
-    latest.current = blank();
+    latest.current = neu();
     setD(latest.current);
     setTagText('');
     setStep(1);
@@ -228,7 +229,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
         </span>
       </>}>
       {!existing ? <div className="steps feld-wechsel" ref={stepsRef}>{titles.map((t, i) => <span key={t} className={i < step ? 'on' : ''} title={t} />)}</div> : null}
-      {restored ? <p className="small entwurf-hinweis" role="status"><span>Entwurf wiederhergestellt.{pictureMissing ? ' Das Bild bitte neu wählen.' : ''}</span> <button type="button" className="link" onClick={startOver}>Neu beginnen</button></p> : null}
+      {restored ? <p className="small entwurf-hinweis" role="status"><span>Entwurf wiederhergestellt.{pictureMissing ? ' Das Bild bitte neu wählen.' : ''}</span> <button type="button" className="link" onClick={startOver}>{titel && d.name !== titel ? `Neu beginnen mit „${titel}“` : 'Neu beginnen'}</button></p> : null}
 
       {(step === 1 || existing) ? (
         <>
@@ -295,7 +296,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
                 <Field label="Format"><Seg value={fr.ratio} options={[{ v: 'quer', l: 'Quer' }, { v: 'hoch', l: 'Hoch' }, { v: 'quadrat', l: 'Quadrat' }]} onChange={(v) => upd({ island: { ...d.island, frame: { ...fr, ratio: v } } })} /></Field>
                 <Field label="Rahmen"><Seg value={fr.style} options={[{ v: 'holz', l: 'Holz' }, { v: 'metall', l: 'Metall' }]} onChange={(v) => upd({ island: { ...d.island, frame: { ...fr, style: v } } })} /></Field>
               </div>}
-              <Field label={`Zoom ${fr.zoom.toFixed(2)} · Bild im Rahmen ziehen zum Verschieben`}><input className="range" type="range" style={fuell(fr.zoom, 1, 3)} min={1} max={3} step={0.05} value={fr.zoom} onChange={(e) => upd({ island: { ...d.island, frame: { ...fr, zoom: Number(e.target.value) } } })} /></Field>
+              <Field label={`Zoom ${fmtNum(fr.zoom, 2)} · Bild im Rahmen ziehen zum Verschieben`}><input className="range" type="range" style={fuell(fr.zoom, 1, 3)} min={1} max={3} step={0.05} value={fr.zoom} onChange={(e) => upd({ island: { ...d.island, frame: { ...fr, zoom: Number(e.target.value) } } })} /></Field>
             </>
           ) : null}
         </>
@@ -324,7 +325,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
                 <Field label={`Schwierigkeit: ${['Sehr leicht', 'Leicht', 'Mittel', 'Schwer', 'Sehr schwer'][d.difficulty - 1]}`}><input className="range" type="range" style={fuell(d.difficulty, 1, 5)} min={1} max={5} value={d.difficulty} onChange={(e) => upd({ difficulty: Number(e.target.value) as Draft['difficulty'] })} /></Field>
               </div>
               <Field label="Begründung der Schwierigkeit"><input className="input" value={d.difficultyReason ?? ''} onChange={(e) => upd({ difficultyReason: e.target.value })} placeholder="z. B. Toleranzen, Nacharbeit, Material" /></Field>
-              <div className="grid3">
+              <div className="grid3 grid3--felder">
                 <Field label="Geplanter Start"><input className="input" type="date" value={d.plannedStart?.slice(0, 10) ?? ''} onChange={(e) => upd({ plannedStart: e.target.value ? new Date(e.target.value).toISOString() : undefined })} /></Field>
                 <Field label="Endtermin"><input className="input" type="date" value={d.plannedEnd?.slice(0, 10) ?? ''} onChange={(e) => upd({ plannedEnd: e.target.value ? new Date(e.target.value).toISOString() : undefined })} /></Field>
                 <Field label="Geplante Druckdauer (h)"><input className="input" type="number" min={0} value={d.plannedHours ?? ''} onChange={(e) => upd({ plannedHours: e.target.value ? Number(e.target.value) : undefined })} /></Field>

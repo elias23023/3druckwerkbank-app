@@ -147,15 +147,16 @@ export function Jahresfeld({ mobil }: { mobil?: boolean }) {
 }
 
 /** The book of the years (sheet `jahrbuch`): the picture to keep, the moments one by one, the numbers. No persistent state. */
-export function JahrbuchSheet({ jahr }: { jahr?: number }) {
+export function JahrbuchSheet({ jahr, seite = 'bild' }: { jahr?: number; seite?: 'bild' | 'momente' | 'statistik' }) {
   const close = useStore(s => s.closeSheet);
   const books = useBuecher();
   const [year, setYear] = useState(jahr);
-  const [wahl, setView] = useState<'bild' | 'momente' | 'statistik'>('bild');
+  const [wahl, setView] = useState<'bild' | 'momente' | 'statistik'>(seite);
   const book = books.find(b => b.year === year) ?? buchJahr(books, new Date()).haupt;
   const bild = !!book && hatBild(book), view = wahl === 'bild' && !bild ? 'momente' : wahl;   // (a year without a piece has no picture yet)
-  // the picture of this year was seen on this device: the sentence of the start page stops announcing it (src/ui/Startsatz.tsx)
-  const gesehen = view === 'bild' ? book?.year : undefined;
+  // the book of this year was open on this device: the sentence of the start page stops announcing it (src/ui/Startsatz.tsx).
+  // Whatever page is open: a year without a picture could not be put away otherwise.
+  const gesehen = book?.year;
   useEffect(() => { if (gesehen === undefined) return; try { if (!(Number(localStorage.getItem(BILD_GESEHEN)) >= gesehen)) localStorage.setItem(BILD_GESEHEN, String(gesehen)); } catch { /* a browser without storage: it says it again */ } }, [gesehen]);
   return (
     <Sheet title="Jahrbuch" icon={<ICal />} onClose={close} sofort>

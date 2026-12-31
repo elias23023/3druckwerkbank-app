@@ -124,7 +124,8 @@ export const SPEED: Record<number, string> = { 1: 'leise', 2: 'Standard', 3: 'Sp
 export const wifiText = (dbm: number) => (dbm >= -55 ? 'sehr gut' : dbm >= -67 ? 'gut' : dbm >= -75 ? 'mittel' : 'schwach');
 /** „fertig um 14:32“, an einem anderen Tag mit Wochentag. */
 export function bambuEta(l: BambuLive | null | undefined, now: number): string | null {
-  if (!l || !isBusy(l) || !l.remainingMin) return null; const t = new Date(now + l.remainingMin * 60_000); const same = t.toDateString() === new Date(now).toDateString();
+  if (!l || !isBusy(l) || !l.remainingMin) return null; const t = new Date(Math.max(now, l.at + l.remainingMin * 60_000));   // (the same end as laeufe, src/lib/tagwerk.ts)
+  const same = t.toDateString() === new Date(now).toDateString();
   return `fertig ${same ? 'um' : `${t.toLocaleDateString('de-AT', { weekday: 'short' })} um`} ${t.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })}`;
 }
 /** Ob ein Fach gerade das aktive ist (`tray_now`: Einheit × 4 + Fach; beim AMS HT die Kennung der Einheit; außen 254/255). */

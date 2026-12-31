@@ -178,7 +178,7 @@ export function BambuBibliothek() {
     <div className="col" style={{ gap: 6 }}>
       <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
         <button className="btn btn--sm" disabled={busy} onClick={() => void holen()}>{busy ? 'Lädt …' : 'Bambu-Bibliothek übernehmen'}</button>
-        <label className="row xs" style={{ gap: 6, cursor: 'pointer' }} title="Neue Rollen der Bibliothek werden von selbst angelegt, Rest und Fach bekannter Rollen nachgeführt. Gebucht wird dabei nichts."><input type="checkbox" checked={sync} onChange={(e) => { setSettings({ bambuSpoolSync: e.target.checked }); if (e.target.checked) void holen(); }} /> laufend abgleichen</label>
+        <label className="row xs" style={{ gap: 6, cursor: 'pointer' }} title="Neue Rollen der Bibliothek werden von selbst angelegt, Rest und Slot bekannter Rollen nachgeführt. Gebucht wird dabei nichts."><input type="checkbox" checked={sync} onChange={(e) => { setSettings({ bambuSpoolSync: e.target.checked }); if (e.target.checked) void holen(); }} /> laufend abgleichen</label>
       </div>
       <span className="xs muted">{b.library != null ? `${b.library} ${b.library === 1 ? 'Rolle' : 'Rollen'} in der Filament-Bibliothek deines Bambu-Kontos` : 'Alle Rollen aus der Filament-Bibliothek deines Bambu-Kontos'}{verknuepft ? ` · ${verknuepft} im Material verknüpft` : ''}</span>
     </div>

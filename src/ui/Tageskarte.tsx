@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
-import { greeting, sameDay } from '../lib/time';
+import { greeting } from '../lib/time';
 import { SpruchMobil } from './Tagwerk';   // the quote of the day, in the evening the Tagwerk (phone)
 import { fmtLongDate, fmtTime, fmtNum } from '../lib/format';
 import { sonnenWort, tageslicht, type Tageslicht } from '../lib/tageslicht';
 import { useWetterLaeuft } from '../lib/wetterlauf';
 import { todayDaily, wmo, hasPlace } from '../lib/weather';
+import { fensterAb } from '../lib/solarplan';
 import { resolveSeason, SEASON_META, naechsteJahreszeit } from '../lib/season';
 import { LOOK_PHASE, NIGHT_LOOKS, sceneLook } from '../scene/looks';
 import { sunTurn } from '../lib/sun';
@@ -68,7 +69,7 @@ const dayFrac = (t: string | Date) => { const d = typeof t === 'string' ? new Da
  *  runs on as a low line with a few stars. What is past is bright, what is to come is fainter; the sun (by night the moon) stands
  *  on the curve at the hour it is. Drawn in a fixed field 320 wide that scales with the card. Rules `.tb*` in styles/runde/tageskarte.css. */
 const W = 320, H = 32, B = 12 + H, D = 6, T = B + 16;   // width, height of the day's curve, ground line, depth of the night's curve below it, total height. (B / T is where tageskarte.css lays the edge of the clouds: change both together.)
-function Tagesbogen({ rise, set, at, marks }: { rise: number; set: number; at: number; marks?: Tageslicht['marks'] }) {
+function Tagesbogen({ rise, set, at, marks, matt }: { rise: number; set: number; at: number; marks?: Tageslicht['marks']; /** the sun is behind clouds, rain or snow now: a pale disc, no golden glow */ matt?: boolean }) {
   const id = useId().replace(/:/g, '');
   const day = at >= rise && at <= set;
   const y = (f: number) => (f >= rise && f <= set ? B - H * Math.sin(Math.PI * (f - rise) / (set - rise)) : B + D * Math.sin(Math.PI * (f < rise ? (f + 1 - set) : (f - set)) / (1 - (set - rise))));
@@ -77,14 +78,14 @@ function Tagesbogen({ rise, set, at, marks }: { rise: number; set: number; at: n
   const stops = marks && marks.length > 1 ? marks : [{ pos: 0, color: 'rgb(255 138 60)' }, { pos: .2, color: 'rgb(255 204 51)' }, { pos: .8, color: 'rgb(255 204 51)' }, { pos: 1, color: 'rgb(255 138 60)' }];
   const x = at * W, yy = y(at);
   return (
-    <svg className={`tb${day ? '' : ' tb--nacht'}`} viewBox={`0 0 ${W} ${T}`} aria-hidden>
+    <svg className={`tb${day ? (matt ? ' tb--matt' : '') : ' tb--nacht'}`} viewBox={`0 0 ${W} ${T}`} aria-hidden>
       <defs>
         <linearGradient id={`${id}s`} gradientUnits="userSpaceOnUse" x1={rise * W} x2={set * W} y1="0" y2="0">{stops.map((m, i) => <stop key={i} offset={m.pos} stopColor={m.color} />)}</linearGradient>
         <linearGradient id={`${id}f`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".9" /><stop offset=".55" stopColor="#fff" stopOpacity=".5" /><stop offset="1" stopColor="#fff" stopOpacity=".14" /></linearGradient>
         <mask id={`${id}m`}><rect x="0" y="0" width={W} height={T} fill={`url(#${id}f)`} /></mask>
         <clipPath id={`${id}p`}><rect x="0" y="0" width={x} height={T} /></clipPath>
         <filter id={`${id}g`} x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="3.2" /></filter>
-        <radialGradient id={`${id}o`}><stop offset="0" stopColor="#fff" /><stop offset=".45" stopColor={day ? '#ffe9a6' : '#eef3ff'} /><stop offset="1" stopColor={day ? '#ffc247' : '#c9d8ff'} /></radialGradient>
+        <radialGradient id={`${id}o`}><stop offset="0" stopColor="#fff" /><stop offset=".45" stopColor={!day ? '#eef3ff' : matt ? '#f4f7fb' : '#ffe9a6'} /><stop offset="1" stopColor={!day ? '#c9d8ff' : matt ? '#cfd9e6' : '#ffc247'} /></radialGradient>
       </defs>
       <line className="tb__grund" x1="0" x2={W} y1={B} y2={B} />
       {[.25, .5, .75].map((f) => <line key={f} className="tb__stunde" x1={f * W} x2={f * W} y1={B - 3} y2={B + 3} />)}
@@ -95,8 +96,8 @@ function Tagesbogen({ rise, set, at, marks }: { rise: number; set: number; at: n
       <circle className="tb__fuss" cx={rise * W} cy={B} r="2.6" /><circle className="tb__fuss" cx={set * W} cy={B} r="2.6" />
       <line className="tb__lot" x1={x} x2={x} y1={Math.min(yy, B) + 7} y2={Math.max(yy, B)} />
       <g className="tb__jetzt" transform={`translate(${x.toFixed(1)} ${yy.toFixed(1)})`}>
-        <circle className="tb__hof" r="13" fill={day ? '#ffcf66' : '#b9ccff'} />
-        <circle r="8" fill={day ? '#ffbf4c50' : '#35537db0'} stroke="#ffffffbf" strokeWidth=".85" />
+        <circle className="tb__hof" r="13" fill={!day ? '#b9ccff' : matt ? '#e4ebf3' : '#ffcf66'} />
+        <circle r="8" fill={!day ? '#35537db0' : matt ? '#dbe4ee60' : '#ffbf4c50'} stroke="#ffffffbf" strokeWidth=".85" />
         {day ? <circle r="6.2" fill={`url(#${id}o)`} />
           : <path d="M2.4 -5.7 A6.2 6.2 0 1 0 5.85 2.1 A5.6 5.6 0 0 1 2.4 -5.7" fill="#fff9dc" />}
         <path d="M-5.8 -3.4 Q-4.1 -6.4 -.8 -6.6" stroke="white" fill="none" strokeLinecap="round" />
@@ -132,7 +133,7 @@ function Tagesplatz() {
  * in it on the desktop: there it has a field of its own at the right edge (`Spruchfeld` in `src/ui/Felder.tsx`).
  * Rules: `src/styles/runde/tageskarte.css` (sizes, both shells); colours: kern.css and bogenglas.css of the look.
  */
-export function Tageskarte({ now, pvStart, variant, danach, satz }: { now: Date; pvStart?: string; variant: 'mobil' | 'desktop'; /** (phone) the sentence about the workshop, in the place of the solar window (it stands on Wetter and Heute) */ satz?: React.ReactNode; /** (phone) what stands between the card and the quote: a running print goes first (MStart) */ danach?: React.ReactNode }) {
+export function Tageskarte({ now, sonnenfenster, variant, danach, satz }: { now: Date; /** (desktop) when the next print gets its sun; null: not within 48 hours */ sonnenfenster?: { start: number } | null; variant: 'mobil' | 'desktop'; /** (phone) the sentence about the workshop, in the place of the solar window (it stands on Wetter and Heute) */ satz?: React.ReactNode; /** (phone) what stands between the card and the quote: a running print goes first (MStart) */ danach?: React.ReactNode }) {
   const { settings, weather } = useStore(useShallow((st) => ({ settings: st.settings, weather: st.weather })));
   const desktop = variant === 'desktop', data = weather?.data;
   // the weather right now: measured while fresh, else the running hour of the stored forecast, never an old value as the present (lib/wetterlage.ts)
@@ -163,7 +164,7 @@ export function Tageskarte({ now, pvStart, variant, danach, satz }: { now: Date;
   }, [desktop]);
   useLayoutEffect(() => { const body = fitBody.current; if (!desktop || !body) return; const ro = new ResizeObserver(fit); ro.observe(body); return () => ro.disconnect(); }, [desktop, fit]);
   // the card shows no seconds: its contents change with the minute, the weather, the settings - not with every tick of the clock
-  useLayoutEffect(fit, [fit, hh, mm, weather, settings, pvStart]);
+  useLayoutEffect(fit, [fit, hh, mm, weather, settings, sonnenfenster]);
   const zumWetter = () => navigate({ world: 'wetter' });
   const inner = (
     <>
@@ -179,7 +180,7 @@ export function Tageskarte({ now, pvStart, variant, danach, satz }: { now: Date;
       {today ? (
         <div className="tk-day" role="img" aria-label={`Tageslicht von ${fmtTime(today.sunrise)} bis ${fmtTime(today.sunset)} Uhr${turn ? `, ${turn.text}` : ''}${sonne ? `, ${vorbei ? 'Sonne ' : 'heute etwa '}${sonne}` : ''}`}>
           <div className="tk-day__bild">
-            <Tagesbogen rise={dayFrac(today.sunrise)} set={dayFrac(today.sunset)} at={dayFrac(now)} marks={licht?.marks} />
+            <Tagesbogen rise={dayFrac(today.sunrise)} set={dayFrac(today.sunset)} at={dayFrac(now)} marks={licht?.marks} matt={!!cur && cur.code >= 3} />
             <span className="tk-day__lbl" style={{ left: `${dayFrac(today.sunrise) * 100}%` }}>↑ {fmtTime(today.sunrise)}</span>
             <span className="tk-day__lbl" style={{ left: `${dayFrac(today.sunset) * 100}%` }}>↓ {fmtTime(today.sunset)}</span>
           </div>
@@ -190,7 +191,7 @@ export function Tageskarte({ now, pvStart, variant, danach, satz }: { now: Date;
         </div>
       ) : <Tagesplatz />}
       {satz ? <div className="tk-facts tk-facts--satz">{satz}</div> : desktop && settings.pvKwp > 0 && hasPlace(settings.location) ? <div className="tk-facts">
-        <div className={`item tk-fact item--click${cur ? '' : ' tk-fact--wartet'}`} title="Zur Wetterwelt" aria-hidden={cur ? undefined : true} {...(cur ? tipp(zumWetter) : {})}><IEnergy /><b>Solarfenster</b><span>{pvStart ? `${sameDay(new Date(pvStart), now) ? 'heute' : 'morgen'} ab ${fmtTime(pvStart)}` : 'keines in 48 h'}</span><IChevR aria-hidden /></div>
+        <div className={`item tk-fact item--click${cur ? '' : ' tk-fact--wartet'}`} title="Zur Wetterwelt" aria-hidden={cur ? undefined : true} {...(cur ? tipp(zumWetter) : {})}><IEnergy /><b>Solarfenster</b><span>{sonnenfenster ? fensterAb(sonnenfenster.start, now) : 'keines in 48 h'}</span><IChevR aria-hidden /></div>
       </div> : null}
     </>
   );

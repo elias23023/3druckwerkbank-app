@@ -168,14 +168,16 @@ ok('the new password works on the private site', (await P('/api/auth/login', { e
 }
 // ---- what a stranger who knows the address must not be able to do ----
 const von = (n) => ({ kopf: { 'X-Forwarded-For': `203.0.113.${n}` } }); const E = 'elias@example.com';
-frei(); const PWE = BROWSER ? PW3 : PW2; const geraet = (await A('/api/auth/login', { email: E, password: PWE })).cookie; const nurGeraet = geraet.split('; ').filter((c) => c.startsWith('wb_geraet')).join();
+frei(); const PWE = BROWSER ? PW3 : PW2; const geraet = (await A('/api/auth/login', { email: E, password: PWE })).cookie; const markeVon = (c) => c.split('; ').filter((x) => x.startsWith('wb_geraet')).join(); let nurGeraet = markeVon(geraet);
 ok('a sign-in leaves the mark of a known device beside the session', /^wb_geraet=[a-f0-9]{32}\.[a-f0-9]{64}$/.test(nurGeraet), geraet);
 frei(); k = box.length; await A('/api/auth/register', { email: E, password: PW }, von(7)); await post(k); k = box.length; await A('/api/auth/reset-request', { email: E }); const l1 = link(await post(k), 'konto/reset');
 ok("foreign registrations do not use up the owner's mail for a new password", !!l1);
 frei(); k = box.length; await A('/api/auth/reset-request', { email: E }, von(7)); const l2 = link(await post(k), 'konto/reset'); r = await A('/api/auth/reset', { token: l1, password: PWE });
 ok('a link stays good when somebody asks for another one, and using one ends all', r.s === 200 && !!l2 && (await A('/api/auth/reset', { token: l2, password: PW })).s === 400, r.t);
+const altGeraet = nurGeraet; nurGeraet = markeVon((await A('/api/auth/login', { email: E, password: PWE }, { cookie: altGeraet })).cookie); ok('a new password ends the marks made before it, the next sign-in puts one in its place', /^wb_geraet=[a-f0-9]{32}\.[a-f0-9]{64}$/.test(nurGeraet) && nurGeraet !== altGeraet, nurGeraet);
 const falsch = 'loginfail:' + crypto.createHash('sha256').update(E).digest('hex').slice(0, 35); const voll = () => sql(`INSERT INTO attempts (ip, at) VALUES ${Array(30).fill(`('${falsch}', NOW())`).join(',')}`);
 frei(); voll(); r = await A('/api/auth/login', { email: E, password: PWE }, von(8)); ok('after 30 wrong passwords a new device has to wait', r.s === 429, r.s);
+r = await A('/api/auth/login', { email: E, password: PWE }, { cookie: altGeraet, ...von(8) }); ok('and so does one that only has a mark from before the new password', r.s === 429, r.s);
 r = await A('/api/auth/login', { email: E, password: PWE }, { cookie: nurGeraet, ...von(9) }); ok('the owner still gets in on a device that has signed in before', r.s === 200, r.t);
 ok('a refused or a right try leaves no row behind', sql(`SELECT COUNT(*) FROM attempts WHERE ip='${falsch}'`) === '30', sql(`SELECT COUNT(*) FROM attempts WHERE ip='${falsch}'`));
 r = await A('/api/auth/login', { email: 'mara@example.com', password: PW3 }, { cookie: nurGeraet, ...von(9) }); ok('the mark counts for its own address only', r.s === 200 && /wb_geraet=/.test(r.cookie), r.s);

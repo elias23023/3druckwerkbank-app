@@ -6,14 +6,17 @@
  */
 import type { Device, PrintJob, Project, Spool } from '../types';
 import { projektBedarf } from './bedarf.ts';
-import { nochmal, wieZuletzt } from './buchung.ts';
+import { nochmal, wieZuletzt, gutesVorbild, ohnePlan } from './buchung.ts';
 import type { Ausgang } from './druckbuchung.ts';
 import { jetzigeRolle, reserviert, teileVon } from './druckteile.ts';
 import { fachVon } from './rollenort.ts';
+import { zuLang } from './zahl.ts';
 
 const pos = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0);
 /** One line of the form: a spool, or said to be without one (`ohne`), or not chosen yet (neither). `grams`: undefined while the field is empty. */
-export interface Teilzeile { spoolId?: string; ohne?: boolean; grams?: number }
+export interface Teilzeile { spoolId?: string; ohne?: boolean; grams?: number; /** its spool was deleted: what the print kept of it */ weg?: { material?: string; colorHex?: string } }
+/** The rows of a print that ran. A row whose spool was deleted says so: "ohne Rolle" looked as if the material were lost, and invited to pick another one. */
+export const teilzeile = (x: { spoolId?: string; material?: string; colorHex?: string }, grams: number | undefined): Teilzeile => ({ spoolId: x.spoolId, ohne: !x.spoolId || undefined, grams, ...(!x.spoolId && x.material ? { weg: { material: x.material, colorHex: x.colorHex } } : {}) });
 /** In die Reihe, Gleich starten, War schon fertig. */
 export type Wann = 'reihe' | 'jetzt' | 'fertig';
 
@@ -48,9 +51,11 @@ export function druckstart(w: Lager, o: { projectId?: string; printerId?: string
   const printerId = [o.printerId, w.defaultPrinterId, ids[0]].find((x): x is string => !!x && ids.includes(x)) ?? '';
   const alt = o.aendern ? w.prints.find((x) => x.id === o.aendern && x.status === 'wartend') : undefined, von = alt ?? (o.vorlage ? w.prints.find((x) => x.id === o.vorlage) : undefined);
   if (von) {
-    const n = nochmal(von, freieSpulen(w.spools, alt), ids);
+    const leer = ohnePlan(von), gut = leer ? gutesVorbild(von, w.prints) : undefined;
+    const n = nochmal(gut ? { ...gut, name: von.name, kind: von.kind, printerId: von.printerId, versionId: von.versionId } : von, freieSpulen(w.spools, alt), ids);
+    if (leer && !gut) return { name: n.name, kind: n.kind, printerId: n.printerId ?? printerId, versionId: n.versionId, teile: zeilen(n, !teileVon(von).some((x) => x.spoolId || x.material)).map((x) => ({ ...x, grams: undefined })), minutes: undefined, hinweis: n.hinweis };
     // (a print that was planned without a spool stays without one; a spool that is gone has to be chosen anew)
-    return { name: n.name, kind: n.kind, printerId: n.printerId ?? printerId, versionId: n.versionId, teile: zeilen(n, !teileVon(von).some((x) => x.spoolId || x.material)), minutes: n.minutes, hinweis: n.hinweis };
+    return { name: n.name, kind: n.kind, printerId: n.printerId ?? printerId, versionId: n.versionId, teile: zeilen(n, !teileVon(gut ?? von).some((x) => x.spoolId || x.material)), minutes: n.minutes, hinweis: n.hinweis };
   }
   const p = w.projects.find((x) => x.id === o.projectId);
   if (!p) { const id = eingelegt(printerId, w); return { name: '', kind: 'final', printerId, teile: [{ spoolId: id }] }; }
@@ -100,6 +105,7 @@ export function formGrund(d: Druckeingabe, wann: Wann, spools: readonly Pick<Spo
   if (!d.name.trim()) return 'Bezeichnung fehlt';
   const t = teileGrund(d.teile, spools); if (t) return t;
   if (d.minutes === undefined || !(d.minutes > 0)) return 'Dauer fehlt';
+  if (zuLang(d.minutes)) return 'Dauer zu lang';
   if (!d.printerId) return 'Drucker fehlt';
   if (wann === 'jetzt' && besetzt) return besetzt;
   if (wann === 'fertig') { const e = Date.parse(d.ende ?? ''); if (!Number.isFinite(e)) return 'Wann war er fertig?'; if (e > now + 60_000) return 'Das Ende liegt in der Zukunft'; if (!d.ergebnis) return 'Ergebnis wählen'; }

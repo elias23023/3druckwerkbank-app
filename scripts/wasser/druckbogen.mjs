@@ -47,7 +47,7 @@ for (const handy of [false, true]) {
     await a.suche('Bewässerungsclip ×12'); await a.bild('laeuft'); ja('zeigt zuerst Stand und Ende', await a.sieht(/noch \d/) && await a.sieht(/fertig (heute|morgen)/) && await a.p.locator('.sheet .druckkopf__uhr').count() === 1); ja('buchen ist hier nicht offen', !(await a.T('Fehldruck').count()));
     await a.tipp('Rolle gewechselt'); await a.gramm(0, 50); await a.tipp(/PETG Grün/); await a.bild('wechsel'); await a.tipp('Wechsel eintragen'); let x = druck(await a.stand(), 'pr-1'); ja('der Wechsel teilt die Menge', x.parts?.length === 2 && x.parts[0].grams === 50 && x.parts[1].grams === 70, JSON.stringify(x.parts));
     await a.tipp('Start oder Dauer ändern'); await a.feld('z. B. 3 h 24', '4h'); await a.tipp('Speichern'); ja('die Dauer lässt sich richtigstellen', druck(await a.stand(), 'pr-1').estimatedMinutes === 240);
-    await a.tipp(/^Vorzeitig beenden/); await a.tipp('Abgebrochen'); await a.gramm(0, 48); await a.gramm(1, 3); await a.bild('abbruch'); await a.tipp('Abbruch buchen'); const s = await a.stand(); x = druck(s, 'pr-1'); ja('der Abbruch bucht je Rolle', x.status === 'abgebrochen' && x.parts[0].used === 48 && x.parts[1].used === 3 && await a.zu(), JSON.stringify(x.parts));
+    await a.T(/^Vorzeitig beenden/).press('Enter'); await a.p.waitForTimeout(350); ja('mit der Tastatur steht der Fokus danach in der Auswahl, nicht am Seitenanfang', await a.p.evaluate(() => !!document.activeElement?.closest('.sheet .ergebniswahl')), await a.p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))); await a.tipp('Abgebrochen'); await a.gramm(0, 48); await a.gramm(1, 3); await a.bild('abbruch'); await a.tipp('Abbruch buchen'); const s = await a.stand(); x = druck(s, 'pr-1'); ja('der Abbruch bucht je Rolle', x.status === 'abgebrochen' && x.parts[0].used === 48 && x.parts[1].used === 3 && await a.zu(), JSON.stringify(x.parts));
   });
   await fall('kurz gelaufen', handy, "const p = s.prints.find((x) => x.id === 'pr-1'); p.startedAt = new Date(now - 60000).toISOString(); p.estimatedMinutes = 300;", async (a, ja) => {
     await a.suche('Bewässerungsclip ×12'); await a.tipp(/^Vorzeitig beenden/); await a.tipp('Erfolg'); await a.bild('kurz'); ja('fragt nach der Druckzeit, wenn sie nicht passt', await a.sieht('Wie lange hat er gedruckt?')); await a.tipp('Zurück'); ja('„Zurück“ bucht nichts', druck(await a.stand(), 'pr-1').status === 'läuft' && await a.T(/^Vorzeitig beenden/).count() === 1);
@@ -72,6 +72,11 @@ for (const handy of [false, true]) {
   });
   await fall('nochmal', handy, "const p = s.prints.find((x) => x.id === 'pr-5'); p.reasons = ['haftung']; s.spools.find((x) => x.id === p.spoolId).remainingGrams = 12;", async (a, ja) => {
     await a.suche('Sensorhalter v1 Test'); ja('zeigt den Grund', await a.sieht('Haftung')); await a.tipp('Nochmal drucken'); await a.bild('nochmal'); ja('nennt den Grund von damals', await a.sieht('Beim letzten Mal') && await a.sieht('Haftung')); ja('sagt, dass die Rolle nicht reicht', await a.p.locator('.sheet .druck-hinweis').count() > 0);
+  });
+  // twelve spools: the choice shows whole rows and a button for the rest, it does not roll inside the rolling sheet
+  await fall('viele Rollen', handy, "for (let i = 0; i < 12; i += 1) s.spools.push({ ...s.spools[0], id: `x${i}`, label: `PLA Zusatz ${i}`, amsSlot: undefined, reservedGrams: 0, remainingGrams: 500 });", async (a, ja) => {
+    await a.suche('Druck planen'); const l = a.p.locator('.sheet .druckrollen').first(), zahl = () => l.locator('button').count(); const erst = await zahl();
+    ja('nichts rollt in der Auswahl', await l.evaluate((e) => [e, ...e.querySelectorAll('*')].every((x) => !/auto|scroll/.test(getComputedStyle(x).overflowY)))); await a.bild('viele-rollen'); await a.tipp(/^alle \d+ Rollen zeigen/i); ja('alle Rollen lassen sich zeigen', await zahl() > erst, `${erst} -> ${await zahl()}`);
   });
   await fall('ohne Drucker', handy, 's.devices = []; s.prints = [];', async (a, ja) => { await a.suche('Druck planen'); ja('führt zum Drucker', await a.T('Drucker anlegen').count() === 1); });
 }

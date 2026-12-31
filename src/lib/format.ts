@@ -11,12 +11,16 @@ const timeFmt = new Intl.DateTimeFormat('de-AT', { hour: '2-digit', minute: '2-d
 const dayShort = new Intl.DateTimeFormat('de-AT', { weekday: 'short' });
 
 export const fmtLongDate = (d: Date) => dateFmt.format(d);
+const kopfFmt = new Intl.DateTimeFormat('de-AT', { weekday: 'short', day: 'numeric', month: 'short' });
+/** "Do, 31. Dez.": the day where the long date has no room. */
+export const fmtTagKurz = (d: Date) => kopfFmt.format(d).replace('.,', ',');
 export const fmtDate = (iso?: string) => { if (!iso) return '–'; const d = new Date(iso); return Number.isFinite(d.getTime()) ? shortDate.format(d) : '–'; };
 /** "31.12.", and with its year once it is not this one ("31.12.25"): a short date in a list that may reach over the turn of the year. */
 export const kurzTag = (iso: string | undefined, now = new Date()): string => { const s = fmtDate(iso), y = new Date(iso ?? NaN).getFullYear(); return s.length < 8 ? s : s.slice(0, 6) + (y === now.getFullYear() ? '' : s.slice(-2)); };
 export const fmtTime = (iso: string | Date) => timeFmt.format(typeof iso === 'string' ? new Date(iso) : iso);
 export const fmtDayShort = (iso: string) => dayShort.format(new Date(iso));
-export const fmtNum = (n: number, digits = 0) => new Intl.NumberFormat('de-AT', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n);
+/** (what rounds to nothing is 0: -0,3 degrees read "-0 °C"; a minus is the real sign, not a hyphen that a line can break at) */
+export const fmtNum = (n: number, digits = 0) => new Intl.NumberFormat('de-AT', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(Math.abs(n) < 0.5 / 10 ** digits ? 0 : n).replace('-', '−');
 export const fmtEur = (n: number) => new Intl.NumberFormat('de-AT', { style: 'currency', currency: 'EUR' }).format(n);
 // (the step to kilograms looks at the rounded value: 999,6 g is "1,00 kg", never "1 000 g")
 export const fmtGrams = (g: number) => (Math.round(g) >= 1000 ? `${fmtNum(g / 1000, 2)} kg` : `${fmtNum(g)} g`);
@@ -54,6 +58,11 @@ export function wann(iso: string | undefined, now: number | Date = Date.now()): 
   const n = dayNo(d.getTime()) - dayNo(j.getTime()), uhr = timeFmt.format(d);
   if (n >= -1 && n <= 1) return `${n === 0 ? 'heute' : n < 0 ? 'gestern' : 'morgen'} ${uhr}`;
   return `am ${d.getFullYear() === j.getFullYear() ? shortDate.format(d).slice(0, 6) : shortDate.format(d)} um ${uhr}`;
+}
+/** A time that may lie on another day, as short as a line of numbers needs it: "23:10", "morgen 01:30", "Sa 09:00", from a week away "14.01. 09:00". */
+export function tagUhr(at: number | Date, now: number | Date = Date.now()): string {
+  const d = new Date(at), n = dayNo(d.getTime()) - dayNo(new Date(now).getTime());
+  return `${n === 0 ? '' : n === 1 ? 'morgen ' : n > 1 && n < 7 ? `${dayShort.format(d).replace('.', '')} ` : `${shortDate.format(d).slice(0, 6)} `}${timeFmt.format(d)}`;
 }
 /** A count with its noun in the right number: mehr(1, 'Projekt', 'Projekte') gives „1 Projekt“. The noun follows the number as it is shown (1,2 reads „1“). */
 export const mehr = (n: number, one: string, many: string) => { const shown = fmtNum(n); return `${shown} ${shown === '1' ? one : many}`; };

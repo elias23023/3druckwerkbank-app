@@ -5,7 +5,7 @@ Einrichten der Anmeldung (Google, Mail, Schlüssel): `docs/Login-Einrichtung.md`
 
 ## Privater Modus
 - **Hauptseite und Baustelle sind privat.** Schalter ist eine Datei, kein Code: `werkbank-private/privat.json` neben dem `public_html` der jeweiligen Website: `{ "emails": ["…"], "accounts": [{ "email": "…", "password_hash": "$2b$12$…" }] }`. Der Server liest sie nur beim Start.
-- **Fehlt die Datei auf der Hauptseite, ist die Seite offen**, außer in `config.php` steht `'privat' => true` (`WERKBANK_NUR_PRIVAT`). Ist sie da, aber unlesbar oder leer, bleibt die Seite zu. Die Baustelle startet ohne eigene Liste gar nicht.
+- **Fehlt die Datei auf der Hauptseite, ist die Seite offen**, außer in `config.php` steht `'privat' => true` (`WERKBANK_NUR_PRIVAT`; auch `1` oder ein Wert, den niemand lesen kann, schließt, nur `false`, `0`, `null` und `'nein'` lassen offen). Ist sie da, aber unlesbar oder leer, bleibt die Seite zu. Die Baustelle startet ohne eigene Liste gar nicht.
 - Öffnen: Datei löschen, die Zeile `'privat' => true` entfernen, neu einspielen. Nur auf das Wort des Eigentümers.
 - Nur gelistete Adressen können sich anmelden; eine Sitzung einer anderen Adresse zählt als abgemeldet.
 - `accounts` sind Testkonten ohne Postfach. Der Server legt sie beim Start an, wenn es sie nicht gibt. Löscht der Besitzer ein solches Konto, kommt es nicht zurück (Tabelle `dropped`), erst ein neuer Hash in der Datei legt es neu an.
@@ -13,7 +13,7 @@ Einrichten der Anmeldung (Google, Mail, Schlüssel): `docs/Login-Einrichtung.md`
 - Lokal testen: Server mit `WERKBANK_PRIVAT=<datei>` starten. **Keine Passwörter und keine echten privaten Adressen ins Repo, in Skripte oder in diese Dateien.**
 
 ## Tor (`server/tor.js`, `makeGate`)
-- Ohne Sitzung gibt der Server nur: die Seite, `/privat.css`, `/privat.js`, `/sw.js` (ein Wächter, der alte Zwischenspeicher der installierten App leert), vier Symbole und genau 24 Dateien unter `/tor/` (Wolkenmeer je Jahreszeit bei Tag und Nacht, Heute-Insel, vier Schriften). Alles andere mit Dateiendung antwortet 401.
+- Ohne Sitzung gibt der Server nur: die Seite, `/privat.css`, `/privat.js`, `/warten.js` (fragt auf den Warteseiten nach), `/sw.js` (ein Wächter, der alte Zwischenspeicher der installierten App leert), vier Symbole und genau 24 Dateien unter `/tor/` (Wolkenmeer je Jahreszeit bei Tag und Nacht, Heute-Insel, vier Schriften). Alles andere mit Dateiendung antwortet 401.
 - Neue Datei fürs Tor: in `pictures()` oder `FONTS` eintragen, nie ein Muster über einen Ordner.
 - Das Formular hat `method=post` und einen gesperrten Knopf, bis das Skript läuft: Das Passwort darf nie in der Adresse landen.
 - Keine Größe springt zwischen den Modi (`an`, `erst`, `weg`, `neu`): Meldungen ersetzen den Vorspann im festen Platz.
@@ -32,7 +32,7 @@ Einrichten der Anmeldung (Google, Mail, Schlüssel): `docs/Login-Einrichtung.md`
 
 ## Sitzungen und Browser
 - Cookie `__Host-wb_session`, 30 Tage gleitend, in der Datenbank nur als Hash.
-- Cookie `__Host-wb_geraet` (ein Jahr, bleibt beim Abmelden, geht mit dem Konto, bis zu fünf Konten): öffnet nichts, gibt dem Browser nur seinen eigenen Zähler, damit niemand den Besitzer aussperrt. **Ein neues Cookie gehört auf die Datenschutzseite.**
+- Cookie `__Host-wb_geraet` (ein Jahr, bleibt beim Abmelden, geht mit dem Konto, bis zu fünf Konten, ungültig nach einem neuen Passwort): öffnet nichts, entsteht nur bei einer Anmeldung und nie aus einer Sitzung allein, gibt dem Browser nur seinen eigenen Zähler, damit niemand den Besitzer aussperrt. **Ein neues Cookie gehört auf die Datenschutzseite.**
 - **Von Passwort, Google oder Rücksetz-Link zur Sitzung führt nur `access.signIn`** (`server/zugang.js`). `setSession` rufen sonst nur die direkte Registrierung und der zweite Schritt. `zugang-test` prüft das.
 - Wer nach einer Passwortprüfung eine Sitzung oder ein Ticket schreibt, gibt `proof` (den geprüften Hash) mit, sonst überlebt eine alte Anmeldung das neue Passwort.
 - Jeder Weg, der Sitzungen beendet, ruft danach `ws.hangUpUser(id)` oder `ws.hangUpSession(hash)` (Live-Kanal).
@@ -74,4 +74,5 @@ Einrichten der Anmeldung (Google, Mail, Schlüssel): `docs/Login-Einrichtung.md`
 - Die Browserprüfungen (`verify.mjs`, `scripts/wasser/*`) laufen nur lokal, weil beide Seiten privat sind.
 
 ## Neu (noch einzuordnen)
-- (Platz für Regeln aus den Reparaturen der Runde 5.)
+- Eine Marke im Cookie `__Host-wb_geraet` entsteht nur bei einer Anmeldung und endet mit einem neuen Passwort. Wer `password_hash` ändert, ohne dass sich das Passwort ändert, erneuert sie mit `markDevice`. `knownDevice` und `markDevice` immer mit `await`.
+- Das Passwort einer Anmeldung prüft `checkSignIn`, nicht `checkPw`: Eine Ablehnung kostet dort immer dieselbe Rechenarbeit, sonst verrät die Dauer, ob es das Konto gibt.

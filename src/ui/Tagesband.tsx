@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useStore, currentTasks } from '../store';
 import { navigate } from '../router';
 import { useBambu } from '../lib/bambu';
-import { bestPvWindow, dryWindow, hasPlace } from '../lib/weather';
+import { dryWindow, hasPlace, rund } from '../lib/weather';
 import { laufendeStunde, nass, schneit } from '../lib/wetterlage';
 import { laeufe, wartungsTermine } from '../lib/tagwerk';
 import { ansteht, spaetWort } from '../lib/heuteplan';
@@ -13,6 +13,7 @@ import { fmtTime } from '../lib/format';
 import { Panel, Check } from './Glass';
 import { ICal, IMoon, ISun, IChevR, IPlus } from './Icons';
 import { weich } from './gehen';
+import { useSonnenfenster } from './sonnenfenster';
 
 /**
  * The day as one line, from now into the night (Heute). What stands on it is reckoned in src/lib/tagesband.ts; here it is
@@ -29,16 +30,18 @@ const SPURHOEHE = 21, LAUFHOEHE = 6, ZEITHOEHE = 1.24;
 /** `null`: nothing to draw, so there is no field. */
 export function useTagesband(now: Date): Band | null {
   const s = useStore(useShallow((st) => ({ tasks: st.tasks, prints: st.prints, projects: st.projects, devices: st.devices, appointments: st.appointments, location: st.settings.location, pvKwp: st.settings.pvKwp, daten: st.weather?.data })));
-  const gemeldet = useBambu().devices; const minute = Math.floor(now.getTime() / 60_000);
+  const gemeldet = useBambu().devices; const minute = Math.floor(now.getTime() / 60_000), sonne = useSonnenfenster(now);
   return useMemo(() => {
     const t = new Date(minute * 60_000), d = hasPlace(s.location) ? s.daten : undefined;
     let wetter: Bandwetter | undefined;
     // only a forecast that reaches now: an old one says nothing about today (src/lib/wetterlage.ts)
     if (d && laufendeStunde(d.hourly, t)) {
-      const pv = s.pvKwp > 0 ? bestPvWindow(d.hourly, s.pvKwp, 3, t) : null, dry = s.pvKwp > 0 ? null : dryWindow(d.hourly, 3, t, d.daily), f = pv ?? dry;
+      // (with a plant: the window of the next print, as the card of the day and the world Wetter name it)
+      const dry = s.pvKwp > 0 ? null : dryWindow(d.hourly, 3, t, d.daily);
       wetter = {
         stunden: d.hourly.map((h) => ({ at: new Date(h.time).getTime(), temp: h.temp, nass: nass(h), schnee: schneit(h) })),
-        sonne: d.daily, fenster: f ? { art: pv ? 'solar' : 'trocken', start: new Date(f.start).getTime(), ende: new Date(f.end).getTime() + STUNDE, kwh: pv?.kwh } : undefined,
+        sonne: d.daily, fenster: s.pvKwp > 0 ? sonne ? { art: 'solar', start: sonne.start, ende: sonne.end, prozent: sonne.prozent } : undefined
+          : dry ? { art: 'trocken', start: new Date(dry.start).getTime(), ende: new Date(dry.end).getTime() + STUNDE } : undefined,
       };
     }
     const b = tagesband({
@@ -46,7 +49,7 @@ export function useTagesband(now: Date): Band | null {
       tasks: currentTasks(s.tasks, s.projects), appointments: s.appointments, kommt: ansteht({ appointments: s.appointments, projects: s.projects, wartung: wartungsTermine(s.devices, t, 7 * 24) }, t), wetter,
     }, t);
     return b.leer && !b.ausserdem.length ? null : b;
-  }, [s, gemeldet, minute]);
+  }, [s, gemeldet, minute, sonne]);
 }
 
 /** Where an event leads: the print, the project's task list, the spool, the device. A task of its own: to its line in the list above. */
@@ -119,7 +122,7 @@ export function Tageslinie({ b, w, jede = 2, still }: { b: Band; w: number; jede
       </div>
       <div className="tb-stunden">
         <span style={{ left: 0 }} data-rand><b>jetzt</b></span>
-        {b.stunden.map((s) => { const px = s.x * w; return px < 66 || px > w - 34 || (!s.tag && parseInt(s.text, 10) % jede) ? null : <span key={s.x} style={{ left: prozent(s.x) }} data-tag={s.tag}>{s.text}{s.temp === undefined ? null : <b>{Math.round(s.temp) || 0}°</b>}</span>; })}
+        {b.stunden.map((s) => { const px = s.x * w; return px < 66 || px > w - 34 || (!s.tag && parseInt(s.text, 10) % jede) ? null : <span key={s.x} style={{ left: prozent(s.x) }} data-tag={s.tag}>{s.text}{s.temp === undefined ? null : <b>{rund(s.temp)}°</b>}</span>; })}
       </div>
     </div>
   );
@@ -130,7 +133,7 @@ export function Tagesstrich({ b }: { b: Band }) {
   const [ref, w, f] = useBreite('strich');
   // the first hour of a new day says it („morgen 06:20“): late in the evening the weekday on the axis falls into the place of „jetzt“
   const neu = b.punkte.find((p) => p.voll !== p.zeit)?.key, a = useMemo(() => legeAus(b.punkte, w, (i) => zeitweite(b.punkte[i][b.punkte[i].key === neu ? 'voll' : 'zeit'], f), { spuren: 2, knapp: Infinity, luft: 2 }), [b, w, f, neu]);
-  const fenster = (b.fenster?.titel ?? b.spaeter)?.replace(/≈ (\S+) kWh/, '≈\u00a0$1\u00a0kWh');   // (a line never ends with the sign)
+  const fenster = (b.fenster?.titel ?? b.spaeter)?.replace(/ % /, '\u00a0% ');   // (a line never ends with the number)
   return (
     <>
       <div className="tb-bild tb-strich" ref={ref} role="img" aria-label={`Von jetzt bis in die Nacht: ${bandSatz(b)}.`}>

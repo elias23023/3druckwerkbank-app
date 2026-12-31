@@ -102,7 +102,8 @@ export function VorlagenSheet() {
   return (
     <Sheet title="Vorlagen" icon={<ICopy />} onClose={close} sofort>
       <div className={raum(list.length)}>
-        <p className="muted small" style={{ margin: 0 }}>{list.length ? 'Ein Klick beginnt ein neues Projekt daraus, mit Meilensteinen, Aufgaben und Material.' : 'Noch keine Vorlage.'}</p>
+        <p className="muted small" style={{ margin: 0 }}>{list.length ? 'Ein Klick beginnt ein neues Projekt daraus, mit Meilensteinen, Aufgaben und Material.' : 'Noch keine Vorlage. So entsteht eine: Projekt öffnen, dann im Menü „Mehr“ auf „Als Vorlage“ tippen.'}</p>
+        {list.length ? null : <button type="button" className="btn btn--sm" style={{ justifySelf: 'start', alignSelf: 'flex-start' }} onClick={() => { close(); navigate({ world: 'projekte' }); }}>Zu den Projekten</button>}
         <div className="inseln__raster">
           {list.map((p) => <button key={p.id} type="button" className="inseln__kachel" onClick={() => begin(p)} title={p.name}>
             <img src={bild(p, list.length <= 8)} alt="" loading="lazy" /><b>{p.name}</b>

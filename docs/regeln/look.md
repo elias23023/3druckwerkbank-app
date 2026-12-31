@@ -61,6 +61,3 @@ Bausteine im Einzelnen: `docs/Wasser-Look.md` (lang; Kopf und Abschnitt 4 und 9 
 - Nach jeder Änderung an Oberfläche oder Look, nacheinander, immer gegen einen frischen Build: `pruefen.mjs --app`, `desktop.mjs pruefen`, `blase.mjs`, `lesbar.mjs`. Welche Prüfung wofür da ist: `docs/regeln/pruefen.md`.
 - Zwei Stände vergleichen: `sollist.mjs`. Bilder vorher und nachher: `glas-bilder.mjs`, `scripts/vergleich.mjs`.
 - Kontrast einer einzelnen Stelle: `kontrast.mjs --app`. Ein Foto mit `clip` verliert den Hintergrundfilter und liest den Kontrast zu niedrig: aus dem ganzen Bild ausschneiden.
-
-## Neu (noch einzuordnen)
-- (Platz für Regeln aus den Reparaturen der Runde 5.)

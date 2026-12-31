@@ -1,7 +1,8 @@
 import type { WeatherDay, WeatherHour } from '../types';
 import { fmtTime } from './format';
 import { DRAUSSEN, TAU, draussenGrund, drinnen, dryWindow, ganzHell, rund, stundeWort, tagWort, taupunkt, type DraussenGrund } from './weather';
-import { nass, solarQuelle, type Jetzt } from './wetterlage';
+import { solarProzent } from './solarplan';
+import { nass, schneit, solarQuelle, type Jetzt } from './wetterlage';
 
 /**
  * The weather as three answers for the workshop, and the colours of the sky band under the hourly diagrams (pure, no
@@ -43,11 +44,11 @@ interface SonnePlan {
 /** Which print, when, and how much of it the sun carries (the numbers come from src/lib/solarplan.ts). Null without a solar plant. */
 export function sonneAntwort(p: SonnePlan, now: Date): Antwort | null {
   if (!p.preset) return null;
-  const regel = 'Das Fenster der nächsten 48 Stunden, in dem die Sonne den größten Teil des Drucks trägt. Schätzung ohne Hausverbrauch und Akku.';
+  const regel = 'Das früheste Fenster der nächsten 48 Stunden, in dem die Solaranlage den größten Teil des Drucks trägt. Dafür genügt oft auch Licht durch Wolken. Schätzung ohne Hausverbrauch und Akku.';
   const kopf = { id: 'sonne' as const, frage: 'Mit Sonne drucken', regel };
   if (!p.best) return { ...kopf, antwort: 'Kein Sonnenfenster', detail: p.problem ?? '', stand: 'neutral' };
-  const prozent = Math.floor((100 * p.best.usableWh) / p.best.demandWh + 1e-8);
-  return { ...kopf, antwort: zeitraum(p.best.start, p.best.end, now), detail: solarQuelle(p.custom, p.preset), zahl: prozent ? `${prozent} %` : 'unter 1 %', zahlWort: 'Sonne möglich', stand: prozent >= 50 ? 'gut' : 'neutral' };
+  const prozent = solarProzent(p.best);
+  return { ...kopf, antwort: zeitraum(p.best.start, p.best.end, now), detail: solarQuelle(p.custom, p.preset), zahl: prozent ? `${prozent} %` : 'unter 1 %', zahlWort: 'Solarstrom', stand: prozent >= 50 ? 'gut' : 'neutral' };
 }
 
 /* ---- 2. air the workshop, keep the spools closed ---- */
@@ -60,14 +61,18 @@ export interface Luft {
   beste?: Luftstunde & { innen: number };
   feuchtAb?: { at: string; tau: number };
   /** the driest air of all hours to come, by night and in rain too (missing where the forecast names no humidity) */
-  trockenste?: { at: string; tau: number; nass: boolean; sturm: boolean };
+  trockenste?: { at: string; tau: number; nass: boolean; schnee: boolean; sturm: boolean };
   /** without a best hour: it rains now, calmly, and the air has under 5 °C, ... */
   kurz: boolean;
   /** ... the next dry and calm hour, whose humidity is not known, ... */
   frei?: string;
   /** ... and what the hours a person airs in have in common */
   sperre?: 'regen' | 'sturm' | 'beides';
+  /** what falls in this hour, and in the wet hours to come: snow is not called rain */
+  faelltJetzt: Nass; faellt: Nass;
 }
+type Nass = 'Regen' | 'Schnee' | 'Regen und Schnee';
+const faellt = (h: readonly { nass: boolean; schnee: boolean }[]): Nass => { const n = h.filter((x) => x.nass), s = n.filter((x) => x.schnee).length; return !s ? 'Regen' : s === n.length ? 'Schnee' : 'Regen und Schnee'; };
 /**
  * The air outside right now and the best hour to air in the next 24 hours. Rule: the driest air (lowest dew point) of
  * the running hour and the hours from 7 to 22 o'clock without rain or gusts of 50 km/h. Differences that change nothing
@@ -81,7 +86,7 @@ export function luft(hourly: WeatherHour[], cur: Pick<Jetzt, 'temp' | 'humidity'
   const alle = hourly.filter((x) => { const t = new Date(x.time).getTime(); return t >= t0 && t < t0 + 24 * HOUR; }).map((x) => {
     const jetzt = new Date(x.time).getTime() === t0, std = stundenwert(x.time), wach = jetzt || (std >= LUEFTEN.von && std < LUEFTEN.bis);
     const luftwert = jetzt ? { tau, innen } : x.humidity !== undefined ? { tau: taupunkt(x.temp, x.humidity), innen: drinnen(x.temp, x.humidity) } : undefined;
-    return { at: x.time, jetzt, wach, nass: nass(x), sturm: (x.gust ?? 0) >= LUEFTEN.boee, luft: luftwert };
+    return { at: x.time, jetzt, wach, nass: nass(x), schnee: schneit(x), sturm: (x.gust ?? 0) >= LUEFTEN.boee, luft: luftwert };
   });
   const h = alle.flatMap(({ luft: l, ...x }) => (l ? [{ ...x, ...l }] : [])), wach = alle.filter((x) => x.wach);
   const gut = h.filter((x) => x.wach && !x.nass && !x.sturm);
@@ -96,6 +101,7 @@ export function luft(hourly: WeatherHour[], cur: Pick<Jetzt, 'temp' | 'humidity'
     kurz: !b && tau < TAU.trocken && h.some((x) => x.jetzt && !x.sturm),
     frei: b ? undefined : wach.find((x) => !x.nass && !x.sturm)?.at,
     sperre: b || !wach.length ? undefined : wach.every((x) => x.sturm) ? 'sturm' : wach.some((x) => x.sturm) ? 'beides' : 'regen',
+    faelltJetzt: faellt(wach.filter((x) => x.jetzt)), faellt: faellt(wach),
   };
 }
 /** Damp air now: when it gets drier, and what stands against airing then. Nothing where the hours to come are not known. */
@@ -103,23 +109,23 @@ function trockenerAb({ tau, beste: b, trockenste: t }: Luft, now: Date): string 
   if (b && !b.jetzt && b.tau <= tau - LUEFTEN.gleich) return b.tau < TAU.feucht ? `Lüften besser ${stundeWort(b.at, now)}.` : `Trockener ${stundeWort(b.at, now)} (Taupunkt ${rund(b.tau)} °C).`;
   if (!t) return '';
   if (t.tau > tau - LUEFTEN.gleich) return 'In 24 Stunden kaum trockener.';
-  return `Trockener ${stundeWort(t.at, now)}${t.sturm ? ' bei Sturm' : t.nass ? ' bei Regen' : ''} (Taupunkt ${rund(t.tau)} °C).`;
+  return `Trockener ${stundeWort(t.at, now)}${t.sturm ? ' bei Sturm' : t.nass ? ` bei ${t.schnee ? 'Schnee' : 'Regen'}` : ''} (Taupunkt ${rund(t.tau)} °C).`;
 }
 export function luftAntwort(hourly: WeatherHour[], cur: Pick<Jetzt, 'temp' | 'humidity'> | null, now: Date): Antwort | null {
   const l = cur && luft(hourly, cur, now); if (!l) return null;
   const b = l.beste, feucht = l.tau >= TAU.feucht;
   // the number belongs to the hour the answer speaks of
   const kopf = { id: 'luft' as const, frage: 'Lüften & Filament', zahl: `${rund(!feucht && b ? b.innen : l.innen)} %`, zahlWort: 'Feuchte bei 20\u00a0°C', at: b?.at,
-    regel: `Der Taupunkt sagt, wie viel Wasser die Luft trägt: ab ${TAU.feucht} °C Rollen zu, unter ${TAU.trocken} °C trocknet Lüften. Die Zahl: so feucht ist die Luft von draußen zur genannten Stunde, sobald sie drinnen 20 °C hat. Beste Stunde: die trockenste Luft jetzt oder zwischen ${LUEFTEN.von} und ${LUEFTEN.bis} Uhr, ohne Regen und Sturm.` };
+    regel: `Der Taupunkt sagt, wie viel Wasser die Luft trägt: ab ${TAU.feucht} °C Rollen zu, unter ${TAU.trocken} °C trocknet Lüften. Die Zahl: so feucht ist die Luft von draußen zur genannten Stunde, sobald sie drinnen 20 °C hat. Beste Stunde: die trockenste Luft jetzt oder zwischen ${LUEFTEN.von} und ${LUEFTEN.bis} Uhr, trocken und ohne Sturm.` };
   const tau = `Taupunkt ${rund(l.tau)} °C`;
   if (feucht) return { ...kopf, antwort: 'Rollen zu', stand: 'achtung', detail: [`${tau}.`, trockenerAb(l, now), 'PETG, TPU und Nylon vorher trocknen.'].filter(Boolean).join(' ') };
   const spaeter = l.feuchtAb ? `Ab ${stundeWort(l.feuchtAb.at, now)} Rollen zu: Taupunkt bis ${rund(l.feuchtAb.tau)} °C` : '';
   if (!b) {
     // cold air dries the room in rain too, the window just must not let the rain in; only the storm says no
-    if (l.kurz) return { ...kopf, antwort: 'Kurz lüften trocknet', stand: 'neutral', detail: spaeter || `${tau}, Regen: Fenster nur kippen` };
-    if (l.frei) return { ...kopf, antwort: `${gross(stundeWort(l.frei, now))} lüften`, stand: 'neutral', detail: `Jetzt ${tau}, dann ohne Regen und Sturm`, at: l.frei, zahl: undefined };   // (how damp that hour is, nobody knows)
+    if (l.kurz) return { ...kopf, antwort: 'Kurz lüften trocknet', stand: 'neutral', detail: spaeter || `${tau}, ${l.faelltJetzt}: Fenster nur kippen` };
+    if (l.frei) return { ...kopf, antwort: `${gross(stundeWort(l.frei, now))} lüften`, stand: 'neutral', detail: `Jetzt ${tau}, dann trocken und ohne Sturm`, at: l.frei, zahl: undefined };   // (how damp that hour is, nobody knows)
     if (l.sperre === 'sturm') return { ...kopf, antwort: 'Zum Lüften zu stürmisch', stand: 'neutral', detail: spaeter || `${tau}. Tagsüber Böen ab ${LUEFTEN.boee} km/h` };
-    return { ...kopf, antwort: l.sperre === 'beides' ? 'Tagsüber nur Regen oder Sturm' : 'Tagsüber nur Regen', stand: 'neutral', detail: spaeter || (l.sperre === 'beides' ? tau : `${tau}. Fenster höchstens kippen`) };
+    return { ...kopf, antwort: l.sperre === 'beides' ? `Tagsüber nur ${l.faellt === 'Regen und Schnee' ? 'Regen, Schnee' : l.faellt} oder Sturm` : `Tagsüber nur ${l.faellt}`, stand: 'neutral', detail: spaeter || (l.sperre === 'beides' ? tau : `${tau}. Fenster höchstens kippen`) };
   }
   const wirkt = (t: number) => (t < TAU.trocken ? ', trocknet die Werkstatt' : '');
   return { ...kopf, antwort: b.jetzt ? 'Jetzt lüften' : `${gross(stundeWort(b.at, now))} lüften`, stand: b.tau < TAU.trocken ? 'gut' : 'neutral',

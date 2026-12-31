@@ -2,7 +2,7 @@ import type { Settings, WeatherData, WeatherDay, WeatherHour } from '../types';
 
 // This file is also loaded by node itself (scripts/fachregeln-test.mjs), which resolves no import without its ending:
 // it imports types only. The two formatters below are fmtNum and fmtDayShort of ./format.ts, word for word.
-const fmtNum = (n: number, digits = 0) => new Intl.NumberFormat('de-AT', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n);
+const fmtNum = (n: number, digits = 0) => new Intl.NumberFormat('de-AT', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(Math.abs(n) < 0.5 / 10 ** digits ? 0 : n).replace('-', '−');
 const dayShort = new Intl.DateTimeFormat('de-AT', { weekday: 'short' });
 const fmtDayShort = (iso: string) => dayShort.format(new Date(iso));
 
@@ -135,35 +135,10 @@ export async function fetchWeather(loc: Settings['location'], signal?: AbortSign
 
 /** Simplified PV power estimate in kW from global horizontal irradiance (W/m²). Clearly an estimate. */
 export const pvKw = (ghi: number, kwp: number) => Math.max(0, (kwp * ghi) / 1000 * 0.82);
-/** Quality of a single hour per plan rule: ≥0.5 kW and ≤60 % rain → geeignet; ≥1 kW gut; ≥2 kW sehr gut. */
-export function hourQuality(h: WeatherHour, kwp: number): 'sehr gut' | 'gut' | 'geeignet' | null {
-  const kw = pvKw(h.ghi, kwp); if (kw < 0.5 || h.precipProb > 60) return null; return kw >= 2 ? 'sehr gut' : kw >= 1 ? 'gut' : 'geeignet';
-}
-/** Best n suitable hours in the next 48 h, by PV power. */
-export function bestHours(hourly: WeatherHour[], kwp: number, n = 8, from = new Date()): (WeatherHour & { kw: number; q: 'sehr gut' | 'gut' | 'geeignet' })[] {
-  const t0 = from.getTime() - 3600_000;
-  return hourly.filter((h) => { const t = new Date(h.time).getTime(); return t >= t0 && t <= t0 + 49 * 3600_000; }).map((h) => ({ ...h, kw: pvKw(h.ghi, kwp), q: hourQuality(h, kwp) })).filter((h): h is WeatherHour & { kw: number; q: 'sehr gut' | 'gut' | 'geeignet' } => !!h.q).sort((a, b) => b.kw - a.kw).slice(0, n);
-}
-
 export interface Window { start: string; end: string; kwh: number; hours: number }
 
 const HOUR = 3600_000;
 const adjacent = (a: WeatherHour, b: WeatherHour) => Date.parse(b.time) - Date.parse(a.time) === HOUR;
-
-/** Every hour stands for the 60 minutes that begin at its stamp (readHourly); `end` is the stamp of the window's last hour. */
-export function bestPvWindow(hourly: WeatherHour[], kwp: number, durationH: number, from = new Date()): Window | null {
-  if (!Number.isInteger(durationH) || durationH < 1 || durationH > 48 || !Number.isFinite(kwp) || kwp <= 0) return null;
-  const now = from.getTime();
-  const slice = hourly.filter(h => Date.parse(h.time) > now - HOUR && Date.parse(h.time) < now + 48 * HOUR).slice(0, 48);
-  let best: Window | null = null;
-  for (let i = 0; i + durationH <= slice.length; i++) {
-    const seg = slice.slice(i, i + durationH);
-    if (!seg.every((h, j) => Number.isFinite(h.ghi) && (!j || adjacent(seg[j - 1], h)))) continue;
-    const kwh = seg.reduce((s, h) => s + pvKw(h.ghi, kwp), 0);
-    if (!best || kwh > best.kwh) best = { start: seg[0].time, end: seg[seg.length - 1].time, kwh, hours: durationH };
-  }
-  return best && best.kwh > 0.2 ? best : null;
-}
 
 /** What an hour needs for work outdoors (paint, glue, sanding): daylight, dry, mild, not damp, calm. */
 export const DRAUSSEN = { temp: 8, humidity: 85, wind: 15, risk: 25 };

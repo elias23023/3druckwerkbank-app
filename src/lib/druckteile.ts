@@ -63,6 +63,24 @@ export function entnommen(pr: Kern): Map<string, number> {
   const m = new Map<string, number>(); for (const x of teileVon(pr)) if (x.spoolId) m.set(x.spoolId, (m.get(x.spoolId) ?? 0) + Math.max(0, pos(x.used) - pos(x.over)));
   return m;
 }
+/**
+ * When the grams of a part left its spool: at its change, else when the print ENDED, not when somebody booked the result (often the
+ * next morning). A spool weighed after that has seen them, whatever is booked, corrected or merged later. Never after the booking
+ * itself. (A print booked before 30.12. knows one time only.) Without a part: the moment the printer was done.
+ */
+export function wegAm(pr: Pick<PrintJob, 'finishedAt' | 'takenAt'>, x?: Pick<PrintPart, 'until'>): string {
+  let t = ''; for (const y of [x?.until, pr.finishedAt, pr.takenAt]) if (typeof y === 'string' && y && (!t || y < t)) t = y;
+  return t;
+}
+/**
+ * The hours the print GAVE its printer when it was booked; they go when it is removed. Its start and its end say it, but only since
+ * bookings carry their own time (`takenAt`): before, the app gave the estimate, wrote the moment of the booking as the end, and
+ * gave nothing for a cancelled print (one with grams is from the weeks between, and has its hours).
+ */
+export function gutschrift(pr: Pick<PrintJob, 'status' | 'startedAt' | 'finishedAt' | 'takenAt' | 'gramsUsed' | 'estimatedMinutes'>): number {
+  const h = (Date.parse(pr.finishedAt ?? '') - Date.parse(pr.startedAt ?? '')) / 3_600_000, lief = h > 0 ? h : 0;
+  return pr.takenAt ? lief : pr.status !== 'abgebrochen' ? pos(pr.estimatedMinutes) / 60 : pr.gramsUsed === undefined ? 0 : lief;
+}
 /** Every spool the print names, each once. */
 export const rollenVon = (pr: Kern): string[] => [...new Set(teileVon(pr).map((x) => x.spoolId).filter((x): x is string => !!x))];
 /** Does the print take (or did it take) from this spool? */
@@ -102,6 +120,13 @@ export function teileMischen(base: Kern, mine: Kern, theirs: Kern, fest = false)
   // (here only a spool was deleted, there the print was changed: their print stands, without the spool)
   const nurGeloescht = wegM.size > 0 && mengen(mine) === mengen(base) && !gleich(theirs);
   const ihres = !fest && (gleich(mine) || nurGeloescht), an = ihres ? theirs : mine, los = ihres ? wegM : wegT;
+  // (both corrected a print whose spools are the same: row by row, or the grams the other one had booked for ITS row would be lost)
+  const lage = (p: Kern) => JSON.stringify(teileVon(p).map((x) => [x.spoolId ?? '', x.since ?? '', x.until ?? '']));
+  if (!fest && !gleich(mine) && !gleich(theirs) && lage(mine) === lage(base) && lage(theirs) === lage(base) && [mine, theirs].every((p) => p.gramsUsed !== undefined && base.gramsUsed !== undefined)) {
+    const [b, m, t] = [base, mine, theirs].map(teileVon), wie = (a: PrintPart, c: PrintPart) => a.used === c.used && a.over === c.over;
+    const reihen = m.map((x, i): PrintPart => { const meins = !wie(x, b[i]), y = meins ? x : t[i], { over: _, ...z } = { ...x, grams: x.grams === b[i].grams ? t[i].grams : x.grams, used: y.used }; return y.over ? { ...z, over: y.over } : z; });
+    return { von: 'mine', felder: { ...mitTeilen(reihen, true) } };
+  }
   const teile = teileVon(an).map((x): PrintPart => { const y = x.spoolId ? los.get(x.spoolId) : undefined; return y ? { ...x, spoolId: undefined, material: y.material, colorHex: y.colorHex, eurPerKg: y.eurPerKg } : x; });
   const neu = los.size ? mitTeilen(teile, an.gramsUsed !== undefined) : { spoolId: an.spoolId, gramsPlanned: an.gramsPlanned, gramsUsed: an.gramsUsed, parts: an.parts, material: an.material, eurPerKg: an.eurPerKg };
   return { von: ihres ? 'theirs' : 'mine', felder: { gramsUsed: undefined, ...neu } };

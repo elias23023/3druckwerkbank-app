@@ -22,6 +22,7 @@ import { migrateBambu, mountBambu } from './bambu.js';
 import { makeGate } from './tor.js';
 import { migrateAccess, mountAccess } from './zugang.js';
 import { oneLine } from './text.js';
+import { inTransaction } from './tx.js';
 import { migrateBackup, mountBackup } from './sicherung.js';
 
 import os from 'node:os';
@@ -34,7 +35,8 @@ import { stagingDomain, isStaging, checkStagingDb, checkStagingStorage, stagingP
 /**
  * The 'key' => 'value' pairs of a PHP array file, read the way PHP reads it: comments outside strings are skipped (an old
  * password left as a comment above the new one must not win), strings in single or double quotes count, joined strings
- * ('a' . 'b') are joined, and a key given twice takes its last value. Variables and functions are not evaluated.
+ * ('a' . 'b') are joined, bare true, false, null and numbers count, and a key given twice takes its last value. Variables and
+ * functions are not evaluated: such a key is there with the value `undefined` (loadConfig looks for it, see `privat`).
  */
 function phpPairs(php) {
   let bare = ''; const strs = []; let i = 0;
@@ -49,8 +51,10 @@ function phpPairs(php) {
     else bare += php[i++];
   }
   const out = {};
-  for (const m of bare.matchAll(/\u0000(\d+)\u0000\s*=>\s*((?:\u0000\d+\u0000\s*\.\s*)*\u0000\d+\u0000)/g)) out[strs[+m[1]]] = [...m[2].matchAll(/\u0000(\d+)\u0000/g)].map((x) => strs[+x[1]]).join('');
-  for (const m of bare.matchAll(/\u0000(\d+)\u0000\s*=>\s*(true|false)\b/gi)) out[strs[+m[1]]] = m[2].toLowerCase() === 'true' ? 'true' : ''; // 'privat' => true
+  for (const m of bare.matchAll(/\u0000(\d+)\u0000\s*=>\s*(?:((?:\u0000\d+\u0000\s*\.\s*)*\u0000\d+\u0000)|(true|false|null)\b|(-?\d+(?:\.\d+)?)(?![\w.]))?/gi)) {
+    const [, key, text, word, number] = m;
+    out[strs[+key]] = text ? [...text.matchAll(/\u0000(\d+)\u0000/g)].map((x) => strs[+x[1]]).join('') : word ? (word.toLowerCase() === 'true' ? 'true' : '') : number; // 'privat' => true, 'smtp_port' => 465
+  }
   return out;
 }
 function loadConfig() {
@@ -65,7 +69,10 @@ function loadConfig() {
   try {
     const file = candidates.find((c) => fs.existsSync(c)); if (!file) throw new Error('none');
     const php = fs.readFileSync(file, 'utf8'); const map = { db_name: 'DB_NAME', db_user: 'DB_USER', db_pass: 'DB_PASS', google_client_id: 'GOOGLE_CLIENT_ID', mail_from: 'MAIL_FROM', base_url: 'BASE_URL', smtp_host: 'SMTP_HOST', smtp_port: 'SMTP_PORT', smtp_user: 'SMTP_USER', smtp_pass: 'SMTP_PASS', app_secret: 'APP_SECRET', contact: 'WERKBANK_CONTACT', privat: 'WERKBANK_NUR_PRIVAT' };
-    for (const [name, value] of Object.entries(phpPairs(php))) { const k = map[name]; if (k && !out[k] && !(ownDb && k.startsWith('DB_'))) out[k] = value; }
+    const pairs = phpPairs(php);
+    for (const [name, value] of Object.entries(pairs)) { const k = map[name]; if (k && value !== undefined && !out[k] && !(ownDb && k.startsWith('DB_'))) out[k] = value; }
+    // the line is there so that the site cannot open by accident: with a value nobody can read (`yes`, a function) it closes the site
+    if ('privat' in pairs && pairs.privat === undefined && !out.WERKBANK_NUR_PRIVAT) out.WERKBANK_NUR_PRIVAT = 'unklar';
   } catch { /* no PHP config here: environment only */ }
   return out;
 }
@@ -100,7 +107,8 @@ function loadPrivate(must) {
   return { on: must, lost: must, emails: new Set(), accounts: [] };
 }
 const env = loadConfig();
-const PRIVATE = loadPrivate(!!env.WERKBANK_NUR_PRIVAT && !/^(?:0|false|nein|no|off)$/i.test(env.WERKBANK_NUR_PRIVAT));
+if (env.WERKBANK_NUR_PRIVAT === 'unklar') console.error(`${new Date().toISOString()} note config.php: der Wert von 'privat' ist nicht lesbar und gilt als true`);
+const PRIVATE = loadPrivate(!!env.WERKBANK_NUR_PRIVAT && !/^(?:-?0(?:\.0+)?|false|nein|no|off)$/i.test(env.WERKBANK_NUR_PRIVAT));
 if (onStaging && (!PRIVATE.on || !PRIVATE.emails.size)) {
   throw new Error('Die Baustelle benötigt eine eigene gültige private Anmeldeliste.');
 }
@@ -216,11 +224,16 @@ async function currentUser(req) {
   const t = cookieOf(req); if (!t) return null;
   // A lookup that fails is never "signed out": the caller gets 503 "db" and asks again. Answering "no session" here made the app
   // drop its stored pictures, and in private mode the installed app lost its worker and landed on the sign-in page.
-  let u; try { u = await one('SELECT u.id, u.email, u.name, u.avatar_url, u.google_sub, (u.password_hash IS NOT NULL) AS has_pw, (s.seen_at IS NULL OR s.seen_at < NOW() - INTERVAL 1 HOUR) AS unseen FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > NOW()', [sha256(t)]); }
+  let u; try { u = await one('SELECT u.id, u.email, u.name, u.avatar_url, u.google_sub, (u.password_hash IS NOT NULL) AS has_pw, s.label, (s.seen_at IS NULL OR s.seen_at < NOW() - INTERVAL 1 HOUR) AS unseen FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > NOW()', [sha256(t)]); }
   catch (e) { throw Object.assign(new ApiError(503, DB_AWAY, 'db'), { cause: e }); }
   // when the device was last here, for the list in the account sheet: written at most once an hour, and nobody waits for it. A session
   // from before the list gets its name now.
-  if (u && Number(u.unseen)) q('UPDATE sessions SET seen_at = NOW(), label = COALESCE(label, ?) WHERE token_hash = ? AND (seen_at IS NULL OR seen_at < NOW() - INTERVAL 1 HOUR)', [access.label(req), sha256(t)]).catch(() => {});
+  if (u && Number(u.unseen)) {
+    // Such a session is also older than the marks (see markDevice): without one the next sign-in on this very browser would be announced
+    // to its owner as a new one. Given once, and the number comes from the session: whoever stole a session gets one mark at most.
+    if (u.label === null && allowed(u.email) && req.res && !req.res.headersSent) await markDevice(req, req.res, u.email, sha256(`marke:${sha256(t)}`).slice(0, 32)).catch(() => {}); // without it there is one mail too many, nothing more
+    q('UPDATE sessions SET seen_at = NOW(), label = COALESCE(label, ?) WHERE token_hash = ? AND (seen_at IS NULL OR seen_at < NOW() - INTERVAL 1 HOUR)', [access.label(req), sha256(t)]).catch(() => {});
+  }
   return u && allowed(u.email) ? u : null; // private mode: a session of an address that is not on the list counts as signed out
 }
 /** Sliding session: at most once a day the expiry moves forward and the cookie is sent again. Unused sessions end after SESSION_DAYS. */
@@ -257,30 +270,44 @@ async function setSession(req, res, userId, { quiet = false, proof } = {}) {
   await q('UPDATE users SET last_login_at = NOW() WHERE id = ?', [userId]);
   res.cookie(cookieName(req), token, { ...cookieOpts(req), maxAge: SESSION_DAYS * 86400_000 });
   // a browser without a mark for this account: its owner gets a line. Not at the very first sign-in of an account (it was made a moment ago).
-  if (before && !quiet && env.APP_SECRET && !knownDevice(req, email)) notice(req, email, 'newdevice');
+  if (before && !quiet && env.APP_SECRET && !(await knownDevice(req, email))) notice(req, email, 'newdevice');
   return markDevice(req, res, email);
 }
 /**
  * "This browser has signed in to this address before": a random number, signed together with the address. It opens nothing. It only gives
  * the browser its own count of wrong passwords, so that a stranger who types wrong ones for the address cannot lock its owner out.
- * It outlives signing out (that is its use) and goes when the account is deleted. One cookie holds the marks of up to five accounts,
- * the newest first: with room for one only, two people at one computer were each "a new browser" at every change.
+ * It outlives signing out (that is its use), ends with a new password (whoever knew the old one may hold marks too) and goes when
+ * the account is deleted. One cookie holds the marks of up to five accounts, the newest first: with room for one only, two people at
+ * one computer were each "a new browser" at every change.
  */
 const DEVICE_MARKS = 5;
 const deviceName = (req) => cookieName(req).replace('wb_session', 'wb_geraet');
-const deviceSign = (email, n) => crypto.createHmac('sha256', String(env.APP_SECRET)).update(`geraet:${String(email).toLowerCase()}:${n}`).digest('hex');
+const hmac = (text) => crypto.createHmac('sha256', String(env.APP_SECRET)).update(text).digest('hex').slice(0, 32);
+// two halves: whose mark it is (that stays readable, so an old one can be cleared away), and that it belongs to the password of today
+const deviceSign = (email, n, hash) => { const e = String(email).toLowerCase(); return hmac(`geraet:${e}:${n}`) + hmac(`geraet:${e}:${n}:${hash ?? ''}`); };
 function marksOf(req) {
+  if (req.newMarks) return req.newMarks; // written by this very answer
   const m = new RegExp(`(?:^|;\\s*)${deviceName(req)}=([a-f0-9.-]{97,600})(?:;|$)`).exec(req.headers.cookie ?? '');
   return m ? m[1].split('-').filter((x) => /^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(x)).slice(0, DEVICE_MARKS) : [];
 }
-const isMark = (email, mark) => crypto.timingSafeEqual(Buffer.from(mark.slice(33)), Buffer.from(deviceSign(email, mark.slice(0, 32))));
-const knownDevice = (req, email) => (env.APP_SECRET ? marksOf(req).find((x) => isMark(email, x))?.slice(0, 32) ?? null : null);
-const setMarks = (req, res, marks) => (marks.length ? res.cookie(deviceName(req), marks.slice(0, DEVICE_MARKS).join('-'), { ...cookieOpts(req), maxAge: 365 * 86400_000 }) : res.clearCookie(deviceName(req), cookieOpts(req)));
-/** The number of this browser's mark for the address; a browser without one gets it ('' without app_secret: no marks at all). */
-function markDevice(req, res, email) {
+const isMark = (email, mark) => crypto.timingSafeEqual(Buffer.from(mark.slice(33, 65)), Buffer.from(deviceSign(email, mark.slice(0, 32)).slice(0, 32)));
+const hashOf = async (email) => (await one('SELECT password_hash AS h FROM users WHERE email = ?', [String(email).toLowerCase()]))?.h ?? null;
+/** The number of this browser's mark for the address, or null. The account is only looked up for a browser that brings one. */
+async function knownDevice(req, email) {
+  const mine = env.APP_SECRET ? marksOf(req).filter((x) => isMark(email, x)) : []; if (!mine.length) return null;
+  const hash = await hashOf(email);
+  return mine.find((x) => crypto.timingSafeEqual(Buffer.from(x.slice(33)), Buffer.from(deviceSign(email, x.slice(0, 32), hash))))?.slice(0, 32) ?? null;
+}
+const setMarks = (req, res, marks) => ((req.newMarks = marks.slice(0, DEVICE_MARKS)).length ? res.cookie(deviceName(req), marks.slice(0, DEVICE_MARKS).join('-'), { ...cookieOpts(req), maxAge: 365 * 86400_000 }) : res.clearCookie(deviceName(req), cookieOpts(req)));
+/**
+ * The number of this browser's mark for the address; a browser without one gets it ('' without app_secret: no marks at all). Only for
+ * somebody who has just proved who they are, never for a session alone: marks made from a stolen session were as many as one liked,
+ * outlived "Überall abmelden", and each brought its own count of wrong passwords. (`n`: see currentUser.)
+ */
+async function markDevice(req, res, email, n = crypto.randomBytes(16).toString('hex')) {
   if (!env.APP_SECRET) return '';
-  const have = knownDevice(req, email); if (have) return have;
-  const n = crypto.randomBytes(16).toString('hex'); setMarks(req, res, [`${n}.${deviceSign(email, n)}`, ...marksOf(req)]); return n;
+  const have = await knownDevice(req, email); if (have) return have;
+  setMarks(req, res, [`${n}.${deviceSign(email, n, await hashOf(email))}`, ...marksOf(req).filter((x) => !isMark(email, x))]); return n;
 }
 async function clearSession(req, res) {
   const t = cookieOf(req); if (t) { await q('DELETE FROM sessions WHERE token_hash = ?', [sha256(t)]); ws.hangUpSession(sha256(t)); } // its live channel ends with it
@@ -356,6 +383,18 @@ const hashLine = makeLine(() => fail(429, 'Gerade melden sich viele gleichzeitig
 const hashTurn = (req, known, fn) => { const key = ipKey(req); return hashLine.turn({ key, net: key.startsWith('v6:') ? key.slice(0, 15) : key, known }, fn); }; // v6: + 12 hex digits = the /48
 const hashPw = (req, pw, known = false) => hashTurn(req, known, () => hasher.hash(pw, BCRYPT_COST));
 const checkPw = (req, pw, hash, known = false) => (pwBytes(pw) > 1000 ? Promise.resolve(false) : hashTurn(req, known, () => hasher.compare(pw, hash)));
+/**
+ * The password of a sign-in. A refusal costs the same work whatever stands behind the address: none, a hash of today, or one of the PHP
+ * time with a lower cost, which was answered faster and told that the account exists. Each step of the cost doubles the work, so
+ * after one of cost 10 there is another of 10 and one of 11 to go: 2^10 + 2^10 + 2^11 = 2^12. In one turn of the line.
+ */
+const dummyAt = (cost) => DUMMY_HASH.replace(/^(\$2[aby]\$)\d\d/, `$1${String(cost).padStart(2, '0')}`);
+const checkSignIn = (req, pw, hash, known) => (pwBytes(pw) > 1000 ? Promise.resolve(false) : hashTurn(req, known, async () => {
+  if (hash && await hasher.compare(pw, hash)) return true;
+  const cost = hash ? Number(/^\$2[aby]\$(\d\d)\$/.exec(hash)?.[1] ?? 0) : 0; // 0: nothing was computed yet
+  if (!cost) await hasher.compare(pw, DUMMY_HASH); else for (let c = cost; c < BCRYPT_COST; c += 1) await hasher.compare(pw, dummyAt(c));
+  return false;
+}));
 /**
  * A guess at a password: `ok()` says whether it was right. Only wrong guesses count, `max` of them per key in the window. The row is
  * written first and counted afterwards, so guesses sent at the same time cannot all pass; it is taken back when the guess was right
@@ -437,7 +476,7 @@ const NOTICES = {
   // its own last paragraph: a new password alone does not get the owner back in when a stranger switched it on (that is the point of it)
   on: { key: 'mail2an', notMe: `Wenn du das nicht warst, kennt jemand dein Passwort. Tu bitte beides:\n1. Öffne die Seite selbst im Browser und setze über „Passwort vergessen“ ein neues Passwort. Damit sind alle Geräte abgemeldet, auch deine.\n2. Schreib dem Betreiber der Seite${CONTACT ? ` (${CONTACT})` : ''}. Die Seite fragt auch nach dem neuen Passwort nach einem Code, den du nicht hast. Nur der Betreiber kann den zweiten Schritt dann ausschalten.`, subject: 'Zweiter Schritt eingeschaltet', text: ({ device }) => `beim Anmelden fragt dein Konto jetzt zusätzlich nach einem Code aus deiner Authenticator-App (eingeschaltet mit: ${device}).\n\nBewahre die Wiederherstellungscodes gut auf. Mit ihnen kommst du hinein, wenn das Handy fehlt.` },
   off: { key: 'mail2aus', subject: 'Zweiter Schritt ausgeschaltet', text: ({ device }) => `beim Anmelden genügt ab jetzt wieder das Passwort. Der Code aus der Authenticator-App wird nicht mehr verlangt (ausgeschaltet mit: ${device}).\n\nWarst du das, ist nichts zu tun.` },
-  newdevice: { key: 'mailneu', subject: 'Anmeldung mit einem neuen Gerät', text: ({ devices }) => `${devices.length === 1 ? `mit deinem Konto hat sich ein Browser angemeldet, den wir dafür nicht wiedererkennen: ${devices[0]}.` : `mit deinem Konto haben sich ${devices.length} Browser angemeldet, die wir dafür nicht wiedererkennen: ${countNames(devices)}.`}\n\nWarst du das, ist nichts zu tun. Auch dein eigener Browser zählt als neu, wenn seine Cookies gelöscht wurden. Alle angemeldeten Geräte siehst du im Konto unter „Sicherheit“.` },
+  newdevice: { key: 'mailneu', subject: 'Anmeldung mit einem neuen Gerät', text: ({ devices }) => `${devices.length === 1 ? `mit deinem Konto hat sich ein Browser angemeldet, den wir dafür nicht wiedererkennen: ${devices[0]}.` : `mit deinem Konto haben sich ${devices.length} Browser angemeldet, die wir dafür nicht wiedererkennen: ${countNames(devices)}.`}\n\nWarst du das, ist nichts zu tun. Auch dein eigener Browser zählt als neu, wenn seine Cookies gelöscht wurden oder du inzwischen ein neues Passwort hast. Alle angemeldeten Geräte siehst du im Konto unter „Sicherheit“.` },
   recovery: { key: 'mailrec', subject: 'Wiederherstellungscode benutzt', text: ({ device, left }) => `gerade hat sich jemand mit einem Wiederherstellungscode angemeldet: ${device}. ${left === 1 ? 'Ein Code ist' : `${left} Codes sind`} noch übrig.\n\nWarst du das, ist nichts zu tun. Neue Codes bekommst du, wenn du den zweiten Schritt aus- und wieder einschaltest.` },
   // the three things a stolen session could do for good without the password, or that outlive "Überall abmelden". Names of workshops only through `asName`.
   member: { key: 'mailmit', notMe: 'Hast du diese Person nicht eingeladen: Öffne die Seite selbst im Browser und setze über „Passwort vergessen“ ein neues Passwort. Entferne die Person danach in deiner Werkstatt unter „Mitglieder“. Das neue Passwort allein nimmt sie nicht heraus.', subject: 'Einladung angenommen', text: ({ list }) => `${list.length === 1 ? `deine Einladung wurde angenommen: ${list[0]}.` : `deine Einladungen wurden angenommen:\n${list.map((x) => `- ${x}`).join('\n')}`}\n\nHast du eingeladen, ist nichts zu tun.` },
@@ -450,34 +489,44 @@ const LOCAL_MAIL = /^(127\.|localhost$|::1$)/.test(env.SMTP_HOST ?? '');
 let noticeLine = Promise.resolve();
 const inTurn = (fn) => { const p = noticeLine.then(fn); noticeLine = p.catch(() => {}); return p; };
 function notice(req, email, kind, more = {}) {
-  if (!mailReady || !validEmail(email)) return;
+  if (!(GATHERED.has(kind) ? mailer : mailReady) || !validEmail(email)) return; // (the gathered ones wait for the mailbox as well)
   if (!LOCAL_MAIL && /@example\.(com|org|net)$/i.test(email)) return; // made-up test accounts
   if (onStaging && PRIVATE.accounts.some((a) => a.email === email.toLowerCase())) return; // the test accounts of the staging site have no mailbox
   if (GATHERED.has(kind)) { const device = access.label(req); gather(kind, email, [kind === 'newdevice' ? device : kind === 'member' ? more.what : `${more.what} (mit: ${device})`]); return tellGathered(); }
   void sendNotice(email, kind, { device: access.label(req), ...more });
 }
+/** true: it went out; false: the allowance holds it back; null: the mailbox refused it. */
 async function sendNotice(email, kind, more) {
   const n = NOTICES[kind];
   try {
     return await mailWithin(email, n.key, { daily: n.daily, subject: `3Druckwerkbank: ${n.subject}`, text: `Hallo,\n\n${n.text(more)}\n\n${n.notMe ?? NOT_ME}\n\n${BASE_URL}\n` });
-  } catch (e) { logError('notice-mail', e); return true; }
+  } catch (e) { logError('notice-mail', e); return null; }
 }
 /**
  * Notes whose mail the allowance holds back (a second new browser within five minutes, two workshops deleted one after the other): they
  * wait here and go out together in the next mail, asked for again every quarter of a minute. Dropped, the stranger who signs in right
- * after the owner's new phone was never mentioned. In memory: a restart within those minutes loses them (the list of devices in the
- * account still shows the browsers).
+ * after the owner's new phone was never mentioned. The same for a mailbox that is away or refuses for now ("451, try again later" is an
+ * ordinary answer): asked again after one, five, fifteen and thirty minutes, given up after an hour. In memory: a restart within that
+ * time loses them (the list of devices in the account still shows the browsers).
  */
 const GATHERED = new Set(['newdevice', 'member', 'gone', 'backup']);
-const gathered = new Map(); let gatherTimer = null; // "kind address" -> { kind, email, list }
-function gather(kind, email, more, first = false) { const k = `${kind} ${email}`; const have = gathered.get(k)?.list ?? []; gathered.set(k, { kind, email, list: (first ? [...more, ...have] : [...have, ...more]).slice(0, 50) }); }
+const NOTICE_AGAIN = [60, 300, 900, 1800].map((s) => s * 1000); const NOTICE_MS = 60 * 60_000;
+const gathered = new Map(); let gatherTimer = null; // "kind address" -> { kind, email, list, tries: refused so often, after: not before, until: given up then }
+function gather(kind, email, more, back = null) {
+  const k = `${kind} ${email}`; const have = gathered.get(k); const o = back ?? have ?? { tries: 0, after: 0, until: Date.now() + NOTICE_MS };
+  gathered.set(k, { ...o, kind, email, list: [...(back ? more : have?.list ?? []), ...(back ? have?.list ?? [] : more)].slice(0, 50) });
+}
 function tellGathered() {
-  for (const [k, { kind, email, list }] of gathered) {
-    gathered.delete(k); // taken out while it is tried; one that arrives meanwhile starts a list of its own
+  const now = Date.now(); const again = () => { gatherTimer ??= setTimeout(() => { gatherTimer = null; tellGathered(); }, 15_000).unref(); };
+  for (const [k, g] of gathered) {
+    if (now > g.until) { gathered.delete(k); logError('notice-lost', { code: g.kind }); continue; }
+    if (!mailReady || g.after > now) { again(); continue; }
+    const { kind, email, list } = g; gathered.delete(k); // taken out while it is tried; one that arrives meanwhile starts a list of its own
     void one('SELECT 1 AS x FROM users WHERE email = ?', [email]).then((there) => !there || sendNotice(email, kind, { devices: list, list }), () => false).then((done) => {
       if (done) return;
-      gather(kind, email, list, true);
-      gatherTimer ??= setTimeout(() => { gatherTimer = null; tellGathered(); }, 15_000).unref();
+      const no = done === null; // held back by the allowance it costs nothing, that one is sure to open again
+      gather(kind, email, list, no ? { tries: g.tries + 1, after: Date.now() + (NOTICE_AGAIN[g.tries] ?? NOTICE_MS), until: g.until } : { ...g, until: Date.now() + NOTICE_MS });
+      again();
     });
   }
 }
@@ -610,7 +659,7 @@ api.use((req, res, next) => (/^\/workshops\/\d+\/(ops|files)$/.test(req.path) ? 
 api.use((req, _res, next) => (configured || req.path === '/health' ? next() : next(new ApiError(503, 'Konto-Dienst nicht eingerichtet (Konfiguration fehlt).', 'not_configured'))));
 
 // Until the tables fit this program no request may meet them (a sign-in then said "Interner Fehler"): "ask again", which the app and the sign-in page know from an outage.
-api.use((req, _res, next) => (tables || req.path === '/health' ? next() : next(new ApiError(503, STARTING, 'db'))));
+api.use((req, _res, next) => (tables || req.path === '/health' ? next() : next(new ApiError(503, starting(), 'db'))));
 
 /** Whether the database answers: SELECT 1 with a limit of 2 s; the result is remembered for 10 s, and questions asked meanwhile share one answer. */
 const DB_CHECK_MS = 2000; const DB_KEEP_MS = 10_000;
@@ -630,7 +679,9 @@ function dbOk() {
 // the build this server hands out (the meta "wb-stand" of the page), read once at start
 const STAND = (() => { try { const m = /name="wb-stand" content="([\w.+-]{1,40})"/.exec(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'public', 'index.html'), 'utf8')); return m ? m[1] : null; } catch { return null; } })();
 let started = false; // the start chain (tables, private accounts, clean-up, printers) has run once
-const STARTING = 'Der Server startet gerade. Gleich geht es weiter.';
+// After two minutes "gleich" is no longer true: tables that never fit (a deploy with a step missing) looked like a short pause to everybody, and nobody said a word.
+const STARTED_AT = Date.now(); const START_LONG_MS = 2 * 60_000; const startsLong = () => Date.now() - STARTED_AT > START_LONG_MS;
+const starting = () => (startsLong() ? 'Der Start dauert länger als gedacht. Sag bitte dem Betreiber der Seite Bescheid.' : 'Der Server startet gerade. Gleich geht es weiter.');
 let tables = false; // ... its first step has: the tables fit this program
 api.get('/health', wrap(async (req, res) => {
   if (!configured) return res.status(503).json({ ok: false, error: 'Konto-Dienst nicht eingerichtet (Konfiguration fehlt).', kind: 'not_configured' });
@@ -645,9 +696,9 @@ api.get('/health', wrap(async (req, res) => {
   const shut = { configured: true, stand: STAND, private: true, mail: mailReady, bereit: started }; // mail: the sign-in page promises a link for a new password only when one can be sent
   const away = () => res.status(503).set('Retry-After', RETRY_S).json({ ok: false, error: DB_AWAY, kind: 'db', db: false, ...(PRIVATE.on ? shut : state) });
   if (!(await dbOk())) return away();
-  if (!tables) return res.status(503).set('Retry-After', RETRY_S).json({ ok: false, error: STARTING, kind: 'db', db: true, ...(PRIVATE.on ? shut : state) });
+  if (!tables) return res.status(503).set('Retry-After', RETRY_S).json({ ok: false, error: starting(), kind: 'db', db: true, ...(PRIVATE.on ? shut : state) });
   // a session that cannot be looked up is "database away", never "signed out" (see currentUser)
-  let u = null; try { u = await currentUser(req); if (u) { await refreshSession(req, res); markDevice(req, res, u.email); /* a session from before the marks: without one the next sign-in on this very device was announced to its owner as a new one */ } } catch (e) { logError('health', e.cause ?? e, req, 503); dbDoubt(); return away(); }
+  let u = null; try { u = await currentUser(req); if (u) await refreshSession(req, res); } catch (e) { logError('health', e.cause ?? e, req, 503); dbDoubt(); return away(); }
   res.json(PRIVATE.on && !u ? { ok: true, db: true, ...shut, user: null } : { ok: true, db: true, ...state, user: u ? userOut(u) : null });
 }));
 api.get('/auth/me', wrap(async (req, res) => { const u = await currentUser(req); res.json({ ok: true, user: u ? userOut(u) : null }); }));
@@ -728,14 +779,10 @@ api.post('/auth/login', wrap(async (req, res) => {
   await throttle(req, 'login', 20);
   // per address only failed attempts count (30 in 15 minutes), separate from password mails, so a few wrong guesses by someone else do not
   // lock the owner out. A browser that has signed in to this address before counts on its own (10): strangers cannot use up its tries.
-  const device = knownDevice(req, email); let u = null;
+  const device = await knownDevice(req, email); let u = null;
   const right = await guess(device ? keyOf('loginfail', `${email}#${device}`) : keyOf('loginfail', email), device ? 10 : 30, async () => {
     u = sameEmail(await one('SELECT id, email, password_hash FROM users WHERE email = ?', [email]), email);
-    // always compare a hash, so the response time does not reveal whether the address exists
-    const valid = await checkPw(req, pw, u?.password_hash ?? DUMMY_HASH, !!device);
-    // a hash of the PHP time is cheaper, so a wrong password was answered four times faster and told that the account exists
-    if (!valid && u?.password_hash && needsRehash(u.password_hash)) await checkPw(req, pw, DUMMY_HASH, !!device);
-    return !!u && !!u.password_hash && valid && allowed(email);
+    return checkSignIn(req, pw, u && allowed(email) ? u.password_hash : null, !!device);
   });
   if (!right) fail(401, 'E-Mail oder Passwort stimmen nicht.', 'credentials');
   let proof = u.password_hash; // from here on only as long as this is the stored hash: a new password set meanwhile wins (see setSession)
@@ -744,6 +791,7 @@ api.post('/auth/login', wrap(async (req, res) => {
     if ((await q('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?', [hash, u.id, proof])).affectedRows === 1) proof = hash;
     // changed by somebody else: a second sign-in at the same moment (the same password, fine) or a new password (then this one is over)
     else { const now = (await one('SELECT password_hash FROM users WHERE id = ?', [u.id]))?.password_hash; if (now && await checkPw(req, pw, now, true)) proof = now; }
+    if (device && proof !== u.password_hash) await markDevice(req, res, email, device); // the same password, only hashed anew: the mark of this browser stays good
   }
   await access.signIn(req, res, u.id, { proof }); // a session, or "Code nötig" with a ticket (second step, zugang.js)
   res.json({ ok: true, user: userOut(await userById(u.id)) });
@@ -824,13 +872,13 @@ api.post('/auth/reset', wrap(async (req, res) => {
   checkNewPassword(pw);
   const who = await linkOwner(token);
   if (who?.first) { // the account is made here: its owner reads this mailbox and is on the list. The link counts once, together with the account or not at all.
-    const hash = await hashPw(req, pw, true); const conn = await pool.getConnection(); let id = 0;
-    try {
-      await conn.beginTransaction();
+    const hash = await hashPw(req, pw, true);
+    const id = await inTransaction(pool, async (conn) => {
       const [{ affectedRows }] = await conn.execute("DELETE FROM pending WHERE token_hash = ? AND password_hash = ''", [sha256(token)]);
-      if (affectedRows === 1) { [{ insertId: id }] = await conn.execute('INSERT INTO users (email, password_hash, name, email_verified) VALUES (?, ?, ?, 1)', [who.email, hash, who.email.split('@')[0].slice(0, 120)]); await conn.execute('DELETE FROM pending WHERE email = ?', [who.email]); }
-      await conn.commit();
-    } catch (e) { await conn.rollback().catch(() => {}); if (e?.code !== 'ER_DUP_ENTRY') throw e; id = 0; } finally { conn.release(); }
+      if (affectedRows !== 1) return 0;
+      const [{ insertId }] = await conn.execute('INSERT INTO users (email, password_hash, name, email_verified) VALUES (?, ?, ?, 1)', [who.email, hash, who.email.split('@')[0].slice(0, 120)]);
+      await conn.execute('DELETE FROM pending WHERE email = ?', [who.email]); return insertId;
+    }).catch((e) => { if (e?.code !== 'ER_DUP_ENTRY') throw e; return 0; });
     if (!id) fail(400, 'Der Link ist ungültig oder abgelaufen.');
     await access.signIn(req, res, id, { quiet: true, proof: hash });
     return res.json({ ok: true, user: userOut(await userById(id)) });
@@ -839,15 +887,13 @@ api.post('/auth/reset', wrap(async (req, res) => {
   if (!r || (PRIVATE.on && !allowed((await one('SELECT email FROM users WHERE id = ?', [r.user_id]))?.email))) fail(400, 'Der Link ist ungültig oder abgelaufen.');
   // Together or not at all, and the account's row first: a sign-in with the old password that is under way waits for this transaction and
   // then finds another hash (setSession, signIn). The link counts once, also when it comes twice at the same moment.
-  const hash = await hashPw(req, pw, true); const conn = await pool.getConnection(); let used = 0; // (true: a living link counts like a known browser, nobody can guess one)
-  try {
-    await conn.beginTransaction();
+  const hash = await hashPw(req, pw, true); // (true: a living link counts like a known browser, nobody can guess one)
+  await inTransaction(pool, async (conn) => {
     await conn.execute('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?', [hash, r.user_id]);
-    [{ affectedRows: used }] = await conn.execute('DELETE FROM resets WHERE token_hash = ?', [sha256(token)]);
-    if (used === 1) for (const table of ['resets', 'sessions', 'second_tickets']) await conn.execute(`DELETE FROM ${table} WHERE user_id = ?`, [r.user_id]);
-    await (used === 1 ? conn.commit() : conn.rollback());
-  } catch (e) { await conn.rollback().catch(() => {}); throw e; } finally { conn.release(); }
-  if (used !== 1) fail(400, 'Der Link ist ungültig oder abgelaufen.');
+    const [{ affectedRows: used }] = await conn.execute('DELETE FROM resets WHERE token_hash = ?', [sha256(token)]);
+    if (used !== 1) fail(400, 'Der Link ist ungültig oder abgelaufen.'); // (takes the new password back as well)
+    for (const table of ['resets', 'sessions', 'second_tickets']) await conn.execute(`DELETE FROM ${table} WHERE user_id = ?`, [r.user_id]);
+  });
   ws.hangUpUser(r.user_id); await access.codesAgain(r.user_id);
   const user = await userById(r.user_id); notice(req, user.email, 'password');
   await access.signIn(req, res, r.user_id, { quiet: true, proof: hash }); // the mailbox stands for the password only: a second step stays on and is asked for now
@@ -942,7 +988,7 @@ if (PRIVATE.on) app.use((req, res, next) => {
   if (!configured) return gate();
   // The tables are being brought up to this program (a deploy; usually a blink, longer while something holds a table): nobody can be
   // told apart yet. Without a cookie it is the sign-in page all the same, with one a calm page that asks again by itself.
-  if (!tables) return cookieOf(req) ? comeBack(req, res, GATE.building, 'Wir bauen gerade kurz um. Gleich geht es weiter.') : gate();
+  if (!tables) return cookieOf(req) ? comeBack(req, res, startsLong() ? GATE.stuck : GATE.building, starting()) : gate();
   // The session cannot be looked up (database away for a moment): 503 for every path, /sw.js included. The sign-in page and the
   // guard worker here told the installed app "signed out": it emptied its stores and reloaded into the sign-in page. With 5xx the
   // browser keeps the worker it has, and that worker shows its stored start page.

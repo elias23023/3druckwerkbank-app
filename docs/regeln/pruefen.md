@@ -17,7 +17,7 @@ Lies das, bevor du prüfst, Prüfungen schreibst oder etwas an `scripts/**` und 
 | irgendetwas | `npm test` (alle `scripts/*-test.mjs`, ohne Browser), `npm run build` |
 | Oberfläche | `node scripts/verify.mjs http://localhost:4173 --testwetter` |
 | Aussehen, Knöpfe, Glas | `pruefen.mjs --app` (Handy), `desktop.mjs pruefen` (Desktop), `blase.mjs` (Reiter), `ungesehen.mjs` (kein WebGL), `lesbar.mjs` (jede Schrift: Größe und Kontrast) |
-| Spalten, Felder, Größen | `raster.mjs`, dann `lesbar.mjs` auch mit „Schrift: Groß“ |
+| Spalten, Felder, Größen | `raster.mjs`, `viel.mjs` (viele Drucke, lange Namen, ohne Wetterdienst), dann `lesbar.mjs` auch mit „Schrift: Groß“ |
 | Bögen und Formulare | `runde-2912.mjs`, `bogen.mjs`; Druck-Bögen: `druckbogen.mjs` (liest nach jedem Schritt den gespeicherten Stand) |
 | Bericht eines Projekts | `album.mjs` |
 | Start | `licht.mjs`; Last in Ruhe: `tempo.mjs` |
@@ -64,4 +64,5 @@ Vor dem Zusammenführen laufen `npm test`, `npm run build`, `verify.mjs`, `pruef
 - Nie geprüft: echte Geräte, ein echter iPhone-Browser, ein echter Bambu-Drucker, Mails hinter dem echten Postfach.
 
 ## Neu (noch einzuordnen)
-- (Platz für Regeln aus den Reparaturen der Runde 5.)
+- Nach Änderungen an Feldern, Schildern oder Bögen laufen `viel.mjs` (viele Drucke, lange Namen, ohne Wetterdienst), `handy.mjs` und `lesbar.mjs --nur bogenbreite`.
+- `mail-test.mjs --port <n>` belegt auch die Ports n+1 bis n+6. Läuft dort ein anderer Server, fallen Prüfungen ohne erkennbaren Grund durch.

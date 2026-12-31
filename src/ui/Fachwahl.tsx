@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { fmtGrams } from '../lib/format';
 import { farbwort } from '../lib/rollenform';
-import { fachName } from '../lib/rollenort';
+import { amsWort, fachName } from '../lib/rollenort';
 import { rollensuche, waehlbar } from '../lib/rollensuche';
 import { FAST_LEER_G } from '../lib/tagwerk';
 import { availableGrams, useStore } from '../store';
@@ -25,7 +25,7 @@ export function Fachwahl({ deviceId, index, onFertig }: { deviceId: string; inde
   const drin = devices.find((d) => d.id === deviceId)?.slots?.find((x) => x.index === index)?.spoolId;
   const alle = useMemo(() => waehlbar(spools, drin).slice().sort((a, b) => a.material.localeCompare(b.material, 'de') || a.label.localeCompare(b.label, 'de')), [spools, drin]);
   const liste = q ? rollensuche(alle, q, { grenze: FAST_LEER_G, farbwort }) : alle;
-  const anderswo = (id: string) => { for (const d of devices) for (const sl of d.slots ?? []) if (sl.spoolId === id && (d.id !== deviceId || sl.index !== index)) return d.id === deviceId ? `jetzt Slot ${sl.index}` : `jetzt ${fachName(d, sl.index)}`; return ''; };
+  const anderswo = (id: string) => { for (const d of devices) for (const sl of d.slots ?? []) if (sl.spoolId === id && (d.id !== deviceId || sl.index !== index)) return d.id === deviceId ? `jetzt Slot ${sl.index}` : `jetzt ${fachName(d, sl.index, devices)}`; return ''; };
   const lege = (id?: string) => { assignSlot(deviceId, index, id); onFertig?.(); };
   return <div className="fachwahl">
     {alle.length >= SUCHE_AB || q ? <input className="input" data-sofort type="search" placeholder="Suchen: Material, Farbe, Name …" aria-label="Rollen durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} /> : null}
@@ -63,9 +63,9 @@ export interface Fachziel { deviceId: string; index: number }
 export function Fachreihe({ spool, value, onChange }: { spool: Pick<Spool, 'colorHex' | 'initialGrams' | 'remainingGrams' | 'reservedGrams'>; value?: Fachziel; onChange: (f?: Fachziel) => void }) {
   const { spools, devices } = useStore(useShallow((s) => ({ spools: s.spools, devices: s.devices }))); const ams = devices.filter((d) => d.slots?.length);
   if (!ams.length) return null;
-  return <div className="fachreihen">{ams.map((d) => <div key={d.id} className="fachreihe" role="group" aria-label={d.name}>
-    <span className="fachreihe__name ellipsis">{d.name}</span>
-    {d.slots!.map((sl) => { const hier = value?.deviceId === d.id && value.index === sl.index, da = hier ? undefined : spools.find((x) => x.id === sl.spoolId); return <button key={sl.index} type="button" className="fachpunkt" aria-pressed={hier} title={da ? da.label : hier ? 'diese Rolle' : 'frei'} aria-label={`${fachName(d, sl.index)}: ${hier ? 'diese Rolle, herausnehmen' : da ? `${da.label} ersetzen` : 'frei'}`} onClick={() => onChange(hier ? undefined : { deviceId: d.id, index: sl.index })}>
+  return <div className="fachreihen">{ams.map((d) => <div key={d.id} className="fachreihe" role="group" aria-label={amsWort(d, devices)}>
+    <span className="fachreihe__name ellipsis" title={amsWort(d, devices)}>{amsWort(d, devices)}</span>
+    {d.slots!.map((sl) => { const hier = value?.deviceId === d.id && value.index === sl.index, da = hier ? undefined : spools.find((x) => x.id === sl.spoolId); return <button key={sl.index} type="button" className="fachpunkt" aria-pressed={hier} title={da ? da.label : hier ? 'diese Rolle' : 'frei'} aria-label={`${fachName(d, sl.index, devices)}: ${hier ? 'diese Rolle, herausnehmen' : da ? `${da.label} ersetzen` : 'frei'}`} onClick={() => onChange(hier ? undefined : { deviceId: d.id, index: sl.index })}>
       {hier ? <Rollenfront spool={spool} /> : da ? <Rollenfront spool={da} /> : <i aria-hidden="true" />}<span>{sl.index}</span>
     </button>; })}
   </div>)}</div>;
@@ -73,6 +73,6 @@ export function Fachreihe({ spool, value, onChange }: { spool: Pick<Spool, 'colo
 
 /** The sheet of one slot (from the field of a world). */
 export function FachSheet({ deviceId, index }: Fachziel) {
-  const d = useStore((s) => s.devices.find((x) => x.id === deviceId)); const { closeSheet } = useStore.getState(); if (!d) return null;
-  return <Sheet title={fachName(d, index)} icon={<ISpool />} onClose={closeSheet} sofort><Fachwahl deviceId={deviceId} index={index} onFertig={closeSheet} /></Sheet>;
+  const devices = useStore((s) => s.devices), d = devices.find((x) => x.id === deviceId); const { closeSheet } = useStore.getState(); if (!d) return null;
+  return <Sheet title={fachName(d, index, devices)} icon={<ISpool />} onClose={closeSheet} sofort><Fachwahl deviceId={deviceId} index={index} onFertig={closeSheet} /></Sheet>;
 }

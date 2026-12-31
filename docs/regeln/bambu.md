@@ -35,6 +35,3 @@ Lies das, bevor du `server/bambu.js`, `server/bambu-reports.js`, `src/lib/bambu.
 - Im Konto-Panel „Diagnose kopieren“ (nur Eigentümer, `GET …/bambu/diagnose`). Das liefert das wirklich Gemeldete ohne Namen, Seriennummern und Adressen (`scrub`). Damit `liveOf` oder `taskOut` anpassen und den Fall in den Test aufnehmen.
 - Tests ohne Drucker: `node scripts/bambu-test.mjs`, `node scripts/rollen-test.mjs`, `node scripts/reports-test.mjs`.
 - Am echten Drucker nie geprüft: Uhr eines laufenden Drucks, eine Zeile je Drucker, Fachwechsel im Druck.
-
-## Neu (noch einzuordnen)
-- (Platz für Regeln aus den Reparaturen der Runde 5.)

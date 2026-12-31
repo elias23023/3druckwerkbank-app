@@ -1,7 +1,7 @@
 // node scripts/bedarf-test.mjs   the material need of the projects against the stock (src/lib/bedarf.ts), without a browser.
 // The cases are the ones of the survey of 30 December (alltag-01): a project's own print must not be counted against it,
 // the need shrinks with what was printed well, two projects on one spool see each other.
-const { werkstattBedarf, projektBedarf, fehlend, bedarfSatz, druckVorschlag } = await import('../src/lib/bedarf.ts');
+const { werkstattBedarf, projektBedarf, fehlend, bedarfSatz } = await import('../src/lib/bedarf.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const g = (n) => `${Math.round(n)} g`;
@@ -70,11 +70,6 @@ b = werkstattBedarf([projekt('a', { pla: NaN }), projekt('b', { pla: -5 })], [ro
 ok('a broken amount counts as no need', b.every((x) => x.need === 0 && x.missing === 0), J(kurz(b)));
 ok('the empty workshop: no line', werkstattBedarf([], [], []).length === 0 && fehlend([], [], []).length === 0);
 
-// ---- what a fresh print proposes ----
-ok('fresh print: the open need, at most what is free', druckVorschlag({ open: 300, own: 0, free: 250 }) === 250 && druckVorschlag({ open: 95, own: 0, free: 795 }) === 95);
-ok('fresh print: what an own print has reserved is already planned', druckVorschlag({ open: 300, own: 200, free: 250 }) === 50);
-ok('fresh print: nothing open or no need: 30 g', druckVorschlag({ open: 0, own: 0, free: 500 }) === 30 && druckVorschlag(undefined) === 30 && druckVorschlag({ open: 100, own: 0, free: 0 }) === 30);
-
 // ---- an archived or deleted project that is opened: reckoned alone (review of round 3, buchung-1) ----
 {
   const weiss = rolle('pla', 250);
@@ -96,7 +91,6 @@ ok('fresh print: nothing open or no need: 30 g', druckVorschlag({ open: 0, own: 
   P = [projekt('regal', { weiss: 300 })];
   b = projektBedarf('regal', P, [weiss, grau], [druck('klein', 'regal', 'grau', { status: 'fertig', result: 'erfolg', gramsUsed: 80, booked: true })]);
   ok('80 g printed well in grey: nothing white is printed, 50 g are still missing', b[0].printed === 0 && b[0].open === 300 && b[0].missing === 50 && bedarfSatz(b[0], g).text === 'fehlen 50 g', J(kurz(b)));
-  ok('and the fresh print still proposes what the white spool holds', druckVorschlag(b[0]) === 250, String(druckVorschlag(b[0])));
   b = projektBedarf('regal', P, [weiss, weissNeu, grau], [druck('nach', 'regal', 'weiss2', { status: 'fertig', result: 'erfolg', gramsUsed: 205, booked: true }), druck('klein', 'regal', 'grau', { status: 'fertig', result: 'erfolg', gramsUsed: 80, booked: true })]);
   ok('205 g from a fresh spool of the same colour (written differently) count, the grey 80 g do not', b[0].printed === 205 && b[0].open === 95 && b[0].missing === 0, J(kurz(b)));
   const ohne = (id, rest) => { const { colorHex: _c, ...r } = rolle(id, rest); return r; };

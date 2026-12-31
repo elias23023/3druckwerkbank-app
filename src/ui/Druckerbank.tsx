@@ -39,7 +39,7 @@ export function Druckerbank({ plaetze, wahl, rest, onWahl, onTat, onRest, pflege
                 </span>
               </button>
               <span className="bank__tat"><button type="button" className={`btn btn--sm${p.primary ? ' btn--primary' : ''}${p.tat === 'planen' ? ' btn--ghost' : ''}${p.tat === 'buchen' ? ' druck-oeffnen' : ''}`} disabled={nurLesen && (p.tat === 'start' || p.tat === 'planen')} {...leseGrund(nurLesen && (p.tat === 'start' || p.tat === 'planen'))} onClick={() => onTat(p)} aria-label={`${p.name}: ${p.knopf}`}>
-                {p.tat === 'start' ? <IPlay width={12} height={12} /> : p.tat === 'planen' ? <IPlus width={12} height={12} /> : null}{p.tat === 'start' && n > 2 ? 'Start eintragen' : p.knopf}
+                {p.tat === 'start' ? <IPlay width={12} height={12} /> : p.tat === 'planen' ? <IPlus width={12} height={12} /> : null}{p.tat === 'start' && n > 2 ? (p.knopf.includes('trotzdem') ? 'Trotzdem starten' : 'Start eintragen') : p.knopf}
               </button></span>
               {z ? <Pflege d={p.id} name={p.name} z={z} /> : null}
             </div>

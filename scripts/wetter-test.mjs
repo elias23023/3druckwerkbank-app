@@ -130,14 +130,14 @@ try {
   ok('weatherAlerts: rain, frost, heat, days by name', () => {
     const al = W.weatherAlerts(data((h) => (h >= 37 && h < 40 ? { precip: 2.4 } : {}), (i) => (i === 0 ? { tmin: -13 } : {})), at(12));
     assert.equal(al.find((a) => a.kind === 'regen').detail, 'etwa 7,2 mm in 3 Stunden ab morgen 13 Uhr');
-    assert.equal(al.find((a) => a.kind === 'frost').detail, 'heute bis -13 °C');
+    assert.equal(al.find((a) => a.kind === 'frost').detail, 'heute bis −13 °C');
     assert(!JSON.stringify(al).includes('Filament trocken lagern'), 'frost says nothing about filament');
     const morgen = W.weatherAlerts(data(undefined, (i) => (i === 1 ? { tmin: -0.3, tmax: 31, uvMax: 8 } : {})), at(12));
     assert.equal(morgen.find((a) => a.kind === 'frost').detail, 'morgen um 0 °C', 'not "bis um 0"');
-    assert.equal(W.rund(-0.3), '0', 'never "-0"'); assert.equal(W.rund(-0.6), '-1');
+    assert.equal(W.rund(-0.3), '0', 'never "-0"'); assert.equal(W.rund(-0.6), '−1');
     assert.match(morgen.find((a) => a.kind === 'hitze').detail, /^morgen bis 31 °C: Drucker nicht in die Sonne/);
     assert.equal(morgen.find((a) => a.kind === 'uv').detail, 'morgen bis UV 8 (sehr hoch)');
-    assert.equal(W.weatherAlerts(data(undefined, (i) => (i === 2 ? { tmin: -4 } : {})), at(12)).find((x) => x.kind === 'frost').detail, 'am Sonntag bis -4 °C');
+    assert.equal(W.weatherAlerts(data(undefined, (i) => (i === 2 ? { tmin: -4 } : {})), at(12)).find((x) => x.kind === 'frost').detail, 'am Sonntag bis −4 °C');
     const alt = W.weatherAlerts(data(undefined, (i) => (i === 0 ? { tmin: -5 } : {})), at(3 * 24 + 12));
     assert.equal(alt.some((a) => a.kind === 'frost'), false, 'a day that is over warns of nothing');
     assert(!al.some((a) => /\d\.\d/.test(a.detail)), 'numbers with a comma');
@@ -166,7 +166,7 @@ try {
   ok('wettersatz', () => {
     assert.equal(L.wettersatz(data((h) => (h === 14 ? { temp: 10 } : {})), at(12, 40)), 'Heute bis 10°, trocken, hell bis 16:23.');
     assert.equal(L.wettersatz(data((h) => (h >= 15 && h < 18 ? { precip: 1.5, precipProb: 80, code: 61 } : {})), at(12, 40)), 'Heute bis 8°, Regen ab 15 Uhr, etwa 5 mm, hell bis 16:23.');
-    assert.equal(L.wettersatz(data((h) => (h >= 27 ? { temp: -2 } : h >= 20 ? { temp: 2 } : {})), at(21, 40)), 'Heute Nacht mindestens -2°, trocken, hell ab 07:00. Frost ab morgen 3 Uhr.');
+    assert.equal(L.wettersatz(data((h) => (h >= 27 ? { temp: -2 } : h >= 20 ? { temp: 2 } : {})), at(21, 40)), 'Heute Nacht mindestens −2°, trocken, hell ab 07:00. Frost ab morgen 3 Uhr.');
     assert.match(L.wettersatz(data((h) => (h >= 12 && h < 34 ? { gust: 94 } : {})), at(12, 40)), /Sturmböen bis 94 km\/h, jetzt bis morgen 10 Uhr\.$/);
     // rain with a pause: the amount is of the wet hours, and "bis 14 Uhr" would say the rain ends there
     const pause = (h) => (h === 12 || h === 13 ? { precip: 2, precipProb: 80, code: 61 } : h >= 18 && h < 22 ? { precip: 2, precipProb: 80, code: 61 } : {});

@@ -65,6 +65,3 @@ Ein neues Bild derselben Insel verlangt neues Messen, sonst sitzt die App danebe
 - `freistellen.mjs` und `inseln.mjs` passen nur zu dieser Serie. `einsetzen.mjs` läuft nur auf dem Branch `baustelle` und braucht die Originale in `../bildstudio`, die nicht im Repo liegen.
 - Bewährt: `nano_banana_pro` in 4K für „nur Licht oder Jahreszeit wechseln“, `gpt_image_2_6` in 4K für ein neues Motiv nach Vorlage. Vorlagen holt Higgsfield am einfachsten über die öffentliche Rohadresse eines Hilfsbranchs (`media_import_url`); den Branch danach löschen lassen.
 - Die Platte einer Cloud-Sitzung läuft bei Bildläufen voll: Zwischendateien im Scratchpad löschen.
-
-## Neu (noch einzuordnen)
-- (Platz für Regeln aus den Reparaturen der Runde 5.)

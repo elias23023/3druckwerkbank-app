@@ -172,7 +172,13 @@ ok('ticked, skipped, without a spool, without an end, or no tasks handed in: no 
   ok('a print started at the printer is a row, under the name of its file', J(reihe([], melde('RUNNING'))) === J([['Vase.3mf', 42, 'noch 3 h 20', undefined, 'd1']]), J(reihe([], melde('RUNNING'))));
   ok('a print both know: one row with the printer\'s numbers', J(reihe([druck('a')], melde('RUNNING'))) === J([['a', 42, 'noch 3 h 20', 'a', 'd1']]), J(reihe([druck('a')], melde('RUNNING'))));
   ok('it pauses: the row says so and does not count down', reihe([druck('a')], melde('PAUSE'))[0][2] === 'pausiert' && reihe([druck('a')], melde('PREPARE'))[0][2] === 'bereitet vor');
-  ok('without a report: the estimate; time is up: book the result', J(reihe([druck('a'), druck('b', { printerId: 'd2', resultDue: true })])) === J([['a', 46, 'noch 54 min', 'a', 'd1'], ['b', 100, 'Ergebnis buchen', 'b', 'd2']]), J(reihe([druck('a'), druck('b', { printerId: 'd2', resultDue: true })])));
+  ok('without a report: the estimate; time is up: book the result', J(reihe([druck('a'), druck('b', { printerId: 'd2', resultDue: true })])) === J([['b', 100, 'Ergebnis buchen', 'b', 'd2'], ['a', 46, 'noch 54 min', 'a', 'd1']]), J(reihe([druck('a'), druck('b', { printerId: 'd2', resultDue: true })])));
+  // (the row that needs the person stood last and was cut at the edge of the field)
+  const drei = reihe([druck('lang', { printerId: 'd2', estimatedMinutes: 600 }), druck('kurz', { printerId: 'd3' }), druck('fertig', { printerId: 'd4', resultDue: true }), druck('pause')], melde('PAUSE')).map((z) => z[0]);
+  ok('the result to book stands first, then the one that pauses, then the soonest end', J(drei) === J(['fertig', 'pause', 'kurz', 'lang']), J(drei));
+  // (one page looks every ten seconds, another at the full minute: "um 23:10 fertig" stood beside "bis 23:09")
+  const enden = [0, 20_000, 59_000].map((d) => laeufe({ devices: geraete, prints: [druck('a')] }, now - d, [{ id: 'SN1', live: { at: now, state: 'RUNNING', percent: 42, remainingMin: 200 } }])[0].ende);
+  ok('the end does not depend on when one looks', enden.every((e) => e === now + 200 * 60_000), J(enden));
   const ueber = [druck('a', { resultDue: true })];
   ok('the estimate is over, the printer still works on it: one row, its own percent, the result stays named', J(reihe(ueber, melde('RUNNING', { percent: 80, remainingMin: 45 }))) === J([['a', 80, 'noch 45 min · Ergebnis offen', 'a', 'd1']]), J(reihe(ueber, melde('RUNNING', { percent: 80, remainingMin: 45 }))));
   ok('the printer PREPARES while a result waits: that is a new print, the old result stays to be booked', J(reihe(ueber, melde('PREPARE')).map((z) => [z[0], z[2]])) === J([['a', 'Ergebnis buchen'], ['Vase.3mf', 'bereitet vor']]), J(reihe(ueber, melde('PREPARE'))));

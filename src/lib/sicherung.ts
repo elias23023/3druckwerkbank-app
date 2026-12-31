@@ -8,7 +8,6 @@
  */
 export type Bereich = 'demo' | 'echt';
 export const BEREICH_NAME: Record<Bereich, string> = { demo: 'beispiel', echt: 'meine-werkstatt' };
-export const BEREICH_WORT: Record<Bereich, string> = { demo: 'Beispiel-Werkstatt', echt: 'Meine Werkstatt' };
 
 /** "3druckwerkbank-meine-werkstatt-2026-12-28.json" (the day in local time: the user reads it) */
 export function sicherungName(bereich: Bereich, at: Date, ext: 'json' | 'zip' = 'json'): string {

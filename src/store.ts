@@ -8,14 +8,15 @@ import { id, nowIso, clamp, fmtGrams, mehr, resultLabel } from './lib/format';
 import { davonHier, flicken } from './lib/sicherung';
 import { projektBedarf } from './lib/bedarf';
 import { aufMorgen, hake, hakenHinweis, wartungHinweis } from './lib/heuteplan';
-import { aufgabeNachDruck, bewegungBeimStart, bewegungNachDruck, druckEnde, bleibendeEntwuerfe, entwuerfeZurueck, projektbilanz, verlaufszeile, type Bewegung } from './lib/buchung';
+import { aufgabeNachDruck, bewegungBeimStart, bewegungNachDruck, druckEnde, bleibendeEntwuerfe, entwuerfeZurueck, projektbilanz, verlaufszeile, zurueckNach, type Bewegung } from './lib/buchung';
 import { abgebucht, beendet, buche, korrigiert, mitWechsel, nachgetragen, wechselVorschlag, type Buchungszusatz, type Druckangaben, type Nachtrag, type Verbrauch } from './lib/druckbuchung.ts';
 import { jetzigeTeile, mitTeilen, nutztRolle, rollenVon, teileLesen, teileVon } from './lib/druckteile.ts';
 import { gruendeLesen } from './lib/druckgrund.ts';
 import { genannt, merke, nachSatz, unterschied, zurueck, type Schritt } from './lib/rueckgaengig';
 import { offer, dropNotice, currentNotice } from './lib/notice';
 import { rolleLeer, druckFilament } from './lib/rollenform';
-import { fachName, ortLesen } from './lib/rollenort';
+import { fachName, ortLesen, slottexte } from './lib/rollenort';
+import { DAUER_HOECHSTENS, zuLang } from './lib/zahl';
 import { aufStand } from './lib/weather';
 import { werkstattSpeicher, type Traeger } from './lib/speicher';
 import { countedBy, merge3, settlePrinter, settleSpool, touchedBy, type Entry } from './lib/zusammenfuehren';
@@ -27,7 +28,7 @@ export const taskDraftKey = (projectId: string) => 'aufgabe:' + projectId;
 export const journalDraftKey = (projectId: string, scope = '') => 'tagebuch:' + JSON.stringify(projectId) + ':' + scope;
 
 export type SheetKind =
-  | { kind: 'projektForm'; projectId?: string }
+  | { kind: 'projektForm'; projectId?: string; /** words already typed in „Neu“: the name of a new one */ titel?: string }
   | { kind: 'spule'; spoolId?: string; /** a new spool for this slot of an AMS */ fach?: { deviceId: string; index: number } }
   | { kind: 'fach'; deviceId: string; index: number }   // choose the spool of one slot from coloured tiles (src/ui/Fachwahl.tsx)
   | { kind: 'geraet'; deviceId: string }
@@ -39,7 +40,7 @@ export type SheetKind =
   | { kind: 'bericht'; reportId: string }
   | { kind: 'einstellungen'; /** open at the field of the place (src/ui/Ort.tsx) */ focus?: 'ort' | /** at the storage of this browser (src/ui/Speicherstand.tsx) */ 'speicher' }
   | { kind: 'ueber' }
-  | { kind: 'neuerDruck'; /** missing: a print without a project ("Druck planen" in the world 3D-Druck) */ projectId?: string; /** the printer it is planned for */ printerId?: string; /** plan this print again: its fields are the start (src/lib/buchung.ts, nochmal) */ vorlage?: string; /** change this waiting print instead of planning a new one */ aendern?: string; /** open with this choice made: 'fertig' = a print that is over already */ wann?: 'reihe' | 'jetzt' | 'fertig' }
+  | { kind: 'neuerDruck'; /** words already typed in „Neu“: its name */ titel?: string; /** missing: a print without a project ("Druck planen" in the world 3D-Druck) */ projectId?: string; /** the printer it is planned for */ printerId?: string; /** plan this print again: its fields are the start (src/lib/buchung.ts, nochmal) */ vorlage?: string; /** change this waiting print instead of planning a new one */ aendern?: string; /** open with this choice made: 'fertig' = a print that is over already */ wann?: 'reihe' | 'jetzt' | 'fertig' }
   | { kind: 'version'; projectId: string; versionId?: string }
   | { kind: 'abschliessen'; projectId: string }
   | { kind: 'projektDetail'; projectId: string; tab: 'meilensteine' | 'aufgaben' | 'versionen' | 'drucke' | 'dateien' | 'material' | 'werkzeuge' | 'notizen' | 'historie' }
@@ -51,11 +52,11 @@ export type SheetKind =
   | { kind: 'ort' }
   | { kind: 'materialrat'; zweck?: import('./lib/materialrat').Zweck }   // which material for what (src/ui/Materialrat.tsx)
   | { kind: 'inseln'; archiv?: boolean; /** the templates instead: a click begins a project from one */ vorlagen?: boolean }   // (Runde 3) every project island at one glance (src/ui/AlleInseln.tsx)
-  | { kind: 'jahrbuch'; /** the year it opens with; without one the newest that has something to show */ year?: number }   // the book of the years and the picture of a year (src/ui/Jahrbuch.tsx)
+  | { kind: 'jahrbuch'; /** the year it opens with; without one the newest that has something to show */ year?: number; /** the page it opens at */ seite?: 'bild' | 'momente' | 'statistik' }   // the book of the years and the picture of a year (src/ui/Jahrbuch.tsx)
   /** what is stored where, and the way to delete the account (src/ui/Datenschutz.tsx) */
   | { kind: 'datenschutz' } | { kind: 'werkstatt' }
   /** an appointment or a reminder (src/forms/TerminForm.tsx); `at`: the moment a new one starts with (ms) */
-  | { kind: 'termin'; terminId?: string; at?: number };
+  | { kind: 'termin'; terminId?: string; at?: number; /** words already typed in „Neu“: its title */ titel?: string };
 
 interface UiState { sheet?: SheetKind; commandOpen: boolean; drafts: Record<string, unknown>; toast?: { id: number; text: string; undo?: boolean; /** how many steps „Rückgängig“ still holds (only when more than one) */ steps?: number }; recent: string[]; spotlight?: { projectId: string; until: number } }
 
@@ -140,10 +141,30 @@ const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback
  *  every object nobody knows (one such value from another member stopped the page of that project in everybody's browser). */
 const teil = <T extends object>(o: T, texte: string[], behalte: string[] = []): T => (Object.entries(o).some(([k, v]) => (texte.includes(k) ? v !== undefined && typeof v !== 'string' : v !== null && typeof v === 'object' && !behalte.includes(k)))
   ? Object.fromEntries(Object.entries(o).filter(([k, v]) => (texte.includes(k) ? typeof v === 'string' : v === null || typeof v !== 'object' || behalte.includes(k)))) as T : o);
+/** The optional fields of an entry by their type: one of the wrong type goes (an object as `openedAt` broke the sheet of that spool, one as `price` made NaN of the costs). An entry without a fault stays the same object. */
+const passend = <T extends object>(o: T, f: { text?: readonly string[]; zahl?: readonly string[]; wahr?: readonly string[] }): T => {
+  let neu: Record<string, unknown> | undefined; const alt = o as Record<string, unknown>;
+  const pruefe = (keys: readonly string[] | undefined, gut: (v: unknown) => boolean) => { for (const k of keys ?? []) if (alt[k] !== undefined && !gut(alt[k])) delete (neu ??= { ...alt })[k]; };
+  pruefe(f.text, (v) => typeof v === 'string'); pruefe(f.zahl, (v) => typeof v === 'number' && Number.isFinite(v)); pruefe(f.wahr, (v) => typeof v === 'boolean');
+  return (neu ?? o) as T;
+};
+const FELDER = {
+  print: { text: ['projectId', 'versionId', 'printerId', 'spoolId', 'kind', 'status', 'startedAt', 'finishedAt', 'waitReason', 'bookedAt', 'takenAt'], zahl: ['gramsUsed'], wahr: ['booked', 'resultDue', 'imported', 'ignored'] },
+  projekt: { text: ['plannedStart', 'plannedEnd', 'archivedAt', 'deletedAt', 'templateOf', 'difficultyReason'], zahl: ['priority', 'difficulty', 'plannedHours'], wahr: ['isTemplate', 'progressManual'] },
+  aufgabe: { text: ['projectId', 'deviceId', 'kind', 'createdAt', 'due', 'doneAt', 'driedBefore'], wahr: ['done', 'skipped'] },
+  rolle: { text: ['openedAt', 'lastDriedAt', 'emptiedAt', 'profile', 'notes', 'bambuUid', 'weighedAt', 'drawnAt', 'heldAt'], zahl: ['price'] },
+  einkauf: { text: ['projectId'], zahl: ['price'], wahr: ['done', 'auto'] },
+  strom: { text: ['at', 'projectId', 'source', 'note'], zahl: ['wh', 'pricePerKwh'] },
+} as const;
 const worte = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const opt = (v: unknown) => (typeof v === 'string' ? v : undefined);
 const oneOf = <T extends string>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
 const DEVICE_STATES = ['bereit', 'druckt', 'wartung', 'offline', 'trocknet', 'verfügbar', 'im Einsatz', 'fehlt'];
+const DRUCKSTAENDE: readonly string[] = ['geplant', 'wartend', 'läuft', 'fertig', 'fehlgeschlagen', 'abgebrochen'];
+/** A moment a page can write down: anything else goes (a date out of the calendar stopped every page that drew it). */
+const zeitpunkt = (v: string | undefined) => (v !== undefined && Number.isFinite(Date.parse(v)) ? v : undefined);
+/** More hours than any printer has: 100 years. */
+const STUNDEN_HOECHSTENS = 876_000;
 const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 /** Bilder nur als eingebettete Bilddaten: eine fremde Adresse würde beim Anzeigen von jedem Browser abgerufen. */
 const IMAGE_DATA = /^data:image\/(jpeg|png|webp|gif|avif);base64,/;
@@ -153,6 +174,11 @@ const fileUrl = (v: unknown) => (typeof v === 'string' && FILE_URL.test(v) ? v :
 // A link on the shopping list: http(s) only and at most 2000 characters, exactly what the server stores (`checkItem`). Anything else is left
 // out here already: the server refuses the whole batch for one such entry, and the workshop would stop saving until the entry is gone.
 const httpUrl = (v: unknown) => (typeof v === 'string' && /^https?:\/\//i.test(v) && v.length <= 2000 ? v : undefined);
+// The link to buy a spool again is typed by hand and may still miss its "https://" (the form only opens http and https). It stays as it
+// was typed, unless it names another scheme.
+const linktext = (v: unknown) => (typeof v === 'string' && v.length <= 2000 && !/^\s*(?!https?:)[a-z][a-z0-9+.-]*:(?!\d)/i.test(v) ? v : undefined);
+/** The slots of an AMS: whole numbers from 1, each one once, and the id of a spool or nothing. */
+const slotsLesen = (v: unknown): Device['slots'] => { if (!Array.isArray(v)) return undefined; const da = new Set<number>(); return arr<{ index: number; spoolId?: string }>(v).filter((x) => Number.isInteger(x.index) && x.index >= 1 && x.index <= 99 && !da.has(x.index) && !!da.add(x.index)).map((x) => (x.spoolId === undefined || okId(x.spoolId) ? x : { index: x.index })); };
 // A spool colour is written into the page as a `background` style. Only a plain hex colour may get there (the colour picker and the list of
 // manufacturer colours give nothing else): with `url(https://…)` in it, every browser that shows the spool would call that foreign address.
 const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -167,9 +193,10 @@ const DEFAULT_ISLAND: Project['island'] = { kind: 'bibliothek', libraryId: 'werk
 /** Fremde Daten (Import, Konto, alter Speicher) so ergänzen, dass die Oberfläche nie auf fehlende Felder trifft. */
 export function normalizeState(j: Partial<PersistedState> | null | undefined, /** all devices, when `j` holds only the changed ones (normalizeOver) */ geraete?: readonly Device[]): Omit<PersistedState, 'weather'> {
   const o = (j ?? {}) as Partial<PersistedState>;
-  const ams = arr<Device>(geraete ?? o.devices).filter((d) => Array.isArray(d.slots) && typeof d.name === 'string').map((d) => d.name);   // (their names stand in old storage places: ortLesen, src/lib/rollenort.ts)
-  const projects = arr<Project>(o.projects).filter((p) => okId(p.id)).map((p) => ({
-    ...p, name: str(p.name, 'Ohne Namen'), description: str(p.description), type: str(p.type, 'Sonstiges / Universal'), areas: arr<string>(undefined).concat(Array.isArray(p.areas) ? p.areas.filter((x) => typeof x === 'string') : []), tags: Array.isArray(p.tags) ? p.tags.filter((x) => typeof x === 'string') : [],
+  // (what the app itself wrote into the storage place of a spool before 31.12.2026: ortLesen, src/lib/rollenort.ts)
+  const alleGeraete = arr<Device>(geraete ?? o.devices), altorte = slottexte(alleGeraete.map((d) => ({ name: str(d.name, 'Gerät'), slots: slotsLesen(d.slots) }))), wolke = alleGeraete.some((d) => !!opt(d.bambuId));
+  const projects = arr<Project>(o.projects).filter((p) => okId(p.id)).map((p) => passend(p, FELDER.projekt)).map((p) => ({
+    ...p, priority: p.priority ?? 2, difficulty: p.difficulty ?? 2, name: str(p.name, 'Ohne Namen'), description: str(p.description), type: str(p.type, 'Sonstiges / Universal'), areas: arr<string>(undefined).concat(Array.isArray(p.areas) ? p.areas.filter((x) => typeof x === 'string') : []), tags: Array.isArray(p.tags) ? p.tags.filter((x) => typeof x === 'string') : [],
     stage: (STAGES.includes(p.stage) ? p.stage : 'Idee') as Project['stage'], progress: clamp(num(p.progress), 0, 100), favorite: !!p.favorite, createdAt: str(p.createdAt, nowIso()), updatedAt: str(p.updatedAt, nowIso()),
     island: p.island && typeof p.island === 'object' && typeof p.island.libraryId === 'string' ? { ...DEFAULT_ISLAND, ...p.island, photoDataUrl: imageData(p.island.photoDataUrl), kind: (p.island.kind === 'eigenes' && imageData(p.island.photoDataUrl) ? 'eigenes' : 'bibliothek') as Project['island']['kind'], frame: { ...DEFAULT_ISLAND.frame, ...(p.island.frame ?? {}) } } : DEFAULT_ISLAND,
     milestones: arr<Milestone>(p.milestones).map((m) => ({ ...teil(m, []), title: str(m.title, 'Meilenstein') })), versions: arr<Version>(p.versions).map((v) => ({ ...teil(v, ['notes', 'dims', 'material', 'settings', 'status', 'createdAt'], ['changes']), label: str(v.label, 'Version'), changes: worte(v.changes) })), files: arr<Project['files'][number]>(p.files).map((f) => ({ ...teil(f, ['kind', 'createdAt']), name: str(f.name, 'Datei'), dataUrl: imageData(f.dataUrl), url: fileUrl(f.url) })), notes: str(p.notes), experiences: Array.isArray(p.experiences) ? p.experiences.filter((x) => typeof x === 'string') : [],
@@ -177,16 +204,16 @@ export function normalizeState(j: Partial<PersistedState> | null | undefined, /*
     modelUrl: httpUrl(p.modelUrl), modelLicence: typeof p.modelLicence === 'string' && p.modelLicence.trim() ? p.modelLicence.slice(0, 200) : undefined,
     beforeArchive: p.beforeArchive && typeof p.beforeArchive === 'object' && STAGES.includes(p.beforeArchive.stage) && p.beforeArchive.stage !== 'Abgeschlossen' ? { stage: p.beforeArchive.stage, progress: clamp(num(p.beforeArchive.progress), 0, 100) } : undefined,
   }));
-  const devices = arr<Device>(o.devices).filter((d) => okId(d.id)).map((d) => ({ ...d, name: str(d.name, 'Gerät'), model: str(d.model), location: str(d.location), kind: (['drucker', 'ams', 'trockner', 'werkzeug'].includes(d.kind) ? d.kind : 'werkzeug') as DeviceKind, status: (DEVICE_STATES.includes(d.status) ? d.status : ['drucker', 'ams', 'trockner'].includes(d.kind) ? 'bereit' : 'verfügbar') as Device['status'], nozzle: opt(d.nozzle), notes: opt(d.notes), parentId: opt(d.parentId), bambuId: opt(d.bambuId), wattage: typeof d.wattage === 'number' && Number.isFinite(d.wattage) && d.wattage >= 0 ? d.wattage : undefined, hoursTotal: Math.max(0, num(d.hoursTotal)), maintenance: arr<Device['maintenance'][number]>(d.maintenance).filter((m) => typeof m.id === 'string').map((m) => ({ ...m, title: str(m.title, 'Wartung'), due: typeof m.due === 'string' ? m.due : new Date().toISOString(), done: !!m.done, note: typeof m.note === 'string' ? m.note.slice(0, 200) : undefined, url: httpUrl(m.url), everyDays: typeof m.everyDays === 'number' && m.everyDays > 0 && m.everyDays < 3660 ? Math.round(m.everyDays) : undefined })), maintenanceUrl: httpUrl(d.maintenanceUrl), slots: Array.isArray(d.slots) ? arr<{ index: number; spoolId?: string }>(d.slots) : undefined }));
-  const spools = arr<Spool>(o.spools).filter((x) => okId(x.id)).map((x) => ({ ...x, label: str(x.label, 'Rolle'), material: str(x.material, 'PLA'), brand: str(x.brand), colorName: str(x.colorName), colorHex: hexColor(x.colorHex, '#888888'), tray: undefined, ...ortLesen(str(x.location), opt(x.tray) || undefined, ams), initialGrams: Math.max(1, num(x.initialGrams, 1000)), remainingGrams: Math.max(0, num(x.remainingGrams)), reservedGrams: Math.max(0, num(x.reservedGrams)), emptiedAt: typeof x.emptiedAt === 'string' ? x.emptiedAt : undefined,
+  const devices = arr<Device>(o.devices).filter((d) => okId(d.id)).map((d) => ({ ...passend(d, { text: ['hoursSetAt'] }), name: str(d.name, 'Gerät'), model: str(d.model), location: str(d.location), kind: (['drucker', 'ams', 'trockner', 'werkzeug'].includes(d.kind) ? d.kind : 'werkzeug') as DeviceKind, status: (DEVICE_STATES.includes(d.status) ? d.status : ['drucker', 'ams', 'trockner'].includes(d.kind) ? 'bereit' : 'verfügbar') as Device['status'], nozzle: opt(d.nozzle), notes: opt(d.notes), parentId: opt(d.parentId), bambuId: opt(d.bambuId), wattage: typeof d.wattage === 'number' && Number.isFinite(d.wattage) && d.wattage >= 0 ? d.wattage : undefined, hoursTotal: clamp(num(d.hoursTotal), 0, STUNDEN_HOECHSTENS), maintenance: arr<Device['maintenance'][number]>(d.maintenance).filter((m) => typeof m.id === 'string').map((m) => ({ ...m, title: str(m.title, 'Wartung'), due: typeof m.due === 'string' ? m.due : new Date().toISOString(), done: !!m.done, note: typeof m.note === 'string' ? m.note.slice(0, 200) : undefined, url: httpUrl(m.url), everyDays: typeof m.everyDays === 'number' && m.everyDays > 0 && m.everyDays < 3660 ? Math.round(m.everyDays) : undefined })), maintenanceUrl: httpUrl(d.maintenanceUrl), slots: slotsLesen(d.slots) }));
+  const spools = arr<Spool>(o.spools).filter((x) => okId(x.id)).map((x) => passend(x, FELDER.rolle)).map((x) => ({ ...x, label: str(x.label, 'Rolle'), material: str(x.material, 'PLA'), brand: str(x.brand), colorName: str(x.colorName), colorHex: hexColor(x.colorHex, '#888888'), tray: undefined, ...ortLesen(str(x.location), opt(x.tray)?.slice(0, 80) || undefined, { slots: altorte, bambu: wolke || !!opt(x.bambuUid) }), reorderUrl: linktext(x.reorderUrl), price: x.price !== undefined && x.price >= 0 ? x.price : undefined, initialGrams: Math.max(1, num(x.initialGrams, 1000)), remainingGrams: Math.max(0, num(x.remainingGrams)), reservedGrams: Math.max(0, num(x.reservedGrams)),
     ...(x.handBookings === undefined ? {} : { handBookings: arr<NonNullable<Spool['handBookings']>[number]>(x.handBookings).filter((b) => b && okId(b.id) && typeof b.at === 'string' && num(b.grams) > 0).map((b) => ({ id: b.id, at: b.at, grams: b.grams, ...(typeof b.note === 'string' && b.note ? { note: b.note } : {}) })) }) }));
-  const prints = arr<PrintJob>(o.prints).filter((x) => okId(x.id)).map((x) => ({ ...x, name: str(x.name, 'Druck'), estimatedMinutes: Math.max(1, num(x.estimatedMinutes, 60)), gramsPlanned: Math.max(0, num(x.gramsPlanned)), queueOrder: num(x.queueOrder), result: x.result && ['erfolg', 'fehldruck', 'nacharbeit'].includes(x.result) ? x.result : undefined, material: typeof x.material === 'string' && x.material ? x.material.slice(0, 60) : undefined, eurPerKg: typeof x.eurPerKg === 'number' && Number.isFinite(x.eurPerKg) && x.eurPerKg >= 0 ? x.eurPerKg : undefined, watts: typeof x.watts === 'number' && Number.isFinite(x.watts) && x.watts > 0 ? x.watts : undefined, notes: opt(x.notes), parts: teileLesen(x.parts), reasons: gruendeLesen(x.reasons), moved: bewegt(x.moved) }));
+  const prints = arr<PrintJob>(o.prints).filter((x) => okId(x.id)).map((x) => passend(x, FELDER.print)).map((x) => ({ ...x, printerId: x.printerId ?? '', kind: x.kind ?? 'final', status: DRUCKSTAENDE.includes(x.status) ? x.status : x.finishedAt ? 'fertig' as const : 'wartend' as const, name: str(x.name, 'Druck'), estimatedMinutes: clamp(num(x.estimatedMinutes, 60), 1, DAUER_HOECHSTENS), startedAt: zeitpunkt(x.startedAt), finishedAt: zeitpunkt(x.finishedAt), gramsPlanned: Math.max(0, num(x.gramsPlanned)), queueOrder: num(x.queueOrder), result: x.result && ['erfolg', 'fehldruck', 'nacharbeit'].includes(x.result) ? x.result : undefined, material: typeof x.material === 'string' && x.material ? x.material.slice(0, 60) : undefined, eurPerKg: typeof x.eurPerKg === 'number' && Number.isFinite(x.eurPerKg) && x.eurPerKg >= 0 ? x.eurPerKg : undefined, watts: typeof x.watts === 'number' && Number.isFinite(x.watts) && x.watts > 0 ? x.watts : undefined, notes: opt(x.notes), parts: teileLesen(x.parts), reasons: gruendeLesen(x.reasons), moved: bewegt(x.moved) }));
   return {
     version: 1, seededAt: typeof o.seededAt === 'string' ? o.seededAt : undefined, projects, devices, spools, prints,
-    tasks: arr<Task>(o.tasks).filter((t) => okId(t.id)).map((t) => ({ ...t, title: str(t.title, 'Aufgabe'), order: num(t.order), kind: t.kind ?? 'allgemein', spoolId: typeof t.spoolId === 'string' ? t.spoolId : undefined })),
-    reports: withId(arr<ArchiveReport>(o.reports), 'r').map((r) => ({ ...teil(r, ['result', 'completedAt', 'projectId'], ['lessons', 'versionsUsed']), result: str(r.result), lessons: worte(r.lessons), versionsUsed: worte(r.versionsUsed) })),
-    appointments: withId(arr<PersistedState['appointments'][number]>(o.appointments).filter((a) => typeof a.at === 'string'), 'a').map((a) => ({ ...a, title: str(a.title, 'Termin'), kind: a.kind === 'erinnerung' ? 'erinnerung' as const : 'termin' as const, allDay: a.allDay === true ? true : undefined, projectId: opt(a.projectId), doneAt: opt(a.doneAt) })), shopping: withId(arr<ShoppingItem>(o.shopping), 'sh').map((x) => ({ ...x, doneAt: opt(x.doneAt), title: str(x.title, 'Eintrag'), qty: str(x.qty, '1'), url: httpUrl(x.url), spoolId: typeof x.spoolId === 'string' ? x.spoolId : undefined })),
-    settings: { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? o.settings : {}), location: place(o.settings?.location), theme: oneOf(o.settings?.theme, ['auto', 'hell', 'dunkel'], DEFAULT_SETTINGS.theme), motion: oneOf(o.settings?.motion, ['auto', 'reduziert', 'voll'], DEFAULT_SETTINGS.motion), season: oneOf<NonNullable<Settings['season']>>(o.settings?.season, ['auto', 'fruehling', 'sommer', 'herbst', 'winter'], 'auto'), firstStepsHidden: o.settings?.firstStepsHidden === true ? true : undefined }, energy: withId(arr<EnergyEntry>(o.energy), 'e'),
+    tasks: arr<Task>(o.tasks).filter((t) => okId(t.id)).map((t) => passend(t, FELDER.aufgabe)).map((t) => ({ ...t, done: !!t.done, title: str(t.title, 'Aufgabe'), order: num(t.order), kind: t.kind ?? 'allgemein', spoolId: typeof t.spoolId === 'string' ? t.spoolId : undefined })),
+    reports: withId(arr<ArchiveReport>(o.reports), 'r').map((r) => ({ ...teil(r, ['result', 'completedAt', 'projectId'], ['lessons', 'versionsUsed']), result: str(r.result), printsTotal: num(r.printsTotal), printsFailed: num(r.printsFailed), gramsUsed: num(r.gramsUsed), hours: num(r.hours), costEur: num(r.costEur), lessons: worte(r.lessons), versionsUsed: worte(r.versionsUsed) })),
+    appointments: withId(arr<PersistedState['appointments'][number]>(o.appointments).filter((a) => typeof a.at === 'string'), 'a').map((a) => ({ ...a, title: str(a.title, 'Termin'), kind: a.kind === 'erinnerung' ? 'erinnerung' as const : 'termin' as const, allDay: a.allDay === true ? true : undefined, projectId: opt(a.projectId), doneAt: opt(a.doneAt) })), shopping: withId(arr<ShoppingItem>(o.shopping), 'sh').map((x) => passend(x, FELDER.einkauf)).map((x) => ({ ...x, done: !!x.done, doneAt: opt(x.doneAt), title: str(x.title, 'Eintrag'), qty: str(x.qty, '1'), url: httpUrl(x.url), spoolId: typeof x.spoolId === 'string' ? x.spoolId : undefined })),
+    settings: { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? o.settings : {}), location: place(o.settings?.location), theme: oneOf(o.settings?.theme, ['auto', 'hell', 'dunkel'], DEFAULT_SETTINGS.theme), motion: oneOf(o.settings?.motion, ['auto', 'reduziert', 'voll'], DEFAULT_SETTINGS.motion), season: oneOf<NonNullable<Settings['season']>>(o.settings?.season, ['auto', 'fruehling', 'sommer', 'herbst', 'winter'], 'auto'), firstStepsHidden: o.settings?.firstStepsHidden === true ? true : undefined }, energy: withId(arr<EnergyEntry>(o.energy), 'e').map((x) => passend(x, FELDER.strom)).filter((x) => x.at !== undefined && x.wh !== undefined).map((x) => (x.pricePerKwh === undefined || !x.source ? { ...x, pricePerKwh: x.pricePerKwh ?? DEFAULT_SETTINGS.pricePerKwh, source: x.source ?? 'messung' } : x)),
   };
 }
 
@@ -249,7 +276,7 @@ export const setAnderesFenster = (fn: (text: string) => boolean, ohne: () => boo
  * The record of the sync, always the one that belongs to the workshop in THIS window (src/lib/speicher.ts, `beleg`). Never read or
  * write the key 3druckwerkbank:live next to this: another window may have put its own there.
  */
-export const abgleichBeleg = { lies: () => speicher.beleg, setze: (text: string | null) => speicher.setzeBeleg(text), kopie: () => speicher.kopie, verdraengt: () => speicher.verdraengt, geschrieben: () => speicher.geschrieben };
+export const abgleichBeleg = { lies: () => speicher.beleg, setze: (text: string | null) => speicher.setzeBeleg(text), kopie: () => speicher.kopie, verdeckt: () => speicher.verdeckt, verdraengt: () => speicher.verdraengt, geschrieben: () => speicher.geschrieben };
 /** Writes now what still waits (before the storage is read elsewhere, before the sync keeps its record). `nochmal`: try again after space was made. */
 export const flushStore = (nochmal = false) => speicher.flush(nochmal);
 if (typeof window !== 'undefined' && typeof document !== 'undefined') { window.addEventListener('pagehide', () => flushStore(true)); window.addEventListener('wb:sichern', () => flushStore()); /* src/ui/ErrorBoundary.tsx */ document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushStore(true); }); }
@@ -268,9 +295,9 @@ export const useStore = create<Store>()(
       const updSpool = (sid: string, fn: (sp: Spool) => Spool) => set((s) => ({ spools: s.spools.map((sp) => (sp.id === sid ? fn(sp) : sp)) }));
       const updDevice = (did: string, fn: (d: Device) => Device) => set((s) => ({ devices: s.devices.map((d) => (d.id === did ? fn(d) : d)) }));
       // ---- prints: every action says what the print was and what it is, the reckoning moves spools and printer (src/lib/druckbuchung.ts) ----
-      const setzeDruck = (vor: PrintJob | undefined, nach: PrintJob | undefined, ende?: string): PrintJob | undefined => {
+      const setzeDruck = (vor: PrintJob | undefined, nach: PrintJob | undefined): PrintJob | undefined => {
         let pr: PrintJob | undefined;
-        set((s) => { const b = buche(vor, nach, s, stempel(), ende); pr = b.print; return { prints: !nach ? s.prints.filter((x) => x.id !== vor?.id) : vor ? s.prints.map((x) => (x.id === nach.id ? (b.print as PrintJob) : x)) : [...s.prints, b.print as PrintJob], spools: b.spools, devices: b.devices }; });
+        set((s) => { const b = buche(vor, nach, s, stempel()), alle = b.andere.length ? s.prints.map((x) => b.andere.find((y) => y.id === x.id) ?? x) : s.prints; pr = b.print; return { prints: !nach ? alle.filter((x) => x.id !== vor?.id) : vor ? alle.map((x) => (x.id === nach.id ? (b.print as PrintJob) : x)) : [...alle, b.print as PrintJob], spools: b.spools, devices: b.devices }; });
         return pr;
       };
       /** The project follows its print: station and milestones, with one line each. Answers what was moved, so that it can be taken back. */
@@ -281,8 +308,12 @@ export const useStore = create<Store>()(
           return { ...np, progress: p.progressManual || !ids.size ? p.progress : suggestedProgress(np), history: [...(b.stage ? [ev('entscheidung', `Station: ${b.stage}`)] : []), ...(letzter ? [ev('meilenstein', `Meilenstein erreicht: ${letzter.title}`, davor.length ? `Damit auch: ${davor.map((m) => m.title).join(', ')}` : undefined)] : []), ...p.history] }; });
         return { ...(b.stage ? { from: war.stage, to: b.stage } : {}), ...(ids.size ? { milestones: [...ids] } : {}) };
       };
-      /** … and back again: only what still stands as the print left it (a station or a tick set by hand since is the person's word). */
-      const bewegeZurueck = (pr: PrintJob) => { const m = pr.moved; if (!pr.projectId || !m) return; const ids = new Set(m.milestones);
+      /**
+       * … and back again: only what still stands as the print left it (a station or a tick set by hand since is the person's word), and
+       * only what no other print of the project has reached as well: that one takes it over, so that taking IT back later is right too.
+       */
+      const bewegeZurueck = (pr: PrintJob) => { const b = zurueckNach(pr, get().prints), m = b?.zurueck; if (b?.erbe) set((s) => ({ prints: s.prints.map((x) => (x.id === b.erbe?.id ? b.erbe : x)) }));
+        if (!pr.projectId || !m) return; const ids = new Set(m.milestones);
         updProject(pr.projectId, (p) => { if (p.archivedAt) return p; const zurueckAuf = m.from && p.stage === m.to ? m.from : undefined, milestones = p.milestones.map((x) => (ids.has(x.id) && x.done ? { ...x, done: false } : x)), np = { ...p, milestones, ...(zurueckAuf ? { stage: zurueckAuf } : {}) };
           const zeilen = [...(zurueckAuf ? [`Station: ${m.to}`] : []), ...p.milestones.filter((x) => ids.has(x.id)).map((x) => `Meilenstein erreicht: ${x.title}`)];
           const history = p.history.filter((h) => { const i = zeilen.indexOf(h.title); if (i >= 0) zeilen.splice(i, 1); return i < 0; });
@@ -299,7 +330,7 @@ export const useStore = create<Store>()(
       const schrittNach = (pr: PrintJob) => { const pj = get().projects.find((x) => x.id === pr.projectId); if (!pj || pr.status !== 'fertig') return; const moved = bewege(pj.id, bewegungNachDruck(pj, pr, get().prints)); if (moved) set((s) => ({ prints: s.prints.map((x) => (x.id === pr.id ? { ...x, moved } : x)) })); };
       /** The spools and the amount of a plan: `parts` where they fit the two old fields (or those are missing), else the old fields (a copy of a print with another spool laid over it). */
       const plan = (p: { spoolId?: string; gramsPlanned?: number; parts?: PrintPart[] }) => mitTeilen(p.parts?.length && p.spoolId === undefined && !p.gramsPlanned ? p.parts : teileVon({ spoolId: p.spoolId, gramsPlanned: p.gramsPlanned, parts: p.parts }));
-      const nein = (error: string): Antwort => ({ ok: false, error });
+      const nein = (error: string): Antwort => ({ ok: false, error }), ZU_LANG = 'Die Dauer ist zu lang. Höchstens 30 Tage.';
       const drucker = (did: string) => get().devices.find((d) => d.id === did && d.kind === 'drucker');
       const weggelegt = (ids: string[]) => get().spools.find((x) => ids.includes(x.id) && x.emptiedAt);
       const ersterDruck = () => (get().prints.some((o) => o.booked) ? {} : { bookedAt: nowIso() });
@@ -554,7 +585,7 @@ export const useStore = create<Store>()(
         importPrint: (p) => { set((s) => ({ prints: [...s.prints, { ...p, id: id('pr'), queueOrder: 0 }] })); get().toast('Der Druck liegt im Eingang der Druckwelt'); },
         enqueuePrint: (p) => {
           const nid = id('pr');
-          setzeDruck(undefined, { ...p, ...plan(p), id: nid, status: 'wartend', queueOrder: Math.max(0, ...get().prints.filter((x) => x.status === 'wartend' || x.status === 'läuft').map((x) => x.queueOrder + 1)) });
+          setzeDruck(undefined, { ...p, ...plan(p), estimatedMinutes: clamp(p.estimatedMinutes, 1, DAUER_HOECHSTENS), id: nid, status: 'wartend', queueOrder: Math.max(0, ...get().prints.filter((x) => x.status === 'wartend' || x.status === 'läuft').map((x) => x.queueOrder + 1)) });
           if (p.projectId) get().addHistory(p.projectId, 'druck', `${p.kind === 'test' ? 'Testdruck' : 'Finaldruck'} geplant: ${p.name}`);
           return nid;
         },
@@ -564,6 +595,7 @@ export const useStore = create<Store>()(
           if (get().prints.some((x) => x.printerId === d.id && x.status === 'läuft')) return nein(`Auf „${d.name}“ läuft schon ein Druck.`);
           if (leer) return nein(`„${leer.label}“ ist als aufgebraucht abgelegt. Wähle eine andere Rolle.`);
           if (!Number.isFinite(ab) || ab > Date.now() + 60_000) return nein('Der Start liegt in der Zukunft.');
+          if (zuLang(p.estimatedMinutes)) return nein(ZU_LANG);
           const nid = id('pr'); setzeDruck(undefined, { ...p, ...s, id: nid, status: 'läuft', startedAt: new Date(Math.min(ab, Date.now())).toISOString(), estimatedMinutes: Math.max(1, p.estimatedMinutes), queueOrder: 0 });
           const pj = get().projects.find((x) => x.id === p.projectId); if (pj) bewege(pj.id, bewegungBeimStart(pj));
           return { ok: true, id: nid };
@@ -574,7 +606,10 @@ export const useStore = create<Store>()(
           if (!Number.isFinite(ende)) return nein('Wann war der Druck fertig?');
           if (ende > Date.now() + 60_000) return nein('Das Ende liegt in der Zukunft.');
           if (!(n.minutes > 0)) return nein('Wie lange hat der Druck gedauert?');
-          const nid = id('pr'), pr = setzeDruck(undefined, { ...nachgetragen({ ...n, endedAt: new Date(Math.min(ende, Date.now())).toISOString() }, nid), ...ersterDruck() }, n.endedAt); if (pr) nachErgebnis(pr);
+          if (zuLang(n.minutes)) return nein(ZU_LANG);
+          const nid = id('pr'), neu = nachgetragen({ ...n, endedAt: new Date(Math.min(ende, Date.now())).toISOString() }, nid), uhr = stempel();
+          // (a device whose clock runs ahead: booked now, by the common clock, or a spool weighed later would not contain it)
+          const pr = setzeDruck(undefined, { ...neu, takenAt: (neu.takenAt ?? '') > uhr ? uhr : neu.takenAt, ...ersterDruck() }); if (pr) nachErgebnis(pr);
           return { ok: true, id: nid };
         },
         startNextPrint: (printerId) => {
@@ -590,6 +625,7 @@ export const useStore = create<Store>()(
           if (ab !== undefined && !Number.isFinite(ab)) return nein('Wann hat der Druck begonnen?');
           if (ab !== undefined && ab > Date.now() + 60_000) return nein('Der Start liegt in der Zukunft.');
           if (minutes !== undefined && !(minutes > 0)) return nein('Wie lange dauert der Druck?');
+          if (zuLang(minutes)) return nein(ZU_LANG);
           const nach: PrintJob = { ...p, ...(ab === undefined ? {} : { startedAt: new Date(ab).toISOString() }), ...(minutes === undefined ? {} : { estimatedMinutes: Math.max(1, Math.round(minutes)) }) };
           setzeDruck(p, { ...nach, resultDue: Date.now() - Date.parse(nach.startedAt ?? '') >= nach.estimatedMinutes * 60_000 || undefined }); return { ok: true, id: prid };
         },
@@ -621,7 +657,7 @@ export const useStore = create<Store>()(
         updatePrint: (prid, patch) => {
           const p = get().prints.find((x) => x.id === prid); if (!p || p.booked || p.status !== 'wartend') return;
           // (the old reservations go back to their spools, the new ones are taken; the same spool: only the difference shows)
-          setzeDruck(p, { ...p, name: patch.name, kind: patch.kind, printerId: patch.printerId, versionId: patch.versionId, estimatedMinutes: Math.max(1, patch.estimatedMinutes), ...plan(patch) });
+          setzeDruck(p, { ...p, name: patch.name, kind: patch.kind, printerId: patch.printerId, versionId: patch.versionId, estimatedMinutes: clamp(patch.estimatedMinutes, 1, DAUER_HOECHSTENS), ...plan(patch) });
         },
         finishPrint: (prid, result, gramsUsed, extra = {}) => {
           const p = get().prints.find((x) => x.id === prid); if (!p || p.booked || p.status !== 'läuft' || !result) return;
@@ -637,6 +673,7 @@ export const useStore = create<Store>()(
           if (ende !== undefined && !Number.isFinite(ende)) return nein('Wann war der Druck fertig?');
           if (ende !== undefined && ende > Date.now() + 60_000) return nein('Das Ende liegt in der Zukunft.');
           if (a.minutes !== undefined && !(a.minutes > 0)) return nein('Wie lange hat der Druck gedauert?');
+          if (zuLang(a.minutes)) return nein(ZU_LANG);
           if (a.printerId !== undefined && a.printerId !== p.printerId && !drucker(a.printerId)) return nein('Diesen Drucker gibt es nicht mehr.');
           const pr = setzeDruck(p, korrigiert(p, a)) as PrintJob, anders = pr.result !== p.result || pr.status !== p.status || pr.kind !== p.kind, pid = p.projectId;
           if (pid && abgebucht(p)) {
@@ -656,8 +693,8 @@ export const useStore = create<Store>()(
           setzeDruck(p, undefined);
           if (p.projectId) {
             // (its own lines go with it: the result and the planning; the newest planning before its start, an equally named print keeps its own)
-            const geplant = `${p.kind === 'test' ? 'Testdruck' : 'Finaldruck'} geplant: ${p.name}`, bis = Date.parse(p.startedAt ?? nowIso()) + 5000, ergebnis = druckZeile(p), alt = offeneAufgabe(p);
-            updProject(p.projectId, (x) => { const e = x.history.findIndex(ergebnis), g = x.history.findIndex((h) => h.title === geplant && Date.parse(h.at) <= bis); return e < 0 && g < 0 ? x : { ...x, history: x.history.filter((_, i) => i !== e && i !== g) }; });
+            const geplant = `${p.kind === 'test' ? 'Testdruck' : 'Finaldruck'} geplant: ${p.name}`, bis = Date.parse(p.startedAt ?? nowIso()) + 5000, ergebnis = druckZeile(p), alt = offeneAufgabe(p), zugeordnet = p.imported === false ? `Druck zugeordnet: ${p.name}` : undefined;
+            updProject(p.projectId, (x) => { const e = x.history.findIndex(ergebnis), g = x.history.findIndex((h) => h.title === geplant && Date.parse(h.at) <= bis), z = x.history.findIndex((h) => h.title === zugeordnet); return e < 0 && g < 0 && z < 0 ? x : { ...x, history: x.history.filter((_, i) => i !== e && i !== g && i !== z) }; });
             const da = get().tasks.find(alt); if (da) set((s) => ({ tasks: s.tasks.filter((t) => t !== da) }));
             bewegeZurueck(p); berichtNach(p.projectId);
           }
@@ -735,8 +772,8 @@ export const useStore = create<Store>()(
       wrap('startDrying', (_sid: string, profile: { temp: number; hours: number }) => `Trocknung eingetragen: ${profile.temp} °C, ${profile.hours} h`);
       wrap('retireSpool', (sid: string, on?: boolean) => { const name = get().spools.find((x) => x.id === sid)?.label ?? 'Rolle'; return on === false ? `„${name}“ steht wieder im Bestand` : `„${name}“ als aufgebraucht abgelegt`; });
       // a slot: the hint says what lies there now and what had to leave it
-      wrap('assignSlot', (did: string, index: number, sid?: string) => { const d = get().devices.find((x) => x.id === did), war = d?.slots?.find((x) => x.index === index)?.spoolId, name = (x?: string) => get().spools.find((y) => y.id === x)?.label; const wo = fachName(d ?? { name: '' }, index); return sid ? `„${name(sid) ?? 'Rolle'}“ liegt in ${wo}${war && war !== sid && name(war) ? `, „${name(war)}“ ist draußen` : ''}` : war && name(war) ? `„${name(war)}“ aus ${wo} genommen` : `${wo} ist leer`; });
-      wrap('takeOut', (sid: string) => { const sp = get().spools.find((x) => x.id === sid); return `„${sp?.label ?? 'Rolle'}“ aus dem AMS genommen${sp?.location ? ` (${sp.location})` : ''}`; });
+      wrap('assignSlot', (did: string, index: number, sid?: string) => { const d = get().devices.find((x) => x.id === did), war = d?.slots?.find((x) => x.index === index)?.spoolId, name = (x?: string) => get().spools.find((y) => y.id === x)?.label; const wo = fachName(d ?? { name: '' }, index, get().devices); return sid ? `„${name(sid) ?? 'Rolle'}“ liegt in ${wo}${war && war !== sid && name(war) ? `, „${name(war)}“ ist draußen` : ''}` : war && name(war) ? `„${name(war)}“ aus ${wo} genommen` : `${wo} ist leer`; });
+      wrap('takeOut', (sid: string) => { const sp = get().spools.find((x) => x.id === sid); return `„${sp?.label ?? 'Rolle'}“ aus dem ${sp?.tray ? 'Drucker' : 'AMS'} genommen${sp?.location ? ` (${sp.location})` : ''}`; });
       wrap('deleteDevice', (did: string) => `„${get().devices.find((d) => d.id === did)?.name ?? 'Gerät'}“ gelöscht`);
       wrap('deleteTask', (tid: string) => `${genannt(get().tasks.find((t) => t.id === tid)?.title, 'Aufgabe')} gelöscht`);
       { const summe = (v: Verbrauch, sonst: number) => (Array.isArray(v) ? v.reduce((n: number, x: { grams: number }) => n + Math.max(0, x.grams || 0), 0) : Number.isFinite(v) && (v as number) >= 0 ? (v as number) : sonst), der = (prid: string) => get().prints.find((x) => x.id === prid);
@@ -773,7 +810,11 @@ export const useStore = create<Store>()(
         const book = api.bookConsumption; api.bookConsumption = (sid, grams, note) => { const war = !!leer(sid); book(sid, grams, note); nachBuchung(sid, war); };
         // (a print with several spools: the first one it emptied; the others say it themselves in the material world)
         const danach = <A extends unknown[], R>(fn: (...a: A) => R) => (...a: A): R => { const war = new Set(get().spools.filter((x) => leer(x.id)).map((x) => x.id)), r = fn(...a), sp = get().spools.find((x) => leer(x.id) && !war.has(x.id)); if (sp) nachBuchung(sp.id, false); return r; };
-        api.finishPrint = danach(api.finishPrint); api.cancelPrint = danach(api.cancelPrint); api.enterPastPrint = danach(api.enterPastPrint); api.correctPrint = danach(api.correctPrint); }
+        api.finishPrint = danach(api.finishPrint); api.cancelPrint = danach(api.cancelPrint); api.enterPastPrint = danach(api.enterPastPrint); api.correctPrint = danach(api.correctPrint);
+        // (the other way round: grams come back to a spool that was put away as used up, and nobody would ever see them there)
+        const zurueck = <A extends unknown[], R>(fn: (...a: A) => R) => (...a: A): R => { const war = new Map(get().spools.map((x) => [x.id, x.remainingGrams])), r = fn(...a), da = (id: string) => get().spools.find((x) => x.id === id && x.emptiedAt && !rolleLeer(x.remainingGrams)), sp = get().spools.find((x) => da(x.id) && x.remainingGrams > (war.get(x.id) ?? Infinity)); if (!sp) return r;
+          const n = offer(`Auf ${sp.label} sind wieder ${Math.round(sp.remainingGrams)} g`, 'Wieder in den Bestand', () => { dropNotice(n); if (da(sp.id)) get().retireSpool(sp.id, false); }), off = useStore.subscribe(() => { if (currentNotice()?.id !== n) off(); else if (!da(sp.id)) { dropNotice(n); off(); } }); return r; };
+        api.correctPrint = zurueck(api.correctPrint); api.removePrint = zurueck(api.removePrint); }
       // ---- Ende Runde 3: material (aufgebraucht) ----
       wrap('removeFile', () => 'Datei entfernt');
       // a ticked entry leaves the open ones (src/ui/Einkaufszeilen.tsx): it can be taken back; taking a tick off is its own undo
@@ -814,7 +855,7 @@ if (!gewandelt) gelesen();
 useStore.persist.onFinishHydration(gelesen); // (read again because another window wrote: what waited here was laid over it and is written now)
 // The record of the sync speaks of the workshop that stands beside it. Without that workshop (reset in another window, unreadable) it
 // says "everything was deleted here", and the next sync would delete it all in the account, for every member: such a record goes.
-if (!isDemo && (!speicher.gefunden || speicher.beleg === null)) try { localStorage.removeItem('3druckwerkbank:live'); } catch { /* no storage */ }
+if (!isDemo && (!speicher.gefunden || speicher.beleg === null) && !speicher.verdeckt) try { localStorage.removeItem('3druckwerkbank:live'); } catch { /* no storage */ }
 /** Stands the workshop in the browser's storage? (src/lib/live.ts keeps no record beside a missing one) */
 export const storeStands = () => { try { return Object.hasOwn(localStorage, storageName); } catch { return false; } };
 

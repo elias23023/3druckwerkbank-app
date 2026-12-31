@@ -8,7 +8,8 @@ assert.equal(projekteSatz([p('Druck', 90), p('Druck', 20), p('Konstruktion', 10)
 assert.equal(projekteSatz([p('Druck', 40), p('Idee', 0), p('Idee', 0)]), 'Eins in Arbeit, zwei Ideen warten.');
 assert.equal(projekteSatz([p('Druck', 100), p('Druck', 90)]), 'Zwei in Arbeit, eins ist fertig.');
 assert.equal(projekteSatz([p('Idee', 0)]), 'Eine Idee wartet.');
-assert.equal(projekteSatz([p('Druck', 40), p('Planung', 0), p('Idee', 0)]), 'Eins in Arbeit, zwei geplant.', 'counts as the sign of the island does');
+assert.equal(projekteSatz([p('Druck', 40), p('Planung', 0), p('Idee', 0)]), 'Eins in Arbeit, eins geplant, eine Idee.', 'an idea is not planned');
+assert.equal(projekteSatz([p('Planung', 0), p('Idee', 0), p('Idee', 0)]), 'Eins geplant, zwei Ideen.');
 assert.equal(projekteSatz([weg(2026), p('Druck', 90, { deletedAt: 'x' }), p('Druck', 90, { isTemplate: true }), p('Druck', 50)]), 'Eins in Arbeit.', 'archived, deleted and templates do not count');
 assert.equal(archivSatz([], now), 'Was fertig wird, bekommt hier seinen Platz.');
 assert.equal(archivSatz([weg(2026)], now), 'Ein Projekt fertig, in diesem Jahr.');

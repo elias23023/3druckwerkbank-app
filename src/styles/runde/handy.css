@@ -208,6 +208,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%;   /* (turned to l
 
 /* ---- Projekte ---- search and filter from eight projects on */
 .m-shell .m-main .m-projektwahl { flex-wrap: wrap; }
+@media (max-width: 420px) { .m-shell .m-main .m-projektwahl:has(> :nth-child(5)) { display: grid; grid-template-columns: repeat(3, auto); } }   /* (all five filters: three and two, the fifth stood alone) */
 
 /* ---- the round "+" ---- beside the bar of tabs, as high as it: it covers nothing, and the bar is narrower on every page alike */
 .m-shell { --m-plus: 60px; }
@@ -224,3 +225,45 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%;   /* (turned to l
 /* the list of machines: name and marks take a second line instead of running under „Bearbeiten“ */
 .m-shell .dev-row { min-width: 0; }
 .m-shell .dev-row > .row { flex-wrap: wrap; row-gap: 2px; }
+
+/* ---- Runde 5, second reading (31.12.) ---- */
+/* no page and no sheet of the phone can be pulled sideways. The names themselves break (file names have no spaces); this is the
+   net under them. Looked after by scripts/wasser/handy.mjs. */
+.m-shell :is(.m-main, .sheet__body) { overflow-x: hidden; }
+.m-shell { overflow-wrap: break-word; }   /* a word longer than its line breaks, whatever sentence it stands in; no word is squeezed by it */
+.m-shell .m-main .m-row > :is(.grow, .col), .m-shell .m-main .m-row > .col > .row > b:first-child { min-width: 0; overflow-wrap: anywhere; }
+.m-shell .m-wort { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+
+/* a hint covers nothing one needs: over an open sheet it stands above it (Sheet.tsx says where), and the page has room at its
+   end to be rolled out from under it (Toast.tsx) */
+.m-shell.m-shell[data-bogen] .toast.toast { bottom: var(--bogen-hinweis, 80px); margin-bottom: 0; }
+.m-shell[data-hinweis] .m-main::after { content: ""; flex: none; height: 58px; grid-column: 1 / -1; }
+/* the line for a new task stays in view when its row was added: above the bar and above the keyboard */
+.m-shell .m-main .heute-neu { scroll-margin-bottom: max(calc(var(--m-leiste, 70px) + 74px), calc(var(--tastatur, 0px) + 12px)); }
+
+/* very little width: "seit gestern" goes under the words of its row instead of leaving them two letters per line */
+@media (max-width: 339px) {
+  .m-shell :is(.m-wisch__blatt, .m-termin):has(.m-wann) { flex-wrap: wrap; row-gap: 4px; }
+  .m-shell :is(.m-wisch__blatt, .m-termin):has(.m-wann)::after { content: ""; order: 1; flex: 0 0 100%; height: 0; margin-top: -4px; }   /* (the end of the first line) */
+  .m-shell .m-row :is(.check, .dot) ~ .m-wann { order: 2; margin-left: 36px; margin-right: auto; }
+  .m-shell .m-row .dot ~ .m-wann { margin-left: 18px; }
+  .m-shell .m-row .m-wann::after { content: ""; }
+}
+@media (max-width: 400px) {
+  :root[data-schrift-gross] .m-shell :is(.m-wisch__blatt, .m-termin):has(.m-wann) { flex-wrap: wrap; row-gap: 4px; }
+  :root[data-schrift-gross] .m-shell :is(.m-wisch__blatt, .m-termin):has(.m-wann)::after { content: ""; order: 1; flex: 0 0 100%; height: 0; margin-top: -4px; }
+  :root[data-schrift-gross] .m-shell .m-row :is(.check, .dot) ~ .m-wann { order: 2; margin-left: 36px; margin-right: auto; }
+  :root[data-schrift-gross] .m-shell .m-row .dot ~ .m-wann { margin-left: 18px; }
+}
+
+/* words that ended in dots take a second line: the title of a sheet, the weather in the card of the day, what a tile opens */
+.m-shell .sheet .sheet__head h2 { min-width: 0; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; line-height: 1.2; }
+/* (with tabs or steps under it the title changes at every tap: two lines of this size are no higher than the button beside them, so
+   the row below stays where it is) */
+.m-shell .sheet:has(.sheet__body > :is(.tabs, .steps)) .sheet__head h2 { font-size: 16px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.m-shell .sheet .tile { hyphens: auto; }
+.m-shell .m-today :is(.tk__wort, .tk__ort) { white-space: normal; text-wrap: balance; line-height: 1.25; }
+.m-shell .m-neu .m-kachel > span { white-space: normal; line-height: 1.25; }
+@media (max-width: 339px) { :root[data-schrift-gross] .m-shell .m-main > .wx-tabs button { padding-inline: 4px; } }
+/* four buttons in two columns under a report: at 320 px with large type the longest is wider than its half */
+@media (max-width: 359px) { .m-shell .sheet:has(.album) .sheet__foot .btn { padding-inline: 6px; white-space: normal; line-height: 1.15; } }

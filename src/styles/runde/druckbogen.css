@@ -41,13 +41,19 @@
 .druckrollen__fuss { min-height: 34px; justify-content: space-between; gap: 10px; }
 .druckrollen__summe { margin-left: auto; padding-right: 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .druckrollen__fach, .fachkachel > .druckrollen__fach { font-size: var(--g-12); opacity: .84; }
-/* (thirty spools must not push the rest of the form away: the tiles roll in their own window) */
-.druckrollen__wahl > .fachwahl__kacheln { max-height: 292px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; margin: -2px; }
+/* (thirty spools must not push the rest of the form away: two rows stand there, this line opens the rest) */
+.druckrollen__alle { align-self: flex-start; min-height: 34px; }
 
 /* sentences and small rows of the two sheets */
 .druck-hinweis, .druck-damals, .druck-folgen { margin: 0; }
 .druck-hinweis .link, .druck-folgen .link, .sheet p > .link { font-size: inherit; }
 .druck-folgen { display: flex; flex-direction: column; gap: 2px; }
+/* how long and until when: a date and time needs more room than half a narrow sheet, then it takes a line of its own */
+.dauer-ende { display: flex; flex-wrap: wrap; }
+.dauer-ende > .field { flex: 1 1 5.5em; min-width: 0; }
+.dauer-ende > .field:last-child { flex: 2 1 14.5em; }
+/* how a duration is read while it is typed: beside its label, so the row keeps its height */
+.field__neben { font-weight: 600; white-space: nowrap; }
 .druck-art { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; }
 .druck-weg.druck-weg { display: grid; min-width: 100%; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .stage .sheet .druck-weg > button { min-height: 38px; font-size: 14px; }
@@ -68,6 +74,9 @@
   .druckkopf__uhr { width: 112px; height: 112px; }
   .druck-art { grid-template-columns: minmax(0, 1fr); }
   .druck-weg.druck-weg { grid-auto-columns: auto; }   /* (three words of different length in 312 px: each as wide as it is) */
-  .m-shell .sheet .druck-weg > button { white-space: nowrap; font-size: 13.5px; }
+  .m-shell .sheet .druck-weg > button { white-space: nowrap; font-size: 13.5px; min-width: 0; }
   .druckrolle__menge > .input { width: 72px; }
 }
+/* narrower, or with large type: the words break inside their part instead of making the sheet roll sideways */
+@media (max-width: 374px) { .m-shell .sheet .druck-weg > button { white-space: normal; line-height: 1.2; padding-inline: 2px; } }
+@media (max-width: 480px) { :root[data-schrift-gross] .m-shell .sheet .druck-weg.druck-weg { grid-auto-columns: minmax(0, auto); } :root[data-schrift-gross] .m-shell .sheet .druck-weg > button { white-space: normal; line-height: 1.2; padding-inline: 2px; } }

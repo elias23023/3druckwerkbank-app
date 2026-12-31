@@ -10,6 +10,14 @@
 .ws-chip__zahl { min-width: 16px; padding: 0 4px; font-variant-numeric: tabular-nums; }
 .m-shell .ws-chip__nur, .m-shell .ws-chip__zahl { height: 13px; font-size: var(--g-12); padding: 0 4px; }
 .m-shell .ws-chip__zahl { min-width: 13px; padding: 0 3px; }
+/* (320 px, or "Schrift: Groß" on 360 px: "Meine Werkstatt" pushed the button of the account out of the picture. The name gives
+   way on every phone: what a workshop is called is not known here) */
+.m-shell .m-head .workshop-mark { min-width: 0; flex: 0 1 auto; }
+.m-shell .m-head .workshop-mark > .ws-chip { min-width: 0; flex: 0 1 auto; }
+.m-shell .m-head .workshop-mark :is(.workshop-area, .workshop-name) { min-width: 0; max-width: 100%; }
+.m-shell .m-head .workshop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-shell .m-head :is(.workshop-home, .head-tools) { flex: none; }
+@media (max-width: 374px) { .m-shell .m-head { padding-inline: 10px; gap: 4px; } .m-shell .m-head .workshop-mark > .ws-chip { padding-inline: 5px 8px; } }
 
 /* -- the workshops as rows (the sheet behind the chip, the workshop sheet, the row in the account sheet) */
 .ws-wahl { display: flex; flex-direction: column; gap: 6px; }

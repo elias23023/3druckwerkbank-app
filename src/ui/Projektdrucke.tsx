@@ -32,15 +32,21 @@ function Druckreihe({ d, farbe, tag }: { d: Projektdruck; farbe?: string; tag: b
   );
 }
 
+/** How far a need is printed (green) and planned (amber). One bar for the panel and the sheet: the sheet had one of its own whose amber meant "reserved by anybody". */
+export function Bedarfsbalken({ need, printed, own }: { need: number; printed: number; own: number }) {
+  const t = (n: number) => `${Math.min(100, Math.max(0, (n / Math.max(1, need)) * 100))}%`;
+  return <span className="pbedarf__balken" aria-hidden><i style={{ width: t(printed) }} title="gedruckt" /><i data-teil="plan" style={{ width: t(Math.min(own, need - Math.min(need, printed))) }} title="geplant" /></span>;
+}
+
 /** One need of the project: how much of it is printed, what is planned, and whether the spool holds the rest. */
 function Bedarfsreihe({ sp, need, printed, own, missing, open, free }: { sp: Spool; need: number; printed: number; own: number; missing: number; open: number; free: number }) {
-  const openSheet = useStore((s) => s.openSheet), t = (n: number) => `${Math.min(100, Math.max(0, (n / Math.max(1, need)) * 100))}%`;
+  const openSheet = useStore((s) => s.openSheet);
   const satz = missing > 0 ? `Es fehlen ${fmtGrams(missing)}` : open <= 0 ? 'Alles gedruckt' : `Rolle reicht, ${fmtGrams(free)} frei`;
   return (
     <div className="pbedarf" {...tipp(() => openSheet({ kind: 'spule', spoolId: sp.id }))}>
       <span className="swatch pbedarf__farbe" style={{ background: sp.colorHex }} />
       <span className="pbedarf__zeile"><b className="ellipsis">{sp.label}</b><span>{printed > 0 ? `${fmtGrams(printed)} von ${fmtGrams(need)}` : fmtGrams(need)}</span></span>
-      <span className="pbedarf__balken" aria-hidden><i style={{ width: t(printed) }} /><i data-teil="plan" style={{ width: t(Math.min(own, need - Math.min(need, printed))) }} /></span>
+      <Bedarfsbalken need={need} printed={printed} own={own} />
       <span className={`pbedarf__satz${missing > 0 ? ' pbedarf__satz--fehlt' : ''}`}>{satz}</span>
     </div>
   );

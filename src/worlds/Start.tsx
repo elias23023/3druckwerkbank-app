@@ -1,15 +1,14 @@
 import { useEffect } from 'react';
 import { useStore } from '../store';
-import { useShallow } from 'zustand/react/shallow';
 import { fmtLongDate } from '../lib/format';
 import { useNow } from '../lib/time';
-import { bestPvWindow } from '../lib/weather';
 import { PanelColumn } from '../ui/Glass';
 import { Tageskarte } from '../ui/Tageskarte';
 import { ErsteSchritte } from '../ui/ErsteSchritte';
 import { Erststart } from '../ui/Erststart';
 import { Spruchfeld } from '../ui/Felder';
 import { Startsatz } from '../ui/Startsatz';
+import { useSonnenfenster } from '../ui/sonnenfenster';
 import { navigate } from '../router';
 import { IDown } from '../ui/Icons';
 import { lieblingsinsel } from '../lib/geraetegrafik';
@@ -19,8 +18,7 @@ import { LABELS } from '../scene/worldLayouts';
 export function Start() {
   const now = useNow('minute');   // (Runde 3, T9) weekday, card of the day and the solar window move with the minute; it was every second
   const ziel = lieblingsinsel.useWahl();
-  const { settings, weather } = useStore(useShallow((s) => ({ settings: s.settings, weather: s.weather })));
-  const pv = weather?.data.hourly.length ? bestPvWindow(weather.data.hourly, settings.pvKwp, 3, now) : null;
+  const sonne = useSonnenfenster(now);
   // The chosen shortcut changes the destination, never the positions of the six islands.
   useEffect(() => {
     let acc = 0; let armed = true; let last = 0;
@@ -40,7 +38,7 @@ export function Start() {
       <Startsatz now={now} className="start-satz" />
       {/* The wider card ends just above the path to the project island. */}
       <PanelColumn side="left" top="max(8%, calc(74px / var(--ui-scale, 1)))" bottom="60.5%" width="min(calc(23.5% * var(--ui-scale, 1)), 480px)">
-        <Tageskarte now={now} pvStart={pv?.start} variant="desktop" />
+        <Tageskarte now={now} sonnenfenster={sonne} variant="desktop" />
       </PanelColumn>
       {/* Beside the card of the day, in the sky left of the Heute island: the way into an empty workshop of one's own (never in
           the example), or at the very first start the one sentence about the example workshop. Under the card of the day there

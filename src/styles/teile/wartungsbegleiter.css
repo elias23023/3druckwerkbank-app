@@ -19,18 +19,14 @@
   font-variant-numeric: tabular-nums;
 }
 .pflegeplan [hidden] { display: none; }
-.pflegeplan :is(.pflegeplan__kopf, .pflegeplan__zahlen, .pflegeplan__aktionen, .pflegeplan__teil) {
+.pflegeplan :is(.pflegeplan__aktionen, .pflegeplan__teil) {
   display: flex;
   gap: 7px;
   align-items: center;
   min-width: 0;
 }
-.pflegeplan__kopf b { font-size: 15px; }
-.pflegeplan__kopf span { margin-left: auto; }
 .pflegeplan .seg { padding: 3px; border-radius: 22px; }
 .pflegeplan .seg > button { flex: 1 1 auto; }
-.pflegeplan__zahlen > span { flex: 1; }
-.pflegeplan__zahlen b { font-size: 17px; margin-right: 3px; }
 .pflegeplan__termine { padding: 0 0 0 7px; list-style: none; margin: 0; }
 .pflegeplan__termine li {
   display: grid;

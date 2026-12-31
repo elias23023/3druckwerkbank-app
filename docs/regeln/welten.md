@@ -88,4 +88,5 @@ Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/l
 - Instrumente stehen in `src/ui/Messing.tsx` (`Druckuhr`, `Zeigerblatt`, `AmsKlima`), dieselbe Familie wie die Inseluhr. **Neue Messwerte bekommen ein Instrument daraus, keinen neuen Ring.** Die Zahl steht immer als Text dabei. Skalen in `SKALA`. Ihre Farben stehen im Bauteil, weil Messing in beiden Tönen gleich ist. Die Feuchtegrenzen 20 und 40 % sind eine Faustregel der App.
 
 ## Neu (noch einzuordnen)
-- (Platz für Regeln aus den Reparaturen der Runde 5.)
+- Das Sonnenfenster kommt auf Start, Heute und Wetter nur aus `src/ui/sonnenfenster.ts`, die Reihenfolge laufender Drucke nur aus `druckzeilen()`.
+- Ein Start mit überfälliger Wartung nennt seinen Grund: Steht er nicht sichtbar neben dem Knopf, öffnet der Knopf den Druck-Bogen, und erst dort wird gestartet (`starteDruck(printId, gesagt)`).

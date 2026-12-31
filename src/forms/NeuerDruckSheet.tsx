@@ -24,14 +24,14 @@ const WEGE: { v: Wann; l: string; knopf: string }[] = [{ v: 'reihe', l: 'In die 
  * happens with it. It also changes a waiting print (`aendern`) and plans one again (`vorlage`). What it starts with is reckoned
  * in src/lib/druckform.ts, what the buttons do is the store's.
  */
-export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: zuerst }: { projectId?: string; printerId?: string; vorlage?: string; aendern?: string; wann?: Wann }) {
+export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: zuerst, titel }: { titel?: string; projectId?: string; printerId?: string; vorlage?: string; aendern?: string; wann?: Wann }) {
   const w = useStore(useShallow((s) => ({ projects: s.projects, prints: s.prints, spools: s.spools, devices: s.devices, settings: s.settings })));
   const { closeSheet, openSheet, enqueuePrint, updatePrint, planAndStart, enterPastPrint } = useStore.getState();
   const now = Math.max(useNow('minute').getTime(), Date.now()), meldungen = useBambu().devices;
   const lager = { ...w, defaultPrinterId: w.settings.defaultPrinterId };
-  const [d, setD] = useState(() => ({ ...druckstart(lager, { projectId, printerId, vorlage, aendern }), projectId: liveProjects(w.projects).some((x) => x.id === projectId && !x.archivedAt) ? projectId : undefined }));
+  const [d, setD] = useState(() => ({ ...druckstart(lager, { projectId, printerId, vorlage, aendern }), projectId: liveProjects(w.projects).some((x) => x.id === projectId && !x.archivedAt) ? projectId : undefined, ...(titel && !vorlage && !aendern ? { name: titel } : {}) }));
   // what the person set by hand stays when another project or printer brings other start values
-  const selbst = useRef(new Set<string>()), setze = <K extends keyof typeof d>(k: K, v: (typeof d)[K]) => { selbst.current.add(k); setD((x) => ({ ...x, [k]: v })); };
+  const selbst = useRef(new Set<string>(titel ? ['name'] : [])), setze = <K extends keyof typeof d>(k: K, v: (typeof d)[K]) => { selbst.current.add(k); setD((x) => ({ ...x, [k]: v })); };
   const [weg, setWeg] = useState<Wann>(zuerst ?? 'reihe'), [fehler, setFehler] = useState('');
   const [beginn, setBeginn] = useState<string | null>(null);   // "läuft schon seit": the text of its field, null while it starts now
   const [start] = useState(() => new Date().toISOString()), [ende, setEnde] = useState(() => feldzeit(start));
@@ -56,7 +56,7 @@ export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: 
   const hinweis = selbst.current.has('teile') ? undefined : d.hinweis;   // (it speaks of the proposed spool: gone with the first choice of one's own)
   const parts = d.teile.map((x) => ({ spoolId: x.spoolId, grams: x.grams ?? 0 }));
   const nachtrag = fertig && !grund && bisIso && d.minutes && ergebnis ? { name: d.name.trim(), kind: d.kind, printerId: d.printerId, projectId: d.projectId, versionId: d.versionId, parts, minutes: d.minutes, endedAt: bisIso, result: ergebnis, ...(ergebnis === 'erfolg' ? {} : { reasons: gruende, note: notiz.trim() || undefined }) } : undefined;
-  const folgen = nachtrag ? vorschauSaetze(vorschau(undefined, nachgetragen(nachtrag, 'x'), { spools: w.spools, devices: w.devices, prints: w.prints }, nachtrag.endedAt), w.spools, w.devices, { grams: fmtGrams, dauer: fmtDuration }) : [];
+  const folgen = nachtrag ? vorschauSaetze(vorschau(undefined, nachgetragen(nachtrag, 'x'), { spools: w.spools, devices: w.devices, prints: w.prints }), w.spools, w.devices, { grams: fmtGrams, dauer: fmtDuration }) : [];
 
   /** Another project (or printer) brings its own proposals; what was set by hand stays. */
   const neuFuer = (o: { projectId?: string; printerId?: string }) => setD((x) => {

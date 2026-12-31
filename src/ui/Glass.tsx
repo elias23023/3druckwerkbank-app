@@ -34,18 +34,13 @@ export function ProgressDial({ value }: { value: number }) {
   );
 }
 
-export function Stack({ parts }: { parts: { value: number; color: string; title?: string }[] }) {
-  const total = parts.reduce((a, p) => a + Math.max(0, p.value), 0) || 1; // (foreign data: a rest above the new weight gave negative widths)
-  return <div className="stack">{parts.map((p, i) => <i key={i} style={{ width: `${(Math.max(0, p.value) / total) * 100}%`, background: p.color }} title={p.title} />)}</div>;
-}
-
 export function Check({ on, skip, onClick, label, zu }: { on: boolean; skip?: boolean; onClick?: () => void; label?: string; /** a reader cannot tick it (src/ui/Lesen.tsx) */ zu?: boolean }) {
   return (
     <button className={`check${on ? ' check--on' : ''}${skip ? ' check--skip' : ''}`} onClick={onClick} disabled={zu} title={zu ? LESE_TITEL : undefined} aria-label={label ?? (on ? 'Erledigt' : 'Offen')} aria-pressed={on} dangerouslySetInnerHTML={on ? { __html: HAKEN_SVG } : undefined} />
   );
 }
 
-export function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+export function Field({ label, neben, children, className }: { label: string; /** a word beside the label: how the field was understood */ neben?: string; children: ReactNode; className?: string }) {
   // the label stands beside its controls (often several: a row, a Seg), so it names them as a group
   const id = useId(); const box = useRef<HTMLDivElement>(null);
   // exactly one text control inside: the label is ITS label (a click on it sets the cursor, a screen reader names the field)
@@ -55,7 +50,7 @@ export function Field({ label, children, className }: { label: string; children:
     if (c.length === 1) { if (!c[0].id) c[0].id = `${id}-feld`; lab.htmlFor = c[0].id; } else lab.removeAttribute('for');
     const regler = c.length ? [] : el.querySelectorAll<HTMLElement>('input[type="range"]'); if (regler.length === 1) regler[0].setAttribute('aria-labelledby', id);
   });
-  return <div ref={box} className={`field${className ? ' ' + className : ''}`} role="group" aria-labelledby={id}><label id={id}>{label}</label>{children}</div>;
+  return <div ref={box} className={`field${className ? ' ' + className : ''}`} role="group" aria-labelledby={id}><label id={id}>{label}{neben ? <span className="field__neben"> {neben}</span> : null}</label>{children}</div>;
 }
 
 export function Seg<T extends string>({ value, options, onChange }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void }) {

@@ -83,7 +83,6 @@ export function projekteStand(active: readonly Pick<Project, 'stage'>[]) {
 }
 
 export type Ordnung = 'reihe' | 'name' | 'neu' | 'station';
-export const ORDNUNGEN: { v: Ordnung; l: string }[] = [{ v: 'reihe', l: 'Reihe' }, { v: 'neu', l: 'Zuletzt geändert' }, { v: 'name', l: 'Name' }, { v: 'station', l: 'Station' }];
 /** The app's own order of the stations: a copy of STAGES (src/types.ts), because this file runs without a bundler and can only
  *  import types. scripts/projektreihe-test.mjs compares the two lists. (Konstruktion comes BEFORE Planung.) */
 export const STATIONEN: readonly Stage[] = ['Idee', 'Konstruktion', 'Planung', 'Vorbereitung', 'Druck', 'Nacharbeit', 'Qualität', 'Abgeschlossen'];

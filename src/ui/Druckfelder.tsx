@@ -1,20 +1,22 @@
 import { useState } from 'react';
 import type { Ausgang } from '../lib/druckbuchung';
 import { GRUENDE, NOTIZ_HOECHSTENS } from '../lib/druckgrund';
-import { dauer, dauerText } from '../lib/zahl';
+import { dauer, dauerText, zuLang } from '../lib/zahl';
 import type { PrintReason } from '../types';
 import { Field } from './Glass';
 
 /** How long a print takes, as people and slicers write it (src/lib/zahl.ts, `dauer`). Leaving the field shows how it was understood. */
-export function Dauerfeld({ label = 'Dauer', value, onChange, unter }: { label?: string; value: number | undefined; onChange: (min: number | undefined) => void; unter?: string }) {
+export function Dauerfeld({ label = 'Dauer', value, onChange, unter, leer = 'z. B. 3 h 24' }: { label?: string; value: number | undefined; onChange: (min: number | undefined) => void; unter?: string; /** what an empty field means */ leer?: string }) {
   const [text, setText] = useState(() => dauerText(value)), [seen, setSeen] = useState(value);
   // (a value set from outside, "wie zuletzt" of another project, replaces the text; what is being typed never)
   if (seen !== value) { setSeen(value); if (dauer(text) !== value) setText(dauerText(value)); }
-  const unklar = !!text.trim() && dauer(text) === undefined;
-  return <Field label={label}>
-    <input className="input" value={text} placeholder="z. B. 3 h 24" autoComplete="off" autoCapitalize="none" spellCheck={false} aria-invalid={unklar || undefined}
-      onChange={(e) => { setText(e.target.value); const m = dauer(e.target.value); setSeen(m); onChange(m); }} onBlur={() => { const m = dauer(text); if (m !== undefined) setText(dauerText(m)); }} />
-    {unklar ? <span className="xs druckrolle__warnt" role="status">So geht es: 3h24, 3:24 oder 204 für Minuten.</span> : unter ? <span className="xs muted">{unter}</span> : null}
+  const min = dauer(text), unklar = !!text.trim() && min === undefined, lang = zuLang(min);
+  // (how it is read, while it is typed: "1,5" is an hour and a half, "90" is minutes. Beside the label, so nothing below moves)
+  const gelesen = min !== undefined && !lang && dauerText(min) !== text.trim() ? dauerText(min) : '';
+  return <Field label={label} neben={gelesen ? `= ${gelesen}` : undefined}>
+    <input className="input" value={text} placeholder={leer} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-invalid={unklar || lang || undefined}
+      onChange={(e) => { setText(e.target.value); const m = dauer(e.target.value); setSeen(m); onChange(m); }} onBlur={() => { const m = dauer(text); if (m !== undefined && !zuLang(m)) setText(dauerText(m)); }} />
+    {lang ? <span className="xs druckrolle__warnt" role="status">Höchstens 30 Tage.</span> : unklar ? <span className="xs druckrolle__warnt" role="status">So geht es: 3h24, 3:24 oder 204 für Minuten.</span> : unter ? <span className="xs muted">{unter}</span> : null}
   </Field>;
 }
 

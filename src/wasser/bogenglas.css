@@ -68,8 +68,6 @@
   --sym-druck: #175a92; --sym-ok: #176837; --sym-material: #6339b8; --sym-fehlt: #a82c22;
   --wa-zeichen: #184858; --wa-zeichen-grund: #1848581f;
 }
-[data-wasser] .feld-sonne .ico { color: var(--wx-sonne); }
-
 /* == 6 · Light tone by night: the panes stand closer ================================================================
    The panes of the stage let 36 % of the scene through. By night the scene is dark, the light glass turned grey and
    the dark ink on it lost its footing: median of all text on Heute 6.2, in the opened project 5.4, Material 5.7,

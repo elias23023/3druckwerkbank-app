@@ -43,15 +43,24 @@ export function pickOrphans(files, texts, now, minAgeMs, cap = SWEEP_CAP) {
   return { remove, mark, clear };
 }
 
-const STRAY_ODD = 50;       // more files without a row than this, and more than there are rows: this folder and this database do not belong together
 /**
- * Files on the disk that no row knows (a process that ended in the middle of an upload). files: [{ id, at }] (at: ms, last written),
- * rows: ids in the table. As patient as with the others (minAgeMs), and none at all when it looks like the wrong database or one
- * from an old backup: those files are what somebody would need to put things right.
+ * Files on the disk that no row knows (a process that ended in the middle of an upload). There are only ever a few of those. When there
+ * are more than a tenth as many as rows, or no rows at all, this folder and this database do not belong together (lost, made anew,
+ * restored from an old backup), and the files are what somebody needs to put things right: then nothing is touched and nothing marked.
+ * files: [{ id, at, since }] (ms; at: last written, since: when a run first saw it without a row, null: never), rows: ids in the table,
+ * refs: ids the entries point to. A file goes only if no entry names it AND it is minAgeMs old AND a run saw it without a row that
+ * long ago: the age alone let a workshop lose everything within half an hour of losing its database.
+ * Returns { remove, mark, keep }: ids to delete, ids seen for the first time, ids whose mark has to stay; `odd`: how many were left alone.
  */
-export function pickStray(files, rows, now, minAgeMs, cap = SWEEP_CAP) {
-  const stray = files.filter((f) => !rows.has(f.id)); if (stray.length > STRAY_ODD && stray.length > rows.size) return [];
-  return stray.filter((f) => Number.isFinite(f.at) && now - f.at >= minAgeMs).slice(0, cap).map((f) => f.id);
+export function pickStray(files, rows, refs, now, minAgeMs, cap = SWEEP_CAP) {
+  const out = { remove: [], mark: [], keep: [], odd: 0 }; const stray = files.filter((f) => !rows.has(f.id));
+  if (stray.length * 10 > rows.size) return { ...out, odd: stray.length };
+  for (const f of stray) {
+    if (refs.has(f.id)) continue; // wanted: its row went missing, the file is all there is left
+    if (f.since != null && now - f.since >= minAgeMs && Number.isFinite(f.at) && now - f.at >= minAgeMs && out.remove.length < cap) out.remove.push(f.id);
+    else if (f.since == null) out.mark.push(f.id); else out.keep.push(f.id);
+  }
+  return out;
 }
 
 let orphansReady = false; // set by migrateFiles
@@ -197,30 +206,38 @@ export function mountFiles(api, d) {
     }
     return n;
   }
-  /** Files without a row in the folder of one workshop. */
-  async function sweepStray(wid, minAgeMs) {
-    const names = await fs.promises.readdir(path.join(dir, String(wid))).catch(() => []); if (!names.length) return 0;
-    const files = []; for (const id of names) if (/^[a-f0-9]{32}$/.test(id)) { const st = await fs.promises.stat(fileOf(wid, id)).catch(() => null); if (st?.isFile()) files.push({ id, at: st.mtimeMs }); }
-    // the rows after the folder: a file is written before its row, so an upload under way is at worst seen as young
+  /** Files without a row in the folder of one workshop. Their marks stand in file_orphans beside the others; `marked` collects the ones that have to stay. */
+  async function sweepStray(wid, minAgeMs, marked) {
+    const names = (await fs.promises.readdir(path.join(dir, String(wid))).catch(() => [])).filter((id) => /^[a-f0-9]{32}$/.test(id)); if (!names.length) return { removed: 0, odd: 0 };
+    // the rows after the folder: a file is written before its row, so an upload under way is at worst marked once, and its row takes the mark over
     const rows = new Set((await q('SELECT id FROM files WHERE workshop_id = ?', [wid])).map((r) => String(r.id)));
-    const gone = pickStray(files, rows, Date.now(), minAgeMs); for (const id of gone) await fs.promises.rm(fileOf(wid, id), { force: true });
-    return gone.length;
+    const files = []; for (const id of names) if (!rows.has(id)) { const st = await fs.promises.stat(fileOf(wid, id)).catch(() => null); if (st?.isFile()) files.push({ id, at: st.mtimeMs, since: null }); }
+    if (!files.length) return { removed: 0, odd: 0 };
+    const known = new Map((await q('SELECT o.file_id AS id, UNIX_TIMESTAMP(o.since) AS since FROM file_orphans o LEFT JOIN files f ON f.id = o.file_id WHERE f.id IS NULL')).map((r) => [String(r.id), Number(r.since) * 1000]));
+    for (const f of files) f.since = known.get(f.id) ?? null;
+    const plan = pickStray(files, rows, await refsOf(wid), Date.now(), minAgeMs);
+    for (const id of plan.mark) { await q('INSERT IGNORE INTO file_orphans (file_id, since) VALUES (?, NOW())', [id]); marked.add(id); }
+    for (const id of plan.keep) marked.add(id);
+    for (const id of plan.remove) await fs.promises.rm(fileOf(wid, id), { force: true });
+    return { removed: plan.remove.length, odd: plan.odd };
   }
   let sweeping = false; let lastSweep = null; // when the last run ended without an error (shown by /api/health)
   async function sweepAll() {
     if (!dir || sweeping) return; sweeping = true;
     const days = Number(env.FILES_SWEEP_DAYS); const minAgeMs = (Number.isFinite(days) && days >= 1 ? days : SWEEP_DAYS) * DAY;
-    let removed = 0, seen = 0, stray = 0;
+    let removed = 0, seen = 0, stray = 0, odd = 0;
     try {
       if (!orphansReady && !(await orphansTable(q, logError))) return;
-      await q('DELETE o FROM file_orphans o LEFT JOIN files f ON f.id = o.file_id WHERE f.id IS NULL'); // marks of files that went another way
       for (const r of await q('SELECT DISTINCT workshop_id AS id FROM files')) {
         if (removed >= SWEEP_CAP_ALL) break;
         removed += await sweepWorkshop(Number(r.id), minAgeMs, Math.min(SWEEP_CAP, SWEEP_CAP_ALL - removed)); seen += 1;
       }
-      for (const r of await q('SELECT id FROM workshops')) stray += await sweepStray(Number(r.id), minAgeMs);
+      const marked = new Set(); // files without a row whose mark has to stay
+      for (const r of await q('SELECT id FROM workshops')) { const s = await sweepStray(Number(r.id), minAgeMs, marked); stray += s.removed; odd += s.odd; }
+      // marks of files that went another way; at the very end, so a run that stopped half way drops none
+      for (const r of await q('SELECT o.file_id AS id FROM file_orphans o LEFT JOIN files f ON f.id = o.file_id WHERE f.id IS NULL')) if (!marked.has(String(r.id))) await q('DELETE FROM file_orphans WHERE file_id = ?', [r.id]);
       lastSweep = new Date().toISOString();
-      console.log(`${lastSweep} files clean-up: ${seen} workshops, ${removed} files removed${stray ? `, ${stray} without a row` : ''}`);
+      console.log(`${lastSweep} files clean-up: ${seen} workshops, ${removed} files removed${stray ? `, ${stray} without a row` : ''}${odd ? `; ${odd} files without a row left alone: too many beside the rows, looks like another database` : ''}`);
     } catch (e) { logError('files-sweep', e); console.error(`${new Date().toISOString()} note files-sweep stopped, ${removed} files removed before`); }
     finally { sweeping = false; }
   }

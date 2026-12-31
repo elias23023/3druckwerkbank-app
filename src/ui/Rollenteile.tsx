@@ -14,22 +14,26 @@ import { Zahlfeld } from './Zahlfeld';
 
 /** From this many spools on the tiles have a search. */
 const SUCHE_AB = 13;
+/** So many stand there at first: two rows with the last tile. They rolled in a window of their own, and the wheel that was over it no longer moved the sheet. */
+const ZUERST = 7;
 
 /** Every spool as a tile in its colour, those in the AMS of the printer first. `ohneText`: the last tile, for a print without a spool. */
 export function Rollenkacheln({ printerId, gewaehlt, ohne, ohneText, nicht, onWahl }: { printerId?: string; gewaehlt?: string; ohne?: boolean; ohneText?: string; /** spools that are no answer here */ nicht?: readonly string[]; onWahl: (id: string | undefined) => void }) {
   const { spools, devices } = useStore(useShallow((s) => ({ spools: s.spools, devices: s.devices })));
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(''), [ganz, setGanz] = useState(false);
   const alle = useMemo(() => wahlfolge(spools, devices, printerId, gewaehlt).filter((x) => !nicht?.includes(x.sp.id)), [spools, devices, printerId, gewaehlt, nicht]);
   const treffer = q ? new Set(rollensuche(alle.map((x) => x.sp), q, { grenze: FAST_LEER_G, farbwort })) : null, liste = treffer ? alle.filter((x) => treffer.has(x.sp)) : alle;
+  const kurz = !ganz && liste.length > ZUERST + 1, vorn = kurz ? liste.slice(0, ZUERST) : liste, da = liste.find((x) => x.sp.id === gewaehlt), sicht = da && !vorn.includes(da) ? [...vorn.slice(0, -1), da] : vorn;   // (the chosen one is never behind the line)
   return <div className="fachwahl druckrollen__wahl">
     {alle.length >= SUCHE_AB || q ? <input className="input" data-sofort type="search" placeholder="Suchen: Material, Farbe, Name …" aria-label="Rollen durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} /> : null}
     {q && !liste.length ? <p className="small muted">Keine Rolle passt zu „{q}“.</p> : null}
     <div className="fachwahl__kacheln" role="group" aria-label="Rolle wählen">
-      {liste.map(({ sp, fach }) => <button key={sp.id} type="button" className="fachkachel" aria-pressed={sp.id === gewaehlt} onClick={() => onWahl(sp.id)}>
+      {sicht.map(({ sp, fach }) => <button key={sp.id} type="button" className="fachkachel" aria-pressed={sp.id === gewaehlt} onClick={() => onWahl(sp.id)}>
         <Rollenfront spool={sp} /><b>{sp.label}</b><span>{sp.emptiedAt ? 'aufgebraucht' : `${fmtGrams(availableGrams(sp))} frei`}</span>{fach ? <span className="druckrollen__fach">{fach}</span> : null}
       </button>)}
       {ohneText && !q ? <button type="button" className="fachkachel fachkachel--neu" aria-pressed={!!ohne} onClick={() => onWahl(undefined)}><i aria-hidden="true"><IX width={16} height={16} /></i><b>{ohneText}</b></button> : null}
     </div>
+    {kurz ? <button type="button" className="link small druckrollen__alle" onClick={() => setGanz(true)}>{q ? `alle ${liste.length} Treffer zeigen` : `alle ${liste.length} Rollen zeigen`}</button> : null}
   </div>;
 }
 
@@ -58,16 +62,16 @@ export function Rollenteile({ teile, onTeile, printerId, spools, fest = 0, unter
   const summe = teile.reduce((n, x) => n + Math.max(0, x.grams ?? 0), 0);
   return <div className="druckrollen">
     {teile.map((x, i) => {
-      const sp = spools.find((s) => s.id === x.spoolId), name = sp?.label ?? (x.ohne ? 'ohne Rolle' : 'Rolle wählen'), auf = offen === i, satz = unter?.(x, sp, i);
-      const bild = <><Rollenbild spool={sp} ohne={x.ohne} /><span className="druckrolle__text"><b>{name}</b>{satz ? <span className={sp && warnt?.(sp) ? 'druckrolle__warnt' : undefined}>{satz}</span> : null}</span></>;
+      const sp = spools.find((s) => s.id === x.spoolId), name = sp?.label ?? (x.weg ? x.weg.material ?? 'Rolle' : x.ohne ? 'ohne Rolle' : 'Rolle wählen'), auf = offen === i, satz = x.weg && !sp ? 'Rolle gelöscht' : unter?.(x, sp, i);
+      const bild = <><Rollenbild spool={sp} colorHex={x.weg?.colorHex} ohne={x.ohne} /><span className="druckrolle__text"><b>{name}</b>{satz ? <span className={sp && warnt?.(sp) ? 'druckrolle__warnt' : undefined}>{satz}</span> : null}</span></>;
       return <div key={i} className="druckrolle" data-offen={auf || undefined}>
         <div className="druckrolle__zeile">
           {i < fest ? <span className="druckrolle__rolle">{bild}</span> : <button id={`${uid}-r${i}`} type="button" className="druckrolle__rolle druckrolle__rolle--wahl" aria-expanded={auf} aria-label={`${name}${sp || x.ohne ? ': andere Rolle wählen' : ''}`} onClick={() => setOffen(auf ? null : i, x)}>{bild}<IChevR className="druckrolle__pfeil" width={15} height={15} aria-hidden /></button>}
           <span className="druckrolle__menge"><Zahlfeld id={`${uid}-g${i}`} min={0} inputMode="decimal" aria-label={sp || x.ohne ? `Gramm, ${name}` : 'Gramm'} value={x.grams} onChange={(n) => setze(i, { grams: n })} /><span aria-hidden="true">g</span></span>
           {teile.length > 1 && i >= fest ? <button type="button" className="btn btn--icon btn--ghost druckrolle__weg" title="Zeile entfernen" aria-label={`${name} entfernen`} onClick={() => { onTeile(teile.filter((_, k) => k !== i)); setOffen(null); }}><IX width={14} height={14} /></button> : null}
         </div>
-        {auf ? <Rollenkacheln printerId={printerId} gewaehlt={x.spoolId} ohne={x.ohne} ohneText="ohne Rolle" nicht={teile.filter((_, k) => k !== i).map((t) => t.spoolId).filter((t): t is string => !!t)}
-          onWahl={(id) => { setze(i, { spoolId: id, ohne: id ? undefined : true }); setOffen(null); weiter(i, x.grams === undefined); }} /> : null}
+        {auf ? <Rollenkacheln printerId={printerId} gewaehlt={x.spoolId} ohne={x.ohne && !x.weg} ohneText="ohne Rolle" nicht={teile.filter((_, k) => k !== i).map((t) => t.spoolId).filter((t): t is string => !!t)}
+          onWahl={(id) => { setze(i, { spoolId: id, ohne: id ? undefined : true, weg: undefined }); setOffen(null); weiter(i, x.grams === undefined); }} /> : null}
       </div>;
     })}
     <div className="row druckrollen__fuss">

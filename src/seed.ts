@@ -138,6 +138,11 @@ export function makeSeed(now = new Date()): PersistedState {
     { id: 'pr-5', projectId: 'p-sensorhalter', versionId: 'v-sh-1', printerId: 'd-p1s', spoolId: 's-pla-weiss', name: 'Sensorhalter v1 Test', kind: 'test', status: 'fertig', result: 'fehldruck', estimatedMinutes: 80, startedAt: d(-15.3, now), finishedAt: d(-15.2, now), gramsPlanned: 30, gramsUsed: 31, booked: true, queueOrder: 91, notes: 'Klemme gebrochen beim Einrasten.' },
     { id: 'pr-7', printerId: 'd-p1s', spoolId: 's-pla-weiss', name: 'Kabelclip_v2.gcode', kind: 'test', status: 'fertig', result: 'erfolg', estimatedMinutes: 22, startedAt: d(-0.6, now), finishedAt: d(-0.58, now), gramsPlanned: 9, gramsUsed: 9, booked: true, queueOrder: 93, imported: true, notes: 'Vom Drucker importiert, noch keinem Projekt zugeordnet.' },
     { id: 'pr-6', projectId: 'p-bewaesserung', versionId: 'v-b-1', printerId: 'd-p1s', spoolId: 's-petg-schwarz-1', name: 'Clip Test ×3', kind: 'test', status: 'fertig', result: 'nacharbeit', estimatedMinutes: 40, startedAt: d(-6.2, now), finishedAt: d(-6.1, now), gramsPlanned: 28, gramsUsed: 29, booked: true, queueOrder: 92, notes: 'Grat an der Unterseite.' },
+    // the prints of the two finished projects: the album, the yearbook and the shelf count the same ones
+    { id: 'pr-8', projectId: 'p-schluesselhalter', versionId: 'v-s-1', printerId: 'd-p1s', spoolId: 's-pla-indigo', name: 'Schlüsselhalter v1 Test', kind: 'test', status: 'fertig', result: 'fehldruck', estimatedMinutes: 105, startedAt: d(-44.2, now), finishedAt: d(-44.1, now), gramsPlanned: 33, gramsUsed: 34, booked: true, queueOrder: 94, notes: 'Zu schmal für dicke Schlüsselbünde.' },
+    { id: 'pr-9', projectId: 'p-schluesselhalter', versionId: 'v-s-2', printerId: 'd-p1s', spoolId: 's-pla-indigo', name: 'Schlüsselhalter v2 Test', kind: 'test', status: 'fertig', result: 'erfolg', estimatedMinutes: 114, startedAt: d(-38.2, now), finishedAt: d(-38.1, now), gramsPlanned: 36, gramsUsed: 36, booked: true, queueOrder: 95 },
+    { id: 'pr-10', projectId: 'p-schluesselhalter', versionId: 'v-s-2', printerId: 'd-x1c', spoolId: 's-pla-indigo', name: 'Schlüsselhalter Final', kind: 'final', status: 'fertig', result: 'erfolg', estimatedMinutes: 231, startedAt: d(-32.3, now), finishedAt: d(-32.1, now), gramsPlanned: 70, gramsUsed: 72, booked: true, queueOrder: 96 },
+    { id: 'pr-11', projectId: 'p-pflanzgefaess', printerId: 'd-x1c', spoolId: 's-pla-weiss', name: 'Pflanzgefäß Final', kind: 'final', status: 'fertig', result: 'erfolg', estimatedMinutes: 258, startedAt: d(-12.4, now), finishedAt: d(-12.2, now), gramsPlanned: 95, gramsUsed: 96, booked: true, queueOrder: 97 },
   ];
 
   const tasks: Task[] = [
@@ -156,9 +161,9 @@ export function makeSeed(now = new Date()): PersistedState {
     { id: 'a-3', title: 'Filament-Bestellung prüfen', at: h(5, now), kind: 'erinnerung' },
   ];
 
-  const reports: ArchiveReport[] = [
-    { id: 'r-1', projectId: 'p-schluesselhalter', completedAt: d(-30, now), result: 'Hängt seit vier Wochen, hält fünf Schlüssel plus Ablage.', versionsUsed: ['v2'], printsTotal: 3, printsFailed: 1, gramsUsed: 142, hours: 7.5, costEur: 5.2, lessons: ['v1 war zu schmal für dicke Schlüsselbünde.', 'Dübel 6 mm reichen.'] },
-    { id: 'r-2', projectId: 'p-pflanzgefaess', completedAt: d(-12, now), result: 'Dicht, steht auf der Fensterbank.', versionsUsed: ['v1'], printsTotal: 1, printsFailed: 0, gramsUsed: 96, hours: 4.3, costEur: 3.4, lessons: ['Vase-Mode mit 0,6-mm-Düse ist dicht genug für Wasser.'] },
+  const reports: ArchiveReport[] = [   // (their numbers are the sum of the prints above: scripts/seed-test.mjs)
+    { id: 'r-1', projectId: 'p-schluesselhalter', completedAt: d(-30, now), result: 'Hängt seit vier Wochen, hält fünf Schlüssel plus Ablage.', versionsUsed: ['v2'], printsTotal: 3, printsFailed: 1, gramsUsed: 142, hours: 7.5, costEur: 4, lessons: ['v1 war zu schmal für dicke Schlüsselbünde.', 'Dübel 6 mm reichen.'] },
+    { id: 'r-2', projectId: 'p-pflanzgefaess', completedAt: d(-12, now), result: 'Dicht, steht auf der Fensterbank.', versionsUsed: ['v1'], printsTotal: 1, printsFailed: 0, gramsUsed: 96, hours: 4.3, costEur: 2.5, lessons: ['Vase-Mode mit 0,6-mm-Düse ist dicht genug für Wasser.'] },
   ];
 
   const shopping: ShoppingItem[] = [

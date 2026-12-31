@@ -85,10 +85,13 @@ export const ACTIONS = {
 /** What happens to a window instead: the line, the page, the process. */
 const EVENTS = { offline: 5, online: 7, loseAnswer: 3, reload: 2.5, kill: 1.5, close: 1.5, open: 3 };
 
+/** Somebody goes from one tab to the other (`tabs`). On its own: a new kind of event would make another story of every seed. */
+const TABS = { hide: 7, show: 7 };
+
 /** A story by its seed. `only`: these actions alone (events always happen). */
-export function story(seed, steps = 14, { windows = 2, only, without = [] } = {}) {
+export function story(seed, steps = 14, { windows = 2, only, without = [], tabs = false } = {}) {
   const r = rng(seed * 7919 + 3);
-  const weights = [...Object.entries(ACTIONS).filter(([k]) => !only || only.includes(k)).map(([k, [w]]) => [k, w]), ...Object.entries(EVENTS)].filter(([k]) => !without.includes(k));
+  const weights = [...Object.entries(ACTIONS).filter(([k]) => !only || only.includes(k)).map(([k, [w]]) => [k, w]), ...Object.entries({ ...EVENTS, ...(tabs ? TABS : {}) })].filter(([k]) => !without.includes(k));
   const sum = weights.reduce((n, [, w]) => n + w, 0);
   return Array.from({ length: steps }, () => {
     let q = r() * sum, a = weights[0][0]; for (const [k, w] of weights) { q -= w; if (q <= 0) { a = k; break; } }
@@ -104,10 +107,10 @@ const WORKSHOP = 7;
 
 /**
  * Plays a story and answers what is wrong at the end. `shared`: windows 0 and 1 are two windows of ONE browser (one storage, one line).
- * `apart`: seconds between the starts of the windows. `clocks`: hours each window's clock is off.
+ * `apart`: seconds between the starts of the windows. `clocks`: hours each window's clock is off. `dark`: see World.
  */
-export async function play(steps, { seed = 1, windows = 2, shared = false, slow = 1, apart = 0, clocks } = {}) {
-  const world = new World(seed, { slow }); world.server.fill(WORKSHOP, START()); const browser = shared ? new Device() : null;
+export async function play(steps, { seed = 1, windows = 2, shared = false, slow = 1, apart = 0, clocks, dark = false } = {}) {
+  const world = new World(seed, { slow, dark }); world.server.fill(WORKSHOP, START()); const browser = shared ? new Device() : null;
   const all = Array.from({ length: windows }, (_, i) => new Window(world, shared && i < 2 ? 1 : i + 1, browser && i < 2 ? browser : new Device(), 'ABC'[i]));
   all.forEach((x, i) => { x.clockOff = (clocks?.[i] ?? 0) * 3600e3; });
   for (const x of all) { x.start(); await world.rest(apart); } await world.rest(6);
@@ -120,7 +123,7 @@ export async function play(steps, { seed = 1, windows = 2, shared = false, slow 
   for (const [i, { w, a, p, dt }] of steps.entries()) {
     const n = w % windows, x = all[n];
     if (a in ACTIONS) {
-      if (!closed[n] && x.state.projects.length + x.state.spools.length > 0 && (x.app.live.liveNow().activeId || x.offline)) act(i, n, x, a, p);
+      if (!closed[n] && x.state.projects.length + x.state.spools.length > 0 && (x.app.live.liveNow().activeId || x.offline)) { x.show(true); act(i, n, x, a, p); }
     } else if (event(n, x, a)) protocol.push(`${i} ${clock()} ${x.name} ${a}`);
     await world.rest(dt);
     for (const y of all) if (y.alive.on) for (const pr of y.state.prints) if (pr.spoolId && !seen.ended.has(pr.id)) seen.spoolOf.set(pr.id, pr.spoolId);
@@ -135,6 +138,7 @@ export async function play(steps, { seed = 1, windows = 2, shared = false, slow 
   function event(n, x, a) {
     if (a === 'offline' && !x.offline) line(x, false); else if (a === 'online' && x.offline) line(x, true); else if (a === 'loseAnswer') x.loseAnswers = 1;
     else if (a === 'reload' && !closed[n]) { x.close(); x.reopen(); } else if (a === 'kill' && !closed[n]) { if (alone(x) || x.app.live.waitingOnDevice() === 0) x.kill(); else x.close(); closed[n] = true; } else if (a === 'close' && !closed[n]) { x.close(); closed[n] = true; }
+    else if (a === 'hide' && !closed[n]) x.show(false); else if (a === 'show' && !closed[n]) x.show(true);
     else if (a === 'open' && closed[n]) { x.reopen(); closed[n] = false; } else return false;
     return true;
   }
@@ -185,7 +189,9 @@ function check(world, all, seen) {
     const held = prints.filter((p) => !p.booked && ['wartend', 'läuft', 'geplant'].includes(p.status)).flatMap(partsOf).filter((y) => y.spoolId === s.id).reduce((n, y) => n + y.grams, 0);
     if (Math.abs(held - s.reservedGrams) > 1e-6) fault('reserved', `${s.id}: ${s.reservedGrams} instead of ${held}`);
     const since = s.weighedAt ?? '', start = since ? seen.weighed.get(`spools/${s.id}@${since}`) : 5000; if (start === undefined) { fault('weighed', `${s.id}: nobody weighed at ${since}`); continue; }
-    const hand = (s.handBookings ?? []).filter((h) => h.at > since), gave = (p) => (p.parts ? p.parts.filter((y) => y.spoolId === s.id).reduce((n, y) => n + (y.used ?? 0) - (y.over ?? 0), 0) : (p.spoolId ?? seen.spoolOf.get(p.id)) === s.id ? p.gramsUsed : 0), off = prints.filter((p) => took(p) && gave(p) && (p.takenAt ?? '') > since);
+    const hand = (s.handBookings ?? []).filter((h) => h.at > since), 
+      // (grams leave a spool when it is taken out or the print ends, not when somebody books it: a weighing after that has seen them)
+      left = (p, y) => [y?.until, p.finishedAt, p.takenAt].filter(Boolean).sort()[0] ?? '', gave = (p) => (p.parts ? p.parts.filter((y) => y.spoolId === s.id && left(p, y) >= since).reduce((n, y) => n + (y.used ?? 0) - (y.over ?? 0), 0) : (p.spoolId ?? seen.spoolOf.get(p.id)) === s.id && left(p) >= since ? p.gramsUsed : 0), off = prints.filter((p) => took(p) && gave(p));
     for (const p of prints) if (Math.abs(partsOf(p).reduce((n, y) => n + y.grams, 0) - p.gramsPlanned) > 0.5 || (took(p) && Math.abs(partsOf(p).reduce((n, y) => n + (y.used ?? 0), 0) - p.gramsUsed) > 0.5)) fault('parts', `${p.id}: ${text(partsOf(p))} for ${p.gramsPlanned}/${p.gramsUsed}`);
     if (seen.unnamed.has(s.id)) continue;
     const right = start - hand.reduce((n, h) => n + h.grams, 0) - off.reduce((n, p) => n + gave(p), 0);

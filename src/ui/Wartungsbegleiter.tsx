@@ -147,7 +147,7 @@ function Teile({ teile, update }: { teile: Ersatzteil[]; update: (next: Ersatzte
       <div className="grid2">
         <label>Bezeichnung<input className="input" placeholder="z. B. Düse" maxLength={80}
           value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
-        <label>Lagerort<input className="input" placeholder="z. B. Fach 2" maxLength={80}
+        <label>Lagerort<input className="input" placeholder="z. B. Lade 2" maxLength={80}
           value={draft.ort} onChange={e => setDraft({ ...draft, ort: e.target.value })} /></label>
         <label>Stück<input className="input" type="number" inputMode="numeric" min={0} max={99999}
           value={draft.anzahl} onChange={e => setDraft({ ...draft, anzahl: e.target.value })} /></label>

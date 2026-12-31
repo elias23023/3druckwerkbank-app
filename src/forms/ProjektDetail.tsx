@@ -7,13 +7,13 @@ import { CHECKLISTS, type FileRef, type Project } from '../types';
 import { useStore, suggestedProgress, availableGrams } from '../store';
 import { weich, leer } from '../ui/gehen';
 import { Sheet } from '../ui/Sheet';
-import { Check, Progress, Stack } from '../ui/Glass';
+import { Check, Progress } from '../ui/Glass';
 import { IPlus, IUp, IDown, IFlag, ICheck, IGit, IPrinter, IFile, ILayers, IHistory, ISkip, ISparkle, IImage, IWrench, ITrash } from '../ui/Icons';
-import { fmtDate, fmtDuration, fmtGrams, relTime, id, nowIso, resultLabel } from '../lib/format';
+import { fmtDate, fmtDuration, fmtGrams, fmtNum, relTime, id, nowIso, resultLabel } from '../lib/format';
 import { tipp } from '../ui/tipp';
 import { useNow } from '../lib/time';
 import { projektBedarf, bedarfSatz } from '../lib/bedarf';
-import { useProjektdrucke } from '../ui/Projektdrucke';
+import { Bedarfsbalken, useProjektdrucke } from '../ui/Projektdrucke';
 import { projektbilanz, bilanzZeile, druckStunden } from '../lib/buchung';
 import { BILANZ_FORMAT } from '../ui/Bilanz';
 import { leserJetzt, leserSatz } from '../lib/lesen';
@@ -195,7 +195,7 @@ export function FilesFull({ p }: { p: Project }) {
       <Modellansicht key={p.id} />
       {p.files.length === 0 ? <p className="muted small">Noch keine Dateien.</p> : (
         <div className="grid3">
-          {p.files.map((f) => <div key={f.id} {...weich(f.id)} className="col" style={{ alignItems: 'center', gap: 3 }} title={f.name}><div className="thumb" style={{ width: '100%', height: 64, borderRadius: 8 }}>{f.dataUrl ? <img src={f.dataUrl} alt="" /> : <span className="col xs muted datei-art"><IFile width={18} height={18} />{f.kind}</span>}</div>{f.url ? <a className="xs ellipsis" style={{ maxWidth: '100%' }} href={f.url} download={f.name} title="Herunterladen">{f.name}</a> : <span className="xs ellipsis" style={{ maxWidth: '100%' }}>{f.name}</span>}<span className="row xs faint" style={{ gap: 4 }}>{f.size ? `${(f.size / 1e6).toFixed(1)} MB` : fmtDate(f.createdAt)}<button className="btn btn--icon btn--ghost datei-weg" style={{ width: 20, height: 20 }} title="Datei entfernen" aria-label={`${f.name} entfernen`} onClick={() => removeFile(p.id, f.id)}><ITrash width={11} height={11} /></button></span></div>)}
+          {p.files.map((f) => <div key={f.id} {...weich(f.id)} className="col" style={{ alignItems: 'center', gap: 3 }} title={f.name}><div className="thumb" style={{ width: '100%', height: 64, borderRadius: 8 }}>{f.dataUrl ? <img src={f.dataUrl} alt="" /> : <span className="col xs muted datei-art"><IFile width={18} height={18} />{f.kind}</span>}</div>{f.url ? <a className="xs ellipsis" style={{ maxWidth: '100%' }} href={f.url} download={f.name} title="Herunterladen">{f.name}</a> : <span className="xs ellipsis" style={{ maxWidth: '100%' }}>{f.name}</span>}<span className="row xs faint" style={{ gap: 4 }}>{f.size ? `${fmtNum(f.size / 1e6, 1)} MB` : fmtDate(f.createdAt)}<button className="btn btn--icon btn--ghost datei-weg" style={{ width: 20, height: 20 }} title="Datei entfernen" aria-label={`${f.name} entfernen`} onClick={() => removeFile(p.id, f.id)}><ITrash width={11} height={11} /></button></span></div>)}
         </div>
       )}
       <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -207,18 +207,18 @@ export function FilesFull({ p }: { p: Project }) {
   );
 }
 
-export function MaterialFull({ p }: { p: Project }) {
+function MaterialFull({ p }: { p: Project }) {
   const s = useStore();
   return (
     <>
       {p.requiredSpools.length === 0 ? <p className="muted small">Kein Materialbedarf hinterlegt.</p> : projektBedarf(p.id, s.projects, s.spools, s.prints).map((b) => {
         // (src/lib/bedarf.ts: what is still to be printed against what the spool holds for this project)
-        const sp = b.sp, avail = availableGrams(sp), short = b.missing > 0, satz = bedarfSatz(b, fmtGrams);
+        const sp = b.sp, short = b.missing > 0, satz = bedarfSatz(b, fmtGrams);
         return (
           <div key={sp.id} className="col" style={{ gap: 3 }}>
             <div className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 16, height: 16 }} /><span className="grow ellipsis">{sp.label}{sp.emptiedAt ? ' (aufgebraucht)' : ''}</span><b>{b.printed > 0 ? `${fmtGrams(b.printed)} von ${fmtGrams(b.need)} gedruckt` : fmtGrams(b.need)}</b></div>
-            <Stack parts={[{ value: avail, color: '#4ccf7a', title: 'verfügbar' }, { value: sp.reservedGrams, color: '#ffb547', title: 'reserviert' }, { value: sp.initialGrams - sp.remainingGrams, color: 'rgba(255,255,255,.15)', title: 'verbraucht' }]} />
-            <span className={`xs ${short ? 'pill pill--bad hinweis-lang' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{short ? `Fehlen ${fmtGrams(b.missing)} – Alternative: ${s.spools.find((x) => !x.emptiedAt && x.material === sp.material && x.id !== sp.id && availableGrams(x) >= b.open)?.label ?? 'keine'}` : `${b.open <= 0 ? 'Gedruckt' : satz.text === 'reicht' ? 'Reicht' : satz.text} · ${fmtGrams(b.free)} auf der Rolle frei${sp.location ? ` · ${sp.location}` : ''}`}</span>
+            <Bedarfsbalken need={b.need} printed={b.printed} own={b.own} />
+            <span className={`xs ${short ? 'pill pill--bad hinweis-lang' : 'muted'}`} style={{ alignSelf: 'flex-start' }}>{short ? `Es fehlen ${fmtGrams(b.missing)}. ${((r) => (r ? `Es ginge mit: ${r.label}` : 'Keine andere Rolle reicht'))(s.spools.find((x) => !x.emptiedAt && x.material === sp.material && x.id !== sp.id && availableGrams(x) >= b.open))}` : `${b.open <= 0 ? 'Gedruckt' : satz.text === 'reicht' ? 'Reicht' : satz.text} · ${fmtGrams(b.free)} auf der Rolle frei${sp.location ? ` · ${sp.location}` : ''}`}</span>
           </div>
         );
       })}
@@ -227,7 +227,7 @@ export function MaterialFull({ p }: { p: Project }) {
   );
 }
 
-export function ToolsFull({ p }: { p: Project }) {
+function ToolsFull({ p }: { p: Project }) {
   const s = useStore();
   const tools = s.devices.filter((d) => d.kind === 'werkzeug').sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const ids = p.toolIds ?? [];
@@ -271,7 +271,7 @@ export function NotesFull({ p }: { p: Project }) {
     <>
       <NotesEditor p={p} key={p.id} minHeight={90} />
       <b className="small">Erfahrungen</b>
-      {p.experiences.length === 0 ? <p className="muted small">Noch keine festgehalten.</p> : p.experiences.map((x, i) => <div key={i} className="row small"><ISparkle width={13} height={13} style={{ color: '#ffe29a', flex: 'none' }} /><span>{x}</span></div>)}
+      {p.experiences.length === 0 ? <p className="muted small">Noch keine festgehalten.</p> : p.experiences.map((x, i) => <div key={i} className="row small"><ISparkle width={13} height={13} style={{ color: 'var(--wx-sonne, #ffd77a)', flex: 'none' }} /><span>{x}</span></div>)}
       <input className="input" placeholder="Erfahrung festhalten … (Enter)" value={exp} onChange={(e) => setExp(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && exp.trim()) { s.addExperience(p.id, exp.trim()); setExp(''); } }} />
     </>
   );

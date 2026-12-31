@@ -6,7 +6,8 @@ import { useStore } from '../store';
 import { bogenBearbeitet, LESE_ZEILE, LESE_GRUND } from '../lib/lesen';
 import { useLeser, sperreAn } from './Lesen';
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+// (never what the page itself keeps out of the Tab order: the star on a card of the shelf took the focus of a closed report)
+const FOCUSABLE = ['button:not([disabled])', '[href]', 'input:not([disabled]):not([type="hidden"])', 'select:not([disabled])', 'textarea:not([disabled])', '[tabindex]'].map((x) => `${x}:not([tabindex="-1"])`).join(', ');
 
 type FieldEl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const valueOf = (el: FieldEl) => (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio') ? String(el.checked) : el.value);
@@ -107,14 +108,24 @@ export function Sheet({ title, onClose, children, foot, icon, sofort, haelt, sta
   // right end. Looked up after every drawing, because the foot follows the state of the sheet (a device, a print, the account).
   const [ohneEnde, setOhneEnde] = useState(false);
   useLayoutEffect(() => { const el = ref.current; if (el && handy) setOhneEnde(!!sofort && !!foot && fussOhneEnde(el)); });
+  // Where a hint stands on the phone while this sheet is open: above the sheet, where it covers nothing. Where the sheet leaves no
+  // room there (a phone held sideways, the keyboard is out), above the buttons of its foot. (runde/handy.css: --bogen-hinweis)
+  const platzFuerHinweis = useCallback(() => {
+    const el = ref.current, shell = el?.parentElement; if (!el || !shell?.classList.contains('m-shell')) return;
+    const unten = parseFloat(el.style.bottom) || 0, hoch = el.offsetHeight, fuss = el.querySelector<HTMLElement>(':scope > .sheet__foot');
+    const px = Math.round(unten + 8 + (shell.clientHeight - unten - hoch >= 76 || !fuss ? hoch : hoch - fuss.offsetTop));
+    if (shell.dataset.bogen !== `${px}`) { shell.dataset.bogen = `${px}`; shell.style.setProperty('--bogen-hinweis', `${px}px`); }
+  }, []);
+  useLayoutEffect(platzFuerHinweis);
+  useLayoutEffect(() => { const shell = ref.current?.parentElement; return () => { if (shell) { delete shell.dataset.bogen; shell.style.removeProperty('--bogen-hinweis'); } }; }, []);
   // On the desktop a sheet is as high as what it holds (boegen.css) and never gets lower while it is open: what a search or a folded
   // part takes away leaves room, and foot and row of buttons stay where the hand is.
   useEffect(() => {
     const el = ref.current; if (!el || typeof ResizeObserver === 'undefined') return;
     let high = 0;
-    const ro = new ResizeObserver(() => { const h = el.offsetHeight; if (h > high) { high = h; el.style.setProperty('--bogen-hoch', `${h}px`); } });
+    const ro = new ResizeObserver(() => { platzFuerHinweis(); const h = el.offsetHeight; if (h > high) { high = h; el.style.setProperty('--bogen-hoch', `${h}px`); } });
     ro.observe(el); return () => ro.disconnect();
-  }, []);
+  }, [platzFuerHinweis]);
   useLayoutEffect(() => {
     const el = ref.current; if (!el) return;
     for (const [p, x, y] of rolled.current) { if (p.scrollLeft !== x) p.scrollLeft = x; if (p.scrollTop !== y) p.scrollTop = y; }
@@ -175,8 +186,9 @@ export function Sheet({ title, onClose, children, foot, icon, sofort, haelt, sta
     return () => seher.disconnect();
   }, [!!leser, nurLesen, leseZeile]); // eslint-disable-line react-hooks/exhaustive-deps
   // a control that held the focus was locked or taken away („Weiter“ in the wizard, a deleted row): the focus fell to the page
-  // behind the sheet. It comes back to the sheet (the search over the sheet keeps its own focus).
-  useEffect(() => { const el = ref.current; if (el && document.activeElement === document.body && !asking.current && !document.querySelector('.cmd')) el.focus({ preventScroll: true }); });
+  // behind the sheet. It comes back to the sheet (the search over the sheet keeps its own focus). Right after the drawing the locked
+  // button still holds it, the browser takes it away with the next picture.
+  useEffect(() => { const el = ref.current, a = document.activeElement; if (el && (a === document.body || (a && el.contains(a) && a.matches(':disabled'))) && !asking.current && !document.querySelector('.cmd')) el.focus({ preventScroll: true }); });
   // The on-screen keyboard covers the lower part of the page without making it shorter (iOS, Chrome on Android): the foot with
   // „Speichern“ would lie behind it. While a field of the sheet is written in, the sheet stands on the keyboard: its lower edge
   // follows the visible part of the page (visualViewport) and it is no taller than that part. Not while the page is zoomed.
@@ -186,13 +198,14 @@ export function Sheet({ title, onClose, children, foot, icon, sofort, haelt, sta
     const fit = () => {
       const a = document.activeElement;
       const inset = Math.abs(vv.scale - 1) < 0.01 && el.contains(a) && writes(a) ? Math.round(document.documentElement.clientHeight - vv.height - vv.offsetTop) : 0;
-      if (inset < 60) { if (lifted) { lifted = false; el.style.bottom = ''; el.style.maxHeight = ''; el.style.minHeight = ''; } return; }
+      if (inset < 60) { if (lifted) { lifted = false; el.style.bottom = ''; el.style.maxHeight = ''; el.style.minHeight = ''; platzFuerHinweis(); } return; }
       // (the sheet of the desktop hangs from the top edge and ends with its content: there it only becomes shorter)
       const haengt = !el.closest('.m-shell');
       if (!lifted) base = haengt ? parseFloat(getComputedStyle(el).top) || 14 : parseFloat(getComputedStyle(el).bottom) || 0;   // (0 as a bottom sheet, the drawer's margin otherwise)
       lifted = true;
       if (haengt) el.style.minHeight = '0'; else el.style.bottom = `${base + inset}px`;
       el.style.maxHeight = `${Math.max(180, Math.round(vv.height) - 2 * (base || 4))}px`;
+      platzFuerHinweis();
       // the field being written in stays in view: only the body of the sheet rolls, never the page
       const body = el.querySelector<HTMLElement>('.sheet__body');
       if (body && a && body.contains(a)) { const f = a.getBoundingClientRect(), b = body.getBoundingClientRect(); if (f.bottom > b.bottom) body.scrollTop += f.bottom - b.bottom + 12; else if (f.top < b.top) body.scrollTop -= b.top - f.top + 12; }

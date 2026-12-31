@@ -128,11 +128,3 @@ export function bedarfSatz(b: Pick<Bedarf<P, Sp>, 'need' | 'printed' | 'open' | 
   if (b.own > 0) return { text: `${g(b.own)} reserviert`, ton: 'ok' };
   return { text: 'reicht', ton: 'ok' };
 }
-
-/** How much a fresh print of the project should propose: the open need of the spool that no own print has reserved yet, at most what is free, else 30 g. */
-export function druckVorschlag(b: Pick<Bedarf<P, Sp>, 'open' | 'own' | 'free'> | undefined): number {
-  if (!b) return 30;
-  const rest = Math.max(0, b.open - b.own), frei = Math.max(0, b.free - b.own);
-  const n = Math.round(Math.min(rest, frei));
-  return n > 0 ? n : 30;
-}

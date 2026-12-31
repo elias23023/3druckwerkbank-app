@@ -18,7 +18,7 @@ Lies das, bevor du `src/store.ts`, `src/types.ts`, `src/lib/live.ts`, `src/lib/s
 - `src/lib/speicher.ts`: `getItem` liest den Stand eines anderen Fensters und legt die eigenen Änderungen darüber. Nie zuerst schreiben.
 - **Werkstatt und Abgleich-Protokoll sind je Fenster ein Paar.** Das Protokoll (`3druckwerkbank:live`) liest und schreibt nur `abgleichBeleg` (`src/store.ts`: `lies`, `setze`, `kopie`, `verdraengt`, `geschrieben`), nie `localStorage` direkt. Sonst löscht ein zweites Fenster Einträge im Konto. Nur `src/ui/Bereich.tsx` liest es zur Anzeige.
 - Das Protokoll darf nur neben einer vorhandenen Werkstatt stehen, sonst löscht der nächste Start sie im Konto. „Bereich zurücksetzen“ entfernt deshalb zuerst das Protokoll (`recordsOf` in `src/ui/ErrorBoundary.tsx`).
-- Was ein geschlossenes Fenster nicht mehr senden konnte, liegt unter `3druckwerkbank:offen:<Kennung>` (`src/lib/abgleichNotiz.ts`). Das sind Werkstattdaten: Weg nur über `dropSyncMarks()` (`src/lib/cloud.ts`) oder `dropNotes()`.
+- Was ein geschlossenes Fenster nicht mehr senden konnte, liegt unter `3druckwerkbank:offen:<Kennung>` (`src/lib/abgleichNotiz.ts`). Ein anderes Fenster übernimmt eine solche Notiz erst, wenn ihr Fenster wirklich weg ist (`isGone`, Web Locks): Auch ein Tab im Hintergrund schreibt eine, lebt aber weiter und ändert vielleicht noch etwas. Was für eine andere Werkstatt des Kontos wartet, sagt ein Hinweis nach dem Öffnen. Das sind Werkstattdaten: Weg nur über `dropSyncMarks()` (`src/lib/cloud.ts`) oder `dropNotes()`.
 - Die gespeicherte Werkstatt trägt `gehoert` (Konto und Werkstatt). Sicherungen und Exporte enthalten es nicht (`ohneMarke`).
 - Die App warnt ab 80 % des Browser-Speichers (Bogen `einstellungen` mit `focus: 'speicher'`). Große Beispieldaten: `scripts/daten-gross.mjs`.
 
@@ -72,9 +72,14 @@ Lies das, bevor du `src/store.ts`, `src/types.ts`, `src/lib/live.ts`, `src/lib/s
 
 ## Prüfen
 - Nach **jeder** Änderung am Abgleich, an den Mengen oder an Druck-Aktionen: `node scripts/geschichten.mjs --bis=2000`, auch mit `--fenster` und `--traege=8`. Nur Drucke: `--nur=book,weigh,plan,begin,finish,cancel,change,colours,swap,correct,remove,past,clock,undo`.
-- Bekannte Reste (etwa 1 bis 3 von 1000, vor allem zwei Fenster an langsamer Leitung) sind kein Freibrief für neue. Einen Fall ansehen: `--von=<n> --bis=<n> --zeig`.
+- Zwei weitere Schalter: `--tabs` (Tabs gehen nach hinten und kommen wieder), `--dunkel` (der Browser weiß, dass er kein Netz hat).
+- Bekannte Reste (seit Runde 5 höchstens 1 von 1000, vor allem zwei Fenster an langsamer Leitung) sind kein Freibrief für neue. Einen Fall ansehen: `--von=<n> --bis=<n> --zeig`.
 - Eine neue Mengen- oder Buchungsaktion bekommt eine eigene Aktion in `scripts/geschichten/stories.mjs`, eine neue Regel beim Zusammenführen einen Fall in `scripts/zwei-browser-test.mjs`.
 - Mit Server: `bash scripts/ws-lokal.sh beide`.
 
 ## Neu (noch einzuordnen)
-- (Platz für Regeln aus den Reparaturen der Runde 5.)
+- **Nie glauben, dass eine unbeantwortete Fassung angekommen ist, nur weil die letzte Änderung auch dort steht** (`agreedAfter`): Es darf auch nichts von dem fehlen, was davor geschickt wurde. Ein Abruf kann schneller sein als die Antwort auf das eigene Speichern: Was er in der Zwischenzeit gebracht hat (`landed` in `src/lib/live.ts`), überschreibt die Antwort nicht mehr.
+- Das Protokoll trägt `"marke":1` gleich nach `rev`, die Werkstatt daneben `gehoert`. Protokoll mit und Werkstatt ohne Marke heißt: Ein Tab einer alten Fassung hat darübergeschrieben (`verdeckt`, `src/lib/speicher.ts`). Dann gilt der Stand aus dem Konto, der andere wird gesichert, und es wird gesagt. Die Reihenfolge der ersten vier Felder im Protokoll nie ändern.
+- Ein neues optionales Feld an Rolle, Druck, Projekt, Aufgabe, Einkauf oder Strom gehört mit seinem Typ in `FELDER` (`src/store.ts`), sonst kommt ein falscher Wert aus einer Sicherung bis in die Bögen.
+- `ortLesen` läuft bei jedem Laden und löscht nur den genauen Text eines vorhandenen Slots: Getippte Lagerorte bleiben stehen. Ein getippter Slotname wird erst im Formular über `fachAusText` zum Slot.
+- Reserviert und der Zustand eines Druckers folgen aus den Drucken: `heal` (`src/lib/live.ts`) rechnet beides nach jedem Laden neu. Ein von Hand gesetzter Wert hält dort nicht.

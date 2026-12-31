@@ -1,6 +1,6 @@
 // The form "Druck planen" and the sheet of a print, without a browser (src/lib/druckform.ts):  node scripts/druckform-test.mjs
 import assert from 'node:assert/strict';
-import { belegt, druckstart, eingelegt, farbbild, feldzeit, formGrund, freieSpulen, knapp, offenerBedarf, teileGrund, vonFeldzeit, wahlfolge } from '../src/lib/druckform.ts';
+import { belegt, druckstart, eingelegt, farbbild, feldzeit, formGrund, freieSpulen, knapp, offenerBedarf, teileGrund, teilzeile, vonFeldzeit, wahlfolge } from '../src/lib/druckform.ts';
 
 let n = 0; const test = (name, run) => { try { run(); n++; } catch (e) { console.error(`FEHLER: ${name}\n${e.message}`); process.exitCode = 1; } };
 const NOW = Date.parse('2026-12-31T18:00:00Z'), vor = (h) => new Date(NOW - h * 3600_000).toISOString();
@@ -74,4 +74,14 @@ test('a moment goes into the field and comes back; untouched it keeps its second
   const iso = '2026-12-31T17:23:41.500Z', t = feldzeit(iso); assert.match(t, /^\d{4}-\d\d-\d\dT\d\d:\d\d$/); assert.equal(vonFeldzeit(t, iso), iso); assert.equal(Date.parse(vonFeldzeit(t)), Date.parse('2026-12-31T17:23:00Z')); assert.equal(vonFeldzeit(''), undefined); assert.equal(vonFeldzeit('2026-1'), undefined); assert.equal(feldzeit(undefined), '');
 });
 test('the colours of a print as one picture', () => { assert.equal(farbbild(['#fff', undefined]), '#fff'); assert.equal(farbbild([]), undefined); assert.equal(farbbild(['#fff', '#fff']), '#fff'); assert.match(farbbild(['#fff', '#000']), /^conic-gradient\(#fff 0\.0% 50\.0%, #000 50\.0% 100\.0%\)$/); });
+test('a failure entered afterwards is no template: what it used is not what it needs', () => {
+  const fehl = druck('Fuß', { projectId: 'p', kind: 'final', result: 'fehldruck', spoolId: 'weiss', gramsPlanned: 8, gramsUsed: 8, estimatedMinutes: 20, finishedAt: vor(1), takenAt: vor(1) }), gut = druck('Fuß', { projectId: 'p', spoolId: 'weiss', gramsPlanned: 80, gramsUsed: 82, estimatedMinutes: 300, finishedAt: vor(20) });
+  const allein = druckstart(w({ projects: [projekt('p')], prints: [fehl] }), { vorlage: 'Fuß' }); assert.equal(allein.minutes, undefined); assert.equal(allein.teile[0].grams, undefined); assert.equal(allein.teile[0].spoolId, 'weiss'); assert.equal(allein.name, 'Fuß');
+  const mit = druckstart(w({ projects: [projekt('p')], prints: [{ ...gut, id: 'gut' }, fehl] }), { vorlage: 'Fuß' }); assert.equal(mit.minutes, 300); assert.equal(mit.teile[0].grams, 80);
+  assert.equal(druckstart(w({ projects: [projekt('p')], prints: [{ ...gut, id: 'gut' }, fehl] }), { projectId: 'p' }).minutes, 300); assert.equal(druckstart(w({ projects: [projekt('p')], prints: [fehl] }), { projectId: 'p' }).minutes, undefined);
+});
+test('a row whose spool was deleted says what it was, and may stay so', () => {
+  const x = teilzeile({ material: 'PETG', colorHex: '#123456' }, 36); assert.deepEqual(x.weg, { material: 'PETG', colorHex: '#123456' }); assert.equal(teileGrund([x], [], true), ''); assert.equal(teilzeile({ spoolId: 'weiss', material: 'PLA' }, 1).weg, undefined); assert.equal(teilzeile({}, 1).weg, undefined);
+});
+test('more than 30 days is said, not planned', () => { assert.equal(formGrund({ name: 'x', printerId: 'x', teile: [{ spoolId: 'weiss', grams: 1 }], minutes: 50_000 }, 'reihe', [rolle('weiss')], NOW), 'Dauer zu lang'); });
 console.log(`druckform: ${n} Prüfungen bestanden`);

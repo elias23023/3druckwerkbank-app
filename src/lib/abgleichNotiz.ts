@@ -10,9 +10,9 @@
 
 export const NOTE = '3druckwerkbank:offen:';
 type Obj = Record<string, unknown>;
-/** One entry: `v` as it is in the window that went (null: deleted there), `b` what it had agreed on with the account (text; '': something, but the text is not known; left out: the entry is new), `s` what it had sent without an answer, the oldest first ('': a deletion). */
-export interface Line { k: string; v?: unknown; b?: string; s?: string[]; /** a window went on from `v` and changed it (`outdated`): only `s` still says something */ in?: true }
-export interface Note { userId: number; wid: number; at: string; /** the revision of the workshop its window had loaded up to */ rev?: number; l: Line[] }
+/** One entry: `v` as it is in the window that went (null: deleted there), `b` what it had agreed on with the account (text; '': something, but the text is not known; left out: the entry is new), `s` what it had sent without an answer, the oldest first ('': a deletion), `f` the last of them was heard to fail. */
+export interface Line { k: string; v?: unknown; b?: string; s?: string[]; f?: true; /** a window went on from `v` and changed it (`outdated`): only `s` still says something */ in?: true }
+export interface Note { userId: number; wid: number; at: string; /** the revision of the workshop its window had loaded up to */ rev?: number; /** its window lives, but goes on without it (`stop` in src/lib/live.ts) */ given?: true; l: Line[] }
 type Keys = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** A note takes at most this much (characters): the browser's storage holds about 5 million, and the workshop itself lies there too. */
@@ -29,12 +29,25 @@ export function writeNote(store: Keys, me: string, note: Note | null) {
 const noteKeys = () => { try { return Object.keys(localStorage).filter((k) => k.startsWith(NOTE)); } catch { return []; } };
 const read = (k: string): Note | null => { try { const n = JSON.parse(localStorage.getItem(k) ?? 'null') as Note | null; return n && typeof n.userId === 'number' && typeof n.wid === 'number' && Array.isArray(n.l) ? n : null; } catch { return null; } };
 /**
+ * Is the window that left a note really gone? A tab that is only hidden leaves one too (a phone kills it without another word), but
+ * it holds its changes itself and may go on from them: taken over by another tab meanwhile, the older word came back over the newer
+ * one. So each window holds a lock of its own name as long as it lives; the browser lets it go when the page is gone, however it went.
+ * Without this part of the browser every note counts as left behind.
+ */
+const LOCK = '3druckwerkbank:fenster:';
+const locks = (): LockManager | undefined => (typeof navigator === 'undefined' ? undefined : navigator.locks);
+export function holdWindow(me: string) { void locks()?.request(LOCK + me, () => new Promise<void>(() => { /* until the page goes */ })).catch(() => { /* not allowed here */ }); }
+export const isGone = async (window: string): Promise<boolean> => { const l = locks(); if (!l) return true; try { return await l.request(LOCK + window, { ifAvailable: true }, (got) => !!got); } catch { return true; } };
+export const whenGone = (window: string, then: () => void) => { void locks()?.request(LOCK + window, () => { then(); }).catch(() => { /* not allowed here */ }); };
+/** The windows of this account that left a note, and the workshop each is about. */
+export const noteOwners = (userId: number, me: string): { window: string; wid: number; given: boolean; count: number }[] => noteKeys().filter((k) => k !== NOTE + me).flatMap((k) => { const n = read(k); return n?.userId === userId ? [{ window: k.slice(NOTE.length), wid: n.wid, given: !!n.given, count: n.l.filter((x) => !x.in).length }] : []; });
+/**
  * The notes of other windows about this workshop, the oldest first, and the way to remove them once they are laid in. `rev`: how
  * far this window has loaded. A note from further on has to wait (`later`): what it agreed on and this window has not heard of yet
- * would read as taken away here.
+ * would read as taken away here. `gone`: is the window of that name gone (`isGone`)?
  */
-export function notesFor(userId: number, wid: number, me: string, rev = Infinity): { notes: Note[]; later: boolean; done: () => void } {
-  const all = noteKeys().filter((k) => k !== NOTE + me).map((k) => [k, read(k)] as const).filter((x): x is readonly [string, Note] => x[1]?.userId === userId && x[1].wid === wid), mine = all.filter(([, n]) => !(n.rev! > rev));
+export function notesFor(userId: number, wid: number, me: string, rev = Infinity, gone: (window: string) => boolean = () => true): { notes: Note[]; later: boolean; done: () => void } {
+  const all = noteKeys().filter((k) => k !== NOTE + me).map((k) => [k, read(k)] as const).filter((x): x is readonly [string, Note] => x[1]?.userId === userId && x[1].wid === wid && (!!x[1].given || gone(x[0].slice(NOTE.length)))), mine = all.filter(([, n]) => !(n.rev! > rev));
   mine.sort((a, b) => (a[1].at < b[1].at ? -1 : 1));
   return { notes: mine.map(([, n]) => n), later: mine.length < all.length, done: () => { for (const [k] of mine) try { localStorage.removeItem(k); } catch { /* no storage */ } } };
 }
@@ -44,13 +57,14 @@ export const isFollowing = () => following;
 export const followed = (fn: () => void) => { following = true; try { fn(); } finally { following = false; } };
 /**
  * This window goes on from what a note says (it has read it with the stored workshop) and changes it: the note's version is older
- * from now on and must not be laid over the newer one. What it says about sending stays. `was`: the changed entries as they were.
+ * from now on and must not be laid over the newer one. What it says about sending stays. `was`: the changed entries as they were,
+ * `of`: whose they are (a note about another workshop stays as it is: opening this one replaces the entries of that one here).
  */
-export function outdated(was: readonly [string, string][]) {
-  if (following || !was.length) return;
+export function outdated(was: readonly [string, string][], of: { u?: number; w?: number }) {
+  if (following || !was.length || !of.w) return;
   for (const key of noteKeys()) {
-    const n = read(key); if (!n) continue; let any = false;
-    const l = n.l.map((x): Line | null => { if (x.in || !was.some(([k, t]) => k === x.k && t === JSON.stringify(x.v ?? null))) return x; any = true; return x.s ? { k: x.k, s: x.s, in: true } : null; }).filter((x): x is Line => !!x);
+    const n = read(key); if (!n || n.userId !== of.u || n.wid !== of.w) continue; let any = false;
+    const l = n.l.map((x): Line | null => { if (x.in || !was.some(([k, t]) => k === x.k && t === JSON.stringify(x.v ?? null))) return x; any = true; return x.s ? { k: x.k, s: x.s, ...(x.f ? { f: x.f } : {}), in: true } : null; }).filter((x): x is Line => !!x);
     if (any) try { if (l.length) localStorage.setItem(key, JSON.stringify({ ...n, l })); else localStorage.removeItem(key); } catch { /* no storage: it stays as it is */ }
   }
 }
@@ -69,16 +83,16 @@ export function dropNotes(keep: (n: Note) => boolean = () => false) { for (const
  * window that went made of it, and what stands here now (`now`). Entries the note does not name are the same object in all three.
  * null: everything in it is here already. `agreed`: what counts as known by both for an entry that was sent (`agreedAfter`).
  */
-export function asStates(now: Obj, lines: readonly Line[], agreed: (base: Obj | undefined, sent: (Obj | null)[], mine: Obj | null, theirs: Obj | null, coll: string) => Obj | undefined): { base: { state: Obj }; mine: { state: Obj }; theirs: { state: Obj } } | null {
+export function asStates(now: Obj, lines: readonly Line[], agreed: (base: Obj | undefined, sent: (Obj | null)[], mine: Obj | null, theirs: Obj | null, coll: string, guess: boolean) => Obj | undefined): { base: { state: Obj }; mine: { state: Obj }; theirs: { state: Obj } } | null {
   const base: Obj = {}, mine: Obj = {}, theirs: Obj = {}; let any = false;
-  for (const { k, v, b, s, in: stands } of lines) {
+  for (const { k, v, b, s, f, in: stands } of lines) {
     if (stands) continue;
     const i = k.indexOf('/'), coll = k.slice(0, i), id = k.slice(i + 1); const own = coll === 'settings';
     const list = now[coll]; if (own ? !list : !Array.isArray(list)) continue;
     const here = entry(now, k), left = (v ?? null) as Obj | null;
     if (JSON.stringify(here) === JSON.stringify(left)) continue;
     let was: Obj | undefined; try { was = b ? JSON.parse(b) as Obj : undefined; } catch { was = undefined; }
-    if (s && b !== '') was = agreed(was, s.map((t) => (t ? JSON.parse(t) as Obj : null)), left, here, coll);
+    if (s && b !== '') was = agreed(was, s.map((t) => (t ? JSON.parse(t) as Obj : null)), left, here, coll, !f);
     if (was && here && JSON.stringify(was) === JSON.stringify(here)) was = here;
     any = true;
     if (own) { base[coll] = was ?? here; mine[coll] = left ?? here; theirs[coll] = here; continue; }

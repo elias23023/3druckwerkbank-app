@@ -9,7 +9,6 @@
      .glass.panel                    Becken        (+ ring and light: wasser.js, options ringOn, light)
      .glass.panel.tk                 the card of the day in the world Start (src/ui/Tageskarte.tsx, in a panel column): a
                                      Becken like every panel; its two tiles are .item (Mulde). Nothing here names it.
-     .glass.wchip                    stilles Wasser
      .dock                           dichtes Wasser, Markierung (seven children), Lichtlauf
      .chip.btn--icon (top bar)       Tropfen (round, live)
      .chip (text), .glass.pill       Etikett
@@ -217,13 +216,6 @@
   box-shadow: var(--wa-perle-rim), 0 2px 8px -2px rgba(var(--wa-dark), .5);
   &:active:not(:disabled) { transform: translateY(-50%) scale(.92); background: var(--wa-frei); }   /* (:not(:disabled) as in the press of "Perle": since 4.12. that press carries it, weighed one more than this rule, and the arrows hopped again - "desktop.mjs pruefen" caught it) */
 }
-/* the weather signs stand ON the island on purpose: small still sheets (their blur sees the island) */
-[data-wasser="desktop"] .glass.wchip {
-  --wa-shallow: inset 0 0 8px 1px rgba(var(--wa-light), .1);
-  -webkit-backdrop-filter: var(--wa-blur) var(--wa-weit-grund);
-  backdrop-filter: var(--wa-blur) var(--wa-weit-grund);
-}
-[data-wasser="desktop"] .wchip .ico { color: var(--wa-zeichen); }   /* (the app: its blue) */
 
 /* == 6. Bogen als Schublade ====================================================================================== */
 /* The sheet is the same dense water as on the phone, in another shape: a drawer that flows in from the right edge
@@ -530,5 +522,5 @@
 
 :root[data-wa-ton="klar"] [data-wasser="desktop"] :is(.panel, .sheet) :is(.wx, .wx-spanne) {
   --wx-warm: #84420a; --wx-wasser: #134a73; --wx-luft: #344c65; --wx-gut: #085638;
-  --wx-grund: #eef6ff; --wx-gitter: #20395930;
+  --wx-grund: #eef6ff; --wx-gitter: #20395930; --wx-jetzt: #16304a;   /* (white on orange over white glass was no mark) */
 }

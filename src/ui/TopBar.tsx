@@ -1,6 +1,6 @@
 import { useStore } from '../store';
 import { useNow } from '../lib/time';
-import { fmtLongDate, fmtTime } from '../lib/format';
+import { fmtLongDate, fmtTagKurz, fmtTime } from '../lib/format';
 import { IGear, ISearch, IUser } from './Icons';
 import { useAuth } from '../lib/cloud';
 import { WerkstattChip } from './Bereich';
@@ -84,8 +84,8 @@ export function TopBar() {
       {/* one chip for clock, date and weather (11.12.: two chips made the bar full). It names the time in every world,
           in Wetter the world itself shows the weather; while the weather loads the chip simply ends after the date; a failure is said. */}
       {onStart ? null : <div className="glass chip topbar__clock" title={weather && cur ? `Open-Meteo · ${standText(weather.fetchedAt, now)}${cur.art === 'vorhersage' ? ' · laut Vorhersage' : ''}` : undefined}>
-        <b>{fmtTime(now)}</b><span>{fmtLongDate(now)}</span>
-        {cur && world !== 'wetter' ? <span className="topbar__wx" aria-label={`${rund(cur.temp)} °C, ${wmo(cur.code).label}${cur.art === 'vorhersage' ? ', laut Vorhersage' : ''}`}><WeatherIcon code={cur.code} isDay={cur.isDay} />{rund(cur.temp)} °C</span> : !cur && weather?.error ? <span className="topbar__wx topbar__wx--aus">Wetter nicht verfügbar</span> : null}
+        <b>{fmtTime(now)}</b><span className="topbar__lang">{fmtLongDate(now)}</span><span className="topbar__kurz">{fmtTagKurz(now)}</span>
+        {cur && world !== 'wetter' ? <span className="topbar__wx" aria-label={`${rund(cur.temp)} °C, ${wmo(cur.code).label}${cur.art === 'vorhersage' ? ', laut Vorhersage' : ''}`}><WeatherIcon code={cur.code} isDay={cur.isDay} />{rund(cur.temp)} °C</span> : !cur && weather?.error ? <span className="topbar__wx topbar__wx--aus"><span className="topbar__lang">Wetter nicht verfügbar</span><span className="topbar__kurz">kein Wetter</span></span> : null}
       </div>}
       <HeaderTools now={now} />
     </header>

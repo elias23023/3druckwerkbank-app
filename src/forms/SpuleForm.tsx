@@ -11,10 +11,10 @@ import { ISpool, ITrash } from '../ui/Icons';
 import { Zahlfeld } from '../ui/Zahlfeld';
 import { zahl } from '../lib/zahl';
 import { trockenprofile, rollenname, buchungsstand, eigenerName, FARBKACHELN, farbeAusWort, marken, rollenvorschlag } from '../lib/rollenform';
-import { fachName, fachVon, heimatort } from '../lib/rollenort';
+import { fachAusText, fachName, fachVon, heimatort, ortsverb } from '../lib/rollenort';
 import { trocknende } from '../lib/material';
 import { trockenstand } from '../lib/rollensuche';
-import { lebenslinie, rollenleben } from '../lib/rollenleben';
+import { lebenslinie, rollenleben, nichtAbgezogen } from '../lib/rollenleben';
 import { leseVorlage, loescheVorlage, merkeVorlage } from '../lib/rollenvorlage';
 import { useNow } from '../lib/time';
 import { nutztRolle, rollenImDruck } from '../lib/druckteile.ts';
@@ -103,15 +103,18 @@ function NeueRolle({ fach: zuerst }: { fach?: Fachziel }) {
     if (fehlt) return;
     const initial = Math.max(1, Number(d.initialGrams) || 1000);
     const rolle: Spool = { ...d, material: d.material.trim(), brand: d.brand.trim(), colorName: d.colorName.trim(), location: d.location.trim(), label, colorHex: d.colorHex || farbeAusWort(label) || OHNE_FARBE, initialGrams: initial, remainingGrams: Math.min(initial, Math.max(0, Number(d.remainingGrams) || 0)), reorderUrl: d.reorderUrl?.trim() || undefined };
+    // (the name of a slot under „Lagerort“: the spool goes into it, src/lib/rollenort.ts)
+    const imText = fachAusText(rolle.location, devices); if (imText) rolle.location = '';
     upsertSpool(rolle);
-    if (!noch) { if (fach) assignSlot(fach.deviceId, fach.index, rolle.id); else toast(`„${label}“ steht im Regal`); closeSheet(); return; }
+    if (imText && !fach) assignSlot(imText.deviceId, imText.index, rolle.id);
+    if (!noch) { if (fach) assignSlot(fach.deviceId, fach.index, rolle.id); else if (imText) { /* the store has said where it lies */ } else toast(`„${label}“ steht im Regal`); closeSheet(); return; }
     // (without a hint: it would lie over the buttons one needs for the next spool; the head of the form counts them instead)
     const ziel = fach && useStore.getState().devices.find((x) => x.id === fach.deviceId);
     if (fach && ziel) upsertDevice({ ...ziel, slots: ziel.slots?.map((sl) => (sl.index === fach.index ? { ...sl, spoolId: rolle.id } : sl)) });
     // the next one: same material, maker, price, weight and place, its colour is asked again. Only a form opened FOR a slot goes on with the next empty one: a spool never lands in the AMS unasked
     const st = useStore.getState(), ams = fach && st.devices.find((x) => x.id === fach.deviceId)?.slots, frei = ams?.find((x) => x.index > (fach?.index ?? 0) && !x.spoolId) ?? ams?.find((x) => !x.spoolId);
     setFach(zuerst && fach && frei ? { deviceId: fach.deviceId, index: frei.index } : undefined);
-    restHand.current = false; setNeu((n) => [...n, rolle]); setD(leereRolle([...spools, rolle], d.location));
+    restHand.current = false; setNeu((n) => [...n, rolle]); setD(leereRolle([...spools, rolle], rolle.location));
     oben.current?.closest('.sheet__body')?.scrollTo({ top: 0 }); oben.current?.parentElement?.querySelector<HTMLElement>('.farbkachel')?.focus({ preventScroll: true });
   };
   const bild = { ...d, colorHex: d.colorHex || OHNE_FARBE, remainingGrams: farbig ? d.remainingGrams : 0 };
@@ -123,7 +126,7 @@ function NeueRolle({ fach: zuerst }: { fach?: Fachziel }) {
         <Filamentrolle spool={bild} />
         <div className="rolle-kopf__text"><b>{fehlt && !d.label.trim() ? d.material || 'Neue Rolle' : label}</b><span className="muted">{[d.brand, `${fmtNum((Number(d.initialGrams) || 0) / 1000, 2)} kg`, d.price !== undefined ? `${fmtNum(d.price, d.price % 1 ? 2 : 0)} €` : ''].filter(Boolean).join(' · ')}</span>
           {/* (what is missing stands here, beside the spool that has no colour yet, instead of a second line in the foot) */}
-          {fehlt ? <span className="grund rolle-kopf__fehlt" id="rolle-fehlt" role="status">{fehlt}</span> : ziel && fach ? <span className="muted">kommt in {fachName(ziel, fach.index)}</span> : null}
+          {fehlt ? <span className="grund rolle-kopf__fehlt" id="rolle-fehlt" role="status">{fehlt}</span> : ziel && fach ? <span className="muted">kommt in {fachName(ziel, fach.index, devices)}</span> : null}
           {neu.length ? <span className="rolle-kopf__neu"><span className="rolle-kopf__reihe" aria-hidden="true">{neu.slice(-8).map((x) => <Rollenfront key={x.id} spool={x} />)}</span>{mehr(neu.length, 'Rolle', 'Rollen')} eingetragen</span> : null}</div>
       </div>
       <Materialwahl key={`m${neu.length}`} d={d} upd={upd} />
@@ -179,8 +182,11 @@ function RolleBogen({ spoolId }: { spoolId: string }) {
     const fresh = useStore.getState().spools.find((x) => x.id === d.id);
     const next: Spool = fresh ? { ...fresh, ...(Object.fromEntries(touched.map((k) => [k, d[k]])) as Partial<Spool>) } : d;
     const initial = Math.max(1, Number(next.initialGrams) || 1000);
+    // a new storage place: the name of a slot puts the spool there. Any other text says where it is now, so a tray some printer reported once goes (with the constant sync the printer knows better and says it again)
+    const imText = touched.includes('location') ? fachAusText(next.location, s.devices) : undefined;
+    if (imText) next.location = existing.location; else if (touched.includes('location') && next.location.trim() !== existing.location && !s.settings.bambuSpoolSync) next.tray = undefined;
     s.upsertSpool({ ...next, label, initialGrams: initial, remainingGrams: Math.min(initial, Math.max(0, Number(next.remainingGrams) || 0)), reservedGrams: Math.max(0, next.reservedGrams || 0), reorderUrl: next.reorderUrl?.trim() || undefined });
-    close(); s.toast('Rolle gespeichert');
+    close(); if (imText) s.assignSlot(imText.deviceId, imText.index, next.id); else s.toast('Rolle gespeichert');
   };
   const nochEine = () => { merkeVorlage(existing); s.openSheet({ kind: 'spule' }); };   // (a form of its own, filled from this spool: src/lib/rollenvorlage.ts)
   const fach = fachVon(existing.id, s.devices), daheim = heimatort(existing, s.devices);
@@ -194,7 +200,7 @@ function RolleBogen({ spoolId }: { spoolId: string }) {
           {usedBy.length ? <span className="xs muted">Eingeplant in: {usedBy.map((p) => p.name).join(', ')}</span> : null}
           {leben.drucke.length > 1 ? <details className="rollenetikett rollenleben">
             <summary>Alle {mehr(leben.drucke.length, 'Druck', 'Drucke')} · {fmtGrams(leben.summe)}</summary>
-            <ul>{leben.drucke.map((p) => { const projekt = projektname(p.projectId); const zeile = <><span className="rollenleben__tag">{p.finishedAt ? fmtDate(p.finishedAt) : '–'}</span><span className="rollenleben__name ellipsis">{p.name}{projekt ? <span className="muted"> · {projekt}</span> : null}</span><span className="rollenleben__g">{fmtGrams(p.gramsUsed ?? 0)}</span><span className="rollenleben__erg muted">{p.result ? resultLabel(p.result) : p.status}</span></>;
+            <ul>{leben.drucke.map((p) => { const projekt = projektname(p.projectId); const zeile = <><span className="rollenleben__tag">{p.finishedAt ? fmtDate(p.finishedAt) : '–'}</span><span className="rollenleben__name ellipsis">{p.name}{projekt ? <span className="muted"> · {projekt}</span> : null}</span><span className="rollenleben__g">{fmtGrams(p.gramsUsed ?? 0)}</span><span className="rollenleben__erg muted">{nichtAbgezogen(p, existing) ? 'nicht abgezogen' : p.result ? resultLabel(p.result) : p.status}</span></>;
               return <li key={p.id}>{touched.length ? <span className="rollenleben__zeile">{zeile}</span> : <button type="button" className="rollenleben__zeile" onClick={() => s.openSheet({ kind: 'druck', printId: p.id })}>{zeile}</button>}</li>; })}</ul>
           </details> : null}
           {existing.emptiedAt ? <div className="rollenfrage" role="status"><p>Aufgebraucht seit {fmtDate(existing.emptiedAt)}. Die Rolle zählt nicht mehr zum Bestand, ihre Drucke behalten sie.</p><button className="btn btn--sm tippziel" onClick={() => s.retireSpool(existing.id, false)}>Wieder in den Bestand</button></div> : null}
@@ -237,7 +243,9 @@ function Rollenplatz({ spool, fach, daheim }: { spool: Spool; fach?: Fachziel & 
   const { assignSlot, takeOut } = useStore.getState(); const ams = useStore((s) => s.devices.some((d) => d.slots?.length));
   const ort = spool.tray || fach?.name; if (!ams && !ort && !spool.location) return null;
   return <div className="rollenplatz">
-    <span className="small">{ort ? <>Liegt in <b>{ort}</b>{spool.tray ? ' (vom Drucker gemeldet)' : ''}{daheim ? <span className="muted">, sonst {daheim}</span> : null}</> : spool.location ? <>Lagerort <b>{spool.location}</b></> : 'Ins AMS legen'}</span>
+    <span className="small">{ort ? <>{ortsverb(ort)} <b>{ort}</b>{spool.tray ? ' (vom Drucker gemeldet)' : ''}{daheim ? <span className="muted">, sonst {daheim}</span> : null}</> : spool.location ? <>Lagerort <b>{spool.location}</b></> : 'Ins AMS legen'}</span>
+    {/* (what a printer said stays until it says something else: without the sync that is never) */}
+    {spool.tray ? <button type="button" className="btn btn--sm btn--ghost tippziel rollenplatz__raus" onClick={() => takeOut(spool.id)}>Nicht mehr im Drucker</button> : null}
     <Fachreihe spool={spool} value={fach} onChange={(f) => (f ? assignSlot(f.deviceId, f.index, spool.id) : takeOut(spool.id))} />
   </div>;
 }

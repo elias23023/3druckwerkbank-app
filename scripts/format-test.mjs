@@ -35,7 +35,7 @@ ok('weekday in short: two letters, the local day', fmtDayShort('2026-11-13T11:40
 ok('weekday in short: all seven', J(['09', '10', '11', '12', '13', '14', '15'].map((d) => fmtDayShort(`2026-11-${d}T11:00:00.000Z`))) === J(['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']), J(['09', '10', '11', '12', '13', '14', '15'].map((d) => fmtDayShort(`2026-11-${d}T11:00:00.000Z`))));
 
 // ---- numbers, money, weight ----
-let c = [[1234.5, '1 235'], [[1234.5, 1], '1 234,5'], [[0.125, 2], '0,13'], [999, '999'], [1000, '1 000'], [12345678, '12 345 678'], [0, '0'], [[7, 2], '7,00'], [-3.5, '-4'], [2.5, '3']];
+let c = [[1234.5, '1 235'], [[1234.5, 1], '1 234,5'], [[0.125, 2], '0,13'], [999, '999'], [1000, '1 000'], [12345678, '12 345 678'], [0, '0'], [[7, 2], '7,00'], [-3.5, '−4'], [2.5, '3']];
 ok('numbers: comma for decimals, a space between thousands, the asked digits exactly, half rounds away from zero', each(fmtNum, c), wrong(fmtNum, c));
 c = [[12.5, '€ 12,50'], [0, '€ 0,00'], [1234.567, '€ 1.234,57'], [-3, '-€ 3,00']];
 ok('euro: sign in front, two digits, a point between thousands (Austrian money format)', each(fmtEur, c), wrong(fmtEur, c));
@@ -106,10 +106,14 @@ ok('fold: letters of other languages stay as they are (only lower case)', fold('
 ok('fold: twice is the same as once', ['Düse', 'Straße', 'ÄÖÜ ẞ', 'aeoeue'].every((x) => fold(fold(x)) === fold(x)));
 
 // ---- nothing exported is left out ----
-const tested = ['id', 'nowIso', 'fmtLongDate', 'fmtDate', 'fmtTime', 'fmtDayShort', 'fmtNum', 'fmtEur', 'fmtGrams', 'fmtDuration', 'relTime', 'mehr', 'resultLabel', 'sourceLabel', 'clamp', 'fold', 'kurzTag', 'wann'];
+const tested = ['id', 'nowIso', 'fmtLongDate', 'fmtDate', 'fmtTime', 'fmtDayShort', 'fmtNum', 'fmtEur', 'fmtGrams', 'fmtDuration', 'relTime', 'mehr', 'resultLabel', 'sourceLabel', 'clamp', 'fold', 'kurzTag', 'wann', 'tagUhr', 'fmtTagKurz'];
 const fresh = Object.keys(f).filter((k) => !tested.includes(k));
 ok('every export of format.ts has a test here', fresh.length === 0, `without a test: ${fresh.join(', ')}`);
 
 ok('a moment that may not be today: "gestern 22:00", a date after that, the year only when it is another one', J(['2026-12-31T14:05:00+01:00', '2026-12-30T22:00:00+01:00', '2027-01-01T06:30:00+01:00', '2026-12-28T22:00:00+01:00'].map((t) => f.wann(t, new Date(2026, 11, 31, 15)))) === J(['heute 14:05', 'gestern 22:00', 'morgen 06:30', 'am 28.12. um 22:00']) && f.wann('2026-12-28T22:00:00+01:00', new Date(2027, 0, 5)) === 'am 28.12.2026 um 22:00' && f.wann(undefined) === '–', J([f.wann('2026-12-30T22:00:00+01:00', new Date(2026, 11, 31, 15)), f.wann('2026-12-28T22:00:00+01:00', new Date(2027, 0, 5))]));
+ok('nothing is „-0“ (−0,3 °C in January)', f.fmtNum(-0.3) === '0' && f.fmtNum(-0.04, 1) === '0,0' && f.fmtNum(-0.6) === '−1' && f.fmtNum(-0.06, 1) === '−0,1' && f.fmtNum(0.4) === '0', [f.fmtNum(-0.3), f.fmtNum(-0.6)]);
 ok('a short date names its year only when it is not this one (a list over the turn of the year)', f.kurzTag('2026-12-31T18:00:00+01:00', new Date(2026, 11, 31)) === '31.12.' && f.kurzTag('2026-12-31T18:00:00+01:00', new Date(2027, 0, 8)) === '31.12.26' && f.kurzTag('2027-01-01T00:30:00+01:00', new Date(2027, 0, 8)) === '01.01.' && f.kurzTag(undefined) === '–' && f.kurzTag('x') === '–');
+ok('the short day of the head line', f.fmtTagKurz(new Date(2026, 11, 31)) === 'Do, 31. Dez.' && f.fmtTagKurz(new Date(2026, 4, 3)) === 'So, 3. Mai', f.fmtTagKurz(new Date(2026, 11, 31)));
+{ const j = new Date(2026, 11, 31, 22), t = (m, d, h) => f.tagUhr(new Date(m > 6 ? 2026 : 2027, m, d, h, 30), j), da = [t(11, 31, 23), t(0, 1, 1), t(0, 2, 9), t(0, 7, 9), t(11, 30, 9)];
+  ok('a time in a line of numbers names its day once it is not today', J(da) === J(['23:30', 'morgen 01:30', 'Sa 09:30', '07.01. 09:30', '30.12. 09:30']), J(da)); }
 console.log(bad ? `${bad} failed` : `all passed${known ? ` (${known} known finding${known === 1 ? '' : 's'} noted)` : ''}`); process.exit(bad ? 1 : 0);

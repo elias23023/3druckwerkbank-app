@@ -8,6 +8,7 @@
  *   contrast   4.5 to 1, large letters (24 px, or 18.6 px bold) 3 to 1 (WCAG AA)
  *   „Mehr Kontrast“   7 to 1 for every text (WCAG AAA); placeholders 4.5
  *   „Schrift: Groß“   the smallest text a sixth larger than the agreed size
+ *   desktop sheets, normal and large type at 1440x900: nothing in a sheet is wider than the sheet (--nur bogenbreite)
  *   in three sheets at 360 px with large type: no word runs out of its button or under the next one (31.12.)
  * The sizes come from the tokens --g-12 and --g-13 (src/styles/tokens.css, runde/groessen.css): a new rule uses them and no number.
  * --nur takes the lines whose name holds the word (desktop, handy, hell, dunkel, kontrast, gross); --alles prints every page.
@@ -58,7 +59,8 @@ const LAEUFE = [
   { name: 'handy Schrift gross', handy: true, ton: 'klar', zeit: 'tag', wahl: { schrift: 'gross' }, orte: ['heute', 'druck'] },
   { name: 'handy schmal Schrift gross', handy: true, breite: 360, ton: 'klar', zeit: 'tag', wahl: { schrift: 'gross' }, orte: ['wetter', 'heute', 'druck', 'mehr', 'bogen/einstellungen', 'bogen/geraete', 'bogen/materialrat'], raus: true },
 ].filter((l) => !nur || l.name.toLowerCase().includes(nur.toLowerCase()));
-if (!LAEUFE.length) { console.error(`--nur ${nur}: no line with this word`); process.exit(2); }
+const BREITE = !nur || 'desktop bogenbreite schrift gross'.includes(nur.toLowerCase());
+if (!LAEUFE.length && !BREITE) { console.error(`--nur ${nur}: no line with this word`); process.exit(2); }
 
 const b = await pw.chromium.launch(); let fehler = 0, texte = 0; const beginn = Date.now();
 const messen = async (l) => {
@@ -98,6 +100,24 @@ const messen = async (l) => {
 };
 // three lines at a time, each in a window of its own: nothing here measures time, the pictures stand still
 const offen = [...LAEUFE]; await Promise.all([1, 2, 3].map(async () => { for (let l = offen.shift(); l; l = offen.shift()) await messen(l); }));
+// every kind of sheet of the desktop, with the type as it is and large: nothing in it is wider than the sheet (the last tab stood out of it)
+if (BREITE) for (const gross of [false, true]) {
+  const h = await openDesktop({ browser: b, format: '1920', ton: 'klar', zeit: 'tag', wetter: 'klar', uhr: 'steht', reduced: true }), { page } = h; const mangel = [];
+  await page.setViewportSize({ width: 1440, height: 900 }); if (gross) await page.addInitScript(() => localStorage.setItem('3druckwerkbank:schrift', 'gross')); await page.reload(); await page.waitForTimeout(2500);
+  const arten = await page.evaluate(async () => {
+    const m = await import([...document.querySelectorAll('script[type=module]')].map((s) => s.src)[0]); window.__s = Object.values(m).find((x) => typeof x === 'function' && x.getState?.().openSheet);
+    const s = window.__s.getState(), projectId = s.projects.find((p) => p.versions.length && !p.archivedAt).id, d = (status) => s.prints.find((p) => p.status === status).id;
+    return [...['projektForm', 'spule', 'geraetForm', 'geraete', 'einstellungen', 'neuerDruck', 'termin', 'inseln', 'jahrbuch', 'materialrat', 'konto', 'ort'].map((kind) => ({ kind })), { kind: 'projektForm', projectId }, { kind: 'spule', spoolId: s.spools[0].id }, { kind: 'geraet', deviceId: s.devices[0].id }, { kind: 'neuerDruck', wann: 'fertig' }, { kind: 'bericht', reportId: s.reports[0].id },
+      ...['läuft', 'wartend', 'fertig'].map((x) => ({ kind: 'druck', printId: d(x) })), ...['meilensteine', 'aufgaben', 'versionen', 'drucke', 'dateien', 'material', 'werkzeuge', 'notizen', 'historie'].map((tab) => ({ kind: 'projektDetail', projectId, tab }))];
+  });
+  for (const a of arten) {
+    await page.evaluate((x) => window.__s.getState().openSheet(x), a); await page.waitForSelector('.sheet .sheet__body'); await page.waitForTimeout(350);
+    const zuviel = await page.evaluate(() => { const k = document.querySelector('.sheet:not(.wa-geht) .sheet__body'); return k.scrollWidth - k.clientWidth; });
+    if (zuviel > 0) mangel.push(`${a.kind} ${a.tab ?? a.wann ?? ''}: ${zuviel} px wider than the sheet`);
+    await page.evaluate(() => window.__s.getState().closeSheet()); await page.waitForTimeout(250);
+  }
+  await h.close(); fehler += mangel.length; console.log(`${mangel.length ? 'FAIL' : 'ok  '} desktop Bogenbreite${gross ? ' Schrift gross' : ''}: ${arten.length} sheets`); for (const m of mangel) console.log(`       ${m}`);
+}
 await b.close();
 console.log(`${texte} texts in ${Math.round((Date.now() - beginn) / 1000)} s: ${fehler ? `${fehler} below what was agreed` : 'all as agreed'}`);
 process.exit(fehler ? 1 : 0);

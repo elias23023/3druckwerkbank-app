@@ -10,6 +10,7 @@ import { navigate } from '../router';
 import { useBambu } from '../lib/bambu';
 import { IChevR, ISparkle } from './Icons';
 import { Glaskante, spiegelung } from './Glaskante';
+import { useNurLesen } from './Lesen';
 import { ersteBlattseite } from '../lib/geraetegrafik';
 import { ersteSeite, type Blattwahl, type Blattwechsel } from '../lib/designprofile';
 
@@ -115,7 +116,7 @@ export function Blattlandschaft({ abend }: { abend: boolean }) {
 }
 
 export function Ideenknopf() {
-  const open = useStore(s => s.openSheet);
+  const open = useStore(s => s.openSheet), nurLesen = useNurLesen(); if (nurLesen) return null;   // (a reader has no place to put an idea)
   return <button type="button" className="idee-merken" onClick={() => open({kind: 'projektForm'})}>
     <ISparkle width={17} height={17} /> Idee festhalten
   </button>;

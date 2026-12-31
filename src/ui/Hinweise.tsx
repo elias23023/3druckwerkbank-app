@@ -112,6 +112,8 @@ export function HinweiseSheet() {
     if (blatt.seite !== 'tagwerk') blatt.wenden();
     s.closeSheet();
     navigate({ world: 'start' });
+    // on the phone the card stands under the islands: the page goes there, else the button seemed to do nothing
+    setTimeout(() => document.querySelector('.m-main .tk__quote')?.scrollIntoView({ block: 'center', behavior: document.documentElement.dataset.motion === 'reduziert' || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 320);
   }
   const col: Record<string, string> = { warn: 'pill--warn', bad: 'pill--bad', info: 'pill--on' };
   return (

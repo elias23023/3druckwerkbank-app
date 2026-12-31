@@ -1,7 +1,7 @@
 // node scripts/zusammenfuehren-test.mjs
 // Two people, one entry: the rules of src/lib/zusammenfuehren.ts, without a browser and without a server.
 import assert from 'node:assert/strict';
-import { agreedAfter, merge3, sameValue, fieldWords, entryWords, memberWords, mergeNotice, foreignNotice, foreignWhat, settleProject, settleSpool, settlePrinter, touchedBy, countedBy, doubledBy, wokenPrints } from '../src/lib/zusammenfuehren.ts';
+import { agreedAfter, reckoned, merge3, sameValue, fieldWords, entryWords, memberWords, mergeNotice, foreignNotice, foreignWhat, settleProject, settleSpool, settlePrinter, touchedBy, countedBy, doubledBy, wokenPrints } from '../src/lib/zusammenfuehren.ts';
 
 let n = 0; const ok = (name) => { n += 1; console.log('OK ' + name); };
 const base = { id: 'p1', name: 'Gartenhaus', notes: '', stage: 'Idee', tags: ['holz'], island: { kind: 'bibliothek', libraryId: 'werkstatt' }, updatedAt: '2026-12-30T10:00:00.000Z',
@@ -314,7 +314,7 @@ ok('gleicher Inhalt, egal in welcher Reihenfolge der Schlüssel');
   ok('Druckstunden eines Druckers zählen zusammen, von Hand gesetzte gelten');
 
   // one print, ended on both sides
-  const druck = { id: 'pr', spoolId: 's1', printerId: 'd', status: 'läuft', gramsPlanned: 50, startedAt: T(0) };
+  const druck = { id: 'pr', spoolId: 's1', printerId: 'd', status: 'läuft', gramsPlanned: 50, startedAt: T(0), estimatedMinutes: 120 };
   const fertig = (g) => ({ ...druck, status: 'fertig', booked: true, gramsUsed: g, finishedAt: new Date(Date.UTC(2026, 11, 30, 12)).toISOString() });
   const b = { ...spool, reservedGrams: 50 }, geraet = { id: 'd', hoursTotal: 10 };
   const nach = (g, m) => ({ ...b, remainingGrams: b.remainingGrams - g, reservedGrams: 0, drawnAt: T(m) });
@@ -420,6 +420,13 @@ ok('gleicher Inhalt, egal in welcher Reihenfolge der Schlüssel');
   const ohne = { ...b, history: [zeile('h1')] }, mit = { ...b, history: [zeile('h1'), zeile('h0')] };
   assert.notEqual(agreedAfter(b, [ohne, mit], mit, { ...b, name: 'Dort' }, 'projects'), mit); ok('eine Zeile, die immer dort stand, beweist nicht, dass mein Stand angekommen ist');
   assert.notEqual(agreedAfter(b, [mit, b, mit, b], mit, { ...b, name: 'Dort' }, 'projects'), mit); ok('eine Zeile, die dort nie stand, fehlt nicht als Beweis');
+  const N = { ...b, notes: 'Düse 0,6' }, F = { ...N, favorite: true }, dort = { ...b, favorite: true };
+  assert.equal(agreedAfter(b, [N, F], F, dort, 'projects'), b); assert.equal(agreedAfter(b, [N, F], F, { ...dort, notes: 'Dort' }, 'projects'), F); assert.equal(agreedAfter(b, [N, F], F, { ...F, name: 'Dort' }, 'projects'), F); ok('das Letzte steht auch dort, das davor Geschickte fehlt: es war nicht meins, nichts davon kam an');
+  assert.deepEqual(agreedAfter(b, [N], N, { ...b, notes: 'Küche' }, 'projects'), N); assert.equal(agreedAfter(b, [N], N, { ...b, notes: 'Küche' }, 'projects', false), b); ok('gehört, dass das Senden scheiterte: dann wird nicht geraten, beide schrieben etwas anderes');
+  { const an = { id: 'a', status: 'läuft', startedAt: 'a' }, fertig = { ...an, status: 'fertig', booked: true, finishedAt: 'e' }, weg = { ...an, status: 'abgebrochen', finishedAt: 'e' }; assert.equal(merge3(fertig, weg, an, { coll: 'prints' }).value.finishedAt, 'e'); assert.equal(merge3(fertig, an, weg, { coll: 'prints' }).value.finishedAt, 'e'); ok('gebucht, zurückgenommen, dann abgebrochen: der Druck hat ein Ende'); }
+  const druck = (id, was, x) => ({ base: was, mine: x, theirs: x, merged: x }), lauf = { id: 'a', printerId: 'd', status: 'läuft', startedAt: '2026-12-31T10:00:00.000Z', estimatedMinutes: 60 }, aus = { ...lauf, status: 'fertig', booked: true, result: 'erfolg', finishedAt: '2026-12-31T11:00:00.000Z' };
+  const meins = { ...druck('a', lauf, aus), shared: true, rev: 9 }, andere = druck('b', undefined, { ...aus, id: 'b' }), D = { id: 'd', hoursTotal: 100 }, r = (stunden, rev) => reckoned([meins, andere], false, rev, { coll: 'devices', id: 'd', agreed: D, theirs: { ...D, hoursTotal: stunden } })[0].theirs === aus;
+  assert.deepEqual([r(102, 5), r(101, 12), r(105, 5), r(105, 12)], [true, false, false, true]); ok('ob mein Druck in den Stunden dort steckt, sagt zuerst die Zahl und nur sonst die Revision');
   const w = { id: 'd', status: 'wartend' }, l = { ...w, status: 'läuft', startedAt: 'a' }, e = { ...l, status: 'fertig', booked: true }, C = { coll: 'prints' };
   assert.equal(merge3(undefined, w, l, C).value, l); assert.equal(merge3(undefined, l, e, C).value, e); assert.equal(merge3(undefined, e, l, C).value, e); ok('ein neuer Druck in zwei Fenstern: der weitere Stand gilt');
 }

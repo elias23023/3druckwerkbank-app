@@ -40,10 +40,10 @@ interface Seg { a: P; c1: P; c2: P; b: P }
 
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 const r1 = (n: number) => Math.round(n * 10) / 10;
-/** A number in the app's language, without grouping ("1013", "-2,5"; never "-0"). */
+/** A number in the app's language, without grouping ("1013", "−2,5"; never "-0"). */
 /** One hour as a sentence for a screen reader: the tile itself shows five bare values one under the other. */
 export const stundeSatz = (h: { time: string; temp: number; code: number; precipProb: number }, jetzt: boolean) => `${jetzt ? 'Jetzt' : `${Number(h.time.slice(11, 13))} Uhr`}: ${zahl(h.temp)} Grad, ${wmo(h.code).label}, ${h.precipProb} % Regenrisiko`;
-export const zahl = (v: number, stellen = 0) => { const r = Number(v.toFixed(stellen)); return new Intl.NumberFormat('de-AT', { minimumFractionDigits: stellen, maximumFractionDigits: stellen, useGrouping: false }).format(r === 0 ? 0 : r); };
+export const zahl = (v: number, stellen = 0) => { const r = Number(v.toFixed(stellen)); return new Intl.NumberFormat('de-AT', { minimumFractionDigits: stellen, maximumFractionDigits: stellen, useGrouping: false }).format(r === 0 ? 0 : r).replace('-', '−'); };
 const da = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v);
 const tagKurz = (iso: string) => fmtDayShort(iso).replace(/\.$/, '');
 

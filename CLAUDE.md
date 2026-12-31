@@ -67,7 +67,7 @@ Wer sie nicht kennt, macht etwas kaputt, ohne es zu merken.
 
 **Server**
 
-21. Passwörter nur über `hashPw` und `checkPw`, sonst steht der ganze Server. Zur Sitzung führt nur `access.signIn`.
+21. Passwörter nur über `hashPw`, `checkPw` und bei der Anmeldung `checkSignIn`, sonst steht der ganze Server. Zur Sitzung führt nur `access.signIn`.
 22. Wer Sitzungen beendet, trennt auch den Live-Kanal (`ws.hangUpUser`, `ws.hangUpSession`).
 23. Die Baustelle ändert von selbst keine Tabellen. Braucht ein Stand neue, hält sie beim Start an, bis ein Archiv mit `WERKBANK_SCHEMA=anlegen` kommt.
 24. Keine `DB_*`-Variablen an der Hauptseite: Sie arbeitete dann auf einer anderen Datenbank. `app_secret` nie ändern: Zweiter Schritt und Bambu-Zugang gingen verloren.

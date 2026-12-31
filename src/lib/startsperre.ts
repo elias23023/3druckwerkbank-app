@@ -17,8 +17,16 @@ export function startSperre(w: { devices: readonly Device[]; prints: readonly Pr
   return (pr) => locked.get(pr.id);
 }
 
-export function useStartSperre(): (pr: Pick<PrintJob, 'id'>) => string | undefined {
+/** For a waiting print that CAN start: what the plan still says against it (overdue maintenance, no spool). A button that starts names it. */
+export function startWarnung(w: { devices: readonly Device[]; prints: readonly PrintJob[]; spools: readonly Spool[] }, now: number): (pr: Pick<PrintJob, 'id'>) => string | undefined {
+  const m = new Map(druckplan(w, now).queue.flatMap((x) => (x.ready && x.reason ? [[x.job.id, x.reason] as const] : [])));
+  return (pr) => m.get(pr.id);
+}
+
+function useVomPlan(f: typeof startSperre): ReturnType<typeof startSperre> {
   const devices = useStore((st) => st.devices), prints = useStore((st) => st.prints), spools = useStore((st) => st.spools);
   const now = useNow('minute').getTime();
-  return useMemo(() => startSperre({ devices, prints, spools }, now), [devices, prints, spools, now]);
+  return useMemo(() => f({ devices, prints, spools }, now), [f, devices, prints, spools, now]);
 }
+export const useStartSperre = () => useVomPlan(startSperre);
+export const useStartWarnung = () => useVomPlan(startWarnung);

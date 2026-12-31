@@ -65,11 +65,12 @@ ok('before sunrise: dark, light, dark again', b.nacht.length === 2 && b.nacht[0]
 ok('without a place nobody claims day or night', tagesband({ ...leer, tasks: [task('a', at(15))] }, NOW).nacht === undefined);
 b = tagesband({ ...leer, wetter: { stunden: std([0, 1, 5, 6, 7], [6]), sonne } }, NOW);
 ok('wet hours that follow each other are one piece; it begins now or at its hour; snow says snow', b.regen.length === 2 && b.regen[0].von === 0 && b.regen[0].ab === 'jetzt' && b.regen[1].ab === 'ab 17:00' && b.regen[1].wort === 'Schnee' && nah(b.regen[1].bis - b.regen[1].von, 3 / 16), b.regen);
-const f = (s, e, more = {}) => tagesband({ ...leer, wetter: { stunden: std(), sonne, fenster: { art: 'solar', start: s.getTime(), ende: e.getTime(), kwh: 5.1, ...more } } }, NOW);
-b = f(at(13), at(16)); ok('a solar window on the band', b.fenster?.text === '≈ 5,1 kWh' && b.fenster.titel.includes('13:00 bis 16:00') && !b.spaeter, b);
+const f = (s, e, more = {}) => tagesband({ ...leer, wetter: { stunden: std(), sonne, fenster: { art: 'solar', start: s.getTime(), ende: e.getTime(), prozent: 100, ...more } } }, NOW);
+b = f(at(13), at(16)); ok('a solar window on the band', b.fenster?.text === '100 % Solar' && b.fenster.titel.includes('13:00 bis 16:00') && !b.spaeter, b);
 b = f(at(12), at(15)); ok('one that runs already: from now', b.fenster?.von === 0 && b.fenster.titel.includes('jetzt bis 15:00'), b.fenster);
-b = f(at(10, 0, 21), at(13, 0, 21)); ok('one of tomorrow morning is a sentence', !b.fenster && b.spaeter === 'Gutes Druckfenster morgen ab 10:00, ≈ 5,1 kWh', b.spaeter);
-b = f(at(10, 0, 21), at(13, 0, 21), { art: 'trocken', kwh: undefined }); ok('without solar: dry and mild', b.spaeter === 'Morgen ab 10:00 trocken und mild', b.spaeter);
+b = f(at(10, 0, 21), at(13, 0, 21)); ok('one of tomorrow morning is a sentence', !b.fenster && b.spaeter === 'Gutes Druckfenster morgen ab 10:00, 100 % Solarstrom', b.spaeter);
+b = f(at(10, 0, 21), at(13, 0, 21), { art: 'trocken', prozent: undefined }); ok('without solar: dry and mild', b.spaeter === 'Morgen ab 10:00 trocken und mild', b.spaeter);
+b = f(at(10, 0, 21), at(13, 0, 21), { prozent: 30 }); ok('a window that carries less than half is not called good', b.spaeter === 'Druckfenster morgen ab 10:00, 30 % Solarstrom', b.spaeter);
 ok('a window that is over is nothing', !f(at(9), at(12)).fenster && !f(at(9), at(12)).spaeter);
 
 // ---- the words on their lanes: nothing covers anything, whatever the times are ----

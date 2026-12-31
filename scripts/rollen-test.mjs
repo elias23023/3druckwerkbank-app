@@ -79,4 +79,6 @@ b = bibliothekAbgleich([{ id: '8', type: 'PLA', name: 'PLA Basic', color: '#0000
 ok('used up: the library\'s list alone does not bring a put-away roll back', b.neu === 0 && b.rollen.every((s) => !!s.emptiedAt), JSON.stringify(b.rollen));
 b = bibliothekAbgleich([{ id: '8', type: 'PLA', name: 'PLA Basic', color: '#000000', rest: 300, gewicht: 1000, uid: 'n1', inPrinter: true, dev: 0, ams: 0, slot: 1 }], ['X2D'], [altMarke], { anlegen: true });
 ok('used up: the library brings it back when it sits in a printer with filament', b.neu === 0 && b.geaendert === 1 && !('emptiedAt' in b.rollen[0]) && b.rollen[0].tray === 'AMS A2' && b.rollen[0].remainingGrams === 300, JSON.stringify(b.rollen));
+b = bibliothekAbgleich([{ id: '9', type: 'PLA', name: 'PLA Basic', color: '#000000', rest: 300, gewicht: 1000, uid: 'n9', inPrinter: true, dev: 0, ams: 0, slot: 0 }], ['X2D'], [{ id: 'alt', label: 'Mein PLA', material: 'PLA', brand: '', colorName: '', colorHex: '#222222', initialGrams: 1000, remainingGrams: 500, reservedGrams: 0, location: 'AMS A1' }], { anlegen: true });
+ok('a spool made by hand whose typed place is that tray is taken over, not doubled', b.neu === 0 && b.rollen.length === 1 && b.rollen[0].id === 'alt' && b.rollen[0].bambuUid === 'n9', JSON.stringify(b.rollen));
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

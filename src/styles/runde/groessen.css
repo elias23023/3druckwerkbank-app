@@ -24,6 +24,13 @@
   .stage .ui > .topbar .topbar__search { position: absolute; left: 0; right: 0; margin: 0 auto; }
   .stage .ui > .topbar .topbar__search + * { margin-left: auto; }
 }
+/* the search stands on the axis and does not give way, so the clock has to: below 1920 px „Donnerstag, 31. Dezember 2026“
+   (without weather even longer) reached under it. There the chip has the short date. Measured by scripts/wasser/kopfleiste.mjs. */
+.topbar__clock .topbar__kurz { display: none; }
+@media (min-width: 1600px) and (max-width: 1919px) and (min-height: 906px) {
+  .topbar__clock .topbar__kurz { display: inline; }
+  .topbar__clock .topbar__lang { display: none; }
+}
 /* the card of the day fits its content itself (a zoom from Tageskarte.tsx): its body never rolls. At a scale just under 1 the
    rounding of that fit left 2 to 3 px to roll. */
 .stage .ui .panel-col > .tk.tk--desk > .panel__body { overflow: hidden; }
@@ -73,6 +80,8 @@
   .stage .ui > .panel-col.panel-col:has(> .dp-panel) { display: contents; }
   /* the neighbours in the strip carry their name only (their second line would lie over the next sign) */
   .stage:not([data-world="start"], [data-world="projekte"]) .island__label--small .island__status { display: none; }
+  /* 3D-Druck: the sign of the second printer's island went half behind the sign of the large one: it stands further out here */
+  .stage[data-world="druck"] .island:is([data-insel="drucker"]):not(.island--active) { left: 26.5% !important; }
   /* Projekte: title and filters stand left of the row of islands, which moves aside for them; the arrows follow the frame */
   .stage[data-world="projekte"] { --fh: min(calc(var(--streif) / .47), calc((var(--ub) - 224px) * 9 / 16)); --cut: calc(var(--fh) * .205); --fl: max(calc((100vw - var(--fw)) / 2), calc(var(--ul) + 224px)); }
   .stage[data-world="projekte"] .ui .panel-col > .panel.feld-kopf { max-width: 226px; padding: 9px 10px; gap: 5px; }

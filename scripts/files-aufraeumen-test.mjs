@@ -64,12 +64,14 @@ r = pickOrphans([file(A, 400, 31), file(B, 400, 31)], fileRefs([entry(B)]), now,
 ok('a prepared set of references works like texts', same(r.remove, [A]), JSON.stringify(r));
 
 // files on the disk that no row knows
-const disk = (id, days) => ({ id, at: now - days * DAY });
-r = pickStray([disk(A, 40), disk(B, 40), disk(C, 3), { id: D, at: NaN }], new Set([A]), now, AGE);
-ok('a file without a row goes, but not a young one and not one without a date', same(r, [B]), JSON.stringify(r));
-const viele = Array.from({ length: 300 }, (_, i) => disk(hex(100 + i), 90));
-ok('a folder full of files nobody knows: the wrong database, nothing is touched', pickStray(viele, new Set([A]), now, AGE).length === 0);
-ok('many strays beside many more rows go in portions', pickStray(viele, new Set(Array.from({ length: 900 }, (_, i) => hex(5000 + i))), now, AGE, 200).length === 200);
+const disk = (id, days, seen = null) => ({ id, at: now - days * DAY, since: seen === null ? null : now - seen * DAY });
+const none = new Set(); const rowsOf = (n) => new Set(Array.from({ length: n }, (_, i) => hex(5000 + i))); const strays = (n, seen = 31) => Array.from({ length: n }, (_, i) => disk(hex(100 + i), 90, seen)); const quiet = (x, n) => !x.remove.length && !x.mark.length && !x.keep.length && x.odd === n;
+r = pickStray([{ id: hex(5000), at: now - 90 * DAY, since: null }, disk(A, 40, 31), disk(B, 40, 3), disk(C, 90), { id: D, at: NaN, since: now - 90 * DAY }], rowsOf(60), none, now, AGE);
+ok('a file without a row goes when a run saw it 30 days ago; seen first today it is only marked, however old it is', same(r.remove, [A]) && same(r.mark, [C]) && same(r.keep, [B, D]), JSON.stringify(r));
+r = pickStray([disk(A, 3, 40)], rowsOf(60), none, now, AGE); ok('written again since: kept', r.remove.length === 0 && same(r.keep, [A]), JSON.stringify(r));
+r = pickStray([disk(A, 90, 90), disk(B, 90, 90)], rowsOf(60), new Set([A]), now, AGE); ok('a file an entry still names stays although its row is gone', same(r.remove, [B]) && !r.keep.length && !r.mark.length, JSON.stringify(r));
+for (const [n, m] of [[1, 0], [40, 0], [50, 0], [300, 1], [60, 61], [200, 300], [7, 69]]) ok(`${n} files without a row beside ${m} rows: another database, nothing is touched and nothing marked`, quiet(pickStray(strays(n), rowsOf(m), none, now, AGE), n));
+r = pickStray(strays(300), rowsOf(3000), none, now, AGE, 200); ok('many strays beside ten times as many rows go in portions, the others keep their mark', r.remove.length === 200 && r.keep.length === 100, `${r.remove.length} ${r.keep.length}`);
 
 console.log(`${out.filter(Boolean).length}/${out.length} passed`);
 process.exit(out.every(Boolean) ? 0 : 1);

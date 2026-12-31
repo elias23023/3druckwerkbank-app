@@ -18,6 +18,7 @@
  *    is kept: no user agent, no address.
  */
 import crypto from 'node:crypto';
+import { inTransaction } from './tx.js';
 
 // ---- the name of a device ----
 /**
@@ -158,7 +159,7 @@ export function mountAccess(api, d) {
    */
   async function useCode(req, uid, email, text) {
     const c = readCode(text); if (!c) fail(400, 'Der Code hat 6 Ziffern, ein Wiederherstellungscode 12.', 'code_form');
-    const app = c.kind === 'app'; const mark = knownDevice(req, email); const passed = !!mark && await hasPassed(uid, mark);
+    const app = c.kind === 'app'; const mark = await knownDevice(req, email); const passed = !!mark && await hasPassed(uid, mark);
     const key = keyOf(app ? 'code' : 'coderec', (app ? passed : mark) ? `${uid}#${mark}` : uid);
     // ten wrong codes in a quarter of an hour (guess), thirty in a day: with the password in hand a stranger has 1 chance in 10,000 a day
     if (app && await count(key, 'INTERVAL 1 DAY') >= DAY_MAX) tooMany(await freeIn(key, DAY_MAX - 1, 'INTERVAL 1 DAY', 86_400), 'Für heute sind zu viele falsche Codes eingegeben worden. Nimm bitte einen Wiederherstellungscode.');
@@ -210,19 +211,15 @@ export function mountAccess(api, d) {
     if (!(await guess(keyOf('codeset', u.id), 10, async () => { step = stepOf(key, c.code, Date.now()); return step !== null; }))) fail(401, 'Der Code stimmt nicht. Nimm den, der jetzt in der App steht.', 'code');
     const codes = new Set(); while (codes.size < RECOVERY_CODES) codes.add(newRecoveryCode());
     // together or not at all: it is never on without its recovery codes, and of two requests at once only one switches it on
-    const conn = await pool.getConnection(); let done = false;
-    try {
-      await conn.beginTransaction();
+    const done = await inTransaction(pool, async (conn) => {
       const [r] = await conn.execute('UPDATE second_step SET on_at = NOW(), last_step = ? WHERE user_id = ? AND on_at IS NULL AND key_enc = ?', [step, u.id, row.key_enc]);
-      if (r.affectedRows === 1) {
-        await conn.execute('DELETE FROM second_codes WHERE user_id = ?', [u.id]);
-        for (const x of codes) await conn.execute('INSERT INTO second_codes (user_id, code_hash) VALUES (?, ?)', [u.id, box.hash(u.id, x)]);
-        done = true;
-      }
-      await conn.commit();
-    } catch (e) { await conn.rollback().catch(() => {}); throw e; } finally { conn.release(); }
+      if (r.affectedRows !== 1) return false;
+      await conn.execute('DELETE FROM second_codes WHERE user_id = ?', [u.id]);
+      for (const x of codes) await conn.execute('INSERT INTO second_codes (user_id, code_hash) VALUES (?, ?)', [u.id, box.hash(u.id, x)]);
+      return true;
+    });
     if (!done) fail(409, 'Der zweite Schritt ist schon eingeschaltet.', 'on');
-    await passedNow(u.id, markDevice(req, res, u.email)); // this browser has just shown a right code
+    await passedNow(u.id, await markDevice(req, res, u.email)); // this browser has just shown a right code
     res.json({ ok: true, codes: [...codes].map(inFours) });
     notice(req, u.email, 'on');
   }));

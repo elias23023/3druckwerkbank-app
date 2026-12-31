@@ -11,7 +11,8 @@ export const unbase32 = (s) => { let bits = 0, n = 0; const out = []; for (const
 export async function zugangFaelle({ A, P, PORT, T, sql, ok, wait, frei, box, zettel, lies, post, link, strom, zu, SITE, spawnServer, bereit, ruf, MODULES, BROWSER }) {
   const pw = () => crypto.randomBytes(12).toString('base64url') + 'aA1!'; const von = (ua, n = 20, cookie = '') => ({ cookie, kopf: { 'User-Agent': ua, 'X-Forwarded-For': `203.0.113.${n}` } });
   /** notes that came since `k`, waited for shortly */
-  const notiz = async (k, ms = 1500) => { const end = Date.now() + ms; while (Date.now() < end && zettel.length <= k) await wait(40); await wait(120); return zettel.slice(k).map(lies); };
+  const frueher = new Set(sql('SELECT email FROM users').split('\n')); // a note held back for an account of the steps before may arrive only now
+  const notiz = async (k, ms = 1500) => { const end = Date.now() + ms; const da = () => zettel.slice(k).filter((m) => !m.rcpt.some((x) => frueher.has(x))); while (Date.now() < end && !da().length) await wait(40); await wait(120); return da().map(lies); };
   const neu = async (email, p, wo = A) => { frei(); const k = box.length; await wo('/api/auth/register', { email, password: p }); await wo('/api/auth/confirm', { token: link(await post(k), 'konto/bestaetigen'), password: p }); };
   const an = (email, p, o, wo = A) => wo('/api/auth/login', { email, password: p }, o);
 

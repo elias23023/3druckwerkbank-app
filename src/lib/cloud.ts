@@ -188,7 +188,6 @@ if (typeof window !== 'undefined') {
 }
 /** Beim ersten Einbinden einmal laden. */
 export function useCloudBoot() { useEffect(() => { void loadHealth(); }, []); }
-export const cloudConfigured = () => auth.configured;
 export const useAuthUser = () => auth.user; // aktueller Wert ohne Hook, für einmalige Abfragen
 /** Nobody is signed in, but an account is known in this browser and the server has not said yet (or cannot say right now) whether its session lives: it may still arrive. Read without a hook. */
 export const accountPending = () => !auth.user && !!auth.last && (!auth.ready || auth.reach === 'weg');

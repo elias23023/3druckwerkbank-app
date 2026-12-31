@@ -17,7 +17,8 @@ export function projekteSatz(projects: readonly Kern[]): string {
   // ("in Arbeit" as on the sign of the island and in the filter: neither an idea nor only planned)
   const ideen = da.filter((p) => p.stage === 'Idee').length, geplant = da.filter((p) => p.stage === 'Planung').length, baut = da.filter((p) => p.stage !== 'Idee' && p.stage !== 'Planung');
   const fertig = baut.filter((p) => p.progress >= 100).length, fast = baut.filter((p) => p.progress >= FAST_FERTIG && p.progress < 100).length;
-  const ruht = geplant ? `${zahl(geplant + ideen)} geplant` : ideen === 1 ? 'eine Idee wartet' : ideen ? `${zahl(ideen)} Ideen warten` : '';
+  // (an idea is not planned yet: the two are named apart, as the stations on the same page call them)
+  const ruht = geplant ? `${zahl(geplant)} geplant${ideen ? `, ${ideen === 1 ? 'eine Idee' : `${zahl(ideen)} Ideen`}` : ''}` : ideen === 1 ? 'eine Idee wartet' : ideen ? `${zahl(ideen)} Ideen warten` : '';
   if (!baut.length) return `${gross(ruht)}.`;
   const zweiter = fertig ? `${zahl(fertig)} ${fertig === 1 ? 'ist' : 'sind'} fertig` : fast ? `${zahl(fast)} fast fertig` : ruht;
   return `${gross(zahl(baut.length))} in Arbeit${zweiter ? `, ${zweiter}` : ''}.`;

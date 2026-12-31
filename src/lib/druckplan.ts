@@ -1,5 +1,5 @@
-import type { Device, PrintJob, Spool, Task } from '../types';
-import { fmtGrams, fmtTime } from './format';
+import type { Device, PrintJob, Spool } from '../types';
+import { fmtGrams, fmtTime, tagUhr } from './format';
 import { druckStunden } from './buchung';
 import { reserviert, rollenImDruck, teileVon } from './druckteile.ts';
 import { ueberfaellig, type Lauf } from './tagwerk';
@@ -141,14 +141,10 @@ export function druckplan({ devices, prints, spools, laeufe }: Werkstatt, now: n
   return { running, queue };
 }
 
-const calendarDay = new Intl.DateTimeFormat('de-AT', { day: '2-digit', month: '2-digit' });
+/** "22:10 – 23:46", "22:10 – morgen 01:30", "Fr 01:30 – 03:06": a day is said once, where it changes (twice it took the room of the name). */
 export function fensterText({ start, end }: Window, now: number) {
-  const today = new Date(now).toDateString();
-  const stamp = (n: number) => {
-    const d = new Date(n);
-    return (d.toDateString() === today ? '' : calendarDay.format(d) + ' ') + fmtTime(d);
-  };
-  return stamp(start) + ' – ' + stamp(end);
+  const same = new Date(start).toDateString() === new Date(end).toDateString();
+  return `${tagUhr(start, now)} – ${same ? fmtTime(new Date(end)) : tagUhr(end, now)}`;
 }
 
 export type Ergebnis = NonNullable<PrintJob['result']> | 'abgebrochen' | 'offen';
@@ -196,12 +192,6 @@ export function druckenergie(rows: readonly { job: PrintJob; result: Ergebnis }[
   return wh / 1000;
 }
 
-/** What the row of a printer says. The cloud's line stands only where the printer reports work or the app has no running print:
- *  a print entered in the app keeps its line (the cloud's word behind it) while the link is down or the printer reports idle. */
-export function zeilenquelle(o: { due: boolean; job: boolean; cloud: boolean; busy: boolean }): 'buchen' | 'cloud' | 'app' | 'ruhe' {
-  return o.due && !o.busy ? 'buchen' : o.cloud && (o.busy || !o.job) ? 'cloud' : o.job ? 'app' : 'ruhe';
-}
-
 /** What the main panel says about the print it shows. Ring and pill follow the printer where it reports work (`live`), so they
  *  never say „Zeit abgelaufen“ beside a live percent; the CALL always follows the print: a result that is due is booked through
  *  the amber button whatever the printer reports, as the island's sign and the plan row say. */
@@ -215,12 +205,6 @@ export function startknopf(slot: Pick<Druckfenster, 'ready' | 'reason'>, due = 0
   return { primary: slot.ready && !slot.reason && !due, text: slot.ready && slot.reason === WARTUNG_UEBER ? 'Start trotzdem eintragen' : 'Start eintragen' };
 }
 
-/** The statistics block of the print world is drawn once it has something to say: a print that was really printed (not only a
- *  cancelled start) or grams that were booked. */
-export function statistikZeigen(h: { rows: readonly { result: Ergebnis }[]; measured: number }) {
-  return h.rows.some(r => r.result !== 'abgebrochen') || h.measured > 0;
-}
-
 /** Which running print the print world shows when the person picked none: the one that needs them first.
  *  A print whose result is due comes before one that still runs, the standard printer before the others. */
 export function hauptdruck(running: readonly PrintJob[], standard?: string, pick?: string) {
@@ -228,19 +212,3 @@ export function hauptdruck(running: readonly PrintJob[], standard?: string, pick
   return running.find(p => p.id === pick) ?? first(running.filter(p => p.resultDue)) ?? first(running);
 }
 
-/** What a dryer's row says while a spool dries in it: "trocknet: <Rolle> bis 14:30" (the day in front when it is not today), with
- *  "und n weitere" behind it; once the time is up "Trocknung fertig: <Rolle> herausnehmen". `laeuft` are the open drying tasks
- *  (trocknende, src/lib/material.ts). A task that names no dryer belongs to the first one. Nothing dries here: undefined. */
-export function trocknerZeile(laeuft: Iterable<Pick<Task, 'deviceId' | 'spoolId' | 'due'>>, spools: readonly Pick<Spool, 'id' | 'label'>[], dryerId: string, first: boolean, now: number) {
-  const hier = [...laeuft].filter(t => t.deviceId ? t.deviceId === dryerId : first)
-    .sort((a, b) => (millis(a.due) || Infinity) - (millis(b.due) || Infinity));
-  const t = hier[0];
-  if (!t) return undefined;
-  const name = spools.find(s => s.id === t.spoolId)?.label ?? 'Rolle';
-  const rest = hier.length > 1 ? ' und ' + (hier.length === 2 ? 'eine weitere' : (hier.length - 1) + ' weitere') : '';
-  const end = millis(t.due);
-  if (!Number.isFinite(end)) return 'trocknet: ' + name + rest;
-  if (end <= now) return 'Trocknung fertig: ' + name + ' herausnehmen' + rest;
-  const d = new Date(end);
-  return 'trocknet: ' + name + ' bis ' + (d.toDateString() === new Date(now).toDateString() ? '' : calendarDay.format(d) + ' ') + fmtTime(d) + rest;
-}

@@ -5,17 +5,18 @@
 import { abgleichBeleg, useStore, storeWriteFailed } from '../store';
 import { internals } from './cloud';
 import { isDemo } from './workspace';
-import { changedEntries, watchBases } from './abgleichBasis';
+import { changedEntries, loading, watchBases } from './abgleichBasis';
 import { anyNote, outdated } from './abgleichNotiz';
+import { belegt } from './speicher';
 
 const COLLS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'energy'] as const; // as in src/lib/live.ts
 let started = false;
 export function startBaseWatch() {
   if (started || isDemo) return; started = true;
   useStore.subscribe((next, prev) => {
-    if (!anyNote()) return; const [a, b] = [prev, next] as unknown as Record<string, unknown>[]; const was = changedEntries(a, b, COLLS);
+    if (loading() || !anyNote()) return; const [a, b] = [prev, next] as unknown as Record<string, unknown>[]; const was = changedEntries(a, b, COLLS);
     for (const coll of COLLS) { const had = new Set((a[coll] as { id: string }[] ?? []).map((x) => x.id)); if (a[coll] !== b[coll]) for (const x of (b[coll] as { id: string }[] ?? [])) if (!had.has(x.id)) was.push([`${coll}/${x.id}`, 'null']); } // (one the note says was deleted, made again)
-    outdated(was);
+    outdated(was, belegt(abgleichBeleg.lies()));
   });
   watchBases({
     subscribe: (heard) => { useStore.subscribe((next, prev) => heard(next as unknown as Record<string, unknown>, prev as unknown as Record<string, unknown>)); },

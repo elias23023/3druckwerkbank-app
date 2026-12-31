@@ -1,6 +1,6 @@
 import type { Device, PrintJob } from '../types';
 import { startknopf, WARTUNG_UEBER, type Druckfenster } from './druckplan';
-import { fmtTime } from './format';
+import { tagUhr } from './format';
 import { kurzeDauer, laeufe, laufWort, type Meldung } from './tagwerk';
 
 /**
@@ -40,11 +40,7 @@ export const PLAETZE = 5;
 const ENDE_WORT: Record<string, string> = { FINISH: 'fertig', FAILED: 'Fehler' };
 const RUHE: Partial<Record<Device['status'], string>> = { offline: 'offline', wartung: 'Wartung' };
 
-/** "bis 14:20", on another day "bis Sa 02:10" */
-function bis(at: number, now: number) {
-  const d = new Date(at); const heute = d.toDateString() === new Date(now).toDateString();
-  return `bis ${heute ? '' : `${d.toLocaleDateString('de-AT', { weekday: 'short' }).replace('.', '')} `}${fmtTime(d)}`;
-}
+const bis = (at: number, now: number) => `bis ${tagUhr(at, now)}`;
 
 export function werkbank(w: { devices: readonly Device[]; prints: readonly PrintJob[] }, queue: readonly Druckfenster[], now: number, meldungen: Meldung[] = []): Platz[] {
   const drucker = w.devices.filter((d) => d.kind === 'drucker');

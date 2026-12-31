@@ -66,3 +66,11 @@
 .stage .inseln.inseln--wenige .inseln__kachel > b { font-size: 16px; min-height: 0; }
 .stage .inseln.inseln--wenige :is(.inseln__stand, .inseln__satz) { font-size: var(--g-13); }
 .stage .inseln.inseln--wenige .inseln__satz { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+
+/* -- 7 · "Schrift: Groß" in a sheet ---------------------------------------------------------------------------------
+   The sheet of the desktop keeps its width while its type grows: the last tab, the third column of files and "Ganzer Tag" stood
+   out of it, and the tiles of the kinds of project broke inside a word. Fewer columns instead (as on the phone).
+   Looked after by scripts/wasser/lesbar.mjs: nothing in a sheet is wider than the sheet. */
+:root[data-schrift-gross] .sheet .tabs--raster { grid-template-columns: repeat(3, auto); }
+:root[data-schrift-gross] .sheet :is(.tiles, .grid3) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:root[data-schrift-gross] .sheet .termin-wann { grid-template-columns: minmax(0, 1fr); }

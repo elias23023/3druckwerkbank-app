@@ -8,19 +8,20 @@ import bcrypt from 'bcryptjs';
 /**
  * bcrypt in a thread of its own. If the thread cannot start or dies (a host that allows no more threads), the hash is computed on
  * the main thread as before: slower for the others, but nobody is kept from signing in. After three such faults it is not tried again.
+ * One that neither answers nor ends within `ms` counts as dead too: the line behind it would stand for ever.
  */
-export function makeHasher(file = new URL('./hash-arbeiter.js', import.meta.url), onFault = () => {}) {
+export function makeHasher(file = new URL('./hash-arbeiter.js', import.meta.url), onFault = () => {}, ms = 30_000) {
   let worker = null; let faults = 0; let n = 0; const open = new Map(); // n -> { what, pw, arg, resolve, reject }
   const here = (j) => { (j.what === 'hash' ? bcrypt.hash(j.pw, j.arg) : bcrypt.compare(j.pw, j.arg)).then(j.resolve, j.reject); };
   const fault = (e, w) => {
     if (w && w !== worker) return; // the exit that follows an error is the same fault
-    worker = null; faults += 1; onFault(e); const left = [...open.values()]; open.clear(); left.forEach(here);
+    worker = null; faults += 1; onFault(e); const left = [...open.values()]; open.clear(); left.forEach((j) => { clearTimeout(j.late); here(j); });
   };
   const start = () => {
     if (worker || faults >= 3) return worker;
     try {
       const w = new Worker(file); worker = w;
-      w.on('message', ({ n: k, out, bad }) => { const j = open.get(k); if (!j) return; open.delete(k); if (!open.size) w.unref(); if (bad) here(j); else j.resolve(out); });
+      w.on('message', ({ n: k, out, bad }) => { const j = open.get(k); if (!j) return; open.delete(k); clearTimeout(j.late); if (!open.size) w.unref(); if (bad) here(j); else j.resolve(out); });
       w.on('error', (e) => fault(e, w)); w.on('exit', () => fault(new Error('exit'), w));
       w.unref(); // after the listeners (they take it back): an idle thread never keeps the process alive
     } catch (e) { fault(e, null); }
@@ -29,6 +30,7 @@ export function makeHasher(file = new URL('./hash-arbeiter.js', import.meta.url)
   const run = (what, pw, arg) => new Promise((resolve, reject) => {
     const j = { what, pw, arg, resolve, reject }; const w = start(); if (!w) return here(j);
     n += 1; open.set(n, j); w.ref(); w.postMessage({ n, what, pw, arg });
+    j.late = setTimeout(() => { void w.terminate(); fault(new Error('silent'), w); }, ms);
   });
   return { hash: (pw, cost) => run('hash', pw, cost), compare: (pw, hash) => run('compare', pw, hash), threaded: () => !!worker };
 }

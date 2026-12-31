@@ -27,7 +27,7 @@ function Gehaeuse({ faecher, name }: { faecher: Zeile[]; name: string }) {
       <div className="amsf__wanne">
         {faecher.map((f) => {
           const inhalt = <><span className="amsf__rolle" data-leer={f.leer ? '' : undefined}>{f.leer ? <IPlus width={22} height={22} /> : <Filamentrolle spool={f.stand} />}</span><span className="amsf__nr"><i />{f.nr}</span></>;
-          return f.onTap ? <button key={f.key} type="button" className={`amsf__fach${f.aktiv ? ' on' : ''}`} title={f.titel} onClick={f.onTap} aria-label={`Fach ${f.nr}: ${[f.name, f.rest, f.aktiv ? 'druckt gerade daraus' : ''].filter(Boolean).join(', ')}`}>{inhalt}</button>
+          return f.onTap ? <button key={f.key} type="button" className={`amsf__fach${f.aktiv ? ' on' : ''}`} title={f.titel} onClick={f.onTap} aria-label={`Slot ${f.nr}: ${[f.name, f.rest, f.aktiv ? 'druckt gerade daraus' : ''].filter(Boolean).join(', ')}`}>{inhalt}</button>
             : <span key={f.key} className={`amsf__fach${f.aktiv ? ' on' : ''}`} title={f.titel}>{inhalt}</span>;
         })}
       </div>

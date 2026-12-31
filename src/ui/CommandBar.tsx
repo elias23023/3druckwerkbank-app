@@ -32,7 +32,7 @@ export function CommandBar({ mobile = false }: { mobile?: boolean }) {
   const undoOffered = !!s.ui.toast?.undo;
   const meldungen = useBambu().devices;
   const amWerk = laeufe({ prints: s.prints, devices: s.devices }, Date.now(), meldungen).map((l) => l.printId ?? '').join('|');   // (a word, so that the index is only built anew when a print begins or ends)
-  const index = useMemo(() => buildIndex(s, h => navigate(parseHash(h)), Date.now(), new Set(amWerk.split('|')), parseHash(location.hash).projectId), [s.projects, s.tasks, s.spools, s.devices, s.prints, s.settings.theme, undoOffered, amWerk]); // eslint-disable-line react-hooks/exhaustive-deps
+  const index = useMemo(() => buildIndex(s, h => navigate(parseHash(h)), Date.now(), new Set(amWerk.split('|')), parseHash(location.hash).projectId, mobile), [s.projects, s.tasks, s.spools, s.devices, s.prints, s.settings.theme, undoOffered, amWerk, mobile]); // eslint-disable-line react-hooks/exhaustive-deps
   const recent = s.ui.recent; const favs = useMemo(() => new Set(s.projects.filter((p) => p.favorite).map((p) => p.id)), [s.projects]);
   // The list in the order of the screen (src/lib/search.ts `liste`): the arrow keys walk it as it stands.
   const { hits, groups, mehr } = useMemo(() => {

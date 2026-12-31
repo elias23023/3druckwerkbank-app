@@ -1,7 +1,8 @@
 import type { Device, EnergyEntry, PrintJob, Settings, Spool, WeatherHour } from '../types';
 import { druckplan } from './druckplan';
 import type { Lauf } from './tagwerk';
-import { pvKw } from './weather';
+import { fmtTime } from './format';
+import { pvKw, tagWort } from './weather';
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -127,4 +128,25 @@ export function solarplan({ hours, kwp, now, earliest = now, minutes, watts }: S
   if (!best) return { problem: 'Für die ganze Druckdauer fehlen zusammenhängende Wetterstunden.' };
   if (!best.usableWh) return { problem: 'Für diesen Druck ist in den verfügbaren Stunden kein Solarertrag zu erwarten.' };
   return { best, first };
+}
+
+/** How much of the print the sun carries in this window, in whole percent (never more than it is). */
+export const solarProzent = (w: Pick<SolarWindow, 'usableWh' | 'demandWh'>): number => Math.floor((100 * w.usableWh) / w.demandWh + 1e-8);
+export interface Sonnenfenster { start: number; end: number; prozent: number }
+/**
+ * When the next print of the plan gets its sun. The one answer for the card of the day, the band of Heute and the world
+ * Wetter: three hours of the plant's best yield on one page and the window of the next print on the other sent people to
+ * two different days.
+ */
+export function sonnenfenster(workshop: Werkstatt & { settings: Pick<Settings, 'pvKwp'> }, hours: SolarInput['hours'], clock: number): Sonnenfenster | null {
+  const kwp = workshop.settings.pvKwp; if (!positive(kwp) || !hours.length) return null;
+  const now = ceilMinute(clock), v = solarVorgabe(workshop, now);
+  const { best } = solarplan({ hours, kwp, now, earliest: v.earliest, minutes: v.minutes, watts: v.watts });
+  return best ? { start: best.start, end: best.end, prozent: solarProzent(best) } : null;
+}
+/** "jetzt", "heute ab 13:01", "morgen ab 10:00", "Sa ab 09:30": where the window begins, as short as the card of the day needs it. */
+export function fensterAb(start: number, now: Date): string {
+  if (start <= ceilMinute(now.getTime())) return 'jetzt';
+  const d = new Date(start), tag = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `${tagWort(tag, now)} ab ${fmtTime(d)}`;
 }

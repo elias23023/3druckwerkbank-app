@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore, archivedProjects } from '../store';
 import { Sheet } from '../ui/Sheet';
 import { Projektweg } from '../ui/Projektweg';
@@ -35,6 +35,8 @@ export function BerichtSheet({ reportId }: { reportId: string }) {
   const wege = useRef({ auf, b }); wege.current = { auf, b };
   // a turned page begins at its top
   useEffect(() => { const body = seite.current?.closest('.sheet__body'); if (body) body.scrollTop = 0; }, [reportId]);
+  // at the last piece the arrow that was pressed is locked: the other one takes the focus, the keys go on working
+  useLayoutEffect(() => { const a = document.activeElement; if (a instanceof HTMLButtonElement && a.disabled && a.matches('.album__pfeil')) seite.current?.querySelector<HTMLElement>('.album__pfeil:not(:disabled)')?.focus(); }, [reportId]);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.('.cmd, input, textarea, select')) return;

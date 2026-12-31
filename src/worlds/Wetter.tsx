@@ -128,6 +128,8 @@ export function Wetter() {
     cur.art === 'gemessen' && cur.precip > 0 ? `${zahl(cur.precip, 1)} mm Niederschlag` : regen ? (new Date(regen.time).getTime() <= jetzt.getTime() ? 'Regen in dieser Stunde' : `Regen ab ${regen.time.startsWith(heute) ? '' : `${tagWort(regen.time, jetzt)}, `}${new Date(regen.time).getHours()} Uhr`) : letzter ? `trocken bis ${tagWort(letzter.time, jetzt)}` : '',
   ].filter(Boolean);
   const druck = d && reicht ? pressureTrend(d.hourly, jetzt) : null;
+  // nothing to show in the large field: it says so in a few lines, keeps no tabs over an empty room, and offers the way to ask again
+  const nochmal = laedt ? null : <button type="button" className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={refresh}><IRefresh width={14} height={14} /> Neu versuchen</button>;
   const ohneDaten = <p className="muted small">{laedt ? 'Wetter wird geladen …' : `Wetter nicht verfügbar${weather?.error ? `: ${weather.error}` : ''}. Ein neuer Versuch folgt in wenigen Minuten.`}</p>;
   const veraltet = <p className="muted small">Die gespeicherte Vorhersage reicht nicht mehr bis jetzt. Neue Werte kommen, sobald der Wetterdienst wieder erreichbar ist.</p>;
 
@@ -163,9 +165,9 @@ export function Wetter() {
         </Panel>
       </PanelColumn>
 
-      <Panel title={reiter === 'sonne' && !solar ? 'Sonne' : kopf.title} icon={<IClock />} className="panel--haupt wx-haupt" style={{ left: HAUPT_LINKS, top: 'auto', bottom: UNTEN, width: HAUPT_BREITE }} delay={100}
-        right={<div className="tabs wx-tabs" role="tablist" aria-label="Ansicht der Diagramme" onKeyDown={reiterTasten(REITER_IDS, reiter, zeige)}>{REITER.map((r) => <button key={r.id} role="tab" aria-selected={reiter === r.id} tabIndex={reiter === r.id ? 0 : -1} className={reiter === r.id ? 'on' : ''} onClick={() => zeige(r.id)}>{r.id === 'sonne' && !solar ? 'Sonne' : r.label}</button>)}</div>}>
-        {!d?.hourly.length ? ohneDaten : !reicht ? veraltet : null}
+      <Panel title={reiter === 'sonne' && !solar ? 'Sonne' : kopf.title} icon={<IClock />} className={`panel--haupt wx-haupt${reicht ? '' : ' wx-haupt--leer'}`} style={{ left: HAUPT_LINKS, top: 'auto', bottom: UNTEN, width: HAUPT_BREITE }} delay={100}
+        right={!reicht ? undefined : <div className="tabs wx-tabs" role="tablist" aria-label="Ansicht der Diagramme" onKeyDown={reiterTasten(REITER_IDS, reiter, zeige)}>{REITER.map((r) => <button key={r.id} role="tab" aria-selected={reiter === r.id} tabIndex={reiter === r.id ? 0 : -1} className={reiter === r.id ? 'on' : ''} onClick={() => zeige(r.id)}>{r.id === 'sonne' && !solar ? 'Sonne' : r.label}</button>)}</div>}>
+        {!d?.hourly.length ? <>{ohneDaten}{nochmal}</> : !reicht ? <>{veraltet}{nochmal}</> : null}
         {reicht && reiter === 'stunden' ? (
           <>
             <div className="wx-zelle wx-zelle--stunden"><TemperaturVerlauf stunden={hours} jetzt={jetzt} aktiv={wahl} onAktiv={setWahl} tage={alleTage} hoehe={78} links={LINKS} ohneAchse /></div>

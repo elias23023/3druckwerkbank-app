@@ -5,6 +5,7 @@
 //   health answer carries it) and the limits (a full limit names the wait that the answer sends as Retry-After).
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { stagingDomain, isStaging } from '../server/staging.js';
 const src = fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8');
 const a = src.indexOf('function phpPairs'); const b = src.indexOf('\nfunction loadConfig');
@@ -21,12 +22,21 @@ t('doppelte Anführungszeichen', '["a" => "b c"]', { a: 'b c' });
 t('Hochkomma und Rückstrich', "['a' => 'x\\'y\\\\z']", { a: "x'y\\z" });
 t('zusammengesetzt', "['a' => 'eins' . 'zwei']", { a: 'einszwei' });
 t('Adresse mit //', "['base_url' => 'https://example.com/x'] // Ende", { base_url: 'https://example.com/x' });
-t("ohne Anführungszeichen: true und false", "<?php return ['privat' => true, 'aus' => FALSE, 'db_name' => 'x'];", { db_name: 'x', privat: 'true', aus: '' });
+t("ohne Anführungszeichen: true und false", "<?php return ['privat' => true, 'aus' => FALSE, 'db_name' => 'x'];", { privat: 'true', aus: '', db_name: 'x' });
+t('nackte Zahlen und null', "<?php return ['privat' => 1, 'aus' => 0, 'nichts' => null, 'smtp_port' => 587 ];", { privat: '1', aus: '0', nichts: '', smtp_port: '587' });
+t('nackt und in Anführungszeichen gemischt: der letzte Wert gilt', "['a' => true, 'a' => 'nein', 'b' => 'x', 'b' => 0]", { a: 'nein', b: '0' });
+{ const got = phpPairs("<?php return ['privat' => yes, 'x' => getenv('Y'), 'y' => 0x1, 'z' => ['a' => 'b'], 'db_name' => 'n'];"); ok('ein Wert, den niemand lesen kann: der Schlüssel ist da, der Wert nicht', ['privat', 'x', 'y', 'z'].every((k) => k in got && got[k] === undefined) && got.db_name === 'n' && got.a === 'b', JSON.stringify(Object.entries(got))); }
 t('auskommentiertes true zählt nicht', "<?php return ['a' => '1', // 'privat' => true\n];", { a: '1' });
 t('array()', "<?php return array('a' => 'b');", { a: 'b' });
 // ---- `privat` in config.php: a missing privat.json keeps the site closed ----
 {
   const i = src.indexOf('function loadPrivate('); const j = src.indexOf('\nconst env = loadConfig()'); const loadPrivate = new Function('path', 'fs', 'fileURLToPath', 'staging', 'process', 'here0', `${src.slice(i, j).replace('fileURLToPath(import.meta.url)', 'here0')}\nreturn loadPrivate;`)(path, fs, null, null, { env: {} }, '/home/niemand/domains/beispiel.invalid/public_html/index.js');
+  // from the line in the file to "closed": the real loadConfig over a file, and the question the start asks
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-config-')); const file = path.join(dir, 'config.php'); const lc = src.slice(src.indexOf('function loadConfig'), src.indexOf('\nconst appFile')).replace('fileURLToPath(import.meta.url)', "'/x/index.js'");
+  const must = new Function('env', `return ${/loadPrivate\((!!env[^\n]+)\);/.exec(src)[1]};`); const closes = (line, e = {}) => { fs.writeFileSync(file, `<?php return ['db_name' => 'x', ${line}];`); return must(new Function('fs', 'path', 'os', 'process', 'phpPairs', `${lc}\nreturn loadConfig();`)(fs, path, os, { env: { WERKBANK_CONFIG: file, ...e } }, phpPairs)); };
+  for (const v of ['true', 'TRUE', '1', "'1'", "'ja'", 'yes', 'ja()', '2']) ok(`'privat' => ${v}: zu`, closes(`'privat' => ${v}`));
+  for (const v of ['false', '0', "''", "'nein'", 'null', '0.0']) ok(`'privat' => ${v}: offen`, !closes(`'privat' => ${v}`));
+  ok('ohne die Zeile offen, die Umgebung hat Vorrang', !closes("'a' => 'b'") && !closes("'privat' => yes", { WERKBANK_NUR_PRIVAT: '0' }) && closes("'privat' => false", { WERKBANK_NUR_PRIVAT: '1' })); fs.rmSync(dir, { recursive: true, force: true });
   const open = loadPrivate(false); const shut = loadPrivate(true);
   ok('ohne privat.json: offen wie immer', open.on === false && open.emails.size === 0);
   ok('ohne privat.json, aber privat => true: zu, und niemand steht auf der Liste', shut.on === true && shut.lost === true && shut.emails.size === 0 && shut.accounts.length === 0);

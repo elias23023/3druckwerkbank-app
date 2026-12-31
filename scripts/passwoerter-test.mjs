@@ -1,6 +1,6 @@
 // node scripts/passwoerter-test.mjs   server/passwoerter.js: the line for password hashes (who waits, who is turned away, who goes
 // first), the thread that computes them, the list of passwords nobody may choose. Neither a server nor a database.
-import fs from 'node:fs';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { makeHasher, makeLine, tooCommon, COMMON_COUNT, LINE_MAX } from '../server/passwoerter.js';
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
@@ -44,6 +44,25 @@ const refuse = () => { throw new Full('voll'); };
   const faults = []; const h = makeHasher(new URL('./gibt-es-nicht.mjs', import.meta.url), (e) => faults.push(e)); const all = await Promise.all([h.hash('eins-zwei-drei', 8), h.hash('vier-fuenf-sechs', 8)]);
   ok('a thread that cannot start: computed here, nothing is lost', all.every((x) => /^\$2[aby]\$08\$/.test(x)) && faults.length >= 1 && !h.threaded(), `${faults.length}`);
   for (let i = 0; i < 4; i += 1) await h.hash('noch-einmal-bitte', 6); ok('and after three faults it is not tried again', faults.length === 3, String(faults.length));
+}
+
+{
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wb-stumm-')), 'stumm.mjs'); fs.writeFileSync(f, "import { parentPort } from 'node:worker_threads'; parentPort.on('message', () => {});");
+  const faults = []; const h2 = makeHasher(pathToFileURL(f), (e) => faults.push(e.message), 400);
+  const r = await Promise.race([h2.hash('eins-zwei-drei', 6), new Promise((go) => { setTimeout(() => go('steht'), 4000); })]);
+  ok('a thread that never answers: given up, computed here', /^\$2[aby]\$06\$/.test(r) && faults.join() === 'silent' && !h2.threaded(), `${r} ${faults}`); fs.rmSync(path.dirname(f), { recursive: true, force: true });
+}
+
+// ---- the price of a refusal at the sign-in: the same work whatever hash stands behind the address ----
+{
+  const s = fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'); const i = s.indexOf('const dummyAt ='); const j = s.indexOf('\n/**', i); ok('the check of a sign-in is found', i > 0 && j > i);
+  if (i > 0) {
+    const D = `$2b$12$${'a'.repeat(53)}`; let work = 0, turns = 0, right = ''; const hasher = { compare: async (pw, hash) => { const c = Number(/^\$2[aby]\$(\d\d)\$/.exec(hash)?.[1] ?? 0); if (c) work += 2 ** c; return pw === right; } };
+    const check = new Function('DUMMY_HASH', 'BCRYPT_COST', 'hasher', 'hashTurn', 'pwBytes', `${s.slice(i, j)}\nreturn checkSignIn;`)(D, 12, hasher, async (_r, _k, fn) => { turns += 1; return fn(); }, (x) => Buffer.byteLength(x));
+    const cost = async (hash) => { work = 0; turns = 0; const got = await check({}, 'falsch', hash, false); return [got, work, turns]; }; const want = JSON.stringify([false, 4096, 1]);
+    for (const [name, hash] of [['no account', null], ['cost 12', D], ['cost 10', D.replace('$12$', '$10$')], ['cost 10 from PHP', D.replace('$2b$12$', '$2y$10$')], ['cost 11', D.replace('$12$', '$11$')], ['no readable hash', 'x']]) { const got = JSON.stringify(await cost(hash)); ok(`a refusal costs 2^12 in one turn of the line: ${name}`, got === want, got); }
+    right = 'falsch'; ok('the right password is told apart, without a computation more', JSON.stringify(await cost(D.replace('$12$', '$10$'))) === JSON.stringify([true, 1024, 1]));
+  }
 }
 
 // ---- passwords nobody may choose ----

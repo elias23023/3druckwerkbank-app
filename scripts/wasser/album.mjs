@@ -40,7 +40,11 @@ for (const format of ['1920', '2000']) {
   sag(await hoehe(p) >= hoch, `${format}: the sheet does not get lower while it is turned`, `${hoch} -> ${await hoehe(p)}`);
   await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(400); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(400);
   sag(await p.locator('.album').count() === 1 && await kante(p) <= 0, `${format}: the arrow keys turn it too, nothing is wider than the sheet`);
-  await bild(p, `album-${format}`); await h.closeSheet();
+  await bild(p, `album-${format}`);
+  // the keyboard: Enter on the arrow keeps the focus in the album, and closing gives it to the piece on the shelf whose page was open
+  const imBogen = () => p.evaluate(() => !!document.activeElement?.closest('.sheet')); await p.locator('.album__pfeil:not(:disabled)').first().press('Enter'); await p.waitForTimeout(400); const nach1 = await imBogen(); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(400);
+  const zuletzt = await p.locator('.album h2, .album__name').first().innerText(); sag(nach1 && await imBogen(), `${format}: turning with the keyboard keeps the focus in the album`); await p.keyboard.press('Escape'); await p.waitForTimeout(700);
+  const dort = await p.evaluate(() => (document.activeElement?.classList.contains('werk') ? document.activeElement.textContent : document.activeElement?.tagName)); sag(!!dort?.includes(zuletzt), `${format}: Escape gives the focus to the last piece on the shelf`, dort); await h.closeSheet();
   sag(h.errors.length === 0, `${format}: no error in the page`, h.errors.slice(0, 2).join(' | ')); await h.close();
 }
 { // the end of a sheet: short things are short, a sheet with tabs keeps one height

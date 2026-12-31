@@ -28,7 +28,7 @@ ok('what is no backup', sicherungFehler('{') === 'Die Datei ist kein gültiges J
 const enc = new TextEncoder();
 ok('a JSON file is read as it is', await sicherungText(enc.encode(J(datei))) === J(datei));
 // the archive the server writes
-const { zipWriter, packer } = await import('../server/zip.js'); const { safeName, pathMaker } = await import('../server/sicherung.js'); const { overviewPage } = await import('../server/sicherungsseite.js');
+const { zipWriter, packer } = await import('../server/zip.js'); const { dayOf, safeName, pathMaker } = await import('../server/sicherung.js'); const { overviewPage } = await import('../server/sicherungsseite.js');
 const { Writable } = await import('node:stream'); const { writeFileSync, mkdtempSync, rmSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
 const id1 = 'a'.repeat(32), id2 = 'b'.repeat(32), id3 = 'c'.repeat(32), dir = mkdtempSync(join(tmpdir(), 'wb-zip-'));
 const json = JSON.stringify({ ...datei, projects: [{ id: 'a', name: 'Größe „ä“', notes: 'x'.repeat(300_000), files: [{ dataUrl: `/api/files/${id1}` }, { url: `/api/files/${id2}` }, { url: `/api/files/${id1}` }, { url: `/api/files/${id3}` }] }] });
@@ -47,6 +47,7 @@ ok('its files are found by their number, a broken row of the list is left out', 
 rmSync(dir, { recursive: true });
 ok('files a backup names, each once; new addresses go in everywhere', J(genannteDateien(json)) === J([id1, id2, id3]) && mitNeuenAdressen(json, new Map([[id1, '/api/files/neu']])).split('/api/files/neu"').length === 3 && mitNeuenAdressen(json, new Map([[id1, '/api/files/neu']])).includes(id2));
 ok('an archive of before 12/2026 (files named by their number) gives its files as well', (await oeffneSicherung(new Blob([zip([['werkstatt.json', json], [`Dateien/${id1}.jpg`, 'bild'], ['zuordnung.json', J({ zuordnung: [{ file: `Dateien/${id1}.jpg`, project: 'x', name: 'alt.jpg' }] })]], 0)]))).dateien.get(id1)?.name === 'alt.jpg');
+ok('the archive carries the day of the workshop, not of UTC', dayOf(new Date('2026-12-31T23:30:00Z')) === '2027-01-01' && dayOf(new Date('2027-06-30T22:10:00Z')) === '2027-07-01' && dayOf(new Date('2026-12-31T22:30:00Z')) === '2026-12-31', dayOf(new Date('2026-12-31T23:30:00Z')));
 ok('names every system takes', safeName('../../etc/passwd') === '_.._etc_passwd' && safeName('con') === '_con' && safeName('CON.txt') === '_CON.txt' && safeName('a. . ') === 'a' && safeName('') === 'Datei' && safeName('x'.repeat(300)).length === 80 && safeName('a\u202egpj.exe') === 'agpj.exe' && !/[\\/:*?"<>|]/.test(safeName('a\\b/c:d*e?f"g<h>i|j')), safeName('../../etc/passwd'));
 { const m = pathMaker(); const a = [m('P', 'Foto.jpg', 'image/jpeg'), m('P', 'foto.JPG', 'image/jpeg'), m('P', 'Foto.png', 'image/jpeg'), m('P', 'seite.html', 'text/html'), m('P', 'lauf.exe', 'application/octet-stream'), m('P', 'Teil.STL', 'application/octet-stream'), m('P', 'ohne', 'image/webp')];
   ok('every path once, pictures by their content, nothing a double click runs', J(a) === J(['P/Foto.jpg', 'P/foto (2).JPG', 'P/Foto (3).jpg', 'P/seite.html.bin', 'P/lauf.exe.bin', 'P/Teil.STL', 'P/ohne.webp']), J(a)); }

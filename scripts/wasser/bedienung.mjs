@@ -105,7 +105,7 @@ try {
   const box = page.getByRole('combobox', { name:'Werkstatt durchsuchen' });
   await box.fill('Neue Rolle anlegen');
   await box.press('Enter');
-  const field = page.getByPlaceholder('PETG Schwarz #3');
+  const field = page.locator('.sheet input[placeholder*="Eisblau"]');
   await field.fill('Probe im Formular');
   await page.keyboard.press('Control+k');
   await box.fill('Gehe zu Wetter');

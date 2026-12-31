@@ -63,8 +63,8 @@ function Druckerkarte({ p: roh, d, job, rolle, live, ams, spools, now, auf, onAu
         <span className="grow">{trays.length ? werte && !auf ? werte : 'Werte und Rollen' : l ? werte || 'Werte' : ams?.name || 'AMS'}</span><IChevR className="muted m-row__pfeil m-drucker__auf" aria-hidden /></button> : null}
       {auf && l && live ? <><BambuWerte l={l} /><BambuAmsFeld d={live} /></> : null}
       {auf && !trays.length && ams && faecher.length ? <div className="m-faecher">{faecher.map((f) => (
-        <button key={f.index} type="button" className="m-fach" aria-label={`Fach ${f.index}: ${f.rolle?.label ?? "leer"}`} onClick={() => a.openSheet({ kind: 'fach', deviceId: ams.id, index: f.index })}>
-          {f.rolle ? <Rollenfront spool={f.rolle} /> : <span className="m-fach__leer" aria-hidden><IPlus width={16} height={16} /></span>}<b>{f.rolle?.material ?? 'leer'}</b><span>{f.rolle ? fmtGrams(availableGrams(f.rolle)) : `Fach ${f.index}`}</span></button>))}</div> : null}
+        <button key={f.index} type="button" className="m-fach" aria-label={`Slot ${f.index}: ${f.rolle?.label ?? "leer"}`} onClick={() => a.openSheet({ kind: 'fach', deviceId: ams.id, index: f.index })}>
+          {f.rolle ? <Rollenfront spool={f.rolle} /> : <span className="m-fach__leer" aria-hidden><IPlus width={16} height={16} /></span>}<b>{f.rolle?.material ?? 'leer'}</b><span>{f.rolle ? fmtGrams(availableGrams(f.rolle)) : `Slot ${f.index}`}</span></button>))}</div> : null}
     </section>
   );
 }

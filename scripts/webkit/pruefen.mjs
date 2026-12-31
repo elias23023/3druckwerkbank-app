@@ -65,7 +65,7 @@ for (const engine of o.mit.split(',')) {
     ok('own fonts are there', await b.js(async () => { await document.fonts.ready; return ['Inter', 'Fraunces'].every((f) => document.fonts.check(`16px "${f}"`)); }));
 
     await suche(b, 'Neue Rolle anlegen'); ok('the search opens a sheet', await b.js(() => /Neue Rolle/.test(document.querySelector('.sheet')?.innerText ?? ''))); klein.push(...await b.js(zuKlein));
-    await b.js(() => document.querySelector('.sheet input').focus()); await b.key('PETG Test'); ok('a field takes what is typed', await b.js(() => document.querySelector('.sheet input').value === 'PETG Test'));
+    await b.js(() => { document.querySelector('.sheet .farbkachel')?.click(); const f = document.querySelector('.sheet input[placeholder*="Eisblau"]'); f.focus(); f.select(); }); await b.key('PETG Test'); ok('a field takes what is typed', await b.js(() => document.querySelector('.sheet input[placeholder*="Eisblau"]').value === 'PETG Test'));   // (a new spool begins with its colour, which also names it: typed over)
     await b.click('.sheet__foot button', 'Speichern'); await b.wait(() => !document.querySelector('.sheet:not(.wa-geht)')); ok('the new roll is in the workshop', await b.wait(() => (localStorage.getItem('3druckwerkbank:v1') ?? '').includes('PETG Test'), [], 6000).catch(() => false));
     for (const s of ['Einstellungen öffnen', 'Drucker anlegen']) { await suche(b, s); klein.push(...await b.js(zuKlein)); await b.js(() => history.back()); await b.wait(() => !document.querySelector('.sheet:not(.wa-geht)')); }
     ok('"back" closes a sheet', true); klein = [...new Set(klein)]; ok('no field with type under 16 px (an iPhone would zoom in)', !klein.length, klein);

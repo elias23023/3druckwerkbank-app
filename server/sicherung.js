@@ -28,6 +28,8 @@ const ENDING = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 
 // Endings that stay as they are. Anything else (a page, a script, a program somebody uploaded, an SVG: opened by itself it is a page with scripts) gets ".bin", so a double click in the unpacked folder runs nothing.
 const KEEP = /^(?:jpe?g|png|webp|avif|gif|heic|stl|3mf|obj|step|stp|iges|igs|amf|f3d|f3z|fcstd|blend|scad|skp|dxf|dwg|lbrn2?|gcode|bgcode|pdf|mp4|mov|webm|txt|md|csv|json|xlsx|docx|odt|ods|zip)$/i;
 const plain = (text) => oneLine(text).normalize('NFC').replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '');
+/** The day in the name of the archive, by the clock of the workshop: a backup just after midnight on 1 January is not from last year (the server runs in UTC). */
+export const dayOf = (at) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 /** One part of a path that every system takes: no separators, no reserved names, no dot or space at its end, at most 80 characters. */
 export function safeName(text, instead = 'Datei') {
   let s = plain(text).slice(0, 80).replace(/[. ]+$/, '').toWellFormed();
@@ -86,7 +88,7 @@ export function mountBackup(api, d) {
     running.add(u.id); let watch = null; let what = '';
     try {
       await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key(u.id)]);
-      const ws = await one('SELECT name FROM workshops WHERE id = ?', [id]); what = `„${asName(String(ws.name), 'eine Werkstatt')}“`; const at = new Date(); const day = at.toISOString().slice(0, 10);
+      const ws = await one('SELECT name FROM workshops WHERE id = ?', [id]); what = `„${asName(String(ws.name), 'eine Werkstatt')}“`; const at = new Date(); const day = dayOf(at);
       const { json, projects, spools } = await entriesOf(id, u.id);
       res.set({ 'Content-Type': 'application/zip', 'Cache-Control': 'private, no-store, no-transform', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${safeName(ws.name, 'Werkstatt')} ${day}.zip`)}` });
       res.setTimeout(STALL_MS, () => res.destroy()); // nobody takes anything for a minute: the place is free again

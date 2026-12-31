@@ -106,7 +106,7 @@ export function bibliothekAbgleich(lib: BambuFilament[], drucker: string[], spoo
     const farbe = farbeVon(f.code, f.color); const basis = [f.name ?? f.type, farbe].filter(Boolean).join(' ');
     // known by its mark; else a spool made by hand: first the one that sits in the same tray, then one of the same material and colour
     const frei = (s: Spool) => !s.bambuUid && !s.emptiedAt && !vergeben.has(s.id) && gleich(s.material, f.type!);
-    const sp = alle().find((s) => s.bambuUid === key) ?? (ort ? alle().find((s) => frei(s) && (s.tray === ort || s.tray?.startsWith(`${trayOrt(f.ams ?? 0, f.slot ?? 0)} ·`) || s.tray === trayOrt(f.ams ?? 0, f.slot ?? 0))) : undefined) ?? alle().find((s) => frei(s) && !!f.color && gleich(s.colorHex, f.color));
+    const sp = alle().find((s) => s.bambuUid === key) ?? (ort ? alle().find((s) => frei(s) && (s.tray === ort || (!s.tray && s.location.trim() === ort) || s.tray?.startsWith(`${trayOrt(f.ams ?? 0, f.slot ?? 0)} ·`) || s.tray === trayOrt(f.ams ?? 0, f.slot ?? 0))) : undefined) ?? alle().find((s) => frei(s) && !!f.color && gleich(s.colorHex, f.color));
     if (sp) {
       vergeben.add(sp.id);
       const next: Spool = { ...sp, bambuUid: sp.bambuUid ?? key,

@@ -37,29 +37,6 @@
 }
 :root[data-karten-kontrast] [data-wasser] { --wg-glas: .98; }
 
-/* Unter der Heute-Insel. Nur Text und Symbole, kein weiterer Schalter. */
-[data-wasser] .heute-time .feld-etikett.tagesstand {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  max-width: 100%;
-  gap: 5px 0;
-  padding: 9px 5px;
-  border-radius: 24px;
-}
-[data-wasser] .tagesstand > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding-inline: clamp(9px,.86vw,17px);
-  margin: 0;
-  font-size: clamp(12px,.78vw,15px);
-  font-weight: 580;
-  font-variant-numeric: tabular-nums;
-}
-[data-wasser] .tagesstand .ico { width: 17px; height: 17px; }
-[data-wasser] .tagesstand > span + span { border-inline-start: 1px solid var(--wg-linie); }
 [data-wasser] .versionsvergleich { border-radius: 18px; padding: 10px; overflow-wrap: anywhere; }
 [data-wasser] .versionsvergleich > .col { min-width: 0; }
 [data-wasser] .versionsvergleich span.pill {
@@ -159,6 +136,7 @@
   }
   :root [data-wasser] .feld-kopf--gruss h1 { color: var(--wg-farbe); }
   :root [data-wasser] .feld-kopf .feld-kopf__sub { color: var(--day-soft); }
+  /* (the first name has no element any more; it stays because it gives the whole list its weight) */
   :root [data-wasser] :is(.heute-time .tagesstand.feld-etikett, .heute-time > .heute-termin-neu, .m-main .m-back, .scroll-hint.feld-etikett) {
     background: var(--wg-fenster) !important;
     border-color: transparent !important;
@@ -168,8 +146,6 @@
     -webkit-backdrop-filter: var(--k-filter) !important;
     backdrop-filter: var(--k-filter) !important;
   }
-  :root [data-wasser] .heute-time .tagesstand > span { color: var(--day-ink); }
-  :root [data-wasser] .tagesstand .ico { color: var(--wg-farbe); }
   :root [data-wasser] :is(.m-main, .ui, .sheet) :is(.link, .back) {
     color: var(--day-ink);
     text-decoration-color: var(--wg-wasser);
@@ -359,5 +335,4 @@
 }
 @media (forced-colors:active) {
   [data-wasser] .versionsunterschied { outline: 2px solid Highlight; }
-  [data-wasser] .tagesstand { border: 1px solid CanvasText; }
 }

@@ -10,7 +10,7 @@ import { IStar } from './Icons';
 
 /** What a spool says under its name: what it needs first, else where it is. */
 function lage(s: Spool, z: Rollenzustand, t?: Trocknung): { text: string; warm?: boolean } {
-  if (t) return { warm: true, text: t.restMin > 0 ? `trocknet, noch ${t.restMin >= 120 ? `${Math.round(t.restMin / 60)} h` : fmtDuration(t.restMin)}` : 'fertig getrocknet' };
+  if (t) return { warm: true, text: t.restMin > 0 ? `trocknet · ${t.restMin >= 60 ? `${Math.round(t.restMin / 60)} h` : fmtDuration(t.restMin)}` : 'fertig getrocknet' };
   if (z === 'wenig') return { warm: true, text: 'fast leer' };
   if (s.reservedGrams > 0) return { text: `${fmtGrams(s.reservedGrams)} reserviert` };
   return { text: s.location };

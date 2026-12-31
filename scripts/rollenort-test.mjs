@@ -2,7 +2,7 @@
 // stays the owner's, old texts are cleaned while loading. Pure rules first, then the store (loaded the way the app's bundler does).
 process.env.TZ = 'Europe/Vienna';
 import { createServer } from 'vite';
-import { fachVon, heimatort, mitOrt, ortLesen, rollenort } from '../src/lib/rollenort.ts';
+import { fachAusText, fachVon, heimatort, mitOrt, ortLesen, ortsverb, rollenort, slottexte } from '../src/lib/rollenort.ts';
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 
@@ -15,13 +15,19 @@ ok('fachVon names device and slot', J(fachVon('a', [ams])) === J({ deviceId: 'am
 const l = [a, b]; const m = mitOrt(l, [ams]);
 ok('mitOrt changes only what is away from home', m[0].location === 'AMS Slot 2' && m[1] === b && a.location === 'Regal B2');
 ok('mitOrt: everything at home is the same list', mitOrt(l, []) === l);
+// two AMS of one name, the sentence, a slot typed as a place
+{ const zwei = [{ id: 'd1', name: 'X1C' }, { id: 'd2', name: 'P1S' }, { id: 'm1', name: 'AMS', parentId: 'd1', slots: [{ index: 1, spoolId: 'a' }] }, { id: 'm2', name: 'AMS', parentId: 'd2', slots: [{ index: 1, spoolId: 'b' }] }];
+  ok('two AMS of the same name are told apart by their printer', rollenort(a, zwei) === 'AMS (X1C) Slot 1' && rollenort(b, zwei) === 'AMS (P1S) Slot 1', rollenort(a, zwei));
+  ok('... and by their number where no printer tells them apart', rollenort(b, zwei.map((x) => ({ ...x, parentId: undefined }))) === 'AMS (2) Slot 1'); }
+ok('the sentence fits the place', J(['im Drucker', 'Rollenhalter außen · X1C', 'AMS Slot 2'].map(ortsverb)) === J(['Steckt', 'Hängt am', 'Liegt in']));
+ok('the name of a slot typed as a place is that slot', J(fachAusText(' ams slot 2 ', [ams])) === J({ deviceId: 'ams', index: 2, name: 'AMS Slot 2' }) && fachAusText('AMS Slot 9', [ams]) === undefined && fachAusText('Regal A1', [ams]) === undefined && fachAusText('', [ams]) === undefined);
 // old texts
-const O = (t, tray, n = ['AMS']) => J(ortLesen(t, tray, n));
-ok('old: a slot text goes', O('AMS Slot 4') === J({ location: '' }) && O('AMS 2 oben Slot 12') === J({ location: '' }));
-ok('old: also after the AMS was deleted or renamed', O('AMS Slot 1', undefined, []) === J({ location: '' }));
-ok('old: an AMS with a name of its own', O('Kiste Slot 2', undefined, ['Kiste']) === J({ location: '' }) && O('Kiste Slot 2', undefined, []) === J({ location: 'Kiste Slot 2' }));
+const O = (t, tray, n = [{ name: 'AMS', slots: [1, 2, 3, 4].map((index) => ({ index })) }], bambu = true) => J(ortLesen(t, tray, { slots: slottexte(n), bambu }));
+ok('old: the text of a slot that exists goes', O('AMS Slot 4') === J({ location: '' }) && O('AMS Slot 4', 'AMS A1') === J({ location: '', tray: 'AMS A1' }));
+ok('old: an AMS with a name of its own', O('Kiste Slot 2', undefined, [{ name: 'Kiste', slots: [{ index: 2 }] }]) === J({ location: '' }) && O('Kiste Slot 2') === J({ location: 'Kiste Slot 2' }));
 ok('old: a tray reported by the printer moves to its own field', O('AMS A1 · X2D') === J({ location: '', tray: 'AMS A1 · X2D' }) && O('Rollenhalter außen') === J({ location: '', tray: 'Rollenhalter außen' }) && O('AMS HT A') === J({ location: '', tray: 'AMS HT A' }) && O('im Drucker') === J({ location: '', tray: 'im Drucker' }));
-ok('old: what a person typed stays', ['Regal A1', 'AMS Regal', 'neben dem AMS', 'Slot 3', 'Regal Slot 3', ''].every((t) => O(t) === J({ location: t })));
+ok('... only where a printer or a spool of the Bambu cloud is', O('im Drucker', undefined, [], false) === J({ location: 'im Drucker' }) && O('AMS A1', undefined, [], false) === J({ location: 'AMS A1' }));
+ok('old: what a person typed stays', ['Regal A1', 'AMS Regal', 'neben dem AMS', 'Slot 3', 'Regal Slot 3', '', 'Mein altes AMS, Slot 3', 'Schublade unter dem AMS Slot 3', 'AMS 2 Slot 1', 'AMS Slot 12'].every((t) => O(t) === J({ location: t })));
 
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true }, logLevel: 'silent' });
 try {
@@ -41,12 +47,19 @@ try {
   st().takeOut('gruen'); ok('store: takeOut', wo('gruen') === 'Regal B3' && st().devices[0].slots.every((x) => !x.spoolId));
   frisch(); st().assignSlot('ams', 2, 'grau'); st().deleteDevice('ams'); ok('store: the AMS is deleted, its spools are at their places', wo('grau') === 'Regal B2');
   frisch(); useStore.setState({ spools: [{ ...sp('grau', 'Regal B2'), tray: 'AMS A3' }] }); st().assignSlot('ams', 2, 'grau'); ok('store: a tap is newer than what the printer said before', wo('grau') === 'AMS Slot 2');
+  frisch(); useStore.setState({ spools: [{ ...sp('grau', 'Regal B2'), tray: 'im Drucker' }] }); st().takeOut('grau'); ok('store: „Nicht mehr im Drucker“', wo('grau') === 'Regal B2');
   // loading
-  const alt = { devices: [{ ...geraet, name: 'Kiste', slots: [{ index: 1, spoolId: 'x' }] }], spools: [sp('x', 'Kiste Slot 1'), sp('y', 'AMS Slot 1'), sp('z', 'Regal A1'), sp('v', 'AMS B2')] };
-  const n = normalizeState(alt); ok('loading cleans the old texts', J(n.spools.map((s) => [s.location, s.tray])) === J([['', undefined], ['', undefined], ['Regal A1', undefined], ['', 'AMS B2']]), J(n.spools.map((s) => [s.location, s.tray])));
+  const alt = { devices: [{ ...geraet, name: 'Kiste', slots: [{ index: 1, spoolId: 'x' }, { index: 3 }] }], spools: [sp('x', 'Kiste Slot 1'), sp('y', 'Schublade unter dem AMS Slot 1'), sp('z', 'Regal A1'), { ...sp('v', 'AMS B2'), bambuUid: 'm' }] };
+  const n = normalizeState(alt); ok('loading cleans the old texts', J(n.spools.map((s) => [s.location, s.tray])) === J([['', undefined], ['Schublade unter dem AMS Slot 1', undefined], ['Regal A1', undefined], ['', 'AMS B2']]), J(n.spools.map((s) => [s.location, s.tray])));
   ok('loading twice changes nothing', J(normalizeState(n)) === J(n));
   const cur = { ...n, projects: [], tasks: [], prints: [], reports: [], appointments: [], shopping: [], energy: [] };
   const o = normalizeOver({ ...cur, spools: [...cur.spools, sp('w', 'Kiste Slot 3')] }, cur); ok('a change of another member is cleaned with the names of all devices, the others stay the same objects', o.spools[4].location === '' && o.spools[0] === cur.spools[0], J(o.spools[4]));
+  // spools and slots of a foreign backup (31.12.2026: an object as `openedAt` broke the sheet of the spool, one as `price` gave NaN)
+  { const s = (x) => normalizeState({ spools: [{ ...sp('g', 'R'), ...x }] }).spools[0]; const text = ['openedAt', 'lastDriedAt', 'emptiedAt', 'profile', 'notes', 'reorderUrl', 'bambuUid', 'tray', 'price'];
+    ok('a spool keeps no field of the wrong type', [{ a: 1 }, 7, [1], true, null].every((g) => text.every((k) => k === 'price' && g === 7 ? s({ price: 7 }).price === 7 : s({ [k]: g })[k] === undefined)), J(s(Object.fromEntries(text.map((k) => [k, { a: 1 }])))));
+    ok('a link to buy it again stays as typed, never another scheme', s({ reorderUrl: 'www.shop.at/pla' }).reorderUrl === 'www.shop.at/pla' && s({ reorderUrl: 'https://shop.at' }).reorderUrl === 'https://shop.at' && ['javascript:alert(1)', ' data:text/html,x'].every((u) => s({ reorderUrl: u }).reorderUrl === undefined));
+    ok('a tray is a short text', s({ tray: 'x'.repeat(5000) }).tray.length === 80);
+    ok('slots are whole numbers, each one once', J(normalizeState({ devices: [{ ...geraet, slots: [{ index: 1, spoolId: 'x' }, { index: 1, spoolId: 'y' }, { index: 'zwei', spoolId: {} }, null, { index: 2, spoolId: { a: 1 } }] }] }).devices[0].slots) === J([{ index: 1, spoolId: 'x' }, { index: 2 }])); }
   // the link of a found model
   const p = (x) => normalizeState({ projects: [{ id: 'p', name: 'p', ...x }] }).projects[0];
   ok('the link of a model: http(s) only', p({ modelUrl: 'https://makerworld.com/de/models/1' }).modelUrl === 'https://makerworld.com/de/models/1' && ['javascript:alert(1)', 'data:text/html,x', '/api/x', 5, { a: 1 }].every((u) => p({ modelUrl: u }).modelUrl === undefined));

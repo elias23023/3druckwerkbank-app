@@ -4,6 +4,7 @@
  * drawn by src/ui/Startsatz.tsx on both shells.
  */
 import type { PrintJob, Project, Task } from '../types';
+import { hatBild } from './jahresbild.ts';
 import type { Ziel } from './kompass';
 import type { Lauf } from './tagwerk';
 
@@ -24,9 +25,9 @@ export interface Startlage {
   bereit?: { name: string; projectId: string; grund?: string };
   /** a piece of the archive that was finished on this day in an earlier year, and what to call the day ("Heute vor einem Jahr") */
   jahrestag?: { projectId: string; name: string; anlass: string };
-  /** what the year of the picture holds */
-  jahr?: { year: number; archived: number; prints: number };
-  /** the year whose picture was opened on this device already: its sentence has done its work (src/ui/Startsatz.tsx) */
+  /** what the year holds that ends or has just ended (yearbook, src/lib/jahrbuch.ts) */
+  jahr?: { year: number; started: number; archived: number; prints: number };
+  /** the year whose book was opened on this device already: its sentence has done its work (src/ui/Startsatz.tsx) */
   bildGesehen?: number;
 }
 
@@ -68,7 +69,8 @@ export function startsatz(w: Startlage, now: Date, ohneDruck?: false): Startsatz
 export function startsatz(w: Startlage, now: Date, ohneDruck?: boolean): Startsatz | undefined;
 export function startsatz(w: Startlage, now: Date, ohneDruck = false): Startsatz | undefined {
   const t = now.getTime(), blick = rueckblick(now), jahr = blick && w.jahr?.year === blick.year && w.bildGesehen !== blick.year && w.jahr.archived + w.jahr.prints > 0 ? w.jahr : undefined;
-  const jahresbild = (): Startsatz => ({ text: jahr!.archived > 1 ? `${wort(jahr!.archived)} Projekte hast du ${jahr!.year} fertig gebaut. Dein Jahresbild ist da.` : `Dein Jahr ${jahr!.year} gibt es jetzt als Bild.`, ziel: { art: 'jahrbuch', jahr: jahr!.year } });
+  // (a year of prints without a project has a book and no picture: it is told as what it is)
+  const jahresbild = (): Startsatz => ({ text: !hatBild(jahr!) ? `Dein Jahr ${jahr!.year}: ${jahr!.prints === 1 ? 'ein Druck' : `${jahr!.prints} Drucke`}. Blättere darin.` : jahr!.archived > 1 ? `${wort(jahr!.archived)} Projekte hast du ${jahr!.year} fertig gebaut. Dein Jahresbild ist da.` : `Dein Jahr ${jahr!.year} gibt es jetzt als Bild.`, ziel: { art: 'jahrbuch', jahr: jahr!.year } });
   // (the time was an estimate: a print its printer still works on runs, it is not asked for)
   const faellig = w.prints.filter((p) => p.status === 'läuft' && p.resultDue && !w.laeufe.some((l) => l.printId === p.id));
   const frage: Startsatz | undefined = faellig.length === 1 ? { text: `${kurz(faellig[0].name)} müsste fertig sein. Wie ist der Druck geworden?`, ziel: { art: 'druck', printId: faellig[0].id } }

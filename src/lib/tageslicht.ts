@@ -13,7 +13,7 @@ const mix = (a: number[], b: number[], t: number) => a.map((v, i) => Math.round(
 /**
  * How much sun really comes through, hour by hour between sunrise and sunset, from the cloud cover of the forecast. The curve is
  * painted with it: full sun a strong gold (orange near sunrise and sunset), half sun a pale straw yellow, clouds a cool grey-blue,
- * rain a clear blue, so the day can be read at a glance. Null when the forecast has fewer than two hours of that day's light.
+ * rain and snow a deeper grey-blue (a saturated blue looked like the clearest sky), so the day can be read at a glance. Null when the forecast has fewer than two hours of that day's light.
  */
 export function tageslicht(hourly: WeatherHour[], tag: WeatherDay | undefined): Tageslicht | null {
   if (!tag) return null;
@@ -26,7 +26,7 @@ export function tageslicht(hourly: WeatherHour[], tag: WeatherDay | undefined): 
     const hoch = Math.min(1, Math.min(pos, 1 - pos) / .16);   // near sunrise and sunset the light is warmer and lower
     const gold = mix([255, 138, 60], [255, 204, 51], hoch), stroh = mix([232, 196, 150], [233, 222, 170], hoch);
     const trocken = sonne >= .5 ? mix(stroh, gold, (sonne - .5) * 2) : mix([118, 134, 160], stroh, sonne * 2);
-    marks.push({ pos, color: `rgb(${(h.precip > .05 ? mix([64, 140, 235], [110, 170, 240], sonne) : trocken).join(' ')})` });
+    marks.push({ pos, color: `rgb(${(h.precip > .05 ? mix([84, 118, 158], [120, 152, 188], sonne) : trocken).join(' ')})` });
     if (f >= auf && f <= unter) stunden += sonne;
   }
   return marks.length > 1 ? { marks, stunden: Math.round(stunden * 2) / 2 } : null;

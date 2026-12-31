@@ -10,8 +10,6 @@ import { useNow } from './time';
 
 type Sortierung = Rollenordnung;
 
-/** (Runde 3) The spools that still stand in the shelf; a spool put away as used up is in no list, select or sum. */
-export const aktiveRollen = (spools: Spool[]) => imRegal(spools);
 /** The spools that dry right now: every open task of kind 'trocknung' that names a spool (spool id → task). */
 export function trocknende(tasks: Task[]): Map<string, Task> {
   const m = new Map<string, Task>();

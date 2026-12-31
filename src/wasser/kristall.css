@@ -128,6 +128,8 @@
 :root [data-wasser] .tk .tb__stunde { stroke:#fff8; }
 :root [data-wasser] .tk .tb__weg { stroke-width:2.2; }
 :root [data-wasser] .tk .tb__jetzt { filter:drop-shadow(0 0 5px #ffe4a0); }
+:root [data-wasser] .tk .tk-day .tb--matt { filter:saturate(.8) drop-shadow(0 1px 2px #22143144); }
+:root [data-wasser] .tk .tb--matt .tb__jetzt { filter:drop-shadow(0 1px 3px #16304a66); }
 :root [data-wasser] .tk.tk .tk-facts .tk-fact.tk-fact {
   gap:9px; padding:6px 12px; border-radius:19px !important;
   background:radial-gradient(ellipse 66% 13px at 39% -4px,#fffc,transparent 92%),

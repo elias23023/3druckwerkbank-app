@@ -19,16 +19,26 @@ export async function zugangHaerte({ A, PORT, sql, ok, wait, frei, box, zettel, 
     k = box.length; stoer.nein = true; await A('/api/auth/reset-request', { email: e }); await wait(700); stoer.nein = false; await A('/api/auth/reset-request', { email: e }); m = await post(k); ok('the same for a new password', !!link(m, 'konto/reset'), m?.text);
     k = box.length; frei(); await Promise.all([0, 1, 2].map(() => A('/api/auth/reset-request', { email: e }))); await wait(900); ok('asked for three times at the same moment: exactly one mail', box.length - k === 1, box.length - k); }
 
+  // a note about a new browser that the mailbox refuses once ("451, later"): it goes out a minute later all the same (looked at at the end)
+  const zettelNein = await (async () => { const e = 'wilma@example.com', p = await neu(e); await an(e, p, von(1)); await wait(200); const k = zettel.length; stoer.nein = true; await an(e, p, von(2, '', UA.iphone)); await wait(900); stoer.nein = false; return { e, k, at: Date.now() }; })();
+
   // ---- passwords everybody has ----
   { const r = await A('/api/auth/register', { email: 'hilde@example.com', password: 'passwort1234' }); ok('one of the most common passwords is refused when it is set', r.s === 400 && /haben zu viele/.test(r.j.error), `${r.s} ${r.t}`);
     const e = 'ida2@example.com', p = await neu(e); const c = createRequire(path.join(MODULES, 'x.js'))('bcryptjs'); sql(`UPDATE users SET password_hash='${c.hashSync('passwort1234', 12)}' WHERE email='${e}'`); ok('whoever has one already still gets in', (await an(e, 'passwort1234', von(1))).s === 200);
     // a wrong password takes as long for an account with a hash of the old cost as for an address without an account
     sql(`UPDATE users SET password_hash='${c.hashSync(p, 10)}' WHERE email='${e}'`); const zeit = async (m) => { frei(); const t = performance.now(); await an(m, 'falsch-falsch', von(2)); return performance.now() - t; }; const a = [], b = []; for (let i = 0; i < 7; i++) { a.push(await zeit(e)); b.push(await zeit('niemand@example.com')); }
-    const med = (x) => x.sort((q, w) => q - w)[3]; ok('and the time of a refusal does not tell an old account from none', med(a) > med(b) * 0.7, `${Math.round(med(a))} ms, ${Math.round(med(b))} ms`); }
+    const med = (x) => x.sort((q, w) => q - w)[3]; ok('and the time of a refusal does not tell an old account from none', med(a) > med(b) * 0.7 && med(a) < med(b) * 1.25, `${Math.round(med(a))} ms, ${Math.round(med(b))} ms`); }
 
-  // ---- a browser signed in since before the marks ----
-  { const e = 'jonas@example.com', p = await neu(e); const c = (await an(e, p, von(1))).cookie.split('; ').find((x) => /session/.test(x)); await wait(200); const g = await A('/api/health', undefined, von(1, c)); const marke = g.cookie.split('; ').find((x) => /geraet/.test(x)); frei(); const k = zettel.length;
-    const r = await an(e, p, von(1, marke ?? '')); await wait(500); ok('opening the page gives an old session its mark: its next sign-in is no "new device"', !!marke && r.s === 200 && an_(k, e).length === 0 && !(await A('/api/health', undefined, von(1, `${c}; ${marke}`))).cookie.includes('geraet'), `${marke} ${an_(k, e).length}`); }
+  // ---- a browser signed in since before the marks, and a stolen session ----
+  { const e = 'jonas@example.com', p = await neu(e); const c = (await an(e, p, von(1))).cookie.split('; ').find((x) => /session/.test(x)); const marke = (r) => r.cookie.split('; ').find((x) => /geraet/.test(x)); const an3 = () => Promise.all(['/api/health', '/api/auth/me', '/api/workshops'].map((x) => A(x, undefined, von(1, c)))).then((l) => l.map(marke)); await wait(200);
+    const keine = await an3(); ok('a session alone gets no mark of a known browser, however often it asks', keine.every((x) => !x), keine.join());
+    sql(`UPDATE sessions SET label=NULL, seen_at=NULL WHERE user_id=(SELECT id FROM users WHERE email='${e}')`); const eine = await an3(); await wait(300); const danach = await an3(); const m = eine.find(Boolean); ok('a session from before the marks gets one at its first visit, always the same, and none later', !!m && eine.every((x) => !x || x === m) && danach.every((x) => !x), `${eine} | ${danach}`);
+    frei(); let k = zettel.length; const r = await an(e, p, von(1, m)); await wait(500); ok('with it the next sign-in is no "new device"', r.s === 200 && an_(k, e).length === 0, an_(k, e).length);
+    // the hash of the PHP time is replaced at a sign-in: the same password, so the browser stays the one it was
+    { frei(); sql(`UPDATE users SET password_hash='${createRequire(path.join(MODULES, 'x.js'))('bcryptjs').hashSync(p, 10)}' WHERE email='${e}'`); sql(`UPDATE sessions SET label=NULL, seen_at=NULL WHERE user_id=(SELECT id FROM users WHERE email='${e}')`); const alt = marke(await A('/api/health', undefined, von(1, c))); const j = zettel.length; const x = await an(e, p, von(1, alt)); const neuM = marke(x); frei(); const y = await an(e, p, von(1, neuM)); await wait(500);
+      ok('a password hashed anew at the sign-in keeps the mark of the browser: no note', !!alt && x.s === 200 && !!neuM && neuM.slice(0, 42) === alt.slice(0, 42) && neuM !== alt && y.s === 200 && !marke(y) && an_(j, e).length === 0, `${alt} ${neuM} ${marke(y)} ${an_(j, e).length}`); sql(`UPDATE users SET last_login_at=NOW() WHERE email='${e}'`); }
+    // the thief: only the session, then "Überall abmelden", later the password
+    frei(); k = zettel.length; const eigen = (await an(e, p, von(1, m))).cookie; const dieb = eigen.split('; ').find((x) => /session/.test(x)); for (const x of ['/api/health', '/api/auth/access', '/api/workshops']) if (marke(await A(x, undefined, von(66, dieb)))) ok('a stolen session gets no mark', false, x); await A('/api/auth/logout-all', {}, { cookie: eigen }); frei(); const d = await an(e, p, von(66, dieb)); ok('whoever had only the session is announced when signing in later', d.s === 200 && await geht(() => an_(k, e).some((x) => /nicht wiedererkennen/.test(x.text))), `${d.s} ${an_(k, e).length}`); frei(); }
 
   // ---- the day's wrong codes and a new password ----
   { const e = 'klara@example.com'; let p = await neu(e); const eigen = (await an(e, p, von(1))).cookie; const s = await A('/api/auth/second/start', { password: p }, { cookie: eigen }); const key = unbase32(s.j.key); await A('/api/auth/second/on', { code: codeAt(key, stepAt(Date.now()) - 1) }, { cookie: eigen });
@@ -58,6 +68,9 @@ export async function zugangHaerte({ A, PORT, sql, ok, wait, frei, box, zettel, 
   // ---- a picture asked for with the version of another build ----
   { const bild = fs.existsSync(path.join(PUBLIC, 'img')) ? fs.readdirSync(path.join(PUBLIC, 'img')).find((f) => f.endsWith('-256.webp')) : null; const v = bild && /const IMG_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(PUBLIC, 'sw.js'), 'utf8'))?.[1];
     if (!v) console.log('     (no built surface: the versions of the pictures are not looked at)'); else { const kopf = async (x) => (await fetch(`http://localhost:${PORT}/img/${bild}?v=${x}`)).headers.get('cache-control'); const [a, b] = [await kopf(v), await kopf('20200101a')]; ok('a picture asked for with another version is shown and kept by nobody', /immutable/.test(a) && b === 'no-store', `${a} | ${b}`); } }
+
+  // ---- the note the mailbox refused once ----
+  { const da = () => an_(zettelNein.k, zettelNein.e); const kam = await geht(() => da().length > 0, Math.max(1000, 90_000 - (Date.now() - zettelNein.at))); ok('a note the mailbox refused once goes out all the same, exactly once', kam && da().length === 1 && /Safari auf dem iPhone/.test(da()[0].text), da().length); }
 
   // ---- the mailbox that was not there at the start ----
   { const da = await geht(async () => (await gesund()).mail === true, Math.max(1000, 45_000 - (Date.now() - seit))); ok('a mailbox that was away at the start is found again within the minute, not after half an hour', zuerst?.mail === false && zuerst?.bereit === true && da, JSON.stringify(zuerst)); spaet.kill(); }

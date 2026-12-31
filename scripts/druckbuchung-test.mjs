@@ -25,13 +25,38 @@ const T = Date.parse('2026-12-28T10:00:00Z'), S = (id, rest, x = {}) => ({ id, l
   const zu = buche(b.print, undefined, b, 'z'); ok('removed: spools and hours as before the print', J(zu.spools.map((s) => s.remainingGrams)) === '[10,500]' && zu.devices[0].hoursTotal === 10);
   const danach = { ...b, spools: b.spools.map((s) => (s.id === 'n' ? { ...s, remainingGrams: 300, weighedAt: iso(T + 2 * H) } : s)), devices: b.devices.map((d) => ({ ...d, hoursTotal: 50, hoursSetAt: iso(T + 2 * H) })) };
   const k = korrigiert(b.print, { parts: [{ spoolId: 'r', grams: 5 }, { spoolId: 'n', grams: 60 }], minutes: 120 }), v = vorschau(b.print, k, danach), worte = vorschauSaetze(v, danach.spools, danach.devices, { grams: (n) => `${n} g`, dauer: (m) => `${Math.round(m)} min` });
-  ok('weighed or typed in after the print: that stays, and it is said', J(worte) === J(['r: 5 g zurück', 'n bleibt, wie sie ist: Der Rest wurde danach neu eingetragen.', 'a behält seine Stunden: Sie wurden danach neu eingetragen.']), J(worte));
+  ok('weighed or typed in after the print: that stays, and it is said', J(worte) === J(['r: 5 g zurück', 'n bleibt, wie sie ist: Der Rest wurde nach dem Druck neu eingetragen.', 'a behält seine Stunden: Sie wurden nach dem Druck neu eingetragen.']), J(worte));
   ok('a correction keeps the time of the booking, and nothing else is touched', k.takenAt === b.print.takenAt && k.booked && druckMinuten(k) === 120 && k.finishedAt === b.print.finishedAt && ergebnisVon(k) === 'erfolg', J(k));
   ok('two people have started one each on this printer: it goes on printing', buche(vor, nach, { ...lager, prints: [vor, { id: 'y', status: 'läuft', printerId: 'a' }] }, 'z').devices[0].status === 'druckt'); }
 { const n = nachgetragen({ name: ' Haken ', kind: 'final', printerId: 'a', parts: [{ spoolId: 'r', grams: 20 }], minutes: 90, endedAt: iso(T), result: 'erfolg' }, 'n1');
   ok('entered afterwards: over, booked, with its own start and end', n.name === 'Haken' && n.booked && n.startedAt === iso(T - 1.5 * H) && n.finishedAt === iso(T) && n.takenAt === iso(T) && n.gramsUsed === 20, J(n));
-  ok('a spool weighed since then has seen those grams already', buche(undefined, n, { spools: [S('r', 100, { weighedAt: iso(T + H) })], devices: [D('a')] }, 'z', n.finishedAt).spools[0].remainingGrams === 100);
-  ok('one weighed before it has not', buche(undefined, n, { spools: [S('r', 100, { weighedAt: iso(T - H) })], devices: [D('a')] }, 'z', n.finishedAt).spools[0].remainingGrams === 80); }
+  ok('a spool weighed since then has seen those grams already', buche(undefined, n, { spools: [S('r', 100, { weighedAt: iso(T + H) })], devices: [D('a')] }, 'z').spools[0].remainingGrams === 100);
+  ok('one weighed before it has not', buche(undefined, n, { spools: [S('r', 100, { weighedAt: iso(T - H) })], devices: [D('a')] }, 'z').spools[0].remainingGrams === 80); }
+
+// ---- the hours a print GAVE, and the moment its grams left (gegenprüfung runde 5) ----
+{ const nacht = { id: 'alt', name: 'alt', kind: 'final', queueOrder: 0, status: 'fertig', result: 'erfolg', booked: true, printerId: 'a', startedAt: iso(T), finishedAt: iso(T + 14 * H), estimatedMinutes: 120, spoolId: 'r', gramsPlanned: 50, gramsUsed: 50 }, lager = { spools: [S('r', 100)], devices: [D('a', { hoursTotal: 1000 })], prints: [nacht] };
+  const std = (nach) => buche(nacht, nach, lager, 'z').devices[0].hoursTotal;
+  ok('a print of the live version (ends when it was booked, gave its estimate): two hours, not fourteen', druckMinuten(nacht) === 120 && near(std(undefined), 998), J([druckMinuten(nacht), std(undefined)]));
+  const k = korrigiert(nacht, { endedAt: iso(T + 13 * H) }); ok('… its end corrected: it still took two hours, and the printer keeps its number', k.estimatedMinutes === 120 && druckMinuten(k) === 120 && near(std(k), 1000), J(k));
+  ok('… its two hours typed in: nothing moves; one hour: one less', near(std(korrigiert(nacht, { minutes: 120 })), 1000) && near(std(korrigiert(nacht, { minutes: 60 })), 999));
+  ok('… it was a cancelled one after all: still no fourteen hours', near(std(korrigiert(nacht, { result: 'abgebrochen' })), 1000));
+  const ab = { ...nacht, status: 'abgebrochen', result: undefined, booked: undefined, gramsUsed: undefined }; ok('a cancelled print of the live version gave no hours, so none go', near(buche(ab, undefined, { ...lager, prints: [ab] }, 'z').devices[0].hoursTotal, 1000)); }
+{ const lauf = { id: 'x', name: 'x', kind: 'final', queueOrder: 0, status: 'läuft', printerId: 'a', startedAt: iso(T), estimatedMinutes: 240, ...mitTeilen([{ spoolId: 'r', grams: 100, until: iso(T + H) }, { spoolId: 'n', grams: 100, since: iso(T + H) }]) };
+  const zu = (x) => ({ ...x, status: 'fertig', result: 'erfolg', booked: true, finishedAt: iso(T + 4 * H), takenAt: iso(T + 12 * H), ...mitTeilen(teileVon(x).map((y) => ({ ...y, used: 100 })), true) }), rest = (x, r, n) => J(buche(x, zu(x), { spools: [S('r', 400, r), S('n', 400, n)], devices: [D('a')] }, 'z').spools.map((s) => s.remainingGrams));
+  ok('the spool that came out was weighed while the print went on: it has given its grams already', rest(lauf, { weighedAt: iso(T + 2 * H) }, {}) === '[400,300]', rest(lauf, { weighedAt: iso(T + 2 * H) }, {}));
+  ok('printed in the evening, weighed at night, booked in the morning: the scales have seen it', rest(lauf, { weighedAt: iso(T + 6 * H) }, { weighedAt: iso(T + 6 * H) }) === '[400,400]');
+  ok('weighed before the spool came out: it goes off', rest(lauf, { weighedAt: iso(T + H / 2) }, {}) === '[300,300]'); }
+{ const n = nachgetragen({ name: 'x', kind: 'final', printerId: 'a', parts: [{ spoolId: 'r', grams: 100 }], minutes: 60, endedAt: iso(T), result: 'erfolg' }, 'x'), g = { spools: [S('r', 400, { weighedAt: iso(T - 5 * H) })], devices: [D('a')] };
+  ok('entered with a wrong day: it really ended before the weighing, so the 100 g are in that number', buche(n, korrigiert(n, { endedAt: iso(T - 24 * H) }), g, 'z').spools[0].remainingGrams === 500);
+  const m = korrigiert(n, { endedAt: iso(T - 24 * H) }); ok('… and the other way round they go off', buche(m, korrigiert(m, { endedAt: iso(T) }), { ...g, spools: [S('r', 500, { weighedAt: iso(T - 5 * H) })] }, 'z').spools[0].remainingGrams === 400); }
+{ const leer = (id, g, over) => ({ id, name: id, kind: 'final', queueOrder: 0, status: 'fertig', result: 'erfolg', booked: true, printerId: 'a', startedAt: iso(T), finishedAt: iso(T + H), takenAt: iso(T + H), estimatedMinutes: 60, ...mitTeilen([{ spoolId: 'r', grams: g, used: g, over }], true) }), A = leer('A', 40, 30), B = leer('B', 20, 20);
+  const b = buche(A, undefined, { spools: [S('r', 0)], devices: [D('a')], prints: [A, B] }, 'z');
+  ok('grams that come back belong first to the print that found the spool empty', b.spools[0].remainingGrams === 0 && b.andere.length === 1 && b.andere[0].parts[0].over === 10, J(b)); }
+{ const fremd = { id: 'c', name: 'c', kind: 'final', queueOrder: 0, status: 'fertig', result: 'erfolg', imported: false, printerId: 'a', startedAt: iso(T), finishedAt: iso(T + 2 * H), estimatedMinutes: 120, spoolId: 'r', gramsPlanned: 42, gramsUsed: 42 }, g = { spools: [S('r', 400)], devices: [D('a')], prints: [fremd] };
+  const { rollenleben } = await import('../src/lib/rollenleben.ts'), nein = korrigiert(fremd, { parts: [{ spoolId: 'r', grams: 40 }] }), ja = korrigiert(fremd, { parts: [{ spoolId: 'r', grams: 40 }], abziehen: true }), b = buche(fremd, ja, g, 'z');
+  ok('a print from outside: a correction takes nothing off the spool, unless one says so', buche(fremd, nein, g, 'z').spools[0].remainingGrams === 400 && b.spools[0].remainingGrams === 360 && near(b.devices[0].hoursTotal, 12) && b.print.booked, J(b));
+  ok('… nor does "Abgebrochen"', buche(fremd, korrigiert(fremd, { result: 'abgebrochen' }), g, 'z').spools[0].remainingGrams === 400);
+  ok('… and the life of the spool counts only what left it', rollenleben(S('r', 400), [nein]).summe === 0 && rollenleben(S('r', 400), [nein]).drucke.length === 1 && rollenleben(S('r', 360), [b.print]).summe === 40); }
 
 // ---- every reckoning that goes by spool knows the parts ----
 { const { projektBedarf } = await import('../src/lib/bedarf.ts'), { rollenleben } = await import('../src/lib/rollenleben.ts'), { bilanz, materialVonDruck } = await import('../src/lib/buchung.ts'), { naechsterSchritt } = await import('../src/lib/naechsterSchritt.ts');
@@ -89,6 +114,26 @@ try {
   st().correctPrint(n.id, { result: 'fehldruck', reasons: ['leer'] }); ok('it failed after all: the station goes back, the line says so, no second one', pj().stage === 'Druck' && pj().history.filter((h) => /Deckel/.test(h.title)).length === 1 && /Fehldruck/.test(pj().history.find((h) => /Deckel/.test(h.title)).title), J([pj().stage, pj().history]));
   st().undo(); st().undo(); ok('both steps back', stand() === vor);
   ok('refusals of a print from the past', st().enterPastPrint({ name: 'x', kind: 'final', printerId: 'nix', parts: [], minutes: 1, endedAt: iso(0), result: 'erfolg' }).error === 'Diesen Drucker gibt es nicht mehr.' && st().enterPastPrint({ name: 'x', kind: 'final', printerId: 'a1', parts: [], minutes: 1, endedAt: '', result: 'erfolg' }).error === 'Wann war der Druck fertig?');
+
+  // two good prints of one project: one removed, or corrected to a failure, and the other one still stands for the step
+  frisch(); useStore.setState({ projects: [{ ...projekt, stage: 'Planung', milestones: [{ id: 'm', title: 'Finaldruck', done: false }] }] }); const eins = { name: 'Eins', kind: 'final', printerId: 'a1', projectId: 'p', parts: [{ spoolId: 'blau', grams: 10 }], minutes: 60, endedAt: iso(Date.now() - 5 * H), result: 'erfolg' }, e1 = st().enterPastPrint(eins).id, e2 = st().enterPastPrint({ ...eins, name: 'Zwei', endedAt: iso(Date.now() - 2 * H) }).id, weit = J([pj().stage, pj().milestones.map((m) => m.done)]);
+  st().removePrint(e1); ok('one of two good prints removed: the project stays where it is', pj().stage !== 'Planung' && J([pj().stage, pj().milestones.map((m) => m.done)]) === weit, J([weit, pj().stage, pj().milestones])); st().undo();
+  st().correctPrint(e1, { result: 'fehldruck' }); ok('… nor does it go back when one was a failure after all', J([pj().stage, pj().milestones.map((m) => m.done)]) === weit, J([weit, pj().stage, pj().milestones])); st().undo();
+  st().removePrint(e1); st().removePrint(e2); ok('… both removed: back to where it began', pj().stage === 'Planung' && !pj().milestones[0].done, J([pj().stage, pj().milestones]));
+
+  // no print longer than a month, wherever it comes from; a stored one is cut, a date nobody can read is dropped
+  frisch(); vor = stand(); const zl = 'Die Dauer ist zu lang. Höchstens 30 Tage.'; ok('a duration that leaves the calendar is refused, nothing breaks', [50_000, 1e12, 1e300].every((m) => st().planAndStart(bunt({ estimatedMinutes: m })).error === zl && st().enterPastPrint({ ...eins, minutes: m }).error === zl) && stand() === vor);
+  const lang = normalizeState(JSON.parse(J({ ...st(), devices: [{ ...drucker('a1'), hoursTotal: 1e300 }], prints: [{ ...bunt({ estimatedMinutes: 1e12 }), id: 'l', status: 'läuft', queueOrder: 0, startedAt: 'gestern' }] })));
+  ok('… and a stored one is cut', lang.prints[0].estimatedMinutes === 43_200 && lang.prints[0].startedAt === undefined && lang.devices[0].hoursTotal < 1e6, J([lang.prints, lang.devices[0].hoursTotal]));
+
+  // a print from outside, given to the project: its line in the history goes with it, and it can be taken off the spool afterwards
+  frisch(); st().importPrint({ name: 'Wolke', kind: 'final', printerId: 'a1', status: 'fertig', result: 'erfolg', estimatedMinutes: 60, startedAt: iso(Date.now() - 3 * H), finishedAt: iso(Date.now() - 2 * H), gramsPlanned: 42, gramsUsed: 42, imported: true, spoolId: 'blau' }); const wo = st().prints[0].id; st().assignPrint(wo, 'p');
+  st().correctPrint(wo, { parts: [{ spoolId: 'blau', grams: 40 }], abziehen: true }); ok('a print from outside, "Von der Rolle abziehen": grams and hours are booked', R('blau').remainingGrams === 460 && near(G('a1').hoursTotal, 11) && P(wo).booked === true, J([P(wo), R('blau').remainingGrams, G('a1').hoursTotal]));
+  st().removePrint(wo); ok('… removed: everything back, no line about it is left in the project', R('blau').remainingGrams === 500 && near(G('a1').hoursTotal, 10) && pj().history.every((h) => !/Wolke/.test(h.title)), J(pj().history));
+
+  // grams that come back to a spool that was put away
+  frisch(); const notiz = await vite.ssrLoadModule('/src/lib/notice.ts'), k = st().enterPastPrint({ ...eins, parts: [{ spoolId: 'rot', grams: 200 }] }).id; st().retireSpool('rot'); ok('(the spool is put away)', !!R('rot').emptiedAt && R('rot').remainingGrams === 0);
+  st().correctPrint(k, { parts: [{ spoolId: 'rot', grams: 170 }] }); const hw = notiz.currentNotice(); ok('30 g come back to a spool that was put away: it is said, with the way back', R('rot').remainingGrams === 30 && !!R('rot').emptiedAt && /rot.*30 g/.test(hw?.text ?? '') && J(hw).includes('Wieder in den Bestand'), J(hw));
 
   // a deleted spool, a stored state, a reader
   frisch(); const w = st().enqueuePrint(bunt()); st().updatePrint(w, bunt({ ...mitTeilen([{ spoolId: 'rot', grams: 30 }, { spoolId: 'neu', grams: 5 }]) }));

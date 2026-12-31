@@ -46,7 +46,7 @@
 
 /* ---- Phone: all six islands at a glance ---- two rows of three; the row that ran off the edge hid half of them */
 .m-shell .m-islands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 4px; overflow: visible; padding: 6px 0 10px; }
-.m-shell .m-islands button { min-width: 0; }
+.m-shell .m-islands button { min-width: 0; grid-template-columns: minmax(0, 1fr); }   /* (a long word on a sign made the column wider than the button) */
 .m-shell .m-islands img, .m-shell .m-insel-licht { height: 88px; }
 .m-shell .m-islands .island__label--schild { margin-top: -31px; }
 .m-shell .m-inselschild { max-width: 100%; box-sizing: border-box; padding-inline: 6px; gap: 4px; }

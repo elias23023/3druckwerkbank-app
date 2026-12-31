@@ -49,6 +49,8 @@ const b0 = { gramsPlanned: 42, spoolId: 'a', parts: bunt.parts };
 ok('no version has parts: the ordinary rule holds', teileMischen(alt, alt, alt) === undefined);
 { const m = { ...mitTeilen([{ spoolId: 'c', grams: 42 }]) }, t = { ...mitTeilen([{ spoolId: 'a', grams: 10 }, { spoolId: 'b', grams: 32 }]) };
   ok('only they changed the spools: theirs', teileMischen(b0, b0, t).von === 'theirs');
+  { const f = { ...mitTeilen([{ spoolId: 'a', grams: 50, used: 50 }, { spoolId: 'b', grams: 50, used: 50 }], true) }, k = (p, i, used) => ({ ...p, ...mitTeilen(teileVon(p).map((x, j) => (j === i ? { ...x, used } : x)), true) }), r = teileMischen(f, k(f, 0, 30), k(f, 1, 77)).felder;
+    ok('both corrected, each another spool: both corrections stand', J(r.parts.map((x) => x.used)) === '[30,77]' && r.gramsUsed === 107, J(r)); ok('... the same spool: mine', J(teileMischen(f, k(f, 0, 30), k(f, 0, 60)).felder.parts.map((x) => x.used)) === '[30,50]'); }
   ok('both did: mine, as a whole', teileMischen(b0, m, t).von === 'mine' && teileMischen(b0, m, t).felder.spoolId === 'c'); }
 { const ohneB = { ...b0, parts: [bunt.parts[0], { grams: 12, material: 'PLA' }] }, mein = { ...mitTeilen([{ spoolId: 'a', grams: 28 }, { spoolId: 'b', grams: 20 }]) };
   const r = teileMischen(b0, ohneB, { ...b0, gramsUsed: 42, parts: [{ ...bunt.parts[0], used: 30 }, { ...bunt.parts[1], used: 12 }] });

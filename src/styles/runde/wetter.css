@@ -20,6 +20,7 @@
 @media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) { .stage .ui .panel-col > .wx-jetztfeld { grid-row: span 2; } }
 .stage .ui > .panel.wx-haupt { --g-12: 13px; padding: 13px 20px 15px; gap: 10px; }
 .stage .wx-haupt > .panel__body { overflow: visible; min-height: 274px; display: flex; flex-direction: column; justify-content: center; }   /* (one height for all five views: changing the view moves nothing) */
+.stage .wx-haupt--leer > .panel__body { min-height: 0; gap: 10px; }   /* (without a forecast it is as high as its sentence, not a large empty field) */
 .stage :is(.wx-haupt, .wx-jetztfeld, .wx-fragen, .wx-tage) > .panel__head h3 { font-size: 17px; }
 .stage .wx-haupt .wx-tabs button { padding: 4px 11px; font-size: 13px; }
 .stage .wx-haupt .wx-raster { gap: 10px 30px; }

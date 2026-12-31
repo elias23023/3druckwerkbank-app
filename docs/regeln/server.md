@@ -26,7 +26,7 @@ Anmeldung, Tor, Konten und Passwörter: `docs/regeln/zugang.md`. Abgleich der We
 | `server/text.js` | fremder Text als eine saubere Zeile |
 
 ## Start und Zustand
-- **Gestartet ist der Server erst, wenn `/api/health` `bereit: true` meldet.** Werkzeuge und Tests warten darauf, nie auf `db`, `configured` oder `private`. Bis dahin antwortet die Schnittstelle mit 503 (`kind: "db"`) und die Seite mit „Wir bauen kurz um“.
+- **Gestartet ist der Server erst, wenn `/api/health` `bereit: true` meldet.** Werkzeuge und Tests warten darauf, nie auf `db`, `configured` oder `private`. Bis dahin antwortet die Schnittstelle mit 503 (`kind: "db"`) und die Seite mit „Wir bauen kurz um“, nach zwei Minuten mit „Das dauert länger“.
 - 503 mit `kind: "db"` heißt „noch einmal fragen“, nie „abgemeldet“.
 - `/api/health` sagt auf einer privaten Seite ohne Sitzung nur `ok, db, configured, stand, private, mail, bereit`. Mit Sitzung kommen unter anderem `started`, `sweep`, `bambuLinks` und `contact` dazu. Fehlende Spalten zeigt es Fremden nicht: nach jedem Einspielen das Laufzeit-Protokoll lesen.
 - `www.` leitet mit 301 auf die Hauptadresse um.
@@ -84,7 +84,7 @@ Eine Kurzfassung steht in `CLAUDE.md`. Der Umstieg der Hauptseite hat ein eigene
 - Bilder erkennt der Server am Inhalt und zeigt sie; alles andere gibt es nur als Download.
 - In Einträgen sind als Bild nur eingebettete Bilddaten oder genau diese Adressen erlaubt (`checkItem`, `normalizeState`).
 - Entfernte Dateien bleiben zunächst liegen (wegen „Rückgängig“ und Browsern mit Ungesendetem). Einmal am Tag je Prozess (erstmals 10 bis 30 Minuten nach dem Start) geht eine Datei, wenn kein Eintrag sie nennt, sie mindestens 30 Tage alt ist und seit 30 Tagen ohne Verweis gesehen wurde (`file_orphans`, `pickOrphans`, Frist `FILES_SWEEP_DAYS`, höchstens 200 je Werkstatt und 1000 je Lauf). Eine alte Sicherung zeigt danach entfernte Bilder nicht mehr.
-- Volle Platte: 507 `no_space`, keine halbe Datei. Dateien ohne Zeile räumt der Lauf nach 30 Tagen weg, nie wenn es nach der falschen Datenbank aussieht.
+- Volle Platte: 507 `no_space`, keine halbe Datei. Dateien ohne Zeile räumt der Lauf erst weg, wenn er sie vor 30 Tagen schon einmal ohne Zeile gesehen hat (Marke in `file_orphans`; das Alter der Datei allein zählt nicht). Sind es mehr als ein Zehntel der Zeilen oder gibt es gar keine Zeile, passt die Datenbank nicht zum Ordner: Dann bleibt alles liegen, und das Protokoll sagt es.
 - Wie der Browser Fotos hochlädt und alte eingebettete umzieht: `docs/regeln/abgleich.md`.
 
 ## Vollständige Sicherung („Alles herunterladen“)
@@ -93,4 +93,6 @@ Eine Kurzfassung steht in `CLAUDE.md`. Der Umstieg der Hauptseite hat ein eigene
 - Test-ZIPs brauchen eine richtige CRC-32.
 
 ## Neu (noch einzuordnen)
-- (Platz für Regeln aus den Reparaturen der Runde 5.)
+- Eine Transaktion läuft nur über `inTransaction(pool, fn)` aus `server/tx.js` (in `workshops.js`: `inTx`), nie über ein eigenes `beginTransaction`: Eine stumme Verbindung hielte sonst Sperre und Reihe für immer.
+- Dateien ohne Zeile löscht der tägliche Lauf nur mit einer 30 Tage alten Marke in `file_orphans`. Meldet das Protokoll `left alone`, passt die Datenbank nicht zum Ordner der Dateien.
+- Eine Seite, die von selbst neu laden soll, nutzt nie nur `meta refresh`: Mit `#` in der Adresse fragt das den Server nicht. Die Warteseiten des Tors fragen über `/warten.js`.

@@ -101,4 +101,19 @@ try {
     }
   }
   assert.deepEqual(errors, []);
+  // The longest date of the year, with weather and without: the clock never reaches the search field.
+  const lang = new Date('2026-09-24T20:37:00+02:00');
+  for (const wetter of [true, false]) {
+    const p = await browser.newPage({ timezoneId: 'Europe/Vienna', serviceWorkers: 'block', viewport: { width: 1600, height: 906 }, reducedMotion: 'reduce' });
+    await p.clock.setFixedTime(lang); await p.addInitScript(() => localStorage.setItem('3druckwerkbank:willkommen', '1'));
+    if (wetter) await wetterRoute(p, 'nebel', +lang); else await p.route(/open-meteo/, route => route.fulfill({ status: 502, body: '' }));
+    await p.goto(APP + '/#/heute'); await p.locator('.topbar__clock .topbar__wx').waitFor({ timeout: 15000 }); await p.evaluate(() => document.fonts.ready);
+    for (const [width, height] of [[1600, 906], [1680, 1050], [1720, 920], [1800, 1000], [1919, 1000], [1920, 1080], [2000, 993]]) {
+      await p.setViewportSize({ width, height }); await p.waitForTimeout(150);
+      const luft = await p.evaluate(() => Math.round(document.querySelector('.topbar__clock').getBoundingClientRect().left - document.querySelector('.topbar__search').getBoundingClientRect().right));
+      assert(luft >= 8, `${width}x${height} ${wetter ? 'with' : 'without'} weather: ${luft} px between search and clock`);
+    }
+    await p.close();
+  }
+  console.log('Längstes Datum geprüft');
 } finally { await browser.close(); }

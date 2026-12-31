@@ -13,7 +13,7 @@ import { starteDruck } from '../ui/druckStarten';
 import { SPALTE } from '../ui/spalten';
 import { PanelColumn, Panel, Check, Progress } from '../ui/Glass';
 import { WeatherIcon } from '../ui/WeatherIcon';
-import { ICheck, IPlay, IPrinter, ISun, IWind, IDrop, IChevR } from '../ui/Icons';
+import { ICheck, IPlay, IPrinter, ISun, IWind, IDrop, IChevR, IInfo } from '../ui/Icons';
 import { navigate } from '../router';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { Abendsonne } from '../ui/Tagwerk';
@@ -21,7 +21,7 @@ import { Tagesfeld, TerminKnopf, useTagesband } from '../ui/Tagesband';
 import { tipp } from '../ui/tipp';
 import { schrittreihe, type Vorhaben } from '../lib/naechste';
 import { naechsterSchritt, ruhelage } from '../lib/naechsterSchritt';
-import { useStartSperre } from '../lib/startsperre';
+import { useStartSperre, useStartWarnung } from '../lib/startsperre';
 import { heuteErledigt, kindWort, tagesAufgaben, tagessatz, verschiebbar, type Aufgabenzeile } from '../lib/heuteplan';
 import { laufsatz } from '../lib/startsatz';
 import { jetztWerte, regenAussicht, standText } from '../lib/wetterlage';
@@ -76,11 +76,13 @@ function Schrittzeile({ v: { p, s, ruhe }, haupt }: { v: Vorhaben<Project>; haup
 
 /** The rows "Aufgaben heute" holds without rolling at 1920x1080 and 2000x993. */
 const ZEILEN = 6;
+/** ... and so many prints on the wide scene (heute.css): whole rows, the button in the head says how many there are. */
+const DRUCKE = 3;
 export function Heute() {
   const now = useNow(10_000);   // (Runde 3, T9) percent and rest time of a print move every ten seconds (the full minute is one of the steps); it was every second
   const { tasks, appointments, prints, projects, devices, settings, weather, spools } = useStore(useShallow((s) => ({ tasks: s.tasks, appointments: s.appointments, prints: s.prints, projects: s.projects, devices: s.devices, settings: s.settings, weather: s.weather, spools: s.spools })));
-  const sperre = useStartSperre();   // (the plan of the print world decides what can start, here too)
-  const startNextPrint = useStore((s) => s.startNextPrint); const openSheet = useStore((s) => s.openSheet);
+  const sperre = useStartSperre(), warnung = useStartWarnung();   // (the plan of the print world decides what can start, here too)
+  const openSheet = useStore((s) => s.openSheet);
   const [zeigErledigt, setZeigErledigt] = useState(false);
   const minute = Math.floor(now.getTime() / 60_000);   // lists and windows move with the minute, not with every tick of the clock
   // (tasks of archived or deleted projects rest with their project)
@@ -138,10 +140,11 @@ export function Heute() {
       </PanelColumn>
 
       <PanelColumn side="right" top="36.5%" bottom="29.8%" width={SPALTE}>
-      <Panel className="heute-drucke" title={zeilen.length ? 'Aktive Drucke' : 'Als Nächstes'} icon={zeilen.length ? <IPrinter /> : <IPlay />} delay={60}
+      <Panel className={`heute-drucke${zeilen.length > 2 ? ' heute-drucke--dicht' : ''}`} title={zeilen.length ? 'Aktive Drucke' : 'Als Nächstes'} icon={zeilen.length ? <IPrinter /> : <IPlay />} delay={60}
         right={<span className="heute-kopf">
-          {startbar.map(({ d, p }) => <button key={d.id} className="btn btn--sm heute-start" title={`Start eintragen: ${p?.name} auf ${d.name}`} onClick={() => startNextPrint(d.id)}><IPlay width={12} height={12} aria-hidden /><span className="ellipsis">Start: {p?.name}</span></button>)}
-          {printers.length ? <button className="btn btn--sm btn--ghost" aria-label="Alle Drucke ansehen" onClick={() => navigate({ world: 'druck' })}>Alle</button> : null}
+          {startbar.map(({ d, p }) => { if (!p) return null; const grund = warnung(p), wort = `Start eintragen: ${p.name} auf ${d.name}${grund ? `. ${grund}` : ''}`;   // (with a warning the print's sheet opens and says it, as in the print world)
+            return <button key={d.id} className="btn btn--sm heute-start" title={wort} aria-label={wort} onClick={() => starteDruck(p.id)}>{grund ? <IInfo width={13} height={13} aria-hidden /> : <IPlay width={12} height={12} aria-hidden />}<span className="ellipsis">Start: {p.name}</span></button>; })}
+          {printers.length ? <button className="btn btn--sm btn--ghost" aria-label={zeilen.length > DRUCKE ? `Alle ${zeilen.length} Drucke ansehen` : 'Alle Drucke ansehen'} onClick={() => navigate({ world: 'druck' })}>{zeilen.length > DRUCKE ? `Alle ${zeilen.length}` : 'Alle'}</button> : null}
         </span>}>
         {zeilen.map(({ key, name, print, printerId, pct, stand }) => (
           <div key={key} className="item item--click heute-druck" {...tipp(() => (print ? openSheet({ kind: 'druck', printId: print.id }) : navigate({ world: 'druck' })))}>

@@ -109,8 +109,6 @@ p { margin: 0; }
 .progress { height: 6px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; }
 .progress > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent-2), #4ccf7a); transition: width var(--t-mid) var(--ease); }
 .progress--acc > i { background: linear-gradient(90deg, #ffbd6b, #ff8a5c); }
-.stack { height: 8px; border-radius: 999px; overflow: hidden; display: flex; background: rgba(255,255,255,.12); }
-.stack > i { display: block; height: 100%; }
 .row { display: flex; align-items: center; gap: 10px; }
 .row--between { justify-content: space-between; }
 .col { display: flex; flex-direction: column; gap: 4px; }
@@ -131,7 +129,7 @@ p { margin: 0; }
 .stat span { font-size: var(--g-12); color: var(--text-2); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .feld-breit { grid-column: 1 / -1; }   /* a field that needs the whole width of its grid (five seasons in one line) */
-.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); box-shadow: inset 0 0 0 3px rgba(0,0,0,.35); flex: none; }
 .tabs { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(0,0,0,.25); }
 .tabs button { padding: 5px 11px; border-radius: 999px; font-size: var(--g-12); color: var(--text-2); }
@@ -149,7 +147,7 @@ p { margin: 0; }
 .input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--accent-2); }
 .select option { color: #000; }
 .textarea { min-height: 70px; resize: vertical; }
-.range { width: 100%; accent-color: var(--accent); }
+.range { width: 100%; margin: 0; accent-color: var(--accent); }
 .seg { display: flex; gap: 4px; flex-wrap: wrap; }
 .seg button { padding: 5px 10px; border-radius: 8px; font-size: var(--g-12); background: rgba(255,255,255,.08); border: 1px solid transparent; }
 .seg button.on { background: rgba(255,189,107,.22); border-color: rgba(255,189,107,.55); }
@@ -271,7 +269,7 @@ p { margin: 0; }
 :root[data-theme="hell"] .item:hover { background: rgba(0,0,0,.09); }
 :root[data-theme="hell"] .item--on { background: rgba(40,120,220,.14); }
 :root[data-theme="hell"] .input, :root[data-theme="hell"] .select, :root[data-theme="hell"] .textarea { background: rgba(255,255,255,.7); border-color: rgba(0,0,0,.12); }
-:root[data-theme="hell"] .progress, :root[data-theme="hell"] .stack { background: rgba(0,0,0,.1); }
+:root[data-theme="hell"] .progress { background: rgba(0,0,0,.1); }
 :root[data-theme="hell"] .tabs, :root[data-theme="hell"] .seg button { background: rgba(0,0,0,.06); }
 :root[data-theme="hell"] .thumb, :root[data-theme="hell"] .hour, :root[data-theme="hell"] .cmd__item.on { background: rgba(0,0,0,.06); }
 :root[data-theme="hell"] .sheet-back, :root[data-theme="hell"] .cmd-back { background: rgba(240,245,250,.35); }
@@ -295,10 +293,6 @@ p { margin: 0; }
 }
 
 /* Start: the card of the day (block „Tageskarte“ below) stands in a PanelColumn top left. */
-/* Heute: ring on the platform */
-.heute-time { position: absolute; left: 30%; width: 40%; top: 58%; text-align: center; color: #fff; text-shadow: 0 2px 20px rgba(0,0,0,.7); animation: rise var(--t-mid) var(--ease) both; pointer-events: none; }
-.heute-time b { font-size: clamp(34px, 3.6cqw, 58px); font-weight: 600; letter-spacing: -.03em; line-height: 1; display: block; }
-.heute-time span { font-size: clamp(12px, 1cqw, 15px); color: rgba(255,255,255,.85); display: block; margin-top: 4px; }
 .bottom-row { position: absolute; left: 3.2%; right: 3.2%; bottom: 10.5%; max-height: 15%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .bottom-row .panel { position: relative; max-height: 100%; overflow: hidden; }
 .hours-mini { display: flex; gap: 4px; }
@@ -528,14 +522,13 @@ p { margin: 0; }
 .island__label--feld > .island__name { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 26px 9px; }
 .island__label--feld.island__label--small > .island__name { padding: 2px 10px 3px; }
 .island__label--feld .island__cta { margin-top: 7px; }
-.heute-time .feld-etikett { display: inline-block; margin-top: 0; padding: 4px 14px 5px; color: #fff; }
 .scroll-hint.feld-etikett { flex-direction: row; align-items: center; gap: 6px; padding: 5px 10px 5px 14px; color: #fff; }
 .scroll-hint.feld-etikett .ico { width: 18px; height: 18px; }
 .topbar .brand.feld-etikett { padding: 4px 14px 4px 5px; gap: 8px; }
 .topbar .brand.feld-etikett .brand__logo { width: 30px; height: 30px; }
 .topbar .brand.feld-etikett span { color: rgba(244,246,251,.86); }
 /* owner's wish of 30 Nov: the labels calm and even, not playfully round; the short one-line labels are plain pills */
-.topbar .brand.feld-etikett, .scroll-hint.feld-etikett, .heute-time .feld-etikett { border-radius: 999px; }
+.topbar .brand.feld-etikett, .scroll-hint.feld-etikett { border-radius: 999px; }
 .scroll-hint.feld-etikett { padding: 7px 12px 7px 18px; gap: 8px; font-weight: 600; letter-spacing: .01em; }
 .scroll-hint.feld-etikett .ico { animation: scroll-nick 2.4s ease-in-out infinite; animation-play-state: var(--wa-lauf, running) !important; }
 :root[data-motion="reduziert"] .scroll-hint.feld-etikett .ico { animation: none; }
@@ -547,8 +540,6 @@ p { margin: 0; }
 .topbar .topbar__clock.chip .topbar__wx { display: inline-flex; align-items: center; gap: 5px; padding-left: 10px; border-left: 1px solid rgba(255,255,255,.22); color: #f4f6fb; font-weight: 600; font-variant-numeric: tabular-nums; }
 .topbar .topbar__clock.chip .topbar__wx .ico { width: 16px; height: 16px; }
 .topbar .topbar__clock.chip .topbar__wx--aus { font-weight: 400; font-size: var(--g-12); color: rgba(244,246,251,.8); }
-.feld-sonne { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; }
-.feld-sonne .ico { color: #ffd77a; flex: none; }
 .archiv-filter { gap: 6px; flex: none; }
 /* a column with panels of the same height (PanelColumn even): each panel takes an equal share, a fuller one scrolls in its body */
 .panel-col--gleich > .panel { flex: 1 1 0; min-height: 0; }
@@ -680,7 +671,7 @@ p { margin: 0; }
 .wx-spanne__teil--innen-r { border-radius: 3px 0 0 3px; border-right: 1px solid transparent; }
 .wx-spanne__teil--innen-l { border-radius: 0 3px 3px 0; border-left: 1px solid transparent; }
 .wx-spanne__null { position: absolute; top: -4px; bottom: -4px; width: 1px; margin-left: -.5px; background: rgba(124,198,255,.7); }
-.wx-spanne__jetzt { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--wx-grund); }
+.wx-spanne__jetzt { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--wx-jetzt, #fff); box-shadow: 0 0 0 2px var(--wx-grund); }
 /* motion: once, on arrival. Nothing loops. */
 @keyframes wx-zeichnen { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes wx-kommen { from { opacity: 0; } }
@@ -925,7 +916,7 @@ p { margin: 0; }
   .stage .ui > .dock.dock { z-index: calc(var(--z-ui) + 8); }
   .stage .ui > :is(.panel-col, .bottom-row) { display: contents; }
   .stage .ui :is(.panel-col, .bottom-row), .stage .ui > .panel { zoom: 1; }
-  .stage .ui > :is(.panel, .project-hero, .heute-time),
+  .stage .ui > :is(.panel, .project-hero),
   .stage .ui :is(.bottom-row, .panel-col) > .panel {
     position: relative !important; inset: auto !important; transform: none !important;
     width: 100% !important; max-width: none; min-width: 0; max-height: none !important;
@@ -935,9 +926,8 @@ p { margin: 0; }
   .stage .ui:has(.tk) .feld-spruch { order: -1; height: 282px; }
   .stage .ui .tk, .stage .ui .feld-kopf { order: -2; }
   .stage .ui .feld-spruch { order: -1; }
-  .stage .ui :is(.panel--haupt, .project-hero, .heute-time, .erststart, .es, .project-card) { grid-column: 1 / -1; }
+  .stage .ui :is(.panel--haupt, .project-hero, .erststart, .es, .project-card) { grid-column: 1 / -1; }
   .stage .ui .project-hero { order: -1; }
-  .stage .ui .heute-time { text-align: center; }
   .stage .ui .start-weekday, .stage .ui .scroll-hint { display: none; }
   .stage[data-world="projekte"] .frame { margin-bottom: 0; }
   .stage .ui .carousel-nav { top: -230px; }

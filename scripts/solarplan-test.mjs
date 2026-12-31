@@ -6,7 +6,7 @@ process.env.TZ = 'Europe/Vienna';
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null },
   optimizeDeps: { noDiscovery: true } });
 try {
-  const { energieBilanz, solarplan, solarVorgabe } = await vite.ssrLoadModule('/src/lib/solarplan.ts');
+  const { energieBilanz, fensterAb, solarplan, solarVorgabe, sonnenfenster } = await vite.ssrLoadModule('/src/lib/solarplan.ts');
   const { makeEmptySeed, makeSeed } = await vite.ssrLoadModule('/src/seed.ts');
   const now = +new Date('2026-12-17T10:00:00+01:00');
   const at = min => now + min * 60_000;
@@ -105,6 +105,17 @@ try {
   assert.equal(preset.earliest, at(30));
   assert.deepEqual(workshop, before);
   assert.equal(solarVorgabe({ ...workshop, devices: [{ ...printer, status: 'offline' }] }, now).name, undefined);
+  // One answer on all pages: today the plant carries the short print, though tomorrow it would yield more. The start card and Heute
+  // named tomorrow (three hours of the best yield), the world Wetter today.
+  const stunden = [[1, 400], [2, 400], [21, 900], [22, 900], [23, 900]].map(([h, ghi]) => ({ time: iso(h * 60), ghi, isDay: true }));
+  const sonnig = { ...workshop, settings: { ...workshop.settings, pvKwp: 5 } };
+  const wetterwelt = solarplan({ hours: stunden, kwp: 5, now, earliest: preset.earliest, minutes: preset.minutes, watts: preset.watts }).best;
+  assert.deepEqual(sonnenfenster(sonnig, stunden, now), { start: wetterwelt.start, end: wetterwelt.end, prozent: 100 });
+  assert.equal(wetterwelt.start, at(60), 'the early window counts');
+  assert.equal(sonnenfenster({ ...sonnig, settings: { ...sonnig.settings, pvKwp: 0 } }, stunden, now), null);
+  assert.equal(sonnenfenster(sonnig, [], now), null);
+  const mittag = new Date('2026-06-12T12:00:00'); const um = (d, h) => new Date(2026, 5, d, h).getTime();
+  assert.deepEqual([fensterAb(mittag.getTime(), mittag), fensterAb(um(12, 13), mittag), fensterAb(um(13, 9), mittag), fensterAb(um(14, 9), mittag)], ['jetzt', 'heute ab 13:00', 'morgen ab 09:00', 'So ab 09:00']);
   console.log('OK Solarplanung, Teilstunden, Sommerzeit, Lücken, Druckplan, Eingabegrenzen und Energieeinträge');
 } finally {
   await vite.close();

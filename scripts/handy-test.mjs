@@ -36,4 +36,9 @@ const lies = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'ut
 ok('Heute takes a new task and moves one to tomorrow; it does not skip', heute.includes('<AufgabeNeu') && heute.includes('postponeTask') && !heute.includes('skipTask') && !heute.includes('legst du im Projekt an'));
 ok('a start names its print and its warning', heute.includes('Nächster: '));
 ok('3D-Druck has the inbox and the plan, Mehr has neither', druck.includes('title="Eingang"') && druck.includes('<Druckplan') && !mehr.includes('Druckplan') && !mehr.includes('Mobiler Begleiter'));
+// (the second reading of round 5; the same things with a finger: scripts/wasser/handy.mjs)
+ok('for a reader every tick on Heute is locked beforehand, as in the project', (heute.match(/<Check\b[^>]*/g) ?? []).length >= 3 && (heute.match(/<Check\b[^>]*/g) ?? []).every((x) => x.includes('zu={nurLesen}')), heute.match(/<Check\b[^>]*/g));
+ok('words typed into „Neu“ go with the tile', ['projektForm', 'neuerDruck', 'termin'].every((k) => lies('mobile/NeuBogen.tsx').includes(`kind: '${k}', titel`)));
+ok('a pull lets go of the click it holds back', /setTimeout\(\(\) => \{ eben\.current = false; \}/.test(lies('mobile/wischen.ts')));
+ok('a reader is not offered „Idee festhalten“', /function Ideenknopf[\s\S]{0,400}useNurLesen\(\)[\s\S]{0,200}return null/.test(lies('ui/Tagwerk.tsx')));
 console.log(bad ? `\n${bad} FAIL` : '\nall cases OK'); process.exit(bad ? 1 : 0);

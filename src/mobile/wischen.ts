@@ -10,6 +10,7 @@ export function useWischen(o: { frei: boolean; morgen: boolean; tu: (w: Wisch) =
   const stelle = (el: HTMLElement, dx: number) => { if (dx) el.style.setProperty('--wisch', `${dx}px`); else el.style.removeProperty('--wisch'); };
   const los = (e: PointerEvent<HTMLElement>, fertig: boolean) => {
     const w = z.current, el = e.currentTarget; if (!w || w.id !== e.pointerId) return; z.current = null; if (!w.an) return;
+    setTimeout(() => { eben.current = false; }, 60);   // (the click of this finger comes at once or, after a real pull, never: the next one is a keyboard's or a screen reader's)
     delete el.dataset.wisch; delete el.dataset.reif; el.dataset.ruck = ''; setTimeout(() => { delete el.dataset.ruck; }, 260);   // (cut at the row until it is back in place)
     const ziel = fertig ? wischZiel(w.dx, el.offsetWidth, performance.now() - w.t > 90 ? 0 : w.v, o.morgen) : null;
     if (ziel) o.tu(ziel);

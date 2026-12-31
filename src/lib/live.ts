@@ -15,11 +15,11 @@ import type { PersistedState, PrintJob, Project } from '../types';
 import { rollenVon } from './druckteile.ts';
 import { basesOff, keepRecord } from './abgleichBasis';
 import { NETZ } from './verbindung';
-import { asStates, dropNotes, followed, isFollowing, NOTE, notesFor, writeNote, type Line } from './abgleichNotiz';
+import { asStates, dropNotes, followed, holdWindow, isFollowing, isGone, NOTE, noteOwners, notesFor, whenGone, writeNote, type Line } from './abgleichNotiz';
 import { drueber } from './speicher';
 import { internals as c } from './cloud';
 import { batches, Calm, connectionSentence, HintQueue, MERGE_GIVEN_UP, Refusals, refusalNotice, retryDelay, retrySentence, Rounds, unsentKeys, withRole, type Op, type Rejected } from './syncBatch';
-import { agreedAfter, countedBy, entryWords, foreignNotice, foreignWhat, memberWords, merge3, mergeNotice, quietChange, reckoned, sameValue, settleOneSided, settlePrinter, settleProject, settleSpool, touchedBy, wokenPrints, type Entry, type Foreign, type Printed, type Told } from './zusammenfuehren';
+import { agreedAfter, countedBy, entryWords, foreignNotice, foreignWhat, memberWords, merge3, mergeNotice, over, quietChange, reckoned, sameValue, settleOneSided, ungebucht, settlePrinter, settleProject, settleSpool, touchedBy, wokenPrints, type Entry, type Foreign, type Printed, type Told } from './zusammenfuehren';
 import { isDemo } from './workspace';
 import { clearFileCache } from './pwa';
 import { allowPhotoMove } from './staging';
@@ -56,7 +56,6 @@ export const liveNow = (): LiveState => live;
 type Item = { coll: string; id: string; rev: number; value: Record<string, unknown> | null; /** the account that wrote it last (a server before 30.12. names none) */ by?: number | null };
 type ItemsAnswer = { rev: number; role: Role; items: Item[] };
 type Values = Map<string, unknown>;
-const INVITE_KEY = '3druckwerkbank:einladung';
 interface Meta {
   userId: number; wid: number; rev: number; hashes: Record<string, string>; /** the own settings are kept on this device only (see `shut`) */ shut?: boolean;
   /**
@@ -67,6 +66,7 @@ interface Meta {
    * base here as well: src/lib/abgleichBasis.ts, in the main bundle.
    */
   bases?: Record<string, string>;
+  /** the workshop beside this record carries a mark (src/lib/speicher.ts `WILL_MARKE`) */ marke?: 1;
 }
 /** The record beside the workshop of THIS window (key 3druckwerkbank:live; `abgleichBeleg` in src/store.ts says why it is never read from the storage here). */
 const readMeta = (): Meta | null => { try { return JSON.parse(abgleichBeleg.lies() ?? 'null'); } catch { return null; } };
@@ -137,7 +137,7 @@ function saveMeta() {
   if (sums.size > synced.size + 500) sums.clear(); // (entries of a workshop that was open before)
   const hashes: Record<string, string> = {}; for (const [k, v] of synced) hashes[k] = sumOf(k, v);
   const bases = basesNow(); basesFor = bases ? Object.keys(bases).join('\n') : '';
-  const record = (b?: Record<string, string>) => JSON.stringify({ userId, wid, rev, hashes, ...(shut ? { shut } : {}), ...(b ? { bases: b } : {}) } satisfies Meta);
+  const record = (b?: Record<string, string>) => JSON.stringify({ userId, wid, rev, marke: 1, hashes, ...(shut ? { shut } : {}), ...(b ? { bases: b } : {}) } satisfies Meta);
   // (full storage: once more without the bases, see `keepRecord`; the record is then asked for again when the list of waiting entries changes)
   if (keepRecord((t) => abgleichBeleg.setze(t), record, bases) !== 'ganz') basesFor = '';
   if (noted && !waitingSome()) forgetNote(); // all of it is in the account now
@@ -166,7 +166,8 @@ const unsure = new Map<string, string[]>(); let unsureOf = 0; // (of this worksh
  */
 const handed = new Map<string, string>();
 const hand = () => { for (const o of diff()) if (o.text && !synced.has(o.key) && !/^(prints|spools|devices)\//.test(o.key)) handed.set(o.key, o.text); };
-const unheard = (o: Op) => { const l = unsure.get(o.key) ?? [], t = o.value === null ? '' : o.text!; if (l[l.length - 1] !== t) unsure.set(o.key, [...l, t].slice(-4)); };
+const failed = new Set<string>(); // (of those: heard to fail on a page that lived, so it most likely never left. Without it: the page went, and what it sent on going usually arrives)
+const unheard = (o: Op, how?: 'failed') => { if (how) failed.add(o.key); else failed.delete(o.key); const l = unsure.get(o.key) ?? [], t = o.value === null ? '' : o.text!; if (l[l.length - 1] !== t) unsure.set(o.key, [...l, t].slice(-4)); };
 const heard = (t: string[]) => t.map((x) => (x ? parseBase(x) ?? null : null));
 let noted = false;
 let flying: Op[] = []; // on its way to the server right now
@@ -176,13 +177,13 @@ const forgetNote = () => { if (!noted) return; noted = false; writeNote(localSto
 function lines(): Line[] {
   const meta = armed ? null : readMeta(); if (!armed && (!meta || meta.userId !== userId || (wid && meta.wid !== wid))) return [];
   const cur = items(); const keys = new Set([...(armed ? diff(true).map((o) => o.key) : unsentKeys(meta!.hashes ?? {}, cur, c.hash)), ...unsure.keys()]);
-  return [...keys].map((k) => { const b = armed ? synced.get(k) : meta!.bases?.[k] ?? (Object.hasOwn(meta!.hashes, k) ? '' : undefined), s = unsure.get(k); return { k, v: cur.get(k) ?? null, ...(b === undefined ? {} : { b: b === '\u0000' ? '' : b }), ...(s ? { s } : {}) }; });
+  return [...keys].map((k) => { const b = armed ? synced.get(k) : meta!.bases?.[k] ?? (Object.hasOwn(meta!.hashes, k) ? '' : undefined), s = unsure.get(k); return { k, v: cur.get(k) ?? null, ...(b === undefined ? {} : { b: b === '\u0000' ? '' : b }), ...(s ? { s, ...(failed.has(k) ? { f: true as const } : {}) } : {}) }; });
 }
 function leaveNote() { const l = lines(); noted = l.length > 0; writeNote(localStorage, clientId, l.length ? { userId, wid: wid || readMeta()!.wid, rev: armed ? Math.max(rev, acked) : readMeta()?.rev, at: new Date().toISOString(), l } : null); }
 /** Lays lines of a note over the workshop in this window: three versions of each entry, as between two windows without an account. */
 function layIn(l: readonly Line[]) {
   const states = asStates(Object.fromEntries(Object.entries(useStore.getState()).filter(([k]) => k === 'settings' || (COLLS as readonly string[]).includes(k))), l.map((x) => (x.k === own() ? { ...x, k: 'settings/' } : x)),
-    (base, sent, mine, theirs, coll) => agreedAfter(base, sent, mine, theirs, coll));
+    (base, sent, mine, theirs, coll, guess) => agreedAfter(base, sent, mine, theirs, coll, guess));
   if (states) useStore.getState().applyLive({ ...useStore.getState(), ...(drueber(states.base, states.mine, states.theirs, fensterRegeln.eintrag, fensterRegeln.passt).state as PersistedState) });
 }
 /** What waits here before a workshop is taken over that never saw it; afterwards it is laid in again where that one holds the agreed state. */
@@ -193,12 +194,27 @@ c.setWaitingAgain(() => {
 let noteLater = false; // (a note knows more of the account than this window: after the next fetch)
 /** Takes over what other windows of this browser left behind. Answers what they had sent without an answer (`open` asks the account about it). */
 function takeNotes(): Map<string, string[]> {
-  const sent = new Map<string, string[]>(); const { notes, later, done } = notesFor(userId, wid, clientId, armed ? rev : readMeta()?.rev); noteLater = later; if (!notes.length) return sent;
-  for (const n of notes) { layIn(n.l); for (const x of n.l) if (x.s) { sent.set(x.k, x.s); if (armed) unsure.set(x.k, [...unsure.get(x.k) ?? [], ...x.s].slice(-4)); } }
+  const sent = new Map<string, string[]>(); const { notes, later, done } = notesFor(userId, wid, clientId, armed ? rev : readMeta()?.rev, (w) => gone.has(w)); noteLater = later; if (!notes.length) return sent;
+  for (const n of notes) { layIn(n.l); for (const x of n.l) if (x.s) { sent.set(x.k, x.s); if (x.f) failed.add(x.k); else failed.delete(x.k); if (armed) unsure.set(x.k, [...unsure.get(x.k) ?? [], ...x.s].slice(-4)); } }
   flushStore(true); if (!storeWriteFailed) done(); // (not before it stands in the browser's storage)
   return sent;
 }
-const onStorage = (e: StorageEvent) => { if (armed && e.key?.startsWith(NOTE) && e.newValue !== null && !c.leaving()) { takeNotes(); if (noteLater) void pull(gen); } };
+// Only what a window left behind that is gone: one that is merely hidden holds its changes itself (`isGone`). It is taken over the moment it goes.
+const gone = new Set<string>(), watched = new Set<string>();
+async function askWindows() {
+  for (const { window: w } of noteOwners(userId, clientId)) {
+    if (gone.has(w)) continue; if (await isGone(w)) { gone.add(w); continue; }
+    if (!watched.has(w)) { watched.add(w); whenGone(w, () => { watched.delete(w); gone.add(w); fetchNotes(); }); }
+  }
+}
+function fetchNotes() { if (armed && !c.leaving()) { takeNotes(); if (noteLater) void pull(gen); } }
+const onStorage = (e: StorageEvent) => { if (armed && e.key?.startsWith(NOTE) && e.newValue !== null) void askWindows().then(fetchNotes); };
+/** Something typed without a network lies here for another workshop of this account: it goes there only when that one is opened. */
+function sayElsewhere() {
+  const n = noteOwners(userId, clientId).filter((x) => x.wid !== wid && x.count && (x.given || gone.has(x.window))), w = live.workshops.find((x) => x.id === n[0]?.wid); if (!w) return;
+  const many = n.filter((x) => x.wid === w.id).reduce((s, x) => s + x.count, 0);
+  const id = offer(many === 1 ? `Eine Änderung für „${w.name}“ ist noch nicht im Konto. Öffne die Werkstatt, dann geht sie hin.` : `${many} Änderungen für „${w.name}“ sind noch nicht im Konto. Öffne die Werkstatt, dann gehen sie hin.`, 'Öffnen', () => { dropNotice(id); void switchWorkshop(w.id); }, true); quiet.add(id);
+}
 /**
  * Entries that lie in this browser and not in the account. While the sync runs: what differs from the agreed state. Without it
  * (signed out, session ended, not loaded yet): read from the record the last sync left here, so it is true after a reload too.
@@ -283,7 +299,7 @@ const parseBase = (t?: string | null): Entry | undefined => { if (!t || t === '\
  * looks here is what the merged entry is compared with from then on, so only a real difference is sent. Then the merged
  * entries follow, as changes of this browser. Answers what is worth saying.
  */
-function mergeIn(cur: Values, clashes: Clash[], pending: Set<string>, printed: Printed[] = []): ToldBy[] {
+function mergeIn(cur: Values, clashes: Clash[], pending: Set<string>, printed: Printed[] = [], revs?: ReadonlyMap<string, number>): ToldBy[] {
   const mine = clashes.map((x) => (cur.get(x.key) ?? null) as Entry | null);
   const first: Values = new Map(cur); const rest = new Set(pending);
   for (const x of clashes) { rest.delete(x.key); if (x.theirs === null) first.delete(x.key); else first.set(x.key, x.theirs); }
@@ -293,14 +309,15 @@ function mergeIn(cur: Values, clashes: Clash[], pending: Set<string>, printed: P
   // The prints first: grams and hours are added up from both sides (AMOUNTS), and a print both ended would count twice there.
   // `prints` says of each such print what both knew, what each made of it and what stands now (`doubledBy`).
   const clashing = new Set(clashes.map((x) => x.key));
-  const prints = [...printed, ...[...pending].filter((k) => k.startsWith('prints/') && !clashing.has(k)).map((k): Printed => { const base = parseBase(synced.get(k)), mine = cur.get(k); return { base, mine, theirs: base, merged: mine }; })];
+  const back = new Set(printed.filter((p) => p.base && p.theirs === null && p.merged).map((p) => `prints/${(p.merged as Entry).id as string}`));   // (deleted there and changed here: it says itself what both knew)
+  const prints = [...printed, ...[...pending].filter((k) => k.startsWith('prints/') && !clashing.has(k) && !back.has(k)).map((k): Printed => { const base = parseBase(synced.get(k)), mine = cur.get(k); return { base, mine, theirs: base, merged: mine }; })];
   const woken: Entry[] = []; const spools = new Set<string>(), printers = new Set<string>();
   const order = clashes.map((_, i) => i).sort((a, b) => Number(clashes[b].key.startsWith('prints/')) - Number(clashes[a].key.startsWith('prints/')) || a - b);
   for (const i of order) { const x = clashes[i];
     const theirs = (seen.get(x.key) ?? null) as Entry | null;
     const j = x.key.indexOf('/'); const coll = x.key.slice(0, j);
     const agreed = parseBase(x.base);
-    let m = merge3(agreed, mine[i], theirs, { coll, ...countedBy(reckoned(prints, x.arrived, x.rev), coll, x.key.slice(j + 1), agreed) });
+    let m = merge3(agreed, mine[i], theirs, { coll, ...countedBy(reckoned(prints, x.arrived, ungebucht(coll, agreed, theirs) ? -1 : x.rev, { coll, id: x.key.slice(j + 1), agreed, theirs }), coll, x.key.slice(j + 1), agreed) });
     // (stored a moment ago and changed here once more: what stands there is mine, the other side is as it was before that, see `pull`)
     const h = coll === 'prints' ? heldPrints.get(x.key) : undefined, still = h?.sent && sameValue(h.mine, x.theirs);
     if (coll === 'prints') prints.push({ base: h && (!h.sent || still) ? h.base : agreed, mine: mine[i], theirs: still ? h!.base : theirs, merged: m.value, shared: !still && !!theirs && sameValue(mine[i], theirs), rev: x.rev });   // (the very same print there: mine has arrived)
@@ -324,24 +341,45 @@ function mergeIn(cur: Values, clashes: Clash[], pending: Set<string>, printed: P
   if (spools.size || printers.size) {
     const all = [...next].filter(([k]) => k.startsWith('prints/')).map(([, v]) => v);
     for (const [coll, ids, settle] of [['spools', spools, settleSpool], ['devices', printers, settlePrinter]] as const) for (const id of ids) {
-      const k = `${coll}/${id}`, v = next.get(k) as Entry | undefined; if (!v) continue; const fit = settle(clashing.has(k) ? v : settleOneSided(v, coll, prints), all); if (fit !== v) put(k, fit);
+      const k = `${coll}/${id}`, v = next.get(k) as Entry | undefined; if (!v) continue; const fit = settle(clashing.has(k) ? v : settleOneSided(v, coll, prints, revs?.get(k)), all); if (fit !== v) put(k, fit);
     }
   }
   if (moved) apply(next, keep);
   return told;
 }
+/** The revision each entry was written with by somebody else (of my own batch the server may have stored the spool and kept the print as it stood). */
+const revsOf = (list: Item[]) => new Map(list.filter((it) => it.by !== userId).map((it) => [`${it.coll}/${it.id}`, it.rev]));
 const printsFirst = (a: { coll: string }, b: { coll: string }) => Number(b.coll === 'prints') - Number(a.coll === 'prints');
 /**
  * The spools and printers of a print I sent and that did NOT arrive: what I sent of them did not either, though the account may show
  * the very same number (both booked the same print, both took its hour: that is their hour, not mine).
  */
 const besideOf = (sent: readonly (Entry | null)[]): string[] => sent.flatMap((p) => (p ? [...rollenVon(p as unknown as PrintJob)].map((x) => `spools/${x}`).concat(p.printerId ? `devices/${p.printerId as string}` : []) : []));
+/**
+ * What I sent of an entry that is gone from the account now: did it arrive first (then the deletion stands), or was it deleted while my
+ * change lay here unsent (then mine comes back, and that is said)? It arrived when the entry was new (`known` false: how else could they
+ * delete it), when the print it was sent with arrived (`beside`), when a print that had not ended was removed there as an ended one, or
+ * when nobody heard the send fail.
+ */
+const stood = (k: string, known: boolean, base: Entry | undefined, mine: unknown, beside: Set<string>) => !known || beside.has(k) || !failed.has(k) || (k.startsWith('prints/') && !!base && !over(base) && over(mine));
 /** The spools and printers of prints that arrived about which this browser has something unsent to say. */
 const waitingFor = (printed: Printed[], pending: Set<string>) => printed.flatMap((p) => [p.base, p.theirs] as (Entry | null | undefined)[]).flatMap((v) => (v ? [...rollenVon(v as unknown as PrintJob).map((r) => `spools/${r}`), `devices/${v.printerId as string}`] : [])).filter((k) => pending.has(k));
 /** The one calm hint of a round in which entries were merged, with the way to the first of them. */
 function sayMerged(list: ToldBy[]) {
   const told = named(list); const text = mergeNotice(told); if (!text) return;
   sayCalm(text, told.find((t) => entryTarget(t.coll, t.id, useStore.getState())));
+}
+/**
+ * What a spool holds back and whether a printer is busy follow from the prints, whoever acted on what in which order: after news
+ * from the account every one of them is looked at once more, not only those a clash named. A tab that died in the middle left a free
+ * printer with a running print, and nothing ever put that right. The corrected number is a change of this browser and is sent.
+ */
+function heal() {
+  if (live.role === 'reader') return; const cur = items(), next: Values = new Map(cur), off: string[] = [], prints = [...cur].filter(([k]) => k.startsWith('prints/')).map(([, v]) => v);
+  const held = prints.filter((p) => { const st = (p as Entry).status; return st === 'wartend' || st === 'läuft' || st === 'geplant'; });   // (only those hold something: a workshop has thousands that are over)
+  for (const [k, v] of cur) { const settle = k.startsWith('spools/') ? settleSpool : k.startsWith('devices/') ? settlePrinter : undefined; if (!settle) continue; const fit = settle(v as Entry, held); if (fit !== v) { next.set(k, fit); off.push(k); } }
+  if (off.length) apply(next, new Set([...diff(true).map((o) => o.key), ...off]));
+  if (off.length) resend();
 }
 /** After a merge the merged entries wait to be sent: with the round that runs, or at once. */
 function resend() { if (pushing) again = true; else if (armed && !timer && diff().length) void push(); }
@@ -387,6 +425,8 @@ function refreshList(force = false) {
 const forbidden = (e: unknown) => (e as { status?: number; kind?: string } | null)?.status === 403 && (e as { kind?: string }).kind === 'forbidden';
 async function pushOnce(g: number) { try { await sendOnce(g); } finally { if (g === gen) publish(); } }
 const opsBody = (part: Op[]) => ({ client: clientId, base: rev, ops: part.map((o) => { const j = o.key.indexOf('/'); return { coll: o.key.slice(0, j), id: o.key.slice(j + 1), value: o.value }; }) });
+/** While entries are on their way: the revision each of them has been loaded in meanwhile (Infinity: just as it was sent). */
+const landed = new Map<string, number>();
 async function sendOnce(g: number) {
   const pending = diff();
   // somebody else wrote these again and again while this browser merged and sent: enough rounds, they wait like refused ones
@@ -411,7 +451,7 @@ async function sendOnce(g: number) {
     const sk = own(); const alone = live.role === 'reader' && ops.length > 1 ? ops.filter((o) => o.key === sk) : [];
     for (const group of alone.length ? [alone, ops.filter((o) => o.key !== sk)] : [ops]) for (const part of batches(group)) {
       while (part.length) {
-        flying = [...part]; let r: { rev: number; kept?: boolean; conflicts?: { coll: string; id: string }[]; left?: string[] };
+        flying = [...part]; landed.clear(); const dark = typeof navigator !== 'undefined' && navigator.onLine === false; let r: { rev: number; kept?: boolean; conflicts?: { coll: string; id: string }[]; left?: string[] };
         try {
           // `base`: the revision this browser has loaded up to. An entry somebody wrote after it is not stored but named in
           // `conflicts` (server/workshops.js `sift`), so the later of two no longer replaces the earlier one without a word.
@@ -420,7 +460,7 @@ async function sendOnce(g: number) {
         } catch (e) {
           if (g !== gen) return;
           flying = [];
-          if (!((e as { status?: number }).status! < 500)) part.forEach(unheard);
+          if (!dark && !((e as { status?: number }).status! < 500)) part.forEach((o) => unheard(o, 'failed'));   // (without a network it did not even leave: nothing to guess about)
           // The own settings and nothing else, refused for the role: they stay as they are in this browser, quietly. Nothing is
           // loaded anew (that set them back to the defaults), nothing is asked again while this workshop is open.
           if (forbidden(e) && part.length === 1 && part[0].key === sk) { shut = true; saveMeta(); if (live.role !== 'reader') void loadMembers(); break; }
@@ -434,8 +474,8 @@ async function sendOnce(g: number) {
         // and lays both together (`mergeIn`), the next round sends the result.
         const clash = new Set((r.conflicts ?? []).map((x) => `${x.coll}/${x.id}`));
         // (kept: a print in here may have been ended by somebody else already. What this browser made of it is needed once more,
-        // when the pull below lays the grams of its spool together: `mergeIn`. `left` names them; what the server stored is no such print)
-        if (r.kept) for (const o of part) if (o.key.startsWith('prints/') && !clash.has(o.key) && (r.left?.includes(o.key) ?? true)) heldPrints.set(o.key, { base: parseBase(synced.get(o.key)), mine: o.value });
+        // when the pull below lays the grams of its spool together: `mergeIn`. `left` names them; what the server stored is no such print. Loaded meanwhile already: that is done, and done twice the grams go off twice)
+        if (r.kept) for (const o of part) if (o.key.startsWith('prints/') && !clash.has(o.key) && !landed.has(o.key) && (r.left?.includes(o.key) ?? true)) heldPrints.set(o.key, { base: parseBase(synced.get(o.key)), mine: o.value });
         // An amount the server left as it was because it is the same number there: it may be somebody else's hour, not mine. The pull
         // below lays it together with the print it came from; until then it counts as unsent, or taking mine back would take theirs.
         const alike = (r.left ?? []).filter((k) => /^(spools|devices)\//.test(k) && !clash.has(k)).map((k) => [k, synced.get(k)] as const);
@@ -446,8 +486,9 @@ async function sendOnce(g: number) {
             rounds.hit(o.key); continue;
           }
           // (the print was stored, its spool was not: somebody wrote that at the same moment. The pull below lays the spool together and has to know what this print took from it)
-          if (clash.size && o.key.startsWith('prints/') && !heldPrints.has(o.key)) heldPrints.set(o.key, { base: parseBase(synced.get(o.key)), mine: o.value, sent: true });
+          if (clash.size && o.key.startsWith('prints/') && !heldPrints.has(o.key) && !landed.has(o.key)) heldPrints.set(o.key, { base: parseBase(synced.get(o.key)), mine: o.value, sent: true });
           rounds.done(o.key); unsure.delete(o.key);
+          if (landed.get(o.key)! >= r.rev || (landed.has(o.key) && r.left?.includes(o.key))) continue; // (a load was quicker than this answer and has settled the entry, maybe with somebody's newer version, or with the one the server kept)
           if (o.value === null) { synced.delete(o.key); lastObj.delete(o.key); }
           else { synced.set(o.key, o.text!); lastObj.set(o.key, o.value); }
         }
@@ -503,18 +544,26 @@ async function pull(g: number, quiet = false) {
     // Something was saved or fetched while this answer was on its way: it may be older than what stands here, and would put an
     // old value back under a new revision. The next edit of that entry would then replace the newer one in the account unseen.
     if (rev !== from) return pull(g, quiet);
+    if (flying.length) for (const it of r.items) landed.set(`${it.coll}/${it.id}`, it.rev);
     let merged: ToldBy[] = []; const arrived = new Set<string>(), both: Printed[] = [];   // (`arrived`: a version this browser had sent stands in the account, amounts and all, not a guess about single fields. `both`: such prints)
     if (takeRole(r.role)) refreshList(true); // the role changed and the event about it was missed: the members are old as well
-    if (unsure.size) {
-      const cur = items(), alone = new Set<string>();
+    if (unsure.size || flying.length) {
+      const cur = items(), alone = new Set<string>(), beside = new Set<string>();
       for (const it of [...r.items].sort(printsFirst)) {
-        const k = `${it.coll}/${it.id}`, s = unsure.get(k); if (!s || alone.has(k)) continue;
-        if (it.value === null) { if (s.includes('')) { if (it.coll === 'prints') both.push({ base: parseBase(synced.get(k)), mine: null, theirs: null, merged: null, shared: true, rev: it.rev }); synced.delete(k); lastObj.delete(k); r.items = r.items.filter((x) => x !== it); } continue; } // (my own deletion arrived. Taken back meanwhile: the entry is a new one and is sent)
-        const fit = agreedAfter(parseBase(synced.get(k)), heard(s), (cur.get(k) ?? null) as Entry | null, it.value, it.coll);
+        const k = `${it.coll}/${it.id}`, air = flying.find((o) => o.key === k);
+        // (on its way right now, and this answer was quicker than the one to it: that is my own change, not a foreign one, and taking it back meanwhile comes after it)
+        const s = air && (air.value === null || it.value === null ? air.value === it.value : sameValue(air.value, it.value)) ? [...unsure.get(k) ?? [], air.text ?? ''] : unsure.get(k); if (air && s !== unsure.get(k)) landed.set(k, Infinity); if (!s || alone.has(k)) continue;
+        if (it.value === null) {
+          const v = cur.get(k), t = v === undefined ? undefined : JSON.stringify(v);
+          if (s.includes('')) { if (it.coll === 'prints') both.push({ base: parseBase(synced.get(k)), mine: null, theirs: null, merged: null, shared: true, rev: it.rev }); synced.delete(k); lastObj.delete(k); r.items = r.items.filter((x) => x !== it); } // (my own deletion arrived. Taken back meanwhile: the entry is a new one and is sent)
+          else if (t !== undefined && t === s.at(-1) && stood(k, synced.has(k), parseBase(synced.get(k)), v, beside)) { if (it.coll === 'prints') for (const x of besideOf([v as Entry])) beside.add(x); if (it.coll === 'prints') both.push({ base: parseBase(synced.get(k)), mine: v, theirs: null, merged: null }); synced.set(k, t); lastObj.set(k, v); } // (mine arrived, and it was deleted after that)
+          continue;
+        }
+        const fit = agreedAfter(parseBase(synced.get(k)), heard(s), (cur.get(k) ?? null) as Entry | null, it.value, it.coll, !failed.has(k));
         if (fit) {
           const t = JSON.stringify(fit), whole = heard(s).some((x) => x && sameValue(x, fit));
-          if (!whole && it.coll === 'prints') for (const x of besideOf(heard(s))) alone.add(x);
-          if (t !== synced.get(k)) { if (whole) arrived.add(k); if (it.coll === 'prints') both.push({ base: parseBase(synced.get(k)), mine: fit, theirs: fit, merged: fit, shared: true, rev: it.rev }); }
+          if (it.coll === 'prints') for (const x of besideOf(heard(s))) (whole ? beside : alone).add(x);
+          if (t !== synced.get(k)) { if (whole) arrived.add(k); if (it.coll === 'prints') both.push({ base: parseBase(synced.get(k)), mine: fit, theirs: fit, merged: fit, shared: true, rev: it.rev, there: it.value }); }
           synced.set(k, t); lastObj.delete(k);
         }
       }
@@ -533,7 +582,7 @@ async function pull(g: number, quiet = false) {
         else if (it.coll === 'prints' && !pending.has(k)) printed.push({ base: cur.get(k), mine: cur.get(k), theirs: it.value, merged: it.value });
         if (pending.has(k)) {
           const agreed = it.coll === 'prints' ? parseBase(synced.get(k)) : undefined;
-          if (settled(k, cur.get(k), it.value, agreed)) { pending.delete(k); printed.push({ base: held?.base ?? agreed, mine: cur.get(k), theirs: it.value, merged: it.value }); }
+          if (settled(k, cur.get(k), it.value, agreed)) { pending.delete(k); printed.push({ base: held?.base ?? agreed, mine: cur.get(k), theirs: it.value, merged: it.value, rev: it.rev }); }
           else { if (k !== sk) clashes.push({ key: k, theirs: it.value, by: it.by, rev: it.rev, base: synced.get(k) ?? handed.get(k), arrived: arrived.has(k) }); continue; } // (the own settings stay this browser's, as a whole)
         } else if (it.by !== null && it.by !== undefined && it.by !== userId && k !== sk && !quietChange(cur.get(k), it.value)) {
           // written by another member, and nothing of mine in the way: worth a quiet word (not for the own second device).
@@ -545,9 +594,10 @@ async function pull(g: number, quiet = false) {
       }
       // (an answer that was asked for before the print was stored brings its spool and not the print)
       for (const [k, h] of heldPrints) if (h.sent && !r.items.some((it) => `${it.coll}/${it.id}` === k)) printed.push({ base: h.base, mine: h.mine, theirs: h.base, merged: h.mine });
-      if (clashes.length || printed.some((p) => p.mine !== p.base) || waitingFor(printed, pending).length) merged = mergeIn(cur, clashes, pending, printed);
+      if (clashes.length || printed.some((p) => p.mine !== p.base) || waitingFor(printed, pending).length) merged = mergeIn(cur, clashes, pending, printed, revsOf(r.items));
       else if (changed) apply(cur, pending);
       heldPrints.clear();
+      heal();
       news.add(others);
     }
     rev = Math.max(rev, r.rev); saveMeta(); revive(g);
@@ -623,7 +673,7 @@ function onHide() {
   const under = new Map(flying.map((o) => [o.key, o.text])); const wait = refused.eligible(diff()).filter((o) => !under.has(o.key) || under.get(o.key) !== o.text);
   const send = live.online && wait.length > 0 && textSize(wait) + textSize(flying) < KEEPALIVE;
   // (hidden and closed are two events: what is on its way is named once, or it would seem to have been sent after the newer one)
-  flying.filter((o) => !unsure.get(o.key)?.includes(o.text ?? '')).forEach(unheard); if (send) wait.forEach(unheard);
+  flying.filter((o) => !unsure.get(o.key)?.includes(o.text ?? '')).forEach((o) => unheard(o)); if (send) wait.forEach((o) => unheard(o));
   leaveNote(); if (timer && waitingBases().join('\n') !== basesFor) saveMeta();
   if (!send) return;
   if (!pushing) { if (timer) { clearTimeout(timer); timer = null; } void push(); }
@@ -706,11 +756,11 @@ async function moveNext(g: number, moved: number, waits: number) {
 /** Eine Werkstatt öffnen: vollständig laden, mit der lokalen Kopie abgleichen, Live-Kanal starten. */
 async function open(id: number, g: number) {
   if (es) { es.close(); es = null; } armed = false; flying = []; behind = false; pendingRemote = null; refused.clear(); rounds.clear(); heldPrints.clear(); hush(); synced.clear(); lastObj = new Map(); shut = false;
-  wid = id; c.setPlace(null); setLive({ activeId: id, members: [], invites: [], online: false, rejected: [] }); void loadBambu(id);
+  wid = id; acked = 0; c.setPlace(null); setLive({ activeId: id, members: [], invites: [], online: false, rejected: [] }); void loadBambu(id);
   try { localStorage.setItem(activeKey(userId), String(id)); } catch { /* ignore */ }
   c.setSync({ status: 'lädt', error: undefined, local: undefined, remote: undefined });
-  let r: ItemsAnswer;
-  try { r = await c.call<ItemsAnswer>(`${base()}/items?since=0`); }
+  let r: ItemsAnswer; const windows = askWindows();
+  try { r = await c.call<ItemsAnswer>(`${base()}/items?since=0`); await windows; }
   catch (e) {
     if (g !== gen) return; const err = e as Error & { status?: number };
     if (err.status === 401) { ended(); return; }
@@ -736,16 +786,16 @@ async function open(id: number, g: number) {
     if (r.rev > at && [...sent].some(([k, s]) => s.at(-1) && !revs.has(k) && !Object.hasOwn(meta!.hashes, k) && local.has(k))) {
       try { const later = await c.call<ItemsAnswer>(`${base()}/items?since=${at}`); if (g !== gen) return; for (const it of later.items) if (it.value === null) gone.add(`${it.coll}/${it.id}`); } catch { if (g !== gen) return; /* not known: it stays */ }
     }
-    const alone = new Set<string>();
+    const alone = new Set<string>(), beside = new Set<string>();
     for (const [k, s] of [...sent].sort(([a], [b]) => Number(b.startsWith('prints/')) - Number(a.startsWith('prints/')))) {
       if (alone.has(k)) continue; const v = local.get(k), it = revs.get(k), text = v === undefined ? undefined : JSON.stringify(v);
       if (it) {
         if (it.rev <= at) continue; // it did not arrive: an unsent change like any other
         const b = was(k) ?? (text !== undefined && c.hash(text) === meta.hashes[k] ? text : undefined);
         if (b === undefined && Object.hasOwn(meta.hashes, k)) continue; // (what was agreed is not known any more: merged as a whole)
-        const a = agreedAfter(parseBase(b), heard(s), (v ?? null) as Entry | null, it.value, it.coll); if (a) { const t = JSON.stringify(a), whole = heard(s).some((x) => x && sameValue(x, a)); fit.set(k, t); if (!whole && it.coll === 'prints') for (const y of besideOf(heard(s))) alone.add(y); if (t !== b) { if (whole) arrived.add(k); if (it.coll === 'prints') both.push({ base: parseBase(b), mine: a, theirs: a, merged: a, shared: true, rev: it.rev }); } }
+        const a = agreedAfter(parseBase(b), heard(s), (v ?? null) as Entry | null, it.value, it.coll, !failed.has(k)); if (a) { const t = JSON.stringify(a), whole = heard(s).some((x) => x && sameValue(x, a)); fit.set(k, t); if (it.coll === 'prints') for (const y of besideOf(heard(s))) (whole ? beside : alone).add(y); if (t !== b) { if (whole) arrived.add(k); if (it.coll === 'prints') both.push({ base: parseBase(b), mine: a, theirs: a, merged: a, shared: true, rev: it.rev, there: it.value }); } }
       } else if (s.includes('')) { if (k.startsWith('prints/')) both.push({ base: parseBase(was(k)), mine: null, theirs: null, merged: null, shared: true }); delete meta.hashes[k]; } // my own deletion arrived. Taken back here: a new entry
-      else if (text !== undefined && text === s.at(-1) && (gone.has(k) || Object.hasOwn(meta.hashes, k))) { if (k.startsWith('prints/')) both.push({ base: parseBase(was(k)), mine: v, theirs: null, merged: null }); local.delete(k); delete meta.hashes[k]; } // mine arrived, and it was deleted after that
+      else if (text !== undefined && text === s.at(-1) && (gone.has(k) || Object.hasOwn(meta.hashes, k)) && stood(k, Object.hasOwn(meta.hashes, k), parseBase(was(k)), v, beside)) { if (k.startsWith('prints/')) for (const y of besideOf([v as Entry])) beside.add(y); if (k.startsWith('prints/')) both.push({ base: parseBase(was(k)), mine: v, theirs: null, merged: null }); local.delete(k); delete meta.hashes[k]; } // mine arrived, and it was deleted after that
     }
     // (made here, sent, and taken away again before the answer came: it is in the account, and this browser wants it gone)
     const taken = [...fit.keys()].filter((k) => !local.has(k) && !Object.hasOwn(meta!.hashes, k));
@@ -765,30 +815,32 @@ async function open(id: number, g: number) {
     // Changed here while this browser was away from the account (closed, no network), and changed in the account as well since
     // the two last agreed (the entry's revision is newer than the one of the record): laid together, not replaced. What was
     // agreed then comes from the record (`Meta.bases`); without it this browser's version stays as a whole, and that is said.
-    const clashes: Clash[] = []; const told: ToldBy[] = [];
+    const clashes: Clash[] = []; const told: ToldBy[] = []; const wieder: Printed[] = [];
     for (const k of mine) {
       if (k === sk) continue;
       const it = revs.get(k); const had = Object.hasOwn(meta.hashes, k);
       if (it && it.value !== null && it.rev > meta.rev) clashes.push({ key: k, theirs: it.value, by: it.by, rev: it.rev, base: was(k), arrived: arrived.has(k) });
-      else if (it && it.value !== null && local.has(k) && was(k) !== undefined) synced.set(k, was(k)!); // untouched there: what was agreed still stands
+      else if (it && it.value !== null) synced.set(k, was(k) ?? JSON.stringify(it.value)); // untouched there: it is what was agreed (also about an entry taken away here: somebody may bring it back before that arrives)
       else if (!it && had && local.has(k)) {
         // gone from the account, changed here: this browser's version comes back (the push below sends it as a new entry)
         const j = k.indexOf('/'); const coll = k.slice(0, j);
+        if (coll === 'prints') wieder.push({ base: parseBase(was(k)), mine: local.get(k), theirs: null, merged: local.get(k) });   // (its spool there has its grams back already)
         told.push({ coll, id: k.slice(j + 1), item: entryWords(coll, local.get(k)), who: null, kept: [], back: true });
       }
     }
-    const printed: Printed[] = [...both, ...closed.flatMap(([k, v]) => (was(k) === undefined ? [] : [{ base: parseBase(was(k)), mine: v, theirs: remote.get(k), merged: remote.get(k) }]))];
+    const printed: Printed[] = [...both, ...wieder, ...closed.flatMap(([k, v]) => (was(k) === undefined ? [] : [{ base: parseBase(was(k)), mine: v, theirs: remote.get(k), merged: remote.get(k), rev: revs.get(k)?.rev }]))];
     if (clashes.length || printed.length) {
       const own = new Set(closed.map(([k]) => k)); // (and the prints only the account changed since: what they took may have to go off a weight set here)
       for (const it of r.items) { const k = `${it.coll}/${it.id}`; if (it.coll === 'prints' && it.rev > meta.rev && !mine.has(k) && !own.has(k)) printed.push({ base: local.get(k), mine: local.get(k), theirs: it.value, merged: it.value }); }
-      told.push(...mergeIn(items(), clashes, new Set(mine), printed));
+      told.push(...mergeIn(items(), clashes, new Set(mine), printed, revsOf(r.items)));
     }
+    heal();
     arm(g); c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString() });
     // The record first, then the push. The store already holds what others changed (`apply` wrote it to the browser); with the
     // old record a tab closed before the first answer counted all of that as own changes at the next start, sent this device's
     // older copy over newer ones and brought back what others had deleted. What is `mine` stays so in the record: it carries
     // '\u0000' or no checksum.
-    saveMeta();
+    saveMeta(); sayElsewhere();
     if (diff().length) void push();
     publish(); // what was changed here without the account (no network, session ended) is known from the first moment
     // said once the members are known: the list was emptied above and comes with its own question, and without it every
@@ -799,9 +851,14 @@ async function open(id: number, g: number) {
   // Liegt hier die Kopie einer ANDEREN Werkstatt (oder eines anderen Kontos), gehört der lokale Stand nicht in diese Werkstatt:
   // er wird nie hineingeschrieben, sondern durch den Stand vom Server ersetzt. Nur ohne jede Vorgeschichte gilt er als eigener Stand.
   // (the stored workshop says itself whose copy it is, also when the record beside it is gone or was another window's)
-  const copy = meta ? { u: meta.userId, w: meta.wid } : abgleichBeleg.kopie();
-  const foreign = !!meta || (!!copy?.w && (copy.w !== id || copy.u !== userId));
-  if (foreign && (!meta || copy!.u !== userId) && c.hasData(c.snapshot())) c.backupLocal('Kontowechsel');
+  // (`old`: a tab of an older build wrote its workshop over the one of this account. What it had sent is in the account; its state is
+  // not asked about, one wrong tap would put it over everything since)
+  const old = abgleichBeleg.verdeckt(), copy = meta ? { u: meta.userId, w: meta.wid } : old ?? abgleichBeleg.kopie();
+  const foreign = !!meta || !!old?.w || (!!copy?.w && (copy.w !== id || copy.u !== userId));
+  const over = !!old && old.w === id && old.u === userId && c.hasData(c.snapshot()) && [...local].some(([k, v]) => k !== own() && !sameValue(v, remote.get(k)));
+  // (which workshop that tab had open is not known: the copy can come back here only when it has entries of this one)
+  const kept = over && c.backupLocal('Ein Tab der alten Version', [...local.keys()].some((k) => k !== own() && remote.has(k)) ? { userId, wid: id } : undefined);
+  if (!over && foreign && (!meta || copy!.u !== userId) && c.hasData(c.snapshot())) c.backupLocal('Kontowechsel');
   if (foreign && copy!.u !== userId) dropNotes((n) => n.userId === userId);
   const localHas = !foreign && c.hasData(c.snapshot()); const remoteHas = hasContent(remote);
   if (ws?.personal && localHas && remoteHas) {
@@ -814,7 +871,7 @@ async function open(id: number, g: number) {
   const sk = `settings/u${userId}`; const carried = !remote.has(sk);
   if (carried) remote.set(sk, useStore.getState().settings); // eigene Einstellungen in eine neue Werkstatt mitnehmen
   apply(remote, undefined, true); if (carried) synced.delete(sk); // not on the server yet: the push below sends them (a reader's too, see above)
-  arm(g); saveMeta();
+  arm(g); saveMeta(); sayElsewhere(); if (over) toast(`Ein alter Tab hat die Werkstatt in diesem Browser überschrieben. Es gilt der Stand aus dem Konto${kept ? ', der andere ist gesichert' : ''}.`);
   c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString() });
   if (diff().length) void push(); else publish();
 }
@@ -836,10 +893,11 @@ export async function loadMembers() {
   } catch { listAt = 0; /* beim nächsten Mal: the next occasion asks again without waiting */ }
 }
 
+let held = false;
 /** Nach der Anmeldung. */
 export async function start(uid: number) {
   if (c.leaving()) return; // the account is being deleted
-  stop(true); const g = ++gen; userId = uid; setLive({ on: true }); listenWake(true);
+  stop(true); const g = ++gen; userId = uid; if (!held) { held = true; holdWindow(clientId); } setLive({ on: true }); listenWake(true);
   c.setSync({ status: 'lädt', error: undefined });
   let list: Workshop[];
   try { list = await loadWorkshops(); }
@@ -850,15 +908,7 @@ export async function start(uid: number) {
   }
   if (g !== gen) return;
   tries = 0; const mine = list; dropNotes((n) => n.userId !== uid || mine.some((w) => w.id === n.wid));
-  // eine offene Einladung (Link aus der Mail) zuerst annehmen
-  const token = (() => { try { return sessionStorage.getItem(INVITE_KEY); } catch { return null; } })();
-  let want = Number((() => { try { return localStorage.getItem(activeKey(uid)); } catch { return null; } })()) || 0;
-  if (token) {
-    try { sessionStorage.removeItem(INVITE_KEY); } catch { /* ignore */ }
-    try { const r = await c.call<{ id: number }>('/invites/accept', { json: { token } }); want = r.id; list = await loadWorkshops(); toast('Einladung angenommen.'); }
-    catch (e) { toast((e as Error).message || 'Die Einladung konnte nicht angenommen werden.'); }
-    if (g !== gen) return;
-  }
+  const want = Number((() => { try { return localStorage.getItem(activeKey(uid)); } catch { return null; } })()) || 0;
   const target = list.find((w) => w.id === want) ?? list.find((w) => w.personal) ?? list[0];
   if (!target) { c.setSync({ status: 'fehler', error: 'Keine Werkstatt gefunden.' }); return; }
   await open(target.id, g);
@@ -871,7 +921,7 @@ export function stop(keepUser = false) {
   // their workshop first, if one of them has put its own into the storage.
   if (!keepUser && armed && !c.leaving() && abgleichBeleg.verdraengt()) {
     const l = lines(), at = { userId, wid };
-    if (l.length) { applying = true; try { followed(() => { void useStore.persist.rehydrate(); }); if (abgleichBeleg.kopie()?.w === at.wid) layIn(l); else writeNote(localStorage, clientId, { ...at, at: new Date().toISOString(), l }); } finally { applying = false; } }
+    if (l.length) { applying = true; try { followed(() => { void useStore.persist.rehydrate(); }); if (abgleichBeleg.kopie()?.w === at.wid) layIn(l); else writeNote(localStorage, clientId, { ...at, at: new Date().toISOString(), given: true, l }); } finally { applying = false; } }
   }
   gen += 1; if (es) { es.close(); es = null; } if (unsub) { unsub(); unsub = null; }
   for (const t of [timer, retry, pullTimer, moveTimer]) if (t) clearTimeout(t); timer = retry = pullTimer = moveTimer = null; retryFn = null;
@@ -928,10 +978,6 @@ export async function invite(email: string, role: Role) { await c.call(`${base()
 export async function revokeInvite(email: string) { await c.call(`${base()}/invites/revoke`, { json: { email } }); await loadMembers(); }
 export async function setRole(memberId: number, role: Role) { await c.call(`${base()}/members/${memberId}`, { json: { role } }); await loadMembers(); }
 export async function removeMember(memberId: number) { await c.call(`${base()}/members/${memberId}/remove`, { json: {} }); if (memberId === userId) { dropPictures(); await start(userId); } else await loadMembers(); }
-/** Link aus der Einladungs-Mail merken; angenommen wird, sobald jemand angemeldet ist. */
-export function rememberInvite(token: string) { try { sessionStorage.setItem(INVITE_KEY, token); } catch { /* ignore */ } if (userId) void start(userId); }
-export const hasPendingInvite = () => { try { return !!sessionStorage.getItem(INVITE_KEY); } catch { return false; } };
-
 /** Datei in die geöffnete Werkstatt hochladen. `null`, wenn gerade keine Werkstatt mit Schreibrecht verbunden ist. */
 export async function uploadFile(file: Blob, name: string): Promise<{ url: string; size: number; image: boolean } | null> {
   if (!live.on || !wid || live.role === 'reader') return null;

@@ -1,7 +1,7 @@
 /* ---- Runde 3 (30.12.): heute. Sizes and layout only; colours live in the look (bogenglas.css). ---- */
 
 /* Left: the tasks alone, as high as their rows, at most the column. Right: the prints (as high as they are, at most 62 % of the
-   column: from three printers on their list scrolls), below them the weather. */
+   column), below them the weather. */
 .stage .panel-col > .panel.heute-aufgaben { flex: 0 1 auto; min-height: 0; }
 .stage .panel-col > .panel.heute-aufgaben > .panel__body { gap: 0; min-height: 34px; }
 .stage .panel-col > .panel.heute-drucke { flex: 0 0 auto; max-height: 62%; }
@@ -19,6 +19,14 @@
 .heute-start > .ellipsis { min-width: 0; }
 .heute-zahl { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .stage .heute-druck { padding: 4px 10px 5px; }
+/* from three prints on the rows are lower (the number says what the bar says) and three stand there whole: the list rolled and its last row,
+   the one that waited for its result, was cut */
+@media (min-width: 1600px) and (min-height: 906px) {
+  :root:not([data-schrift-gross]) .stage .heute-drucke--dicht .heute-druck { padding: 1px 10px 2px; }
+  :root:not([data-schrift-gross]) .stage .heute-drucke--dicht .heute-druck > .grow { gap: 0 !important; }
+  :root:not([data-schrift-gross]) .stage .heute-drucke--dicht .heute-druck .progress { display: none; }
+  :root:not([data-schrift-gross]) .stage .heute-drucke--dicht .heute-druck:nth-child(n + 4) { display: none; }
+}
 
 /* One task: a line, not a box. Tick, title with its place behind, the hour, "Auf morgen" (shows with pointer or focus). */
 .heute-zeile { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 3px 2px 3px 3px; border-bottom: 1px solid var(--wg-linie, rgba(255,255,255,.14)); }
@@ -143,6 +151,8 @@ button.heute-termin__text:hover { text-decoration: underline; text-underline-off
 @media (prefers-reduced-motion: reduce) { .island .island__img.island__licht.island__licht.island__licht { transition: none; } }
 
 /* The week on the back of the quote sheet (src/ui/Tagwerk.tsx): the last line is the way to the yearbook, above the button that turns the sheet. */
+/* (below 1900 px the small sheet has no room for its line of facts: it reached down over the island under it; on Start it stands) */
+@media (min-width: 1600px) and (max-width: 1899px) { .stage:not([data-world="start"]) .feld-spruch--tw .tw-fakten:not(.tw-jahrbuch) { display: none; } }
 .tw-jahrbuch { position: relative; z-index: 1; display: flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 0; margin-top: 3px; text-align: left; cursor: pointer; }
 .tw-jahrbuch::after { content: ""; position: absolute; inset: -6px -8px -8px; }
 .tw-jahrbuch svg { flex: none; }

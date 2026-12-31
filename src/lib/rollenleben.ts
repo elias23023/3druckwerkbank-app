@@ -12,8 +12,10 @@ import type { PrintPart } from '../types';
 import { jeTeil } from './druckteile.ts';
 
 /** A print as the life of a spool needs it (PrintJob, src/types.ts). */
-export interface Lebensdruck { id: string; spoolId?: string; projectId?: string; name: string; status: string; result?: string; gramsUsed?: number; gramsPlanned: number; finishedAt?: string; startedAt?: string; parts?: PrintPart[] }
-interface Lebensrolle { id: string; initialGrams: number; remainingGrams: number; reservedGrams: number; openedAt?: string; lastDriedAt?: string; emptiedAt?: string; notes?: string; handBookings?: readonly { at: string; grams: number; note?: string }[] }
+export interface Lebensdruck { id: string; spoolId?: string; projectId?: string; name: string; status: string; result?: string; gramsUsed?: number; gramsPlanned: number; finishedAt?: string; startedAt?: string; parts?: PrintPart[]; booked?: boolean; imported?: boolean }
+interface Lebensrolle { id: string; initialGrams: number; remainingGrams: number; reservedGrams: number; openedAt?: string; lastDriedAt?: string; emptiedAt?: string; notes?: string; weighedAt?: string; handBookings?: readonly { at: string; grams: number; note?: string }[] }
+/** A print from outside whose grams never left the rest of the spool: it is shown, it does not count. (Weighed since then: the number contains it.) */
+export const nichtAbgezogen = (p: Lebensdruck, spool: Pick<Lebensrolle, 'weighedAt'>): boolean => p.imported !== undefined && p.booked !== true && !((ms(spool.weighedAt) ?? 0) > druckzeit(p));
 interface Trockenaufgabe { kind: string; spoolId?: string; done: boolean; doneAt?: string }
 
 const ms = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isFinite(t) ? t : undefined; };
@@ -23,11 +25,11 @@ const druckzeit = (p: Lebensdruck) => ms(p.finishedAt) ?? ms(p.startedAt) ?? 0;
  * Every booked print that drew from the spool, the newest first, what they took together, and for how many prints like the
  * last good one the free rest still lasts (undefined without such a print).
  */
-export function rollenleben<T extends Lebensdruck>(spool: Pick<Lebensrolle, 'id' | 'remainingGrams' | 'reservedGrams'>, prints: readonly T[]): { drucke: T[]; summe: number; letzter?: number; reicht?: number } {
+export function rollenleben<T extends Lebensdruck>(spool: Pick<Lebensrolle, 'id' | 'remainingGrams' | 'reservedGrams' | 'weighedAt'>, prints: readonly T[]): { drucke: T[]; summe: number; letzter?: number; reicht?: number } {
   // (the same spool twice in one print, taken out and put in again: one step with both amounts)
   const mein = prints.flatMap((p) => { const l = jeTeil(p).filter((x) => x.spoolId === spool.id); return l.length > 1 ? [{ ...l[0], gramsPlanned: l.reduce((n, x) => n + (x.gramsPlanned ?? 0), 0), gramsUsed: l.reduce((n, x) => n + (x.gramsUsed ?? 0), 0) }] : l; });
   const drucke = mein.filter((p) => (p.gramsUsed ?? 0) > 0 && p.status !== 'wartend' && p.status !== 'geplant' && p.status !== 'läuft').sort((a, b) => druckzeit(b) - druckzeit(a));
-  const summe = drucke.reduce((a, p) => a + (p.gramsUsed ?? 0), 0);
+  const summe = drucke.reduce((a, p) => a + (nichtAbgezogen(p, spool) ? 0 : p.gramsUsed ?? 0), 0);
   const letzter = drucke.find((p) => p.status === 'fertig' && p.result !== 'fehldruck')?.gramsUsed;
   return { drucke, summe, letzter, reicht: letzter ? Math.floor(Math.max(0, spool.remainingGrams - spool.reservedGrams) / letzter) : undefined };
 }
@@ -102,7 +104,7 @@ const STUNDE = 3600_000;
 export function lebenslinie(spool: Lebensrolle, prints: readonly Lebensdruck[], tasks: readonly Trockenaufgabe[], jetzt: number, min = 2.4): Lebenslinie | undefined {
   type Roh = Omit<Station, 'x' | 'rest'>;
   const zuege: Roh[] = [
-    ...rollenleben(spool, prints).drucke.map((p) => ({ zeichen: zeichenVon(p), t: druckzeit(p), g: p.gramsUsed ?? 0, printId: p.id })),
+    ...rollenleben(spool, prints).drucke.filter((p) => !nichtAbgezogen(p, spool)).map((p) => ({ zeichen: zeichenVon(p), t: druckzeit(p), g: p.gramsUsed ?? 0, printId: p.id })),
     ...handbuchungen(spool.notes, spool.handBookings).map((b) => ({ zeichen: 'hand' as const, t: Math.min(b.t, jetzt), g: b.g, wofuer: b.wofuer })),
   ];
   if (!zuege.length) return undefined;

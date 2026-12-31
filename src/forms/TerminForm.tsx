@@ -18,10 +18,10 @@ const ARTEN: { v: Appointment['kind']; l: string }[] = [{ v: 'termin', l: 'Termi
  * phone), or one that exists. Saving, deleting and „Erledigt“ carry „Rückgängig“ (src/store.ts). Day and hour: src/lib/termin.ts,
  * where it then shows: src/lib/heuteplan.ts (`terminLage`), the calendar file: src/lib/kalender.ts.
  */
-export function TerminSheet({ terminId, at }: { terminId?: string; at?: number }) {
+export function TerminSheet({ terminId, at, titel }: { terminId?: string; at?: number; titel?: string }) {
   const s = useStore(); const now = useNow('minute');
   const alt = terminId ? s.appointments.find((x) => x.id === terminId) : undefined;
-  const [d, setD] = useState(() => ({ title: alt?.title ?? '', kind: alt?.kind ?? ('termin' as Appointment['kind']), projectId: alt?.projectId ?? '', ...(alt ? terminFelder(alt) : terminStart(new Date(), at)) }));
+  const [d, setD] = useState(() => ({ title: alt?.title ?? titel?.slice(0, 120) ?? '', kind: alt?.kind ?? ('termin' as Appointment['kind']), projectId: alt?.projectId ?? '', ...(alt ? terminFelder(alt) : terminStart(new Date(), at)) }));
   if (terminId && !alt) return <Sheet title="Termin" icon={<ICal />} onClose={s.closeSheet}><p className="small">Diesen Termin gibt es nicht mehr.</p></Sheet>;
   const zeit = terminZeit(d), wort = d.kind === 'erinnerung' ? 'Erinnerung' : 'Termin';
   const projekte = activeProjects(s.projects).filter((p) => !p.isTemplate || p.id === d.projectId), projekt = s.projects.find((p) => p.id === d.projectId && !p.deletedAt);

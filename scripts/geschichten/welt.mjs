@@ -25,9 +25,9 @@ export const rng = (seed) => { let s = (seed >>> 0) || 1; return () => { s = (s 
 const copy = (x) => (x === null || x === undefined ? null : JSON.parse(JSON.stringify(x)));
 const turn = () => new Promise((r) => setImmediate(r));
 
-/** Clock, queue of what is to happen, server and windows. `slow`: how many times the usual delay an answer takes. */
+/** Clock, queue of what is to happen, server and windows. `slow`: how many times the usual delay an answer takes. `dark`: a browser without a network knows that (navigator.onLine; otherwise it has a WLAN without internet). */
 export class World {
-  constructor(seed = 1, { slow = 1 } = {}) { this.t = Date.parse('2026-12-28T08:00:00Z'); this.queue = []; this.n = 0; this.chance = rng(seed ^ 0x55); this.slow = slow; this.server = new Server(this); this.windows = []; this.log = []; this.open = 0; }
+  constructor(seed = 1, { slow = 1, dark = false } = {}) { this.dark = dark; this.t = Date.parse('2026-12-28T08:00:00Z'); this.queue = []; this.n = 0; this.chance = rng(seed ^ 0x55); this.slow = slow; this.server = new Server(this); this.windows = []; this.log = []; this.open = 0; }
   later(fn, ms) { const id = ++this.n; this.queue.push({ id, at: this.t + Math.max(0, ms || 0), fn }); return id; }
   /** Lets every promise that can go on do so. */
   async breathe() { for (let i = 0; i < 4; i += 1) await turn(); while (this.open > 0) await turn(); await turn(); await turn(); }
@@ -69,8 +69,14 @@ class Server {
   }
 }
 
-/** One browser: what its windows share. */
-export class Device { constructor() { this.store = new Map(); this.windows = []; } }
+/** One browser: what its windows share: the storage, and the locks (navigator.locks), which go with the page that holds them. */
+export class Device {
+  constructor() { this.store = new Map(); this.windows = []; this.locks = new Map(); }
+  grant(world, name) {
+    const l = this.locks.get(name); if (!l) return; if (l.held && !l.held.on) l.held = null; if (l.held) return; l.wait = l.wait.filter((x) => x.alive.on);
+    const x = l.wait.shift(); if (!x) return; l.held = x.alive; void Promise.resolve(x.fn({ name })).then((v) => { if (l.held === x.alive) l.held = null; x.done(v); this.grant(world, name); });
+  }
+}
 
 export class Window {
   constructor(world, uid, device, name) {
@@ -95,6 +101,14 @@ export class Window {
     }
     return { Storage, local: new Proxy(new Storage(), { get: (t, k) => (typeof t[k] === 'function' ? t[k].bind(t) : t[k]), ownKeys: () => [...store.keys()], getOwnPropertyDescriptor: (_, k) => (store.has(k) ? { configurable: true, enumerable: true, value: store.get(k) } : undefined) }) };
   }
+  /** navigator.locks for one page: exclusive ones, with `ifAvailable`. */
+  locks(alive) {
+    const { world, device } = this;
+    return { request: (name, a, b) => new Promise((done) => { const fn = b ?? a, now = b && a.ifAvailable; world.later(() => {
+      if (!alive.on) return; const l = device.locks.get(name) ?? { held: null, wait: [] }; device.locks.set(name, l); if (l.held && !l.held.on) l.held = null;
+      if (now && l.held) { void Promise.resolve(fn(null)).then(done); return; } l.wait.push({ alive, fn, done }); device.grant(world, name);
+    }, 1); }) };
+  }
   /** Loads the page: everything anew from what the storage holds. */
   load() {
     const me = this, { world, chance } = this; const alive = this.alive = { on: true }; const events = this.events = new EventTarget();
@@ -113,10 +127,10 @@ export class Window {
       console: { log: nothing, info: nothing, debug: nothing, warn: nothing, error: say('console') }, process: { env: { NODE_ENV: 'production' } },
       EventTarget, Event, CustomEvent, URL, URLSearchParams, TextEncoder, TextDecoder, Headers, AbortController, structuredClone, queueMicrotask, crypto: globalThis.crypto,
       performance: { now: () => world.t }, setTimeout: later, clearTimeout: (id) => { world.queue = world.queue.filter((x) => x.id !== id); }, setInterval: () => 0, clearInterval: nothing, requestAnimationFrame: (fn) => later(fn, 16),
-      Storage, localStorage: local, sessionStorage: { getItem: () => null, setItem: nothing, removeItem: nothing }, EventSource, document: doc, location, history: { replaceState: nothing, state: null }, navigator: { onLine: true, language: 'de' }, Date: Clock, Math: math,
+      Storage, localStorage: local, sessionStorage: { getItem: () => null, setItem: nothing, removeItem: nothing }, EventSource, document: doc, location, history: { replaceState: nothing, state: null }, navigator: { get onLine() { return !(world.dark && me.offline); }, language: 'de', locks: this.locks(alive) }, Date: Clock, Math: math,
       matchMedia: () => ({ matches: false, addEventListener: nothing }), addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events), dispatchEvent: events.dispatchEvent.bind(events),
       fetch: (url, init) => new Promise((done, fail) => {
-        const p = String(url).replace(/^.*?\/api/, ''), away = () => fail(new TypeError('Failed to fetch'));
+        const p = String(url).replace(/^.*?\/api/, ''), away = () => { if (alive.on) fail(new TypeError('Failed to fetch')); };   // (a page that is gone hears nothing, and goes on with nothing)
         const reply = (body, status = 200) => { const text = JSON.stringify(body); done({ ok: status < 400, status, headers: new Headers({ Date: new Date(world.t).toUTCString() }), text: async () => text, json: async () => me.parse(text) }); };
         // (a request without `keepalive` dies with its page, one with it still reaches the server)
         world.later(() => {
@@ -132,9 +146,11 @@ export class Window {
   /** The app asks who is signed in and starts the sync with the answer; without a network there is none, and it runs without a sync until the line is back (src/App.tsx). */
   start() { this.waits = this.offline; if (!this.offline) void this.app.cloud.startSync(this.uid); }
   /** The process ends without a word (a crash, a phone that needs the memory). */
-  kill() { this.alive.on = false; this.es?.close(); this.es = undefined; }
+  kill() { this.alive.on = false; this.es?.close(); this.es = undefined; for (const name of this.device.locks.keys()) this.world.later(() => this.device.grant(this.world, name), 5); }
   /** The window is closed. */
   close() { this.events.dispatchEvent(new Event('pagehide')); this.doc.visibilityState = 'hidden'; this.doc.dispatchEvent(new Event('visibilitychange')); this.kill(); }
+  /** Another tab comes to the front, and this one again. */
+  show(on) { const now = on ? 'visible' : 'hidden'; if (this.doc.visibilityState === now) return; this.doc.visibilityState = now; this.doc.dispatchEvent(new Event('visibilitychange')); }
   reopen() { if (this.alive.on) this.kill(); this.load(); this.start(); }
   goOffline() { this.offline = true; if (this.es) { if (this.es.readyState !== 2) this.es.readyState = 0; this.es.onerror?.(); } }
   goOnline() {

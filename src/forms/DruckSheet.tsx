@@ -1,15 +1,16 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBambu } from '../lib/bambu';
-import { druckerVon, druckKwh, druckMaterialEur, druckzeitFrage, rolleLeerSatz, verbrauchTeile } from '../lib/buchung';
+import { druckEnde, druckerVon, druckKwh, druckMaterialEur, druckzeitFrage, rolleLeerSatz, verbrauchTeile } from '../lib/buchung';
 import { abgebucht, druckMinuten, ergebnisVon, korrigiert, vorschau, vorschauSaetze, wechselVorschlag, type Ausgang } from '../lib/druckbuchung';
-import { feldzeit, teileGrund, vonFeldzeit, type Teilzeile } from '../lib/druckform';
+import { feldzeit, teileGrund, teilzeile, vonFeldzeit, type Teilzeile } from '../lib/druckform';
 import { grundSatz, notizVon } from '../lib/druckgrund';
-import { druckplan, rolleWaehlen } from '../lib/druckplan';
+import { druckplan, rolleWaehlen, startknopf } from '../lib/druckplan';
 import { jetzigeTeile, teileVon } from '../lib/druckteile';
 import { fmtDuration, fmtEur, fmtGrams, fmtNum, wann } from '../lib/format';
 import { druckzeilen, laeufe, laufWort } from '../lib/tagwerk';
 import { useNow } from '../lib/time';
+import { zuLang } from '../lib/zahl';
 import { navigate } from '../router';
 import { useStore } from '../store';
 import type { PrintJob, PrintReason } from '../types';
@@ -25,7 +26,7 @@ import { Eingangstaten } from './EingangBogen';
 
 /** lesen: what the print is. buchen: how it came out. wechsel: another spool while it runs. start: when it began, how long it takes. aendern: a booking said right. */
 type Modus = 'lesen' | 'buchen' | 'wechsel' | 'start' | 'aendern';
-interface Felder { wahl: Ausgang | null; /** the moment the grams were proposed for: they must not tick on under the hand */ am: number; /** undefined: the proposal stands */ teile?: Teilzeile[]; gruende: PrintReason[]; notiz: string; /** the print really was that short (druckzeitFrage) */ kurz: boolean; minuten?: number; start: string; ende: string; name: string; printerId: string; von?: string; zu?: string; /** typed over the proposal (`gramm` is undefined while the field is empty) */ eigen?: boolean; gramm?: number }
+interface Felder { wahl: Ausgang | null; /** the moment the grams were proposed for: they must not tick on under the hand */ am: number; /** undefined: the proposal stands */ teile?: Teilzeile[]; gruende: PrintReason[]; notiz: string; /** the print really was that short (druckzeitFrage) */ kurz: boolean; minuten?: number; start: string; ende: string; name: string; printerId: string; von?: string; zu?: string; /** typed over the proposal (`gramm` is undefined while the field is empty) */ eigen?: boolean; gramm?: number; /** a print from outside: take it off the spools after all */ abziehen?: boolean }
 const felder = (p: PrintJob, wahl: Ausgang | null = null): Felder => ({ wahl, am: Date.now(), gruende: p.reasons ?? [], notiz: notizVon(p), kurz: false, start: feldzeit(p.startedAt), ende: feldzeit(p.finishedAt), name: p.name, printerId: p.printerId });
 
 /** The sheet of one print, whatever became of it: first what it is now, then the one thing that can be done with it. */
@@ -39,7 +40,9 @@ function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
   const now = Math.max(useNow(10_000).getTime(), Date.now()), meldungen = useBambu().devices;
   const [gewaehlt, setModus] = useState<Modus>(zuerst ? 'buchen' : 'lesen'), [f, setF] = useState(() => felder(p, zuerst ?? null)), [stand, setStand] = useState(0), [fehler, setFehler] = useState('');
   const setze = (x: Partial<Felder>) => { setFehler(''); setF((y) => ({ ...y, ...x })); };
-  const geh = (m: Modus, x: Partial<Felder> = {}) => { setF({ ...felder(p), ...x }); setFehler(''); setModus(m); setStand((n) => n + 1); };
+  const geh = (m: Modus, x: Partial<Felder> = {}) => { setF({ ...felder(p), ...x }); setFehler(''); setModus(m); setStand((n) => n + 1); wahlfokus.current = m === 'buchen'; };
+  // ("Vorzeitig beenden …" turns into a locked "Ergebnis buchen" under the finger: the focus goes to the first answer, not to the page behind)
+  const wahlfokus = useRef(false); useLayoutEffect(() => { if (wahlfokus.current) { wahlfokus.current = false; document.querySelector<HTMLElement>('.sheet .ergebniswahl button')?.focus({ preventScroll: true }); } });
   const fertig = (r: { ok: boolean; error?: string }) => { if (r.ok) geh('lesen'); else setFehler(r.error ?? 'Das hat nicht geklappt.'); };
 
   const laeuft = p.status === 'läuft', wartet = p.status === 'wartend' || p.status === 'geplant', vorbei = !laeuft && !wartet, nieGestartet = p.status === 'abgebrochen' && !p.startedAt;
@@ -55,7 +58,7 @@ function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
   const parts = teileVon(p), spool = (id?: string) => w.spools.find((s) => s.id === id), minuten = vorbei ? druckMinuten(p) : p.estimatedMinutes, eingang = !!p.imported && !p.projectId;
 
   // ---- booking ----
-  const plan = verbrauchTeile(p, f.wahl, f.am), teile = f.teile ?? (modus === 'aendern' ? parts.map((x) => ({ spoolId: x.spoolId, ohne: !x.spoolId || undefined, grams: x.used ?? 0 })) : parts.map((x, i) => ({ spoolId: x.spoolId, ohne: !x.spoolId || undefined, grams: plan[i] })));
+  const plan = verbrauchTeile(p, f.wahl, f.am), teile = f.teile ?? parts.map((x, i) => teilzeile(x, modus === 'aendern' ? x.used ?? 0 : plan[i]));
   const frage = laeuft ? druckzeitFrage(p, f.wahl, f.am) : undefined, ohneTeil = teileGrund(teile, w.spools, true);
   const buche = () => {
     if (!f.wahl || ohneTeil) return;
@@ -64,18 +67,20 @@ function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
     closeSheet();
   };
   const leer = f.wahl && modus === 'buchen' ? teile.map((x) => rolleLeerSatz(x.grams ?? 0, spool(x.spoolId), fmtGrams)).find(Boolean) : undefined;
-  const folge = leer ?? (f.wahl === 'abgebrochen' || f.wahl === 'fehldruck' ? 'Die Menge ist nach der bisherigen Druckzeit geschätzt.' : '');
+  // (booked the morning after, and the spool was weighed in between: the grams go into the print, not off the rest once more)
+  const gewogen = f.wahl && modus === 'buchen' ? teile.map((x) => spool(x.spoolId)).find((sp) => sp?.weighedAt && sp.weighedAt > druckEnde(p, f.am).finishedAt) : undefined;
+  const folge = gewogen ? `${gewogen.label} bleibt, wie sie ist: Der Rest wurde nach dem Druck neu eingetragen.` : leer ?? (f.wahl === 'abgebrochen' || f.wahl === 'fehldruck' ? 'Die Menge ist nach der bisherigen Druckzeit geschätzt.' : '');
 
   // ---- a correction ----
-  const angaben = modus === 'aendern' ? { result: f.wahl ?? undefined, parts: teile.map((x) => ({ spoolId: x.spoolId, grams: x.grams ?? 0 })), ...(f.minuten === undefined || f.minuten === minuten ? {} : { minutes: f.minuten }), ...(vonFeldzeit(f.ende, p.finishedAt) === p.finishedAt ? {} : { endedAt: vonFeldzeit(f.ende) }), name: f.name, printerId: f.printerId, ...(f.wahl === 'erfolg' ? {} : { reasons: f.gruende }), note: f.notiz.trim() } : undefined;
-  const aenderGrund = !angaben ? '' : !f.name.trim() ? 'Bezeichnung fehlt' : ohneTeil || (f.minuten === undefined ? 'Dauer fehlt' : !vonFeldzeit(f.ende, p.finishedAt) ? 'Wann war er fertig?' : Date.parse(vonFeldzeit(f.ende, p.finishedAt) as string) > now + 60_000 ? 'Das Ende liegt in der Zukunft' : '');
-  const folgen = angaben && !aenderGrund && abgebucht(p) ? vorschauSaetze(vorschau(p, korrigiert(p, angaben), w), w.spools, w.devices, { grams: fmtGrams, dauer: fmtDuration }) : [];
+  const angaben = modus === 'aendern' ? { result: f.wahl ?? undefined, parts: teile.map((x) => ({ spoolId: x.spoolId, grams: x.grams ?? 0 })), ...(f.minuten === undefined || f.minuten === minuten ? {} : { minutes: f.minuten }), ...(vonFeldzeit(f.ende, p.finishedAt) === p.finishedAt ? {} : { endedAt: vonFeldzeit(f.ende) }), name: f.name, printerId: f.printerId, ...(f.abziehen ? { abziehen: true } : {}), ...(f.wahl === 'erfolg' ? {} : { reasons: f.gruende }), note: f.notiz.trim() } : undefined;
+  const aenderGrund = !angaben ? '' : !f.name.trim() ? 'Bezeichnung fehlt' : ohneTeil || (f.minuten === undefined && minuten ? 'Dauer fehlt' : zuLang(f.minuten) ? 'Dauer zu lang' : !vonFeldzeit(f.ende, p.finishedAt) ? 'Wann war er fertig?' : Date.parse(vonFeldzeit(f.ende, p.finishedAt) as string) > now + 60_000 ? 'Das Ende liegt in der Zukunft' : '');
+  const folgen = angaben && !aenderGrund && (abgebucht(p) || f.abziehen) ? vorschauSaetze(vorschau(p, korrigiert(p, angaben), w), w.spools, w.devices, { grams: fmtGrams, dauer: fmtDuration }) : [];
 
   // ---- another spool ----
   const jetzt = jetzigeTeile(p), alt = jetzt.length === 1 ? jetzt[0] : jetzt.find((x) => x.spoolId === f.von), vorschlag = modus === 'wechsel' && alt ? wechselVorschlag(p, alt.spoolId, w.spools, f.am) : undefined, genutzt = f.eigen ? f.gramm : vorschlag?.genutzt;
   const wechselGrund = !alt ? 'Welche Rolle ist raus?' : genutzt === undefined || genutzt < 0 ? 'Gramm fehlen' : !f.zu ? 'Neue Rolle wählen' : '';
 
-  const beginn = vonFeldzeit(f.start, p.startedAt), startGrund = !beginn ? 'Wann hat er begonnen?' : Date.parse(beginn) > now + 60_000 ? 'Der Start liegt in der Zukunft' : f.minuten === undefined ? 'Dauer fehlt' : '';
+  const beginn = vonFeldzeit(f.start, p.startedAt), startGrund = !beginn ? 'Wann hat er begonnen?' : Date.parse(beginn) > now + 60_000 ? 'Der Start liegt in der Zukunft' : f.minuten === undefined ? 'Dauer fehlt' : zuLang(f.minuten) ? 'Dauer zu lang' : '';
   const nochmal = vorbei && offen && !eingang, misslungen = vorbei && (ergebnisVon(p) === 'fehldruck' || ergebnisVon(p) === 'abgebrochen');
   const zurueck = <button className="btn btn--ghost" onClick={() => geh('lesen')}>Zurück</button>, schliessen = <button className="btn btn--ghost" onClick={closeSheet}>Schließen</button>, grund = (t: string) => (t ? <span className="xs muted grund" role="status">{t}</span> : null);
 
@@ -87,7 +92,7 @@ function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
     : wartet ? <>
       {/* (another spool solves it: that is the one step here, not a locked start) */}
       {offen && rolleWaehlen(sperre) ? <button className="btn btn--primary" onClick={() => openSheet({ kind: 'neuerDruck', projectId: p.projectId, aendern: p.id })}>Andere Rolle wählen</button> : <>
-        {dev && p.status === 'wartend' ? <button className={`btn${platz?.reason ? '' : ' btn--primary'}`} disabled={!!sperre} onClick={() => { if (starteDruck(p.id)) closeSheet(); }}>Start eintragen</button> : null}
+        {dev && p.status === 'wartend' ? <button className={`btn${platz?.reason ? '' : ' btn--primary'}`} disabled={!!sperre} onClick={() => { if (starteDruck(p.id, true)) closeSheet(); }}>{platz ? startknopf(platz).text : 'Start eintragen'}</button> : null}
         {offen && p.status === 'wartend' ? <button className="btn" onClick={() => openSheet({ kind: 'neuerDruck', projectId: p.projectId, aendern: p.id })}>Ändern</button> : null}</>}
       {schliessen}{grund(sperre ?? platz?.reason ?? '')}</>
     : <>{nochmal ? <button className={`btn${misslungen ? ' btn--primary' : ''}`} onClick={() => openSheet({ kind: 'neuerDruck', projectId: p.projectId, vorlage: p.id })}>Nochmal drucken</button> : null}{schliessen}</>;
@@ -129,10 +134,11 @@ function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
         <Ausgangswahl wahl={f.wahl} onWahl={(r) => setze({ wahl: r })} />
         <Grundwahl wahl={f.wahl} gruende={f.gruende} onGruende={(g) => setze({ gruende: g })} notiz={f.notiz} onNotiz={(t) => setze({ notiz: t })} />
         <Field label="Verbraucht"><Rollenteile teile={teile} onTeile={(t) => setze({ teile: t })} printerId={f.printerId} spools={w.spools} mehrText="noch eine Rolle" unter={(_, sp) => (sp ? `${fmtGrams(sp.remainingGrams)} auf der Rolle` : undefined)} /></Field>
-        <div className="grid2"><Dauerfeld value={f.minuten} onChange={(n) => setze({ minuten: n })} /><Field label="Fertig war er"><input className="input" type="datetime-local" value={f.ende} max={feldzeit(now)} onChange={(e) => setze({ ende: e.target.value })} /></Field></div>
+        <div className="grid2 dauer-ende"><Dauerfeld value={f.minuten} leer={minuten ? undefined : '0 min'} onChange={(n) => setze({ minuten: n })} /><Field label="Fertig war er"><input className="input" type="datetime-local" value={f.ende} max={feldzeit(now)} onChange={(e) => setze({ ende: e.target.value })} /></Field></div>
         <Field label="Bezeichnung"><input className="input" value={f.name} maxLength={80} onChange={(e) => setze({ name: e.target.value })} /></Field>
         {drucker.length > 1 || !dev ? <Field label="Drucker"><select className="select" value={f.printerId} onChange={(e) => setze({ printerId: e.target.value })}>{dev ? null : <option value={p.printerId}>gelöschter Drucker</option>}{drucker.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field> : null}
-        <p className="small muted druck-folgen" role="status">{folgen.length ? folgen.map((x) => <span key={x}>{x}</span>) : <span>{abgebucht(p) ? 'An Rollen und Stunden ändert sich nichts.' : 'Der Druck kam von außen. Von deinen Rollen wird nichts abgezogen.'}</span>}</p>
+        {abgebucht(p) ? null : <label className="row small" style={{ cursor: 'pointer' }}><input type="checkbox" checked={!!f.abziehen} onChange={(e) => setze({ abziehen: e.target.checked || undefined })} /> Von der Rolle abziehen</label>}
+        <p className="small muted druck-folgen" role="status">{folgen.length ? folgen.map((x) => <span key={x}>{x}</span>) : <span>{abgebucht(p) || f.abziehen ? 'An Rollen und Stunden ändert sich nichts.' : 'Der Druck kam von außen. Von deinen Rollen wird nichts abgezogen.'}</span>}</p>
       </> : null}
 
       {modus === 'wechsel' ? <>

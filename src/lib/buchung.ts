@@ -33,8 +33,6 @@ export type { Ausgang } from './druckbuchung.ts';
 export function verbrauchTeile(p: Pick<PrintJob, 'startedAt' | 'estimatedMinutes' | 'gramsPlanned'> & Partial<Pick<PrintJob, 'spoolId' | 'parts'>>, ausgang: Ausgang | null, now: number): number[] {
   return teileVon(p).map((x) => (x.until || (ausgang !== 'fehldruck' && ausgang !== 'abgebrochen') ? pos(x.grams) : Math.round(pos(x.grams) * anteil(p, x, now))));
 }
-/** The same as one sum. */
-export const verbrauchVorschlag = (p: Parameters<typeof verbrauchTeile>[0], ausgang: Ausgang | null, now: number): number => verbrauchTeile(p, ausgang, now).reduce((a, b) => a + b, 0);
 
 /**
  * A good result long before the time is up: most likely the START was entered too late (or not at all until now), not the print
@@ -66,13 +64,6 @@ export function entwuerfeZurueck(before: Record<string, unknown>, after: Record<
   let out: Record<string, unknown> | undefined;
   for (const k of Object.keys(before)) if (!(k in after) && !(k in now)) (out ??= { ...now })[k] = before[k];
   return out;
-}
-
-/** The word for the state of a print in its sheet: a running print whose time is up waits for its result (the print world says the same). */
-export function druckStatusWort(p: Pick<PrintJob, 'status' | 'resultDue'>, ergebnis?: string): string {
-  if (p.status === 'fertig') return ergebnis || 'fertig';
-  if (p.status === 'läuft' && p.resultDue) return 'wartet auf Ergebnis';
-  return p.status;
 }
 
 // ---- what a project has cost so far ----
@@ -160,6 +151,23 @@ export function bewegungNachDruck(p: Pick<Project, 'id' | 'stage'> & Schrittfolg
   return { stage: zu && STATIONEN.indexOf(p.stage) >= 0 && STATIONEN.indexOf(zu) > STATIONEN.indexOf(p.stage) ? zu : start.stage, meilensteine };
 }
 
+/**
+ * What goes back in the project when a booked print is removed or turns out to have failed: what it alone moved (PrintJob.moved).
+ * Another good print of the same kind has reached the same milestones, and the station that goes with a good final print; any other
+ * print that began keeps the project on "Druck". What stays belongs to that other print from now on (`erbe`).
+ */
+export function zurueckNach(pr: PrintJob, prints: readonly PrintJob[]): { zurueck?: NonNullable<PrintJob['moved']>; erbe?: PrintJob } | undefined {
+  const m = pr.moved; if (!pr.projectId || !m) return undefined;
+  const andere = prints.filter((x) => x.id !== pr.id && x.projectId === pr.projectId), wert = (s?: Project['stage']) => (s ? STATIONEN.indexOf(s) : -1), DRUCK = STATIONEN.indexOf('Druck');
+  const gut = andere.find((x) => x.status === 'fertig' && (x.result === 'erfolg' || x.result === 'nacharbeit') && x.kind === pr.kind), begann = andere.find((x) => x.status === 'läuft' || (x.status !== 'wartend' && x.status !== 'geplant' && !!x.startedAt));
+  const bleibt = m.to !== undefined && (wert(m.to) > DRUCK ? !!gut : !!begann), auf = !bleibt && begann && wert(m.to) > DRUCK && wert(m.from) < DRUCK ? 'Druck' as const : m.from;
+  const erbt: PrintJob['moved'] = { ...(bleibt ? { from: m.from, to: m.to } : auf !== m.from ? { from: m.from, to: auf } : {}), ...(gut && m.milestones?.length ? { milestones: m.milestones } : {}) }, an = gut ?? begann;
+  const zurueck = { ...(bleibt || !m.from ? {} : { from: auf, to: m.to }), ...(!gut && m.milestones?.length ? { milestones: m.milestones } : {}) };
+  // (the other one went on from there: its own first step then begins where this print found the project)
+  const am = an?.moved, erbe = an && (erbt.from || erbt.milestones) ? { ...an, moved: { ...am, ...(erbt.from ? { from: erbt.from, to: am?.to ?? erbt.to } : {}), ...(erbt.milestones ? { milestones: [...new Set([...(am?.milestones ?? []), ...erbt.milestones])] } : {}) } } : undefined;
+  return { ...(zurueck.from || zurueck.milestones ? { zurueck } : {}), ...(erbe ? { erbe } : {}) };
+}
+
 // ---- the line of a print in the history of its project ----
 /** `finishPrint`, `cancelPrint` and the correction write it, the diary (src/lib/projekttagebuch.ts) finds the print by it: title, grams and the end of the print. */
 export function verlaufszeile(p: Pick<PrintJob, 'name' | 'status' | 'result' | 'gramsUsed'>): { type: 'druck' | 'fehler'; title: string; detail: string } {
@@ -207,8 +215,16 @@ export function nochmal(v: VPrint, spools: readonly NSpool[], printerIds: readon
  * What a new print of a project most likely is like: its last one ("wie zuletzt"), instead of numbers nobody measured. Without a
  * project: the last print without one. undefined: there is none, the form then starts empty. The name is not taken over.
  */
+/** A print that failed and was entered afterwards says what it USED, not what was planned: 8 g after 20 minutes is no proposal for the next one. */
+export const ohnePlan = (p: PrintJob): boolean => !!p.takenAt && p.takenAt === p.finishedAt && (p.result === 'fehldruck' || p.status === 'abgebrochen') && pos(p.gramsPlanned) === pos(p.gramsUsed);
+/** … then the last one that worked, of the same project and kind or with the same name, knows grams and duration. */
+export function gutesVorbild(p: PrintJob, prints: readonly PrintJob[]): PrintJob | undefined {
+  const name = (x: PrintJob) => x.name.trim().toLowerCase(), t = (x: PrintJob) => ms(x.finishedAt) ?? 0;
+  const gut = prints.filter((x) => x.id !== p.id && x.status === 'fertig' && (x.result === 'erfolg' || x.result === 'nacharbeit') && pos(x.gramsPlanned)).sort((a, b) => t(b) - t(a));
+  return gut.find((x) => name(x) === name(p)) ?? (p.projectId ? gut.find((x) => x.projectId === p.projectId && x.kind === p.kind) : undefined);
+}
 export function wieZuletzt(projectId: string | undefined, prints: readonly PrintJob[], spools: readonly NSpool[], printerIds: readonly string[]): Druckvorlage | undefined {
   const t = (p: PrintJob) => ms(p.finishedAt) ?? ms(p.startedAt) ?? 0; let last: PrintJob | undefined;
-  for (const p of prints) if ((p.projectId ?? undefined) === projectId && !p.imported && !p.ignored && pos(p.gramsPlanned) && (!last || p.status === 'wartend' || t(p) >= t(last)) && !(last?.status === 'wartend' && p.status !== 'wartend')) last = p;
+  for (const p of prints) if ((p.projectId ?? undefined) === projectId && !p.imported && !p.ignored && !ohnePlan(p) && pos(p.gramsPlanned) && (!last || p.status === 'wartend' || t(p) >= t(last)) && !(last?.status === 'wartend' && p.status !== 'wartend')) last = p;
   return last && nochmal(last, spools, printerIds);
 }

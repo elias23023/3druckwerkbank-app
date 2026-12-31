@@ -54,6 +54,7 @@ plan: it fills `spoolId`, `gramsPlanned` and `parts` consistently and merges the
 - "Aufgebraucht ablegen?" is still offered by the store after a booking.
 
 ### Refusals (`error`)
+Die Dauer ist zu lang. Höchstens 30 Tage. /
 Diesen Drucker gibt es nicht mehr. / Auf „X“ läuft schon ein Druck. / „X“ ist als aufgebraucht abgelegt. Wähle eine andere Rolle. / Der Start liegt in der Zukunft. /
 Wann war der Druck fertig? / Das Ende liegt in der Zukunft. / Wie lange hat der Druck gedauert? / Der Druck läuft nicht mehr. / Wann hat der Druck begonnen? /
 Wie lange dauert der Druck? / Welche Rolle hast du gewechselt? / Diese Rolle ist nicht im Druck. / Diese Rolle gibt es nicht mehr. / Diese Rolle ist schon eingelegt. /
@@ -66,15 +67,21 @@ Whether a start is WISE (spool short, maintenance) is not refused: the reason is
 - `druckzeitFrage(pr, ausgang, now)` → `{ minuten, vergangen } | undefined`: a good result long before the time is up. Ask "Druckzeit 2 h übernehmen?"; yes → `extra.minutes = minuten`, no → leave it out.
 - `rolleLeerSatz(used, spool, fmtGrams)` → sentence or undefined, per spool.
 - `nochmal(pr, spools, printerIds)` → `Druckvorlage { name, kind, printerId?, versionId?, spoolId?, minutes, grams, parts?, hinweis? }`. **Show `hinweis`**: it says why the spool is another one, or that the old one does not hold enough. The colour never changes by itself.
+- A failure entered afterwards is no template for grams and minutes (`ohnePlan`): `gutesVorbild` finds the last good one, else the fields stay empty.
 - `wieZuletzt(projectId | undefined, prints, spools, printerIds)` → the same, or undefined. For a new print of a project ("wie zuletzt", with `undefined` the last print without one).
 - `materialVonDruck(pr, spools)` → euros of the filament, all parts. `druckStunden(pr)` as before.
 - `lib/druckbuchung`: `wechselVorschlag(pr, vonSpoolId, spools, now)` → `{ genutzt, rest }` grams for the sheet "Rolle gewechselt".
 
 ## 4. A finished print
 - `ergebnisVon(pr)` → `'erfolg'|'nacharbeit'|'fehldruck'|'abgebrochen'`; `druckMinuten(pr)` → minutes (0 = nobody knows); grams per spool: `teileVon(pr).map((x) => x.used)`.
-- Before saving: `vorschau(pr, korrigiert(pr, a), { spools, devices })`, for removing `vorschau(pr, undefined, { spools, devices })`, for a past print `vorschau(undefined, nachgetragen(n, 'x'), lager, n.endedAt)`;
-  then `vorschauSaetze(v, spools, devices, { grams: fmtGrams, dauer: (m) => fmtDuration(m) })` → `string[]` ("PLA Rot: 40 g zurück", "PLA Rot bleibt, wie sie ist: Der Rest wurde danach neu eingetragen."). Empty = no spool and no hours move.
-- `abgebucht(pr)`: did it take grams and hours? An imported print never did.
+- Before saving: `vorschau(pr, korrigiert(pr, a), { spools, devices })`, for removing `vorschau(pr, undefined, { spools, devices })`, for a past print `vorschau(undefined, nachgetragen(n, 'x'), lager)`;
+  then `vorschauSaetze(v, spools, devices, { grams: fmtGrams, dauer: (m) => fmtDuration(m) })` → `string[]` ("PLA Rot: 40 g zurück", "PLA Rot bleibt, wie sie ist: Der Rest wurde nach dem Druck neu eingetragen."). Empty = no spool and no hours move.
+- `abgebucht(pr)`: did it take grams and hours? An imported print did not, until somebody ticks "Von der Rolle abziehen" (`correctPrint(id, { abziehen: true })`); until then the life of the spool shows it without counting it (`nichtAbgezogen`), the need of the project counts it (the thing is printed).
+- **When grams left a spool** says `wegAm(pr, part)` (`druckteile`): the change of the spool, else the END of the print, never the moment of the booking. A rest weighed after that contains them already, also when the print is booked the morning after.
+- **What a print gave its printer** says `gutschrift(pr)`: with `takenAt` end minus start, for a print of the old version its estimate (its `finishedAt` is the moment of the booking). Never subtract `finishedAt − startedAt` by hand.
+- `over` is a debt of the print that found the spool empty: grams that come back to the spool pay it first (`Buchung.andere` holds those prints; `setzeDruck` writes them).
+- A step of the project falls back only if no other print stands for it (`zurueckNach` in `lib/buchung`).
+- After every pull the reservations of all spools and the state of all printers are derived from the prints once more (`heal` in `lib/live`): two devices never have to agree on them by adding.
 
 ## 5. Reasons (`lib/druckgrund`)
 `GRUENDE: { grund, wort }[]` in the order of the marks (Haftung, Ecken hoch, Fäden, Düse zu, Filament leer, anderes); several may be chosen: `pills pills--frei`.
@@ -83,7 +90,7 @@ Whether a start is WISE (spool short, maintenance) is not refused: the reason is
 With reasons given the store leaves no task "Ursache prüfen".
 
 ## 6. Input and words
-- `lib/zahl`: `dauer(text)` → minutes or undefined; understands `3h24`, `3:24`, `204`, `3 h 24 min`, `1,5 h`. `dauerText(min)` → "3 h 24 min" (into the field on blur).
+- `lib/zahl`: `dauer(text)` → minutes or undefined; understands `3h24`, `3:24`, `204`, `3 h 24 min`, `1,5 h`, `3 24`, `3.24`, `½ h`, `3 h und 24 min`; `1,5` alone is an hour and a half. More than `DAUER_HOECHSTENS` (30 days) is `zuLang(min)`: say it, never store it (the store refuses it, `normalizeState` cuts it). `dauerText(min)` → "3 h 24 min" (into the field on blur).
 - `lib/format`: `wann(iso, now)` → "heute 14:05", "gestern 22:00", "am 28.12. um 22:00", '–'. For every moment that may not be today ("Start gestern 22:00").
 
 ## 7. Rules

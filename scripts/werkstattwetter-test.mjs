@@ -55,6 +55,9 @@ try {
     const kurz = (a) => [a.antwort, a.detail, a.zahl], R = { precip: 2, precipProb: 90 }, kalt4 = { temp: 4, humidity: 95 };
     // rain is no damp air: the dew point decides, the rain is only named as what stands in the way
     assert.deepEqual(kurz(w(hours(() => ({ ...R, ...kalt4 })), kalt4)), ['Kurz lüften trocknet', 'Taupunkt 3 °C, Regen: Fenster nur kippen', '33 %'], 'cold rain: the air dries the room');
+    const S = { ...R, code: 73 };   // (a day of snow read "Regen: Fenster nur kippen")
+    assert.deepEqual(kurz(w(hours(() => ({ ...S, ...kalt4 })), kalt4)).slice(0, 2), ['Kurz lüften trocknet', 'Taupunkt 3 °C, Schnee: Fenster nur kippen']);
+    assert.deepEqual([w(hours(() => S), jetzt).antwort, w(hours((h) => (h < 15 ? R : S)), jetzt).antwort], ['Tagsüber nur Schnee', 'Tagsüber nur Regen und Schnee']);
     assert.deepEqual(kurz(w(hours(() => R), jetzt)), ['Tagsüber nur Regen', 'Taupunkt 11 °C. Fenster höchstens kippen', '55 %']);
     assert.deepEqual(kurz(w(hours(() => ({ gust: 60, ...kalt4 })), kalt4)), ['Zum Lüften zu stürmisch', 'Taupunkt 3 °C. Tagsüber Böen ab 50 km/h', '33 %'], 'a storm is a no, also with dry air');
     assert.deepEqual(kurz(w(hours((h) => (h === 12 ? { gust: 60 } : R)), jetzt)).slice(0, 2), ['Tagsüber nur Regen oder Sturm', 'Taupunkt 11 °C']);
@@ -65,6 +68,7 @@ try {
     // damp air: "kaum trockener" only when no hour brings drier air
     const heiss = { temp: 28, humidity: 68 }, ab18 = w(hours((h) => (h < 18 ? heiss : { temp: 20, humidity: 70 })), heiss, at(14)); assert.equal(ab18.detail, 'Taupunkt 22 °C. Trockener heute 18 Uhr (Taupunkt 14 °C). PETG, TPU und Nylon vorher trocknen.');
     assert.match(w(hours((h) => (h < 16 ? heiss : { temp: 15, humidity: 70, ...R })), heiss, at(14)).detail, /Trockener heute 16 Uhr bei Regen \(Taupunkt 10 °C\)/);
+    assert.match(w(hours((h) => (h < 16 ? heiss : { temp: 15, humidity: 70, ...S })), heiss, at(14)).detail, /Trockener heute 16 Uhr bei Schnee/);
     assert.match(w(hours((h) => (h >= 24 && h < 29 ? { temp: 18, humidity: 80 } : { temp: 22, humidity: 80 })), { temp: 22, humidity: 80 }, at(14)).detail, /Trockener morgen 0 Uhr \(/, 'by night too');
   });
   ok('luftAntwort: a forecast without hourly humidity', () => {
@@ -72,7 +76,7 @@ try {
     assert.deepEqual(w(ohne(), { temp: 9, humidity: 68 }), ['Jetzt lüften', 'Taupunkt 3 °C, trocknet die Werkstatt', '33 %'], 'a dry day is never called rain');
     assert.deepEqual(w(ohne(), jetzt), ['Jetzt lüften', 'Taupunkt 11 °C', '55 %']);
     assert.deepEqual(w(ohne(), { temp: 28, humidity: 68 }).slice(0, 2), ['Rollen zu', 'Taupunkt 22 °C. PETG, TPU und Nylon vorher trocknen.'], 'nothing is said about hours nobody knows');
-    assert.deepEqual(w(ohne((h) => (h < 15 ? R : {})), jetzt), ['Heute 15 Uhr lüften', 'Jetzt Taupunkt 11 °C, dann ohne Regen und Sturm', undefined]);
+    assert.deepEqual(w(ohne((h) => (h < 15 ? R : {})), jetzt), ['Heute 15 Uhr lüften', 'Jetzt Taupunkt 11 °C, dann trocken und ohne Sturm', undefined]);
     assert.equal(w(ohne(() => R), jetzt)[0], 'Tagsüber nur Regen');
   });
 

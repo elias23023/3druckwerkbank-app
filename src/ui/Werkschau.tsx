@@ -88,6 +88,9 @@ export function Werkschau({ reihe, gesamt, berichte, bald, offen, leer, onOpen, 
   const linie = useMemo(() => (amEnde ? neueste : Number.isFinite(jahr) ? jahreslinie(reihe, jahr) : undefined), [reihe, jahr, amEnde, neueste]);
   // the album over the shelf was turned: its piece comes into sight
   useEffect(() => { const i = offen ? reihe.findIndex((p) => p.id === offen) : -1; if (i < 0 || (i >= ab && i < bis)) return; gehe(i < ab ? i : i - stuecke + 1); }, [offen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ... and is the one the keyboard stands on when the album closes (the sheet gives the focus back to the shelf, not to this piece)
+  const zuletztOffen = useRef(offen);
+  useEffect(() => { const war = zuletztOffen.current; zuletztOffen.current = offen; if (offen) setFocus(offen); else if (war && brett.current?.contains(document.activeElement)) { setFocus(war); holen.current = war; } }, [offen]);
   const imBlick = linie?.punkte.filter((p) => p.i >= ab && p.i < bis) ?? [];
   const mehrAls = reihe.length > stuecke;
   // the keyboard: the shelf is one stop, the arrows walk piece by piece and take the shelf along

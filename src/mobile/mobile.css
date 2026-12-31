@@ -108,9 +108,6 @@
 .m-live .bl__text { gap: 7px; }
 .m-live .bl__titel { font-size: 17px; }
 .m-live .bl__fil { font-size: var(--g-12); color: var(--text-2); }
-.m-live__mehr { width: 100%; text-align: left; color: var(--text); }
-.m-live__mehr > svg { flex: none; transition: transform var(--t-fast); }
-.m-live__mehr[aria-expanded="true"] > svg { transform: rotate(90deg); }
 .m-live .bl-werte { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .m-live .bl-wert { padding: 9px 11px; }
 

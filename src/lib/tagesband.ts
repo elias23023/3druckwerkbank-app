@@ -47,8 +47,8 @@ export interface Bandwetter {
   stunden: readonly Wetterstunde[];
   /** the sun of today and the next days, as the forecast gives it */
   sonne: readonly { sunrise: string; sunset: string }[];
-  /** the best three hours of the solar plant, or without one the next dry, mild hours. `ende`: ms, the end of the last hour */
-  fenster?: { art: 'solar' | 'trocken'; start: number; ende: number; kwh?: number };
+  /** the window in which the next print gets its sun (sonnenfenster, src/lib/solarplan.ts; `prozent`: how much of it the plant carries), or without a plant the next dry, mild hours. `ende`: ms */
+  fenster?: { art: 'solar' | 'trocken'; start: number; ende: number; prozent?: number };
 }
 export interface Bandquelle {
   /** the prints that run (`laeufe`, src/lib/tagwerk.ts: the printer's own word where there is one) */
@@ -66,14 +66,13 @@ export interface Tagesband {
   /** undefined: nobody knows (no place, or the forecast does not reach now) */
   nacht?: Bandstueck[]; sonne: { x: number; art: 'auf' | 'unter'; zeit: string }[];
   regen: Bandregen[]; fenster?: Bandfenster;
-  /** the window lies beyond the band: one sentence for the head of the field ("Morgen ab 10:00 gutes Druckfenster, ≈ 5,1 kWh") */
+  /** the window lies beyond the band: one sentence for the head of the field ("Gutes Druckfenster morgen ab 10:00, 100 % Solarstrom") */
   spaeter?: string;
   ausserdem: Anstehend[];
   /** no event and no weather: there is nothing to draw */
   leer: boolean;
 }
 
-const zahl1 = new Intl.NumberFormat('de-AT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export function tagesband(q: Bandquelle, now: Date, ende = bandEnde(now.getTime())): Tagesband {
   const von = now.getTime(), bis = ende; const x = (t: number) => Math.min(1, Math.max(0, (t - von) / (bis - von)));
@@ -124,11 +123,12 @@ export function tagesband(q: Bandquelle, now: Date, ende = bandEnde(now.getTime(
   }
   let fenster: Bandfenster | undefined, spaeter: string | undefined; const f = w?.fenster;
   if (f && f.ende > von) {
-    const kwh = f.kwh === undefined ? '' : `≈ ${zahl1.format(f.kwh)} kWh`;
+    // (under half of the print it is still the best window there is, but no good one)
+    const anteil = f.prozent ? `${f.prozent} %` : 'unter 1 %', wort = (f.prozent ?? 0) >= 50 ? 'Gutes Druckfenster' : 'Druckfenster';
     const spanne = `${f.start <= von ? 'jetzt' : `${tagVor(f.start, von)}${uhr.format(f.start)}`} bis ${uhr.format(f.ende)}`;
     // (most of it must stand on the band: an hour that peeps in at the end says less than the sentence)
-    if (f.start < bis && (Math.min(bis, f.ende) - Math.max(von, f.start)) >= (f.ende - f.start) / 2 || f.start <= von) fenster = { von: x(f.start), bis: x(f.ende), art: f.art, text: f.art === 'solar' ? kwh : 'trocken', titel: f.art === 'solar' ? `Gutes Druckfenster ${spanne}, ${kwh} Solar (Schätzung)` : `Trocken, mild und ruhig ${spanne}` };
-    else spaeter = f.art === 'solar' ? `Gutes Druckfenster ${tagVor(f.start, von)}ab ${uhr.format(f.start)}, ${kwh}` : f.start < mitternacht(von, 2) ? `${tagVor(f.start, von) ? 'Morgen' : 'Heute'} ab ${uhr.format(f.start)} trocken und mild` : undefined;
+    if (f.start < bis && (Math.min(bis, f.ende) - Math.max(von, f.start)) >= (f.ende - f.start) / 2 || f.start <= von) fenster = { von: x(f.start), bis: x(f.ende), art: f.art, text: f.art === 'solar' ? `${anteil} Solar` : 'trocken', titel: f.art === 'solar' ? `${wort} ${spanne}, ${anteil} Solarstrom (Schätzung)` : `Trocken, mild und ruhig ${spanne}` };
+    else spaeter = f.art === 'solar' ? `${wort} ${tagVor(f.start, von)}ab ${uhr.format(f.start)}, ${anteil} Solarstrom` : f.start < mitternacht(von, 2) ? `${tagVor(f.start, von) ? 'Morgen' : 'Heute'} ab ${uhr.format(f.start)} trocken und mild` : undefined;
   }
   return { von, bis, punkte, laeufe, stunden: std, nacht, sonne: zeiten.filter((s) => s.at > von && s.at < bis).map((s) => ({ x: x(s.at), art: s.art, zeit: uhr.format(s.at) })), regen, fenster, spaeter, ausserdem, leer: !punkte.length && !laeufe.length && !w };
 }

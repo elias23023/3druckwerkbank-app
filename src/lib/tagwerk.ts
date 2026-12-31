@@ -87,13 +87,15 @@ export function laeufe(w: Pick<Werkstatt, 'prints' | 'devices'>, now: number, me
     const seit = l.at === undefined ? 0 : Math.max(0, now - l.at); if (seit > (l.state === 'RUNNING' ? STUMM_MS : STUMM_PAUSE_MS)) continue;
     const dev = w.devices.find((d) => d.kind === 'drucker' && (d.bambuId === m.id || `demo:${d.id}` === m.id));
     const zustand: Lauf['zustand'] = l.state === 'RUNNING' ? 'druckt' : l.state === 'PAUSE' ? 'pause' : 'beginnt';
-    const rest = zustand === 'druckt' && typeof l.remainingMin === 'number' && l.remainingMin >= 0 ? Math.max(0, l.remainingMin - seit / 60_000) : undefined;   // (counted from when it was said)
+    // The end is counted from when it was said, not from the caller's clock: pages that look every ten seconds and pages that
+    // look at the full minute named two ends for one print, a minute apart. The rest follows from the end.
+    const ende = zustand === 'druckt' && typeof l.remainingMin === 'number' && l.remainingMin >= 0 ? Math.max(now, (l.at ?? now) + l.remainingMin * 60_000) : undefined, rest = ende === undefined ? undefined : (ende - now) / 60_000;
     const anteil = typeof l.percent === 'number' ? Math.min(1, Math.max(0, l.percent / 100)) : undefined;
     const i = dev ? out.findIndex((x) => x.printerId === dev.id) : -1; const alt = i >= 0 ? out[i] : undefined;
     const druck: Pick<Lauf, 'name' | 'printId'> | undefined = alt ?? (dev && zustand !== 'beginnt' ? w.prints.filter((p) => p.status === 'läuft' && p.resultDue && p.printerId === dev.id).map((p) => ({ name: p.name, printId: p.id }))[0] : undefined);
     // (a printer that reports no rest keeps the estimate of its print; one that pauses or prepares has no end)
     const neu: Lauf = { name: druck?.name ?? dev?.name ?? 'Drucker', ...(druck?.printId ? { printId: druck.printId } : l.file ? { datei: l.file } : {}), printerId: dev?.id, anteil: anteil ?? alt?.anteil ?? 0, zustand,
-      restMin: zustand === 'druckt' ? rest ?? alt?.restMin : undefined, ende: zustand === 'druckt' ? (rest === undefined ? alt?.ende : now + rest * 60_000) : undefined };
+      restMin: zustand === 'druckt' ? rest ?? alt?.restMin : undefined, ende: zustand === 'druckt' ? ende ?? alt?.ende : undefined };
     if (i >= 0) out[i] = neu; else out.push(neu);
   }
   return out;
@@ -106,13 +108,15 @@ export const laufWort = (l: Lauf): string => (l.zustand === 'pause' ? 'pausiert'
 export interface Druckzeile { key: string; name: string; /** the print of the workshop, missing when only the printer knows it */ print?: PrintJob; printerId?: string; /** 0 to 100 */ pct: number; stand: string }
 /**
  * Every print that runs or waits for its result, with the numbers of `laeufe`: so the rows say what the band of the day and the
- * signs of the islands say. A print only the printer knows stands behind the ones of the workshop, under the name of its file.
+ * signs of the islands say. What needs the person comes first: a result to book, a printer that pauses, then the one that is
+ * done first. A print only the printer knows stands behind the ones of the workshop, under the name of its file.
  */
 export function druckzeilen(w: Pick<Werkstatt, 'prints' | 'devices'>, now: number, meldungen: Meldung[] = []): Druckzeile[] {
-  const lauf = laeufe(w, now, meldungen);
+  const lauf = laeufe(w, now, meldungen), zu = (p: PrintJob) => lauf.find((x) => x.printId === p.id);
+  const rang = (p: PrintJob) => (p.resultDue ? 0 : zu(p)?.zustand === 'pause' ? 1 : 2), ende = (p: PrintJob) => zu(p)?.ende ?? Infinity;
   return [
-    ...w.prints.filter((p) => p.status === 'läuft').map((p): Druckzeile => {
-      const l = lauf.find((x) => x.printId === p.id);
+    ...w.prints.filter((p) => p.status === 'läuft').sort((a, b) => rang(a) - rang(b) || (ende(a) === ende(b) ? 0 : ende(a) - ende(b))).map((p): Druckzeile => {
+      const l = zu(p);
       return { key: p.id, name: p.name, print: p, printerId: p.printerId, pct: l ? l.anteil * 100 : 100, stand: !l ? 'Ergebnis buchen' : p.resultDue ? `${laufWort(l)} · Ergebnis offen` : laufWort(l) };
     }),
     ...lauf.filter((l) => !l.printId).map((l, i): Druckzeile => ({ key: `d:${l.printerId ?? i}`, name: l.datei || l.name, printerId: l.printerId, pct: l.anteil * 100, stand: laufWort(l) })),

@@ -35,7 +35,7 @@ Vier Konten (eines mit Altbestand), eine große Werkstatt, eine gemeinsame, ein 
 
 ## Am Abend
 
-Nicht um 2 Uhr UTC (3 Uhr in Wien): Da sichert Hostinger. Hält etwas die Tabelle `users` oder `sessions` fest, bleibt die ganze Seite so lange bei 503 (G, mit 25 s Sperre; danach kam sie nach 5 s von selbst). Wer in dieser Zeit die Seite öffnet, liest „Wir bauen kurz um“, die Seite fragt alle fünf Sekunden von selbst nach.
+Nicht um 2 Uhr UTC (3 Uhr in Wien): Da sichert Hostinger. Hält etwas die Tabelle `users` oder `sessions` fest, bleibt die ganze Seite so lange bei 503 (G, mit 25 s Sperre; danach kam sie nach 5 s von selbst). Wer in dieser Zeit die Seite öffnet, liest „Wir bauen kurz um“, die Seite fragt alle fünf Sekunden von selbst nach. Steht dort nach zwei Minuten „Das dauert länger“, passt etwas an den Tabellen nicht: Laufzeit-Protokoll lesen.
 
 1. [ ] Sicherung der Datenbank von Hand anstoßen oder im hPanel nachsehen, von wann die letzte ist. Dauer hier 0,2 s (G), bei Hostinger (–).
 2. [ ] Jede Person: offene Eingaben fertig machen, Dateien nicht gerade jetzt hochladen. Ein Foto, das genau in der Pause gewählt wird, muss man noch einmal wählen (G). Haken und Texte warten von selbst (G).
@@ -59,7 +59,7 @@ Wird der Start mittendrin abgebrochen, einfach noch einmal starten. 24 Abbrüche
 
 ## Was die Leute merken
 
-- **Offener Tab:** läuft weiter, auch mit ungesendeten Haken; sie kamen 4 Sekunden nach dem Start an (G). Bis zum Neuladen stimmen die Bilder nicht: „Heute“ steht über der Tafel statt darauf, und es sind zwei Uhren zu sehen (G). Nach etwa einer halben Stunde, solange der Tab zu sehen ist: „Neue Version verfügbar“, „Neu laden“ (G). Neu laden geht sofort und behebt alles.
+- **Offener Tab:** läuft weiter, auch mit ungesendeten Haken; sie kamen 4 Sekunden nach dem Start an (G). Bis zum Neuladen stimmen die Bilder nicht: „Heute“ steht über der Tafel statt darauf, und es sind zwei Uhren zu sehen (G). Nach etwa einer halben Stunde, solange der Tab zu sehen ist: „Neue Version verfügbar“, „Neu laden“ (G). Neu laden geht sofort und behebt alles. **Vor dem ersten Arbeiten in der neuen Fassung jeden alten Tab auf jedem Gerät neu laden oder schließen:** Ein alter Tab kennt die neue Fassung nicht und schreibt beim nächsten Handgriff seinen alten Stand über die Werkstatt im Browser. Das Konto bleibt dabei heil (seit den Korrekturen der Runde 5, in Chromium mit altem und neuem Build geprüft): Der nächste Start nimmt den Stand aus dem Konto und sagt es. Was nur im alten Tab stand, liegt dann als Sicherung im Konto-Bogen.
 - **Neuer Aufruf:** gleich die neue Oberfläche, weiter angemeldet (G).
 - **Zwei Tabs, alt und neu, im selben Browser:** vier Haken abwechselnd gesetzt, alle vier im Konto (G).
 - **Eine Mail „Anmeldung mit einem neuen Gerät“** bekommt nur, wer sich neu anmeldet und vorher in diesem Browser nicht angemeldet war. Wer angemeldet ist und die Seite einmal öffnet, dessen Browser gilt danach als bekannt (G).

@@ -90,6 +90,12 @@ export function Toast() {
     });
     return () => { off(); if (timer !== undefined) { clearTimeout(timer); left = Math.max(0, left - (performance.now() - since)); } spend(step, left); };
   }, [step]);
+  // while a hint stands over the page of the phone, the page has room at its end to come out from under it (runde/handy.css)
+  const da = !!(toast || step || update);
+  useEffect(() => { const shell = da ? document.querySelector<HTMLElement>('.m-shell') : null; if (!shell) return;
+    /* room at the end only where the page rolls anyway: one that fits stays still */
+    const seite = shell.querySelector('.m-main'); if (seite && seite.scrollHeight <= seite.clientHeight + 1) return;
+    shell.dataset.hinweis = ''; return () => { delete shell.dataset.hinweis; }; }, [da]);
   const text = toast ? `${toast.text}${toast.undo ? `${/[.!?]$/.test(toast.text) ? '' : '.'} Rückgängig ist möglich.` : ''}` : step ? `${step.text} ${step.label}.` : update ? 'Neue Version verfügbar' : '';
   return (<>
     <Ansage text={text} />

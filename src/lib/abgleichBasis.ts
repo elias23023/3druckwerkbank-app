@@ -59,6 +59,8 @@ export function keepRecord(write: (text: string) => void, text: (bases?: Record<
 // The sync is putting foreign data into the store right now: nothing is recorded.
 let off = false;
 export const basesOff = (on: boolean) => { off = on; };
+/** The sync is putting what it loaded into the store: no change of this window. */
+export const loading = () => off;
 
 export interface BaseHost {
   /** Hears every change of the store with the state before it. */

@@ -46,8 +46,14 @@ const MARKE = /^\{"gehoert":(\{[^{}]*\}),/;
 export const gehoert = (text: string | null): Gehoert | undefined => { const m = text && MARKE.exec(text.slice(0, 200)); if (!m) return undefined; try { return JSON.parse(m[1]) as Gehoert; } catch { return undefined; } };
 /** The stored text as a plain local workshop, of no account. */
 export const ohneMarke = (text: string): string => text.replace(MARKE, '{');
+/**
+ * A build from before 31.12.2026 knows no mark. Its tab, left open over the update, goes on writing its whole old workshop here,
+ * beside a record this build has kept meanwhile: every change of that evening would read as taken back here. So the record says that
+ * a mark belongs beside it (`"marke":1`, at its start), and without one it is not believed (`verdeckt`).
+ */
+const WILL_MARKE = /^\{"userId":\d+,"wid":\d+,"rev":\d+,"marke":1[,}]/;
 /** Account and workshop a record speaks of (both stand at its start, whoever wrote it). */
-const belegt = (text: string | null): Gehoert => { const m = text && /^\{"userId":(\d+),"wid":(\d+)[,}]/.exec(text.slice(0, 80)); return m ? { u: Number(m[1]), w: Number(m[2]) } : {}; };
+export const belegt = (text: string | null): Gehoert => { const m = text && /^\{"userId":(\d+),"wid":(\d+)[,}]/.exec(text.slice(0, 80)); return m ? { u: Number(m[1]), w: Number(m[2]) } : {}; };
 type Obj = Record<string, unknown>;
 export interface Druckfassung { base: unknown; mine: unknown; theirs: unknown; merged: unknown }
 type Stand = { state: unknown; version?: number };
@@ -91,7 +97,7 @@ export function werkstattSpeicher(t: Traeger) {
   let text = '';                     // ... and its text
   let laenge = 0, dauer = 0, voll = false, zahl = 0, gemischt = false, da = false;
   let beleg: string | null = null;   // the record that belongs to the workshop of THIS window, whatever another one has put into the storage since
-  let marke = '', kopie: Gehoert | undefined;
+  let marke = '', kopie: Gehoert | undefined, verdeckt: Gehoert | undefined;
   const neueMarke = () => { const m = t.beleg ? belegt(beleg) : {}; return m.w ? JSON.stringify({ ...m, ...(t.frei?.() ? { frei: true } : {}) } satisfies Gehoert) : ''; };
   /** Puts the record of this window beside its workshop. Without room it goes: better none than the one of another window. */
   const belegDazu = () => { const k = t.beleg; if (!k || t.get(k) === beleg) return; if (beleg === null) t.remove(k); else try { t.set(k, beleg); } catch { beleg = null; t.remove(k); } };
@@ -110,8 +116,9 @@ export function werkstattSpeicher(t: Traeger) {
   const meins = () => { if (!wartet && steht && !voll && t.has(name) && (marke !== neueMarke() || t.get(name) !== text)) wartet = steht; schreibe(); };
   return {
     getItem: (k: string): Stand | null => {
-      name = k; const neu = t.get(k); da = false; beleg = t.beleg && neu !== null ? t.get(t.beleg) : null; kopie = gehoert(neu); marke = kopie ? JSON.stringify(kopie) : ''; if (neu === null) return null;
+      name = k; const neu = t.get(k); da = false; verdeckt = undefined; beleg = t.beleg && neu !== null ? t.get(t.beleg) : null; kopie = gehoert(neu); marke = kopie ? JSON.stringify(kopie) : ''; if (neu === null) return null;
       if (beleg !== null && kopie?.w && (kopie.w !== belegt(beleg).w || kopie.u !== belegt(beleg).u)) beleg = null;   // (the record of another workshop: not believed)
+      if (beleg !== null && !kopie && WILL_MARKE.test(beleg)) { verdeckt = belegt(beleg); beleg = null; }
       let v: Stand; try { v = JSON.parse(neu) as Stand; } catch { beleg = null; return null; }   // (a record beside a workshop nobody can read would say "all of it was deleted here")
       const mine = wartet ?? (voll ? steht : undefined); const b = basis;
       laenge = neu.length; text = neu; da = true; basis = steht = v; wartet = undefined;
@@ -130,13 +137,15 @@ export function werkstattSpeicher(t: Traeger) {
     /** The state as it was read stands in the storage already: the first hint after the start does not write it again. After a read that laid own changes over it, it is written now. */
     gelesen: (v: Stand) => { if (gemischt) { gemischt = false; wartet = v; war = t.has(name); schreibe(); } else if (!wartet && laenge) steht = basis = v; },
     /** The record that belongs to the workshop in this window. A window that follows the others takes the one beside their workshop, as long as that is the one it shows. */
-    get beleg() { if (t.beleg && t.frei?.() && t.get(name) === text) beleg = t.get(t.beleg); return beleg; },
+    get beleg() { if (t.beleg && !verdeckt && t.frei?.() && t.get(name) === text) beleg = t.get(t.beleg); return beleg; },
     /** Keeps this record (null: none) and makes sure the workshop it speaks of stands beside it. Throws when there is no room for it; the one from before then stays. */
-    setzeBeleg: (neu: string | null) => { if (!t.beleg) return; if (neu === null) { beleg = null; t.remove(t.beleg); } else { meins(); t.set(t.beleg, neu); beleg = neu; } if (marke !== neueMarke()) meins(); },
+    setzeBeleg: (neu: string | null) => { if (!t.beleg) return; verdeckt = undefined; if (neu === null) { beleg = null; t.remove(t.beleg); } else { meins(); t.set(t.beleg, neu); beleg = neu; } if (marke !== neueMarke()) meins(); },
     /** Another window has put its workshop into the storage. */
     get verdraengt() { const dort = t.get(name); return dort !== null && dort !== text; },
     /** Whose copy the storage held when it was read last (it says so even when the record is gone or speaks of another workshop). */
     get kopie() { return kopie; },
+    /** The workshop that was read is the one of an older build, over the one the record speaks of: whose that was. */
+    get verdeckt() { return verdeckt; },
     /** Was there a readable workshop when the storage was read last? */
     get gefunden() { return da; },
     get geschrieben() { return zahl; },

@@ -32,7 +32,7 @@ export function MStart({ now, look }: { now: Date; look: Look }) {
       {running.length === 0 ? <span className="muted small">Kein Druck läuft.</span> : running.map((z) => (
         <div key={z.key} className="m-row m-row--click" {...tipp(() => (z.print ? openSheet({ kind: 'druck', printId: z.print.id }) : navigate({ world: 'druck' })))}>
           <Werkstattlicht />
-          <div className="col grow" style={{ gap: 5 }}><div className="row row--between"><b className="small">{z.name}</b><b className="small" style={{ flex: 'none' }}>{fmtNum(z.pct)} %</b></div><Progress value={z.pct} /><span className="xs muted">{[z.stand === 'Ergebnis buchen' ? 'Zeit abgelaufen, Ergebnis buchen' : z.stand, devices.find((d) => d.id === z.printerId)?.name, projects.find((x) => x.id === z.print?.projectId)?.name].filter(Boolean).join(' · ')}</span></div>
+          <div className="col grow" style={{ gap: 5 }}><div className="row row--between"><b className="small m-zwei">{z.name}</b><b className="small" style={{ flex: 'none' }}>{fmtNum(z.pct)} %</b></div><Progress value={z.pct} /><span className="xs muted">{[z.stand === 'Ergebnis buchen' ? 'Zeit abgelaufen, Ergebnis buchen' : z.stand, devices.find((d) => d.id === z.printerId)?.name, projects.find((x) => x.id === z.print?.projectId)?.name].filter(Boolean).join(' · ')}</span></div>
           <IChevR className="muted m-row__pfeil" aria-hidden />
         </div>
       ))}

@@ -7,7 +7,7 @@ process.env.TZ = 'Europe/Vienna';
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
-const { druckEnde, verbrauchVorschlag, rolleLeerSatz, bleibendeEntwuerfe, entwuerfeZurueck, bilanz, projektbilanz, bilanzZeile, druckStunden, meilensteinNachDruck, bewegungBeimStart, bewegungNachDruck, nochmal, druckStatusWort } = await import('../src/lib/buchung.ts');
+const { druckEnde, verbrauchTeile, rolleLeerSatz, bleibendeEntwuerfe, entwuerfeZurueck, bilanz, projektbilanz, bilanzZeile, druckStunden, meilensteinNachDruck, bewegungBeimStart, bewegungNachDruck, nochmal } = await import('../src/lib/buchung.ts');
 const H = 3_600_000, T0 = Date.parse('2026-12-28T09:02:00Z');
 const iso = (t) => new Date(t).toISOString();
 const g = (n) => `${Math.round(n)} g`;
@@ -38,6 +38,7 @@ ok('a start in the future (clock was changed): no negative hours', e.hours === 0
 }
 
 // ---- the grams the sheet proposes (alltag-03) ----
+const verbrauchVorschlag = (...x) => verbrauchTeile(...x).reduce((a, b) => a + b, 0);
 const lauf = { startedAt: iso(T0), estimatedMinutes: 100, gramsPlanned: 120 };
 ok('came out or needs rework: the plan', verbrauchVorschlag(lauf, 'erfolg', T0 + 46 * 60_000) === 120 && verbrauchVorschlag(lauf, 'nacharbeit', T0 + 46 * 60_000) === 120 && verbrauchVorschlag(lauf, null, T0) === 120);
 ok('cancelled at 46 %: 55 of 120 g', verbrauchVorschlag(lauf, 'abgebrochen', T0 + 46 * 60_000) === 55, String(verbrauchVorschlag(lauf, 'abgebrochen', T0 + 46 * 60_000)));
@@ -77,8 +78,6 @@ const MS = ['Idee & Maße', 'Konstruktion', 'Testdruck', 'Anpassen', 'Finaldruck
 ok('a test print that came out: "Testdruck"', meilensteinNachDruck({ milestones: MS }, 'test', 'erfolg')?.id === 'm2');
 ok('a final print with rework: "Finaldruck", not "Testdruck"', meilensteinNachDruck({ milestones: MS }, 'final', 'nacharbeit')?.id === 'm4');
 ok('a failed print reaches nothing', meilensteinNachDruck({ milestones: MS }, 'test', 'fehldruck') === undefined);
-// (round 3, asked by the print world) the sheet of a print says "wartet auf Ergebnis" once its time is up
-ok('status word: running, due, booked, waiting, cancelled', druckStatusWort({ status: 'läuft' }) === 'läuft' && druckStatusWort({ status: 'läuft', resultDue: true }) === 'wartet auf Ergebnis' && druckStatusWort({ status: 'fertig', resultDue: true }, 'Erfolg') === 'Erfolg' && druckStatusWort({ status: 'fertig' }, '') === 'fertig' && druckStatusWort({ status: 'wartend' }) === 'wartend' && druckStatusWort({ status: 'abgebrochen' }) === 'abgebrochen');
 { // (review of round 3, buchung-4) a milestone without a string title, from a damaged backup: the booking must not throw
   let r, err = '';
   try { r = meilensteinNachDruck({ milestones: [{ id: 'x1', order: 0 }, { id: 'x2', order: 1, title: 5 }, ...MS.map((m) => ({ ...m, order: m.order + 2 }))] }, 'test', 'erfolg'); } catch (e) { err = String(e?.message ?? e); }
@@ -216,7 +215,7 @@ try {
   ok('store: "Rückgängig" of the emptying brings the form draft back', st().ui.drafts['aufgabe:p'] === 'Entwurf' && st().projects.length === 1);
   // (round 3) the step of a project asks the plan of the print world whether the start is locked (src/lib/startsperre.ts)
   {
-    const { startSperre } = await vite.ssrLoadModule('/src/lib/startsperre.ts');
+    const { startSperre, startWarnung } = await vite.ssrLoadModule('/src/lib/startsperre.ts');
     const { naechsterSchritt } = await vite.ssrLoadModule('/src/lib/naechsterSchritt.ts');
     const now = Date.parse('2026-12-29T08:00:00Z');
     const dev = [{ id: 'd1', name: 'A1', model: '', kind: 'drucker', status: 'bereit', location: '', hoursTotal: 0, maintenance: [] }];
@@ -227,6 +226,8 @@ try {
     ok('plan: 200 g planned on an empty spool locks the start with "200 g fehlen auf der Rolle"', zu(pr[0]) === '200 g fehlen auf der Rolle' && frei(pr[0]) === undefined, J([zu(pr[0]), frei(pr[0])]));
     const s1 = naechsterSchritt(pk, [], pr, zu), s2 = naechsterSchritt(pk, [], pr, frei);
     ok('step with the plan: "Rolle wechseln" while locked, "Start eintragen" once the spool holds enough', s1?.titel === 'Rolle wechseln' && s1.rolle === true && s1.printId === 'w1' && s2?.titel === 'Start eintragen' && !s2.gesperrt, J([s1, s2]));
+    const alt = [{ ...dev[0], maintenance: [{ id: 'm', title: 'Düse prüfen', due: '2026-12-01T08:00:00Z', done: false }] }], wz = { devices: alt, prints: pr, spools: sp(500) };
+    ok('plan: overdue maintenance locks nothing, but every start button can name it (Heute entered the start without a word)', startSperre(wz, now)(pr[0]) === undefined && startWarnung(wz, now)(pr[0]) === 'Wartung überfällig' && startWarnung({ ...wz, devices: dev }, now)(pr[0]) === undefined, J([startWarnung(wz, now)(pr[0])]));
     const aus = startSperre({ devices: [{ ...dev[0], status: 'offline' }], prints: pr, spools: sp(500) }, now);
     ok('step with the plan: printer offline → "Druck ansehen" with the reason', naechsterSchritt(pk, [], pr, aus)?.titel === 'Druck ansehen' && naechsterSchritt(pk, [], pr, aus)?.gesperrt === 'Drucker offline', J(naechsterSchritt(pk, [], pr, aus)));
   }

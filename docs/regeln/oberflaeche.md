@@ -83,4 +83,8 @@ Lies das, bevor du `src/App.tsx`, `src/router.ts`, `src/ui/**` (Bögen, Kopf, Su
 - Reine Regeln gehören nach `src/lib` mit einem Test `scripts/<name>-test.mjs`.
 
 ## Neu (noch einzuordnen)
-- (Platz für Regeln aus den Reparaturen der Runde 5.)
+- Handy: Eine Seite oder ein Bogen darf nie breiter sein als der Bildschirm, auch nicht mit langen Dateinamen und auf 320 px mit großer Schrift. `overflow-x: hidden` in `runde/handy.css` ist nur das Netz darunter: Rasterspalten heißen `minmax(0, 1fr)`, Namen dürfen umbrechen. Prüfen: `WASSER_APP=<build> node scripts/wasser/handy.mjs`.
+- Handy: Wo der Hinweis mit „Rückgängig“ steht, solange ein Bogen offen ist, rechnet `platzFuerHinweis` in `Sheet.tsx` (über dem Bogen oder über seinem Fuß, nie auf Knöpfen). Keine feste Lage für `.toast` am Handy setzen.
+- Bögen, die aus „Neu“ aufgehen, nehmen die schon getippten Worte als `titel` mit.
+- Tablet quer (Desktop-Hülle mit Finger): Zeilen, die etwas öffnen, sind 40 px hoch; eine neue gehört in den letzten Block von `runde/handy-breit.css`.
+- Den Namen eines AMS oder Slots schreiben nur `amsWort` und `fachName` samt der ganzen Geräteliste, denn zwei AMS können gleich heißen. Im Text heißt es Slot, nie Fach.

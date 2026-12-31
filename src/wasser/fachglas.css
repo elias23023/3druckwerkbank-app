@@ -10,7 +10,7 @@
     color: var(--day-ink);
     border-radius: 20px;
   }
-  :root [data-wasser] :is(.dp-summary > b, .solarplan__werte strong, .pflegeplan__kopf b,
+  :root [data-wasser] :is(.dp-summary > b, .solarplan__werte strong,
                           .modell__kopf strong, .rollendetail .rolleninfo > b:first-child) {
     font: 570 16px/1.2 var(--display);
     color: var(--day-ink);
@@ -56,15 +56,6 @@
   [data-wasser] .druckplan .dp-history + .dp-history { margin-block-start: 5px; }
   [data-wasser] .druckplan .dp-history + .dp-history { border-top: 0; }
   [data-wasser] .druckplan .dp-job:has(.dp-tools) .dp-details { box-shadow: var(--wg-auswahl); }
-  [data-wasser] .druck-stats { border-color: var(--wg-linie); }
-  [data-wasser] .druck-stats__kopf {
-    padding: 6px 12px;
-    background: var(--wg-platte);
-    border-radius: 18px;
-    box-shadow: var(--wg-rand);
-  }
-  [data-wasser] .druck-stats__kopf[aria-expanded="true"] { box-shadow: var(--wg-auswahl); }
-
   /* Eigene Mulden für Fach, Temperatur und Werkzeug. Keine Tönung der Rollen. */
   :root [data-wasser] :is(.ams > div, .bl-werte .bl-wert, .m-wx-werte .m-stat) {
     color: var(--day-ink);
@@ -79,14 +70,6 @@
   }
   [data-wasser] .bl-wert i { background: var(--wg-spur); }
   [data-wasser] .bl-wert u { background: linear-gradient(90deg, var(--wg-wasser), var(--wg-perle)); }
-  [data-wasser] .pflegeplan__zahlen span {
-    text-align: center;
-    background: var(--wg-mulde);
-    border-radius: 12px;
-    box-shadow: var(--wg-innen);
-    padding-block: 4px;
-  }
-  [data-wasser] .pflegeplan__zahlen b { font-family: var(--display); }
   [data-wasser] .pflegeplan .pflegeplan__name { padding-inline: 7px; }
   [data-wasser] .pflegeplan__name b { text-decoration-color: var(--wg-wasser); }
   [data-wasser] .pflegeplan__teil { border-color: var(--wg-linie); }
@@ -112,19 +95,10 @@
   [data-wasser] .rollenetikett[open] > summary { margin-bottom: 10px; }
 
   /* Wetterzeichen über der Insel und die gleichen Messwerte auf dem Handy. */
-  :root [data-wasser="desktop"] .ui .glass.wchip {
-    border-radius: 21px;
-    color: var(--day-ink);
-    text-shadow: var(--day-shade);
-    background: var(--wg-schimmer), rgba(var(--wg-grund),var(--k-feld)) !important;
-    box-shadow: var(--wg-rand) !important;
-    -webkit-backdrop-filter: var(--k-filter) !important;
-    backdrop-filter: var(--k-filter) !important;
-  }
+  /* (the first name has no element any more; it stays because it gives the whole list its weight) */
   :root [data-wasser] :is(.ui .glass.wchip, .m-wx-werte .m-stat > span, .modell__kopf strong) .ico {
     color: var(--wg-wasser);
   }
-  [data-wasser] .wchip b { font-family: var(--display); font-variant-numeric: lining-nums tabular-nums; }
   :root [data-wasser] .hours-mini > div,
   :root [data-wasser] .hours .hour {
     background: var(--wg-platte) !important;
@@ -144,6 +118,7 @@
     --wx-gut: #085638;
     --wx-grund: #eef6ff;
     --wx-gitter: #20395930;
+    --wx-jetzt: #16304a;
   }
   [data-wasser] .wx-spanne { background: var(--wg-spur); }
   [data-wasser] .solarplan__details { padding-inline: 4px; }
@@ -176,6 +151,7 @@
   }
   @media (hover: hover) {
     :root [data-wasser] :is(.panel .spool-grid, .m-card) button.rollenkarte:hover,
+    /* (the first name has no element any more; it stays because it gives the whole list its weight) */
     :root [data-wasser] :is(.druck-stats__kopf.druck-stats__kopf, .dp-details, .pflegeplan__name):hover {
       box-shadow: var(--wg-auswahl) !important;
     }

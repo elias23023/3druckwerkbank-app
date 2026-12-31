@@ -17,6 +17,14 @@
 /* the title changes with the step ("Neues Projekt · Einsatzbereiche"): it stays one line, so the progress line below it does not move */
 .sheet:has(.sheet__body > .steps) .sheet__head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
+/* on the phone the reason takes a line of its own, under the button, as soon as the two do not fit side by side */
+.m-shell .pf-rechts { flex-wrap: wrap-reverse; row-gap: 4px; }
+.m-shell .sheet__foot:has(.pf-rechts) { align-items: flex-start; }
+.m-shell .pf-rechts > .grund { flex: 0 1 auto; overflow-wrap: break-word; }
+/* the dates and the hours of "Weitere Details": as many beside each other as have 150 px */
+.m-shell .sheet .grid3.grid3--felder.grid3--felder { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.grid3--felder .input { min-width: 0; }
+
 /* step 1: "Als Idee speichern" with its sentence */
 .pf-idee { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pf-idee > .btn { flex: none; }

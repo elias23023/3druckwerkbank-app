@@ -23,10 +23,13 @@ assert.equal(sagt({ bereit: { name: 'Clip', projectId: 'p' } }).text, '„Clip�
 const p = (name, progress, mehr = {}) => ({ id: name, name, progress, stage: 'Druck', ...mehr });
 assert.equal(sagt({ projects: [p('A', 30), p('B', 80), p('C', 99, { archivedAt: 'x' }), p('V', 90, { isTemplate: true })] }).text, '„B“ ist bei 80 %. Zeit zum Weiterbauen.');
 // the turn of the year
-const jahr = { year: 2026, archived: 12, prints: 340 };
+const jahr = { year: 2026, started: 9, archived: 12, prints: 340 };
 assert.equal(sagt({ jahr, laeufe: [lauf('Clip', h(1))] }, new Date(2026, 11, 31, 9)).ziel.art, 'jahrbuch', 'on New Year’s Eve before what runs');
 assert.equal(sagt({ jahr, laeufe: [lauf('Clip', h(1))] }, new Date(2026, 11, 29, 9)).ziel.art, 'welt'); assert.equal(sagt({ jahr }, new Date(2027, 0, 3)).ziel.art, 'jahrbuch');
-assert.notEqual(sagt({ jahr: { ...jahr, archived: 0, prints: 0 } }, new Date(2026, 11, 31)).ziel.art, 'jahrbuch', 'an empty year has no picture');
+assert.notEqual(sagt({ jahr: { ...jahr, started: 0, archived: 0, prints: 0 } }, new Date(2026, 11, 31)).ziel.art, 'jahrbuch', 'an empty year has no picture');
+// (31.12.2026: a year of prints without a project was announced as a picture that does not exist)
+{ const nur = (prints) => sagt({ jahr: { ...jahr, started: 0, archived: 0, prints } }, new Date(2026, 11, 31)); assert.equal(nur(12).text, 'Dein Jahr 2026: 12 Drucke. Blättere darin.'); assert.equal(nur(1).text, 'Dein Jahr 2026: ein Druck. Blättere darin.'); assert.equal(nur(12).ziel.art, 'jahrbuch'); }
+assert.match(sagt({ jahr: { ...jahr, archived: 0 } }, new Date(2026, 11, 31)).text, /gibt es jetzt als Bild/, 'a project that was begun is on the picture');
 assert.notEqual(sagt({ jahr }).ziel.art, 'jahrbuch'); assert.deepEqual(rueckblick(new Date(2027, 0, 6)), { year: 2026, wende: false }); assert.equal(rueckblick(new Date(2027, 0, 7)), undefined);
 assert.deepEqual(sagt({ jahr }, new Date(2027, 0, 3)).ziel, { art: 'jahrbuch', jahr: 2026 }, 'the picture of the year the sentence speaks of, although the book has a newer one');
 // the time was an estimate: a print its printer still works on is not asked for

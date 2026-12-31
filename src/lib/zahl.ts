@@ -31,17 +31,28 @@ export function ganz(text: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): num
   return n === undefined ? undefined : Math.min(max, Math.max(min, Math.round(n)));
 }
 
+/** The longest print the app believes, in minutes: 30 days. More is a slip or a wrong paste, and a date reckoned with it can be none at all. */
+export const DAUER_HOECHSTENS = 30 * 1440;
+export const zuLang = (min: number | undefined): boolean => min !== undefined && min > DAUER_HOECHSTENS;
 /**
- * A duration as people write it, in whole minutes: "204", "3h24", "3:24", "3 h 24 min", "3,5 h", "45 min", "1d 2h", and what a
- * slicer shows ("3h 24m 12s"). A bare number is minutes, as the field always meant it. `undefined`: not readable, or nothing in it.
+ * A duration as people write it, in whole minutes: "204", "3h24", "3:24", "3 24", "3.24", "3 h und 24 min", "3,5 h", "3½ h", "1d 2h",
+ * and what a slicer shows ("3h 24m 12s"). A bare whole number is minutes, as the field always meant it; nobody means a minute and a
+ * half with "1,5": that is hours. `undefined`: not readable, or nothing in it. Never more than one minute above DAUER_HOECHSTENS
+ * (`zuLang`), so nothing that reckons with it can leave the calendar. The field shows how it was read (src/ui/Druckfelder.tsx).
  */
 export function dauer(text: unknown): number | undefined {
-  if (typeof text === 'number') return Number.isFinite(text) && text > 0 ? Math.max(1, Math.round(text)) : undefined;
+  const fertig = (m: number) => (m > 0 ? Math.min(DAUER_HOECHSTENS + 1, Math.max(1, Math.round(m))) : undefined);
+  if (typeof text === 'number') return Number.isNaN(text) ? undefined : fertig(text);
   if (typeof text !== 'string') return undefined;
-  const t = text.trim().toLowerCase().replace(/,(?=\d)/g, '.').replace(/\s+/g, ''); if (!t) return undefined;
-  const fertig = (m: number) => (Number.isFinite(m) && m > 0 ? Math.max(1, Math.round(m)) : undefined);
-  if (/^\d+(\.\d+)?$/.test(t)) return fertig(Number(t));
-  const uhr = /^(\d+):([0-5]?\d)(?::([0-5]?\d))?h?$/.exec(t); if (uhr) return fertig(Number(uhr[1]) * 60 + Number(uhr[2]) + Number(uhr[3] ?? 0) / 60);
+  // "ca. 3 h", "3 h, 24 min", "3 h und 24 min", "3 1/2 h"
+  const roh = text.trim().toLowerCase().replace(/^(?:ca\.?|circa|etwa|ungefähr|rund|~)\s*/, '').replace(/([a-zäöü.])\s*,\s*(?=\d)/g, '$1 ').replace(/\s+(?:und|u\.|\+)\s+/g, ' ').replace(/(\d)?\s*(½|1\/2|¼|1\/4|¾|3\/4)(?!\d)/g, (_, n: string | undefined, b: string) => `${n ?? 0}${b === '½' || b === '1/2' ? '.5' : b === '¼' || b === '1/4' ? '.25' : '.75'}`);
+  // hours and minutes with only a blank or a dot between them, as the example in the field shows it
+  const paar = /^(\d+)(?:\s+|\.)([0-5]\d)$/.exec(roh); if (paar) return fertig(Number(paar[1]) * 60 + Number(paar[2]));
+  if (/^\d+\s+\d/.test(roh) || /^\d+\.\d{3,}$/.test(roh)) return undefined;   // ("3 240", "1.234": minutes with a gap for the thousands? nobody can tell)
+  const t = roh.replace(/,(?=\d)/g, '.').replace(/\s+/g, ''); if (!t) return undefined;
+  if (/^\d+$/.test(t)) return fertig(Number(t));
+  if (/^\d+\.\d+$/.test(t)) return fertig(Number(t) * 60);
+  const uhr = /^(\d+):([0-5]?\d)(?::([0-5]?\d))?(?:h|std\.?|stunden)?$/.exec(t); if (uhr) return fertig(Number(uhr[1]) * 60 + Number(uhr[2]) + Number(uhr[3] ?? 0) / 60);
   const z = '(\\d+(?:\\.\\d+)?)', m = new RegExp(`^(?:${z}(?:d|t|tage?|tag))?(?:${z}(?:h|std|stunden?|stunde)\\.?)?(?:${z}(?:m|min|minuten?|minute)?\\.?)?(?:${z}(?:s|sek|sekunden?)\\.?)?$`).exec(t);
   if (!m || (m[1] === undefined && m[2] === undefined && m[3] === undefined && m[4] === undefined)) return undefined;
   return fertig(Number(m[1] ?? 0) * 1440 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) + Number(m[4] ?? 0) / 60);
