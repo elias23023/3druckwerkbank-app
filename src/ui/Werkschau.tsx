@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ArchiveReport, Project } from '../types';
 import { fmtDate, mehr } from '../lib/format';
-import { foto, jahre, jahresfenster, jahreslinie, klemme, lehren, plaetze } from '../lib/werkschau';
+import { foto, jahre, jahresfenster, jahreslinie, klemme, lehren, plaetze, zuletzt } from '../lib/werkschau';
 import { islandSrc } from '../scene/Island';
 import { navigate } from '../router';
+import { useNow } from '../lib/time';
 import { leseGrund, useNurLesen } from './Lesen';
 import { IArrowR, IChevL, IChevR, ISparkle, IStar } from './Icons';
 
@@ -26,10 +27,10 @@ export function Werktext({ p, report, alle }: { p: Project; report?: ArchiveRepo
   );
 }
 
-function Werk({ p, report, tab, wenige, onOpen, onFav }: { p: Project; report?: ArchiveReport; tab: boolean; wenige: boolean; onOpen: () => void; onFav: () => void }) {
+function Werk({ p, report, tab, wenige, offen, onOpen, onFav }: { p: Project; report?: ArchiveReport; tab: boolean; wenige: boolean; /** its report is open over the shelf */ offen: boolean; onOpen: () => void; onFav: () => void }) {
   const nurLesen = useNurLesen();
   return (
-    <div className="item item--click werk" role="button" tabIndex={tab ? 0 : -1} data-id={p.id} aria-label={`${p.name}, ${p.type.split(' / ')[0]}, abgeschlossen ${fmtDate(p.archivedAt)}${p.favorite ? ', Favorit' : ''}`} aria-keyshortcuts="F" onClick={onOpen}>
+    <div className={`item item--click werk${offen ? ' werk--offen' : ''}`} role="button" tabIndex={tab ? 0 : -1} data-id={p.id} aria-label={`${p.name}, ${p.type.split(' / ')[0]}, abgeschlossen ${fmtDate(p.archivedAt)}${p.favorite ? ', Favorit' : ''}`} aria-keyshortcuts="F" onClick={onOpen}>
       <Werkbild p={p} breit />
       <Werktext p={p} report={report} alle={wenige} />
       <button className="btn btn--icon btn--ghost werk__stern" tabIndex={-1} aria-label={p.favorite ? 'Favorit entfernen' : 'Als Favorit merken'} aria-pressed={!!p.favorite} disabled={nurLesen} {...leseGrund(nurLesen)} onClick={(e) => { e.stopPropagation(); onFav(); }}><IStar width={15} height={15} fill={p.favorite ? 'currentColor' : 'none'} /></button>
@@ -53,12 +54,18 @@ function Bald({ p }: { p: Project }) {
   );
 }
 
+/** The first place of the shelf, pale: where the picture, the sentence and the lesson of a finished piece will stand. */
+export function Blass() {
+  return <div className="werk werk--blass"><span className="werk__bild"><img src={islandSrc('ideen', 640)} alt="" draggable={false} /></span>
+    <span className="werk__text"><b className="werk__name">Dein erstes fertiges Projekt</b><span className="werk__satz">Mit Foto und einem Satz, wie es geworden ist.</span><span className="werk__hand">Und mit dem, was du dabei gelernt hast.</span></span></div>;
+}
+
 /**
  * The shelf of the Archiv: large pieces side by side, the line of the year under them (Runde 3d). The arrows, the months and
  * the years walk along it; nothing scrolls. The number of places follows the width and the size of the ARCHIVE, never the
  * number of hits, so nothing hops while a filter narrows.
  */
-export function Werkschau({ reihe, gesamt, berichte, bald, leer, onOpen, onFav }: { /** what passes the filter, oldest first */ reihe: Project[]; /** pieces in the whole archive */ gesamt: number; berichte: ReadonlyMap<string, ArchiveReport>; bald?: Project; /** nothing passes the filter */ leer: ReactNode; onOpen: (id: string) => void; onFav: (id: string) => void }) {
+export function Werkschau({ reihe, gesamt, berichte, bald, offen, leer, onOpen, onFav }: { /** what passes the filter, oldest first */ reihe: Project[]; /** pieces in the whole archive */ gesamt: number; berichte: ReadonlyMap<string, ArchiveReport>; bald?: Project; /** the piece whose report lies open over the shelf: the shelf walks along while its album is turned */ offen?: string; /** nothing passes the filter */ leer: ReactNode; onOpen: (id: string) => void; onFav: (id: string) => void }) {
   const box = useRef<HTMLDivElement>(null); const brett = useRef<HTMLDivElement>(null);
   const [breite, setBreite] = useState(1800);
   useLayoutEffect(() => { const el = box.current; if (!el) return; const ro = new ResizeObserver(() => setBreite(el.clientWidth)); ro.observe(el); setBreite(el.clientWidth); return () => ro.disconnect(); }, []);
@@ -68,13 +75,19 @@ export function Werkschau({ reihe, gesamt, berichte, bald, leer, onOpen, onFav }
   const schluessel = reihe.map((p) => p.id).join();
   const [war, setWar] = useState(schluessel); if (war !== schluessel) { setWar(schluessel); setVon(undefined); }   // (another filter, another piece: back to the newest end)
   const ab = klemme(von, reihe.length, stuecke), sicht = reihe.slice(ab, ab + stuecke), bis = ab + sicht.length;
-  const [gewaehlt, setGewaehlt] = useState<number>();
+  const [gewaehlt, setGewaehlt] = useState<number>();   // a year from the buttons
   const jahrliste = useMemo(() => jahre(reihe), [reihe]);
   // the line shows the year that was chosen while a piece of it is in sight, else the year of the newest piece on the shelf
   const jahrVon = (p?: Project) => new Date(p?.archivedAt ?? '').getFullYear();
   const jahr = gewaehlt !== undefined && sicht.some((p) => jahrVon(p) === gewaehlt) ? gewaehlt : jahrVon(sicht[sicht.length - 1]);
   const gehe = (ab: number, j?: number) => { setGewaehlt(j); setVon(klemme(ab, reihe.length, stuecke)); };
-  const linie = useMemo(() => (Number.isFinite(jahr) ? jahreslinie(reihe, jahr) : undefined), [reihe, jahr]);
+  // at the newest end the line runs over the last twelve months (src/lib/werkschau.ts, zuletzt), as long as the newest piece in sight stands on it
+  const now = useNow('minute'), heute = `${now.getFullYear()}-${now.getMonth()}`;
+  const neueste = useMemo(() => zuletzt(reihe, new Date()), [reihe, heute]); // eslint-disable-line react-hooks/exhaustive-deps
+  const amEnde = !!neueste && (gewaehlt === undefined || jahr !== gewaehlt) && neueste.punkte.some((p) => p.i === bis - 1);
+  const linie = useMemo(() => (amEnde ? neueste : Number.isFinite(jahr) ? jahreslinie(reihe, jahr) : undefined), [reihe, jahr, amEnde, neueste]);
+  // the album over the shelf was turned: its piece comes into sight
+  useEffect(() => { const i = offen ? reihe.findIndex((p) => p.id === offen) : -1; if (i < 0 || (i >= ab && i < bis)) return; gehe(i < ab ? i : i - stuecke + 1); }, [offen]); // eslint-disable-line react-hooks/exhaustive-deps
   const imBlick = linie?.punkte.filter((p) => p.i >= ab && p.i < bis) ?? [];
   const mehrAls = reihe.length > stuecke;
   // the keyboard: the shelf is one stop, the arrows walk piece by piece and take the shelf along
@@ -92,19 +105,21 @@ export function Werkschau({ reihe, gesamt, berichte, bald, leer, onOpen, onFav }
     <div className="werkschau" ref={box}>
       {reihe.length === 0 ? <div className="werkschau__nichts">{leer}</div> : (
         <div className="werkschau__brett" ref={brett} style={{ ['--plaetze' as string]: platz }} data-wenige={platz <= 3 || undefined} onKeyDown={tasten} role="group" aria-label="Werkschau: Pfeiltasten gehen am Regal entlang, Enter öffnet, F merkt als Favorit">
-          {sicht.map((p) => <Werk key={p.id} p={p} report={berichte.get(p.id)} tab={p.id === tabId} wenige={platz <= 3} onOpen={() => { setFocus(p.id); onOpen(p.id); }} onFav={() => onFav(p.id)} />)}
+          {sicht.map((p) => <Werk key={p.id} p={p} report={berichte.get(p.id)} tab={p.id === tabId} wenige={platz <= 3} offen={p.id === offen} onOpen={() => { setFocus(p.id); onOpen(p.id); }} onFav={() => onFav(p.id)} />)}
           {bald && bis === reihe.length ? <Bald p={bald} /> : null}
         </div>
       )}
       <div className="jahrgang" data-leer={!linie || undefined}>
         {mehrAls ? <button type="button" className="btn btn--icon" aria-label="Frühere Stücke" disabled={ab === 0} onClick={() => gehe(ab - stuecke)}><IChevL /></button> : null}
-        {jahrliste.length > 1 ? <div className="seg jahrgang__jahre">{jahresfenster(jahrliste, jahr).map((j) => <button key={j.jahr} type="button" aria-pressed={j.jahr === jahr} className={j.jahr === jahr ? 'on' : ''} title={`${j.jahr}: ${mehr(j.n, 'Projekt', 'Projekte')}`} onClick={() => gehe(j.letzt - stuecke + 1, j.jahr)}>{j.jahr}</button>)}</div>
+        {jahrliste.length > 1 || neueste ? <div className="seg jahrgang__jahre">{jahresfenster(jahrliste, jahr).map((j) => <button key={j.jahr} type="button" aria-pressed={!amEnde && j.jahr === jahr} className={!amEnde && j.jahr === jahr ? 'on' : ''} title={`${j.jahr}: ${mehr(j.n, 'Projekt', 'Projekte')}`} onClick={() => gehe(j.letzt - stuecke + 1, j.jahr)}>{j.jahr}</button>)}
+          {neueste ? <button type="button" aria-pressed={amEnde} className={amEnde ? 'on' : ''} title="Die letzten zwölf Monate" onClick={() => gehe(reihe.length)}>Zuletzt</button> : null}</div>
           : linie ? <b className="jahrgang__jahr">{jahr}</b> : null}
         {linie ? <div className="jahrgang__linie">
           <span className="jahrgang__weg" aria-hidden />
+          {linie.wechsel !== undefined ? <span className="jahrgang__wechsel" aria-hidden style={{ left: `${linie.wechsel}%` }} /> : null}
           {imBlick.length ? <span className="jahrgang__blick" aria-hidden style={{ left: `${imBlick[0].x}%`, width: `${imBlick[imBlick.length - 1].x - imBlick[0].x}%` }} /> : null}
           {linie.punkte.map((p) => <i key={p.id} aria-hidden className={`jahrgang__punkt${p.i >= ab && p.i < bis ? ' on' : ''}`} style={{ left: `${p.x}%` }} />)}
-          {linie.monate.map((m, i) => <button key={i} type="button" disabled={!m.n} title={m.n ? `${m.lang}: ${mehr(m.n, 'Projekt', 'Projekte')}` : undefined} aria-label={`${m.lang}, ${mehr(m.n, 'Projekt', 'Projekte')}`} onClick={() => gehe(m.erst ?? 0, jahr)}>{m.kurz}</button>)}
+          {linie.monate.map((m, i) => <button key={i} type="button" disabled={!m.n} title={m.n ? `${m.lang}: ${mehr(m.n, 'Projekt', 'Projekte')}` : undefined} aria-label={`${m.lang}, ${mehr(m.n, 'Projekt', 'Projekte')}`} onClick={() => gehe(m.erst ?? 0, amEnde ? undefined : jahr)}>{m.kurz}</button>)}
         </div> : <span className="grow" />}
         {mehrAls ? <button type="button" className="btn btn--icon" aria-label="Spätere Stücke" disabled={bis >= reihe.length} onClick={() => gehe(ab + stuecke)}><IChevR /></button> : null}
       </div>

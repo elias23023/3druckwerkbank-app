@@ -1,0 +1,31 @@
+// node scripts/zeitsuche-test.mjs   the time in a question about the past (src/lib/zeitsuche.ts), without a browser.
+process.env.TZ = 'Europe/Vienna';
+import { zeitfrage } from '../src/lib/zeitsuche.ts';
+let bad = 0; const J = JSON.stringify, ok = (name, good, info) => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name}${good ? '' : ` | ${J(info)}`}`); };
+const W = new Set('wann wie viel was welche ich habe hab hat haben den die der das ist sind war im am in vor von zu ein eine mein wurde'.split(' ')), jetzt = new Date(2027, 0, 29, 11, 0).getTime();
+const f = (q, t = jetzt) => { const z = zeitfrage(q, t, W); if (!z) return undefined; const s = (x) => { const d = new Date(x); return `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`; }; return [z.zeit ? `${s(z.zeit.von)}-${s(z.zeit.bis - 1)}` : 'zuletzt', z.nach, z.rest.join(' '), z.zeit?.wort ?? '']; };
+const soll = (q, ...e) => ok(`„${q}“`, J(f(q)) === J(e), f(q));
+soll('letzter Druck', 'zuletzt', 'druck', '', '');
+soll('was habe ich zuletzt gedruckt', 'zuletzt', 'druck', '', '');
+soll('wann habe ich den Clip gedruckt?', 'zuletzt', 'druck', 'clip', '');
+soll('Jänner', '1.1.2027-31.1.2027', 'alles', '', 'Jänner');
+soll('Feber', '1.2.2026-28.2.2026', 'alles', '', 'Februar 2026');
+soll('im Dezember gedruckt', '1.12.2026-31.12.2026', 'druck', '', 'Dezember 2026');
+soll('drucke märz 2025', '1.3.2025-31.3.2025', 'druck', '', 'März 2025');
+soll('5.1.', '5.1.2027-5.1.2027', 'alles', '', '5. Jänner');
+soll('31.12.', '31.12.2026-31.12.2026', 'alles', '', '31. Dezember 2026');
+soll('5. 1. 26', '5.1.2026-5.1.2026', 'alles', '', '5. Jänner 2026');
+soll('5. Jänner', '5.1.2027-5.1.2027', 'alles', '', '5. Jänner');
+soll('gestern', '28.1.2027-28.1.2027', 'alles', '', 'Gestern');
+soll('was habe ich vor drei Wochen gedruckt', '5.1.2027-11.1.2027', 'druck', '', 'Vor drei Wochen');
+soll('vor 2 tagen', '27.1.2027-27.1.2027', 'alles', '', 'Vor 2 Tagen');
+soll('vor einem Monat', '1.12.2026-31.12.2026', 'alles', '', 'Vor einem Monat');
+soll('letzte Woche', '18.1.2027-24.1.2027', 'alles', '', 'Letzte Woche');
+soll('letztes Jahr fertige Projekte', '1.1.2026-31.12.2026', 'projekt', '', '2026');
+soll('silvester', '31.12.2026-31.12.2026', 'alles', '', 'Silvester 2026');
+soll('kabelclips jänner', '1.1.2027-31.1.2027', 'alles', 'kabelclips', 'Jänner');
+soll('was habe ich heute gedruckt', '29.1.2027-29.1.2027', 'druck', '', 'Heute');
+for (const q of ['was heute', 'heute', 'wann ist der druck fertig', 'wird der druck heute fertig', 'version 1.2', 'v1.2.', 'maibaum', '32.1.', '30.2.', 'halter', 'letzte rolle', 'vor dem druck', 'was druckt gerade', '2031'])
+  ok(`„${q}“ is no question about the past`, f(q) === undefined, f(q));
+ok('29.2. is the one of the last leap year', f('29.2.')?.[0] === '29.2.2024-29.2.2024' && f('29.2.2025') === undefined, f('29.2.'));
+console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0);

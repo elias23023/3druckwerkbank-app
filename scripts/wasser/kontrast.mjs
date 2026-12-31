@@ -103,13 +103,13 @@ if (a.css) {                                                       // one elemen
     await p.locator('.sheet__foot .btn', { hasText: 'Weiter' }).click(); await p.waitForTimeout(900); await probe(p, col, 'Kachel: Titel', S('.sheet .tile b')); await probe(p, col, 'Kachel: klein', S('.sheet .tile small')); await h.closeSheet();
     await h.sheet('einstellungen'); await p.waitForTimeout(1000);
     await probe(p, col, 'Wahl: gewählt', S('.sheet .seg button.on')); await probe(p, col, 'Wahl: andere', S('.sheet .seg button:not(.on)')); await probe(p, col, 'Bogen: klein gedämpft', S('.sheet .xs.muted')); await probe(p, col, 'Bogen: Text', S('.sheet label.row')); await probe(p, col, 'Auswahlfeld: Text', S('.sheet .select'), 'value'); await h.closeSheet();
-    await h.go('#/druck'); await p.locator('.m-main [aria-label^="Drucker & Warteschlange"]').first().click(); await p.waitForTimeout(1200);
+    await h.go('#/mehr'); await p.locator('.m-kachel', { hasText: 'Geräte' }).click(); await p.waitForTimeout(1200);
     await probe(p, col, 'Reiter im Bogen: gewählt', S('.sheet .tabs button.on')); await probe(p, col, 'Reiter im Bogen: andere', S('.sheet .tabs button:not(.on)')); await probe(p, col, 'Bogenzeile: Titel', S('.sheet .item b')); await probe(p, col, 'Bogenzeile: gedämpft', S('.sheet .item .muted')); await h.closeSheet();
     await h.sheet('hinweise'); await p.waitForTimeout(1000); await probe(p, col, 'Etikett Achtung', S('.sheet .pill.pill--warn')); await probe(p, col, 'Etikett Konflikt', S('.sheet .pill.pill--bad')); await h.closeSheet();
     await h.sheet('suche'); await p.keyboard.type('sens'); await p.waitForTimeout(900); await probe(p, col, 'Suche: Gruppe', S('.cmd__group')); await probe(p, col, 'Suche: Treffer klein', S('.cmd__item small')); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     await h.go('#/heute'); await p.waitForTimeout(800); await probe(p, col, 'Hakenzeile', S('.m-main .m-row .col > span')); await probe(p, col, 'Hakenzeile: klein', S('.m-main .m-row .xs.muted'));
     await h.go('#/material'); await p.waitForTimeout(800); await probe(p, col, 'Filter gewählt', S('.m-main .pills .pill--on')); await probe(p, col, 'Filter andere', S('.m-main .pills .pill:not(.pill--on)'));
-    await h.go('#/druck'); await p.waitForTimeout(800); await p.locator('.m-main').evaluate((e) => { e.scrollTop = 99999; }); await p.waitForTimeout(400); await probe(p, col, 'Fußnote auf der Seite', S('.m-main > .xs, .m-main > p, .m-main > span').last());
+    await h.go('#/mehr'); await p.waitForTimeout(800); await p.locator('.m-main').evaluate((e) => { e.scrollTop = 99999; }); await p.waitForTimeout(400); await probe(p, col, 'Fußnote auf der Seite', S('.m-main > .m-leise').last());
     for (const [name, sel] of [['Hinweis: Text', '.toast > span'], ['Hinweis: Rückgängig', '.toast__undo']]) { await h.sheet('toast'); await probe(p, col, name, S(sel)); }   // (a toast of its own for each: it goes by itself after some seconds, and a measurement can take longer)
     await h.close();
   }

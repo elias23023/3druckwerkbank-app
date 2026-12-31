@@ -2,8 +2,9 @@
 //   Checks a deployed site after an upload (default: the staging site). With the test account of that site (mail in WBUSER,
 //   password in WBPW; neither is printed): which state it serves (<meta name="wb-stand">, compared with --stand or the local
 //   commit), day and night without failed pictures or errors, a wrong password is refused with 401, a file can be uploaded,
-//   read and deleted again. --ohne-konto: no sign-in at all, only what everybody may see (the page answers, the security
-//   headers are there, scripts are not handed out on a private site). Use only --ohne-konto against the live site.
+//   read and deleted again. --ohne-konto: no sign-in at all, only what everybody may see (the page answers, the
+//   security headers are there, the server has started and its tables fit, the build is the one named with --stand, scripts are
+//   not handed out on a private site). Use only --ohne-konto against the live site.
 //   Behind a proxy (the cloud sessions): NODE_USE_ENV_PROXY=1 in front, as for scripts/ws-api.mjs. Without --stand the site is
 //   compared with the local commit: after a commit that was not uploaded, name the uploaded one.
 import { execSync } from 'node:child_process';
@@ -19,6 +20,12 @@ ok('Kopfzeilen: CSP, nosniff, HSTS', /default-src/.test(h('content-security-poli
 if (flag('--ohne-konto')) {
   const page = await head.text(); const privat = !/name="wb-stand"/.test(page);
   console.log(privat ? 'private Seite: ohne Anmeldung ist nur die Anmeldeseite zu sehen' : `offene Seite, Stand ${/name="wb-stand" content="([^"]*)"/.exec(page)?.[1]}`);
+  // What a stranger sees looks well while everybody signed in gets errors, when the tables do not fit the program: the server says
+  // itself whether its start is through (`bereit`). A minute, because a table can be held for a moment.
+  let g = {}; let http = 0; const until = Date.now() + 60_000;
+  for (;;) { try { const r = await fetch(B + '/api/health', { cache: 'no-store' }); http = r.status; g = await r.json(); } catch { g = {}; } if ((http === 200 && g.bereit === true) || Date.now() > until) break; await new Promise((r) => { setTimeout(r, 3000); }); }
+  ok('der Server ist fertig gestartet, seine Tabellen passen', http === 200 && g.db === true && g.bereit === true, `${http}${g.db === false ? ', Datenbank nicht erreichbar' : g.bereit === undefined ? ', die Antwort nennt „bereit“ nicht (älterer Stand)' : g.bereit ? '' : ', noch nicht bereit: Laufzeit-Protokoll lesen'}`);
+  ok('Stand der Seite', !soll || g.stand === soll, `${g.stand || 'ohne Kennung'}${soll && g.stand !== soll ? ` statt ${soll}` : ''}`);
   if (privat) { const r = await fetch(B + '/api/workshops'); ok('ohne Anmeldung keine Daten', r.status === 401 || r.status === 403, String(r.status)); }
   console.log(bad ? `${bad} Prüfung(en) fehlgeschlagen` : 'alle Prüfungen bestanden'); process.exit(bad ? 1 : 0);
 }

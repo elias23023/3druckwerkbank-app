@@ -5,14 +5,17 @@ import { useShallow } from 'zustand/react/shallow';
 import { fmtDate, fmtNum, mehr } from '../lib/format';
 import { PanelColumn, Panel } from '../ui/Glass';
 import { Jahresfeld } from '../ui/Jahrbuch';
-import { Werkbild, Werkschau } from '../ui/Werkschau';
+import { Blass, Werkbild, Werkschau } from '../ui/Werkschau';
 import { archiveReports } from '../lib/jahrbuch';
 import { archivHeu, findet, wiederentdeckt } from '../lib/projektreihe';
 import { alsReihe, lehren, naechstes } from '../lib/werkschau';
+import { archivSatz } from '../lib/weltsatz';
+import { SPALTE } from '../ui/spalten';
 import { useNow } from '../lib/time';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { IArchive, ICopy, IHistory, IImage, IPlus, IStar, IX } from '../ui/Icons';
 import { navigate } from '../router';
+import { materialVon } from '../lib/druckteile.ts';
 
 type Wahl = { typ?: string; bereich?: string; material?: string; drucker?: string; tag?: string };
 /** From this many pieces on the shelf has filters: a handful is seen at a glance. */
@@ -24,7 +27,8 @@ function ImWerden({ running }: { running: Project[] }) {
   const vorn = [...running].sort((a, b) => b.progress - a.progress).slice(0, 4);
   return (
     <div className="archiv-leer">
-      <p>Jedes fertige Projekt bekommt hier seinen Platz: mit Foto, mit dem, was gut ging, und mit dem, was du gelernt hast. {running.length ? 'Auf dem Weg hierher:' : 'Das erste beginnt mit einer Idee.'}</p>
+      <Blass />
+      <p>{running.length ? 'Auf dem Weg hierher:' : 'Das erste beginnt mit einer Idee.'}</p>
       {vorn.length ? <div className="archiv-leer__reihe">
         {vorn.map((p) => <button key={p.id} type="button" className="item item--click werk werk--klein" onClick={() => navigate({ world: 'projekte', projectId: p.id })}>
           <Werkbild p={p} />
@@ -49,6 +53,8 @@ function Wiedersehen({ p, anlass, satz, onOpen }: { p: Project; anlass: string; 
 
 export function Archiv() {
   const { projects, savedReports, spools, prints, devices } = useStore(useShallow((s) => ({ projects: s.projects, savedReports: s.reports, spools: s.spools, prints: s.prints, devices: s.devices })));
+  // the report lies open over the shelf: its piece (the shelf walks along while the album is turned)
+  const offen = useStore((s) => (s.ui.sheet?.kind === 'bericht' ? s.reports.find((r) => r.id === (s.ui.sheet as { reportId: string }).reportId)?.projectId : undefined));
   const openSheet = useStore((s) => s.openSheet); const toggleFavorite = useStore((s) => s.toggleFavorite);
   const today = useNow('minute');
   const [q, setQ] = useState(''); const [fav, setFav] = useState(false); const [f, setF] = useState<Wahl>({});
@@ -62,7 +68,7 @@ export function Archiv() {
     else navigate({ world: 'projekte', projectId });
   };
   // materials and printers of a project, from its prints (reckoned once: search and the two selects read them)
-  const von = useMemo(() => { const m = new Map<string, { mat: string[]; dev: string[] }>(); for (const p of all) { const mine = prints.filter((x) => x.projectId === p.id); m.set(p.id, { mat: [...new Set(mine.map((x) => spools.find((s) => s.id === x.spoolId)?.material ?? x.material).filter(Boolean))] as string[], dev: [...new Set(mine.map((x) => devices.find((d) => d.id === x.printerId)?.name).filter(Boolean))] as string[] }); } return m; }, [all, prints, spools, devices]);
+  const von = useMemo(() => { const m = new Map<string, { mat: string[]; dev: string[] }>(); for (const p of all) { const mine = prints.filter((x) => x.projectId === p.id); m.set(p.id, { mat: [...new Set(mine.flatMap((x) => materialVon(x, spools)))] as string[], dev: [...new Set(mine.map((x) => devices.find((d) => d.id === x.printerId)?.name).filter(Boolean))] as string[] }); } return m; }, [all, prints, spools, devices]);
   const heu = useMemo(() => new Map(all.map((p) => [p.id, archivHeu(p, byProject.get(p.id), von.get(p.id)?.mat ?? [], von.get(p.id)?.dev ?? [])])), [all, byProject, von]);
   const reihe = useMemo(() => all.filter((p) =>
     (!fav || p.favorite) && (!f.tag || p.tags.includes(f.tag)) &&
@@ -82,11 +88,11 @@ export function Archiv() {
 
   return (
     <>
-      <Weltkopf title="Archiv" sub="Was du gemacht hast, und was du dabei gelernt hast." />
+      <Weltkopf title="Archiv" sub={archivSatz(projects, today)} />
 
-      <PanelColumn side="left" top="39%" bottom="auto" width="22%"><Jahresfeld /></PanelColumn>
+      <PanelColumn side="left" top="auto" bottom="43.6%" width={SPALTE}><Jahresfeld /></PanelColumn>
 
-      {fund ? <PanelColumn side="right" top="39%" bottom="auto" width="22%">
+      {fund ? <PanelColumn side="right" top="auto" bottom="43.6%" width={SPALTE}>
         <Wiedersehen p={fund.project} anlass={fund.anlass} satz={lehren(fund.project, byProject.get(fund.project.id))[0]} onOpen={() => openMemory(fund.project.id)} />
       </PanelColumn> : null}
 
@@ -108,7 +114,7 @@ export function Archiv() {
           {viele ? <button type="button" className="btn btn--sm" title="Das ganze Archiv auf einen Blick" onClick={() => openSheet({ kind: 'inseln', archiv: true })}><IImage width={14} height={14} /> Ganzes Archiv</button> : null}
         </div>}>
         {leer ? <ImWerden running={running} />
-          : <Werkschau reihe={reihe} gesamt={all.length} berichte={byProject} bald={all.length < 3 && !gefiltert ? naechstes(running) : undefined} onOpen={openMemory} onFav={toggleFavorite}
+          : <Werkschau reihe={reihe} gesamt={all.length} berichte={byProject} bald={all.length < 3 && !gefiltert ? naechstes(running) : undefined} offen={offen} onOpen={openMemory} onFav={toggleFavorite}
               leer={<p className="muted">Nichts gefunden. <button className="link" onClick={reset}>Suche und Filter zurücksetzen</button></p>} />}
       </Panel>
       <Spruchfeld />

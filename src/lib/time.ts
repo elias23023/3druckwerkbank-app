@@ -70,6 +70,7 @@ export function dayPhase(now: Date, sunrise?: string, sunset?: string): DayPhase
 }
 
 export function greeting(now: Date): string {
+  if (now.getMonth() === 0 && now.getDate() === 1) return 'Gutes neues Jahr';   // (for this one day, whatever the hour)
   const h = now.getHours();
   if (h < 5) return 'Gute Nacht';
   if (h < 11) return 'Guten Morgen';

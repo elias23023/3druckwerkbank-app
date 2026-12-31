@@ -9,9 +9,10 @@ import { weltAuswahl, weltVorwahl } from '../lib/projektwelt';
 import { islandSrc, ISLAND_META, FRAME_BOX } from '../scene/Island';
 import { navigate } from '../router';
 import { IFlag, ITrash, IArrowR, IArrowL } from '../ui/Icons';
+import { modellAdresse } from '../lib/projektmappe';
 import { useProjectPhotos } from './useProjectPhotos';
 
-type Draft = Pick<Project, 'name' | 'description' | 'type' | 'areas' | 'tags' | 'priority' | 'difficulty' | 'island' | 'requiredSpools' | 'plannedHours' | 'plannedStart' | 'plannedEnd' | 'difficultyReason'> & { customType?: string; customArea?: string; printerId?: string; photoDataUrl?: string; /** the stored draft had a picture that could not be kept (a draft holds no pictures) */ pictureDropped?: boolean;
+type Draft = Pick<Project, 'name' | 'description' | 'type' | 'areas' | 'tags' | 'priority' | 'difficulty' | 'island' | 'requiredSpools' | 'plannedHours' | 'plannedStart' | 'plannedEnd' | 'difficultyReason' | 'modelUrl' | 'modelLicence'> & { customType?: string; customArea?: string; printerId?: string; photoDataUrl?: string; /** the stored draft had a picture that could not be kept (a draft holds no pictures) */ pictureDropped?: boolean;
   /** the island world was chosen by hand / the world the form chose by itself: both steer the assistant only, travel with the draft and are never saved with the project */ weltSelbst?: boolean; weltAuto?: string };
 const blank = (): Draft => ({ name: '', description: '', type: '', areas: [], tags: [], priority: 2, difficulty: 2, island: { kind: 'bibliothek', libraryId: 'ideen', frame: { ratio: 'quer', offsetX: 0, offsetY: 0, zoom: 1, style: 'holz' } }, requiredSpools: [], plannedHours: undefined });
 const TYPE_HINT: Record<string, string> = { 'Reparatur / Ersatzteil': 'Etwas Kaputtes wieder nutzbar machen', 'Halterung / Befestigung': 'Perfekt angepasst, überall einsetzbar', 'Organizer / Aufbewahrung': 'Ordnung für Schublade und Werkbank', 'Werkzeug / Hilfsmittel': 'Helfer für die Werkstatt', 'Gehäuse / Elektronik': 'Schützen, ordnen, möglich machen', 'Mechanisches Bauteil': 'Zahnräder, Lager, Gelenke', 'Prototyp / Testteil': 'Schnell ausprobieren', 'Deko / Geschenk': 'Schönes für dich und andere', 'Modell / Miniatur': 'Maßstab und Details', 'Experiment / Neue Idee': 'Etwas noch nie Gedrucktes', 'Sonstiges / Universal': 'Passt in keine Schublade' };
@@ -71,7 +72,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
   const s = useStore();
   const existing = projectId ? s.projects.find((p) => p.id === projectId) : undefined;
   const key = `projekt:${projectId ?? 'neu'}`;
-  const [d, setD] = useState<Draft>(() => (existing ? undefined : (s.ui.drafts[key] as Draft | undefined)) ?? (existing ? { name: existing.name, description: existing.description, type: existing.type, areas: existing.areas, tags: existing.tags, priority: existing.priority, difficulty: existing.difficulty, island: existing.island, requiredSpools: existing.requiredSpools, plannedHours: existing.plannedHours, plannedStart: existing.plannedStart, plannedEnd: existing.plannedEnd, difficultyReason: existing.difficultyReason } : blank()));
+  const [d, setD] = useState<Draft>(() => (existing ? undefined : (s.ui.drafts[key] as Draft | undefined)) ?? (existing ? { name: existing.name, description: existing.description, type: existing.type, areas: existing.areas, tags: existing.tags, priority: existing.priority, difficulty: existing.difficulty, island: existing.island, requiredSpools: existing.requiredSpools, plannedHours: existing.plannedHours, plannedStart: existing.plannedStart, plannedEnd: existing.plannedEnd, difficultyReason: existing.difficultyReason, modelUrl: existing.modelUrl, modelLicence: existing.modelLicence } : blank()));
   const [step, setStep] = useState(existing ? 5 : 1);
   // a draft came back (only a new project keeps one): the form says so, and that its picture has to be chosen again
   const [restored, setRestored] = useState(() => { const dr = existing ? undefined : (s.ui.drafts[key] as Draft | undefined); return !!dr && !!(dr.name?.trim() || dr.description?.trim() || dr.type); });
@@ -185,6 +186,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
     const { printerId, photoDataUrl, pictureDropped, customType, customArea, weltSelbst, weltAuto, ...rest } = d;
     void printerId; void pictureDropped; void weltSelbst; void weltAuto;
     rest.type = customType?.trim() || d.type;
+    rest.modelUrl = modellAdresse(d.modelUrl); rest.modelLicence = rest.modelUrl ? d.modelLicence?.trim() || undefined : undefined;   // (a note about a licence belongs to its link)
     rest.areas = withArea(customArea?.trim() ?? '');
     const tmpl = MILESTONE_TEMPLATES[rest.type] ?? MILESTONE_TEMPLATES.default;
     const files = photoDataUrl ? [{ id: id('f'), name: 'Idee.jpg', kind: 'skizze' as const, createdAt: nowIso(), dataUrl: photoDataUrl }] : [];
@@ -232,6 +234,7 @@ export function ProjektForm({ projectId }: { projectId?: string }) {
         <>
           <Field label="Projektname *"><input className="input" value={d.name} onChange={(e) => upd({ name: e.target.value })} placeholder="z. B. Sensorhalter Garten" autoFocus={!existing} /></Field>
           <Field label="Kurze Beschreibung"><textarea className="textarea pf-text" rows={textRows(d.description)} value={d.description} onChange={(e) => upd({ description: e.target.value })} placeholder="Was soll entstehen, wofür, welche Anforderungen?" /></Field>
+          <Field label="Link zum Modell (optional)"><input className="input" type="url" inputMode="url" maxLength={2000} value={d.modelUrl ?? ''} onChange={(e) => upd({ modelUrl: e.target.value })} placeholder="z. B. Seite bei MakerWorld oder Printables" />{d.modelUrl?.trim() ? (modellAdresse(d.modelUrl) ? <input className="input" style={{ marginTop: 6 }} value={d.modelLicence ?? ''} maxLength={200} onChange={(e) => upd({ modelLicence: e.target.value })} placeholder="Lizenz, z. B. CC BY, nur privat" aria-label="Lizenz des Modells" /> : <span className="xs muted" role="status">Das ist keine Webadresse. Sie wird nicht gespeichert.</span>) : null}</Field>
           {!existing ? <Field label="Foto, Screenshot oder Skizze (optional)"><div className="row"><label className="btn btn--sm">Bild wählen …<input type="file" accept="image/*" className="datei-leise" aria-label="Bild wählen" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void photos.load('idea', f, photoDataUrl => upd({ photoDataUrl })); }} /></label>{d.photoDataUrl ? <img src={d.photoDataUrl} alt="" style={{ height: 48, borderRadius: 8 }} /> : null}</div></Field> : null}
           {!existing ? <div className="pf-idee"><button type="button" className="btn" disabled={!d.name.trim() || photos.reading} onClick={save}>Als Idee speichern</button><span className="xs muted">Ein Name reicht. Art, Bereich und Welt kannst du später nachtragen.</span></div> : null}
         </>

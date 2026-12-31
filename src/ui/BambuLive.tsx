@@ -17,6 +17,7 @@ import { AmsKlima, Druckuhr, SKALA, Zeigerblatt } from './Messing';
 import { Rollenfront } from './Filamentrolle';
 import { IPlus } from './Icons';
 import type { Device, Spool } from '../types';
+import { teileAusAuftrag } from '../lib/druckteile.ts';
 
 const pillOf = (l: BambuLive | null) => (!l?.state ? '' : l.state === 'FAILED' ? 'pill--bad' : l.state === 'PAUSE' ? 'pill--warn' : l.state === 'RUNNING' || l.state === 'FINISH' ? 'pill--ok' : '');
 const norm = (v: string) => v.trim().toLowerCase();
@@ -72,16 +73,23 @@ function Rolle({ t }: { t: BambuTray }) {
   return <span className="spoolsvg ams-front"><Rollenfront spool={{ initialGrams: 100, remainingGrams: t.empty ? 0 : Math.max(0, Math.min(100, t.remain ?? 100)), reservedGrams: 0, colorHex: t.color ?? '#777777' }} /></span>;
 }
 
+/** What belongs to a reported tray in the material, and the taps that bring it there. Used by the list below (phone, device sheet) and
+ *  by the AMS field of the world 3D-Druck (src/ui/AmsFeld.tsx). A spool with a tag is known by its mark, any other by material and colour. */
+export function useFachrollen() {
+  const { spools, upsertSpool, toast } = useStore(useShallow((s) => ({ spools: s.spools, upsertSpool: s.upsertSpool, toast: s.toast })));
+  const known = (t: BambuTray): Spool | undefined => (t.uid ? spools.find((sp) => sp.bambuUid === t.uid) : undefined) ?? (t.type ? spools.find((sp) => !sp.bambuUid && !sp.emptiedAt && norm(sp.material) === norm(t.type!) && (!t.color || norm(sp.colorHex) === t.color)) : undefined);
+  const take = (t: BambuTray, where: string) => { const g = t.grams ?? 1000; const farbe = farbeVon(t.code, t.color); upsertSpool({ id: t.uid ? `s-b${t.uid}` : id('s'), label: [t.name ?? t.type, farbe].filter(Boolean).join(' '), material: t.type ?? 'PLA', brand: t.tag ? 'Bambu Lab' : '', colorName: farbe, colorHex: t.color ?? '#cccccc', initialGrams: g, remainingGrams: trayRest(t) ?? g, reservedGrams: 0, location: '', tray: where, profile: t.tempMin && t.tempMax ? `${t.tempMin}–${t.tempMax} °C` : undefined, bambuUid: t.uid }); toast('Rolle ins Material übernommen'); };
+  /** how many trays hold a spool the material does not know */
+  const offen = (l: BambuLive) => [...(l.ams ?? []).flatMap((u) => u.trays), ...(l.ext ? [l.ext] : [])].filter((t) => !t.empty && t.type && !known(t)).length;
+  const alle = () => { const r = rollenUebernehmen('alle'); toast(r.neu || r.geaendert ? `${r.neu ? `${r.neu} ${r.neu === 1 ? 'Rolle' : 'Rollen'} angelegt` : ''}${r.neu && r.geaendert ? ', ' : ''}${r.geaendert ? `${r.geaendert} angeglichen` : ''}` : 'Das Material ist schon auf dem Stand der Drucker'); };
+  return { known, take, offen, alle };
+}
+
 /** Die Rollen im AMS (und außen), mit Farbe, Material und Rest. Eine Rolle lässt sich ins Material übernehmen, ihr Rest angleichen. */
 export function BambuAmsFeld({ d }: { d: BambuDevice }) {
-  const { spools, upsertSpool, toast } = useStore(useShallow((s) => ({ spools: s.spools, upsertSpool: s.upsertSpool, toast: s.toast })));
+  const { upsertSpool, toast } = useStore(useShallow((s) => ({ upsertSpool: s.upsertSpool, toast: s.toast }))), { known, take, alle, ...f } = useFachrollen();
   const l = d.live; const units: BambuAms[] = l?.ams ?? []; if (!l || (!units.length && !l.ext)) return null;
-  // a spool with a tag is known by its mark, any other by material and colour
-  const known = (t: BambuTray): Spool | undefined => (t.uid ? spools.find((sp) => sp.bambuUid === t.uid) : undefined) ?? (t.type ? spools.find((sp) => !sp.bambuUid && !sp.emptiedAt && norm(sp.material) === norm(t.type!) && (!t.color || norm(sp.colorHex) === t.color)) : undefined);
-  const rest = trayRest;
-  const take = (t: BambuTray, where: string) => { const g = t.grams ?? 1000; const farbe = farbeVon(t.code, t.color); upsertSpool({ id: t.uid ? `s-b${t.uid}` : id('s'), label: [t.name ?? t.type, farbe].filter(Boolean).join(' '), material: t.type ?? 'PLA', brand: t.tag ? 'Bambu Lab' : '', colorName: farbe, colorHex: t.color ?? '#cccccc', initialGrams: g, remainingGrams: rest(t) ?? g, reservedGrams: 0, location: where, profile: t.tempMin && t.tempMax ? `${t.tempMin}–${t.tempMax} °C` : undefined, bambuUid: t.uid }); toast('Rolle ins Material übernommen'); };
-  const offen = [...units.flatMap((u) => u.trays), ...(l.ext ? [l.ext] : [])].filter((t) => !t.empty && t.type && !known(t)).length;
-  const alle = () => { const r = rollenUebernehmen('alle'); toast(r.neu || r.geaendert ? `${r.neu ? `${r.neu} ${r.neu === 1 ? 'Rolle' : 'Rollen'} angelegt` : ''}${r.neu && r.geaendert ? ', ' : ''}${r.geaendert ? `${r.geaendert} angeglichen` : ''}` : 'Das Material ist schon auf dem Stand der Drucker'); };
+  const rest = trayRest, offen = f.offen(l);
   const tray = (t: BambuTray, unit: number, active: boolean) => {
     const where = trayOrt(unit, t.slot); const sp = known(t); const g = rest(t);
     return (
@@ -119,7 +127,7 @@ export function BambuAuftraege({ b, d, printerId }: { b: BambuState; d: BambuDev
   return (
     <div className="col" style={{ gap: 6 }}>
       {list.map((j, i) => <Auftrag key={j.id ?? i} b={b} j={j} now={now} done={!!j.id && (j.id.startsWith('demo-') || prints.some((p) => p.notes?.includes(`Bambu-Auftrag ${j.id}`)))}
-        onTake={printerId && j.id && j.status !== 4 ? () => importPrint({ printerId, name: j.title ?? 'Druck', kind: 'final', status: 'fertig', result: j.status === 3 ? 'fehldruck' : 'erfolg', estimatedMinutes: j.minutes ?? 60, startedAt: j.start, finishedAt: j.end ?? j.start ?? new Date().toISOString(), gramsPlanned: Math.round(j.grams ?? 0), gramsUsed: j.grams !== undefined ? Math.round(j.grams) : undefined, imported: true, notes: `Bambu-Auftrag ${j.id}` }) : undefined} />)}
+        onTake={printerId && j.id && j.status !== 4 ? () => importPrint({ printerId, name: j.title ?? 'Druck', kind: 'final', status: 'fertig', result: j.status === 3 ? 'fehldruck' : 'erfolg', estimatedMinutes: j.minutes ?? 60, startedAt: j.start, finishedAt: j.end ?? j.start ?? new Date().toISOString(), gramsPlanned: Math.round(j.grams ?? 0), gramsUsed: j.grams !== undefined ? Math.round(j.grams) : undefined, ...teileAusAuftrag(j.filaments), imported: true, notes: `Bambu-Auftrag ${j.id}` }) : undefined} />)}
       {!printerId ? <span className="xs muted">Zum Übernehmen in den Eingang den Drucker zuerst als Gerät anlegen.</span> : null}
     </div>
   );

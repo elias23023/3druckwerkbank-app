@@ -7,7 +7,7 @@ process.env.TZ = 'Europe/Vienna';
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
-const { druckEnde, verbrauchVorschlag, rolleLeerSatz, bleibendeEntwuerfe, entwuerfeZurueck, bilanz, projektbilanz, bilanzZeile, druckStunden, meilensteinNachDruck, stationBeimStart, nochmal, druckStatusWort } = await import('../src/lib/buchung.ts');
+const { druckEnde, verbrauchVorschlag, rolleLeerSatz, bleibendeEntwuerfe, entwuerfeZurueck, bilanz, projektbilanz, bilanzZeile, druckStunden, meilensteinNachDruck, bewegungBeimStart, bewegungNachDruck, nochmal, druckStatusWort } = await import('../src/lib/buchung.ts');
 const H = 3_600_000, T0 = Date.parse('2026-12-28T09:02:00Z');
 const iso = (t) => new Date(t).toISOString();
 const g = (n) => `${Math.round(n)} g`;
@@ -72,29 +72,41 @@ const F = { grams: g, eur: (n) => `${n.toFixed(2).replace('.', ',')} €`, hours
 ok('the line', bilanzZeile(bilanz([fertig('a'), fertig('b', { result: 'fehldruck', gramsUsed: 260 })], S, D, E), F) === '2 Drucke · 360 g · 4 h · ≈ 7,38 € · 1 Fehldruck (260 g)', bilanzZeile(bilanz([fertig('a'), fertig('b', { result: 'fehldruck', gramsUsed: 260 })], S, D, E), F));
 ok('nothing booked: no line', bilanzZeile(bilanz([], S, D, E), F) === undefined && bilanzZeile(bilanz([fertig('e', { status: 'läuft' })], S, D, E), F) === undefined);
 
-// ---- the project moves with its prints (alltag-09): only offers ----
+// ---- the project moves with its prints (runde 5, alltag-04): inside the start and the booking ----
 const MS = ['Idee & Maße', 'Konstruktion', 'Testdruck', 'Anpassen', 'Finaldruck', 'Montage'].map((title, order) => ({ id: 'm' + order, title, done: false, order }));
-ok('a test print that came out: "Testdruck"', meilensteinNachDruck({ milestones: MS }, 'test', 'erfolg')?.milestoneId === 'm2');
-ok('a final print with rework: "Finaldruck", not "Testdruck"', meilensteinNachDruck({ milestones: MS }, 'final', 'nacharbeit')?.milestoneId === 'm4');
-ok('a failed print offers nothing', meilensteinNachDruck({ milestones: MS }, 'test', 'fehldruck') === undefined);
+ok('a test print that came out: "Testdruck"', meilensteinNachDruck({ milestones: MS }, 'test', 'erfolg')?.id === 'm2');
+ok('a final print with rework: "Finaldruck", not "Testdruck"', meilensteinNachDruck({ milestones: MS }, 'final', 'nacharbeit')?.id === 'm4');
+ok('a failed print reaches nothing', meilensteinNachDruck({ milestones: MS }, 'test', 'fehldruck') === undefined);
 // (round 3, asked by the print world) the sheet of a print says "wartet auf Ergebnis" once its time is up
 ok('status word: running, due, booked, waiting, cancelled', druckStatusWort({ status: 'läuft' }) === 'läuft' && druckStatusWort({ status: 'läuft', resultDue: true }) === 'wartet auf Ergebnis' && druckStatusWort({ status: 'fertig', resultDue: true }, 'Erfolg') === 'Erfolg' && druckStatusWort({ status: 'fertig' }, '') === 'fertig' && druckStatusWort({ status: 'wartend' }) === 'wartend' && druckStatusWort({ status: 'abgebrochen' }) === 'abgebrochen');
 { // (review of round 3, buchung-4) a milestone without a string title, from a damaged backup: the booking must not throw
   let r, err = '';
   try { r = meilensteinNachDruck({ milestones: [{ id: 'x1', order: 0 }, { id: 'x2', order: 1, title: 5 }, ...MS.map((m) => ({ ...m, order: m.order + 2 }))] }, 'test', 'erfolg'); } catch (e) { err = String(e?.message ?? e); }
-  ok('milestones without a title are passed over, the next that fits is offered', !err && r?.milestoneId === 'm2', err || J(r));
+  ok('milestones without a title are passed over, the next that fits is offered', !err && r?.id === 'm2', err || J(r));
 }
 ok('the milestone is reached or skipped already, or the project rests: nothing', meilensteinNachDruck({ milestones: MS.map((m) => (m.id === 'm2' ? { ...m, done: true } : m)) }, 'test', 'erfolg') === undefined && meilensteinNachDruck({ milestones: MS, archivedAt: 'x' }, 'test', 'erfolg') === undefined && meilensteinNachDruck({ milestones: [] }, 'final', 'erfolg') === undefined);
-ok('station before "Druck": offered at the start', stationBeimStart({ stage: 'Idee' })?.stage === 'Druck' && stationBeimStart({ stage: 'Vorbereitung' })?.knopf === 'Station auf Druck stellen');
-ok('station at or past "Druck", or archived: nothing', !stationBeimStart({ stage: 'Druck' }) && !stationBeimStart({ stage: 'Qualität' }) && !stationBeimStart({ stage: 'Idee', archivedAt: 'x' }));
+ok('a start moves a project before "Druck" to "Druck", and no other', bewegungBeimStart({ stage: 'Idee' }).stage === 'Druck' && !bewegungBeimStart({ stage: 'Druck' }).stage && !bewegungBeimStart({ stage: 'Qualität' }).stage && !bewegungBeimStart({ stage: 'Idee', archivedAt: 'x' }).stage && !bewegungBeimStart({ stage: 'Idee', deletedAt: 'x' }).stage);
+{ const P = { id: 'p', stage: 'Druck', milestones: MS }, b = (x, pr, prints = []) => bewegungNachDruck({ ...P, ...x }, { id: 'd', kind: 'final', result: 'erfolg', ...pr }, prints), ids = (x) => x.meilensteine.map((m) => m.id).join();
+  ok('a good final print: "Finaldruck" and the open ones before it, and on to "Qualität"', ids(b()) === 'm0,m1,m2,m3,m4' && b().stage === 'Qualität', J(b()));
+  ok('a milestone that was skipped stays skipped', ids(b({ milestones: MS.map((m) => (m.id === 'm3' ? { ...m, skipped: true } : m)) })) === 'm0,m1,m2,m4');
+  ok('with rework: "Nacharbeit"; never backwards', b({}, { result: 'nacharbeit' }).stage === 'Nacharbeit' && b({ stage: 'Qualität' }, { result: 'nacharbeit' }).stage === undefined);
+  ok('another print of the project still waits: the station stays', b({}, {}, [{ id: 'e', projectId: 'p', status: 'wartend' }]).stage === undefined && b({}, {}, [{ id: 'e', projectId: 'q', status: 'wartend' }]).stage === 'Qualität');
+  ok('a test print: its milestone, the station stays on "Druck"', ids(b({}, { kind: 'test' })) === 'm0,m1,m2' && b({}, { kind: 'test' }).stage === undefined && b({ stage: 'Idee' }, { kind: 'test' }).stage === 'Druck');
+  ok('a failed print: printed it was, reached is nothing', ids(b({ stage: 'Planung' }, { result: 'fehldruck' })) === '' && b({ stage: 'Planung' }, { result: 'fehldruck' }).stage === 'Druck'); }
 
 // ---- planned again (alltag-06) ----
 const alt = { name: 'Regalhalter Final', kind: 'final', printerId: 'a1', versionId: 'v2', spoolId: 'weiss', estimatedMinutes: 300, gramsPlanned: 200 };
 const R = [{ id: 'schwarz', material: 'PETG', remainingGrams: 920, reservedGrams: 0 }, { id: 'weiss', material: 'PLA', remainingGrams: 0, reservedGrams: 0 }, { id: 'weiss2', material: 'PLA', remainingGrams: 1000, reservedGrams: 0 }];
 let n = nochmal(alt, R, ['mk4', 'a1']);
-ok('every field as it was; the empty spool is replaced by the first of the same material that holds enough', J(n) === J({ name: 'Regalhalter Final', kind: 'final', printerId: 'a1', versionId: 'v2', spoolId: 'weiss2', minutes: 300, grams: 200 }), J(n));
+ok('every field as it was; the empty spool is replaced by another one of the same material and colour, and that is said', J({ ...n, hinweis: undefined }) === J({ name: 'Regalhalter Final', kind: 'final', printerId: 'a1', versionId: 'v2', spoolId: 'weiss2', minutes: 300, grams: 200 }) && /derselben Farbe/.test(n.hinweis), J(n));
 n = nochmal(alt, [R[0], { ...R[1], remainingGrams: 250 }, R[2]], ['mk4']);
 ok('the spool still holds enough: it stays; the printer is gone: none', n.spoolId === 'weiss' && n.printerId === undefined, J(n));
+// (runde 5, alltag-14) PLA Grau with 140 g for 200 g was replaced by PLA Schwarz without a word
+{ const grau = { id: 'g', label: 'PLA Grau', material: 'PLA', colorHex: '#888888', remainingGrams: 140, reservedGrams: 0 }, schwarz = { id: 's', label: 'PLA Schwarz', material: 'PLA', colorHex: '#000000', remainingGrams: 900, reservedGrams: 0 }, w = nochmal({ ...alt, spoolId: 'g' }, [grau, schwarz], ['a1']), zwei = nochmal({ ...alt, spoolId: 'g' }, [grau, schwarz, { ...grau, id: 'g2', label: 'PLA Grau 2', remainingGrams: 800 }], ['a1']);
+  ok('another colour is never put in: the old spool stays, with the reason', w.spoolId === 'g' && w.hinweis === '„PLA Grau“ hat nur noch 140 g frei, gebraucht werden 200 g.', J(w));
+  ok('the same colour is, and it is said', zwei.spoolId === 'g2' && zwei.hinweis === '„PLA Grau“ hat nur noch 140 g frei. Vorgeschlagen ist „PLA Grau 2“ in derselben Farbe.', J(zwei));
+  ok('it holds enough: no word', nochmal({ ...alt, spoolId: 'g', gramsPlanned: 100 }, [grau, schwarz], ['a1']).hinweis === undefined);
+  ok('the spool of that time is gone: said, none chosen', /gibt es nicht mehr/.test(nochmal({ ...alt, spoolId: undefined, material: 'PLA' }, [grau], ['a1']).hinweis)); }
 ok('no spool of that material holds enough: the old one stays (the form then says so)', nochmal(alt, R.slice(0, 2), ['a1']).spoolId === 'weiss');
 
 // ---- the store ----
@@ -125,11 +137,12 @@ try {
   st().finishPrint(id, 'erfolg', 205);
   let pr = st().prints.find((x) => x.id === id), dev = st().devices.find((d) => d.id === 'a1');
   ok('store: booked 22 h after the start of a 5 h print: end = start + 5 h', Math.abs(Date.parse(pr.finishedAt) - (Date.parse(pr.startedAt) + 5 * H)) < 1000 && pr.booked && pr.gramsUsed === 205, J(pr));
-  ok('store: the line in the history carries the end of the print, not the moment of the booking', st().projects[0].history[0].title === 'Druck erfolgreich: Final' && st().projects[0].history[0].at === pr.finishedAt && st().projects[0].history[0].detail === '205 g verbraucht', J(st().projects[0].history[0]));
+  ok('store: the line in the history carries the end of the print, not the moment of the booking', st().projects[0].history.some((h) => h.title === 'Druck erfolgreich: Final' && h.at === pr.finishedAt && h.detail === '205 g verbraucht'), J(st().projects[0].history));
+  ok('store: and the project moved with it, inside the same step', st().projects[0].stage === 'Qualität' && st().projects[0].milestones.filter((m) => m.done).length === 5 && J(pr.moved) === J({ from: 'Idee', to: 'Qualität', milestones: ['m0', 'm1', 'm2', 'm3', 'm4'] }), J([st().projects[0].stage, pr.moved]));
   ok('store: the printer got 5 h, the spool lost 205 g and its reservation', near(dev.hoursTotal, 15, 0.01) && dev.status === 'bereit' && st().spools[0].remainingGrams === 95 && st().spools[0].reservedGrams === 0, J([dev.hoursTotal, st().spools[0]]));
   ok('store: 205 of 300 g printed, 95 g open and there: not blocked', !blockiert());
   st().undo();
-  ok('store: "Rückgängig" of the booking restores print, spool and hours', st().prints.find((x) => x.id === id).status === 'läuft' && st().spools[0].remainingGrams === 300 && st().devices.find((d) => d.id === 'a1').hoursTotal === 10);
+  ok('store: "Rückgängig" of the booking restores print, spool, hours and the project', st().projects[0].stage === 'Idee' && st().projects[0].milestones.every((m) => !m.done) && st().prints.find((x) => x.id === id).status === 'läuft' && st().spools[0].remainingGrams === 300 && st().devices.find((d) => d.id === 'a1').hoursTotal === 10);
 
   // failed early
   frisch(); id = plane(); starte(id, 3);
@@ -172,20 +185,13 @@ try {
   const rep = st().reports[0];
   ok('store: the report reckons 2 h at the 90 W of that printer (0,18 kWh) and 100 g at 20 € per kg', rep.printsTotal === 1 && rep.hours === 2 && rep.gramsUsed === 100 && rep.costEur === Math.round((2 + 0.18 * st().settings.pricePerKwh) * 100) / 100, J(rep));
 
-  // the station is offered at a start, from whichever button it is entered
+  // a start moves the station, from whichever button it is entered, and nothing is offered afterwards
   const { currentNotice } = await vite.ssrLoadModule('/src/lib/notice.ts');
   frisch(); id = plane();
   st().startNextPrint('a1');
-  let angebot = currentNotice();
-  ok('store: a start of a project on "Idee" offers the station, and sets nothing by itself', st().prints.find((x) => x.id === id).status === 'läuft' && angebot?.label === 'Station auf Druck stellen' && /„Idee“/.test(angebot.text) && st().projects[0].stage === 'Idee', J(angebot));
-  angebot.run();
-  ok('store: one tap sets the station to "Druck" and the offer is gone', st().projects[0].stage === 'Druck' && currentNotice() === null);
-  frisch(); id = plane();
-  st().startNextPrint('a1'); st().undo();
-  ok('store: the start taken back: the offer goes with it', st().prints.find((x) => x.id === id).status === 'wartend' && currentNotice() === null, J(currentNotice()));
-  frisch(); useStore.setState({ projects: [{ ...st().projects[0], stage: 'Druck' }] }); id = plane();
-  st().startNextPrint('a1');
-  ok('store: a project already on "Druck" gets no offer', currentNotice() === null);
+  ok('store: a start of a project on "Idee" sets the station to "Druck"', st().prints.find((x) => x.id === id).status === 'läuft' && st().projects[0].stage === 'Druck' && st().projects[0].history[0].title === 'Station: Druck' && currentNotice() === null, J([st().projects[0].stage, currentNotice()]));
+  st().undo();
+  ok('store: "Rückgängig" takes start and station back in one step', st().prints.find((x) => x.id === id).status === 'wartend' && st().projects[0].stage === 'Idee', st().projects[0].stage);
 
   // import and reset keep the spare parts; undo puts the form drafts and the date of the seed back
   frisch();
@@ -198,6 +204,12 @@ try {
   ok('store: import keeps the spare parts and drops the form draft', r.ok && !!st().ui.drafts[teil] && !('aufgabe:p' in st().ui.drafts), J(Object.keys(st().ui.drafts)));
   st().undo();
   ok('store: "Rückgängig" of the import brings the form draft and the date of the seed back', st().ui.drafts['aufgabe:p'] === 'Entwurf' && !!st().ui.drafts[teil] && st().seededAt === '2026-11-01T00:00:00.000Z', J([Object.keys(st().ui.drafts), st().seededAt]));
+  // adding a backup: what a spool holds back and whether a printer is busy follows from all prints together
+  { const vor = st(); const P = (id, x) => ({ id, name: id, kind: 'final', estimatedMinutes: 60, gramsPlanned: 80, queueOrder: 0, printerId: 'dr', spoolId: 'ro', status: 'wartend', ...x }), ro = { id: 'ro', label: 'R', material: 'PLA', brand: '', colorName: '', colorHex: '#ffffff', initialGrams: 1000, remainingGrams: 900, reservedGrams: 80, location: '' }, dr = { id: 'dr', name: 'D', model: '', kind: 'drucker', status: 'druckt', location: '', hoursTotal: 1, wattage: 1, maintenance: [] };
+    useStore.setState({ spools: [{ ...ro, reservedGrams: 0 }], devices: [{ ...dr, status: 'bereit' }], prints: [] });
+    const e = st().importJson(JSON.stringify({ version: 1, projects: [], devices: [dr], spools: [ro], prints: [P('d1', { status: 'läuft', startedAt: '2026-12-24T00:00:00.000Z' }), P('d2')] }), 'hinzufuegen');
+    ok('store: adding a backup, a spool and a printer that are here already fit to the prints that came', e.ok && st().spools[0].reservedGrams === 160 && st().devices[0].status === 'druckt', J([st().spools[0].reservedGrams, st().devices[0].status]));
+    useStore.setState({ spools: vor.spools, devices: vor.devices, prints: vor.prints }); }
   st().resetDemo();
   ok('store: an emptied workshop keeps the spare parts', !!st().ui.drafts[teil] && !('aufgabe:p' in st().ui.drafts), J(Object.keys(st().ui.drafts)));
   st().undo();
@@ -221,7 +233,7 @@ try {
   // (round 3) no browser dialog in the sheets of this part: the hint with "Rückgängig" or a question inside the sheet
   {
     const { readFileSync } = await import('node:fs');
-    const mit = ['src/forms/Kleine.tsx', 'src/forms/ProjektDetail.tsx', 'src/ui/About.tsx', 'src/ui/Sicherung.tsx', 'src/worlds/ProjektInnen.tsx'].filter((f) => /\b(confirm|alert|prompt)\(/.test(readFileSync(new URL('../' + f, import.meta.url), 'utf8')));
+    const mit = ['src/forms/DruckSheet.tsx', 'src/forms/NeuerDruckSheet.tsx', 'src/forms/GeraetSheet.tsx', 'src/forms/VersionSheet.tsx', 'src/forms/AbschliessenSheet.tsx', 'src/ui/Rollenteile.tsx', 'src/forms/ProjektDetail.tsx', 'src/ui/About.tsx', 'src/ui/Sicherung.tsx', 'src/worlds/ProjektInnen.tsx'].filter((f) => /\b(confirm|alert|prompt)\(/.test(readFileSync(new URL('../' + f, import.meta.url), 'utf8')));
     ok('no confirm(), alert() or prompt() in the booking sheets, the project sheet, the settings and the opened project', mit.length === 0, mit.join(', '));
   }
   // (review of round 3, buchung-4) foreign data: a milestone without a title gets one in normalizeState

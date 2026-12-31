@@ -115,6 +115,8 @@ pl = projectCarousel(reihe, 3, new Set());
 ok('nothing matches: no project island at all', sicht(pl).length === 0);
 pl = projectCarousel(reihe.slice(0, 2), 1, new Set(['a', 'b']));
 ok('two matches: one in the middle, one beside it', J(sicht(pl).sort()) === J(['a@16', 'b@50']) || J(sicht(pl).sort()) === J(['a@84', 'b@50']), J(sicht(pl)));
+{ const flach = projectCarousel(reihe, 0), hoch = projectCarousel(reihe, 0, undefined, () => 1), nb = (l) => l.find((x) => x.x === 84), fuss = (x, r) => x.y + (x.size * r) / 0.5625 / 2;
+  ok('a tall neighbour stands on the same line and is not higher than a tenth more', Math.abs(fuss(nb(flach), 0.7) - fuss(nb(hoch), 1)) < 0.05 && nb(hoch).size < 14 && Math.abs(nb(flach).y - 52) < 0.2); }
 ok('no project: only the six unseen main islands', projectCarousel([], 0).every((x) => x.world && x.opacity === 0));
 
 console.log(bad ? `\n${bad} FAILED` : '\nall passed'); process.exit(bad ? 1 : 0);

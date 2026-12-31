@@ -147,6 +147,8 @@ export function PrintsFull({ p }: { p: Project }) {
 
 /** Mit Konto landen Fotos und Dateien als echte Dateien auf dem Server, sonst als kleines Bild im Browser. */
 const upload = async (file: Blob, name: string) => (await import('../lib/live')).uploadFile(file, name);
+/** The server is not there (no network, or it is down), as opposed to a server that says no. */
+const serverFehlt = (e: unknown) => { const x = e as { kind?: string; status?: number } | null; return x?.kind === 'netz' || e instanceof TypeError || (x?.status ?? 0) >= 500; };
 const KIND: Record<string, FileRef['kind']> = { stl: 'stl', '3mf': '3mf', mp4: 'zeitraffer', webm: 'zeitraffer', mov: 'zeitraffer' };
 
 export function useAddPhoto(p: Project) {
@@ -161,8 +163,10 @@ export function useAddPhoto(p: Project) {
       const add = (dataUrl: string, size: number) => { s.addFile(p.id, { id: id('f'), name: file.name, kind: 'foto', createdAt: nowIso(), dataUrl, size }); s.addHistory(p.id, 'notiz', `Foto hinzugefügt: ${file.name}`); };
       try {
         const big = await new Promise<Blob | null>((ok) => draw(2000).toBlob(ok, 'image/jpeg', .86));
-        const up = big ? await upload(big, file.name) : null;
+        // Without a network the picture is kept in the browser, small, as without an account. The sync makes a file of it later (`moveNext`, src/lib/live.ts).
+        let weg = false; const up = big ? await upload(big, file.name).catch((e: unknown) => { if (!serverFehlt(e)) throw e; weg = true; return null; }) : null;
         if (up) add(up.url, up.size); else add(draw(640).toDataURL('image/jpeg', .8), file.size);
+        if (weg) s.toast('Keine Verbindung. Das Foto ist verkleinert gespeichert.');
       } catch (e) { s.toast(e instanceof Error ? e.message : 'Das Foto konnte nicht gespeichert werden.'); }
       URL.revokeObjectURL(url);
     };
@@ -180,7 +184,7 @@ export function useAddFile(p: Project) {
       const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
       s.addFile(p.id, { id: id('f'), name: file.name, kind: up.image ? 'foto' : KIND[ext] ?? 'sonstiges', createdAt: nowIso(), ...(up.image ? { dataUrl: up.url } : {}), url: up.url, size: up.size });
       s.addHistory(p.id, 'notiz', `Datei hinzugefügt: ${file.name}`);
-    } catch (e) { s.toast(e instanceof Error ? e.message : 'Die Datei konnte nicht hochgeladen werden.'); }
+    } catch (e) { s.toast(serverFehlt(e) ? `Keine Verbindung. „${file.name}“ wurde nicht gespeichert, versuche es später noch einmal.` : e instanceof Error ? e.message : 'Die Datei konnte nicht hochgeladen werden.'); }
   };
 }
 

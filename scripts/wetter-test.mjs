@@ -31,6 +31,32 @@ try {
     assert.equal(W.WEATHER_FIELDS, 3, 'a forecast stored with the old reading is fetched again');
   });
 
+  // ---- the service stamps a whole answer with one difference to world time, also beyond a change of the clocks (jahreswechsel-7)
+  const antwort = async (tag0, offset, name) => {
+    const t = [0, 1, 2, 3].map((i) => new Date(Date.parse(`${tag0}T00:00Z`) + i * 86400_000).toISOString().slice(0, 10)), stunden = t.flatMap((d) => Array.from({ length: 24 }, (_, h) => `${d}T${pad(h)}:00`));
+    const fest = (x) => new Date(Date.parse(x) + offset * 1000).toISOString().slice(0, 16);   // (an instant as the service writes it)
+    const viele = (v, n) => Array.from({ length: n }, () => v);
+    const j = { utc_offset_seconds: offset, current: { time: `${tag0}T10:00`, temperature_2m: 5, weather_code: 1, cloud_cover: 0, wind_speed_10m: 1, is_day: 1, precipitation: 0 },
+      hourly: { time: stunden, temperature_2m: stunden.map((s) => (Date.parse(`${s}:00Z`) - offset * 1000) / 3600_000), ...Object.fromEntries(['weather_code', 'precipitation_probability', 'precipitation', 'cloud_cover', 'shortwave_radiation', 'is_day', 'wind_speed_10m'].map((k) => [k, viele(0, stunden.length)])) },
+      daily: { time: t, sunrise: t.map((d) => fest(name[d] ? `${d}T${name[d][0]}Z` : `${d}T05:00Z`)), sunset: t.map((d) => fest(name[d] ? `${d}T${name[d][1]}Z` : `${d}T17:00Z`)), ...Object.fromEntries(['weather_code', 'temperature_2m_max', 'temperature_2m_min', 'daylight_duration', 'precipitation_sum', 'shortwave_radiation_sum'].map((k) => [k, viele(1, 4)])) } };
+    const echt = globalThis.fetch; globalThis.fetch = async () => ({ ok: true, json: async () => j });
+    try { return await W.fetchWeather({ name: 'Testort', lat: 48, lon: 15, tz: 'Europe/Vienna' }); } finally { globalThis.fetch = echt; }
+  };
+  for (const [was, tag0, offset, tag, auf, unter] of [
+    ['clocks go forward', '2027-03-26', 3600, '2027-03-29', '06:44', '19:21'],    // the sun of 29 March: 04:44 and 17:21 world time
+    ['clocks go back', '2027-10-29', 7200, '2027-11-01', '06:44', '16:41'],       // 1 November: 05:44 and 15:41 world time
+  ]) {
+    const w = await antwort(tag0, offset, tag === '2027-03-29' ? { [tag]: ['04:44', '17:21'] } : { [tag]: ['05:44', '15:41'] });
+    ok(`fetchWeather, ${was}`, () => {
+      const d = w.daily.find((x) => x.date === tag); assert.deepEqual([d.sunrise, d.sunset], [`${tag}T${auf}`, `${tag}T${unter}`], `${was}: the sun of the day after`);
+      for (const h of w.hourly) assert.equal(new Date(h.time).getTime() / 3600_000, h.temp, `${was}: ${h.time} is the hour the value belongs to`);
+      assert.equal(new Set(w.hourly.map((h) => h.time)).size, w.hourly.length, `${was}: every stamp once`);
+      assert.equal(w.current.time, `${tag0}T10:00`);
+    });
+  }
+  ok('nachUhr', () => { assert.equal(W.nachUhr('2027-07-01T10:00', undefined), '2027-07-01T10:00', 'an answer without its difference stays as it is'); assert.equal(W.nachUhr('2027-07-01T10:00', 7200), '2027-07-01T10:00'); assert.equal(W.nachUhr(null, 3600), 'null'); });
+  ok('himmelKurz: one line on the sign of the island', () => { for (const c of Object.keys(W.WMO)) assert(W.himmelKurz(Number(c)).length > 0 && W.himmelKurz(Number(c)).length <= 14, `${c}: ${W.himmelKurz(Number(c))}`); assert.equal(W.himmelKurz(1), 'klar'); assert.equal(W.himmelKurz(12345), ''); });
+
   ok('lichtAusStunden: a day without sunrise and sunset', () => {
     assert.deepEqual(W.lichtAusStunden(hours(), '2026-11-14'), ['2026-11-14T07:00', '2026-11-14T16:00'], 'the first and the last hour of light');
     assert.deepEqual(W.lichtAusStunden(hours(() => ({ isDay: false })), '2026-11-14'), ['2026-11-14T12:00', '2026-11-14T12:01'], 'polar night: still a time');

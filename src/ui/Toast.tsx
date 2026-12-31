@@ -57,7 +57,7 @@ function UndoKey() { return MAC ? <kbd className="toast__taste" aria-hidden>⌘Z
  * words, and most readers say nothing then.)
  */
 function Ansage({ text }: { text: string }) {
-  const route = useRoute(); const page = route.projectId ? useStore.getState().projects.find((p) => p.id === route.projectId)?.name : WORLDS.find((w) => w.id === route.world)?.label ?? 'Start';
+  const route = useRoute(); const page = route.projectId ? useStore.getState().projects.find((p) => p.id === route.projectId)?.name : WORLDS.find((w) => w.id === route.world)?.label ?? (route.world === 'mehr' ? 'Mehr' : 'Start');
   const [ort, setOrt] = useState(''); const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } setOrt(page ?? ''); }, [page]);
   return <>

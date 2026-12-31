@@ -24,6 +24,13 @@ export interface Werkstatt { prints: PrintJob[]; devices: Device[]; spools: Spoo
 
 export const FAST_LEER_G = 100;
 export const fastLeer = (sp: Pick<Spool, 'remainingGrams' | 'reservedGrams' | 'emptiedAt'>) => !sp.emptiedAt && Math.max(0, sp.remainingGrams - sp.reservedGrams) < FAST_LEER_G;   // (Runde 3, Material) a spool put away as used up is no longer "fast leer"
+/** Another spool of the same material and colour still holds enough: then the small rest is no news, it only keeps its own word on the shelf. */
+export const hatErsatz = (sp: Pick<Spool, 'id' | 'material' | 'colorHex'>, alle: readonly Pick<Spool, 'id' | 'material' | 'colorHex' | 'remainingGrams' | 'reservedGrams' | 'emptiedAt'>[]): boolean => {
+  const art = (x: Pick<Spool, 'material' | 'colorHex'>) => `${x.material ?? ''}|${x.colorHex ?? ''}`.toLowerCase().replace(/\s/g, ''), meine = art(sp);
+  return !!sp.material && !!sp.colorHex && alle.some((x) => x.id !== sp.id && !x.emptiedAt && x.remainingGrams - x.reservedGrams > FAST_LEER_G && art(x) === meine);
+};
+/** The spools one should be told about: nearly empty, and nothing of the same kind stands in for them (sign of the island, hints, shopping, search). */
+export const gehtAus = <S extends Pick<Spool, 'id' | 'material' | 'colorHex' | 'remainingGrams' | 'reservedGrams' | 'emptiedAt'>>(alle: readonly S[]): S[] => alle.filter((s) => fastLeer(s) && !hatErsatz(s, alle));
 export const ueberfaellig = (m: Pick<MaintenanceItem, 'done' | 'due'>, now: number) => !m.done && new Date(m.due).getTime() < now;
 
 const zahl = new Intl.NumberFormat('de-AT', { maximumFractionDigits: 0 });
@@ -143,7 +150,7 @@ export function lebenszeichen(w: Werkstatt, now: number, meldungen: Meldung[] = 
   const lauf = laeufe(w, now, meldungen);
   const faellig = w.prints.filter((p) => p.status === 'läuft' && p.resultDue);
   const wartung = w.devices.flatMap((d) => d.maintenance.filter((m) => ueberfaellig(m, now)));
-  const leer = w.spools.filter(fastLeer);
+  const leer = gehtAus(w.spools);
   // in the order of urgency: what waits for you now, what happens now, what is overdue, what runs short
   const alle: Schild[] = [];
   if (faellig.length) alle.push({ insel: 'druck', anlass: 'ergebnis', color: BERNSTEIN, text: faellig.length === 1 ? 'Ergebnis buchen' : `${zahl.format(faellig.length)} Ergebnisse buchen` });

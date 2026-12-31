@@ -5,3 +5,5 @@
  * no text gives an empty line: String() of a foreign value can throw ({ toString: 1 }).
  */
 export const oneLine = (t) => (typeof t === 'string' ? t : '').replace(/[\u00ad\u061c\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+/** What somebody typed, as a name in one of our own mails: one line, and no address of a page (`instead` then). */
+export const asName = (t, instead) => { const x = oneLine(t); return !x || /:\/\/|\S\.[a-z]{2,}/i.test(x) ? instead : x; };

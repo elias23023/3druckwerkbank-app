@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import type { Spool } from '../types';
 import { useBambu } from '../lib/bambu';
 import { fmtGrams, mehr } from '../lib/format';
 import { useMaterialbestand, useTrocknung } from '../lib/material';
@@ -11,10 +12,17 @@ import { availableGrams, useStore } from '../store';
 import { BambuBibliothek } from '../ui/BambuLive';
 import { Einkaufsfeld, useEinkauf } from '../ui/Einkaufszeilen';
 import { Spruchfeld, Weltkopf } from '../ui/Felder';
-import { Rollenkarte } from '../ui/Filamentrolle';
+import { Filamentrolle, Rollenkarte } from '../ui/Filamentrolle';
 import { Panel, PanelColumn } from '../ui/Glass';
 import { ICart, IPlus, ISpool } from '../ui/Icons';
 import { Regal } from '../ui/Regal';
+import { HAUPT_BREITE, HAUPT_LINKS, SPALTE } from '../ui/spalten';
+
+/** The shelf reaches from the left edge to where the main field of the other worlds ends: the gap to the right column is theirs. */
+const REGAL_BREITE = `calc(${HAUPT_LINKS} + ${HAUPT_BREITE} - 3.2%)`;
+/** The empty shelf shows pale what will stand there: five spools, how full and in which colour. */
+const BLASS = [['#efeee8', 1000], ['#2f7a4a', 760], ['#9a6a3c', 880], ['#2f4a8a', 420], ['#1b1b1f', 940]] as const;
+const blasseRolle = (colorHex: string, remainingGrams: number): Spool => ({ id: `blass-${colorHex}`, label: '', material: 'PLA', brand: '', colorName: '', colorHex, initialGrams: 1000, remainingGrams, reservedGrams: 0, location: '' });
 
 /** Shelf or list (from 11 spools on, when the shelf's names grow short): the choice stays in this browser. The keys are older than the names. */
 type Ansicht = 'wand' | 'karten';
@@ -53,11 +61,11 @@ export function Material() {
 
   return (
     <>
-      <Weltkopf title="Material" sub={spools.length ? `${mehr(spools.length, 'Rolle', 'Rollen')}, ${fmtGrams(bestand)} frei${reserviert ? `, dazu ${fmtGrams(reserviert)} reserviert` : ''}` : 'Filamente. Werkstoffe. Möglichkeiten.'}>
+      <Weltkopf title="Material" sub={spools.length ? `${mehr(spools.length, 'Rolle', 'Rollen')}, ${fmtGrams(bestand)} frei${reserviert ? `, dazu ${fmtGrams(reserviert)} reserviert` : ''}` : 'Dein Regal ist noch leer.'}>
         <button type="button" className="btn btn--sm material-rat" onClick={() => openSheet({ kind: 'materialrat' })}>Welches Material wofür?</button>
       </Weltkopf>
 
-      <Panel title="Regal" icon={<ISpool />} className="panel--haupt rollenpanel" style={{ left: '3.2%', top: alle.length ? viele ? '58%' : '60%' : '72%', bottom: '10.5%', width: '67.6%' }} delay={60}
+      <Panel title="Regal" icon={<ISpool />} className="panel--haupt rollenpanel" style={{ left: '3.2%', top: alle.length ? viele ? '58%' : '60%' : '64%', bottom: '10.5%', width: REGAL_BREITE }} delay={60}
         right={alle.length ? <div className="row rollenkopf">
           {viele ? <>
             <input className="input" type="search" placeholder="Suchen …" aria-label="Rollen durchsuchen" value={q} onChange={(e) => { setAbgelegt(false); setQ(e.target.value); }} />
@@ -74,7 +82,7 @@ export function Material() {
           {weg.length ? <button className="rollenfuss__weg" aria-pressed={abgelegt} onClick={() => setAbgelegt(!abgelegt)}>{abgelegt ? 'Zurück zum Regal' : `Aufgebraucht (${weg.length})`}</button> : null}
         </div> : undefined}>
         <div ref={oben} className="rollenoben" />
-        {alle.length === 0 ? <div className="regal regal--mittel"><div className="regal__brett regal-leer"><p className="small">Noch keine Rolle im Regal. Mit deinen Rollen siehst du auf einen Blick, was da ist und was knapp wird.</p><button className="btn btn--primary btn--sm" onClick={() => openSheet({ kind: 'spule' })}><IPlus width={12} height={12} /> Erste Rolle anlegen</button></div></div>
+        {alle.length === 0 ? <div className="regal regal--mittel"><div className="regal__brett regal-leer"><div className="regal-leer__text"><b>Hier stehen bald deine Rollen</b><p className="small">Du siehst auf einen Blick, was da ist und was knapp wird.</p><button className="btn btn--primary btn--sm" onClick={() => openSheet({ kind: 'spule' })}><IPlus width={12} height={12} /> Erste Rolle anlegen</button></div><div className="regal-leer__rollen" aria-hidden="true">{BLASS.map(([hex, g]) => <Filamentrolle key={hex} spool={blasseRolle(hex, g)} />)}</div></div></div>
           : abgelegt ? <><p className="muted small">Aufgebrauchte Rollen zählen nicht mehr zum Bestand. Ihre Drucke behalten sie.</p><div className="spool-grid spool-grid--weg">{weg.map((s) => <Rollenkarte key={s.id} spool={s} onOpen={() => open(s.id)} />)}</div></>
           : spools.length === 0 ? <p className="muted small">Alle Rollen sind aufgebraucht. Lege eine neue an oder sieh unter „Aufgebraucht“ nach.</p>
           : list.length === 0 ? <div className="row small" style={{ gap: 8 }}><span className="muted">Keine Rolle passt zu Suche und Filter.</span><button className="btn btn--sm btn--ghost" onClick={frei}>Alle zeigen</button></div>
@@ -82,7 +90,7 @@ export function Material() {
           : <Regal gruppen={gruppen} trocknet={trocknet} bevorzugt={preferred} onOpen={open} />}
       </Panel>
 
-      <PanelColumn side="right" top="38.5%" bottom="10.5%" width="24%">
+      <PanelColumn side="right" top="38.5%" bottom="10.5%" width={SPALTE}>
         <Panel title="Einkauf" icon={<ICart />} className="einkaufspanel" delay={140} right={vorschlaege.length + offen ? <span className="ek-zahl" aria-label={mehr(vorschlaege.length + offen, 'Eintrag', 'Einträge')}>{vorschlaege.length + offen}</span> : undefined}><Einkaufsfeld /></Panel>
       </PanelColumn>
       <BambuBibliothekPanel />
@@ -94,5 +102,5 @@ export function Material() {
 /** Taking over the Bambu library, a field of its own; only with a linked Bambu cloud (never in the example workshop). */
 function BambuBibliothekPanel() {
   const b = useBambu(); if (!b.linked || !b.wid) return null;
-  return <PanelColumn side="left" top="38.5%" bottom="44%" width="22%"><Panel title="Bambu-Bibliothek" icon={<ISpool />} delay={160}><BambuBibliothek /></Panel></PanelColumn>;
+  return <PanelColumn side="left" top="38.5%" bottom="44%" width={SPALTE}><Panel title="Bambu-Bibliothek" icon={<ISpool />} delay={160}><BambuBibliothek /></Panel></PanelColumn>;
 }

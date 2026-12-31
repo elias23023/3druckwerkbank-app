@@ -23,7 +23,7 @@ try {
   ok('spools without the used-up ones', inselstand({ ...leer, spools: [sp('a'), sp('b', { emptiedAt: '2026-12-01T10:00:00Z' })] }, NOW).material === '1 Rolle');
   const wetter = { current: { time: '2026-12-30T12:00', temp: 3.6, code: 0, precip: 0, cloud: 0, wind: 1, feels: 1, humidity: 80, isDay: true }, hourly: [{ time: '2026-12-30T12:00', temp: 3, code: 0, precip: 0, cloud: 0, wind: 1 }], daily: [], fetchedAt: NOW.toISOString() };
   const ort = { name: 'Weitra', lat: 48.7, lon: 14.9, tz: 'Europe/Vienna' };
-  ok('weather right now, rounded', /^4 °C, /.test(inselstand({ ...leer, location: ort, wetter }, NOW).wetter ?? ''), inselstand({ ...leer, location: ort, wetter }, NOW).wetter);
+  ok('weather right now, rounded, the sky in one short word (handy-15)', inselstand({ ...leer, location: ort, wetter: { ...wetter, current: { ...wetter.current, code: 1 } } }, NOW).wetter === '4\u00a0°C, klar', inselstand({ ...leer, location: ort, wetter }, NOW).wetter);
   ok('without a place, or with a forecast that is too old: nothing is claimed', inselstand({ ...leer, wetter }, NOW).wetter === undefined && inselstand({ ...leer, location: ort, wetter }, new Date(+NOW + 86400_000)).wetter === undefined);
   const w = { ...leer, devices: [dr('x')], prints: [{ id: 'q', name: 'q', status: 'läuft', printerId: 'x', startedAt: new Date(+NOW - 3600_000).toISOString(), estimatedMinutes: 120 }], spools: [sp('a')] };
   const lz = lebenszeichen(w, +NOW), st = inselstand(w, NOW);

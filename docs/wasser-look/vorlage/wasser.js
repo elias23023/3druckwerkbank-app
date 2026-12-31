@@ -15,7 +15,7 @@
                              moments, one at a time, so that the first visit of a tab is as quick as the second. Same address
                              as the page's <img> will have: give the same srcset and sizes. They fill the store of scene
                              pictures up to one place below its size (Teil 1, KEEP: five of six), the rest is made when asked.
-                             Does nothing before start() or after stop(); returns Wasser.
+                             Does nothing before start(), after stop() and while no drop can be seen; returns Wasser.
      Wasser.MOBIL            the default options: the mobile shell of this app. The base for another shell:
                              Wasser.start(Object.assign({}, Wasser.MOBIL, { scene: '...', shade: '', bar: '...' }))
      Wasser.DESKTOP          the options of the desktop shell (the stage with its panels, top bar and dock):
@@ -82,7 +82,7 @@
     scrollers: '.m-main, .sheet__body',   // lists whose scrolling pulls the light
     /* test aids */
     all: false,                       // true: every drop is drawn, also one whose picture the look hides (see "A drop nobody sees"). The check tools set window.WASSER_ALLE = true instead, before the page starts
-    early: true,                      // the graphics card and the scene are made ready at the start, before the first drop that can be seen is there. false: only then
+    early: false,                     // no graphics card before the first drop that can be seen is there (31.12.: none on the phone, every button is clear glass; WebGL and five scenes of about 10 MB each were made ready at every start). true: at the start
     webgl: true,                      // false: behave like a browser without WebGL (the plain glass of kern.css stays, the clock still runs)
     debug: { flat: false, prof: false, noDeriv: false, cost: null }   // flat: plain copy of the scene inside the drops (to check the alignment); prof: frame cost in Wasser.info.prof; noDeriv: shader path without OES_standard_derivatives; cost: a function (ms) -> ms through which the governor of the drops sees what each water picture cost - to pretend a slow phone and watch it step down and up (scripts/wasser/pruefen.mjs --regler)
   };
@@ -643,6 +643,7 @@
     // go with a lost WebGL context, and on its restore they are asked for again (rewarm).
     var ahead = [], taken = [];
     function warm(img) {
+      if (!gl && !lost) return;                                   // (no drop has been seen yet: no picture is made for one)
       if (!img || ahead.indexOf(img) >= 0 || !img.addEventListener) return;
       ahead.push(img); if (!img.complete) { img.addEventListener('load', warmNext); img.addEventListener('error', warmNext); }
       warmNext();
@@ -746,7 +747,7 @@
     // picture of its drop (opacity: 0 on the canvas) and keeps the rest - the helper and the mark data-w3, which its rules
     // select on. Until 30.12. the water of all of them went on being computed and drawn all the same, up to 30 times a second.
     // Now such a drop (hid) carries its mark at once and is neither measured nor drawn, and has no pose to answer with. Only
-    // what the look really shows (on the phone "Rückgängig" in the toast and the x of the search) is still water. Whether a
+    // what the look really shows is still water (since 31.12. no button of the app: "Rückgängig" and the x of the search were the last two). Whether a
     // picture is hidden is asked of the page when the button comes and whenever its class or the tone changes.
     var ALL = !!(cfg.all || window.WASSER_ALLE), EARLY = ALL || cfg.early !== false;
     function look(r) {                                            // (reads only; the mark goes on before, in attach: the rule that hides the picture needs it)
@@ -921,6 +922,7 @@
       raf = 0;
       var fresh = dirty && scan();
       if (lost || !gl || !recs.size) return;
+      if (!ALL && W3.hidden === recs.size) return;                // nothing of the water can be seen: no picture and no following of a new screen (scan wakes the loop when one can)
       if (reseed) seedAll();                                      // (a label was measured anew outside scan: fonts, a new size)
       // A NEW screen (tab, world, sheet): its first frame goes out without the work of the drops, their first water picture
       // follows in the next frame - the tap is answered with the new screen at once. For that one frame the new buttons show

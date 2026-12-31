@@ -13,6 +13,9 @@
 /* ---- Abschnitte der Einstellungen ---- (src/ui/About.tsx) four headings in the display face */
 .ein-titel { font-family: var(--display); font-size: 17px; line-height: 1.2; font-weight: 600; letter-spacing: 0; margin: 2px 0 -2px; }
 .hr + .ein-titel { margin-top: 6px; }
+.ein-geraet { margin: 6px 0 -4px; }
+.ein-ueber { align-self: flex-start; }
+.m-shell .ein-ueber { align-self: stretch; }
 
 /* ---- Verbrauchsprotokoll ---- folded behind its button; the rows of the open log */
 .ein-falt__kopf { align-self: flex-start; }
@@ -33,6 +36,7 @@
 
 /* ---- Handy: Einstellungen und Ort ---- nothing to tap is lower than 40 px; the place search keeps a readable field */
 .m-shell .sprung > .tabs.tabs > button { min-height: 40px; padding-inline: 4px; }   /* (.tabs.tabs: the look gives the tabs of a sheet 34 px with this weight) */
+:root[data-schrift-gross] .m-shell .sprung > .tabs.tabs { display: grid; grid-template-columns: 1fr 1fr; }   /* (four names in one row ran into each other at 360 px) */
 .m-shell .sheet:has(.ein-titel, .ort-feld--bogen) :is(.seg > button, .pills > .pill, .btn, .select, .input) { min-height: 40px; }
 .m-shell .sheet:has(.ein-titel) .sheet__body > label.row { min-height: 40px; }
 .m-shell .sheet:has(.ein-titel) .range { min-height: 40px; }

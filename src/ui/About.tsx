@@ -40,22 +40,23 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
   const zeigMitte = useCallback((el: HTMLElement | null) => { if (el) requestAnimationFrame(() => el.scrollIntoView?.({ block: 'center' })); }, []);
   const [en, setEn] = useState({ wh: '', projectId: '', source: 'messung' as 'messung' | 'schaetzung', note: '' });
   const [logOpen, setLogOpen] = useState(false);   // the consumption log stays folded until it is asked for
-  const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = sicherungName(isDemo ? 'demo' : 'echt', new Date()); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Download angefordert für ${a.download}`); };
+  const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = sicherungName(isDemo ? 'demo' : 'echt', new Date()); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Gespeichert: ${a.download}`); };
   const [halt, setHalt] = useState<(() => void) | null>(null);   // a backup is being read in: leaving asks there first (src/ui/Sicherung.tsx)
   const trash = s.projects.filter((p) => p.deletedAt);
   const energy = s.energy ?? [];
   const mats = [...new Set(s.spools.map((x) => x.material))];
   return (
-    <Sheet title="Einstellungen" icon={<IGear />} onClose={() => (halt ? halt() : s.closeSheet())} sofort haelt={!!halt} foot={<><button className="btn" onClick={() => s.openSheet({ kind: 'ueber' })}><IInfo width={14} height={14} /> Über diesen Entwurf</button></>}>
+    <Sheet title="Einstellungen" icon={<IGear />} onClose={() => (halt ? halt() : s.closeSheet())} sofort haelt={!!halt}>
       <Sprungleiste ziele={ABSCHNITTE} />
       <h3 className="ein-titel" id="ein-ansicht">Ansicht</h3>
       <Field label="Dein Name (max. 40 Zeichen, für die Begrüßung)"><input className="input" maxLength={40} value={st.userName ?? ''} onChange={(e) => s.setSettings({ userName: e.target.value })} placeholder="z. B. Elias" /></Field>
       <Field label="Erscheinungsbild"><Seg value={st.theme} options={[{ v: 'auto', l: 'Automatisch (Tageszeit)' }, { v: 'hell', l: 'Hell' }, { v: 'dunkel', l: 'Dunkel' }]} onChange={(v) => s.setSettings({ theme: v })} /></Field>
+      {/* (said once, above the three choices it is true for; every other choice of this sheet belongs to the workshop) */}
+      <p className="xs muted ein-geraet" id="ein-geraet">Schrift, Glas und Bildqualität gelten nur auf diesem Gerät.</p>
       <Field label="Schrift">
         <Seg value={schrift} options={[{ v: 'normal', l: 'Normal' }, { v: 'gross', l: 'Groß' }]} onChange={(v) => {
           if (!schriftgrad.waehle(v)) s.toast('Die Schriftgröße gilt nur für diese Sitzung.');
         }} />
-        <span className="xs muted">Nur auf diesem Gerät. Mit großer Schrift stehen die Felder am Computer untereinander, damit alles Platz hat.</span>
       </Field>
       <Field label="Glas und Kontrast">
         <Seg value={glas} options={[
@@ -63,7 +64,7 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
         ]} onChange={(v) => {
           if (!kartenglas.waehle(v)) s.toast('Der Browser konnte die Glaswahl nur für diese Sitzung übernehmen.');
         }} />
-        <span className="xs muted">Nur auf diesem Gerät. „Mehr Kontrast“ schließt das Glas, zieht Ränder und macht die Schrift kräftiger. „System“ folgt deinem Gerät.</span>
+        <span className="xs muted">„Mehr Kontrast“ schließt das Glas, zieht Ränder und macht die Schrift kräftiger.</span>
       </Field>
       <Field label="Bildqualität der sechs Hauptinseln">
         <Seg value={bilder} options={[
@@ -71,8 +72,6 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
         ]} onChange={(v) => {
           if (!inselbilder.waehle(v)) s.toast('Die Bildqualität gilt nur für diese Sitzung.');
         }} />
-        <span className="xs muted">Nur auf diesem Gerät. {bilder === 'auto' ? 'Passt sich dem Bildschirm und dem Datensparmodus an.' :
-          bilder === 'sparsam' ? 'Kleinere Bilder sparen Daten und Speicher.' : 'Mehr Details an Gebäuden und Felsen. Lädt größere Bilder.'}</span>
       </Field>
       <Designstudio />
       <div className="reise-einstieg"><ReiseStart /></div>
@@ -159,6 +158,8 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
           </div>
         ))}
       </Field>
+      <div className="hr" />
+      <button className="btn ein-ueber" onClick={() => s.openSheet({ kind: 'ueber' })}><IInfo width={14} height={14} /> Über diesen Entwurf</button>
     </Sheet>
   );
 }

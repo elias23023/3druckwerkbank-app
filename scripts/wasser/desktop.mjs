@@ -14,7 +14,7 @@
 //        empty workspace. NN-name.png plus contact sheets uebersicht-N.png.
 //   node scripts/wasser/desktop.mjs film <out-dir> [--ton klar] [--nur dock,druck]
 //        Motion as filmstrips: a panel at rest, the dock's marker, a button on a panel pressed (ring), the pointer over a row
-//        of buttons, the drawer opening, the arrow beside the island pressed (pfeil), the running line of a print (fluss).
+//        of buttons, the drawer opening, the arrow beside the island pressed (pfeil).
 //   node scripts/wasser/desktop.mjs kontrast [--toene dunkel,klar] [--zeiten nacht,tag] [--format 2000] [--nur <name part>]
 //        WCAG contrast of the texts against the pixels really behind the glyphs (as kontrast.mjs does for the phone).
 //        --zeiten also takes ISO times: 2027-01-15T12:40:00+01:00 is a winter day (snow in the landscape, the brightest ground).
@@ -113,7 +113,7 @@ async function film(out) {
   if (only('ruhe')) {
     begin('ruhe'); await d.go('druck', 3200); await d.park(); const clip = union(await box('.ui > .panel[style*="bottom"]', 14), await box('.dock', 10));
     let t = 0; for (const at of [0, 3000, 6000, 9000, 12000]) { await p.waitForTimeout(Math.max(0, at - t)); const t0 = Date.now(); await shot(`${at / 1000} s`, clip); t = at + (Date.now() - t0); }
-    await make('In Ruhe: Licht wandert am Rand des großen Beckens und des Docks', 'Fünf Bilder im Abstand von drei Sekunden. Darunter, was sich gegenüber dem ersten Bild verändert hat: Randlichter, Bodenlicht, die Lauflinie des Drucks, die Perle, der Tropfen (und Laub hinter dem Wasser).', { scale: 0.5, diffGain: 8 });
+    await make('In Ruhe: Licht wandert am Rand des großen Beckens und des Docks', 'Fünf Bilder im Abstand von drei Sekunden. Darunter, was sich gegenüber dem ersten Bild verändert hat: Randlichter, Bodenlicht, die Perle, der Tropfen (und Laub hinter dem Wasser).', { scale: 0.5, diffGain: 8 });
   }
   if (only('dock')) {
     begin('dock'); await d.go('heute', 2600); await d.park(); const clip = await box('.dock', 18); await shot('vorher', clip);
@@ -150,11 +150,6 @@ async function film(out) {
     await shot('in Ruhe', clip); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2 - 8, { steps: 4 }); await p.waitForTimeout(450); await shot('Zeiger darüber', clip);
     await swallow(); await p.mouse.down(); await p.waitForTimeout(700); await shot('gedrückt, 0,7 s gehalten', clip); await p.mouse.up(); await p.waitForTimeout(700); await shot('losgelassen', clip);
     await p.evaluate(() => document.getElementById('wa-probe-linie').remove()); await make('Pfeil neben der Insel: er gibt nach und bleibt an seinem Platz', 'Die rote Linie (nur im Bildstreifen) ist seine Mitte in Ruhe: gedrückt wird er kleiner und springt nicht.', { cols: 4, scale: 1.6 });
-  }
-  if (only('fluss')) {   // the running line of a print: its one loop set to fixed times
-    begin('fluss'); await d.go('druck', 3000); await d.park(); const fb = await p.locator('.flow').first().boundingBox(), clip = { x: Math.floor(fb.x - 16), y: Math.floor(fb.y - 44), width: Math.ceil(fb.width + 32), height: 76 };
-    for (const t of [0, 1300, 2600, 3900, 5200]) { await p.evaluate((t) => { for (const x of document.querySelector('.flow > i').getAnimations()) { x.pause(); x.currentTime = t; } }, t); await p.waitForTimeout(150); await shot(`${(t / 1000).toFixed(1).replace('.', ',')} s`, clip); }
-    await p.evaluate(() => document.querySelector('.flow > i').getAnimations().forEach((x) => x.play())); await make('Die Lauflinie eines laufenden Drucks: ein Lichtschein in einem Röhrchen', 'Eine Runde dauert 6,6 s (heute: ein blauer Streifen in 2,2 s). Sie ruht mit dem Wasser und steht ohne Bewegung.', { cols: 1, scale: 1.3 });
   }
   if (d.errors.length) console.log('page errors:', d.errors.slice(0, 6));
   await d.close(); console.log('ok', out);
@@ -210,12 +205,12 @@ async function kontrast() {
     await probe('Chip unter der Insel', '.project-hero .chip'); await probe('Tropfen frei: klar', '.project-hero .btn:not(.btn--primary):not(.btn--icon)'); await probe('Tropfen frei: Bernstein', '.project-hero .btn--primary');
     await probe('Nächster Schritt unter der Insel', '.hero-schritt b'); await probe('Platz in der Reihe klein', '.reihe-ort__platz .muted');
     await d.go('druck');
-    await probe('Hauptpanel: Titel', '.ui > .panel[style*="bottom"] b', { floor: 7 }); await probe('Hauptpanel: gedämpft', '.ui > .panel[style*="bottom"] .muted'); await probe('Hauptpanel: Zahl-Beschriftung', '.ui > .panel[style*="bottom"] .stat span');
+    await probe('Druckerbank: was läuft', '.druck-haupt .bank__was', { floor: 7 }); await probe('Druckerbank: Stand', '.druck-haupt .bank__stand'); await probe('Druckerbank: Messwert klein', '.druck-haupt .thermo__text span');
     // (round 3) the amber drop on a panel is "Ergebnis buchen": the print is made due for this one probe and put back after it
     await faellig(d, () => p.addStyleTag({ content: PROBE_CSS })); await probe('Tropfen auf Panel: Bernstein', EB); await faellig(d, () => p.addStyleTag({ content: PROBE_CSS }), false);
     await probe('Reiter im Panel: gewählt', '.panel .tabs button.on'); await probe('Reiter im Panel: andere', '.panel .tabs button:not(.on)'); await probe('Klickbares Etikett', '.panel button.pill');
     await d.go('wetter');
-    await probe('Wetterzeichen: Wert', '.wchip b'); await probe('Wetterzeichen: klein', '.wchip span'); await probe('Stunde', '.panel .hour b'); await probe('Tabelle / Tage', '.days > div');
+    await probe('Wetter jetzt: Wert', '.wx-uhr b'); await probe('Wetter jetzt: klein', '.wx-uhr > span:last-child'); await probe('Stunde', '.panel .hour b'); await probe('Sieben Tage', '.wx-tageszeile b');
     await d.go('start'); await probe('Inselknopf Öffnen', '.island__cta');
     await d.sheet('projekt'); await p.waitForTimeout(900);
     await probe('Bogen: Titel', '.sheet__head h2', { floor: 7 }); await probe('Feld: Beschriftung', '.sheet .field > label'); await probe('Feld: Platzhalter', '.sheet .input', { kind: 'placeholder' }); await probe('Bogen: Abbrechen', '.sheet__foot .btn--ghost');
@@ -366,7 +361,7 @@ async function pruefen() {
     await q.mouse.move(600, 500); await q.mouse.move(640, 520); let awake = true; for (let i = 0; i < 12 && awake; i++) { await q.waitForTimeout(100); awake = await q.evaluate(() => document.querySelector('.stage').hasAttribute('data-wa-ruht')); }   // (up to 1.2 s: the WebKit test build delivers the pointer after about 0.4 s)
     say(asleep[0] && asleep[1] === 'paused' && !awake, 'Ruhe: das Wasser schläft ein, eine bewegte Maus weckt es', `schläft ${asleep[0]} (${asleep[1]}), nach der Mausbewegung schläft ${awake}`); await s.close(); }
   // 9. reduced motion: no lights, nothing eases
-  { const s = await open({ reduced: true }); const q = s.page; await s.go('heute', 1200); await q.locator('.topbar [aria-label="Einstellungen"]').dispatchEvent('click'); await q.waitForTimeout(500);
+  { const s = await open({ reduced: true }); const q = s.page; await s.go('heute', 1200); await q.locator('.topbar [aria-label="Einstellungen"]').dispatchEvent('click'); await q.waitForSelector('.sheet'); await q.waitForTimeout(500);   // (the sheet is a late part: on a busy machine it needs more than half a second)
     const r = await q.evaluate(() => ({ lights: [...document.querySelectorAll('.wa-licht')].filter((e) => getComputedStyle(e).display !== 'none').length, sheet: getComputedStyle(document.querySelector('.sheet')).animationName, bead: getComputedStyle(document.querySelector('.dock'), '::before').animationName, panel: getComputedStyle(document.querySelector('.glass.panel')).animationName, running: document.getAnimations().filter((x) => x.effect && x.effect.target && x.effect.target.closest && x.effect.target.closest('.ui') && x.playState === 'running' && !(x.effect.getComputedTiming().duration <= 50)).map((x) => (x.animationName || x.transitionProperty || 'waapi') + '@' + String(x.effect.target.className).slice(0, 30)) }));
     say(r.lights === 0 && r.sheet === 'none' && r.bead === 'none' && r.panel === 'none' && r.running.length === 0, 'Bewegung reduziert: keine Lichter, nichts läuft', JSON.stringify(r));
     // the water is one still picture here: the clicked drop behind the drawer must be the very picture of the same drop when the
@@ -384,7 +379,7 @@ async function pruefen() {
   }
   // 10. nothing has moved: the places of panels, dock, top bar, titles and islands with and without the look (the layout is the app's).
   //     "Without" is the same app with its look taken out (look: ''), so this check keeps its meaning where the look is built in.
-  { const lies = (q) => q.evaluate(() => { const r = {}, nr = {}; for (const el of document.querySelectorAll('.panel, .dock, .topbar > *, .project-hero, .project-hero .btn, .island__img:not(.island__img--nacht), .wchip, .carousel-nav, .tk__clock, .island__cta')) { const b = el.getBoundingClientRect(), k = String(el.className).split(' ').slice(0, 5).join('.') + (el.matches('.project-hero .btn') ? '@hero' : ''); nr[k] = (nr[k] || 0) + 1; r[nr[k] + ' ' + k] = [b.left, b.top, b.width, b.height]; } return r; });
+  { const lies = (q) => q.evaluate(() => { const r = {}, nr = {}; for (const el of document.querySelectorAll('.panel, .dock, .topbar > *, .project-hero, .project-hero .btn, .island__img:not(.island__img--nacht), .carousel-nav, .tk__clock, .island__cta')) { const b = el.getBoundingClientRect(), k = String(el.className).split(' ').slice(0, 5).join('.') + (el.matches('.project-hero .btn') ? '@hero' : ''); nr[k] = (nr[k] || 0) + 1; r[nr[k] + ' ' + k] = [b.left, b.top, b.width, b.height]; } return r; });
     // (read when it stands: the islands float in for up to 2.5 s, longer on a loaded machine. Each part is counted within its own kind, so
     // one that is missing does not shift the names of all after it. The night picture lies over the day picture and comes late: left out)
     const boxes = async (h) => { const o = {}; for (const w of WELTEN) { await h.welt(w); await h.page.waitForTimeout(1200); await h.park(); let alt = ''; for (let t = 0; t < 40; t++) { await h.page.waitForTimeout(500); o[w] = await lies(h.page); const jetzt = JSON.stringify(Object.values(o[w]).map((b) => b.map(Math.round))); if (jetzt === alt) break; alt = jetzt; } } return o; };
@@ -397,8 +392,8 @@ async function pruefen() {
       [/: project-hero|: btn.*@hero/, 185, 124, 'Namensschild und Knöpfe eines Projekts (werkglas.css)'],
       [/\btk\b|tk__clock/, 12, 38, 'Tageskarte (kern.css, designprofile.css)'],
       [/feld-spruch/, 3, 156, 'Karte „Tagwerk“ (kern.css)'],
-      [/^wetter: .*panel/, 17, 3, 'Wetter: der Kopf steht mit dem Look so hoch wie in den anderen Welten, die Spalten folgen (bei 1920 x 1080)'],
-      [/innen-haupt|archiv-knapp|dp-panel|druck-fest/, 13, 13, 'Bauteile mit der Schrift des Looks (werkglas.css)'],
+      [/^wetter: .*panel/, 17, 6, 'Wetter: Felder so hoch wie ihr Inhalt, sie stehen auf der unteren Linie und wachsen mit der Kopfzeile des Looks nach oben'],
+      [/innen-haupt|archiv-knapp|dp-panel|druck-fest/, 15, 15, 'Bauteile mit der Schrift des Looks (werkglas.css)'],
     ];
     const A = await open({ look: '', reduced: true }), B = await open({ reduced: true }); const a0 = await boxes(A), b0 = await boxes(B); await A.close(); await B.close(); let maxPos = 0, maxSize = 0, n = 0, known = 0; const off = [];
     for (const w of WELTEN) for (const k of Object.keys(a0[w])) { const x = a0[w][k], y = b0[w][k]; if (!y) { off.push(`${w}: ${k} fehlt`); continue; } if (/dock/.test(k)) continue; n++; const text = /project-hero$/.test(k);   // (a block of loose text is as wide as its content: a filter select with its arrow is a few px wider - only its place and height count)

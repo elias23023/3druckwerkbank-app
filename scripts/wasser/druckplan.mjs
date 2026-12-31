@@ -34,7 +34,7 @@ async function fixture(page, empty = false) {
     Storage.prototype.setItem = () => {}; // ignore the old instance's final write
   }, empty);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.locator('.druckplan').waitFor();
+  await (empty ? page.getByRole('button', { name: 'Drucker anlegen' }) : page.locator('.druckplan')).first().waitFor();   // (without a printer there is nothing to plan: one field says what comes first)
 }
 
 async function check(width, height) {
@@ -59,7 +59,7 @@ async function check(width, height) {
     });
     await page.goto(origin.origin + '/#/druck');
     await page.waitForFunction(() => !!localStorage.getItem('3druckwerkbank:v1'));
-    const root = page.locator('.druckplan');
+    const root = page.locator(width === 390 ? '.druckplan' : '.dp-panel');   // (in the world the choice "Plan, Historie" stands in the head of the field)
     const button = name => root.getByRole('button', { name, exact: true });
     const select = name => root.getByRole('combobox', { name, exact: true });
     const row = name => root.locator('.dp-job').filter({ hasText: name });
@@ -75,10 +75,10 @@ async function check(width, height) {
     await fixture(page);
     for (const tone of ['klar', 'dunkel']) {
       await setTheme(page, tone);
-      const caption = root.locator('.dp-caption');
+      const klein = width === 390 ? '.dp-caption' : '.dp-panel .dp-job:first-of-type .muted', caption = page.locator(klein).first();
       await caption.scrollIntoViewIfNeeded();
       await page.evaluate(() => document.fonts.ready);
-      const samples = await measure(page, ['.dp-caption']);
+      const samples = await measure(page, [klein]);
       assert(samples.length === 1 && samples[0][1] >= 4.5, JSON.stringify(samples));
       await size();
     }
@@ -114,16 +114,14 @@ async function check(width, height) {
     await select('Drucker filtern').selectOption('sued');
     assert.equal(await history.count(), 0);
     await button('Plan').click();
-    assert.equal(await root.locator('.dp-job').count(), 1);
+    assert.equal(await root.locator('.dp-job').count(), width === 390 ? 1 : 3);   // (on the desktop the plan of up to three printers has no filter of its own: one chosen in the history must not hide its lines)
     await row('Halter').locator('.dp-details').click();
     await page.locator('.sheet').getByText('Halter', { exact: true }).waitFor();
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !history.state?.wbBogen && !document.querySelector('.sheet'));
 
     await fixture(page, true);
-    await root.getByText('Noch kein Druck geplant.').waitFor();
-    await button('Historie').click();
-    await root.getByText(/Keine abgeschlossenen Drucke/).waitFor();
+    assert.equal(await page.locator('.druckplan, .dp-panel').count(), 0);
     assert.deepEqual(errors, []);
     console.log('OK', width, 'Druckplan, Kontrast, Rollenbelegung, manuelle Reihenfolge, Druckhistorie und leere Werkstatt');
   } finally { await page.close(); }

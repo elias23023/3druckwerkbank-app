@@ -5,6 +5,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { internals } from './cloud';
 import { fmtDuration } from './format';
+import { jetzigeRolle } from './druckteile';
 import { isDemo } from './workspace';
 import { useNow } from './time';
 import { useStore, printProgress, printRemainingMin } from '../store';
@@ -51,7 +52,7 @@ function useDemoBambu(): BambuState {
       const job = prints.find((p) => p.printerId === d.id && p.status === 'läuft'); const ams = devices.find((x) => x.kind === 'ams' && x.parentId === d.id);
       const tray = (sl: { index: number; spoolId?: string }): BambuTray => { const sp = spools.find((x) => x.id === sl.spoolId); return sp ? { slot: sl.index - 1, type: sp.material, name: sp.label, color: sp.colorHex, remain: Math.round(Math.min(1, sp.remainingGrams / Math.max(1, sp.initialGrams)) * 100), grams: sp.initialGrams, tag: true } : { slot: sl.index - 1, empty: true }; };
       const units: BambuAms[] | undefined = ams?.slots?.length ? [{ id: 0, humidityPct: 18, temp: 26, trays: ams.slots.map(tray) }] : undefined;
-      const active = job && ams?.slots ? ams.slots.find((sl) => sl.spoolId === job.spoolId) : undefined; const sp = job ? spools.find((x) => x.id === job.spoolId) : undefined;
+      const active = job && ams?.slots ? ams.slots.find((sl) => sl.spoolId === jetzigeRolle(job)) : undefined; const sp = job ? spools.find((x) => x.id === jetzigeRolle(job)) : undefined;
       const recent: BambuJob[] = prints.filter((p) => p.printerId === d.id && p.status === 'fertig').sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? '')).slice(0, 5).map((p) => ({ id: `demo-${p.id}`, title: p.name, grams: p.gramsUsed ?? p.gramsPlanned, minutes: p.estimatedMinutes, start: p.startedAt, end: p.finishedAt, status: p.result === 'fehldruck' ? 3 : 2 }));
       if (!job) return { id: `demo:${d.id}`, name: d.name, model: d.model, online: d.status !== 'offline', live: d.status === 'offline' ? null : { at: now, state: 'IDLE', nozzle: 27, nozzleTarget: 0, bed: 24, bedTarget: 0, chamber: 25, wifi: -52, fan: 0, nozzleSize: '0.4', light: false, ams: units, trayNow: 255 }, job: null, recent };
       const f = printProgress(job, now); const layers = 240; const hot = /PETG|ABS|ASA/i.test(sp?.material ?? '') ? 250 : 220; const bed = /ABS|ASA/i.test(sp?.material ?? '') ? 100 : /PETG/i.test(sp?.material ?? '') ? 75 : 60;

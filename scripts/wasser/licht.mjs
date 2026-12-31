@@ -43,9 +43,9 @@ async function checkPage(page, mobile) {
   assert.equal(await rim.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
   await page.locator('.tk__clock').hover();
   assert.equal(await rim.evaluate(el => el.style.getPropertyValue('--licht-x')), '');
-  assert.match(await page.locator('.tk-day__event strong').innerText(), /^in /);
+  assert.match(await page.locator('.tk-day__event').innerText(), /^(Noch \d.* hell|Sonnenaufgang in \d.*)$/);
   assert.equal(await page.locator('.tk-day__event').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
-  assert.match(await page.locator('.tk-day').evaluate(el => getComputedStyle(el, '::before').backgroundImage), /sonnenpfad/);
+  assert.match(await page.locator('.tk-day__bild').evaluate(el => getComputedStyle(el, '::before').backgroundImage), /sonnenpfad-(fruehling|sommer|herbst|winter)-/);
   assert.match(await page.locator('.blatt-landschaft').evaluate(el => getComputedStyle(el, '::before').backgroundImage), /ideenfenster/);
   assert.equal(await turn.getAttribute('aria-label'), 'Tagwerk zeigen');
   assert.equal(await page.locator('.blatt-fenster').getAttribute('data-abend'), 'false');
@@ -70,8 +70,12 @@ async function checkPage(page, mobile) {
   await activate();
   await page.waitForSelector('[data-turn="spruch"]');
   assert.equal(await text.textContent(), quote);
-  assert(await page.locator('.tk, .feld-spruch, .tk__quote, .tk__fit').evaluateAll(els =>
+  assert(await page.locator('.feld-spruch, .tk__quote').evaluateAll(els =>
     els.every(e => e.scrollWidth <= e.clientWidth + 2 && e.scrollHeight <= e.clientHeight + 2)), 'Card overflow');
+  // the picture of the card runs to its edges on purpose: here every word and button must be inside
+  assert.deepEqual(await page.locator('.tk').evaluate(card => { const c = card.getBoundingClientRect(); const out = [];
+    const w = document.createTreeWalker(card, NodeFilter.SHOW_TEXT); while (w.nextNode()) { if (!w.currentNode.data.trim()) continue; const r = document.createRange(); r.selectNodeContents(w.currentNode); const b = r.getBoundingClientRect(); if (b.width > 1 && (b.left < c.left + 8 || b.right > c.right - 8 || b.top < c.top || b.bottom > c.bottom - 4)) out.push(w.currentNode.data); }
+    for (const e of card.querySelectorAll('button')) { const b = e.getBoundingClientRect(); if (b.width && b.bottom > c.bottom) out.push(e.className); } return out; }), [], 'Card overflow');
 }
 
 // Read the computed fill, since the generic panel rule used to override both cards.
@@ -162,6 +166,9 @@ async function checkIslands(page, mobile) {
     assert.match(await hero.evaluate(img => img.currentSrc), /-640\.webp/);
     await page.goto(APP + '/#/druck');
   }
+  // (the trial with an invented print stands at the end of the printer's own sheet since round 5, in the example only)
+  if (mobile) await page.locator('.m-drucker__zeile', { hasText: 'Wartung' }).first().tap(); else await page.locator('.druck-haupt .bank__oeffnen').click();
+  await page.locator('.sheet .geraet-tabs button').first().click();
   const probe = page.locator('.druckprobe');
   await probe.locator('summary').click();
   const written = [];
@@ -195,8 +202,9 @@ try {
     await checkGlass(glass, w < 900);
     await glass.close();
     const empty = await open(w, h, { empty: true });
-    assert.equal(await empty.locator('.tk-day, .tk-himmel, .blatt__wende').count(), 0);
-    assert.equal(await empty.locator('.tk-fact').count(), 1);
+    assert.equal(await empty.locator('.tb__weg, .tk-himmel, .blatt__wende').count(), 0);
+    assert.equal(await empty.locator('.tk-day--wartet .kein-ort button').count(), 1);   // (the room of the sun's way stands without a place too, with the way to one in it)
+    assert.equal(await empty.locator('.tk-fact:not(.tk-satz)').count(), 0);
     await empty.close();
     const night = await open(w, h, { night: true });
     assert.equal(await tonOf(night), 'dunkel');

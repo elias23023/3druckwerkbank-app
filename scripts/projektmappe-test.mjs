@@ -1,5 +1,5 @@
 // The folder of an opened project (src/lib/projektmappe.ts), without a browser. node scripts/projektmappe-test.mjs
-const { projektmappe, geltendeVersion, bilderVon } = await import('../src/lib/projektmappe.ts');
+const { projektmappe, geltendeVersion, bilderVon, modellAdresse, modellquelle } = await import('../src/lib/projektmappe.ts');
 let bad = 0; const ok = (n, c, m = '') => { if (!c) bad++; console.log(`${c ? 'OK  ' : 'FAIL'} ${n}${c ? '' : ` ${m}`}`); };
 const J = JSON.stringify, tag = (iso) => `am ${iso}`;
 const leer = { versions: [], files: [], notes: '', experiences: [], toolIds: [] };
@@ -29,4 +29,7 @@ ok('a missing tool is what the line says', m.zeilen[0].text === 'Zange' && m.zei
 
 m = projektmappe({ ...leer, notes: ' Brim! ', experiences: ['alt', 'neu'] }, [], [{ title: 'v1 begonnen', at: '2026-11-11' }], tag);
 ok('note, the last lesson with how many more, the latest of the diary with its day', J(m.zeilen.map((z) => [z.label, z.text, z.neben])) === J([['Notiz', 'Brim!', undefined], ['Gelernt', 'neu', '+1'], ['Tagebuch', 'v1 begonnen', 'am 2026-11-11']]).replaceAll('undefined', 'null'), J(m.zeilen));
+// where a found model comes from
+ok('the address of a model: what one types becomes a web page, or nothing', modellAdresse(' makerworld.com/de/models/1 ') === 'https://makerworld.com/de/models/1' && modellAdresse('http://x.at/a') === 'http://x.at/a' && ['javascript:alert(1)', 'data:text/html,x', 'Vase von Mara', 'vase', '', undefined, 'file:///etc'].every((x) => modellAdresse(x) === undefined));
+ok('the page by the name one knows, any other by its host; the licence beside it', J(modellquelle({ modelUrl: 'https://www.printables.com/model/2', modelLicence: ' CC BY ' })) === J({ url: 'https://www.printables.com/model/2', name: 'Printables', lizenz: 'CC BY' }) && modellquelle({ modelUrl: 'https://notprintables.com/x' }).name === 'notprintables.com' && modellquelle({}) === undefined && modellquelle({ modelUrl: 'javascript:1' }) === undefined);
 console.log(bad ? `\n${bad} FAILED` : '\nall good'); process.exit(bad ? 1 : 0);

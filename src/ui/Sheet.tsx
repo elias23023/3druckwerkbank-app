@@ -33,6 +33,10 @@ function giveBack(trail: Trail) {
 /** Does the on-screen keyboard write into this element? */
 const writes = (a: Element | null) => a instanceof HTMLTextAreaElement || (a instanceof HTMLInputElement && !/^(checkbox|radio|range|file|button|submit|reset|color|hidden)$/.test(a.type)) || (a instanceof HTMLElement && a.isContentEditable);
 
+/** Words on a button that already closes the sheet or leads out of it: beside one of these the phone needs no "Fertig" of its own. */
+const SCHLIESST = /^(Fertig|Schließen|Abbrechen|Zurück|Nicht jetzt|Noch nicht|Später|Speichern)/;
+const fussOhneEnde = (el: HTMLElement) => !el.querySelector('.sheet__body > .steps') && !Array.from(el.querySelectorAll('.sheet__foot button:not([data-fertig])')).some((b) => SCHLIESST.test((b.textContent ?? '').trim()));
+
 /**
  * `sofort`: every field of this sheet saves at once (settings, lists, a form that keeps a draft), so leaving it never asks.
  *
@@ -46,7 +50,7 @@ const writes = (a: Element | null) => a instanceof HTMLTextAreaElement || (a ins
  * src/ui/KontoSicherheit.tsx). Leaving then only starts that question: it answers false, so the back button keeps its entry, the search
  * and „Ansehen“ stop, and the browser warns before a reload.
  */
-export function Sheet({ title, onClose, children, foot, icon, sofort, haelt }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; icon?: ReactNode; sofort?: boolean; haelt?: boolean }) {
+export function Sheet({ title, onClose, children, foot, icon, sofort, haelt, stand }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; icon?: ReactNode; sofort?: boolean; haelt?: boolean; stand?: number }) {
   const ref = useRef<HTMLElement>(null);
   const close = useRef(onClose); close.current = onClose;
   // A member who only reads the open workshop, in a sheet that would edit it (src/lib/lesen.ts): a line at the top says so, the
@@ -58,6 +62,8 @@ export function Sheet({ title, onClose, children, foot, icon, sofort, haelt }: {
   const [ask, setAsk] = useState(false); const asking = useRef(false); asking.current = ask;
   const seen = useRef(new Map<FieldEl, { was: string; typed: boolean; changed: boolean }>());
   const lastField = useRef<FieldEl | null>(null);
+  // `stand`: a form that saved and goes on with the next entry ("Speichern und noch eine") counts it up: what was typed before is saved
+  useEffect(() => { if (!stand) return; seen.current.clear(); ref.current?.querySelectorAll<HTMLElement>('input, textarea, select').forEach((f) => { if (isField(f)) seen.current.set(f, { was: valueOf(f), typed: false, changed: false }); }); }, [stand]);
   const note = (e: SyntheticEvent, typed: boolean) => {
     const t = e.target; if (direct.current || !isField(t)) return;
     lastField.current = t;
@@ -97,6 +103,18 @@ export function Sheet({ title, onClose, children, foot, icon, sofort, haelt }: {
   }, []);
   // the phone shell: a sheet without a foot gets one with "Fertig" (the X at the top is out of the thumb's reach)
   const [handy, setHandy] = useState(() => !!document.querySelector('.m-shell'));
+  // A sheet that saves at once may bring a foot that only leads elsewhere („Bearbeiten“, „Alle Geräte“): "Fertig" then stands at its
+  // right end. Looked up after every drawing, because the foot follows the state of the sheet (a device, a print, the account).
+  const [ohneEnde, setOhneEnde] = useState(false);
+  useLayoutEffect(() => { const el = ref.current; if (el && handy) setOhneEnde(!!sofort && !!foot && fussOhneEnde(el)); });
+  // On the desktop a sheet is as high as what it holds (boegen.css) and never gets lower while it is open: what a search or a folded
+  // part takes away leaves room, and foot and row of buttons stay where the hand is.
+  useEffect(() => {
+    const el = ref.current; if (!el || typeof ResizeObserver === 'undefined') return;
+    let high = 0;
+    const ro = new ResizeObserver(() => { const h = el.offsetHeight; if (h > high) { high = h; el.style.setProperty('--bogen-hoch', `${h}px`); } });
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
   useLayoutEffect(() => {
     const el = ref.current; if (!el) return;
     for (const [p, x, y] of rolled.current) { if (p.scrollLeft !== x) p.scrollLeft = x; if (p.scrollTop !== y) p.scrollTop = y; }
@@ -168,10 +186,13 @@ export function Sheet({ title, onClose, children, foot, icon, sofort, haelt }: {
     const fit = () => {
       const a = document.activeElement;
       const inset = Math.abs(vv.scale - 1) < 0.01 && el.contains(a) && writes(a) ? Math.round(document.documentElement.clientHeight - vv.height - vv.offsetTop) : 0;
-      if (inset < 60) { if (lifted) { lifted = false; el.style.bottom = ''; el.style.maxHeight = ''; } return; }
-      if (!lifted) base = parseFloat(getComputedStyle(el).bottom) || 0;   // (0 as a bottom sheet, the drawer's margin otherwise)
+      if (inset < 60) { if (lifted) { lifted = false; el.style.bottom = ''; el.style.maxHeight = ''; el.style.minHeight = ''; } return; }
+      // (the sheet of the desktop hangs from the top edge and ends with its content: there it only becomes shorter)
+      const haengt = !el.closest('.m-shell');
+      if (!lifted) base = haengt ? parseFloat(getComputedStyle(el).top) || 14 : parseFloat(getComputedStyle(el).bottom) || 0;   // (0 as a bottom sheet, the drawer's margin otherwise)
       lifted = true;
-      el.style.bottom = `${base + inset}px`; el.style.maxHeight = `${Math.max(180, Math.round(vv.height) - 2 * (base || 4))}px`;
+      if (haengt) el.style.minHeight = '0'; else el.style.bottom = `${base + inset}px`;
+      el.style.maxHeight = `${Math.max(180, Math.round(vv.height) - 2 * (base || 4))}px`;
       // the field being written in stays in view: only the body of the sheet rolls, never the page
       const body = el.querySelector<HTMLElement>('.sheet__body');
       if (body && a && body.contains(a)) { const f = a.getBoundingClientRect(), b = body.getBoundingClientRect(); if (f.bottom > b.bottom) body.scrollTop += f.bottom - b.bottom + 12; else if (f.top < b.top) body.scrollTop -= b.top - f.top + 12; }
@@ -187,7 +208,7 @@ export function Sheet({ title, onClose, children, foot, icon, sofort, haelt }: {
         {nurLesen ? <p className="sheet__lesen small" role="note" id={leseZeile}>{LESE_ZEILE}</p> : null}
         {/* (the key: should the role change while the sheet is open, body and foot are drawn anew, without the locks) */}
         <div className="sheet__body" key={leser ? 'lesen' : 'body'}>{children}</div>
-        {foot ? <div className="sheet__foot" key={leser ? 'lesen-fuss' : 'fuss'}>{foot}{nurLesen ? <span className="xs muted grund sheet__lesegrund" role="note">{LESE_GRUND}</span> : null}</div> : handy ? <div className="sheet__foot"><button className="btn btn--ghost grow" onClick={leave}>Fertig</button></div> : null}
+        {foot ? <div className="sheet__foot" key={leser ? 'lesen-fuss' : 'fuss'}>{foot}{nurLesen ? <span className="xs muted grund sheet__lesegrund" role="note">{LESE_GRUND}</span> : null}{handy && ohneEnde ? <button className="btn btn--ghost bogen-fertig" data-fertig onClick={leave}>Fertig</button> : null}</div> : handy ? <div className="sheet__foot"><button className="btn btn--ghost grow" onClick={leave}>Fertig</button></div> : null}
         {ask ? (
           <div className="sheet__frage" role="alertdialog" aria-label="Eingaben verwerfen?">
             <b className="small">Eingaben verwerfen?</b>

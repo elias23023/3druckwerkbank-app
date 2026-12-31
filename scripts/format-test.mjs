@@ -106,8 +106,10 @@ ok('fold: letters of other languages stay as they are (only lower case)', fold('
 ok('fold: twice is the same as once', ['Düse', 'Straße', 'ÄÖÜ ẞ', 'aeoeue'].every((x) => fold(fold(x)) === fold(x)));
 
 // ---- nothing exported is left out ----
-const tested = ['id', 'nowIso', 'fmtLongDate', 'fmtDate', 'fmtTime', 'fmtDayShort', 'fmtNum', 'fmtEur', 'fmtGrams', 'fmtDuration', 'relTime', 'mehr', 'resultLabel', 'sourceLabel', 'clamp', 'fold'];
+const tested = ['id', 'nowIso', 'fmtLongDate', 'fmtDate', 'fmtTime', 'fmtDayShort', 'fmtNum', 'fmtEur', 'fmtGrams', 'fmtDuration', 'relTime', 'mehr', 'resultLabel', 'sourceLabel', 'clamp', 'fold', 'kurzTag', 'wann'];
 const fresh = Object.keys(f).filter((k) => !tested.includes(k));
 ok('every export of format.ts has a test here', fresh.length === 0, `without a test: ${fresh.join(', ')}`);
 
+ok('a moment that may not be today: "gestern 22:00", a date after that, the year only when it is another one', J(['2026-12-31T14:05:00+01:00', '2026-12-30T22:00:00+01:00', '2027-01-01T06:30:00+01:00', '2026-12-28T22:00:00+01:00'].map((t) => f.wann(t, new Date(2026, 11, 31, 15)))) === J(['heute 14:05', 'gestern 22:00', 'morgen 06:30', 'am 28.12. um 22:00']) && f.wann('2026-12-28T22:00:00+01:00', new Date(2027, 0, 5)) === 'am 28.12.2026 um 22:00' && f.wann(undefined) === '–', J([f.wann('2026-12-30T22:00:00+01:00', new Date(2026, 11, 31, 15)), f.wann('2026-12-28T22:00:00+01:00', new Date(2027, 0, 5))]));
+ok('a short date names its year only when it is not this one (a list over the turn of the year)', f.kurzTag('2026-12-31T18:00:00+01:00', new Date(2026, 11, 31)) === '31.12.' && f.kurzTag('2026-12-31T18:00:00+01:00', new Date(2027, 0, 8)) === '31.12.26' && f.kurzTag('2027-01-01T00:30:00+01:00', new Date(2027, 0, 8)) === '01.01.' && f.kurzTag(undefined) === '–' && f.kurzTag('x') === '–');
 console.log(bad ? `${bad} failed` : `all passed${known ? ` (${known} known finding${known === 1 ? '' : 's'} noted)` : ''}`); process.exit(bad ? 1 : 0);

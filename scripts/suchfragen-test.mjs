@@ -13,6 +13,14 @@ try {
   const F = (q, r, ziel, x) => { const a = ask(q, x)[0]; ok(`„${q}“`, !!a && r.test(`${a.title} | ${a.subtitle ?? ''}`) && (!ziel || a.ziel.art === ziel), ask(q, x)); };
   F('wann ist der druck fertig', /^Bewässerungsclip.*: fertig 14:20 \| noch 1 h 40, 46 %, /, 'druck');
   F('Wann ist der Druck fertig?', /fertig 14:20/, 'druck');
+  // the past: never answered with what runs now
+  F('letzter druck', /Erfolg|Fehldruck|Nacharbeit|gedruckt/, 'druck');
+  for (const q of ['was habe ich vor drei wochen gedruckt', 'was habe ich gestern gedruckt', 'november', '5.11.', 'oktober', 'letzter druck', 'was habe ich zuletzt gedruckt', 'letzte woche']) ok(`„${q}“ is not answered with the running print`, ask(q).length > 0 && !ask(q).some((a) => /läuft|fertig \d\d:\d\d/.test(a.title)), ask(q));
+  F('was habe ich im november gedruckt', /^November: \d Drucke/, 'welt');
+  { const leerW = { ...makeEmptySeed(now) }; F('letzter druck', /^Noch ist nichts gedruckt/, 'welt', leerW); F('gestern', /^Gestern: kein Druck, kein Projekt fertig/, 'welt', leerW); }
+  ok('a task that begins with a day stays a task', ask('5.1. Müll hinausbringen').length === 0, ask('5.1. Müll hinausbringen'));
+  { const x = { ...w, prints: [...w.prints, { ...w.prints[0], id: 'alt', name: 'Silvesterstern', status: 'fertig', result: 'erfolg', resultDue: false, projectId: undefined, startedAt: '2025-12-31T18:00:00+01:00', finishedAt: '2025-12-31T20:00:00+01:00' }] };
+    F('silvester', /^Silvesterstern \| 31\.12\.25 20:00, Erfolg/, 'druck', x); F('silvesterstern dezember', /^Silvesterstern/, 'druck', x); }
   F('wie lange dauert der druck noch', /noch 1 h 40/, 'druck');
   F('was druckt gerade', /Bewässerungsclip/, 'druck');
   F('bewässerungsclip fertig', /fertig 14:20/, 'druck');

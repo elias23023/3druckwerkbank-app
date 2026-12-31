@@ -10,12 +10,12 @@ import { useStore } from '../store';
 import { bringeDateien, merk, raeumeAuf, verwendet } from '../lib/dateienZurueck';
 import { aktuelleWerkstatt, entferneDatei, ladeSicherungStand, legeDateiAb, starteSicherung, useAuth, useAuthUser as konto, useSyncState, vorhandeneDateien, type SicherungStand } from '../lib/cloud';
 import { isDemo } from '../lib/workspace';
-import { fmtDate, fmtNum, mehr } from '../lib/format';
+import { fmtDate, fmtNum, kurzTag, mehr } from '../lib/format';
 import { gebrauchteDateien, genannteDateien, inhalt, inhaltSatz, leer, mitNeuenAdressen, oeffneSicherung, sicherungFehler, sicherungStand, warnung, type Inhalt, type Sicherungsdatei } from '../lib/sicherung';
 import { offeneWerkstatt, useWerkstaetten } from './Bereich';
 import { IArchive, IDownload, IUpload } from './Icons';
 
-const tagKurz = (iso: string) => fmtDate(iso).slice(0, 6);
+const tagKurz = (iso: string) => kurzTag(iso);
 const groesse = (bytes: number) => (bytes < 52_429 ? 'unter 0,1 MB' : `rund ${fmtNum(bytes / 1048576, bytes < 10_485_760 ? 1 : 0)} MB`);
 const fehlerSatz = (e: unknown) => (e instanceof DOMException && /^Not(Readable|Found)Error$/.test(e.name) ? 'Die gewählte Datei lässt sich nicht mehr lesen. Bitte wähle sie noch einmal.' : e instanceof Error && e.name === 'Error' && e.message ? e.message : 'Das hat nicht geklappt. Bitte prüfe die Verbindung.');
 const warte = (ms: number, signal: AbortSignal) => new Promise<void>((ok, bad) => { const t = setTimeout(ok, ms); signal.addEventListener('abort', () => { clearTimeout(t); bad(new DOMException('', 'AbortError')); }, { once: true }); });
@@ -83,7 +83,7 @@ export function Sicherung({ exportJson, leise, halt }: { /** the JSON export of 
         <button type="button" className={`btn btn--sm${zeile?.faellig ? ' btn--primary' : ''}`} data-lesen="frei" disabled={laedt} onClick={() => void alles()}><IArchive width={13} height={13} aria-hidden /> Alles herunterladen</button>
       </div> : null}
       <div className="row sicherung__reihe">
-        <button type="button" className="btn btn--sm" data-lesen="frei" onClick={exportJson}><IDownload width={13} height={13} aria-hidden /> JSON exportieren</button>
+        <button type="button" className="btn btn--sm" data-lesen="frei" onClick={exportJson}><IDownload width={13} height={13} aria-hidden /> Sicherung speichern</button>
         <label className="btn btn--sm" title="Ein ZIP oder eine JSON-Datei der Werkbank. Du siehst zuerst, was darin ist."><IUpload width={13} height={13} aria-hidden /> Sicherung einlesen<input type="file" accept="application/json,.json,application/zip,.zip" className="datei-leise" aria-label="Sicherung einlesen" disabled={!!lauf} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void waehle(f); e.currentTarget.value = ''; }} /></label>
       </div>
       {wid === null ? <span className="xs muted">{isDemo || !auth.user ? 'Die JSON-Datei enthält alle Einträge und die Bilder aus diesem Browser.' : 'Die JSON-Datei enthält alle Einträge. Alles samt Bildern und Dateien kann der Eigentümer der Werkstatt herunterladen.'}</span> : null}

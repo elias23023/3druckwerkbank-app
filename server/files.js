@@ -43,6 +43,17 @@ export function pickOrphans(files, texts, now, minAgeMs, cap = SWEEP_CAP) {
   return { remove, mark, clear };
 }
 
+const STRAY_ODD = 50;       // more files without a row than this, and more than there are rows: this folder and this database do not belong together
+/**
+ * Files on the disk that no row knows (a process that ended in the middle of an upload). files: [{ id, at }] (at: ms, last written),
+ * rows: ids in the table. As patient as with the others (minAgeMs), and none at all when it looks like the wrong database or one
+ * from an old backup: those files are what somebody would need to put things right.
+ */
+export function pickStray(files, rows, now, minAgeMs, cap = SWEEP_CAP) {
+  const stray = files.filter((f) => !rows.has(f.id)); if (stray.length > STRAY_ODD && stray.length > rows.size) return [];
+  return stray.filter((f) => Number.isFinite(f.at) && now - f.at >= minAgeMs).slice(0, cap).map((f) => f.id);
+}
+
 let orphansReady = false; // set by migrateFiles
 
 function sniff(buf) {
@@ -102,10 +113,15 @@ export function mountFiles(api, d) {
     let name = 'Datei'; try { name = decodeURIComponent(String(req.headers['x-file-name'] ?? 'Datei')); } catch { /* keep */ }
     name = oneLine(name).replace(/[\\/:*?"<>|]/g, '_').slice(0, 190) || 'Datei';
     const id = crypto.randomBytes(16).toString('hex'); const mime = sniff(body);
-    fs.mkdirSync(path.join(dir, String(wid)), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(fileOf(wid, id), body, { mode: 0o600 });
-    try { await q('INSERT INTO files (id, workshop_id, name, mime, size, created_by) VALUES (?, ?, ?, ?, ?, ?)', [id, wid, name, mime, body.length, u.id]); }
-    catch (e) { fs.rmSync(fileOf(wid, id), { force: true }); throw e; }
+    try {
+      await fs.promises.mkdir(path.join(dir, String(wid)), { recursive: true, mode: 0o700 });
+      await fs.promises.writeFile(fileOf(wid, id), body, { mode: 0o600 });
+      await q('INSERT INTO files (id, workshop_id, name, mime, size, created_by) VALUES (?, ?, ?, ?, ?, ?)', [id, wid, name, mime, body.length, u.id]);
+    } catch (e) {
+      try { fs.rmSync(fileOf(wid, id), { force: true }); } catch { /* the clean-up finds it */ } // half a file is nobody's, and it keeps the disk full
+      if (e?.code === 'ENOSPC' || e?.code === 'EDQUOT') { logError('files-full', e, req, 507); fail(507, 'Auf dem Server ist gerade kein Platz mehr. Die Datei wurde nicht gespeichert.', 'no_space'); }
+      throw e;
+    }
     // The limit once more, counted after the row is written and with the real size: the check in `gate` runs before the file is read,
     // so uploads sent at the same time all saw the same free space, and an upload without a declared length counted as empty.
     if (Number((await one('SELECT COALESCE(SUM(size), 0) AS n FROM files WHERE workshop_id = ?', [wid])).n) > QUOTA) {
@@ -181,11 +197,20 @@ export function mountFiles(api, d) {
     }
     return n;
   }
+  /** Files without a row in the folder of one workshop. */
+  async function sweepStray(wid, minAgeMs) {
+    const names = await fs.promises.readdir(path.join(dir, String(wid))).catch(() => []); if (!names.length) return 0;
+    const files = []; for (const id of names) if (/^[a-f0-9]{32}$/.test(id)) { const st = await fs.promises.stat(fileOf(wid, id)).catch(() => null); if (st?.isFile()) files.push({ id, at: st.mtimeMs }); }
+    // the rows after the folder: a file is written before its row, so an upload under way is at worst seen as young
+    const rows = new Set((await q('SELECT id FROM files WHERE workshop_id = ?', [wid])).map((r) => String(r.id)));
+    const gone = pickStray(files, rows, Date.now(), minAgeMs); for (const id of gone) await fs.promises.rm(fileOf(wid, id), { force: true });
+    return gone.length;
+  }
   let sweeping = false; let lastSweep = null; // when the last run ended without an error (shown by /api/health)
   async function sweepAll() {
     if (!dir || sweeping) return; sweeping = true;
     const days = Number(env.FILES_SWEEP_DAYS); const minAgeMs = (Number.isFinite(days) && days >= 1 ? days : SWEEP_DAYS) * DAY;
-    let removed = 0, seen = 0;
+    let removed = 0, seen = 0, stray = 0;
     try {
       if (!orphansReady && !(await orphansTable(q, logError))) return;
       await q('DELETE o FROM file_orphans o LEFT JOIN files f ON f.id = o.file_id WHERE f.id IS NULL'); // marks of files that went another way
@@ -193,8 +218,9 @@ export function mountFiles(api, d) {
         if (removed >= SWEEP_CAP_ALL) break;
         removed += await sweepWorkshop(Number(r.id), minAgeMs, Math.min(SWEEP_CAP, SWEEP_CAP_ALL - removed)); seen += 1;
       }
+      for (const r of await q('SELECT id FROM workshops')) stray += await sweepStray(Number(r.id), minAgeMs);
       lastSweep = new Date().toISOString();
-      console.log(`${lastSweep} files clean-up: ${seen} workshops, ${removed} files removed`);
+      console.log(`${lastSweep} files clean-up: ${seen} workshops, ${removed} files removed${stray ? `, ${stray} without a row` : ''}`);
     } catch (e) { logError('files-sweep', e); console.error(`${new Date().toISOString()} note files-sweep stopped, ${removed} files removed before`); }
     finally { sweeping = false; }
   }

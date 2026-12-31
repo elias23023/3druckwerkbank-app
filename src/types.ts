@@ -57,11 +57,12 @@ export const FILAMENT_CATALOG: FilamentRef[] = [
   { product: 'Overture PETG', material: 'PETG', nozzle: '230–250', bed: '80–90', speed: '—', fan: '30–50 %', dry: '65 °C, 7 h' },
 ];
 export const DRYING_PROFILES: { name: string; temp: number; hours: number; note?: string }[] = [
-  { name: 'PLA Basic', temp: 45, hours: 12 }, { name: 'PLA Matte', temp: 45, hours: 12 }, { name: 'PLA-CF', temp: 45, hours: 12 }, { name: 'PETG Basic', temp: 65, hours: 12 }, { name: 'PETG HF', temp: 65, hours: 12 }, { name: 'PETG Matte', temp: 65, hours: 12 }, { name: 'PETG-CF', temp: 65, hours: 12 }, { name: 'TPU for AMS', temp: 65, hours: 12, note: 'Trocknung in AMS-A möglicherweise unvollständig' }, { name: 'Support For PLA/PETG', temp: 60, hours: 12 },
+  { name: 'PLA Basic', temp: 45, hours: 12 }, { name: 'PLA Matte', temp: 45, hours: 12 }, { name: 'PLA-CF', temp: 45, hours: 12 }, { name: 'PETG Basic', temp: 65, hours: 12 }, { name: 'PETG HF', temp: 65, hours: 12 }, { name: 'PETG Matte', temp: 65, hours: 12 }, { name: 'PETG-CF', temp: 65, hours: 12 }, { name: 'TPU for AMS', temp: 65, hours: 12, note: 'Im AMS wird es vielleicht nicht ganz trocken.' }, { name: 'Support For PLA/PETG', temp: 60, hours: 12 },
 ];
-export const COLOR_REFS: { name: string; hex: string }[] = [
-  { name: 'PETG HF Yellow', hex: '#FFD00B' }, { name: 'PETG HF Orange', hex: '#F75403' }, { name: 'PETG HF Green', hex: '#00AE42' }, { name: 'PETG HF Red', hex: '#EB3A3A' }, { name: 'PETG HF Blue', hex: '#002E96' }, { name: 'PETG HF Black', hex: '#000000' }, { name: 'PETG HF White', hex: '#FFFFFF' },
-  { name: 'PLA Marble White Marble', hex: '#F7F3F0' }, { name: 'PLA Marble Red Granite', hex: '#AD4E38' }, { name: 'ABS Beige', hex: '#DFD1A7' }, { name: 'ABS Lavender', hex: '#7248BD' }, { name: 'ABS Olive', hex: '#789D4A' }, { name: 'ABS Tangerine Yellow', hex: '#FFC72C' }, { name: 'ABS Azure', hex: '#489FDF' },
+/** Colours as the maker names them (each belongs to a material); the twelve plain colours of the form are FARBKACHELN in src/lib/rollenform.ts. */
+export const COLOR_REFS: { material: string; name: string; hex: string }[] = [
+  { material: 'PETG', name: 'PETG HF Yellow', hex: '#FFD00B' }, { material: 'PETG', name: 'PETG HF Orange', hex: '#F75403' }, { material: 'PETG', name: 'PETG HF Green', hex: '#00AE42' }, { material: 'PETG', name: 'PETG HF Red', hex: '#EB3A3A' }, { material: 'PETG', name: 'PETG HF Blue', hex: '#002E96' }, { material: 'PETG', name: 'PETG HF Black', hex: '#000000' }, { material: 'PETG', name: 'PETG HF White', hex: '#FFFFFF' },
+  { material: 'PLA', name: 'PLA Marble White Marble', hex: '#F7F3F0' }, { material: 'PLA', name: 'PLA Marble Red Granite', hex: '#AD4E38' }, { material: 'ABS', name: 'ABS Beige', hex: '#DFD1A7' }, { material: 'ABS', name: 'ABS Lavender', hex: '#7248BD' }, { material: 'ABS', name: 'ABS Olive', hex: '#789D4A' }, { material: 'ABS', name: 'ABS Tangerine Yellow', hex: '#FFC72C' }, { material: 'ABS', name: 'ABS Azure', hex: '#489FDF' },
 ];
 
 export type LibraryIsland = 'werkstatt' | 'elektronik' | 'ideen' | 'rahmen' | 'staffelei' | 'heute' | 'projekte' | 'druck' | 'material' | 'wetter' | 'archiv' | 'drucker'
@@ -83,6 +84,14 @@ export interface Task { id: Id; projectId?: Id; deviceId?: Id; /** kind 'trocknu
 export type VersionStatus = 'aktuell' | 'beste' | 'final' | 'verworfen';
 export interface Version { id: Id; label: string; status: VersionStatus; createdAt: ISODate; notes?: string; changes: string[]; dims?: string; material?: string; settings?: string }
 export type PrintStatus = 'geplant' | 'wartend' | 'läuft' | 'fertig' | 'fehlgeschlagen' | 'abgebrochen';
+/** What went wrong with a print, or what it needed afterwards (words: src/lib/druckgrund.ts). */
+export type PrintReason = 'haftung' | 'ecken' | 'faeden' | 'duese' | 'leer' | 'anderes';
+/** One spool of a print (src/lib/druckteile.ts, the only place that reads and writes these). */
+export interface PrintPart {
+  spoolId?: Id; /** planned from this spool */ grams: number; /** taken from it, once the print is over */ used?: number; /** … and of it what the spool did not have (it is empty since): giving grams back must not bring them */ over?: number;
+  /** a spool changed while the print ran: in it since, out of it since */ since?: ISODate; until?: ISODate;
+  /** kept of a spool that was deleted, or told by the printer for a print from outside */ material?: string; colorHex?: string; eurPerKg?: number;
+}
 export interface PrintJob {
   id: Id; projectId?: Id; versionId?: Id; printerId: Id; spoolId?: Id; name: string; kind: 'test' | 'final';
   status: PrintStatus; result?: 'erfolg' | 'fehldruck' | 'nacharbeit';
@@ -98,6 +107,12 @@ export interface PrintJob {
   bookedAt?: ISODate;
   /** when its grams and hours were taken off (finishPrint, cancelPrint): `finishedAt` is the end of the print, often hours before. Tells a booking after a weighing from one before it (src/lib/zusammenfuehren.ts, `countedBy`) */
   takenAt?: ISODate;
+  /** several spools (else missing): `spoolId` is then the first of them, `gramsPlanned` and `gramsUsed` stay the sum. Read it through src/lib/druckteile.ts */
+  parts?: PrintPart[];
+  /** why it failed or needed rework; the free words to it stand in `notes` */
+  reasons?: PrintReason[];
+  /** what its good result moved in the project (station from/to, milestones ticked): a correction to "Fehldruck" and a removal take exactly this back */
+  moved?: { from?: Stage; to?: Stage; milestones?: Id[] };
 }
 export interface FileRef { id: Id; name: string; kind: 'foto' | 'skizze' | 'stl' | '3mf' | 'zeitraffer' | 'sonstiges'; createdAt: ISODate; /** Bild: eingebettete Bilddaten oder Adresse einer Datei auf dem Server */ dataUrl?: string; /** Datei auf dem Server zum Herunterladen */ url?: string; size?: number }
 export type HistoryType = 'angelegt' | 'meilenstein' | 'version' | 'druck' | 'entscheidung' | 'fehler' | 'erfahrung' | 'material' | 'abgeschlossen' | 'notiz';
@@ -113,6 +128,8 @@ export interface Project {
   templateOf?: Id; toolIds?: Id[]; deletedAt?: ISODate; isTemplate?: boolean; plannedStart?: ISODate; plannedEnd?: ISODate; difficultyReason?: string;
   /** station and progress at the moment the project was closed: „Wieder öffnen“ puts them back (reopenProject, src/store.ts) */
   beforeArchive?: { stage: Stage; progress: number };
+  /** where a found model comes from (MakerWorld, Printables; http(s) only: normalizeState), and what its licence allows, in the owner's words */
+  modelUrl?: string; modelLicence?: string;
 }
 
 export type DeviceKind = 'drucker' | 'ams' | 'trockner' | 'werkzeug';
@@ -144,13 +161,15 @@ export interface Device {
 
 export interface Spool {
   id: Id; label: string; material: string; brand: string; colorName: string; colorHex: string;
-  initialGrams: number; remainingGrams: number; reservedGrams: number; price?: number; location: string;
+  initialGrams: number; remainingGrams: number; reservedGrams: number; price?: number;
+  /** the storage place, the owner's words. A slot never writes here: where a spool really is says `rollenort` (src/lib/rollenort.ts) */ location: string;
+  /** the tray of a connected printer, as it reported it ("AMS A1"), kept by the Bambu sync */ tray?: string;
   openedAt?: ISODate; lastDriedAt?: ISODate; profile?: string; notes?: string; reorderUrl?: string;
   /** Kennung einer Rolle mit Marke aus dem AMS (vom Server aus der Marke gebildet): Daran erkennt der Abgleich sie wieder */
   bambuUid?: string;
   /** used up and put away: out of lists, selects and sums, kept for the history of its prints (retireSpool, src/store.ts) */
   emptiedAt?: ISODate;
-  /** when the rest was last SET (scales, printer) and when grams were last taken off or given back by a booking: two people's bookings add up, a weighing is a statement (src/lib/zusammenfuehren.ts, AMOUNTS); `heldAt`: grams were last held back or released for a print */
+  /** when the rest was last SET (scales, printer) and when grams were last taken off or given back by a booking: two people's bookings add up, a weighing is a statement (src/lib/zusammenfuehren.ts, AMOUNTS); `heldAt`: a PRINT last held grams back, released, took or gave them back */
   weighedAt?: ISODate; drawnAt?: ISODate; heldAt?: ISODate;
   /** (Runde 3c) what was booked by hand, for the life line of the spool (bookConsumption; src/lib/rollenleben.ts) */
   handBookings?: { id: Id; at: ISODate; grams: number; note?: string }[];

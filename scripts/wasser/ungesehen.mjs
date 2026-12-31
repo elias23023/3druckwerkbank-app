@@ -3,7 +3,7 @@
 // drops (window.WASSER_ALLE); this one looks at the page as a visitor has it:
 //   desktop  every button that is a drop carries its mark (data-w3, the rules of the glass select on it), none shows a picture,
 //            and WebGL is never asked for anything, not even a context
-//   phone    the same for the buttons; "Rückgängig" in the toast really shows water: it is drawn, and it comes to rest again
+//   phone    the same (31.12.); "Rückgängig" in the toast and the x of the search are the same clear glass as all others
 import { pw, APP, wetterRoute, zeitOf } from './lib.mjs';
 let bad = 0; const ok = (good, name, info = '') => { if (!good) bad++; console.log(`${good ? 'ok  ' : 'FAIL'} ${name}   ${typeof info === 'string' ? info : JSON.stringify(info)}`); };
 const t0 = zeitOf('tag'); const browser = await pw.chromium.launch();
@@ -25,11 +25,14 @@ try { for (const phone of [false, true]) {
     ok(!r.gone && r.back, `${name}: the mark comes and goes with the sheet, without waiting for a frame`, r); }
   await page.keyboard.press('Escape'); ok(await page.waitForFunction(() => !document.querySelector('.sheet') && !document.querySelector('[data-wasser]').hasAttribute('data-wa-hinten'), null, { timeout: 6000 }).then(() => true, () => false), `${name}: and no longer when it has gone`);
   ok(sum > 20 && off === 0 && !shown.length, `${name}: every drop has its mark, none shows a picture`, { sum, off, shown });
-  const gl = await page.evaluate(() => ({ ...window.__gl })); ok(gl.draws === 0 && (phone || gl.contexts === 0), `${name}: nothing was drawn for them`, gl);
+  const gl = await page.evaluate(() => ({ ...window.__gl })); ok(gl.draws === 0 && gl.contexts === 0, `${name}: nothing was drawn for them`, gl);
   if (phone) {
-    await page.locator('.m-main .check').first().click(); await page.waitForSelector('.toast__undo'); const da = await page.waitForFunction(() => document.querySelector('.toast__undo[data-w3="on"] > .w3-drop')?.width > 2 && window.__gl.draws > 0, null, { timeout: 5000 }).then(() => true, () => false);
-    ok(da, 'phone: „Rückgängig“ in the toast is water', await page.evaluate(() => ({ ...window.__gl }))); await page.waitForSelector('.toast__undo', { state: 'detached', timeout: 20000 }).catch(() => {}); await page.waitForTimeout(900);
-    const a = await page.evaluate(() => window.__gl.draws); await page.waitForTimeout(1200); const b = await page.evaluate(() => window.__gl.draws); ok(a === b, 'phone: when it has gone nothing is drawn any more', `${a} -> ${b}`);
+    const glas = (q) => page.evaluate((x) => { const e = document.querySelector(x), c = getComputedStyle(e); return { mark: e.dataset.w3, picture: +getComputedStyle(e.querySelector('.w3-drop')).opacity, fill: c.backgroundImage.includes('gradient'), rim: c.boxShadow !== 'none' }; }, q);
+    const gut = (r) => r.mark === 'on' && r.picture === 0 && r.fill && r.rim;
+    await page.evaluate(() => { location.hash = '#/heute'; }); await page.waitForTimeout(600);
+    await page.locator('.m-main .check').first().click(); await page.waitForSelector('.toast__undo'); await page.waitForTimeout(500); { const r = await glas('.toast__undo'); ok(gut(r), 'phone: „Rückgängig“ in the toast is clear glass', r); }
+    await page.locator('.m-head [aria-label="Suche"]').click(); await page.waitForSelector('.cmd__close'); await page.waitForTimeout(700); { const r = await glas('.cmd__close'); ok(gut(r), 'phone: the x of the search is clear glass', r); }
+    const g2 = await page.evaluate(() => ({ ...window.__gl })); ok(g2.contexts === 0 && g2.draws === 0, 'phone: no WebGL for them either', g2);
   }
   ok(!errors.length, `${name}: no page error`, errors.join(' | ')); await ctx.close();
 } } finally { await browser.close(); }

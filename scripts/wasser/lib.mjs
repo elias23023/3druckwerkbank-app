@@ -289,7 +289,7 @@ export async function openApp(browser, engine, { look = 'auto', ton = '', reduce
     if (name === 'projekt') return tap('#/projekte', page.locator('.m-main .btn', { hasText: 'Neues Projekt' }));       // form: text fields, selects, pills
     if (name === 'rolle') return tap('#/material', page.locator('.m-main .regal__rolle'));                                   // detail of a filament roll
     if (name === 'neuerolle') return tap('#/material', page.locator('.m-main .btn', { hasText: 'Neue Rolle' }));           // form
-    if (name === 'geraet') return tap('#/druck', page.locator('.m-main .btn', { hasText: 'Gerät hinzufügen' }));           // form
+    if (name === 'geraet') { await go('#/mehr'); await page.locator('.m-kachel', { hasText: 'Geräte' }).click(); await page.waitForTimeout(700); return tap(null, page.locator('.sheet__foot .btn', { hasText: 'Drucker' })); }   // form (from the list of devices behind "Mehr")
     if (name === 'haken') return tap('#/heute', page.locator('.m-main .check'));                                             // ticks a task (the row goes, a ring runs; the app shows no toast here)
     if (name === 'toast') { await go('#/material'); await page.locator('.m-main').evaluate((e) => { e.scrollTop = 99999; }); await page.waitForTimeout(400); return tap(null, page.locator('.m-main .m-shop .btn--icon')); }   // removes a shopping entry: a toast with "Rückgängig"
     throw new Error('unknown sheet ' + name + ' (phone: konto einstellungen hinweise suche projekt rolle neuerolle geraet haken toast)');

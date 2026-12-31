@@ -184,7 +184,7 @@
   --wa-still: rgba(16, 20, 23, .5);
   --wa-dense: rgba(62, 66, 70, .66);            /* the light mode: bar, toast and search are smoke-grey water you can see through, not black */
   --wa-sheet: rgba(56, 60, 64, .82);            /* smoked-clear where text needs it: the page behind stays a soft presence, its words do not come through */
-  --wa-abyss: 33, 36, 40;                       /* the page sinks into haze, not into the dark */
+  --wa-abyss: 228, 238, 245;                    /* the page sinks into bright mist: the bar of tabs lies on it, and on the old dark haze it stood grey (L* 74 beside cards of 94) */
   --wa-page-1: .58;  --wa-page-2: .15;  --wa-page-3: .34;  --wa-page-4: .52;   /* the lower half of the screen stays light (top: as in "dunkel", was .35) */
   --wa-page-ink-3: rgba(244, 246, 251, .9);     /* (the page is lighter here: faint text needs more ink to stay above 4.5 : 1) */
   --wa-page-veil: 9, 17, 26;
@@ -1744,8 +1744,8 @@
   color: var(--day-ink);
   text-shadow: var(--day-shade);
 }
-[data-wasser] :is(.tk.tk, .feld-spruch.feld-spruch) :is(.tk__clock, .tk__temp b, .tk__wx > span, .tk__motto, .tk__date,
-  .tk-day__turn, .tk-day__lbl, .tk--desk .tk__date b, .tk-fact b, .tk__quote-text, .feld-spruch__text, .ort-knopf, .kein-ort span) {
+[data-wasser] :is(.tk.tk, .feld-spruch.feld-spruch) :is(.tk__clock, .tk__temp b, .tk__wort, .tk__ort, .tk__saison, .tk__date,
+  .tk-day__turn, .tk-day__lbl, .tk-fact b, .tk__quote-text, .feld-spruch__text, .ort-knopf, .kein-ort span) {
   color: var(--day-ink) !important; text-shadow: var(--day-shade) !important; filter: none;
 }
 [data-wasser] :is(.tk.tk, .feld-spruch.feld-spruch) :is(.tk__hello, .tk__clock i, .tk-day__sun, .tk-fact svg,
@@ -1755,7 +1755,6 @@
 [data-wasser] :is(.tk.tk, .feld-spruch.feld-spruch) :is(.tk-fact span, .tk__quote-fuss, .feld-spruch__fuss, .tw-fakten) {
   color: var(--day-soft) !important; text-shadow: none !important;
 }
-[data-wasser="mobil"] .tk-himmel { --weather-clear: 52px; --weather-line: 97px; }
 [data-wasser] .tk-rain i {
   background: linear-gradient(155deg, #fff, #bce7ff4a 48%, #fff9); box-shadow: inset 0 0 1px white, 0 1px 2px #21456850;
   opacity: 0;
@@ -1772,9 +1771,6 @@
 }
 [data-wasser] .blatt-landschaft:has(.blatt-fenster[data-abend="true"])::before {
   background-image: url('/img/ideenfenster-nacht.webp?v=20261217a');
-}
-[data-wasser]:is([data-look="nacht"],[data-look="blau"],[data-look="daemmerung"]) .tk .tk-day::before {
-  background-image: url('/img/sonnenpfad-nacht.webp?v=20261217a');
 }
 [data-wasser] .blatt-landschaft::after {
   background: linear-gradient(90deg, transparent, rgba(var(--day-base), .33) 54%, transparent 74%);
@@ -2020,48 +2016,6 @@
 [data-wasser] .glasprobe__gruss { color: var(--day-warm); font: 600 23px/1.1 var(--hand); overflow-wrap: anywhere; }
 [data-wasser] .glasprobe__zeit { color: var(--day-ink); font: 600 28px/1.1 var(--display, Georgia, serif); }
 
-/* The sun crosses the valley. The weather film remains visible in the upper-right corner. */
-[data-wasser] .tk.tk .tk__hello { font-size: 30px; line-height: 1.03; font-weight: 600; }
-[data-wasser] .tk.tk--desk .tk__hello { font-size: 26px; }
-[data-wasser] .tk .tk__clock { font-variant-numeric: tabular-nums; letter-spacing: -.05em; }
-[data-wasser] .tk .tk__clock i { padding-inline: .04em; }
-[data-wasser] .tk.tk--desk.tk--himmel .tk__temp .wb { display: none; }
-[data-wasser] .tk.tk--desk .tk__wx { padding-top: 6px; }
-[data-wasser] .tk.tk--desk .tb { margin-top: -10px; }
-[data-wasser] .tk.tk--desk .tk-day--turn { padding-bottom: 3px; }
-[data-wasser] .tk.tk--desk .tk__time .tk__date { align-self: start; }
-/* Keep the weather in the upper right. Leave the far edges open to the actual sky. */
-[data-wasser] .tk .tk-himmel__weit {
-  mask-image: radial-gradient(ellipse 85% 195px at 90% 0, black 10%, #0009 44%, transparent 94%);
-}
-[data-wasser] .tk .tk-himmel::after {
-  background: linear-gradient(180deg, transparent var(--weather-clear, 8px), rgba(var(--day-base), .65) var(--weather-line, 40px), transparent 56%),
-    radial-gradient(ellipse 66% 39% at 25% 9%, rgba(var(--day-base), .65) 20%, transparent 96%),
-    linear-gradient(180deg, transparent 48%, rgba(var(--day-base), .55) 77%, transparent);
-}
-[data-wasser="mobil"] .tk .tk-himmel::after {
-  bottom: auto; height: min(100%, 370px);
-}
-[data-wasser="desktop"] .tk .tk-himmel::after {
-  background-image: radial-gradient(ellipse 52% 25% at 82% 36%, rgba(var(--day-base), .68) 10%, transparent),
-    linear-gradient(180deg, transparent 3%, rgba(var(--day-base), .58) 20%, transparent 58%),
-    radial-gradient(ellipse 66% 42% at 25% 12%, rgba(var(--day-base), .7) 20%, transparent 98%),
-    linear-gradient(180deg, transparent 46%, rgba(var(--day-base), .6) 76%, transparent);
-}
-[data-wasser] .tk .tk-day { isolation: isolate; }
-[data-wasser] .tk .tk-day::before {
-  content: ""; pointer-events: none; position: absolute; z-index: -1;
-  inset: -34px -14px 11px; background: url('/img/sonnenpfad.webp?v=20261217a') center 72% / cover no-repeat;
-  opacity: var(--wa-pfad-deckung);
-  filter: var(--wa-pfad-filter);
-  mask-image: linear-gradient(transparent 8%, black 47%, black 58%, transparent 88%);
-}
-[data-wasser] .tk.tk--desk .tk-day::before {
-  inset: -23px -8px 10px;
-  mask-image: linear-gradient(transparent 12%, black 49%, black 58%, transparent 90%),
-    linear-gradient(90deg, transparent, black 7% 93%, transparent);
-  mask-composite: intersect;
-}
 [data-wasser] .tk .tk-day .tb { filter: saturate(1.28) drop-shadow(0 1px 2px #14244159); }
 [data-wasser] .tk .tb__grund { stroke: #ffffff99; }
 [data-wasser] .tk .tb__nacht { stroke: #fff; stroke-width: 1.8; }
@@ -2074,15 +2028,6 @@
   background: rgba(var(--day-base), .85); border-radius: 99px;
   box-shadow: 0 0 0 3px rgba(var(--day-base), .85), 0 2px 7px #06254940;
 }
-[data-wasser] .tk.tk .tk-day--turn .tk-day__turn {
-  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center;
-  gap: 2px 9px; padding: 18px 0 0; overflow: visible;
-  font-size: 14px; line-height: 1.3; letter-spacing: -.015em;
-}
-[data-wasser] .tk.tk--desk .tk-day--turn .tk-day__turn { font-size: 13px; padding-top: 14px; margin-inline: -8px; }
-[data-wasser] .tk .tk-day__event strong { font-weight: 700; font-variant-numeric: tabular-nums; }
-[data-wasser] .tk .tk-day__sun { font-family: var(--font); font-size: var(--g-12); display: inline-flex; gap: 3px; align-items: center; }
-[data-wasser] .tk .tk-day__sun svg { width: 14px; height: 14px; }
 [data-wasser] .tk.tk .tk-facts .tk-fact.tk-fact {
   border-radius: 14px !important;
   background: linear-gradient(150deg,#ffffff2b,transparent 58%),rgba(var(--day-base),.36) !important;

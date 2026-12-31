@@ -43,11 +43,16 @@ for (const w of ['projekte', 'druck', 'material', 'wetter', 'archiv']) {
   check(`World ${w} title`, (await heading.count()) === 1 && await heading.first().isVisible());
 }
 await page.goto(`${base}/#/druck`); await page.waitForTimeout(500);
-check('Druck: Eingang shows imported print', (await page.getByText('Kabelclip_v2.gcode').count()) > 0);
-await page.getByRole('button', { name: /Neues Projekt/ }).first().click(); await page.waitForTimeout(500);
-check('Eingang: new project from print', (await page.evaluate(() => location.hash)) === '#/druck' && (await page.getByText('Kabelclip_v2.gcode').count()) === 0);
+// the inbox is one line under the plan, only while a print waits in it; the line opens the sheet
+check('Druck: one line says that a print has no project', /1 Druck ohne Projekt/.test(await page.locator('.dp-eingang').innerText().catch(() => '')));
+await page.locator('.dp-eingang').click(); await page.locator('.sheet .eingang__zeile').first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+check('Druck: Eingang shows imported print', (await page.locator('.sheet').getByText('Kabelclip_v2.gcode').count()) === 1);
+await page.locator('.sheet').getByRole('button', { name: /Neues Projekt/ }).first().click(); await page.waitForTimeout(500);
+check('Eingang: new project from print', (await page.evaluate(() => location.hash)) === '#/druck' && (await page.locator('.eingang__zeile:not(.wa-geht)').count()) === 0);
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+check('Druck: the line of the inbox goes when nothing waits', (await page.locator('.dp-eingang').count()) === 0);
 await page.goto(`${base}/#/wetter`); await page.waitForTimeout(500);
-check('Wetter: chips around island', (await page.locator('.wchip').count()) === 5);
+check('Wetter: three instruments in "Jetzt", nothing over the island', (await page.locator('.wx-jetztfeld .wx-uhr').count()) === 3 && (await page.locator('.wchip').count()) === 0);
 await page.keyboard.press('0'); await page.waitForTimeout(300); check('Key 0 → start', (await page.evaluate(() => location.hash)) === '#/start');
 await page.goto(`${base}/#/projekte/p-sensorhalter`); await page.waitForTimeout(600);
 check('Inner world: one main field and the fields beside it', (await page.locator('.ui .innen-haupt').count()) === 1 && (await page.locator('.ui .panel').count()) >= 4);
@@ -85,7 +90,7 @@ check('Command bar finds project', (await page.locator('.cmd__item').first().tex
 await page.keyboard.press('Enter'); await page.waitForTimeout(500);
 check('Enter navigates to inner world', (await page.evaluate(() => location.hash)).includes('p-sensorhalter'));
 // (the wait for the file starts when the button is there and tapped, and ends when the download arrives: under load the sheet alone took seconds)
-await page.locator('.topbar button[aria-label="Einstellungen"]').click(); const exportKnopf = page.getByText('JSON exportieren'); await exportKnopf.first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+await page.locator('.topbar button[aria-label="Einstellungen"]').click(); const exportKnopf = page.getByText('Sicherung speichern'); await exportKnopf.first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
 const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }).catch(() => null), exportKnopf.first().click({ timeout: 15000 }).catch(() => {})]);
 check('Export download', !!dl, dl ? await dl.suggestedFilename() : '');
 await page.keyboard.press('Escape');
@@ -176,13 +181,14 @@ for (const [iso, look, key] of [[`${TODAY}T12:30:00+01:00`, 'mittag', `wolken-${
   check('Real workspace starts without devices', (await devs()).length === 0, String((await devs()).length));
   await pg.locator('.ui .panel button', { hasText: 'Drucker anlegen' }).first().click();
   await pg.locator('.sheet input[placeholder="z. B. X1C"]').fill('Mein Drucker');
+  await pg.locator('.sheet .rolle-mehr > summary').click();   // (a printer that is not among the tiles: its model stands behind "Mehr Angaben")
   await pg.locator('.sheet input[placeholder="z. B. Bambu Lab X1 Carbon"]').fill('Prusa MK4');
   await pg.locator('.sheet__foot button', { hasText: 'Speichern' }).click(); await pg.waitForTimeout(400);
   let d = await devs();
-  check('Create own printer', d.length === 1 && d[0].name === 'Mein Drucker' && d[0].kind === 'drucker' && await pg.locator('.panel-col .item', { hasText: 'Mein Drucker' }).count() === 1, JSON.stringify(d.map((x) => x.name)));
+  check('Create own printer', d.length === 1 && d[0].name === 'Mein Drucker' && d[0].kind === 'drucker' && await pg.locator('.druck-haupt .bank__platz', { hasText: 'Mein Drucker' }).count() === 1, JSON.stringify(d.map((x) => x.name)));
   const def = await pg.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1')).state.settings.defaultPrinterId);
   check('First printer becomes the default printer', def === d[0].id, String(def));
-  await pg.locator('.panel-col .item', { hasText: 'Mein Drucker' }).click(); await pg.waitForTimeout(250);
+  await pg.locator('.druck-haupt .bank__oeffnen').click(); await pg.waitForTimeout(250);
   await pg.locator('.sheet__foot button', { hasText: 'Bearbeiten' }).click(); await pg.waitForTimeout(250);
   await pg.locator('.sheet input[placeholder="z. B. X1C"]').fill('Werkstattdrucker');
   await pg.locator('.sheet__foot button', { hasText: 'Speichern' }).click(); await pg.waitForTimeout(300);
@@ -300,13 +306,27 @@ check('Mobile: material page of its own', /#\/material/.test(await pm.evaluate((
 check('Mobile: spool list', (await pm.locator('.m-main .regal__rolle').count()) >= 5);
 const tabBox = await pm.locator('.m-tabs').boundingBox();
 check('Mobile: tab bar inside viewport', !!tabBox && tabBox.y + tabBox.height <= 845, JSON.stringify(tabBox));
+// 3D-Druck has its own page behind "Mehr": one card per printer, at most one button each; "Mehr" itself fits one screen
+await pm.locator('.m-tabs button', { hasText: 'Mehr' }).click(); await pm.waitForTimeout(500);
+const mehrSeite = await pm.evaluate(() => ({ hash: location.hash, n: document.querySelectorAll('.m-kacheln .m-kachel').length, rollt: (() => { const m = document.querySelector('.m-main'); return m.scrollHeight - m.clientHeight; })() }));
+check('Mobile: "Mehr" is six tiles on one screen', mehrSeite.hash === '#/mehr' && mehrSeite.n === 6 && mehrSeite.rollt < 2, JSON.stringify(mehrSeite));
+await pm.locator('.m-kachel', { hasText: '3D-Druck' }).click(); await pm.waitForTimeout(900);
+check('Mobile: 3D-Druck, a card per printer with one button at most', (await pm.evaluate(() => location.hash)) === '#/druck' && (await pm.locator('.m-drucker').count()) === 2 && (await pm.locator('.m-drucker').evaluateAll((l) => l.every((x) => x.querySelectorAll('.btn').length <= 1))) && (await pm.locator('.m-tabs button.on', { hasText: 'Mehr' }).count()) === 1);
+await pm.locator('.m-back').click(); await pm.waitForTimeout(400);
+check('Mobile: back to "Mehr"', (await pm.evaluate(() => location.hash)) === '#/mehr');
+// the round "+" beside the bar: a task from any page
+await pm.locator('.m-neu-knopf').click(); await pm.waitForTimeout(500); await pm.locator('.sheet .heute-neu .input').fill('Prüfaufgabe'); await pm.keyboard.press('Enter'); await pm.waitForTimeout(500);
+await pm.locator('.m-tabs button', { hasText: 'Heute' }).click(); await pm.waitForTimeout(500);
+check('Mobile: the round + takes a task', (await pm.locator('.sheet').count()) === 0 && (await pm.locator('.m-wisch', { hasText: 'Prüfaufgabe' }).count()) === 1);
+await pm.locator('.m-wisch', { hasText: 'Prüfaufgabe' }).locator('button[aria-label$="auf morgen verschieben"]').click(); await pm.waitForTimeout(500);
+check('Mobile: "Auf morgen" takes it from today', (await pm.locator('.m-wisch:not(.wa-geht)', { hasText: 'Prüfaufgabe' }).count()) === 0);
 // "Mehr": material and archive are pages of their own, with their own picture; the weather is a tab; account and settings behind one drop
 await pm.locator('.m-tabs button', { hasText: 'Mehr' }).click(); await pm.waitForTimeout(400);
 await pm.locator('.m-main .m-row--click', { hasText: 'Archiv' }).click(); await pm.waitForTimeout(900);
 check('Mobile: archive page of its own', /#\/archiv/.test(await pm.evaluate(() => location.hash)) && (await pm.locator('.m-main .m-card h3', { hasText: 'Archiv' }).count()) === 1 && (await pm.locator('.m-main .m-card h3', { hasText: 'Drucker' }).count()) === 0 && (await pm.locator('.m-bg img[src*="seite-archiv"]').count()) >= 1);
 await pm.locator('.m-back').click(); await pm.waitForTimeout(400);
 await pm.locator('.m-tabs button', { hasText: 'Wetter' }).click(); await pm.waitForTimeout(900);
-check('Mobile: weather is a tab', /#\/wetter/.test(await pm.evaluate(() => location.hash)) && (await pm.locator('.m-tabs button.on', { hasText: 'Wetter' }).count()) === 1 && (await pm.locator('.m-back').count()) === 0 && (await pm.locator('.m-main .m-card h3', { hasText: 'Die nächsten Tage' }).count()) === 1 && (await pm.locator('.m-bg img[src*="seite-wetter"]').count()) >= 1);
+check('Mobile: weather is a tab', /#\/wetter/.test(await pm.evaluate(() => location.hash)) && (await pm.locator('.m-tabs button.on', { hasText: 'Wetter' }).count()) === 1 && (await pm.locator('.m-back').count()) === 0 && (await pm.locator('.m-main .wx-woche').count()) === 1 && (await pm.locator('.m-bg img[src*="seite-wetter"]').count()) >= 1);
 await pm.locator('.m-head button[aria-label="Konto und Einstellungen"]').click(); await pm.waitForTimeout(400);
 await pm.locator('.sheet .menue-row', { hasText: 'Einstellungen' }).click(); await pm.waitForTimeout(500);
 check('Mobile: settings behind the one drop of the header', (await pm.locator('.m-head .m-ico').count()) === 3 && /Einstellungen/.test(await pm.locator('.sheet .sheet__head').textContent() ?? ''));
@@ -347,6 +367,23 @@ await ctxM.close();
   const nav2 = await pg.goto(`${base}/#/projekte`).then(() => true, (e) => { errs.push(`goto: ${e.message.split('\n')[0]}`); return false; }); await pg.waitForTimeout(800);
   check('PWA: starts without network and opens a world', nav && nav2 && (await pg.locator('.stage').count()) === 1 && (await pg.locator('.feld-kopf h1, .world-title h1').count()) === 1 && errs.length === 0, `${nav ? '' : 'reload failed '}${errs.join(' | ')}`.slice(0, 200));
   check('PWA: /api is not answered from a cache without network', (await pg.evaluate(() => fetch('/api/health').then((r) => `answered ${r.status}`, () => 'failed')).catch((e) => `page gone: ${e.message.slice(0, 60)}`)) === 'failed');
+  await c.close();
+}
+// A laptop (the flowing page): on Start all six islands stand whole on the first screen; in Heute and Projekte no island begins above the
+// edge of the page or lies under the field with the title, also with the pointer in a corner.
+for (const [w, h] of [[1440, 900], [1366, 768], [1280, 800]]) {
+  const c = await openContext({ viewport: { width: w, height: h }, locale: 'de-AT', timezoneId: 'Europe/Vienna', serviceWorkers: 'block' }); const pg = await c.newPage();
+  await pg.addInitScript(() => localStorage.setItem('3druckwerkbank:willkommen', '1'));
+  await pg.goto(`${base}/#/start`, { waitUntil: 'networkidle' }); await pg.waitForSelector('[data-scene-ready="true"]');
+  const lage = () => pg.evaluate(() => { const st = document.querySelector('.stage').getBoundingClientRect(), k = document.querySelector('.feld-kopf')?.getBoundingClientRect();
+    return [...document.querySelectorAll('.island')].filter((i) => +getComputedStyle(i).opacity > .1).map((i) => { const b = i.querySelector('.island__img').getBoundingClientRect(); return { n: i.getAttribute('aria-label') ?? '', oben: b.top - st.top, unten: st.bottom - b.bottom, kopf: !!k && b.left < k.right - 1 && b.right > k.left + 1 && b.top < k.bottom - 1 && b.bottom > k.top + 1 }; }); });
+  await pg.waitForTimeout(1200); const s = await lage(), schlecht = s.filter((i) => i.oben < -1 || i.unten < -1);
+  check(`Laptop ${w}x${h}: six whole islands on the first screen of Start`, s.length === 6 && !schlecht.length, schlecht.map((i) => `${i.n} ${Math.round(i.oben)}/${Math.round(i.unten)}`).join(', '));
+  for (const welt of ['heute', 'projekte']) {
+    await pg.evaluate((x) => { location.hash = `#/${x}`; }, welt); await pg.waitForTimeout(1500); const zu = [];
+    for (const [x, y] of [[w / 2, h / 2], [4, 4], [w - 4, 4]]) { await pg.mouse.move(x, y); await pg.waitForTimeout(700); zu.push(...(await lage()).filter((i) => i.oben < -1 || i.kopf).map((i) => `${i.n} ${Math.round(i.oben)}${i.kopf ? ' under the title' : ''}`)); }
+    check(`Laptop ${w}x${h}: no island of ${welt} is cut or covered`, !zu.length, zu.join(', '));
+  }
   await c.close();
 }
 await browser.close();

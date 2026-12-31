@@ -8,7 +8,7 @@ const api = (p, path, json) => p.evaluate(async ([path, json]) => { const r = aw
 const names = (p, coll = 'devices') => p.evaluate((coll) => (JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1') || '{}').state?.[coll] ?? []).map((d) => d.name ?? d.title), coll);
 const waitFor = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 300)); } return false; };
 const closeSheet = async (p) => { for (let i = 0; i < 3 && await p.locator('.sheet').count(); i++) { await p.locator('.sheet__head button[aria-label="Schließen"]').first().click({ timeout: 1500 }).catch(() => {}); await p.waitForTimeout(450); } }; // (a sheet leaves softly: it is still in the page for a moment and must not be clicked again)
-const addDevice = async (p, name, kind = 'werkzeug') => { await closeSheet(p); await p.evaluate(() => { location.hash = '#/druck'; }); await p.waitForTimeout(500); await p.locator('.panel-col button', { hasText: 'verwalten' }).first().click(); await p.waitForTimeout(300);
+const addDevice = async (p, name, kind = 'werkzeug') => { await closeSheet(p); await p.evaluate(() => { location.hash = '#/druck'; }); await p.waitForTimeout(500); await p.locator('.panel button', { hasText: /verwalten|Drucker anlegen/ }).first().click(); await p.waitForTimeout(300); // (an empty workshop offers only the way to its first printer)
   if (await p.locator('.sheet .tabs button', { hasText: 'Werkzeuge' }).count()) { await p.locator('.sheet .tabs button', { hasText: kind === 'werkzeug' ? 'Werkzeuge' : 'Drucker' }).click(); await p.locator('.sheet__foot button', { hasText: kind === 'werkzeug' ? 'Werkzeug anlegen' : 'Drucker' }).click(); await p.waitForTimeout(300); }
   await p.locator('.sheet input.input').first().fill(name); await p.locator('.sheet__foot button', { hasText: 'Speichern' }).click(); await p.waitForTimeout(400); await closeSheet(p); };
 // The shared workshops have their own sheet (src/ui/WerkstattBogen.tsx); the account sheet keeps one row that leads there: "Werkstatt: <name> · verwalten".
@@ -49,7 +49,7 @@ await closeSheet(A.p);
 // live both ways
 await addDevice(B.p, 'Zange von B');
 ok('B\'s change appears live at A', await waitFor(async () => (await names(A.p)).includes('Zange von B')), JSON.stringify(await names(A.p)));
-ok('A\'s screen shows it without reload', await (async () => { await A.p.evaluate(() => { location.hash = '#/druck'; }); await A.p.locator('.panel-col button', { hasText: 'verwalten' }).first().click(); await A.p.locator('.sheet .tabs button', { hasText: 'Werkzeuge' }).click(); const n = await A.p.locator('.sheet .item', { hasText: 'Zange von B' }).count(); await closeSheet(A.p); return n === 1; })(), '');
+ok('A\'s screen shows it without reload', await (async () => { await A.p.evaluate(() => { location.hash = '#/druck'; }); await A.p.locator('.panel button', { hasText: 'verwalten' }).first().click(); await A.p.locator('.sheet .tabs button', { hasText: 'Werkzeuge' }).click(); const n = await A.p.locator('.sheet .item', { hasText: 'Zange von B' }).count(); await closeSheet(A.p); return n === 1; })(), '');
 await addDevice(A.p, 'Feile von A');
 ok('A\'s change appears live at B', await waitFor(async () => (await names(B.p)).includes('Feile von A')), JSON.stringify(await names(B.p)));
 // a photo becomes a real file on the server and appears at the other member
@@ -129,7 +129,7 @@ await api(A.p, `/workshops/${W}/ops`, { ops: [{ coll: 'projects', id: 'p-korb', 
 await cut(B, false);
 ok('thrown away by one, changed by the other: the project is back, its print waits again and holds its grams, everywhere', await ueberall('projects', 'p-korb', (x) => !!x && !x.deletedAt && x.stage === 'Planung') && await ueberall('prints', 'd-korb', (x) => x?.status === 'wartend' && !x.finishedAt, 15000) && await ueberall('spools', 's-team', (x) => x?.reservedGrams === 80, 15000), JSON.stringify([await onServer('projects', 'p-korb'), await onServer('prints', 'd-korb')].map((x) => [x?.deletedAt, x?.stage, x?.status])) + await stand('spools', 's-team'));
 // delete against change: B renames a tool without connection, A deletes it meanwhile: it comes back, and that is said
-const renameTool = async (p, from, to) => { await closeSheet(p); await p.evaluate(() => { location.hash = '#/druck'; }); await p.waitForTimeout(500); await p.locator('.panel-col button', { hasText: 'verwalten' }).first().click(); await p.waitForTimeout(300); await p.locator('.sheet .tabs button', { hasText: 'Werkzeuge' }).click(); await p.locator('.sheet .item', { hasText: from }).locator('button', { hasText: 'Bearbeiten' }).click(); await p.waitForTimeout(300); await p.locator('.sheet input.input').first().fill(to); await p.locator('.sheet__foot button', { hasText: 'Speichern' }).click(); await p.waitForTimeout(400); await closeSheet(p); };
+const renameTool = async (p, from, to) => { await closeSheet(p); await p.evaluate(() => { location.hash = '#/druck'; }); await p.waitForTimeout(500); await p.locator('.panel button', { hasText: 'verwalten' }).first().click(); await p.waitForTimeout(300); await p.locator('.sheet .tabs button', { hasText: 'Werkzeuge' }).click(); await p.locator('.sheet .item', { hasText: from }).locator('button', { hasText: 'Bearbeiten' }).click(); await p.waitForTimeout(300); await p.locator('.sheet input.input').first().fill(to); await p.locator('.sheet__foot button', { hasText: 'Speichern' }).click(); await p.waitForTimeout(400); await closeSheet(p); };
 await addDevice(B.p, 'Säge von B'); await waitFor(async () => (await names(A.p)).includes('Säge von B'));
 const saw = await B.p.evaluate(() => (JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1') || '{}').state?.devices ?? []).find((d) => d.name === 'Säge von B')?.id);
 await B.p.waitForTimeout(1500); await cut(B, true); await renameTool(B.p, 'Säge von B', 'Säge neu'); await B.p.waitForTimeout(1200);
@@ -141,7 +141,7 @@ ok('... and that is said', await heard(B.p, /hat „Säge neu“ gelöscht, wäh
 await addDevice(B.p, 'Hobel von B'); await waitFor(async () => (await names(A.p)).includes('Hobel von B'));
 const plane = await B.p.evaluate(() => (JSON.parse(localStorage.getItem('3druckwerkbank:echt:v1') || '{}').state?.devices ?? []).find((d) => d.name === 'Hobel von B'));
 await B.p.waitForTimeout(1500); await cut(B, true);
-await closeSheet(B.p); await B.p.locator('.panel-col button', { hasText: 'verwalten' }).first().click(); await B.p.waitForTimeout(300); await B.p.locator('.sheet .tabs button', { hasText: 'Werkzeuge' }).click(); await B.p.locator('.sheet .item', { hasText: 'Hobel von B' }).locator('button', { hasText: 'Bearbeiten' }).click(); await B.p.waitForTimeout(300);
+await closeSheet(B.p); await B.p.locator('.panel button', { hasText: 'verwalten' }).first().click(); await B.p.waitForTimeout(300); await B.p.locator('.sheet .tabs button', { hasText: 'Werkzeuge' }).click(); await B.p.locator('.sheet .item', { hasText: 'Hobel von B' }).locator('button', { hasText: 'Bearbeiten' }).click(); await B.p.waitForTimeout(300);
 await B.p.locator('.sheet button', { hasText: /öschen/ }).first().click(); await B.p.waitForTimeout(1200); await closeSheet(B.p);
 const goneAtB = !(await names(B.p)).includes('Hobel von B');
 await api(A.p, `/workshops/${W}/ops`, { ops: [{ coll: 'devices', id: plane.id, value: { ...plane, name: 'Hobel von A' } }] }); await waitFor(async () => (await names(A.p)).includes('Hobel von A'));
@@ -179,7 +179,7 @@ for (const X of [A, B]) await closeSheet(X.p);
 // reader
 const idB = reg.j.user.id; await api(A.p, `/workshops/${W}/members/${idB}`, { role: 'reader' });
 // since 30.12. the surface says it before anything is typed (src/lib/lesen.ts): the list of devices opens to be read, what writes is locked
-await waitFor(async () => (await B.p.locator('.ws-chip__nur').count()) > 0, 15000); await B.p.evaluate(() => { location.hash = '#/druck'; }); await B.p.waitForTimeout(500); await B.p.locator('.panel-col button', { hasText: 'verwalten' }).first().click(); await B.p.waitForTimeout(600);
+await waitFor(async () => (await B.p.locator('.ws-chip__nur').count()) > 0, 15000); await B.p.evaluate(() => { location.hash = '#/druck'; }); await B.p.waitForTimeout(500); await B.p.locator('.panel button', { hasText: 'verwalten' }).first().click(); await B.p.waitForTimeout(600);
 const liest = await B.p.evaluate(() => { const s = document.querySelector('.sheet'); return { zeile: s?.querySelector('.sheet__lesen')?.textContent ?? '', zu: s?.querySelectorAll('button[data-lesen-zu]:disabled').length ?? 0, offen: [...(s?.querySelectorAll('button[data-lesen-zu]:not(:disabled)') ?? [])].length }; });
 ok('a reader sees at once that they only read: the line is there, the buttons that write are locked', /^Du liest in dieser Werkstatt mit/.test(liest.zeile) && liest.zu > 0 && liest.offen === 0, JSON.stringify(liest)); await closeSheet(B.p);
 const darf = await api(B.p, `/workshops/${W}/ops`, { ops: [{ coll: 'devices', id: 'd-darf-nicht', value: { id: 'd-darf-nicht', kind: 'werkzeug', name: 'Darf nicht' } }] });
@@ -233,9 +233,12 @@ await A.p.locator('.sheet button', { hasText: 'Werkstatt löschen …' }).click(
 const frage = A.p.locator('.sheet .ws-frage'); const yes = frage.locator('button', { hasText: /^Werkstatt löschen$/ });
 await yes.click(); await A.p.waitForTimeout(800); // without the name: nothing happens but the sentence
 const kept = (await frage.locator('[role="alert"]', { hasText: 'Der Name stimmt nicht überein.' }).count()) === 1 && await still();
-await frage.locator('input').fill(wname); await yes.click();
-ok('deleting a workshop is asked in the sheet and wants its name typed', kept && await waitFor(async () => !(await still())) && A.dialogs.length === dialogsBefore, JSON.stringify([kept, A.dialogs.slice(dialogsBefore)]));
+await frage.locator('input').first().fill(wname); await yes.click(); const leer = (await frage.locator('[role="alert"]', { hasText: 'Das Passwort fehlt noch.' }).count()) === 1;
+await frage.locator('input[type="password"]').fill('falsch-falsch'); await yes.click(); const falsch = await waitFor(async () => (await A.p.locator('.sheet .ws-meldung', { hasText: 'Das Passwort stimmt nicht.' }).count()) === 1) && await still();
+await frage.locator('input[type="password"]').fill(pw); await yes.click();
+ok('deleting a workshop is asked in the sheet and wants its name and the password', kept && leer && falsch && await waitFor(async () => !(await still())) && A.dialogs.length === dialogsBefore, JSON.stringify([kept, leer, falsch, A.dialogs.slice(dialogsBefore)]));
 // cleanup (should the sheet not have done it)
-await api(A.p, `/workshops/${W}/delete`, {});
+await api(A.p, `/workshops/${W}/delete`, { name: wname, password: pw });
 ok('no page errors', A.errs.length + B.errs.length === 0, [...A.errs, ...B.errs].join(' | ').slice(0, 300));
 console.log(`${out.filter(Boolean).length}/${out.length} passed`); await b.close();
+if (!out.every(Boolean)) process.exitCode = 1; // a failed check fails the run (ws-lokal.sh and the checks at every push look at it)

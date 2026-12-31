@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { greeting, sameDay } from '../lib/time';
 import { SpruchMobil } from './Tagwerk';   // the quote of the day, in the evening the Tagwerk (phone)
 import { fmtLongDate, fmtTime, fmtNum } from '../lib/format';
+import { sonnenWort, tageslicht, type Tageslicht } from '../lib/tageslicht';
+import { useWetterLaeuft } from '../lib/wetterlauf';
 import { todayDaily, wmo, hasPlace } from '../lib/weather';
-import { resolveSeason, SEASON_META, daysUntilNextSeason, type Season } from '../lib/season';
+import { resolveSeason, SEASON_META, naechsteJahreszeit } from '../lib/season';
+import { LOOK_PHASE, NIGHT_LOOKS, sceneLook } from '../scene/looks';
 import { sunTurn } from '../lib/sun';
-import { jetztWerte } from '../lib/wetterlage';
+import { jetztCode, jetztWerte } from '../lib/wetterlage';
 import { WetterBild } from './WetterBild';
 import { wmo as wmoKind } from '../lib/weather';
 import { ASSET_VERSION } from '../scene/Island';
@@ -55,25 +58,23 @@ export function Himmel({ kind }: { kind: string }) {
     </div>
   );
 }
-import { ISun, ISparkle, ISnow, IEnergy } from './Icons';
+import { ISun, IEnergy, IChevR } from './Icons';
 
-const ILeaf = (p: React.SVGProps<SVGSVGElement>) => <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className="ico" {...p}><path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 14"/><path d="M5 19 14 10"/></svg>;
-const SEASON_ICON: Record<Season, (p: React.SVGProps<SVGSVGElement>) => React.ReactNode> = { fruehling: ISparkle, sommer: ISun, herbst: ILeaf, winter: ISnow };
 /** Fraction of the day (0–1) of an ISO time or Date. */
 const dayFrac = (t: string | Date) => { const d = typeof t === 'string' ? new Date(t) : t; return (d.getHours() * 60 + d.getMinutes()) / 1440; };
 
 /** The day as a curve (24 hours from left to right): the sun's way rises from sunrise to its height at noon and sinks to sunset;
  *  the field under it is lit hour by hour as much as the sun really shines (`marks`, from the forecast's cloud cover); the night
  *  runs on as a low line with a few stars. What is past is bright, what is to come is fainter; the sun (by night the moon) stands
- *  on the curve at the hour it is. Drawn in a fixed 320 x 66 field that scales with the card. Rules `.tb*` in global.css. */
-function Tagesbogen({ rise, set, at, marks, flach }: { rise: number; set: number; at: number; marks?: { pos: number; color: string; sun: number }[]; flach?: boolean }) {
+ *  on the curve at the hour it is. Drawn in a fixed field 320 wide that scales with the card. Rules `.tb*` in styles/runde/tageskarte.css. */
+const W = 320, H = 32, B = 12 + H, D = 6, T = B + 16;   // width, height of the day's curve, ground line, depth of the night's curve below it, total height. (B / T is where tageskarte.css lays the edge of the clouds: change both together.)
+function Tagesbogen({ rise, set, at, marks }: { rise: number; set: number; at: number; marks?: Tageslicht['marks'] }) {
   const id = useId().replace(/:/g, '');
-  const W = 320, H = flach ? 25 : 38, B = 12 + H, D = flach ? 5 : 7, T = B + 16;   // width, height of the day's curve, baseline, depth of the night's curve below it, total height (flach: the desktop's lower card)
   const day = at >= rise && at <= set;
   const y = (f: number) => (f >= rise && f <= set ? B - H * Math.sin(Math.PI * (f - rise) / (set - rise)) : B + D * Math.sin(Math.PI * (f < rise ? (f + 1 - set) : (f - set)) / (1 - (set - rise))));
   const line = (a: number, b: number) => { const n = Math.max(2, Math.round((b - a) * 96)); return Array.from({ length: n + 1 }, (_, i) => { const f = a + (b - a) * i / n; return `${i ? 'L' : 'M'}${(f * W).toFixed(1)} ${y(f).toFixed(1)}`; }).join(''); };
   const dayLine = line(rise, set), field = `${dayLine}L${(set * W).toFixed(1)} ${B}L${(rise * W).toFixed(1)} ${B}Z`;
-  const stops = marks && marks.length > 1 ? marks : [{ pos: 0, color: 'rgb(255 138 60)', sun: 1 }, { pos: .2, color: 'rgb(255 204 51)', sun: 1 }, { pos: .8, color: 'rgb(255 204 51)', sun: 1 }, { pos: 1, color: 'rgb(255 138 60)', sun: 1 }];
+  const stops = marks && marks.length > 1 ? marks : [{ pos: 0, color: 'rgb(255 138 60)' }, { pos: .2, color: 'rgb(255 204 51)' }, { pos: .8, color: 'rgb(255 204 51)' }, { pos: 1, color: 'rgb(255 138 60)' }];
   const x = at * W, yy = y(at);
   return (
     <svg className={`tb${day ? '' : ' tb--nacht'}`} viewBox={`0 0 ${W} ${T}`} aria-hidden>
@@ -104,114 +105,103 @@ function Tagesbogen({ rise, set, at, marks, flach }: { rise: number; set: number
   );
 }
 
-/** (Runde 3, phone) The room of the daylight block while a place is chosen and the forecast is still on its way: the card of
- *  the day keeps its height, and what stands below does not jump when the forecast arrives (Start moved 118 px on a first
- *  visit). Given up after 8 s without a forecast (no connection): then the card is as short as it was. Size: runde/handy.css. */
+/** The room of the daylight while there is nothing to draw in it: the same field, empty, over the same strip of clouds, with one line
+ *  about why. It is exactly as high as the curve with its line, so the card never changes its size while the page is open: not when
+ *  the forecast arrives, not when it does not (until 31.12. the room closed after 8 s and everything below jumped up by 109 px). */
 function Tagesplatz() {
-  const [da, setDa] = useState(true);
-  useEffect(() => { const t = window.setTimeout(() => setDa(false), 8000); return () => window.clearTimeout(t); }, []);
-  return da ? <div className="tk-day tk-day--wartet" aria-hidden /> : null;
+  const { weather, settings } = useStore(useShallow((st) => ({ weather: st.weather, settings: st.settings })));
+  const setWeather = useStore((st) => st.setWeather); const laeuft = useWetterLaeuft();
+  const ort = hasPlace(settings.location), fehlt = ort && !laeuft && !!weather;
+  return (
+    <div className="tk-day tk-day--wartet">
+      <div className="tk-day__bild"><svg className="tb" viewBox={`0 0 ${W} ${T}`} aria-hidden /></div>
+      <div className="tk-day__turn">
+        {!ort ? <KeinOrt text="Noch kein Ort gewählt" /> : <span className="tk-day__event">{!fehlt ? 'Wetter wird geladen …' : weather.data.hourly.length ? 'Vorhersage nicht mehr aktuell' : 'Wetter nicht verfügbar'}</span>}
+        {fehlt ? <button type="button" className="tk-day__neu" onClick={() => setWeather({ ...weather, fetchedAt: new Date(0).toISOString() })}>Neu versuchen</button> : null}
+      </div>
+    </div>
+  );
 }
 
 /**
- * The card of the day, shared by the phone's start tab and the desktop start world: greeting, clock, date, weather, daylight track
- * over 24 hours, season and solar window, quote – one sheet instead of loose lines over the scene.
- * `variant="mobil"`: a `.glass.m-card` with `.m-row` tiles (the phone's blocks of the Wasser-Look: Becken, Mulde).
- * `variant="desktop"`: a `.glass.panel` with `.item` tiles (the desktop's blocks), meant for a `PanelColumn`; it also carries the
- * short line about the day (`motto`) that used to hang loose under the weather on the right. The quote of the day is not in it on
- * the desktop: there it has a field of its own at the right edge (`Spruchfeld` in `src/ui/Felder.tsx`). Below the daylight track:
- * the next change of light.
- * Rules: block „Tageskarte“ in `src/styles/global.css` (`.tk*`); the phone's own spacing stays in `mobile.css` (`.m-today`).
+ * The card of the day, shared by the phone's start tab and the desktop start world. From top to bottom: the greeting; clock and
+ * temperature on one base line; twice a line of words left and right (day and weather, date or season and place); the sun's way over
+ * the sea of clouds with one line under it; the solar window (desktop) or the sentence about the workshop (phone, `satz`).
+ * Figures are in the display face, all words in the text face, only the greeting is handwritten, like the quote beside it.
+ * `variant="mobil"`: a `.glass.m-card`. `variant="desktop"`: a `.glass.panel`, meant for a `PanelColumn`. The quote of the day is not
+ * in it on the desktop: there it has a field of its own at the right edge (`Spruchfeld` in `src/ui/Felder.tsx`).
+ * Rules: `src/styles/runde/tageskarte.css` (sizes, both shells); colours: kern.css and bogenglas.css of the look.
  */
-export function Tageskarte({ now, pvStart, variant, danach, satz }: { now: Date; pvStart?: string; variant: 'mobil' | 'desktop'; /** (Runde 3d, phone) the sentence about the workshop, in the place of the season and the solar window (they stand on Wetter and Heute) */ satz?: React.ReactNode; /** (Runde 3, phone) what stands between the card and the quote: a running print goes first (MStart, Mobile.tsx) */ danach?: React.ReactNode }) {
+export function Tageskarte({ now, pvStart, variant, danach, satz }: { now: Date; pvStart?: string; variant: 'mobil' | 'desktop'; /** (phone) the sentence about the workshop, in the place of the solar window (it stands on Wetter and Heute) */ satz?: React.ReactNode; /** (phone) what stands between the card and the quote: a running print goes first (MStart) */ danach?: React.ReactNode }) {
   const { settings, weather } = useStore(useShallow((st) => ({ settings: st.settings, weather: st.weather })));
-  const desktop = variant === 'desktop';
+  const desktop = variant === 'desktop', data = weather?.data;
   // the weather right now: measured while fresh, else the running hour of the stored forecast, never an old value as the present (lib/wetterlage.ts)
-  const cur = jetztWerte(weather?.data, now) ?? undefined;
-  const today = todayDaily(weather?.data, now);
+  const cur = jetztWerte(data, now) ?? undefined;
+  const today = todayDaily(data, now), tomorrow = today && data ? data.daily[data.daily.indexOf(today) + 1] : undefined;
   const season = resolveSeason(settings.season, now);
-  const SeasonIcon = SEASON_ICON[season];
-  const days = daysUntilNextSeason(now);
   const [hh, mm] = fmtTime(now).split(':');
   const [weekday, ...rest] = fmtLongDate(now).split(', ');
-  const turn = sunTurn(weather?.data, now);   // "Sonnenuntergang in …": the same helper as the ring and the weather panels
-  const rise = today ? dayFrac(today.sunrise) : 0; const set = today ? dayFrac(today.sunset) : 0;
+  const turn = sunTurn(data, now);   // "Sonnenuntergang in …": the same helper as the weather panels
+  const licht = tageslicht(data?.hourly ?? [], today);
+  // the sun of the day; once it has set, that of tomorrow (at 21:30 "7,5 h Sonne" is no forecast any more)
+  const vorbei = !!today && now.getTime() >= new Date(today.sunset).getTime();
+  const sonne = sonnenWort(vorbei ? tageslicht(data?.hourly ?? [], tomorrow) : licht, vorbei);
   const himmel = cur ? himmelKind(cur.code, cur.isDay) : null;
-  // how much sun really comes through, hour by hour between sunrise and sunset (from the cloud cover of the forecast):
-  // the light of the daylight track is painted with it - gold where the sun shines, grey-blue under clouds, blue where it rains
-  const sunny = (() => {
-    if (!today || !weather?.data.hourly.length || set <= rise) return null;
-    const mix = (a: number[], b: number[], t: number) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
-    const stops: string[] = []; const marks: { pos: number; color: string; sun: number }[] = []; let hours = 0;
-    for (const h of weather.data.hourly) {
-      const d = new Date(h.time); if (!sameDay(d, now)) continue;
-      const f = (d.getHours() + .5) / 24; if (f < rise - .5 / 24 || f > set + .5 / 24) continue;
-      const sun = Math.max(0, Math.min(1, 1 - (h.cloud ?? 0) / 100)); const pos = Math.max(0, Math.min(1, (f - rise) / (set - rise)));
-      const low = Math.min(1, Math.min(pos, 1 - pos) / .16);   // near sunrise and sunset the light is warmer and lower
-      // the colours: full sun is a strong gold (orange near sunrise and sunset), half sun a pale straw yellow, clouds a cool
-      // grey-blue, rain a clear blue - so the day can be read from the curve at a glance
-      const gold = mix([255, 138, 60], [255, 204, 51], low); const straw = mix([232, 196, 150], [233, 222, 170], low);
-      const dry = sun >= .5 ? mix(straw, gold, (sun - .5) * 2) : mix([118, 134, 160], straw, sun * 2);
-      const c = h.precip > 0.05 ? mix([64, 140, 235], [110, 170, 240], sun) : dry;
-      stops.push(`rgb(${c.join(' ')}) ${(pos * 100).toFixed(1)}%`); marks.push({ pos, color: `rgb(${c.join(' ')})`, sun });
-      if (f >= rise && f <= set) hours += sun;
-    }
-    return stops.length > 1 ? { marks, hours: Math.round(hours * 2) / 2 } : null;
-  })();
+  // the strip under the sun's way is cut from the landscape that lies behind the whole app at this hour; the light tone takes the
+  // dawn for the dark hours, so the card stays light
+  const look = sceneLook(now, today?.sunrise, today?.sunset, jetztCode(data, now));
+  const streifen = (phase: string) => `url("/img/sonnenpfad-${season}-${phase}.webp?v=${ASSET_VERSION}")`;
+  const wolken = { '--tk-wolken': streifen(LOOK_PHASE[look]), '--tk-wolken-hell': streifen(NIGHT_LOOKS.has(look) ? 'daemmerung' : LOOK_PHASE[look]) } as CSSProperties;
   // Desktop: the column of the card is only as high as the stage leaves above the islands, and on a low window (a laptop, a
   // zoomed browser) that is less than the card needs. It never scrolls and never cuts: its contents are laid out wider and
   // shown smaller (CSS zoom) until they fit.
   const fitBody = useRef<HTMLDivElement>(null), fitInner = useRef<HTMLDivElement>(null);
-  const fit = useCallback(() => { const body = fitBody.current, inner = fitInner.current; if (!desktop || !body || !inner) return; inner.style.zoom = '1'; const need = inner.scrollHeight, have = body.clientHeight; inner.style.zoom = need > have + 1 ? String(Math.max(.55, have / need)) : '1'; }, [desktop]);
+  const fit = useCallback(() => {
+    const body = fitBody.current, inner = fitInner.current; if (!desktop || !body || !inner) return;
+    inner.style.zoom = '1'; const cs = getComputedStyle(body), need = inner.scrollHeight, have = body.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    inner.style.zoom = need > have + 1 ? String(Math.max(.55, have / need)) : '1';
+  }, [desktop]);
   useLayoutEffect(() => { const body = fitBody.current; if (!desktop || !body) return; const ro = new ResizeObserver(fit); ro.observe(body); return () => ro.disconnect(); }, [desktop, fit]);
   // the card shows no seconds: its contents change with the minute, the weather, the settings - not with every tick of the clock
   useLayoutEffect(fit, [fit, hh, mm, weather, settings, pvStart]);
-  const tile = desktop ? 'item tk-fact' : 'm-row tk-fact';
-  // (30.12.) the line about the day follows the hour: after sunset it does not praise the day any more, and the sun hours of
-  // a day that is over are not a forecast (at 21:30 the card said "Ein guter Tag für neue Projekte." and "≈ 7,5 h Sonne")
-  const dunkel = today ? now.getTime() >= new Date(today.sunset).getTime() || now.getTime() < new Date(today.sunrise).getTime() : !!cur && !cur.isDay;
-  const spaet = now.getHours() >= 23 || now.getHours() < 5;
-  const motto = !desktop || !cur ? null : dunkel ? (spaet ? 'Die Werkstatt ruht.' : now.getHours() < 12 ? 'Bald wird es hell.' : cur.precip > 0 ? 'Ein Abend für die Werkstatt.' : 'Ein ruhiger Abend zum Planen.') : cur.precip > 0 ? 'Drinnen ist heute Werkstatt-Wetter.' : pvStart ? 'Ein guter Tag für neue Projekte.' : 'Ein ruhiger Tag zum Planen.';
-  const sonneKommt = !!sunny && !!today && now.getTime() < new Date(today.sunset).getTime();
   const zumWetter = () => navigate({ world: 'wetter' });
   const inner = (
     <>
       <div className="tk__top">
-        <div className="tk__time">
-          <span className="tk__hello">{greeting(now)}{settings.userName ? `, ${settings.userName}` : ''}</span>
-          <b className="tk__clock">{hh}<i>:</i>{mm}</b>
-          <span className="tk__date"><b>{weekday}</b><span>{rest.join(', ')}</span></span>
-        </div>
-        <div className="tk__wx">
-          {cur ? <>{desktop ? null : himmel ? <span className="tk__luft" /> : <WetterBild code={cur.code} isDay={cur.isDay} width={88} />}<div className="tk__temp tk__temp--tipp" title="Zur Wetterwelt" aria-label={`${fmtNum(cur.temp)} °C, ${wmo(cur.code).label}${cur.art === 'vorhersage' ? ', laut Vorhersage' : ''}: zur Wetterwelt`} {...tipp(zumWetter)}>{desktop ? <WetterBild code={cur.code} isDay={cur.isDay} width={46} /> : null}<b>{fmtNum(cur.temp)} °C</b></div><span className="small">{wmo(cur.code).label}</span><span className="xs muted"><OrtKnopf name={settings.location.name} kurz /> · {cur.art === 'vorhersage' ? 'Vorhersage' : 'Open-Meteo'}</span>{motto ? <p className="tk__motto">{motto}</p> : null}</> : !hasPlace(settings.location) ? <KeinOrt /> : <span className="muted small">{weather?.data.hourly.length ? 'Vorhersage nicht mehr aktuell' : weather?.error ? 'Wetter nicht verfügbar' : 'Wetter …'}</span>}
-        </div>
+        <span className="tk__hello">{greeting(now)}{settings.userName ? `, ${settings.userName}` : ''}</span>
+        <b className="tk__clock">{hh}<i>:</i>{mm}</b>
+        {cur ? <div className="tk__temp" title="Zur Wetterwelt" aria-label={`${fmtNum(cur.temp)} °C, ${wmo(cur.code).label}${cur.art === 'vorhersage' ? ', laut Vorhersage' : ''}: zur Wetterwelt`} {...tipp(zumWetter)}>{himmel ? null : <WetterBild code={cur.code} isDay={cur.isDay} width={46} />}<b>{fmtNum(cur.temp)} °C</b></div> : null}
+        <span className="tk__date"><b>{weekday}</b><span>{rest.join(', ')}</span></span>
+        {desktop ? <span className="tk__saison">{SEASON_META[season].label} · {naechsteJahreszeit(now)}</span> : null}
+        {cur ? <span className="tk__wort">{wmo(cur.code).label}</span> : null}
+        {hasPlace(settings.location) ? <span className="tk__ort"><OrtKnopf name={settings.location.name} kurz />{cur ? ` · ${cur.art === 'vorhersage' ? 'Vorhersage' : 'Open-Meteo'}` : ''}</span> : null}
       </div>
       {today ? (
-        <div className={`tk-day${turn ? ' tk-day--turn' : ''}`} role="img" aria-label={`Tageslicht von ${fmtTime(today.sunrise)} bis ${fmtTime(today.sunset)} Uhr${turn ? `, ${turn.text}` : ''}${sunny && sonneKommt ? `, heute etwa ${fmtNum(sunny.hours, 1)} Stunden Sonne` : ''}`}>
-          <Tagesbogen rise={rise} set={set} at={dayFrac(now)} marks={sunny?.marks} flach={desktop} />
-          <span className="tk-day__lbl" style={{ left: `${rise * 100}%` }}>↑ {fmtTime(today.sunrise)}</span>
-          <span className="tk-day__lbl" style={{ left: `${set * 100}%` }}>↓ {fmtTime(today.sunset)}</span>
-          {turn ? <span className="tk-day__turn" aria-hidden>
-            <span className="tk-day__event">{turn.label} <strong>{turn.rest}</strong></span>
-            {sunny && sonneKommt ? <span className="tk-day__sun"><ISun />≈ {fmtNum(sunny.hours, sunny.hours % 1 ? 1 : 0)} h Sonne</span> : null}
-          </span> : null}
+        <div className="tk-day" role="img" aria-label={`Tageslicht von ${fmtTime(today.sunrise)} bis ${fmtTime(today.sunset)} Uhr${turn ? `, ${turn.text}` : ''}${sonne ? `, ${vorbei ? 'Sonne ' : 'heute etwa '}${sonne}` : ''}`}>
+          <div className="tk-day__bild">
+            <Tagesbogen rise={dayFrac(today.sunrise)} set={dayFrac(today.sunset)} at={dayFrac(now)} marks={licht?.marks} />
+            <span className="tk-day__lbl" style={{ left: `${dayFrac(today.sunrise) * 100}%` }}>↑ {fmtTime(today.sunrise)}</span>
+            <span className="tk-day__lbl" style={{ left: `${dayFrac(today.sunset) * 100}%` }}>↓ {fmtTime(today.sunset)}</span>
+          </div>
+          {turn ? <div className="tk-day__turn" aria-hidden>
+            <span className="tk-day__event">{turn.kind === 'untergang' ? <>Noch <strong>{turn.rest.replace(/^in /, '')}</strong> hell</> : <>{turn.label} <strong>{turn.rest}</strong></>}</span>
+            {sonne ? <span className="tk-day__sun"><ISun />{sonne}</span> : null}
+          </div> : null}
         </div>
-      ) : !desktop && hasPlace(settings.location) ? <Tagesplatz /> : null}
-      {satz ? <div className="tk-facts tk-facts--satz">{satz}</div> : <div className="tk-facts">
-        {/* the season only says something: flat on the desktop, not a tile that looks like a button; the solar window leads to the weather */}
-        <div className={desktop ? 'tk-fact tk-fact--still' : tile}><SeasonIcon /><div><b>{SEASON_META[season].label}</b><span>{SEASON_META[season].next} in {days} {days === 1 ? 'Tag' : 'Tagen'}</span></div></div>
-        {cur && settings.pvKwp > 0 ? <div className={`${tile} ${desktop ? 'item--click' : 'm-row--click'}`} title="Zur Wetterwelt" {...tipp(zumWetter)}><IEnergy /><div><b>Solarfenster</b><span>{pvStart ? `${sameDay(new Date(pvStart), now) ? 'heute' : 'morgen'} ab ${fmtTime(pvStart)}` : 'keines in 48 h'}</span></div></div> : !desktop && !cur && settings.pvKwp > 0 && hasPlace(settings.location) ? <div className={`${tile} tk-fact--wartet`} aria-hidden /> : null}
-      </div>}
+      ) : <Tagesplatz />}
+      {satz ? <div className="tk-facts tk-facts--satz">{satz}</div> : desktop && settings.pvKwp > 0 && hasPlace(settings.location) ? <div className="tk-facts">
+        <div className={`item tk-fact item--click${cur ? '' : ' tk-fact--wartet'}`} title="Zur Wetterwelt" aria-hidden={cur ? undefined : true} {...(cur ? tipp(zumWetter) : {})}><IEnergy /><b>Solarfenster</b><span>{pvStart ? `${sameDay(new Date(pvStart), now) ? 'heute' : 'morgen'} ab ${fmtTime(pvStart)}` : 'keines in 48 h'}</span><IChevR aria-hidden /></div>
+      </div> : null}
     </>
   );
   return desktop
-    ? <section className={`glass panel tk tk--desk${himmel ? ' tk--himmel' : ''}`} aria-label="Heute"
+    ? <section className={`glass panel tk tk--desk${himmel ? ' tk--himmel' : ''}`} style={wolken} aria-label="Heute"
         onPointerMove={spiegelung} onPointerDown={spiegelung}>
         {himmel ? <Himmel kind={himmel} /> : null}
         <Glaskante />
         <div className="panel__body" ref={fitBody}><div className="tk__fit" ref={fitInner}>{inner}</div></div>
       </section>
-    : <><section className={`glass m-card m-today tk${himmel ? ' tk--himmel' : ''}`}
+    : <><section className={`glass m-card m-today tk${himmel ? ' tk--himmel' : ''}`} style={wolken}
         onPointerMove={spiegelung} onPointerDown={spiegelung}>
         {himmel ? <Himmel kind={himmel} /> : null}
         <Glaskante />

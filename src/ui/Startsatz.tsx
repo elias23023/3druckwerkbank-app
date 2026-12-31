@@ -13,6 +13,9 @@ import { laeufe, tagGeschafft } from '../lib/tagwerk';
 import { navigate } from '../router';
 import { IArrowR } from './Icons';
 
+/** The year whose picture was opened on this device (written by the sheet of the year book, src/ui/Jahrbuch.tsx). */
+const bildGesehen = () => { try { return Number(localStorage.getItem('3druckwerkbank:jahresbild')) || undefined; } catch { return undefined; } };
+
 function geheZu(z: Satzziel) {
   const s = useStore.getState();
   if (z.art === 'welt') return navigate({ world: z.welt });
@@ -35,7 +38,8 @@ export function Startsatz({ now, className, ohneDruck }: { now: Date; className:
     for (const p of liveProjects(projects)) { const s = naechsterSchritt(p, tasks, wahr), x = s?.art === 'starten' && s.printId ? plan.get(s.printId) : undefined; if (x?.ready) starts.push({ name: x.job.name, projectId: p.id, grund: x.reason }); }
     const bereit = starts.find((x) => !x.grund) ?? starts[0];
     return startsatz({ prints, laeufe: lauf, projects, heute: tag.zeilen.filter((z) => z.lage === 'ueber' || z.lage === 'heute').map((z) => z.t), ueberfaellig: tag.ueber,
-      geschafft: tagGeschafft(offen, t), bereit, jahr: buch, jahrestag: fund && fund.anlass !== 'Wiederentdecken' ? { projectId: fund.project.id, name: fund.project.name, anlass: fund.anlass } : undefined }, t, ohneDruck);
+      geschafft: tagGeschafft(offen, t), bereit, bildGesehen: bildGesehen(), jahr: buch, jahrestag: fund && fund.anlass !== 'Wiederentdecken' ? { projectId: fund.project.id, name: fund.project.name, anlass: fund.anlass } : undefined }, t, ohneDruck);
   }, [prints, devices, spools, projects, tasks, reports, meldungen, minute, ohneDruck]);
+  if (!satz) return null;
   return <button type="button" className={className} onClick={() => geheZu(satz.ziel)}><span>{satz.text}</span><IArrowR width={15} height={15} aria-hidden /></button>;
 }

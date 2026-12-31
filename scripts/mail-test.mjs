@@ -3,14 +3,14 @@
 // server/index.js sends; the test opens the links in it. Covers registration and confirmation, "you already have an account",
 // new password, invitation, the private site, and that no mail goes where it must not go; then what a stranger who knows an address
 // and the holder of a lost device must not be able to do (review of 30 Dec: konto-1 to konto-9); then the devices of an account and the
-// second step with every attack we could think of (scripts/zugang-faelle.mjs). Nothing leaves this machine.
+// second step with every attack we could think of (scripts/zugang-faelle.mjs, zugang-angriff.mjs), and a bad day: mailbox away, a crowd at the door (zugang-haerte.mjs). Nothing leaves this machine.
 //
 //   node scripts/mail-test.mjs [--module <node_modules>] [--port 3161] [--browser] [--public <dist>]
 //     --module    try other packages than server/node_modules (before an update)
 //     --browser   also open the reset link in Chromium, on the open site and at the gate (needs a surface built from this stand, in server/public or where --public says)
 // Needs: a running MariaDB with root access (see scripts/ws-lokal.sh). Makes and drops the database wb_mail.
 import net from 'node:net'; import http from 'node:http'; import zlib from 'node:zlib'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto';
-import { zugangFaelle } from './zugang-faelle.mjs'; import { zugangAngriffe } from './zugang-angriff.mjs';
+import { zugangFaelle } from './zugang-faelle.mjs'; import { zugangAngriffe } from './zugang-angriff.mjs'; import { zugangHaerte } from './zugang-haerte.mjs';
 import { spawn, execFileSync } from 'node:child_process'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,7 +25,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- the mailbox ----
 const box = [], zettel = []; // zettel: the short notes about an account ("signed in with a new device"), apart from the mails somebody asked for
-const smtp = net.createServer((s) => {
+const stoer = { nein: false }; // the mailbox refuses every address for now
+const postfach = (s) => {
   let buf = '', data = false, m = { rcpt: [] }, login = 0; const say = (x) => s.write(x + '\r\n'); say('220 postfach.example');
   s.on('error', () => {});
   s.on('data', (d) => {
@@ -36,11 +37,14 @@ const smtp = net.createServer((s) => {
       if (login) { login--; say(login ? '334 UGFzc3dvcmQ6' : '235 ok'); }
       else if (c.startsWith('EHLO')) { say('250-postfach.example'); say('250-SMTPUTF8'); say('250-8BITMIME'); say('250 AUTH PLAIN LOGIN'); }
       else if (c.startsWith('AUTH PLAIN')) say('235 ok'); else if (c.startsWith('AUTH LOGIN')) { login = 2; say('334 VXNlcm5hbWU6'); }
-      else if (c.startsWith('MAIL FROM')) { m.from = /<([^>]*)>/.exec(l)?.[1]; say('250 ok'); } else if (c.startsWith('RCPT TO')) { m.rcpt.push(/<([^>]*)>/.exec(l)?.[1]); say('250 ok'); }
+      else if (c.startsWith('MAIL FROM')) { m.from = /<([^>]*)>/.exec(l)?.[1]; say('250 ok'); } else if (c.startsWith('RCPT TO') && stoer.nein) say('451 4.3.0 try again later'); else if (c.startsWith('RCPT TO')) { m.rcpt.push(/<([^>]*)>/.exec(l)?.[1]); say('250 ok'); }
       else if (c === 'DATA') { data = true; say('354 go'); } else if (c === 'QUIT') { say('221 bye'); s.end(); return; } else say('250 ok');
     }
   });
-});
+};
+const smtp = net.createServer(postfach);
+// a second mailbox that opens late (its port is known before)
+const spaeterPost = await new Promise((r) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r({ port, auf: () => new Promise((d) => { const x = net.createServer(postfach); x.unref(); x.listen(port, '127.0.0.1', d); }) })); }); });
 await new Promise((r) => smtp.listen(0, '127.0.0.1', r)); const SMTP_PORT = smtp.address().port;
 /** header and readable text of a mail (quoted-printable or base64) */
 function lies(m) {
@@ -67,7 +71,7 @@ function start(port, extra = {}) {
 }
 const ende = (code) => { for (const k of kids) k.kill(); smtp.close(); try { sql(`DROP DATABASE IF EXISTS ${DB}`); } catch { /* gone */ } fs.rmSync(T, { recursive: true, force: true }); process.exit(code); };
 process.on('SIGINT', () => ende(1)); process.on('uncaughtException', (e) => { console.error(e); ende(1); });
-const bereit = async (port) => { for (let i = 0; i < 60; i++) { try { const h = await (await fetch(`http://localhost:${port}/api/health`)).json(); if (h.mail && h.db && (h.started || h.private)) return h; } catch { /* not up yet */ } await wait(250); } console.error(fs.readFileSync(path.join(T, `server-${port}.log`), 'utf8').slice(-1500)); throw new Error(`no server with mail on port ${port}`); };
+const bereit = async (port) => { for (let i = 0; i < 60; i++) { try { const h = await (await fetch(`http://localhost:${port}/api/health`)).json(); if (h.mail && h.db && h.bereit) return h; } catch { /* not up yet */ } await wait(250); } console.error(fs.readFileSync(path.join(T, `server-${port}.log`), 'utf8').slice(-1500)); throw new Error(`no server with mail on port ${port}`); };
 async function ruf(port, was, body, { cookie = '', kopf = {} } = {}) {
   const o = `http://localhost:${port}`; const r = await fetch(o + was, { method: body === undefined ? 'GET' : 'POST', headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json', Origin: o }), ...(cookie ? { Cookie: cookie } : {}), ...kopf }, body: body === undefined ? undefined : JSON.stringify(body) });
   const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch { /* no JSON */ } return { s: r.status, j, t, wart: Number(r.headers.get('retry-after')), cookie: (r.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).join('; ') };
@@ -136,8 +140,8 @@ else {
   let p = await seite(PORT + 1, t5); await p.locator('input[type=password]:visible').first().fill(PW3); await p.keyboard.press('Enter'); await p.waitForSelector('.stage, .m-shell', { timeout: 20000 }).catch(() => {});
   ok('private, in the browser: link from the mail, new password at the gate, the app opens', !!(await p.$('.stage, .m-shell')) && !p.url().includes(t5), p.url());
   frei(); k = box.length; await A('/api/auth/reset-request', { email: 'elias@example.com' }); const t6 = link(await post(k), 'konto/reset'); p = await seite(PORT, t6);
-  await p.locator('.sheet input[type=password]').first().fill(PW3); await p.keyboard.press('Enter'); await wait(1500);
-  ok('open site, in the browser: link from the mail, new password in the account sheet', (await A('/api/auth/login', { email: 'elias@example.com', password: PW3 })).s === 200 && !p.url().includes(t6), p.url());
+  await p.locator('.sheet input[type=password]').first().fill(PW3); await p.keyboard.press('Enter'); let offenAn = 0; for (let i = 0; i < 12 && offenAn !== 200; i++) { await wait(1200); offenAn = (await A('/api/auth/login', { email: 'elias@example.com', password: PW3 })).s; } // (a busy machine takes its time)
+  ok('open site, in the browser: link from the mail, new password in the account sheet', offenAn === 200 && !p.url().includes(t6), p.url());
   await b.close();
 }
 ok('the new password works on the private site', (await P('/api/auth/login', { email: 'mara@example.com', password: PW3 })).s === 200);
@@ -242,9 +246,10 @@ ok('nothing of Google is allowed while Google is not set up', /script-src 'self'
 // ---- devices, the second step, notes by mail, a stranger's registration (server/zugang.js) ----
 await zugangFaelle({ A, P, PORT, T, sql, ok, wait, frei, box, zettel, lies, post, link, strom, zu, SITE, appSecret, spawnServer: start, bereit, ruf, MODULES, BROWSER });
 await zugangAngriffe({ A, sql, ok, wait, frei, box, zettel, lies, post, link, MODULES }); // what somebody with the password must not be able to do
+await zugangHaerte({ A, PORT, sql, ok, wait, frei, box, zettel, lies, post, link, MODULES, PUBLIC, stoer, spawnServer: start, spaeterPost }); // a bad day
 
 // ---- the mail server is away; a listed account that was deleted ----
-const zugeklappt = { SMTP_PORT: '9' }; const da = async (port) => { for (let i = 0; i < 60; i++) { try { const h = await (await fetch(`http://localhost:${port}/api/health`)).json(); if (h.db) return; } catch { /* not yet */ } await wait(200); } };
+const zugeklappt = { SMTP_PORT: '9' }; const da = async (port) => { for (let i = 0; i < 60; i++) { try { const h = await (await fetch(`http://localhost:${port}/api/health`)).json(); if (h.db && h.bereit) return; } catch { /* not yet */ } await wait(200); } };
 start(PORT + 2, zugeklappt); start(PORT + 3, { ...zugeklappt, WERKBANK_PRIVAT: path.join(T, 'privat.json') }); await Promise.all([da(PORT + 2), da(PORT + 3)]); frei();
 const reg = async (port, email) => { const x = await ruf(port, '/api/auth/register', { email, password: PW }); return x.s + (x.j.kind ?? ''); };
 ok('mail server away: no account without a confirmed address, the same answer for known and unknown', (await reg(PORT + 2, E)) === '503no_mail' && (await reg(PORT + 2, 'neu@example.com')) === '503no_mail' && sql("SELECT COUNT(*) FROM users WHERE email='neu@example.com'") === '0');
@@ -254,6 +259,6 @@ const gastAn = (pw) => ruf(PORT + 4, '/api/auth/login', { email: 'gast@example.c
 let kid = start(PORT + 4, { WERKBANK_PRIVAT: LISTE }); await da(PORT + 4); await wait(400); frei(); r = await warte(PW); ok('an account listed in privat.json is there after the start', r.s === 200, r.s);
 r = await ruf(PORT + 4, '/api/auth/delete', { password: PW }, { cookie: r.cookie }); ok('its owner deletes it', r.s === 200, r.t); kid.kill(); await wait(500);
 kid = start(PORT + 4, { WERKBANK_PRIVAT: LISTE }); await da(PORT + 4); await wait(800); frei(); r = await gastAn(PW); ok('and it does not come back with the next start', r.s === 401 && sql("SELECT COUNT(*) FROM users WHERE email='gast@example.com'") === '0', r.s);
-const logs = [PORT, PORT + 1, PORT + 2, PORT + 3, PORT + 4].map((p) => fs.readFileSync(path.join(T, `server-${p}.log`), 'utf8')).join('\n');
+const logs = [PORT, PORT + 1, PORT + 2, PORT + 3, PORT + 4, PORT + 6].map((p) => fs.readFileSync(path.join(T, `server-${p}.log`), 'utf8')).join('\n');
 ok('no address, link or password in the log', !/@example\.com|[a-f0-9]{64}/.test(logs) && ![PW, PW2, PW3].some((x) => logs.includes(x)), logs.split('\n').find((l) => /@example\.com|[a-f0-9]{64}/.test(l)));
 console.log(`${n - bad}/${n} passed`); ende(bad ? 1 : 0);

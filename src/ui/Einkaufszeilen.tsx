@@ -7,7 +7,7 @@ import { fehlmengen } from '../lib/material';
 import { currentNotice, dropNotice, offer } from '../lib/notice';
 import { imRegal, rollenordnung, rollenzustand } from '../lib/rollensuche';
 import { merkeVorlage } from '../lib/rollenvorlage';
-import { FAST_LEER_G } from '../lib/tagwerk';
+import { FAST_LEER_G, hatErsatz } from '../lib/tagwerk';
 import { useNow } from '../lib/time';
 import { availableGrams, useStore } from '../store';
 import { fokusNach } from './fokusNach';
@@ -21,16 +21,16 @@ export function useEinkauf() {
   const { spools, projects, prints, shopping } = useStore(useShallow((s) => ({ spools: s.spools, projects: s.projects, prints: s.prints, shopping: s.shopping })));
   const tag = Math.floor(useNow('minute').getTime() / 3600_000) * 3600_000;   // (the hour is enough)
   return useMemo(() => {
-    // (an empty spool nobody needs is not bought again by itself: it is asked for by a project, or it is put away as used up)
-    const wenig = rollenordnung(imRegal(spools).filter((s) => rollenzustand(s, FAST_LEER_G) === 'wenig'), 'avail').map((rolle) => ({ rolle, frei: availableGrams(rolle) }));
+    // (nor is a rest bought again while a full spool of its kind stands beside it; an empty spool nobody needs is not bought again by itself: it is asked for by a project, or it is put away as used up)
+    const wenig = rollenordnung(imRegal(spools).filter((s) => rollenzustand(s, FAST_LEER_G) === 'wenig' && !hatErsatz(s, spools)), 'avail').map((rolle) => ({ rolle, frei: availableGrams(rolle) }));
     return { ...einkaufsbedarf(fehlmengen(projects, spools, prints), wenig, shopping, tag, imRegal(spools).map((rolle) => ({ rolle, frei: availableGrams(rolle) }))), offen: shopping.filter((x) => !x.done).length };
   }, [spools, projects, prints, shopping, tag]);
 }
 
 const grund = (b: Bedarf<Spool>): string => (b.art === 'fehlt' ? `${fmtGrams(b.gramm)} fehlen für ${b.projekte[0]}${b.projekte.length > 1 ? ` und ${b.projekte.length - 1} weitere` : ''}` : `fast leer, noch ${fmtGrams(b.gramm)}`);
 
-/** So many rows stand open in the desktop's field, the rest waits behind one button: the field does not roll. */
-const VORSCHLAEGE = 3, EINTRAEGE = 6;
+/** So many rows stand open in the desktop's field, the rest waits behind one button: the field does not roll, and the line for a new entry stays whole. */
+const VORSCHLAEGE = 3, ZEILEN = 8;
 
 /**
  * „Einkauf“, the one field about what runs out and what to buy (both shells): what is short and not on the list yet, with one tap
@@ -41,7 +41,7 @@ export function Einkaufsfeld({ alles = false }: { alles?: boolean }) {
   const { vorschlaege, gruende, unterwegs } = useEinkauf(); const nurLesen = useNurLesen();
   const [neu, setNeu] = useState(''); const [auf, setAuf] = useState(false); const [ganz, setGanz] = useState(alles);
   const { offen, erledigt } = einkaufsreihen(shopping);
-  const v = ganz ? vorschlaege : vorschlaege.slice(0, VORSCHLAEGE), o = ganz ? offen : offen.slice(0, EINTRAEGE), mehr = vorschlaege.length - v.length + offen.length - o.length;
+  const v = ganz ? vorschlaege : vorschlaege.slice(0, VORSCHLAEGE), platz = Math.max(2, ZEILEN - v.length - unterwegs.length), o = ganz ? offen : offen.slice(0, platz), mehr = vorschlaege.length - v.length + offen.length - o.length;
   const dazu = () => { if (!neu.trim()) return; addShopping({ title: neu.trim(), qty: '1' }); setNeu(''); };
   const zeile = (it: ShoppingItem) => {
     const b = it.done ? undefined : gruende.get(it.id), projekt = projects.find((p) => p.id === it.projectId)?.name;

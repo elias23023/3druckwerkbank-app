@@ -18,6 +18,19 @@ export function geltendeVersion(vs: readonly Version[]): Version | undefined {
   return vs.map((v, i) => ({ v, i })).sort((a, b) => (RANG[b.v.status] ?? 0) - (RANG[a.v.status] ?? 0) || b.i - a.i)[0]?.v;
 }
 
+const QUELLEN: readonly [string, string][] = [['makerworld.com', 'MakerWorld'], ['printables.com', 'Printables'], ['thingiverse.com', 'Thingiverse'], ['thangs.com', 'Thangs'], ['cults3d.com', 'Cults'], ['github.com', 'GitHub']];
+/** What a typed address becomes: "makerworld.com/x" gets its https, anything that is no web page is nothing. */
+export function modellAdresse(text: string | undefined): string | undefined {
+  const t = (text ?? '').trim(); if (!t || /\s/.test(t)) return undefined;
+  try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') ? u.href : undefined; } catch { return undefined; }
+}
+/** The page a found model comes from, with the name one knows it by, and the note about its licence. */
+export function modellquelle(p: Pick<Project, 'modelUrl' | 'modelLicence'>): { url: string; name: string; lizenz?: string } | undefined {
+  const url = modellAdresse(p.modelUrl); if (!url) return undefined;
+  const host = new URL(url).hostname.replace(/^www\./, '');
+  return { url, name: QUELLEN.find(([h]) => host === h || host.endsWith(`.${h}`))?.[1] ?? host, lizenz: p.modelLicence?.trim() || undefined };
+}
+
 export function projektmappe(p: Pick<Project, 'versions' | 'files' | 'notes' | 'experiences' | 'toolIds'>, devices: readonly Pick<Device, 'id' | 'kind' | 'name' | 'status'>[], verlauf: readonly { title: string; at?: string }[], tag: (iso?: string) => string): { zeilen: Mappenzeile[]; leer: Fach[] } {
   const zeilen: Mappenzeile[] = [], leer: Fach[] = [];
   const mehr = (n: number) => (n > 1 ? `+${n - 1}` : undefined);

@@ -14,11 +14,14 @@ import { archivHeu, falte, findet, passt, projektZustand, sortiere, type Ordnung
 import { useProjektFilter } from '../lib/projektfilter';
 import { useBambu } from '../lib/bambu';
 import { laeufe } from '../lib/tagwerk';
+import { materialVon } from '../lib/druckteile.ts';
 
 const REIHE: { v: Ordnung; l: string }[] = [{ v: 'reihe', l: 'Reihe' }, { v: 'neu', l: 'Zuletzt geändert' }, { v: 'name', l: 'Name' }, { v: 'station', l: 'Station' }];
 const ARCHIV: { v: Ordnung; l: string }[] = [{ v: 'reihe', l: 'Zuletzt abgeschlossen' }, { v: 'name', l: 'Name' }];
 const PUNKT: Record<Zustand['art'], string | undefined> = { ergebnis: 'var(--wx-sonne, #ffb547)', druckt: 'var(--sym-ok, #4ccf7a)', blockiert: 'var(--sym-fehlt, #ff6b6b)', station: undefined };
-const bild = (p: Project) => (p.island.kind === 'eigenes' && p.island.photoDataUrl ? p.island.photoDataUrl : islandSrc(p.island.libraryId, 256));
+/** Up to eight islands get large tiles (four in a row); the class follows how many there ARE, not how many a search leaves: nothing grows while typing. */
+const raum = (n: number) => `inseln${n <= 8 ? ' inseln--wenige' : ''}`;
+const bild = (p: Project, wenige: boolean) => (p.island.kind === 'eigenes' && p.island.photoDataUrl ? p.island.photoDataUrl : islandSrc(p.island.libraryId, wenige ? 640 : 256));
 
 /**
  * Every project island at one glance (Runde 3). In the Projekte world: all running projects as small islands with station,
@@ -36,7 +39,7 @@ export function AlleInselnSheet({ archiv }: { archiv?: boolean }) {
   const byProject = useMemo(() => archiveReports({ projects: all, reports }), [all, reports]);
   const heu = useMemo(() => new Map(all.map((p) => {
     const mine = prints.filter((x) => x.projectId === p.id);
-    return [p.id, archivHeu(p, byProject.get(p.id), mine.map((x) => spools.find((s) => s.id === x.spoolId)?.material ?? x.material ?? ''), mine.map((x) => devices.find((d) => d.id === x.printerId)?.name ?? '')) + ' ' + falte(p.stage)];   // (folded like the rest: "Qualität" was the one station nobody could type)
+    return [p.id, archivHeu(p, byProject.get(p.id), mine.flatMap((x) => materialVon(x, spools)), mine.map((x) => devices.find((d) => d.id === x.printerId)?.name ?? '')) + ' ' + falte(p.stage)];   // (folded like the rest: "Qualität" was the one station nobody could type)
   })), [all, prints, spools, devices, byProject]);
   const list = useMemo(() => sortiere(all.filter((p) => !q.trim() || findet(heu.get(p.id) ?? '', q)), wie), [all, heu, q, wie]);
 
@@ -63,7 +66,7 @@ export function AlleInselnSheet({ archiv }: { archiv?: boolean }) {
 
   return (
     <Sheet title={archiv ? 'Ganzes Archiv' : 'Alle Inseln'} icon={<IImage />} onClose={close} sofort>
-      <div className="inseln">
+      <div className={raum(all.length)}>
         <div className="inseln__kopf">
           <input className="input inseln__suche" autoFocus placeholder={archiv ? 'Name, Material, Erfahrung, Jahr …' : 'Name, Art, Bereich, Station …'} aria-label={archiv ? 'Im Archiv suchen' : 'In den Projekten suchen'} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={fromSearch} />
           <Seg value={wie} onChange={setWie} options={archiv ? ARCHIV : REIHE} />
@@ -76,7 +79,7 @@ export function AlleInselnSheet({ archiv }: { archiv?: boolean }) {
               const zu = archiv ? undefined : projektZustand(p, prints, isProjectBlocked(p, { spools, prints, devices }, now), now, lauf); const r = byProject.get(p.id);
               return (
                 <button key={p.id} type="button" className={`inseln__kachel${zu && zu.art !== 'station' ? ` inseln__kachel--${zu.art}` : ''}`} onClick={() => pick(p)} title={p.name}>
-                  <img src={bild(p)} alt="" loading="lazy" />
+                  <img src={bild(p, all.length <= 8)} alt="" loading="lazy" />
                   <b>{p.favorite ? <IStar width={11} height={11} fill="currentColor" aria-label="Favorit" /> : null}{p.name}</b>
                   {zu ? <span className="inseln__stand"><i style={{ background: PUNKT[zu.art] ?? STAGE_COLOR[p.stage] ?? '#8a8f96' }} />{zu.schild}</span>
                     : <span className="inseln__stand">{fmtDate(p.archivedAt)}</span>}
@@ -98,11 +101,11 @@ export function VorlagenSheet() {
   const begin = (p: Project) => { const nid = projectFromTemplate(p.id); if (nid) navigate({ world: 'projekte', projectId: nid }); };   // (a reader: the store stops it and says why, the sheet stays)
   return (
     <Sheet title="Vorlagen" icon={<ICopy />} onClose={close} sofort>
-      <div className="inseln">
+      <div className={raum(list.length)}>
         <p className="muted small" style={{ margin: 0 }}>{list.length ? 'Ein Klick beginnt ein neues Projekt daraus, mit Meilensteinen, Aufgaben und Material.' : 'Noch keine Vorlage.'}</p>
         <div className="inseln__raster">
           {list.map((p) => <button key={p.id} type="button" className="inseln__kachel" onClick={() => begin(p)} title={p.name}>
-            <img src={bild(p)} alt="" loading="lazy" /><b>{p.name}</b>
+            <img src={bild(p, list.length <= 8)} alt="" loading="lazy" /><b>{p.name}</b>
             <span className="inseln__stand">{mehr(p.milestones.length, 'Meilenstein', 'Meilensteine')}</span>
           </button>)}
         </div>

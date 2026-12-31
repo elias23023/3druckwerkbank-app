@@ -60,6 +60,7 @@ t('Link lebt', (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'a'.re
 t('ein lebender Link nennt sein Konto, ein toter nichts', (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'a'.repeat(64) } })).json.email === 'mara@example.com' && !('email' in (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'b'.repeat(64) } })).json));
 t('Link tot oder gekürzt', (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'b'.repeat(64) } })).json.alive === false && (await ask('POST', '/tor/link', { headers: { 'X-Tor-Link': 'abc' } })).json.alive === false && (await ask('POST', '/tor/link')).json.alive === false);
 t('Störungsseite: fragt von selbst wieder, ohne Skript und ohne Symbol der App', /http-equiv="refresh" content="10"/.test(gate.away) && !/<script/.test(gate.away) && !/\/icons\/icon-192/.test(gate.away) && /Kurze Störung/.test(gate.away));
+t('Umbau-Seite: ruhig, fragt von selbst wieder, dieselbe Karte wie die Störungsseite', /http-equiv="refresh" content="5"/.test(gate.building) && !/<script/.test(gate.building) && /Wir bauen kurz um/.test(gate.building) && !/Störung/.test(gate.building) && gate.building.includes('karte--kurz'));
 
 // ---- the script of the page, run against a small stand-in for the document: what it says and when the button is locked
 // health: the answers of /api/health in order (true/false = mail, 'aus' = no answer, or a promise of one); post: answer of a sent form

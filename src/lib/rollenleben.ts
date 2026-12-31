@@ -1,15 +1,18 @@
 /**
  * The life of a spool (Runde 3, wave C): which prints drew from it, and the line its sheet draws of them: from the day it was
- * opened to today, every print a step down, the dryings between. Pure reckoning with no imports: scripts/rollenleben-test.mjs
- * loads this file as it is.
+ * opened to today, every print a step down, the dryings between. Pure reckoning: scripts/rollenleben-test.mjs loads this file
+ * as it is. A print with several spools is in the life of each of them, with what it took from THIS one.
  *
  * What is known: the grams that are on the spool NOW, and what each booked print took. So the heights are reckoned backwards
  * from today. What went without a print (a deleted print, a booking without a note from before 30.12., a rest entered by hand) has no date: with
  * an opening date it is a dashed slope from the full spool down to the first known step, never a step at an invented day.
  */
 
+import type { PrintPart } from '../types';
+import { jeTeil } from './druckteile.ts';
+
 /** A print as the life of a spool needs it (PrintJob, src/types.ts). */
-export interface Lebensdruck { id: string; spoolId?: string; projectId?: string; name: string; status: string; result?: string; gramsUsed?: number; gramsPlanned: number; finishedAt?: string; startedAt?: string }
+export interface Lebensdruck { id: string; spoolId?: string; projectId?: string; name: string; status: string; result?: string; gramsUsed?: number; gramsPlanned: number; finishedAt?: string; startedAt?: string; parts?: PrintPart[] }
 interface Lebensrolle { id: string; initialGrams: number; remainingGrams: number; reservedGrams: number; openedAt?: string; lastDriedAt?: string; emptiedAt?: string; notes?: string; handBookings?: readonly { at: string; grams: number; note?: string }[] }
 interface Trockenaufgabe { kind: string; spoolId?: string; done: boolean; doneAt?: string }
 
@@ -21,7 +24,9 @@ const druckzeit = (p: Lebensdruck) => ms(p.finishedAt) ?? ms(p.startedAt) ?? 0;
  * last good one the free rest still lasts (undefined without such a print).
  */
 export function rollenleben<T extends Lebensdruck>(spool: Pick<Lebensrolle, 'id' | 'remainingGrams' | 'reservedGrams'>, prints: readonly T[]): { drucke: T[]; summe: number; letzter?: number; reicht?: number } {
-  const drucke = prints.filter((p) => p.spoolId === spool.id && (p.gramsUsed ?? 0) > 0 && p.status !== 'wartend' && p.status !== 'geplant' && p.status !== 'läuft').sort((a, b) => druckzeit(b) - druckzeit(a));
+  // (the same spool twice in one print, taken out and put in again: one step with both amounts)
+  const mein = prints.flatMap((p) => { const l = jeTeil(p).filter((x) => x.spoolId === spool.id); return l.length > 1 ? [{ ...l[0], gramsPlanned: l.reduce((n, x) => n + (x.gramsPlanned ?? 0), 0), gramsUsed: l.reduce((n, x) => n + (x.gramsUsed ?? 0), 0) }] : l; });
+  const drucke = mein.filter((p) => (p.gramsUsed ?? 0) > 0 && p.status !== 'wartend' && p.status !== 'geplant' && p.status !== 'läuft').sort((a, b) => druckzeit(b) - druckzeit(a));
   const summe = drucke.reduce((a, p) => a + (p.gramsUsed ?? 0), 0);
   const letzter = drucke.find((p) => p.status === 'fertig' && p.result !== 'fehldruck')?.gramsUsed;
   return { drucke, summe, letzter, reicht: letzter ? Math.floor(Math.max(0, spool.remainingGrams - spool.reservedGrams) / letzter) : undefined };

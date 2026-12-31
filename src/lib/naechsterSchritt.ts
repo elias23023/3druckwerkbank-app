@@ -18,8 +18,9 @@
  *                   before the printing (Idee, Konstruktion, Planung) and has an open task: then the task is the step.
  *   4. aufgabe      an open task of the project, the first by `order` (same order: the first in the list).
  *   5. abschliessen nothing of the project runs or waits, no task is open, and the project counts as done: every milestone is
- *                   reached or skipped, or its station is "Abgeschlossen", or it has no milestones and its progress is 100 %
- *                   or its last booked print did not fail.
+ *                   reached or skipped, or its station is "Abgeschlossen", or its last booked print is a FINAL one that came
+ *                   out (whatever milestones are open: the hint names the first of them), or it has no milestones and its
+ *                   progress is 100 % or its last booked print did not fail.
  *   6. planen       nothing runs or waits, no task is open, and the last booked print failed ("Druck neu planen"; `printId` names
  *                   the failed print, so the form can start from its fields).
  *   otherwise       no step (undefined), and `ohneSchritt` says why: a print runs, a print waits behind others, or a
@@ -70,8 +71,9 @@ function lage(p: Kern, tasks: readonly Task[], prints: readonly PrintJob[]) {
     .map((x, i) => ({ x, i, t: zeit(x.finishedAt) ?? -Infinity })).sort((a, b) => b.t - a.t || b.i - a.i).map((e) => e.x);
   const letzter = gebucht[0] as PrintJob | undefined;
   const meilenstein = [...p.milestones].sort((a, b) => a.order - b.order).find((m) => !m.done && !m.skipped);
-  const fertig = p.stage === 'Abgeschlossen' || (p.milestones.length > 0 ? !meilenstein : p.progress >= 100 || (!!letzter && !misslungen(letzter)));
-  return { mine, faellig, vorn, laeuft, wartet, offen, letzter, meilenstein, fertig, aktiv: faellig.length + laeuft.length + wartet.length > 0 };
+  const gelungen = !!letzter && letzter.kind === 'final' && letzter.status === 'fertig' && !misslungen(letzter);
+  const fertig = gelungen || p.stage === 'Abgeschlossen' || (p.milestones.length > 0 ? !meilenstein : p.progress >= 100 || (!!letzter && !misslungen(letzter)));
+  return { mine, faellig, vorn, laeuft, wartet, offen, letzter, meilenstein, gelungen, fertig, aktiv: faellig.length + laeuft.length + wartet.length > 0 };
 }
 
 export function naechsterSchritt(p: Kern, tasks: readonly Task[], prints: readonly PrintJob[], sperre?: Sperre): Schritt | undefined {
@@ -86,7 +88,7 @@ export function naechsterSchritt(p: Kern, tasks: readonly Task[], prints: readon
   if (l.mine.length === 0 && !l.fertig && !(l.offen.length && VOR_DEM_DRUCK.has(p.stage))) return { art: 'planen', titel: 'Druck planen', hinweis: 'Noch ist kein Druck geplant.' };
   if (l.offen.length) return { art: 'aufgabe', titel: l.offen[0].title, hinweis: l.offen.length === 1 ? 'Eine Aufgabe ist offen.' : `Die erste von ${l.offen.length} offenen Aufgaben.`, taskId: l.offen[0].id };
   if (l.aktiv) return undefined;
-  if (l.fertig) return { art: 'abschliessen', titel: 'Projekt abschließen', hinweis: p.milestones.length > 0 && !l.meilenstein ? 'Alle Meilensteine sind erreicht.' : 'Nichts ist mehr offen.' };
+  if (l.fertig) return { art: 'abschliessen', titel: 'Projekt abschließen', hinweis: p.milestones.length > 0 && !l.meilenstein ? 'Alle Meilensteine sind erreicht.' : l.gelungen && l.meilenstein ? `Der Finaldruck ist gelungen. Offen ist noch „${l.meilenstein.title}“.` : 'Nichts ist mehr offen.' };
   if (l.letzter && misslungen(l.letzter)) return { art: 'planen', titel: 'Druck neu planen', hinweis: `„${l.letzter.name}“ ist misslungen.`, printId: l.letzter.id };
   return undefined;
 }

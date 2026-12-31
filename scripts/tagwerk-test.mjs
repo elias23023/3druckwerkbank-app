@@ -2,7 +2,7 @@
 // Tagwerk on the quote sheet (src/lib/tagwerk.ts), without a browser.
 // Set the workshop time zone before the module builds its date formatters, including on UTC runners.
 process.env.TZ = 'Europe/Vienna';
-const { lebenszeichen, tagwerk, tagBeginn, laeufe, druckzeilen, kurzeDauer, fastLeer, ueberfaellig, wartungsTermine, HOECHSTENS, tagGeschafft, wochenblatt, erzaehlteWoche } = await import('../src/lib/tagwerk.ts');
+const { lebenszeichen, tagwerk, tagBeginn, laeufe, druckzeilen, kurzeDauer, fastLeer, gehtAus, ueberfaellig, wartungsTermine, HOECHSTENS, tagGeschafft, wochenblatt, erzaehlteWoche } = await import('../src/lib/tagwerk.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const at = (h, m = 0, tag = 13) => new Date(2026, 11, tag, h, m, 0, 0);          // 13 Dec 2026, local
@@ -57,9 +57,11 @@ const fall = '2026-10-25T00:01:00+02:00', lateEvening = '2026-10-25T23:30:00+01:
 ok('autumn shift: later today can be more than 24 h away', !termin(fall, lateEvening, 24) && termin(fall, lateEvening, 72)?.tag === 'Heute');
 ok('autumn shift: tomorrow still starts at local midnight', termin(fall, '2026-10-26T00:00:00+01:00', 72)?.tag === 'Morgen');
 
-z = lebenszeichen({ ...leer, spools: [rolle('s1', 90, 0, 'ABS Grau'), rolle('s2', 640)] }, now);
+z = lebenszeichen({ ...leer, spools: [rolle('s1', 90, 0, 'ABS Grau'), { ...rolle('s2', 640), colorHex: '#ffffff' }] }, now);
 ok('a spool almost empty: "ABS Grau fast leer" at the Material island', z.schild.material?.text === 'ABS Grau fast leer' && !z.schild.druck && !z.licht.material, J(z));
 ok('almost empty is the rule of the notes: less than 100 g free', fastLeer(rolle('a', 99)) && !fastLeer(rolle('a', 100)) && fastLeer(rolle('a', 300, 250)) && fastLeer(rolle('a', 0)));
+ok('a full spool of the same material and colour stands beside the rest: no sign (one bought the same colour twice)', !lebenszeichen({ ...leer, spools: [rolle('s1', 45), { ...rolle('neu', 1000), material: 'pla ' }] }, now).schild.material);
+ok('... not when that one is reserved, put away, of another material, or without a colour of its own', [[{ ...rolle('n', 1000, 950) }], [{ ...rolle('n', 1000), emptiedAt: iso(at(9)) }], [{ ...rolle('n', 1000), material: 'PETG' }], [{ ...rolle('n', 1000), colorHex: '' }]].every((mehr) => gehtAus([rolle('s1', 45), ...mehr]).some((s) => s.id === 's1')));
 z = lebenszeichen({ ...leer, spools: [rolle('s1', 90), rolle('s2', 20), rolle('s3', 500, 450)] }, now);
 ok('a long name is cut', lebenszeichen({ ...leer, spools: [rolle('s1', 20, 0, 'PETG Basic Weiß · AMS A1 außen')] }, now).schild.material?.text === 'PETG Basic Weiß · AMS… fast leer', J(lebenszeichen({ ...leer, spools: [rolle('s1', 20, 0, 'PETG Basic Weiß · AMS A1 außen')] }, now).schild));
 ok('three spools almost empty: one sentence', z.schild.material?.text === '3 Rollen fast leer', J(z.schild));
@@ -175,7 +177,7 @@ ok('ticked, skipped, without a spool, without an end, or no tasks handed in: no 
   ok('the estimate is over, the printer still works on it: one row, its own percent, the result stays named', J(reihe(ueber, melde('RUNNING', { percent: 80, remainingMin: 45 }))) === J([['a', 80, 'noch 45 min · Ergebnis offen', 'a', 'd1']]), J(reihe(ueber, melde('RUNNING', { percent: 80, remainingMin: 45 }))));
   ok('the printer PREPARES while a result waits: that is a new print, the old result stays to be booked', J(reihe(ueber, melde('PREPARE')).map((z) => [z[0], z[2]])) === J([['a', 'Ergebnis buchen'], ['Vase.3mf', 'bereitet vor']]), J(reihe(ueber, melde('PREPARE'))));
   ok('nothing runs: no row', reihe([druck('w', { status: 'wartend' })], melde('IDLE')).length === 0);
-  const { readFileSync } = await import('node:fs'), lies = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), mob = lies('mobile/Mobile.tsx'), mh = mob.slice(mob.indexOf('function MHeute('), mob.indexOf('\nfunction ', mob.indexOf('function MHeute(') + 10));
+  const { readFileSync } = await import('node:fs'), lies = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), mh = lies('mobile/MHeute.tsx');
   ok('both shells of Heute read these rows and never reckon a print of their own', [lies('worlds/Heute.tsx'), mh].every((q) => q.includes('druckzeilen(') && !/printProgress\(|printRemainingMin\(/.test(q)));
 }
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

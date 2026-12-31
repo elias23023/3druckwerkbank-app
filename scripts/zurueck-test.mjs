@@ -18,14 +18,14 @@ setze('#/projekte'); setze('#/projekte/a'); z.zurueckZu('#/projekte');
 ok('list → project → chip: one step back, no new entry', wo() === '1/#/start #/projekte #/projekte/a', wo());
 ok('… and the page knows it was reached with back', z.kamZurueck());
 setze('#/material'); ok('a new page is not "back"', !z.kamZurueck());
-geh(-1); geh(-1); setze('#/material'); z.zurueckZu('#/druck');
-ok('Start → Material (island) → chip "Mehr": Mehr replaces Material', wo() === '1/#/start #/druck', wo());
+geh(-1); geh(-1); setze('#/material'); z.zurueckZu('#/mehr');
+ok('Start → Material (island) → chip "Mehr": Mehr replaces Material', wo() === '1/#/start #/mehr', wo());
 geh(-1); ok('… the browser\'s back leads to Start', stapel[i].hash === '#/start', wo());
-setze('#/druck'); setze('#/material'); z.zurueckZu('#/druck'); ok('Mehr → Material → chip: back', wo() === '1/#/start #/druck #/material', wo());
+setze('#/mehr'); setze('#/material'); z.zurueckZu('#/mehr'); ok('Mehr → Material → chip: back', wo() === '1/#/start #/mehr #/material', wo());
 // a sheet writes its own mark into the same state (src/lib/verlauf.ts)
-setze('#/projekte/b'); stapel[i].state = { ...stapel[i].state, wbBogen: 1 }; geh(-1); geh(1); ok('the state of others is kept', stapel[i].state.wbBogen === 1 && stapel[i].state.wbVor === '#/druck', stapel[i].state);
+setze('#/projekte/b'); stapel[i].state = { ...stapel[i].state, wbBogen: 1 }; geh(-1); geh(1); ok('the state of others is kept', stapel[i].state.wbBogen === 1 && stapel[i].state.wbVor === '#/mehr', stapel[i].state);
 z.zurueckZu('#/projekte/b'); ok('the chip of the page one is on does nothing', stapel[i].hash === '#/projekte/b');
-z.zurueckZu('#/projekte'); ok('a project opened from elsewhere: the list replaces it, the way before it stays', wo() === '2/#/start #/druck #/projekte', wo());
+z.zurueckZu('#/projekte'); ok('a project opened from elsewhere: the list replaces it, the way before it stays', wo() === '2/#/start #/mehr #/projekte', wo());
 z.merkeRollstand('#/wetter', 900); ok('scroll positions per address', z.rollstand('#/wetter') === 900 && z.rollstand('#/heute') === 0);
 // a search hit: the project AND its sheet come in one step, so the address change is heard when the sheet's entry is already there
 stapel.splice(i + 1); stapel[i] = { hash: '#/projekte', state: { wbVor: '#/start' } };

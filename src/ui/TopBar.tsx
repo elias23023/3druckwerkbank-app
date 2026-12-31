@@ -81,10 +81,10 @@ export function TopBar() {
       <button className="glass chip topbar__search desktop-only" onClick={() => setCommand(true)} aria-label="Suche öffnen (Strg+K)">
         <ISearch /> <span className="muted">Befehl eingeben oder suchen …</span> <kbd className="pill xs" style={{ marginLeft: 'auto' }}>Strg K</kbd>
       </button>
-      {/* one chip for clock, date and weather (11.12.: two chips made the bar full). In Heute the ring of the island shows the clock,
+      {/* one chip for clock, date and weather (11.12.: two chips made the bar full). It names the time in every world,
           in Wetter the world itself shows the weather; while the weather loads the chip simply ends after the date; a failure is said. */}
       {onStart ? null : <div className="glass chip topbar__clock" title={weather && cur ? `Open-Meteo · ${standText(weather.fetchedAt, now)}${cur.art === 'vorhersage' ? ' · laut Vorhersage' : ''}` : undefined}>
-        {world === 'heute' ? null : <b>{fmtTime(now)}</b>}<span>{fmtLongDate(now)}</span>
+        <b>{fmtTime(now)}</b><span>{fmtLongDate(now)}</span>
         {cur && world !== 'wetter' ? <span className="topbar__wx" aria-label={`${rund(cur.temp)} °C, ${wmo(cur.code).label}${cur.art === 'vorhersage' ? ', laut Vorhersage' : ''}`}><WeatherIcon code={cur.code} isDay={cur.isDay} />{rund(cur.temp)} °C</span> : !cur && weather?.error ? <span className="topbar__wx topbar__wx--aus">Wetter nicht verfügbar</span> : null}
       </div>}
       <HeaderTools now={now} />

@@ -1,0 +1,73 @@
+/* ---- Druckbogen (31.12.) ---- the sheets of a print: planning, running, booking, correcting (src/forms/DruckSheet.tsx,
+   NeuerDruckSheet.tsx, src/ui/Rollenteile.tsx). Sizes and layout; lines take the colour of the text, so they are right in both tones. */
+
+/* the head: a brass dial, and beside it what the print is right now */
+.druckkopf { display: flex; align-items: center; gap: 16px; flex: none; }
+.druckkopf__uhr { flex: none; width: 128px; height: 128px; filter: drop-shadow(0 5px 9px rgba(0, 0, 0, .28)); }
+.druckkopf__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; line-height: 1.35; }
+.druckkopf__text > b { font: 600 24px/1.12 var(--display); letter-spacing: -.01em; overflow-wrap: anywhere; margin-bottom: 3px; }
+.druckkopf__text .link { font-size: inherit; }
+.druckkopf__grund { margin-top: 4px; font-weight: 600; overflow-wrap: anywhere; }
+/* (a form about the print stands below: the dial steps back) */
+.druckkopf--klein .druckkopf__uhr { width: 64px; height: 64px; }
+.druckkopf--klein .druckkopf__text > b { font-size: 18px; margin-bottom: 0; }
+
+/* the spools of a print: one row each, the spool itself in its colour */
+.druckrollen { display: flex; flex-direction: column; gap: 6px; }
+.druckrolle { display: flex; flex-direction: column; gap: 8px; min-width: 0; border-radius: 16px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.druckrolle[data-offen] { padding-bottom: 8px; }
+.druckrolle[data-offen] > .druckrollen__wahl { padding-inline: 8px; }
+.druckrolle__zeile { display: flex; align-items: center; gap: 6px; min-width: 0; padding-right: 8px; }
+.druckrolle__rolle { display: flex; align-items: center; gap: 11px; flex: 1 1 0; min-width: 0; min-height: 60px; padding: 7px 8px 7px 9px; border: 0; border-radius: 16px; background: none; color: inherit; font: inherit; text-align: left; }
+.druckrolle__rolle--wahl { cursor: pointer; }
+.druckrolle > .druckrolle__rolle { flex: none; width: 100%; }
+.druckrolle__rolle--wahl:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+.druckrolle__rolle--wahl:focus-visible { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); outline-offset: -1px; }
+.druckrolle__rolle > .rollenfront { width: 44px; height: 44px; flex: none; }
+:is(.druckrolle__punkt, .druckrolle__leer) { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; }
+.druckrolle__punkt { box-shadow: inset 0 2px 3px #ffffff66, inset 0 -4px 6px #0003, 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent); }
+.druckrolle__leer { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 40%, transparent); }
+.druckrolle__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; font-size: 13px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.druckrolle__text > b { font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.druckrolle__text > span { opacity: .84; }
+.druckrolle__warnt.druckrolle__warnt { opacity: 1; font-weight: 600; color: var(--day-warm, #f0b35c); }
+.druckrolle__pfeil { flex: none; opacity: .7; transition: transform .18s ease-out; }
+.druckrolle [aria-expanded="true"] > .druckrolle__pfeil { transform: rotate(90deg); }
+:root[data-motion="reduziert"] .druckrolle__pfeil { transition: none; }
+.druckrolle__menge { display: flex; align-items: center; gap: 6px; flex: none; font-size: 14px; }
+.druckrolle__menge > .input { width: 78px; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.druckrolle__menge > .input::-webkit-inner-spin-button { display: none; }
+.druckrolle__weg { width: 28px; height: 28px; padding: 0; flex: none; }
+.druckrollen__fuss { min-height: 34px; justify-content: space-between; gap: 10px; }
+.druckrollen__summe { margin-left: auto; padding-right: 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.druckrollen__fach, .fachkachel > .druckrollen__fach { font-size: var(--g-12); opacity: .84; }
+/* (thirty spools must not push the rest of the form away: the tiles roll in their own window) */
+.druckrollen__wahl > .fachwahl__kacheln { max-height: 292px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; margin: -2px; }
+
+/* sentences and small rows of the two sheets */
+.druck-hinweis, .druck-damals, .druck-folgen { margin: 0; }
+.druck-hinweis .link, .druck-folgen .link, .sheet p > .link { font-size: inherit; }
+.druck-folgen { display: flex; flex-direction: column; gap: 2px; }
+.druck-art { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; }
+.druck-weg.druck-weg { display: grid; min-width: 100%; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.stage .sheet .druck-weg > button { min-height: 38px; font-size: 14px; }
+.m-shell .sheet .druck-weg > button { min-height: 44px; font-size: 14px; padding-inline: 4px; }
+.grundwahl > .pills { margin-bottom: 2px; }
+.stage .sheet .grundwahl .pills > button.pill { min-height: 34px; font-size: 13.5px; padding-inline: 13px; }
+.m-shell .sheet .grundwahl .pills > button.pill { min-height: 40px; font-size: 14px; padding-inline: 14px; }
+.druckliste { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 16px; margin: 0; font-size: 14px; line-height: 1.4; }
+.druckliste > dt { opacity: .78; }
+.druckliste > dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.druckliste .link { font-size: inherit; text-align: left; }
+.druck-taten { gap: 8px; flex-wrap: wrap; }
+.druck-eingang { padding: 12px; border-radius: 16px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.druck-eingang > p { margin: 0; }
+
+@media (max-width: 480px) {
+  .druckkopf { gap: 13px; }
+  .druckkopf__uhr { width: 112px; height: 112px; }
+  .druck-art { grid-template-columns: minmax(0, 1fr); }
+  .druck-weg.druck-weg { grid-auto-columns: auto; }   /* (three words of different length in 312 px: each as wide as it is) */
+  .m-shell .sheet .druck-weg > button { white-space: nowrap; font-size: 13.5px; }
+  .druckrolle__menge > .input { width: 72px; }
+}

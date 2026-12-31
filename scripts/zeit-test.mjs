@@ -66,6 +66,7 @@ try {
 
   // ---- greeting ----
   const gr = (h, m = 0) => greeting(new Date(2026, 10, 13, h, m));
+  ok('on 1 January the greeting wishes a good new year, the day before and after not', [0, 9, 23].every((h) => greeting(new Date(2027, 0, 1, h)) === 'Gutes neues Jahr') && !/Jahr/.test(greeting(new Date(2026, 11, 31, 23, 59)) + greeting(new Date(2027, 0, 2))));
   c = [[0, 'Gute Nacht'], [4, 'Gute Nacht'], [5, 'Guten Morgen'], [10, 'Guten Morgen'], [11, 'Guten Tag'], [16, 'Guten Tag'], [17, 'Guten Abend'], [21, 'Guten Abend'], [22, 'Gute Nacht'], [23, 'Gute Nacht']];
   ok('greeting: night until 5, morning until 11, day until 17, evening until 22, then night; the last minute of an hour still belongs to it', c.every(([h, want]) => gr(h) === want && gr(h, 59) === want), J(c.filter(([h, want]) => gr(h) !== want || gr(h, 59) !== want)));
 

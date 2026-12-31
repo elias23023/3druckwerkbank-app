@@ -3,6 +3,7 @@ import { fold, fmtDate, resultLabel } from './format';
 import { WORLDS } from '../types';
 import { jetzt, type Ziel } from './kompass';
 import { rollenwahlname } from './rollensuche';
+import { mitOrt } from './rollenort';
 import { startSperre } from './startsperre';
 import { ansteht } from './heuteplan';
 import { antworten, FRAGEWOERTER, type Antwortziel } from './suchfragen';
@@ -13,7 +14,7 @@ import { currentTasks } from '../store';
 
 export interface Hit { group: string; id: string; title: string; subtitle?: string; keywords: string; action: () => void;
   /** how much its kind counts (see GEWICHT); without it 1 */ gewicht?: number; /** the key that does the same without the search (worlds) */ taste?: string;
-  /** after the action the keyboard goes to this field (a selector; only where the desktop has it) */ fokus?: string;
+  /** after the action the keyboard goes to this field (a selector) */ fokus?: string;
   /** longer text about the thing (a description): found only as a weak hit, never above the thing that carries the word in its name */ text?: string;
   /** the texts as they are compared, kept from the first question on (`punkte`) */ gelesen?: Gelesen;
   /** a row of "Jetzt" that only points at a thing: with a question the thing itself is found, the row stays out */ zeiger?: boolean }
@@ -45,6 +46,7 @@ export function gehe(s: Store, nav: (h: string) => void, z: Ziel) {
     case 'geraet': nav('#/druck'); s.openSheet({ kind: 'geraet', deviceId: z.deviceId }); break;
     case 'rolle': nav('#/material'); s.openSheet({ kind: 'spule', spoolId: z.spoolId }); break;
     case 'heute': nav('#/heute'); break;
+    case 'projekte': nav('#/projekte'); break;
     case 'neu': s.openSheet(z.was === 'drucker' ? { kind: 'geraetForm', deviceKind: 'drucker' } : z.was === 'rolle' ? { kind: 'spule' } : { kind: 'projektForm' }); break;
   }
 }
@@ -52,10 +54,11 @@ export function gehe(s: Store, nav: (h: string) => void, z: Ziel) {
 export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(), amWerk?: ReadonlySet<string>, /** the project that is open behind the search */ offen?: string): Hit[] {
   const out: Hit[] = [];
   const page = (pid: string) => `#/projekte/${encodeURIComponent(pid)}`;
+  const orte = mitOrt(s.spools ?? [], s.devices ?? []);   // every spool with the place it is at now (its slot, src/lib/rollenort.ts)
   // (Runde 3) a hit inside a project opens the project AND the sheet that shows it (before: the top of the project, nothing marked)
   const imProjekt = (pid: string, tab: 'aufgaben' | 'versionen' | 'historie') => () => { nav(page(pid)); s.openSheet({ kind: 'projektDetail', projectId: pid, tab }); };
   // "Jetzt": the compass (src/lib/kompass.ts). Shown without a question; with one, its rows are found like any other.
-  for (const j of jetzt({ projects: s.projects ?? [], tasks: s.tasks ?? [], prints: s.prints ?? [], devices: s.devices ?? [], spools: s.spools ?? [], sperre: startSperre({ devices: s.devices ?? [], prints: s.prints ?? [], spools: s.spools ?? [] }, now), amWerk }, now)) out.push({ group: 'Jetzt', id: j.id, title: j.title, subtitle: j.subtitle, keywords: '', gewicht: GEWICHT.aufgabe, zeiger: !j.befehl, action: () => gehe(s, nav, j.ziel) });
+  for (const j of jetzt({ projects: s.projects ?? [], tasks: s.tasks ?? [], prints: s.prints ?? [], devices: s.devices ?? [], spools: orte, sperre: startSperre({ devices: s.devices ?? [], prints: s.prints ?? [], spools: s.spools ?? [] }, now), amWerk }, now)) out.push({ group: 'Jetzt', id: j.id, title: j.title, subtitle: j.subtitle, keywords: '', gewicht: GEWICHT.aufgabe, zeiger: !j.befehl, action: () => gehe(s, nav, j.ziel) });
   out.push({ group: 'Welten', id: 'w-start', title: 'Gehe zu Start', subtitle: 'Alle Inseln der Werkstatt', keywords: 'start startseite übersicht anfang home welt inseln', gewicht: GEWICHT.welt, taste: '0', action: () => nav('#/start') });
   for (const w of WORLDS) out.push({ group: 'Welten', id: `w-${w.id}`, title: `Gehe zu ${w.label}`, subtitle: w.sub, keywords: `${w.label} welt ${w.sub} ${INHALT[w.id] ?? ''}`, gewicht: GEWICHT.welt, taste: w.key, action: () => nav(`#/${w.id}`) });
   const projects = s.projects.filter((p) => !p.deletedAt);
@@ -67,7 +70,7 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(),
   for (const t of s.tasks.filter((t) => !t.done && !t.skipped)) { const p = projekt(t.projectId); if (t.projectId && (!p || p.archivedAt)) continue; out.push({ group: 'Aufgaben', id: t.id, title: t.title, subtitle: p?.name ?? t.kind, keywords: `${t.title} ${t.kind} aufgabe ${p?.name ?? ''}`, gewicht: GEWICHT.aufgabe, action: p ? imProjekt(p.id, 'aufgaben') : () => nav('#/heute') }); }
   for (const pr of s.prints) { const p = projekt(pr.projectId); const lebt = pr.status === 'läuft' || pr.status === 'wartend' || pr.status === 'geplant'; out.push({ group: 'Drucke', id: pr.id, title: pr.name, subtitle: `${pr.status}${pr.result ? ' · ' + resultLabel(pr.result) : ''}`, keywords: `${pr.name} druck ${pr.status} ${pr.result ?? ''} ${p?.name ?? ''}`, gewicht: lebt ? GEWICHT.ding : GEWICHT.alt, action: () => { nav('#/druck'); s.openSheet({ kind: 'druck', printId: pr.id }); } }); }
   // a spool put away as used up is found when asked for, says so, and stands behind the ones on the shelf
-  for (const sp of s.spools) out.push({ group: 'Rollen', id: sp.id, title: rollenwahlname(sp), subtitle: [sp.material, sp.brand, sp.emptiedAt ? 'aufgebraucht' : sp.location].filter(Boolean).join(' · '), keywords: `${sp.label} ${sp.material} ${sp.brand} ${sp.colorName} ${sp.emptiedAt ? 'aufgebraucht abgelegt leer' : sp.location} rolle filament spule`, gewicht: sp.emptiedAt ? GEWICHT.abgelegt : GEWICHT.ding, action: () => { nav('#/material'); s.openSheet({ kind: 'spule', spoolId: sp.id }); } });
+  for (const sp of orte) out.push({ group: 'Rollen', id: sp.id, title: rollenwahlname(sp), subtitle: [sp.material, sp.brand, sp.emptiedAt ? 'aufgebraucht' : sp.location].filter(Boolean).join(' · '), keywords: `${sp.label} ${sp.material} ${sp.brand} ${sp.colorName} ${sp.emptiedAt ? 'aufgebraucht abgelegt leer' : sp.location} rolle filament spule`, gewicht: sp.emptiedAt ? GEWICHT.abgelegt : GEWICHT.ding, action: () => { nav('#/material'); s.openSheet({ kind: 'spule', spoolId: sp.id }); } });
   for (const d of s.devices) out.push({ group: d.kind === 'werkzeug' ? 'Werkzeuge' : 'Geräte', id: d.id, title: d.name, subtitle: [d.model, d.status].filter(Boolean).join(' · '), keywords: `${d.name} ${d.model} ${d.kind} ${d.kind === 'werkzeug' ? 'werkzeug' : 'drucker gerät'} ${d.location}`, gewicht: GEWICHT.ding, action: () => { if (d.kind === 'werkzeug') s.openSheet({ kind: 'geraetForm', deviceId: d.id, returnTo: 'werkzeuge' }); else { nav('#/druck'); s.openSheet({ kind: 'geraet', deviceId: d.id }); } } });
   for (const p of projects) for (const h of p.history.slice(0, 20)) out.push({ group: 'Historie', id: h.id, title: h.title, subtitle: `${p.name} · ${h.detail ?? fmtDate(h.at)}`, keywords: `${h.title} ${h.detail ?? ''} ${h.type} ${p.name}`, gewicht: GEWICHT.historie, action: imProjekt(p.id, 'historie') });
   // ---- commands: each one only opens or switches what exists ----
@@ -77,6 +80,9 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(),
   const auf = projekt(offen); if (auf) for (const t of projekttaten(auf, s, (id) => nav(page(id)), { nurLesen: !darfSchreiben() })) a(`a-projekt-${t.key}`, t.text, `${t.text} dieses projekt ${TATWORTE[t.key] ?? ''}`, t.tun, auf.name);
   a('a-new', 'Neues Projekt anlegen', 'neu projekt anlegen erstellen idee festhalten', () => s.openSheet({ kind: 'projektForm' }));
   out.push({ group: 'Aktionen', id: 'a-task', title: 'Neue Aufgabe', subtitle: 'Auf Heute eintragen', keywords: 'neu aufgabe anlegen hinzufügen todo erledigen', gewicht: GEWICHT.aktion, fokus: 'input[aria-label="Neue Aufgabe"]', action: () => nav('#/heute') });
+  // (one sheet for both: it asks whether the print is still to come or done already)
+  a('a-druck', 'Druck planen', 'neu druck planen drucken warteschlange einreihen', () => s.openSheet({ kind: 'neuerDruck' }), 'Mit oder ohne Projekt');
+  a('a-nachtragen', 'Druck nachtragen', 'druck nachtragen eintragen fertig gedruckt schon vergessen', () => s.openSheet({ kind: 'neuerDruck', wann: 'fertig' }), 'Ein Druck, der schon fertig ist');
   a('a-termin', 'Termin eintragen', 'neu termin erinnerung kalender eintragen anlegen merken', () => s.openSheet({ kind: 'termin' }), 'Oder eine Erinnerung');
   a('a-spool', 'Neue Rolle anlegen', 'neu rolle filament spule anlegen', () => s.openSheet({ kind: 'spule' }));
   a('a-printer', 'Drucker anlegen', 'neu drucker gerät anlegen hinzufügen', () => s.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' }));
@@ -110,7 +116,7 @@ export function fragen(s: Store, nav: (h: string) => void, q: string, now = Date
       case 'welt': nav(`#/${z.welt}`); break;
     }
   };
-  return antworten({ prints: s.prints, devices: s.devices, spools: s.spools, tasks: currentTasks(s.tasks, s.projects), projects: s.projects, shopping: s.shopping ?? [], appointments: s.appointments ?? [], wetter: s.weather?.data, meldungen }, q, now)
+  return antworten({ prints: s.prints, devices: s.devices, spools: mitOrt(s.spools, s.devices), tasks: currentTasks(s.tasks, s.projects), projects: s.projects, shopping: s.shopping ?? [], appointments: s.appointments ?? [], wetter: s.weather?.data, meldungen }, q, now)
     .map((a) => ({ group: 'Antwort', id: a.id, title: a.title, subtitle: a.subtitle, keywords: '', action: geh(a.ziel) }));
 }
 

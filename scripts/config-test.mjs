@@ -4,6 +4,7 @@
 //   function is taken out of the file as text. In the same way: the operator's contact line (config key, cleaning, where the
 //   health answer carries it) and the limits (a full limit names the wait that the answer sends as Retry-After).
 import fs from 'node:fs';
+import path from 'node:path';
 import { stagingDomain, isStaging } from '../server/staging.js';
 const src = fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8');
 const a = src.indexOf('function phpPairs'); const b = src.indexOf('\nfunction loadConfig');
@@ -20,7 +21,17 @@ t('doppelte Anführungszeichen', '["a" => "b c"]', { a: 'b c' });
 t('Hochkomma und Rückstrich', "['a' => 'x\\'y\\\\z']", { a: "x'y\\z" });
 t('zusammengesetzt', "['a' => 'eins' . 'zwei']", { a: 'einszwei' });
 t('Adresse mit //', "['base_url' => 'https://example.com/x'] // Ende", { base_url: 'https://example.com/x' });
+t("ohne Anführungszeichen: true und false", "<?php return ['privat' => true, 'aus' => FALSE, 'db_name' => 'x'];", { db_name: 'x', privat: 'true', aus: '' });
+t('auskommentiertes true zählt nicht', "<?php return ['a' => '1', // 'privat' => true\n];", { a: '1' });
 t('array()', "<?php return array('a' => 'b');", { a: 'b' });
+// ---- `privat` in config.php: a missing privat.json keeps the site closed ----
+{
+  const i = src.indexOf('function loadPrivate('); const j = src.indexOf('\nconst env = loadConfig()'); const loadPrivate = new Function('path', 'fs', 'fileURLToPath', 'staging', 'process', 'here0', `${src.slice(i, j).replace('fileURLToPath(import.meta.url)', 'here0')}\nreturn loadPrivate;`)(path, fs, null, null, { env: {} }, '/home/niemand/domains/beispiel.invalid/public_html/index.js');
+  const open = loadPrivate(false); const shut = loadPrivate(true);
+  ok('ohne privat.json: offen wie immer', open.on === false && open.emails.size === 0);
+  ok('ohne privat.json, aber privat => true: zu, und niemand steht auf der Liste', shut.on === true && shut.lost === true && shut.emails.size === 0 && shut.accounts.length === 0);
+  ok('die erste Zeile im Protokoll sagt, ob die Seite privat ist', /private=\$\{PRIVATE\.on\}/.test(src) && /privat: 'WERKBANK_NUR_PRIVAT'/.test(src));
+}
 // Exercise only the path and URL rules. No config, database, mail transport or network.
 const rules = src.slice(src.indexOf('const BASE_URL ='), src.indexOf('const SESSION_DAYS ='));
 const baseUrl = new Function('stagingDomain', 'onStaging', 'env', rules + '\nreturn BASE_URL;');

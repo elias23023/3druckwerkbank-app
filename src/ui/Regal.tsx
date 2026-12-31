@@ -18,7 +18,7 @@ function lage(s: Spool, z: Rollenzustand, t?: Trocknung): { text: string; warm?:
 
 /** The card of one spool: over which place of the shelf it stands, in percent of the shelf (its panel is zoomed: no pixels). */
 interface Zeige { id: string; x: number; hoch: number }
-function Regalrolle({ s, flaeche, trocknet, onOpen, zeige, karte }: { s: Spool; /** only its front face, no words */ flaeche: boolean; /** its card is up; not given: this shelf has none */ karte?: boolean; trocknet?: Trocknung; onOpen: (id: string) => void; zeige: (z: Zeige | null, id: string) => void }) {
+function Regalrolle({ s, zeile, flaeche, trocknet, onOpen, zeige, karte }: { s: Spool; /** another spool of this board says where it is: a spool without a place keeps the line empty, so the names stand on one line */ zeile: boolean; /** only its front face, no words */ flaeche: boolean; /** its card is up; not given: this shelf has none */ karte?: boolean; trocknet?: Trocknung; onOpen: (id: string) => void; zeige: (z: Zeige | null, id: string) => void }) {
   const z = rollenzustand(s, FAST_LEER_G), l = lage(s, z, trocknet);
   const hin = (el: HTMLElement) => {
     const r = (el.querySelector(':scope > svg') ?? el).getBoundingClientRect(), f = el.closest('.regal')?.getBoundingClientRect(); if (!f?.width || !f.height) return;
@@ -28,7 +28,7 @@ function Regalrolle({ s, flaeche, trocknet, onOpen, zeige, karte }: { s: Spool; 
     onClick={(e) => { if (karte === false && (e.nativeEvent as PointerEvent).pointerType === 'touch') hin(e.currentTarget); else onOpen(s.id); }}   /* (a finger has no pointer that rests: the first tap shows the card, the second opens the spool) */
     onPointerEnter={(e) => { if (e.pointerType === 'mouse') hin(e.currentTarget); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') zeige(null, s.id); }} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) hin(e.currentTarget); }} onBlur={() => zeige(null, s.id)}>
     {flaeche ? <Rollenfront spool={s} /> : <>
-      <span className="regal__text"><b>{s.label}</b><span className="regal__rest">{z === 'leer' ? 'leer' : fmtGrams(availableGrams(s))}</span>{l.text ? <span className={`regal__lage${l.warm ? ' regal__lage--warm' : ''}`}>{l.text}</span> : null}</span>
+      <span className="regal__text"><b>{s.label}</b><span className="regal__rest">{z === 'leer' ? 'leer' : fmtGrams(availableGrams(s))}</span>{l.text ? <span className={`regal__lage${l.warm ? ' regal__lage--warm' : ''}`}>{l.text}</span> : zeile ? <span className="regal__lage" aria-hidden="true">{'\u00a0'}</span> : null}</span>
       <Filamentrolle spool={s} />
     </>}
   </button>;
@@ -53,12 +53,12 @@ export function Regal({ gruppen, trocknet, bevorzugt, onOpen, je }: { gruppen: {
   }, [da]);
   const spool = karte && mitKarte ? gruppen.flatMap((g) => g.rollen).find((x) => x.id === karte.id) : undefined;
   return <div className={`regal regal--${stufe}`} style={{ '--rg-je': je ?? Math.max(...reihen.map((b) => b.reduce((a, g) => a + g.rollen.length, 0)), 1) } as CSSProperties}>
-    {reihen.map((b, i) => <div key={i} className="regal__brett">
+    {reihen.map((b, i) => { const zeile = b.some((g) => g.rollen.some((s) => lage(s, rollenzustand(s, FAST_LEER_G), trocknet?.get(s.id)).text)); return <div key={i} className="regal__brett">
       {b.map((g) => <div key={g.name || 'alle'} className="regal__gruppe" role="group" aria-label={g.name || undefined} style={{ '--rg-n': g.rollen.length } as CSSProperties}>
-        <div className="regal__rollen">{g.rollen.map((s) => <Regalrolle key={s.id} s={s} flaeche={stufe === 'klein'} trocknet={trocknet?.get(s.id)} onOpen={onOpen} zeige={zeige} karte={mitKarte ? karte?.id === s.id : undefined} />)}</div>
+        <div className="regal__rollen">{g.rollen.map((s) => <Regalrolle key={s.id} s={s} zeile={zeile} flaeche={stufe === 'klein'} trocknet={trocknet?.get(s.id)} onOpen={onOpen} zeige={zeige} karte={mitKarte ? karte?.id === s.id : undefined} />)}</div>
         {g.name ? <span className="regal__schild" title={`${g.name}: ${g.anzahl} ${g.anzahl === 1 ? 'Rolle' : 'Rollen'}, ${gramm(g, summe)} frei`}>{bevorzugt?.includes(g.name) ? <IStar width={10} height={10} fill="currentColor" aria-label="bevorzugt" /> : null}<b>{g.name}</b>{g.weiter ? null : <><i>{gramm(g, summe)}</i><i>frei</i></>}</span> : null}
       </div>)}
-    </div>)}
+    </div>; })}
     {spool && karte ? <div className="regal__karte rollenkarte" style={{ '--rk-x': `${karte.x}%`, '--rk-hoch': `${karte.hoch}%` } as CSSProperties} aria-hidden="true"><Karteninhalt spool={spool} trocknet={trocknet?.get(spool.id)} /></div> : null}
   </div>;
 }

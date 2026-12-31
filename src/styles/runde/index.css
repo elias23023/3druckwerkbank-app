@@ -15,10 +15,13 @@
 @import './projekte-archiv.css';
 @import './archiv.css';
 @import './start.css';
+@import './tageskarte.css';
 @import './druck.css';
 @import './material.css';
+@import './geraete.css';
 @import './wetter.css';
 @import './buchung.css';
+@import './druckbogen.css';
 @import './handy.css';
 @import './suche.css';
 @import './groessen.css';

@@ -9,7 +9,7 @@ assert(['localhost','127.0.0.1','[::1]'].includes(origin.hostname));
 const b=await pw.chromium.launch()
 const sel = [
   'header .workshop-name', 'header .workshop-area', 'header .brand__motto', 'header .hinweiszahl', 'header .topbar__initial',
-  '.tk__hello', '.tk__clock', '.tk__date', '.tk__date b', '.tk__temp b', '.tk__wx .small', '.tk__wx .xs', '.tk__motto',
+  '.tk__hello', '.tk__clock', '.tk__date > span', '.tk__date b', '.tk__saison', '.tk__temp b', '.tk__wort', '.tk__ort',
   '.tk-day__lbl', '.tk-day__event', '.tk-day__event strong', '.tk-day__sun', '.tk-fact b', '.tk-fact span',
   '.feld-spruch__text', '.tk__quote-text', '.tk__quote-fuss', '.feld-spruch__fuss', '.blatt__wende', '.tw-fakten',
   '.start-weekday span', '.island__tafel b', '.idee-merken', '.dock button', '.m-tabs button', '.topbar__search .muted', '.erststart__satz', '.erststart .btn',

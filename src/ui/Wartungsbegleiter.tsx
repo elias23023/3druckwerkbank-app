@@ -11,11 +11,11 @@ import { isDemo } from '../lib/workspace';
 import { storeWriteFailed, useStore } from '../store';
 import type { Device, MaintenanceItem } from '../types';
 import { Seg } from './Glass';
-import { IPlus, ITrash, IWrench } from './Icons';
+import { IPlus, ITrash } from './Icons';
 
 type Props = { d: Device; now: number };
 type Ort = ReturnType<typeof pflegeOrt>;
-type Tab = 'plan' | 'gang' | 'teile';
+type Tab = 'gang' | 'teile';
 
 function termin(m: MaintenanceItem, now: number) {
   if (!Number.isFinite(Date.parse(m.due))) return 'Termin offen';
@@ -38,8 +38,9 @@ function Begleiter({ d, now, ort }: Props & { ort: Ort }) {
   const [temporary, setTemporary] = useState<Pflege>({ teile: [] });
   const saved = useMemo(() => pflegeLesen(raw), [raw]);
   const data = ort.key ? saved : temporary;
-  const [tab, setTab] = useState<Tab>(data?.gang ? 'gang' : 'plan');
-  const { offen, ueber, bald } = wartungsplan(d.maintenance, now);
+  const [tab, setTab] = useState<Tab>(() => (!data?.gang && data?.teile.some(t => t.anzahl < t.minimum) ? 'teile' : 'gang'));
+  const zeigen = useRef(!!data?.gang || !!data?.teile.some(t => t.anzahl < t.minimum));
+  const { offen } = wartungsplan(d.maintenance, now);
   if (!data) return <p className="small" role="status">Die lokalen Wartungsdaten sind nicht lesbar. Sie bleiben unverändert.</p>;
   const { teile, gang } = data;
   const shortage = teile.filter(t => t.anzahl < t.minimum).length;
@@ -66,33 +67,19 @@ function Begleiter({ d, now, ort }: Props & { ort: Ort }) {
     if (point && !point.done) state.toggleMaintenance(d.id, id);
   }
 
-  return <section className="pflegeplan" aria-label="Wartungsplan">
-    <div className="pflegeplan__kopf"><IWrench width={16} height={16} />
-      <b>Wartungsplan</b><span>{offen.length} offen</span>
-    </div>
-    {/* (data-lesen: these three only change the view; a reader keeps them in the sheet, src/lib/lesen.ts) */}
+  // (open from the start only while a round is under way or a part runs short: else the list above is all one needs)
+  return <details className="pflegeplan" aria-label="Schritt für Schritt und Ersatzteile" open={zeigen.current}>
+    <summary>Schritt für Schritt, Ersatzteile{shortage ? ` · ${mehr(shortage, 'Teil', 'Teile')} nachlegen` : ''}</summary>
+    <div className="pflegeplan__innen">
+    {/* (data-lesen: these two only change the view; a reader keeps them in the sheet, src/lib/lesen.ts) */}
     <div data-lesen="frei" style={{ display: 'contents' }}><Seg value={tab} onChange={setTab} options={[
-      { v: 'plan', l: 'Plan' }, { v: 'gang', l: 'Schritte' }, { v: 'teile', l: 'Ersatzteile' },
+      { v: 'gang', l: 'Schritt für Schritt' }, { v: 'teile', l: 'Ersatzteile' },
     ]} /></div>
-    {tab === 'plan' ? <>
-      {offen.length ? <>
-        <div className="pflegeplan__zahlen">
-          <span><b>{ueber}</b> überfällig</span><span><b>{bald}</b> nächste 7 Tage</span>
-        </div>
-        {/* (round 3) ONE list of the points: the checklist below, with „Womit?“. Here stand only the two numbers and the way into the companion. */}
-      </> : <p>{d.maintenance.length ? 'Alle Wartungspunkte sind erledigt.' : 'Lege den ersten Wartungspunkt unten in der Checkliste an.'}</p>}
-      {offen.length || gang ? <button className="btn btn--sm" onClick={start}>
-        {gang ? 'Begleitung fortsetzen' : 'Begleitung starten'}
-      </button> : null}
-      {shortage ? <button className="link" onClick={() => setTab('teile')}>
-        {mehr(shortage, 'Ersatzteil', 'Ersatzteile')} unter Mindestbestand
-      </button> : null}
-    </> : null}
 
     {tab === 'gang' ? <>
       {!steps || !gang ? <>
-        <p>Gehe deine offenen Wartungspunkte in Terminfolge durch. Übersprungene Punkte bleiben offen.</p>
-        {offen.length ? <button className="btn btn--sm" onClick={start}>Begleitung starten</button> : <b>Keine offenen Punkte.</b>}
+        <p>{offen.length ? 'Einen Punkt nach dem anderen, der dringendste zuerst. Übersprungene bleiben offen.' : 'Gerade ist nichts offen.'}</p>
+        {offen.length ? <button className="btn btn--sm" onClick={start}>Punkte durchgehen</button> : null}
       </> : <>
         <div className="pflegeplan__schritt" aria-live="polite">
           <span>{steps.erledigt} von {steps.gesamt} erledigt · {steps.uebersprungen.length} übersprungen</span>
@@ -105,7 +92,7 @@ function Begleiter({ d, now, ort }: Props & { ort: Ort }) {
           </> : <strong>{steps.uebersprungen.length ? 'Noch offene Punkte' : 'Durchgang abgeschlossen'}</strong>}
         </div>
         {item ? <>
-          <p>Das Abhaken trägt die Wartung in die Checkliste ein.{item.everyDays ? ' Der nächste Termin folgt automatisch.' : ''}</p>
+          <p>Abgehakt steht der Punkt im Protokoll.{item.everyDays ? ' Der nächste Termin folgt automatisch.' : ''}</p>
           <div className="pflegeplan__aktionen">
             <button type="button" className="btn btn--sm btn--primary" onClick={e => { if (e.detail < 2) complete(item.id); }}>Abhaken</button>
             <button type="button" className="btn btn--sm" onClick={e => {
@@ -118,20 +105,21 @@ function Begleiter({ d, now, ort }: Props & { ort: Ort }) {
             Übersprungene durchgehen
           </button>
         </> : null}
-        <button className="link" onClick={() => { write({ teile }); setTab('plan'); }}>Begleitung beenden</button>
+        <button className="link" onClick={() => write({ teile })}>Durchgang beenden</button>
       </>}
     </> : null}
 
     <div hidden={tab !== 'teile'}>
       <Teile teile={teile} update={next => write({ teile: next, gang })} />
     </div>
-    {tab !== 'plan' ? <p className="pflegeplan__ort">
-      {ort.personal ? 'Begleitung und Ersatzteile bleiben nur in diesem Browser für dieses Konto und Gerät. Sichere die Teile vor der Abmeldung separat.' :
-        ort.key ? 'Beispielwerkstatt · Begleitung und Ersatzteile bleiben in diesem Browser.' :
-          'Vorschau · Begleitung und Ersatzteile bleiben nur bis zum Schließen dieser Ansicht.'}
+    {gang || teile.length ? <p className="pflegeplan__ort">
+      {ort.personal ? 'Durchgang und Ersatzteile bleiben nur in diesem Browser. Sichere die Teile, bevor du dich abmeldest.' :
+        ort.key ? 'Durchgang und Ersatzteile bleiben in diesem Browser.' :
+          'Durchgang und Ersatzteile bleiben nur, bis du diese Ansicht schließt.'}
     </p> : null}
     {ort.key && storeWriteFailed ? <b role="status">Browser konnte nicht speichern. Sichere deine Ersatzteile als Datei.</b> : null}
-  </section>;
+    </div>
+  </details>;
 }
 
 interface Eingabe { name: string; ort: string; anzahl: string; minimum: string; index: number }

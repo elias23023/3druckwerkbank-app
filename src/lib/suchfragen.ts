@@ -1,24 +1,27 @@
 /**
  * Questions typed into the search: "wann ist der Druck fertig", "wieviel petg", "asa trocknen", "welches Material für draußen".
  * The answer stands on top of the list, in words; choosing it leads to the thing. Nothing here reckons anew: the numbers are
- * those of the worlds (laeufe, einkaufsbedarf, werkstattwetter, tagesAufgaben …). At most two answers, none when the words are no
+ * those of the worlds (laeufe, einkaufsbedarf, werkstattwetter, tagesAufgaben …). At most two answers (a question about the past: a
+ * line with the count and the newest prints and finished projects of that time, src/lib/zeitsuche.ts), none when the words are no
  * question the workshop can answer. Pure, no store and no React (scripts/suchfragen-test.mjs).
  */
 import type { Appointment, Device, PrintJob, Project, ShoppingItem, Spool, Task, WeatherData } from '../types';
 import { DRYING_PROFILES } from '../types';
 import { fehlend } from './bedarf';
 import { einkaufsbedarf } from './einkauf';
-import { fmtGrams, fmtTime, fold, mehr } from './format';
+import { druckhistorie } from './druckplan';
+import { fmtGrams, fmtTime, fold, kurzTag, mehr, resultLabel } from './format';
 import { ansteht, tagesAufgaben } from './heuteplan';
 import { MATERIALWERTE, rat, vonMaterial, type Zweck } from './materialrat';
 import { trockenprofile } from './rollenform';
 import { freiGramm, imRegal } from './rollensuche';
-import { fastLeer, kurzeDauer, laeufe, wartungsTermine, type Meldung } from './tagwerk';
+import { gehtAus, kurzeDauer, laeufe, wartungsTermine, type Meldung } from './tagwerk';
 import { draussenAntwort, luftAntwort } from './werkstattwetter';
 import { jetztWerte, regenAussicht } from './wetterlage';
+import { zeitfrage } from './zeitsuche';
 
 export type Antwortziel = { art: 'druck'; printId: string } | { art: 'rolle'; spoolId: string } | { art: 'geraet'; deviceId: string } | { art: 'projekt'; projectId: string } | { art: 'termin'; terminId: string }
-  | { art: 'welt'; welt: 'druck' | 'material' | 'heute' | 'wetter' } | { art: 'rat'; zweck: Zweck };
+  | { art: 'welt'; welt: 'druck' | 'material' | 'heute' | 'wetter' | 'archiv' } | { art: 'rat'; zweck: Zweck };
 export interface Suchantwort { id: string; title: string; subtitle?: string; ziel: Antwortziel }
 export interface Fragewelt { prints: PrintJob[]; devices: Device[]; spools: Spool[]; tasks: Task[]; projects: Project[]; shopping: ShoppingItem[]; appointments: Appointment[]; wetter?: WeatherData; meldungen?: Meldung[] }
 
@@ -37,8 +40,28 @@ const ZWECKE: [Zweck, RegExp][] = [
 ];
 const FARBEN = /^(schwarz|weiss|grau|silber|rot|orange|gelb|gruen|blau|tuerkis|violett|lila|rosa|pink|braun|beige|bronze|gold|kupfer|natur|transparent|indigo)/;
 
+/** At most this many prints and projects are named for a time; the first line says how many there were. */
+const NENNT = 5;
+/** "letzter Druck", "Jänner", "was habe ich vor drei Wochen gedruckt": the prints and the finished projects of that time, the newest first. */
+function damals(w: Fragewelt, frage: string, now: number): Suchantwort[] | undefined {
+  const z = zeitfrage(frage, now, FRAGEWOERTER); if (!z) return undefined;
+  const heisst = (...namen: (string | undefined)[]) => { const k = klar(namen.filter(Boolean).join(' ')); return z.rest.every((x) => k.includes(x)); }, drin = (at: number) => Number.isFinite(at) && (!z.zeit || (at >= z.zeit.von && at < z.zeit.bis));
+  const projekt = new Map(w.projects.filter((p) => !p.deletedAt).map((p) => [p.id, p]));
+  const drucke = z.nach === 'projekt' ? [] : druckhistorie(w.prints, now).rows.filter((x) => !x.job.ignored && drin(x.at) && heisst(x.job.name, projekt.get(x.job.projectId ?? '')?.name))
+    .map(({ job, at, result }) => ({ at, a: { id: `f-damals-${job.id}`, title: job.name, subtitle: [`${kurzTag(new Date(at).toISOString(), new Date(now))} ${fmtTime(new Date(at))}`, result === 'offen' ? 'gedruckt' : result === 'abgebrochen' ? 'abgebrochen' : resultLabel(result), w.devices.find((d) => d.id === job.printerId)?.name].filter(Boolean).join(', '), ziel: { art: 'druck' as const, printId: job.id } } }));
+  const fertig = z.nach === 'druck' ? [] : [...projekt.values()].filter((p) => p.archivedAt && drin(Date.parse(p.archivedAt)) && heisst(p.name))
+    .map((p) => ({ at: Date.parse(p.archivedAt!), a: { id: `f-damals-${p.id}`, title: p.name, subtitle: `Projekt fertig am ${kurzTag(p.archivedAt!, new Date(now))}`, ziel: { art: 'projekt' as const, projectId: p.id } } }));
+  const alle = [...drucke, ...fertig].sort((a, b) => b.at - a.at).map((x) => x.a);
+  // words that name nothing of that time: it was no question ("5.1. Müll hinausbringen")
+  if (!alle.length) return z.rest.length ? undefined : [{ id: 'f-damals', title: z.zeit ? `${z.zeit.wort}: ${z.nach === 'druck' ? 'kein Druck' : z.nach === 'projekt' ? 'kein Projekt fertig' : 'kein Druck, kein Projekt fertig'}` : z.nach === 'projekt' ? 'Noch ist kein Projekt fertig' : 'Noch ist nichts gedruckt', ziel: { art: 'welt', welt: z.nach === 'projekt' ? 'archiv' : 'druck' } }];
+  if (!z.zeit) return alle.slice(0, 3);
+  const zahl = [drucke.length ? mehr(drucke.length, 'Druck', 'Drucke') : '', fertig.length ? `${mehr(fertig.length, 'Projekt', 'Projekte')} fertig` : ''].filter(Boolean).join(', ');
+  return alle.length === 1 ? alle : [{ id: 'f-damals', title: `${z.zeit.wort}: ${zahl}`, subtitle: alle.length > NENNT ? `Die letzten ${NENNT} stehen darunter` : undefined, ziel: { art: 'welt', welt: drucke.length ? 'druck' : 'archiv' } }, ...alle.slice(0, NENNT)];
+}
+
 export function antworten(w: Fragewelt, frage: string, now: number): Suchantwort[] {
-  const q = klar(frage); if (q.length < 3) return [];
+  const q = klar(frage), vorbei = damals(w, frage, now); if (vorbei) return vorbei;
+  if (q.length < 3) return [];
   const worte = q.split(' '), tag = new Date(now), out: Suchantwort[] = [], regal = imRegal(w.spools);
   const nur = (r: RegExp) => worte.every((x) => FRAGEWOERTER.has(x) || r.test(x));
   // a material named: one the workshop has, or one the app knows; and the colour that goes with it
@@ -61,7 +84,7 @@ export function antworten(w: Fragewelt, frage: string, now: number): Suchantwort
   }
   // ---- shopping ----
   if (hat(q, / (einkauf\w*|kaufen|nachkaufen|besorgen|bestellen|knapp|leer|geht aus|ausgeht) /) && !mat && !farbe) {
-    const wenig = regal.filter((s) => fastLeer(s) && s.remainingGrams >= 0.5), { vorschlaege, unterwegs } = einkaufsbedarf(fehlend(w.projects, w.spools, w.prints), wenig.map((rolle) => ({ rolle, frei: freiGramm(rolle) })), w.shopping, now, regal.map((rolle) => ({ rolle, frei: freiGramm(rolle) }))), offen = w.shopping.filter((x) => !x.done);
+    const wenig = gehtAus(regal).filter((s) => s.remainingGrams >= 0.5), { vorschlaege, unterwegs } = einkaufsbedarf(fehlend(w.projects, w.spools, w.prints), wenig.map((rolle) => ({ rolle, frei: freiGramm(rolle) })), w.shopping, now, regal.map((rolle) => ({ rolle, frei: freiGramm(rolle) }))), offen = w.shopping.filter((x) => !x.done);
     const n = vorschlaege.length + offen.length;
     if (!n && unterwegs.length) return [{ id: 'f-einkauf', title: `${unterwegs[0].rolle.label} ist besorgt`, subtitle: 'Die neue Rolle fehlt noch im Regal', ziel: { art: 'welt', welt: 'material' } }];
     return [{ id: 'f-einkauf', title: n ? `Einkauf: ${mehr(n, 'Eintrag', 'Einträge')}` : 'Nichts ist knapp', subtitle: [...vorschlaege.map((b) => (b.art === 'fehlt' ? `${b.rolle.label}, ${fmtGrams(b.gramm)} fehlen` : `${b.rolle.label} fast leer`)), ...offen.map((x) => x.title)].slice(0, 3).join(', ') || 'Auch die Einkaufsliste ist leer', ziel: { art: 'welt', welt: 'material' } }];

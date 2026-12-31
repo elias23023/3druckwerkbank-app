@@ -49,9 +49,12 @@ async function check(width, height) {
     const button = name => area.getByRole('button', { name, exact: true });
     const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('3druckwerkbank:v1')).state);
     const open = async name => {
-      await page.locator(phone ? '.m-main .m-row--click' : '.panel .item--click').getByText(name, { exact: true }).click();
+      // (through the search: the way to a printer in the print world changes with its design, this one does not)
+      await page.locator(phone ? '.m-shell' : '.stage').waitFor(); await page.waitForTimeout(400); await page.keyboard.press('Control+k'); await page.locator('.cmd input').fill(name);
+      await page.locator('.cmd [role=option], .cmd button').filter({ hasText: new RegExp(`^\\s*${name}`) }).first().click();
       await page.locator('.sheet .geraet-tabs button', { hasText: 'Wartung' }).click();   // (round 3) the device sheet has tabs; it opens on "Wartung" only when a point is due
       await area.waitFor();
+      if (!await area.evaluate(el => el.open)) await area.locator(':scope > summary').click();   // (round 5) step by step and spare parts stand behind one line below the list
     };
     const close = async () => {
       await page.keyboard.press('Escape');
@@ -69,17 +72,17 @@ async function check(width, height) {
       await open('Nord');
       await area.scrollIntoViewIfNeeded();
       await page.evaluate(() => document.fonts.ready);
-      // (round 3) one list of the points: the checklist of the sheet, in the order of their dates; the companion shows the two numbers
+      // one list of the points, in the order of their dates, above everything else of the tab
       assert.deepEqual((await page.locator('.sheet .wartung__punkt').allInnerTexts()).map(t => t.trim().split(/\s/)[0]), ['Lüfter', 'Riemen']);
-      assert.match(await area.locator('.pflegeplan__zahlen').innerText(), /1\s*überfällig/);
-      const samples = await measure(page, ['.pflegeplan__kopf b', '.pflegeplan__zahlen span:first-child']);
+      assert(await page.evaluate(() => document.querySelector('.sheet .wartung__punkt').compareDocumentPosition(document.querySelector('.sheet .pflegeplan')) & Node.DOCUMENT_POSITION_FOLLOWING));
+      const samples = await measure(page, ['.pflegeplan > summary', '.pflegeplan__innen > p']);
       assert(samples.length === 2 && samples[0][1] >= 4.5, JSON.stringify(samples));
       await sizes();
       await close();
     }
 
     await open('Nord');
-    await button('Begleitung starten').click();
+    await button('Punkte durchgehen').click();
     await button('Überspringen').click();
     assert.equal((await state()).devices[0].maintenance[1].done, false);
     assert.equal(await area.locator('.pflegeplan__schritt strong').innerText(), 'Riemen');
@@ -98,7 +101,7 @@ async function check(width, height) {
     await button('Teil speichern').click();
     await button('Ersatzdüse · ein Stück entnehmen').click();
     await area.getByText('1 Stück nachlegen').waitFor();
-    await area.locator('summary').click();
+    await area.locator('.pflegeplan__teile summary').click();
     await sizes();
     const backup = await area.getByRole('link', { name: 'Liste sichern' }).getAttribute('href');
     const text = decodeURIComponent(backup.slice(backup.indexOf(',') + 1));
@@ -113,10 +116,10 @@ async function check(width, height) {
     await open('Nord');
     await button('Übersprungene durchgehen').click();
     assert.equal(await area.locator('.pflegeplan__schritt strong').innerText(), 'Lüfter');
-    await button('Begleitung beenden').click();
+    await button('Durchgang beenden').click();
     await button('Ersatzteile').click();
     await button('Ersatzdüse · ein Stück hinzufügen').click();
-    await area.locator('summary').click();
+    await area.locator('.pflegeplan__teile summary').click();
     const file = area.locator('input[type="file"]');
     await file.setInputFiles({ name: 'falsch.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
     await area.getByText(/Keine gültige Ersatzteilliste/).waitFor();

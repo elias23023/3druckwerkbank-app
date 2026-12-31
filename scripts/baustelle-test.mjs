@@ -55,6 +55,7 @@ async function workshops({ existing = false, legacy = false } = {}) {
     rollback() { trace.push('rollback'); },
     release() { trace.push('release'); },
     execute(sql) {
+      if (sql.startsWith('SELECT id FROM users')) { assert.match(sql, /FOR UPDATE$/); return [[{ id:3 }]]; } // (two first visits at once: one after the other)
       if (sql.startsWith('SELECT id FROM workshops')) return [[]];
       if (sql.startsWith('SELECT 1 FROM werkstatt')) return [legacy ? [{ found:1 }] : []];
       if (sql.startsWith('INSERT INTO workshops')) { trace.push('create'); return [{ insertId:1 }]; }

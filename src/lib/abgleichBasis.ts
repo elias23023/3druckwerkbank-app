@@ -1,8 +1,9 @@
 /**
- * What both sides last agreed on, for entries changed while the live sync does NOT run: the app opened without network (the
- * sync, a late part, is not even loaded then), the session ended, the workshop is still loading. The sync itself writes these
- * bases only while it runs (`saveMeta` in src/lib/live.ts). Without one, an entry changed here and in the account is laid
- * together as a whole at the next start: this browser's copy replaces what others did to other fields of it.
+ * What both sides last agreed on, written the moment an entry is changed: before the sync sends it 0.7 s later (an app the phone
+ * kills in between had no base, and its whole spool won over the bookings of the other device), and while no sync runs at all: the
+ * app opened without network (the sync, a late part, is not even loaded then), the session ended, the workshop is still loading.
+ * Without a base, an entry changed here and in the account is laid together as a whole at the next start: this browser's copy
+ * replaces what others did to other fields of it. (`saveMeta` in src/lib/live.ts writes the record anew after each round.)
  * So the first change of an entry since the last agreement puts the entry as it was into the record of the sync
  * (`Meta.bases`, key 3druckwerkbank:live). "As it was" is only taken when its checksum is the one the record holds for the
  * entry: that is the agreed state, and after a reload only the first change can match.
@@ -55,7 +56,7 @@ export function keepRecord(write: (text: string) => void, text: (bases?: Record<
   try { write(text()); return 'ohne'; } catch { return 'alt'; }
 }
 
-// The sync runs (it keeps the bases itself), or it is putting foreign data into the store right now: nothing is recorded.
+// The sync is putting foreign data into the store right now: nothing is recorded.
 let off = false;
 export const basesOff = (on: boolean) => { off = on; };
 

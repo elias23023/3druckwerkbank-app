@@ -3,7 +3,10 @@
  * script. Everything in it was typed by somebody, so every text goes through `esc` and every address is made here from a path in the
  * archive. The policy in its head allows no script and nothing from another address.
  */
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** A note as long as a book is cut: the page is for looking, and escaping megabytes of text held the whole server for seconds. */
+const LONG = 20_000;
+const cut = (v) => { const s = String(v ?? ''); return s.length > LONG ? `${s.slice(0, LONG).toWellFormed()} … (der ganze Text steht in werkstatt.json)` : s; };
+const esc = (v) => cut(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const text = (v) => (typeof v === 'string' ? v.trim() : '');
 const list = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
 const href = (file) => esc(file.split('/').map(encodeURIComponent).join('/'));
@@ -34,13 +37,16 @@ function project(p, i) {
 
 const byName = new Intl.Collator('de');
 /** projects: the entries with `cover` (path or null), `pictures` and `attached` ([{ name, file, inJson? }]); spools: the entries; missing: files whose content was not on the disk. */
-export function overviewPage({ name, at, projects, spools, missing }) {
+export const overviewPage = (about) => [...overviewParts(about)].join('');
+/** The same page in pieces, one project at a time, so the server can let other requests in between them. */
+export function* overviewParts({ name, at, projects, spools, missing }) {
   const here = [...projects].sort((a, b) => Number(!!a.deletedAt) - Number(!!b.deletedAt) || Number(!!a.archivedAt) - Number(!!b.archivedAt) || byName.compare(text(a.name), text(b.name)));
   const colour = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? `<span class="dot" style="background:${c}"></span>` : ''); const rolls = list(spools).filter((s) => !s.emptiedAt);
-  return `<!DOCTYPE html>
+  yield `<!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(name)}, Sicherung vom ${day(at)}</title><style>${STYLE}</style></head><body><main>
 <h1>${esc(name)}</h1><p class="lead">Sicherung vom ${day(at)} mit ${many(here.length, 'Projekt', 'Projekten')} und ${many(rolls.length, 'Rolle', 'Rollen')}. Entpacke zuerst das ganze Archiv, dann sind alle Bilder zu sehen.${missing ? ` ${many(missing, 'Datei fehlte', 'Dateien fehlten')} auf dem Server.` : ''}</p>
-${here.length > 3 ? `<nav aria-label="Projekte">${here.map((p, i) => `<a href="#p${i}">${esc(text(p.name) || 'Ohne Namen')}</a>`).join('')}</nav>` : ''}${here.map(project).join('\n')}
-${rolls.length ? `<article><div class="in"><h2>Filament</h2><table><thead><tr><th>Rolle</th><th>Material</th><th>Rest</th></tr></thead><tbody>${rolls.map((s) => `<tr><td>${colour(s.colorHex)}${esc(text(s.label) || 'Rolle')}</td><td>${esc([text(s.material), text(s.brand)].filter(Boolean).join(', '))}</td><td>${Number.isFinite(s.remainingGrams) ? `${Math.round(s.remainingGrams)} g` : ''}</td></tr>`).join('')}</tbody></table></div></article>` : ''}
+${here.length > 3 ? `<nav aria-label="Projekte">${here.map((p, i) => `<a href="#p${i}">${esc(text(p.name) || 'Ohne Namen')}</a>`).join('')}</nav>` : ''}`;
+  for (const [i, p] of here.entries()) yield `${project(p, i)}\n`;
+  yield `${rolls.length ? `<article><div class="in"><h2>Filament</h2><table><thead><tr><th>Rolle</th><th>Material</th><th>Rest</th></tr></thead><tbody>${rolls.map((s) => `<tr><td>${colour(s.colorHex)}${esc(text(s.label) || 'Rolle')}</td><td>${esc([text(s.material), text(s.brand)].filter(Boolean).join(', '))}</td><td>${Number.isFinite(s.remainingGrams) ? `${Math.round(s.remainingGrams)} g` : ''}</td></tr>`).join('')}</tbody></table></div></article>` : ''}
 </main></body></html>`;
 }

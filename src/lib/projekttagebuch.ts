@@ -1,4 +1,6 @@
 import type { HistoryType, PrintJob, Project, Task } from '../types';
+import { verlaufszeile } from './buchung';
+import { grundWorte, notizVon } from './druckgrund';
 import { fmtGrams, fold, resultLabel } from './format';
 
 export type TagebuchFilter = 'alle' | 'notizen' | 'aufgaben' | 'drucke';
@@ -59,14 +61,15 @@ export function projektverlauf(p: Project, tasks: readonly Task[], prints: reado
     if (!at) continue; // Planning without a start is already recorded in history.
     // finishPrint logs a second copy moments after booking. Keep the original text, and pair
     // at most one matching booking per event. Equally named prints days apart remain separate.
-    if (end && pr.booked && pr.result) {
-      const result = pr.result === 'erfolg' ? 'erfolgreich' : pr.result === 'fehldruck' ? 'Fehldruck' : 'mit Nacharbeit';
-      const candidates = byTitle.get('Druck ' + result + ': ' + pr.name);
-      const index = candidates?.findIndex(h => h.detail === pr.gramsUsed + ' g verbraucht' &&
+    if (end && ((pr.booked && pr.result) || pr.status === 'abgebrochen')) {
+      const z = verlaufszeile(pr), candidates = byTitle.get(z.title);
+      const index = candidates?.findIndex(h => h.detail === z.detail &&
         Math.abs(zeit(h) - Date.parse(end)) < 5000) ?? -1;
       if (candidates && index >= 0) {
-        const [h] = candidates.splice(index, 1);
-        if (text(pr.notes)) h.detail += ' · ' + pr.notes;
+        const [h] = candidates.splice(index, 1), warum = grundWorte(pr);
+        // (what went wrong belongs to the headline: weeks later it is the only thing one looks for)
+        if (warum) h.title += ` (${warum})`;
+        if (notizVon(pr)) h.detail += ' · ' + notizVon(pr);
         continue;
       }
     }
@@ -76,9 +79,11 @@ export function projektverlauf(p: Project, tasks: readonly Task[], prints: reado
     items.push({
       key: 'p-' + pr.id, at, type: pr.result === 'fehldruck' || pr.status === 'fehlgeschlagen' ? 'fehler' : 'druck',
       label: kind + (end ? ' beendet' : ' gestartet'), filter: 'drucke', title: pr.name,
-      detail: [status, grams, text(pr.notes)].filter(Boolean).join(' · '),
+      detail: [status, grundWorte(pr), grams, notizVon(pr)].filter(Boolean).join(' · '),
     });
   }
+  // "Druck Fehldruck: …" is how the line is stored and paired; read, it says it once
+  for (const h of items) if (h.type === 'fehler' && h.title.startsWith('Druck Fehldruck: ')) h.title = h.title.slice(6);
   // the pictures stand on the day they were taken: with them the diary tells how the part came to be
   for (const f of p.files ?? []) if (f.dataUrl) items.push({ key: 'f-' + f.id, at: datum(f.createdAt), type: 'bild', label: f.kind === 'skizze' ? 'Skizze' : 'Foto', title: f.name, bild: f.dataUrl });
   return items.sort((a, b) => zeit(b) - zeit(a));

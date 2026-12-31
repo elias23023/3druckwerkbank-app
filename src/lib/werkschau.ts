@@ -22,7 +22,7 @@ export const plaetze = (breite: number, anzahl: number) => { const n = breite < 
 
 export interface Punkt { id: string; name: string; /** index in the row */ i: number; /** place on the line, 0 to 100 */ x: number }
 export interface Linienmonat { kurz: string; lang: string; n: number; /** the first piece of this month in the row */ erst?: number }
-export interface Jahreslinie { jahr: number; monate: Linienmonat[]; punkte: Punkt[] }
+export interface Jahreslinie { jahr: number; monate: Linienmonat[]; punkte: Punkt[]; /** the turn of the year inside the line, 0 to 100 (only on the line of the last twelve months) */ wechsel?: number }
 
 const kurz = new Intl.DateTimeFormat('de-AT', { month: 'short' }), lang = new Intl.DateTimeFormat('de-AT', { month: 'long', year: 'numeric' });
 
@@ -39,17 +39,32 @@ export function jahresfenster<J extends { jahr: number }>(liste: readonly J[], j
   return liste.slice(ab, ab + n);
 }
 
-/** One year as a line: twelve equal months, each piece a dot at its day. */
-export function jahreslinie(reihe: readonly Stueck[], jahr: number): Jahreslinie {
-  const monate: Linienmonat[] = Array.from({ length: 12 }, (_, m) => ({ kurz: kurz.format(new Date(jahr, m, 1)).replace('.', ''), lang: lang.format(new Date(jahr, m, 1)), n: 0 }));
+/** Twelve equal months from this one on, each piece a dot at its day. `mitJahr`: the first month and every January carry their year. */
+function zwoelf(reihe: readonly Stueck[], jahr: number, monat: number, mitJahr: boolean): Omit<Jahreslinie, 'jahr'> {
+  const monate: Linienmonat[] = Array.from({ length: 12 }, (_, i) => { const d = new Date(jahr, monat + i, 1), j = mitJahr && (i === 0 || d.getMonth() === 0); return { kurz: kurz.format(d).replace('.', '') + (j ? ` ${String(d.getFullYear()).slice(-2)}` : ''), lang: lang.format(d), n: 0 }; });
   const punkte: Punkt[] = [];
   reihe.forEach((p, i) => {
-    const d = tagVon(p.archivedAt); if (!d || d.getFullYear() !== jahr) return;
-    const m = d.getMonth(), tage = new Date(jahr, m + 1, 0).getDate(), im = monate[m];
+    const d = tagVon(p.archivedAt); if (!d) return;
+    const k = (d.getFullYear() - jahr) * 12 + d.getMonth() - monat; if (k < 0 || k > 11) return;
+    const tage = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), im = monate[k];
     im.n++; im.erst ??= i;
-    punkte.push({ id: p.id, name: p.name, i, x: ((m + (d.getDate() - .5) / tage) / 12) * 100 });
+    punkte.push({ id: p.id, name: p.name, i, x: ((k + (d.getDate() - .5) / tage) / 12) * 100 });
   });
-  return { jahr, monate, punkte };
+  return { monate, punkte };
+}
+
+/** One calendar year as a line. */
+export const jahreslinie = (reihe: readonly Stueck[], jahr: number): Jahreslinie => ({ jahr, ...zwoelf(reihe, jahr, 0, false) });
+
+/**
+ * The line at the newest end: the last twelve months up to today. On 2 January the calendar year is an empty line with one dot,
+ * and the year of work beside it is gone. `undefined` where the calendar year says as much: in December, and while nothing of the
+ * year before lies within these months.
+ */
+export function zuletzt(reihe: readonly Stueck[], jetzt: Date): Jahreslinie | undefined {
+  const j = jetzt.getFullYear(), m = jetzt.getMonth(); if (m === 11) return undefined;
+  const l = zwoelf(reihe, j - 1, m + 1, true), wechsel = ((11 - m) / 12) * 100;
+  return l.punkte.some((p) => p.x < wechsel) ? { jahr: j, ...l, wechsel } : undefined;
 }
 
 /** What was learned with a piece: the lessons of its report, else the ones written down in the project. Never twice the same. */

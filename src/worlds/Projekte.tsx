@@ -5,6 +5,7 @@ import { useStore, archivedProjects, STAGE_COLOR, isProjectBlocked } from '../st
 import { useShallow } from 'zustand/react/shallow';
 import { navigate } from '../router';
 import { Panel, ProgressDial } from '../ui/Glass';
+import { starteDruck } from '../ui/druckStarten';
 import { Glaskante, spiegelung } from '../ui/Glaskante';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { IEdit, IChevL, IChevR, IPlus, IStar, IArrowR, ICopy, ISpool, IGit, IArchive, IImage } from '../ui/Icons';
@@ -13,6 +14,7 @@ import { useNow } from '../lib/time';
 import { fmtDuration, fmtGrams, fmtTime } from '../lib/format';
 import { useBambu } from '../lib/bambu';
 import { naechsterSchritt, ohneSchritt } from '../lib/naechsterSchritt';
+import { projekteSatz } from '../lib/weltsatz';
 import { useStartSperre } from '../lib/startsperre';
 import { laeufe } from '../lib/tagwerk';
 import { KEIN_FILTER, STATUS_WORT, andereWerkstatt, filterAn, filterZeigen, geplant, passt, platz, projektZustand, wahlZeigen, type ProjektFilter, type StatusF } from '../lib/projektreihe';
@@ -102,25 +104,26 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
   const knapp = p ? projektBedarf(p.id, projects, spools, prints).filter((b) => b.missing > 0) : [];
   const tun = () => {
     if (!p) return; const pid = laeuft?.printId ?? schritt?.printId;
-    if (pid && schritt?.art !== 'planen') openSheet({ kind: 'druck', printId: pid }); else if (schritt?.art === 'planen') openSheet({ kind: 'neuerDruck', projectId: p.id, ...(schritt.printId ? { vorlage: schritt.printId } : {}) }); else navigate({ world: 'projekte', projectId: p.id });
+    if (pid && schritt?.art === 'starten' && !schritt.gesperrt) starteDruck(pid); else if (pid && schritt?.art !== 'planen') openSheet({ kind: 'druck', printId: pid }); else if (schritt?.art === 'planen') openSheet({ kind: 'neuerDruck', projectId: p.id, ...(schritt.printId ? { vorlage: schritt.printId } : {}) }); else navigate({ world: 'projekte', projectId: p.id });
   };
   const pillOn = (s: StatusF) => filter.status === s ? ' pill--on' : '';
 
+  const viele = filterZeigen(total, filter), ort = total > 0 && row.length > 0 ? platz(at, row.length, total, filter) : '', blaettern = total > 1 ? '← → blättern · Pos1 und Ende springen · Enter öffnet' : 'Enter öffnet';
   return (
     <>
-      <Weltkopf title="Projekte" sub="Deine Ideen. Schritt für Schritt.">
+      <Weltkopf className="projekte-kopf" title={viele && ort ? <>Projekte <span className="projekte-kopf__platz" aria-live="polite" title={blaettern}>{ort}</span></> : 'Projekte'} sub={viele ? undefined : projekteSatz(projects)}>
         {/* (the controls stay while a filter is on, however few projects are left: there must be a way to take it away) */}
-        {filterZeigen(total, filter) ? <div className="pills" style={{ marginTop: 4 }}>
+        {viele ? <div className="pills" style={{ marginTop: 4 }}>
           {(['alle', 'aktiv', 'geplant', 'blockiert', 'fav'] as StatusF[]).map((k) => <button key={k} aria-pressed={!!pillOn(k)} className={`pill${pillOn(k)}`} style={{ padding: '6px 12px', fontSize: 13 }} onClick={() => setFilter({ ...filter, status: k })}>{k === 'fav' ? <IStar width={12} height={12} fill={pillOn(k) ? 'currentColor' : 'none'} /> : null}{STATUS_WORT[k]} <span className="pill xs" style={{ padding: '0 6px', background: 'rgba(255,255,255,.14)' }}>{counts[k]}</span></button>)}
         </div> : null}
-        {filterZeigen(total, filter) && (wahlZeigen(types.length, filter.typ) || wahlZeigen(areas.length, filter.bereich)) ? <div className="pills">
-          {wahlZeigen(types.length, filter.typ) ? <select className={`glass select filter-select${filter.typ ? ' on' : ''}`} title={filter.typ} value={filter.typ ?? ''} aria-label="Nach Projektart filtern" onChange={(e) => setFilter({ ...filter, typ: e.target.value || undefined })}><option value="">Alle Arten</option>{types.map((t) => <option key={t} value={t}>{t}</option>)}{filter.typ && !types.includes(filter.typ) ? <option value={filter.typ}>{filter.typ}</option> : null}</select> : null}
-          {wahlZeigen(areas.length, filter.bereich) ? <select className={`glass select filter-select${filter.bereich ? ' on' : ''}`} title={filter.bereich} value={filter.bereich ?? ''} aria-label="Nach Bereich filtern" onChange={(e) => setFilter({ ...filter, bereich: e.target.value || undefined })}><option value="">Alle Bereiche</option>{areas.map((a) => <option key={a} value={a}>{a}</option>)}{filter.bereich && !areas.includes(filter.bereich) ? <option value={filter.bereich}>{filter.bereich}</option> : null}</select> : null}
-        </div> : null}
-        {/* the place in the row ("3 von 20", with a filter "2 von 5 Favoriten") and the way to all islands at once */}
-        {total > 0 && row.length > 0 ? <div className="reihe-ort">
-          <p className="reihe-ort__platz" aria-live="polite" title={total > 1 ? '← → blättern · Pos1 und Ende springen · Enter öffnet' : 'Enter öffnet'}><b>{platz(at, row.length, total, filter)}</b>{total > 1 ? <span className="xs muted"> · ← → blättern</span> : null}</p>
-          {total >= 2 ? <button type="button" className="btn btn--sm reihe-ort__alle" onClick={showAll} title="Alle Inseln auf einen Blick (Taste A)"><IImage width={13} height={13} /> Alle Inseln</button> : null}
+        {/* one row: with many projects art and area, then the way to all islands at once (the place in the row stands beside the title then) */}
+        {total > 0 ? <div className="reihe-ort">
+          {ort && !viele ? <p className="reihe-ort__platz" aria-live="polite" title={blaettern}><b>{ort}</b>{total > 1 ? <span className="xs muted"> · ← → blättern</span> : null}</p> : null}
+          {viele ? <>
+          {wahlZeigen(types.length, filter.typ) ? <select className={`glass select filter-select${filter.typ ? ' on' : ''}`} title={filter.typ} value={filter.typ ?? ''} aria-label="Nach Projektart filtern" onChange={(e) => setFilter({ ...filter, typ: e.target.value || undefined })}><option value="">Art</option>{types.map((t) => <option key={t} value={t}>{t}</option>)}{filter.typ && !types.includes(filter.typ) ? <option value={filter.typ}>{filter.typ}</option> : null}</select> : null}
+          {wahlZeigen(areas.length, filter.bereich) ? <select className={`glass select filter-select${filter.bereich ? ' on' : ''}`} title={filter.bereich} value={filter.bereich ?? ''} aria-label="Nach Bereich filtern" onChange={(e) => setFilter({ ...filter, bereich: e.target.value || undefined })}><option value="">Bereich</option>{areas.map((a) => <option key={a} value={a}>{a}</option>)}{filter.bereich && !areas.includes(filter.bereich) ? <option value={filter.bereich}>{filter.bereich}</option> : null}</select> : null}
+          </> : null}
+          {total >= 2 && row.length > 0 ? <button type="button" className="btn btn--sm reihe-ort__alle" onClick={showAll} title="Alle Inseln auf einen Blick (Taste A)"><IImage width={13} height={13} /> Alle Inseln</button> : null}
         </div> : null}
       </Weltkopf>
       {row.length > 1 ? <><button className="glass carousel-nav desktop-only" style={{ left: '29%' }} onClick={() => go(-1)} aria-label="Vorheriges Projekt"><IChevL /></button>

@@ -8,6 +8,7 @@
  *   contrast   4.5 to 1, large letters (24 px, or 18.6 px bold) 3 to 1 (WCAG AA)
  *   „Mehr Kontrast“   7 to 1 for every text (WCAG AAA); placeholders 4.5
  *   „Schrift: Groß“   the smallest text a sixth larger than the agreed size
+ *   in three sheets at 360 px with large type: no word runs out of its button or under the next one (31.12.)
  * The sizes come from the tokens --g-12 and --g-13 (src/styles/tokens.css, runde/groessen.css): a new rule uses them and no number.
  * --nur takes the lines whose name holds the word (desktop, handy, hell, dunkel, kontrast, gross); --alles prints every page.
  */
@@ -21,20 +22,41 @@ const nur = arg('--nur'), bilder = arg('--bilder'), alles = process.argv.include
 
 /** phone, 12 px: axes and tiles of the diagrams, counters, the names under the tab bar, the workshop's name in the head */
 const KLEIN_HANDY = /wx-plot|wx-achse|wx-marke|wx-zeit|wx-feldtitel|wx-ruhig|m-tabs|nav\.glass|badge|brand|ws-chip|workshop|m-hours|\.hour|dband|\bcnt\b/;
+/** Words that leave the button they belong to, that lie under the button beside them, or that leave the screen: „where: word“. (An ellipsis is a decision, not a fault.) */
+const rausgelaufen = (page) => page.evaluate(() => {
+  const wurzel = document.querySelector('.sheet') ?? document.querySelector('.m-main'), out = [];
+  const knoepfe = [...wurzel.querySelectorAll('button, .pill')].filter((e) => e.offsetParent), rolle = (e) => e.closest('.m-hours, .mr-roll');
+  const w = document.createTreeWalker(wurzel, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const e = n.parentElement; if (!n.data.trim() || !e.offsetParent || rolle(e) || e.closest('svg')) continue;
+    const g = document.createRange(); g.selectNodeContents(n); const r = g.getBoundingClientRect(); if (!r.width) continue;
+    const c = getComputedStyle(e), ab = c.overflowX !== 'visible'; const rechts = ab ? Math.min(r.right, e.getBoundingClientRect().right) : r.right, wort = n.data.trim().slice(0, 30);
+    const eigen = e.closest('button, .pill'), k = eigen?.getBoundingClientRect();
+    if (k && (r.left < k.left - 1 || rechts > k.right + 1)) out.push(`runs out of its button: „${wort}“`);
+    if (rechts > innerWidth + 1) out.push(`leaves the screen: „${wort}“`);
+    for (const b of knoepfe) if (b.closest('.sheet__body') === e.closest('.sheet__body') && b !== eigen && !b.contains(e) && !(eigen && b.contains(eigen)) && !e.contains(b)) { const q = b.getBoundingClientRect(); if (Math.min(rechts, q.right) - Math.max(r.left, q.left) > 2 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 4 && getComputedStyle(b).position !== 'absolute') out.push(`„${wort}“ lies under „${b.innerText.trim().slice(0, 20)}“`); }
+  }
+  return [...new Set(out)];
+});
 /** letters that are part of a picture: the dial of the island clock, the names on the glass in the rock, the unit in a brass instrument */
 const IM_BILD = /inseluhr|island__tafel|\bmi\b|mi-(einheit|wort|zahl|strich)|tk-day/;
 
+const BOGEN = {
+  'bogen/geraete': async ({ page, go }) => { await go('#/mehr'); await page.locator('.m-kachel', { hasText: 'Geräte' }).click(); await page.waitForTimeout(700); },
+  'bogen/materialrat': async ({ page, go }) => { await go('#/material'); await page.locator('.m-main').getByRole('button', { name: /Welches Material|Materialrat/ }).first().click(); await page.waitForTimeout(700); },
+};
 const WELTEN = ['start', 'heute', 'projekte', 'innen', 'druck', 'material', 'wetter', 'archiv'];
 const LAEUFE = [
   { name: 'desktop hell Tag', format: '2000', ton: 'klar', zeit: 'tag', orte: [...WELTEN, 'bogen/einstellungen'] },
   { name: 'desktop dunkel Nacht', format: '1920', ton: 'dunkel', zeit: 'nacht', orte: WELTEN },
-  { name: 'handy hell Tag', handy: true, ton: 'klar', zeit: 'tag', orte: [...WELTEN, 'bogen/einstellungen'] },
-  { name: 'handy dunkel Nacht', handy: true, ton: 'dunkel', zeit: 'nacht', orte: WELTEN },
+  { name: 'handy hell Tag', handy: true, ton: 'klar', zeit: 'tag', orte: [...WELTEN, 'mehr', 'bogen/einstellungen'] },
+  { name: 'handy dunkel Nacht', handy: true, ton: 'dunkel', zeit: 'nacht', orte: [...WELTEN, 'mehr'] },
   { name: 'desktop hell Mehr Kontrast', format: '2000', ton: 'klar', zeit: 'tag', wahl: { kartenglas: 'kontrast' }, orte: ['heute', 'druck', 'material', 'wetter'] },
   { name: 'desktop dunkel Mehr Kontrast', format: '1920', ton: 'dunkel', zeit: 'nacht', wahl: { kartenglas: 'kontrast' }, orte: ['heute', 'innen', 'archiv'] },
   { name: 'handy hell Mehr Kontrast', handy: true, ton: 'klar', zeit: 'tag', wahl: { kartenglas: 'kontrast' }, orte: ['start', 'druck', 'wetter'] },
   { name: 'desktop Schrift gross', format: '2000', ton: 'klar', zeit: 'tag', wahl: { schrift: 'gross' }, orte: ['heute', 'druck'] },
   { name: 'handy Schrift gross', handy: true, ton: 'klar', zeit: 'tag', wahl: { schrift: 'gross' }, orte: ['heute', 'druck'] },
+  { name: 'handy schmal Schrift gross', handy: true, breite: 360, ton: 'klar', zeit: 'tag', wahl: { schrift: 'gross' }, orte: ['wetter', 'heute', 'druck', 'mehr', 'bogen/einstellungen', 'bogen/geraete', 'bogen/materialrat'], raus: true },
 ].filter((l) => !nur || l.name.toLowerCase().includes(nur.toLowerCase()));
 if (!LAEUFE.length) { console.error(`--nur ${nur}: no line with this word`); process.exit(2); }
 
@@ -43,6 +65,7 @@ const messen = async (l) => {
   const h = l.handy ? await openApp(b, 'chromium', { ton: l.ton, zeit: l.zeit, wetter: 'klar', reduced: true, scale: 1 })
     : await openDesktop({ browser: b, format: l.format, ton: l.ton, zeit: l.zeit, wetter: 'klar', uhr: 'steht', reduced: true });
   const { page } = h; const kontrast = l.wahl?.kartenglas === 'kontrast', gross = l.wahl?.schrift === 'gross';
+  if (l.breite) await page.setViewportSize({ width: l.breite, height: 740 });
   if (l.wahl) {
     await page.addInitScript((w) => { try { for (const [k, v] of Object.entries(w)) localStorage.setItem(`3druckwerkbank:${k}`, v); } catch { /* no storage */ } }, l.wahl);
     await page.reload(); await page.waitForTimeout(2500);
@@ -52,8 +75,9 @@ const messen = async (l) => {
   let kleinste = 99, schwaechste = 99; const mangel = [];
   for (const ort of l.orte) {
     await h.closeSheet();
-    if (ort.startsWith('bogen/')) await h.sheet(ort.slice(6)); else if (ort === 'innen') await h.project(); else await h.go(l.handy ? `#/${ort}` : ort, 1000);
+    if (BOGEN[ort]) await BOGEN[ort](h); else if (ort.startsWith('bogen/')) await h.sheet(ort.slice(6)); else if (ort === 'innen') await h.project(); else await h.go(l.handy ? `#/${ort}` : ort, 1000);
     if (!l.handy) await h.park(); await page.waitForTimeout(500);
+    if (l.raus) for (const m of await rausgelaufen(page)) mangel.push(`${ort}: ${m}`);
     if (bilder) await page.screenshot({ path: `${bilder}/${l.name.replace(/ /g, '-')}-${ort.replace('/', '-')}.png` });
     const rolle = ort.startsWith('bogen/') ? '.sheet .sheet__body' : l.handy ? '.m-main' : null; const gesehen = new Set(); let n = 0;
     for (let seite = 0; seite < 8; seite++) {

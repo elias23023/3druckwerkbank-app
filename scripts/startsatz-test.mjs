@@ -43,4 +43,16 @@ assert.equal(umWann(undefined, 0), '');
 // one line, whatever the names are; no dash as punctuation, no exclamation mark
 const lang = 'Ein wirklich sehr langer Name für einen Druck mit vielen Teilen und Farben';
 for (const s of [sagt({ laeufe: [lauf(lang, h(200))] }), sagt({ prints: [druck('a', lang)] }), sagt({ heute: [{ title: lang }, { title: 'b' }] }), sagt({ projects: [p(lang, 70)] }), sagt({ jahr }, new Date(2026, 11, 31))]) { assert(s.text.length <= 96, s.text); assert(!/[!–—]/.test(s.text), s.text); }
+// the phone says the print right below: its sentence comes last, and nothing says that all is quiet meanwhile
+const kabel = { ...druck('k', 'Kabelclips'), projectId: 'Kabelclips' }, nurKabel = [p('Kabelclips', 40)];
+assert.equal(sagt({ prints: [kabel], projects: nurKabel }, now, true).text, '„Kabelclips“ müsste fertig sein. Wie ist der Druck geworden?', 'a result waits: not "Alles ruhig"');
+assert.equal(sagt({ prints: [kabel], projects: [] }, now, true).ziel.printId, 'k', 'not "Die Werkbank ist frei" either');
+assert.equal(sagt({ prints: [{ ...kabel, resultDue: false }], laeufe: [{ ...lauf('Kabelclips', h(1)), printId: 'k' }], projects: nurKabel }, now, true), undefined, 'it runs, the row below says it, nothing else is true');
+assert.equal(sagt({ prints: [kabel], projects: [p('Kabelclips', 90), p('Topf', 60)] }, now, true).text, '„Topf“ ist bei 60 %. Zeit zum Weiterbauen.', 'the project that is printing is not the one to build on');
+// eleven days of looking back do not hide what is due, and a picture that was opened is not offered again
+const zwei = { jahr, heute: [{ title: 'A' }, { title: 'B' }], ueberfaellig: 1 };
+for (const d of [new Date(2026, 11, 28), new Date(2027, 0, 3), new Date(2027, 0, 6)]) assert.equal(sagt(zwei, d).text, 'Zwei Aufgaben für heute, zuerst „A“.');
+for (const d of [new Date(2026, 11, 31), new Date(2027, 0, 1)]) assert.equal(sagt(zwei, d).ziel.art, 'jahrbuch', 'on the two days of the turn it still speaks first');
+for (const d of [new Date(2026, 11, 31), new Date(2027, 0, 3)]) assert.notEqual(sagt({ jahr, bildGesehen: 2026 }, d).ziel.art, 'jahrbuch', 'opened already');
+assert.equal(sagt({ jahr, bildGesehen: 2025 }, new Date(2026, 11, 31)).ziel.art, 'jahrbuch', 'the picture of last year does not count for this one');
 console.log('startsatz ok');

@@ -29,8 +29,9 @@ const RING: [number, number, number, number][] = [[12, 47, 16, 0.5], [88, 47, 16
 // 30.12. (measured at 1920x1080 and 2000x993, scripts of the round): the right neighbour stood 12 to 17 px under the quote field
 // (roof cut flat): 2.2 % lower, its sign ends 6 px above the right column (which begins at 38 %; the left one at 36.5 %). The
 // fourth 0.9 % lower (it touched the clock chip), the third 1 % to the right and 3.2 % lower (the bar now begins at 3.2 % in every world, and with „Meine Werkstatt“ or the name of a workshop its left group reaches under it), the
+// (31.12.: the clock chip stands in the middle of the head now, 6 px lower: the fourth another 1.3 % down)
 // fifth 1.7 % lower: its crown was hidden behind the search field, it now hangs under it, above the tree of the Heute island.
-const HIGH_RING: typeof RING = [[11, 27, 10.5, 0.5], [89, 29.2, 10.5, 0.5], [26, 12.2, 9.5, 0.66], [75, 10.4, 9.5, 0.66], [61.5, 10.7, 8, 0.78]];
+const HIGH_RING: typeof RING = [[11, 27, 10.5, 0.5], [89, 29.2, 10.5, 0.5], [26, 12.2, 9.5, 0.66], [75, 11.7, 9.5, 0.66], [61.5, 10.7, 8, 0.78]];
 // Wetter: der fünfte Platz (dort steht „Archiv“) liegt rechts neben dem Suchfeld (seit 30.12.; vorher halb dahinter, bei 61,5/5,5). Unter dem Suchfeld stünde auf einem 2:1-Bildschirm (2000×993) das Wetterschild „Luftdruck“ auf seiner Beschriftung
 const WETTER_RING: typeof RING = [...HIGH_RING.slice(0, 4), [67.7, 9, 8, 0.78]];
 const RING_BY_WORLD: Partial<Record<WorldId, typeof RING>> = { heute: HIGH_RING, druck: HIGH_RING, material: HIGH_RING, wetter: WETTER_RING, archiv: HIGH_RING };
@@ -56,8 +57,11 @@ const FAR: [number, number, number, number][] = [[8, 24, 7, 0.9], [92, 24, 7, 0.
  * The row of the Projekte world. `shown` (optional) holds the ids that pass the filter: only those take the five places,
  * in their order in `projects`; the others wait far away, unseen and not clickable. Is the middle project itself filtered
  * away (or nothing matches), no island stands in the middle and none beside it: the world says so in words.
+ * `ratio` (height by width of a project's picture): the neighbours stand on one line with their foot, and a tall one is drawn narrower.
+ * With its middle on the line its wooden sign slid behind the name field on a laptop.
  */
-export function projectCarousel(projects: Project[], activeIndex: number, shown?: ReadonlySet<string>): Placement[] {
+export function projectCarousel(projects: Project[], activeIndex: number, shown?: ReadonlySet<string>, ratio: (p: Project) => number = () => 0.7): Placement[] {
+  const steht = (p: Project, breit: number, fuss: number) => { const r = ratio(p), size = Math.min(breit, (breit * 0.76) / r); return { size: +size.toFixed(2), y: +(fuss - (size * r) / 0.5625 / 2).toFixed(2) }; };
   const out: Placement[] = [];
   ORDER.forEach((w, i) => { const [x, y, size, depth] = FAR[i]; out.push({ key: `w-${w}`, x, y, size, depth, world: w, opacity: 0 }); });
   if (projects.length === 0) return out;
@@ -68,10 +72,10 @@ export function projectCarousel(projects: Project[], activeIndex: number, shown?
   projects.forEach((p, i) => {
     const r = place.get(p.id);
     if (r === 0) out.push({ key: `p-${p.id}`, x: 50, y: 40, size: 30, depth: 0, projectId: p.id });
-    else if (r === -1) out.push({ key: `p-${p.id}`, x: 16, y: 52, size: 17, depth: 0.4, projectId: p.id, label: p.name, labelSize: 'small' });
-    else if (r === 1) out.push({ key: `p-${p.id}`, x: 84, y: 52, size: 17, depth: 0.4, projectId: p.id, label: p.name, labelSize: 'small' });
-    else if (r === -2) out.push({ key: `p-${p.id}`, x: 6.5, y: 36.3, size: 9, depth: 0.7, projectId: p.id, label: p.name, labelSize: 'small' });
-    else if (r === 2) out.push({ key: `p-${p.id}`, x: 93.5, y: 36.3, size: 9, depth: 0.7, projectId: p.id, label: p.name, labelSize: 'small' });
+    else if (r === -1) out.push({ key: `p-${p.id}`, x: 16, ...steht(p, 17, 62.6), depth: 0.4, projectId: p.id, label: p.name, labelSize: 'small' });
+    else if (r === 1) out.push({ key: `p-${p.id}`, x: 84, ...steht(p, 17, 62.6), depth: 0.4, projectId: p.id, label: p.name, labelSize: 'small' });
+    else if (r === -2) out.push({ key: `p-${p.id}`, x: 6.5, ...steht(p, 9, 41.9), depth: 0.7, projectId: p.id, label: p.name, labelSize: 'small' });
+    else if (r === 2) out.push({ key: `p-${p.id}`, x: 93.5, ...steht(p, 9, 41.9), depth: 0.7, projectId: p.id, label: p.name, labelSize: 'small' });
     else out.push({ key: `p-${p.id}`, x: 50 + ((r ?? i - activeIndex) < 0 ? -34 : 34), y: 22, size: 6, depth: 0.92, projectId: p.id, opacity: 0 });
   });
   return out;

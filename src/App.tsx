@@ -8,7 +8,7 @@ import { tastenschilder } from './lib/tastenschilder';
 import { Island, ISLAND_META, knownIsland } from './scene/Island';
 import { projectCarousel, projectInner, worldIslands, startIslands, LABELS, type Placement } from './scene/worldLayouts';
 import { Start } from './worlds/Start';
-import { navigate, useRoute } from './router';
+import { amSchreibtisch, navigate, useRoute } from './router';
 import { useStore, activeProjects, currentTasks, isProjectBlocked, printProgress, STAGE_COLOR } from './store';
 import { dayPhase, onClock, useNow } from './lib/time';
 import { fetchWeather, hasPlace, todayDaily, WEATHER_FIELDS } from './lib/weather';
@@ -49,10 +49,10 @@ function useMedia(q: string) {
 function useHeld<T>(value: T, hold: boolean) { const [kept, setKept] = useState(value); if (!hold && kept !== value) setKept(value); return hold ? kept : value; }
 
 export function App() {
-  const route = useRoute();
+  const adresse = useRoute(); const route = useMemo(() => amSchreibtisch(adresse), [adresse]);   // (#/mehr is a page of the phone: here it is the start)
   // the title of the page names the world or the opened project (history, window bar, screen reader)
   const wsName = useOffenerName();   // (the open workshop in the tab's title: one place writes the title, src/ui/Bereich.tsx only hands the name)
-  useEffect(() => { const p = route.projectId ? useStore.getState().projects.find((x) => x.id === route.projectId) : undefined; const w = WORLDS.find((x) => x.id === route.world)?.label; document.title = [p?.name ?? w, wsName, '3Druckwerkbank'].filter(Boolean).join(' · '); }, [route.world, route.projectId, wsName]);
+  useEffect(() => { const p = route.projectId ? useStore.getState().projects.find((x) => x.id === route.projectId) : undefined; const w = WORLDS.find((x) => x.id === route.world)?.label; document.title = [p?.name ?? w ?? (adresse.world === 'mehr' && mobile ? 'Mehr' : undefined), wsName, '3Druckwerkbank'].filter(Boolean).join(' · '); }, [route.world, adresse.world, route.projectId, wsName]);
   // The stage (look, phase, signs of the islands, percent of a print) lives with ten seconds: one shared clock (src/lib/time.ts)
   // ticks for the whole app, and whatever needs the second asks for it itself (the island clock, the worlds' countdowns).
   // Until 29.12. this was useNow(1000): the stage and every island were rendered anew every second.
@@ -237,7 +237,7 @@ export function App() {
   useEffect(() => { if (!spot) return; const i = active.findIndex((p) => p.id === spot.projectId); if (i < 0) return; setCarousel(i); if (shown && !shown.has(spot.projectId)) useProjektFilter.getState().reset(); }, [spot?.projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   const placements: Placement[] = useMemo(() => {
     if (route.world === 'projekte' && current) { const m = ISLAND_META[knownIsland(current.island.libraryId)]; return projectInner(current, active.filter((p) => p.id !== current.id), m.h / m.w); }
-    if (route.world === 'projekte') return projectCarousel(active, carousel, shown);
+    if (route.world === 'projekte') return projectCarousel(active, carousel, shown, (p) => { const m = ISLAND_META[knownIsland(p.island.libraryId)]; return m.h / m.w; });
     if (route.world === 'start') return startIslands();
     return worldIslands(route.world, mobile ? [50, 50, 70] : undefined);
   }, [route.world, current, active, carousel, mobile, shown]);
@@ -283,7 +283,7 @@ export function App() {
         {/* (Runde 3) right behind the head: the ways to the worlds come before their content, not as the last stops of the Tab key */}
         <Dock active={current?.archivedAt ? 'archiv' : route.world} />
         {route.world === 'start' ? <><h1 className="m-nur-sr">Start</h1><Start /></> : null}
-        {route.world === 'heute' ? <Heute phase={phase} /> : null}
+        {route.world === 'heute' ? <Heute /> : null}
         {route.world === 'projekte' && !current ? <Projekte index={carousel} setIndex={setCarousel} projects={active} /> : null}
         {route.world === 'projekte' && current ? <ProjektInnen project={current} /> : null}
         {route.world === 'druck' ? <Druck /> : null}

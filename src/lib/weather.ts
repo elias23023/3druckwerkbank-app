@@ -6,19 +6,22 @@ const fmtNum = (n: number, digits = 0) => new Intl.NumberFormat('de-AT', { maxim
 const dayShort = new Intl.DateTimeFormat('de-AT', { weekday: 'short' });
 const fmtDayShort = (iso: string) => dayShort.format(new Date(iso));
 
-export const WMO: Record<number, { label: string; icon: 'sonne' | 'teils' | 'wolke' | 'nebel' | 'regen' | 'schnee' | 'schauer' | 'gewitter' }> = {
-  0: { label: 'Klar', icon: 'sonne' }, 1: { label: 'Überwiegend klar', icon: 'sonne' }, 2: { label: 'Teilweise bewölkt', icon: 'teils' }, 3: { label: 'Bedeckt', icon: 'wolke' },
+/** `kurz`: the word for little room (the wooden sign of the island Wetter): one line on a phone. Where it is missing the label is short enough. */
+export const WMO: Record<number, { label: string; kurz?: string; icon: 'sonne' | 'teils' | 'wolke' | 'nebel' | 'regen' | 'schnee' | 'schauer' | 'gewitter' }> = {
+  0: { label: 'Klar', kurz: 'klar', icon: 'sonne' }, 1: { label: 'Überwiegend klar', kurz: 'klar', icon: 'sonne' }, 2: { label: 'Teilweise bewölkt', kurz: 'teils bewölkt', icon: 'teils' }, 3: { label: 'Bedeckt', kurz: 'bedeckt', icon: 'wolke' },
   45: { label: 'Nebel', icon: 'nebel' }, 48: { label: 'Reifnebel', icon: 'nebel' },
-  51: { label: 'Leichter Nieselregen', icon: 'regen' }, 53: { label: 'Nieselregen', icon: 'regen' }, 55: { label: 'Starker Nieselregen', icon: 'regen' },
-  56: { label: 'Gefrierender Niesel', icon: 'regen' }, 57: { label: 'Gefrierender Niesel', icon: 'regen' },
-  61: { label: 'Leichter Regen', icon: 'regen' }, 63: { label: 'Regen', icon: 'regen' }, 65: { label: 'Starker Regen', icon: 'regen' },
-  66: { label: 'Gefrierender Regen', icon: 'regen' }, 67: { label: 'Gefrierender Regen', icon: 'regen' },
-  71: { label: 'Leichter Schneefall', icon: 'schnee' }, 73: { label: 'Schneefall', icon: 'schnee' }, 75: { label: 'Starker Schneefall', icon: 'schnee' }, 77: { label: 'Schneegriesel', icon: 'schnee' },
-  80: { label: 'Leichte Schauer', icon: 'schauer' }, 81: { label: 'Schauer', icon: 'schauer' }, 82: { label: 'Heftige Schauer', icon: 'schauer' },
-  85: { label: 'Schneeschauer', icon: 'schnee' }, 86: { label: 'Starke Schneeschauer', icon: 'schnee' },
-  95: { label: 'Gewitter', icon: 'gewitter' }, 96: { label: 'Gewitter mit Hagel', icon: 'gewitter' }, 99: { label: 'Schweres Gewitter', icon: 'gewitter' },
+  51: { label: 'Leichter Nieselregen', kurz: 'Niesel', icon: 'regen' }, 53: { label: 'Nieselregen', kurz: 'Niesel', icon: 'regen' }, 55: { label: 'Starker Nieselregen', kurz: 'Niesel', icon: 'regen' },
+  56: { label: 'Gefrierender Niesel', kurz: 'Eisregen', icon: 'regen' }, 57: { label: 'Gefrierender Niesel', kurz: 'Eisregen', icon: 'regen' },
+  61: { label: 'Leichter Regen', kurz: 'Regen', icon: 'regen' }, 63: { label: 'Regen', icon: 'regen' }, 65: { label: 'Starker Regen', kurz: 'starker Regen', icon: 'regen' },
+  66: { label: 'Gefrierender Regen', kurz: 'Eisregen', icon: 'regen' }, 67: { label: 'Gefrierender Regen', kurz: 'Eisregen', icon: 'regen' },
+  71: { label: 'Leichter Schneefall', kurz: 'Schnee', icon: 'schnee' }, 73: { label: 'Schneefall', kurz: 'Schnee', icon: 'schnee' }, 75: { label: 'Starker Schneefall', kurz: 'starker Schnee', icon: 'schnee' }, 77: { label: 'Schneegriesel', kurz: 'Schnee', icon: 'schnee' },
+  80: { label: 'Leichte Schauer', kurz: 'Schauer', icon: 'schauer' }, 81: { label: 'Schauer', icon: 'schauer' }, 82: { label: 'Heftige Schauer', kurz: 'starke Schauer', icon: 'schauer' },
+  85: { label: 'Schneeschauer', icon: 'schnee' }, 86: { label: 'Starke Schneeschauer', kurz: 'Schneeschauer', icon: 'schnee' },
+  95: { label: 'Gewitter', icon: 'gewitter' }, 96: { label: 'Gewitter mit Hagel', kurz: 'Gewitter', icon: 'gewitter' }, 99: { label: 'Schweres Gewitter', kurz: 'Gewitter', icon: 'gewitter' },
 };
 export const wmo = (code: number) => WMO[code] ?? { label: 'Unbekannt', icon: 'wolke' as const };
+/** The sky in one short word: "klar", "teils bewölkt", "Eisregen"; '' for a code nobody knows. */
+export const himmelKurz = (code: number): string => WMO[code]?.kurz ?? WMO[code]?.label ?? '';
 
 /** Is a place chosen? A new workshop starts without one (NO_PLACE, src/seed.ts): then nothing asks the weather service, and every view of the weather says so. */
 export const hasPlace = (loc: Settings['location'] | undefined | null): boolean => !!loc && typeof loc.name === 'string' && loc.name.trim() !== '' && Number.isFinite(loc.lat) && Number.isFinite(loc.lon);
@@ -82,6 +85,16 @@ export function lichtAusStunden(hourly: Pick<WeatherHour, 'time' | 'isDay'>[], d
   const ende = Number(hell[hell.length - 1].time.slice(11, 13)) + 1;
   return [hell[0].time, ende > 23 ? `${date}T23:59` : `${date}T${String(ende).padStart(2, '0')}:00`];
 }
+/** A date as the forecast writes its hours: local time, "2026-11-13T14:00". */
+const lokal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+/**
+ * A time of the service as the clock of this device shows it. Open-Meteo stamps a whole answer with ONE difference to world time (`offset`, its utc_offset_seconds),
+ * also beyond a change of the clocks: in the week of 28 March every hour, sunrise and sunset after it came one hour early. An answer without the difference stays as it is.
+ */
+export function nachUhr(stamp: unknown, offset: unknown): string {
+  const s = String(stamp); if (typeof offset !== 'number' || !Number.isFinite(offset) || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s)) return s;
+  return lokal(new Date(Date.parse(`${s}:00Z`) - offset * 1000));
+}
 export async function fetchWeather(loc: Settings['location'], signal?: AbortSignal): Promise<WeatherData> {
   const p = new URLSearchParams({
     latitude: String(loc.lat), longitude: String(loc.lon), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || loc.tz, forecast_days: '7', // Zeiten immer in der Zeitzone des Geräts, passend zur Uhr der App
@@ -100,17 +113,20 @@ export async function fetchWeather(loc: Settings['location'], signal?: AbortSign
   // everything beyond the lists checked above is optional: a missing or empty value stays undefined and its diagram says so
   const opt = (list: unknown, i: number): number | undefined => { const x = Array.isArray(list) ? list[i] : undefined; return typeof x === 'number' && Number.isFinite(x) ? x : undefined; };
   const one = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
-  const hourly = readHourly(j.hourly);
+  const uhr = (t: unknown) => nachUhr(t, j.utc_offset_seconds);
+  // (when the clocks go back, one hour of the night comes twice: the second one is left out, so every stamp is there once)
+  const hourly = readHourly({ ...j.hourly, time: j.hourly.time.map(uhr) }).filter((h, i, all) => !i || h.time !== all[i - 1].time);
+  const auf = j.daily.sunrise.map(uhr) as string[], unter = j.daily.sunset.map(uhr) as string[];
   const daily: WeatherDay[] = j.daily.time.map((d: string, i: number) => ({
     date: d, code: j.daily.weather_code[i], tmax: j.daily.temperature_2m_max[i], tmin: j.daily.temperature_2m_min[i],
-    sunrise: String(j.daily.sunrise[i]).startsWith(d) ? j.daily.sunrise[i] : lichtAusStunden(hourly, d)[0], sunset: String(j.daily.sunset[i]).startsWith(d) ? j.daily.sunset[i] : lichtAusStunden(hourly, d)[1], daylightSec: j.daily.daylight_duration[i], precipSum: j.daily.precipitation_sum[i] ?? 0,
+    sunrise: auf[i]?.startsWith(d) ? auf[i] : lichtAusStunden(hourly, d)[0], sunset: unter[i]?.startsWith(d) ? unter[i] : lichtAusStunden(hourly, d)[1], daylightSec: j.daily.daylight_duration[i], precipSum: j.daily.precipitation_sum[i] ?? 0,
     ghiSum: j.daily.shortwave_radiation_sum[i] ?? 0, gustMax: j.daily.wind_gusts_10m_max?.[i] ?? undefined, uvMax: j.daily.uv_index_max?.[i] ?? undefined,
     precipProbMax: opt(j.daily.precipitation_probability_max, i), windMax: opt(j.daily.wind_speed_10m_max, i), windDir: opt(j.daily.wind_direction_10m_dominant, i),
   }));
   return {
     current: {
-      time: j.current.time, temp: j.current.temperature_2m, feels: j.current.apparent_temperature, humidity: j.current.relative_humidity_2m,
-      precip: j.current.precipitation, code: j.current.weather_code, cloud: j.current.cloud_cover, wind: j.current.wind_speed_10m, isDay: j.current.is_day === 1, pressure: j.current.surface_pressure ?? undefined, uv: hourly.find((h) => h.time.slice(0, 13) === String(j.current.time).slice(0, 13))?.uv,
+      time: uhr(j.current.time), temp: j.current.temperature_2m, feels: j.current.apparent_temperature, humidity: j.current.relative_humidity_2m,
+      precip: j.current.precipitation, code: j.current.weather_code, cloud: j.current.cloud_cover, wind: j.current.wind_speed_10m, isDay: j.current.is_day === 1, pressure: j.current.surface_pressure ?? undefined, uv: hourly.find((h) => h.time.slice(0, 13) === uhr(j.current.time).slice(0, 13))?.uv,
       gust: one(j.current.wind_gusts_10m), windDir: one(j.current.wind_direction_10m),
     },
     hourly, daily, v: WEATHER_FIELDS,
@@ -204,8 +220,6 @@ export function taupunkt(temp: number, humidity: number): number {
 /** Relative humidity (%) the same air has once it is `innen` °C warm (aired into a room): at most 100. */
 export const drinnen = (temp: number, humidity: number, innen = 20): number => Math.min(100, (humidity * saett(temp)) / saett(innen));
 
-/** A date as the forecast writes its hours: local time, "2026-11-13T14:00". */
-const lokal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 /** "heute", "morgen" or the short weekday ("Sa") of an ISO time or date key; `lang`: "am Samstag" (in a sentence, where "So" would read as a word). */
 export function tagWort(iso: string, now: Date, lang = false): string {
   const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

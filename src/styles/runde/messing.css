@@ -7,6 +7,7 @@
 .mi .mi-zeile { font-weight: 500; font-size: 11.5px; fill: #ece6da; letter-spacing: -.01em; }
 .mi .mi-wort { font-weight: 600; font-size: 17px; fill: #f6f1e7; }
 .mi .mi-wert { display: none; font-weight: 600; font-size: 17px; fill: #f6f1e7; letter-spacing: -.01em; }
+.mi .mi-rose { font-family: var(--display); font-weight: 650; font-size: 12.5px; }
 .mi-gang { transition: stroke-dashoffset 1s ease-out, transform 1s ease-out; }
 :root[data-motion="reduziert"] .mi-gang { transition: none; }
 @media (prefers-reduced-motion: reduce) { .mi-gang { transition: none; } }

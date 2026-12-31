@@ -134,7 +134,7 @@ const SAETZE = {
     { id: 'handy-heute', titel: 'Heute am Handy', format: 'h390', was: 'Der Tag als schmales Band über den Aufgaben.', tun: (s) => s.geh('#/heute', 1200) },
     { id: 'handy-wetter', titel: 'Wetter am Handy', format: 'h390', was: 'Die Wetterinsel sitzt an der Karte, die Antworten für die Werkstatt kommen gleich danach.', tun: (s) => s.geh('#/wetter', 1200) },
     { id: 'handy-material', titel: 'Material am Handy', format: 'h390', was: 'Auch diese Seite hat ihre Insel.', tun: (s) => s.geh('#/material', 1200) },
-    { id: 'handy-mehr', titel: '„Mehr“ am Handy', format: 'h390', was: 'Material und Archiv mit ihren Inseln, die Drucker mit ihrer Uhr.', tun: (s) => s.geh('#/druck', 1200) },
+    { id: 'handy-mehr', titel: '„Mehr“ am Handy', format: 'h390', was: 'Material und Archiv mit ihren Inseln, die Drucker mit ihrer Uhr.', tun: (s) => s.geh('#/mehr', 1200) },
   ],
   // round 6 (wave D): the opened project, the archive as a shelf of works, the spool shelf, the start sentence
   runde6: [
@@ -185,7 +185,7 @@ const SAETZE = {
     { id: 'handy-projekte', titel: 'Handy Projekte', format: 'h390', tun: (s) => s.geh('#/projekte', 1500) },
     { id: 'handy-projekt', titel: 'Handy Projekt', format: 'h390', tun: (s) => s.projekt() },
     { id: 'handy-wetter', titel: 'Handy Wetter', format: 'h390', tun: (s) => s.geh('#/wetter', 1500) },
-    { id: 'handy-mehr', titel: 'Handy Mehr', format: 'h390', tun: (s) => s.geh('#/druck', 1500) },
+    { id: 'handy-mehr', titel: 'Handy Mehr', format: 'h390', tun: (s) => s.geh('#/mehr', 1500) },
     { id: 'handy-bearbeiten', titel: 'Handy Projekt bearbeiten', format: 'h390', tun: async (s) => { await s.projekt(); await s.klick(s.page.locator('.m-main button', { hasText: /^\s*Bearbeiten\s*$/ })); await s.kommt('Bearbeiten'); } },
     { id: 'tor', titel: 'Tor heute', format: 'd1920', roh: 'tor', tun: async () => {} },
     { id: 'handy-tor', titel: 'Handy Tor heute', format: 'h390', roh: 'tor', tun: async () => {} },

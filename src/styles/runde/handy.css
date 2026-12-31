@@ -88,12 +88,6 @@
 .m-shell .m-today .ort-knopf { position: relative; }
 .m-shell .m-today .ort-knopf::before { content: ""; position: absolute; inset: -13px -8px; }
 
-/* ---- Card of the day, first visit (T10) ---- the room of the daylight block while the forecast is on its way
-   (Tagesplatz in src/ui/Tageskarte.tsx): as high as the block will be, so nothing below it jumps */
-.m-shell .m-today .tk-day--wartet { box-sizing: border-box; min-height: 98px; padding: 0; }
-/* ... and the room of the solar tile beside the season (it comes with the forecast and made the season's tile wrap) */
-.m-shell .m-today .tk-fact--wartet { visibility: hidden; }
-.m-shell .m-today .tk-facts:has(.tk-fact--wartet) { min-height: 60px; }   /* (the row with both tiles is 60 px at 390, 59 at 360) */
 /* ---- Material: search ---- 44 px for a finger, 16 px type (iOS zooms into a field with smaller type) */
 .m-shell .m-main .m-rollensuche { width: 100%; min-height: 44px; font-size: 16px; }
 
@@ -110,7 +104,6 @@
 
 /* ---- Narrow phones (360 px) ---- nothing is cut or breaks in the middle of a word group */
 @media (max-width: 374px) {
-  .m-shell .m-today .tk__wx .xs { white-space: nowrap; }
   .m-shell .m-main .m-wx-werte .m-stat small { white-space: normal; overflow: visible; text-wrap: balance; }
 }
 
@@ -128,3 +121,106 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%;   /* (turned to l
 .m-shell .toast { margin-bottom: max(0px, calc(var(--tastatur, 0px) - 70px)); }
 /* low power mode: the film of the sky does not start by itself. The poster stays, without Safari's big button over it. */
 .tk-himmel__weit::-webkit-media-controls-start-playback-button { display: none !important; -webkit-appearance: none; }
+
+/* ---- Runde 5 (31.12.): one task per page ---- src/mobile/MHeute.tsx, MDruck.tsx, MMehr.tsx, NeuBogen.tsx */
+.m-spalte { display: contents; }   /* (two columns on a tablet: handy-breit.css) */
+/* a quiet line that is still a button: "4 weitere", "Heute erledigt: 3", "Über diesen Entwurf" */
+.m-shell .m-main .m-leise { align-self: flex-start; min-height: 40px; padding: 0 8px; margin: -4px -8px; font: inherit; font-size: var(--g-13); color: var(--text-2); background: none; border: 0; border-radius: 10px; cursor: pointer; }
+.m-shell .m-main > .m-leise { align-self: center; justify-self: center; margin: 0; padding: 0 16px; border-radius: 999px; }
+.m-shell .m-main .m-leise:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.m-shell .m-wann { flex: none; white-space: nowrap; }
+.m-shell .m-row .m-zwei { hyphens: auto; }
+.m-shell .m-row__ziel > .col, .m-shell .m-wisch__blatt > .col { min-width: 0; }
+.m-shell .m-row--erledigt { min-height: 44px; }
+.m-shell .m-row--erledigt > .m-zwei { color: var(--text-2); text-decoration: line-through; }
+/* the sentence of the day, over the band */
+.m-shell .m-tag__satz { margin: 0; font-family: var(--display); font-size: 19px; font-weight: 600; line-height: 1.28; text-wrap: balance; }
+/* the line for a new task: 44 px and 16 px type (iOS zooms into a field with smaller type) */
+.m-shell .heute-neu { flex: none; gap: 8px; }
+.m-shell .heute-neu > .input { height: 44px; font-size: 16px; }
+.m-shell .heute-neu > .btn { width: 44px; height: 44px; min-height: 44px; flex: none; }
+
+/* a finger pulls the row aside (wischen.ts): under it stands what it will do. pan-y: up and down stays the page's own */
+.m-shell .m-wisch { position: relative; touch-action: pan-y; }
+.m-shell .m-wisch__blatt { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; transform: translateX(var(--wisch, 0)); transition: transform .22s ease-out; }
+.m-shell .m-wisch:is([data-wisch], [data-ruck]) { overflow: clip; }
+.m-shell .m-wisch[data-wisch] .m-wisch__blatt { transition: none; }
+.m-shell .m-wisch__grund { position: absolute; inset: 3px 0; display: none; justify-content: space-between; align-items: stretch; pointer-events: none; }
+.m-shell .m-wisch[data-wisch] .m-wisch__grund { display: flex; }
+.m-shell .m-wisch__grund > span { display: flex; align-items: center; gap: 7px; padding: 0 14px; overflow: hidden; white-space: nowrap; font-size: var(--g-13); font-weight: 600; border-radius: 14px; opacity: .62; }
+.m-shell .m-wisch[data-reif] .m-wisch__grund > span { opacity: 1; }
+.m-shell .m-wisch__grund > span:first-child { width: calc(var(--wisch, 0px) - 6px); }
+.m-shell .m-wisch__grund > span:last-child { width: calc(var(--wisch, 0px) * -1 - 6px); justify-content: flex-end; margin-left: auto; }
+.m-shell .m-wisch[data-wisch="morgen"] .m-wisch__grund > span:first-child, .m-shell .m-wisch[data-wisch="erledigt"] .m-wisch__grund > span:last-child { display: none; }
+@media (prefers-reduced-motion: reduce) { .m-shell .m-wisch__blatt { transition: none; } }
+:root[data-motion="reduziert"] .m-shell .m-wisch__blatt { transition: none; }
+
+/* ---- 3D-Druck: one card per printer ---- dial, name, print, one line; then its one button and its own lines */
+.m-shell .m-drucker { gap: 8px; }
+.m-shell .m-drucker__kopf { display: flex; align-items: center; gap: 13px; width: 100%; padding: 0; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-radius: 16px; cursor: pointer; }
+.m-shell .m-drucker__uhr { flex: none; width: 92px; height: 92px; }
+.m-shell .m-drucker__uhr > svg { display: block; width: 100%; height: 100%; }
+.m-shell .m-drucker__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.m-shell .m-drucker__name { font-size: var(--g-13); color: var(--text-2); }
+.m-shell .m-drucker__name small { margin-left: 7px; font-size: var(--g-12); font-weight: 600; color: var(--sym-ok, #4ccf7a); }
+.m-shell .m-drucker__was { font-family: var(--display); font-size: 19px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.m-shell .m-drucker__stand { font-size: 14px; font-variant-numeric: tabular-nums; }
+.m-shell .m-drucker__stand--warn { color: var(--jz-faellig, #ffb547); font-weight: 600; }
+.m-shell .m-drucker__rolle { display: flex; align-items: center; gap: 6px; font-size: var(--g-12); color: var(--text-2); }
+.m-shell .m-drucker__rolle > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-shell .m-drucker__rolle .swatch { flex: none; width: 13px; height: 13px; }
+.m-shell .m-main .m-drucker__tat { min-height: 46px; width: 100%; justify-content: center; }
+.m-shell .m-drucker__zeile { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 -4px; padding: 0 4px; font: inherit; font-size: 14px; color: inherit; text-align: left; background: none; border: 0; border-top: 1px solid var(--m-linie, rgba(255, 255, 255, .14)); cursor: pointer; }
+.m-shell .m-drucker__zeile > svg:first-child { flex: none; width: 18px; height: 18px; }
+.m-shell .m-drucker__zeile--warn > :is(svg:first-child, .grow) { color: var(--jz-faellig, #ffb547); }
+.m-shell .m-drucker__zeile + .m-drucker__zeile { margin-top: -8px; }
+.m-shell .m-drucker__zeile[aria-expanded="true"] .m-drucker__auf { transform: rotate(90deg); }
+.m-shell :is(.m-drucker__kopf, .m-drucker__zeile, .m-fach):focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.m-shell .m-drucker__pct { flex: none; font-family: var(--display); font-weight: 600; font-size: 17px; font-variant-numeric: lining-nums tabular-nums; }
+.m-shell .m-farben { flex: none; display: flex; gap: 5px; }
+.m-shell .m-farben > i { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45), 0 0 0 1px rgba(10, 20, 32, .3); }
+.m-shell .m-farben > i[data-leer] { background: none; box-shadow: inset 0 0 0 1.5px currentColor; opacity: .35; }
+/* the slots of an AMS, and the spools of "Von welcher Rolle?": the spool from the front, its name, what is left */
+.m-shell .m-faecher { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.m-shell .m-neu-rollen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.m-shell .m-fach { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 8px 4px; font: inherit; color: inherit; text-align: center; border: 0; border-radius: 16px; background: rgba(var(--m-fach, 255, 255, 255), .1); cursor: pointer; }
+.m-shell .m-fach > :is(.rollenfront, .m-fach__leer) { width: 46px; height: 46px; }
+.m-shell .m-fach__leer { display: grid; place-items: center; border-radius: 50%; border: 1.5px dashed currentColor; opacity: .55; }
+.m-shell .m-fach > b { max-width: 100%; font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; hyphens: auto; }
+.m-shell .m-fach > span:last-child { font-size: var(--g-12); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.m-shell .m-eingang__tat { flex: none; font-weight: 600; }
+
+/* ("64 % · 640 g" breaks at its dot, not before the unit) */
+.m-shell .bl-ams .ams .muted { text-wrap: balance; }
+
+/* ---- Mehr ---- six tiles on one screen, the islands of the three pages large enough to be seen */
+.m-shell .m-main[data-seite="druck"] .m-kacheln { grid-auto-rows: minmax(84px, auto); }
+.m-shell .m-kachel--druck, .m-shell .m-kachel--breit { grid-column: 1 / -1; }
+.m-shell .m-kachel--druck { position: relative; min-height: 116px; overflow: hidden; }
+.m-shell .m-main .m-kacheln .m-kachel--druck.m-kachel > b { font-family: var(--display); font-size: 21px; }
+.m-shell .m-main .m-kachel > span { white-space: normal; }
+.m-shell .m-main .m-kachel--druck > span { font-size: 15px; font-variant-numeric: tabular-nums; }
+.m-shell .m-main .m-kachel--druck > span[data-warn] { color: var(--jz-faellig, #ffb547); font-weight: 600; }
+.m-shell .m-kachel--druck > .m-kachel__insel { width: 142px; margin: -8px 4px -8px -8px; }
+.m-shell .m-kachel__bahn { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--jz-bahn, rgba(255, 255, 255, .14)); }
+.m-shell .m-kachel__bahn > i { display: block; height: 100%; background: var(--jz-lauf, #7cc6ff); }
+@media (min-width: 375px) { .m-shell .m-kachel:not(.m-kachel--druck) > .m-kachel__insel { width: 70px; } }
+
+/* ---- Projekte ---- search and filter from eight projects on */
+.m-shell .m-main .m-projektwahl { flex-wrap: wrap; }
+
+/* ---- the round "+" ---- beside the bar of tabs, as high as it: it covers nothing, and the bar is narrower on every page alike */
+.m-shell { --m-plus: 60px; }
+.m-shell .m-neu-knopf { position: absolute; z-index: 3; right: 8px; bottom: max(8px, calc(env(safe-area-inset-bottom) - 12px)); width: var(--m-plus); height: var(--m-plus); padding: 0; display: grid; place-items: center; color: var(--text); border-radius: 50%; cursor: pointer; }
+.m-shell .m-neu-knopf .ico { width: 25px; height: 25px; }
+.m-shell .m-neu-knopf:active .ico { transform: scale(.9); }
+.m-shell .m-neu-knopf:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.m-shell[data-plus] .m-tabs.m-tabs.m-tabs { right: calc(var(--m-plus) + 14px); }
+.m-shell .m-neu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.m-shell .m-neu .m-kachel { min-height: 76px; border-radius: 20px; }
+.m-shell .m-neu .m-kachel > span { white-space: normal; line-height: 1.25; }
+.m-shell .m-neu .m-kachel:disabled { opacity: .5; }
+@media (max-width: 374px) { .m-shell { --m-plus: 56px; } .m-shell .m-drucker__kopf { gap: 10px; } .m-shell .m-drucker__uhr { width: 80px; height: 80px; } .m-shell .m-drucker__was { font-size: 17px; } .m-shell .m-tabs.m-tabs button span { letter-spacing: -.01em; } }
+/* the list of machines: name and marks take a second line instead of running under „Bearbeiten“ */
+.m-shell .dev-row { min-width: 0; }
+.m-shell .dev-row > .row { flex-wrap: wrap; row-gap: 2px; }

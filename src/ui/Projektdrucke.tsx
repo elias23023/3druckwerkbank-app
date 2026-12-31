@@ -2,7 +2,9 @@ import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBambu } from '../lib/bambu';
 import { projektBedarf } from '../lib/bedarf';
-import { fmtDate, fmtDuration, fmtGrams, mehr, resultLabel } from '../lib/format';
+import { fmtDuration, fmtGrams, kurzTag, mehr, resultLabel } from '../lib/format';
+import { farbbild } from '../lib/druckform';
+import { teileVon } from '../lib/druckteile';
 import { projektdrucke, type Projektdruck } from '../lib/projektdrucke';
 import { druckzeilen } from '../lib/tagwerk';
 import { useStore } from '../store';
@@ -25,7 +27,7 @@ function Druckreihe({ d, farbe, tag }: { d: Projektdruck; farbe?: string; tag: b
     <div className={`pdruck${laeuft ? ' pdruck--laeuft' : ''}`} data-art={d.art} {...tipp(() => openSheet({ kind: 'druck', printId: d.pr.id }))}>
       {laeuft ? <span className="pdruck__uhr"><Druckuhr pct={d.pct ?? 0} ton={d.art === 'faellig' ? 'faellig' : 'lauf'} /></span> : <span className="swatch pdruck__farbe" style={{ background: farbe ?? 'transparent' }} />}
       <span className="pdruck__name"><b className="ellipsis">{d.pr.name}</b>{laeuft ? <span className="pdruck__stand">{d.stand}</span> : null}</span>
-      {laeuft ? null : <span className="pdruck__wort">{wort(d)}{tag && d.pr.finishedAt ? <span className="pdruck__tag"> · {fmtDate(d.pr.finishedAt).slice(0, 6)}</span> : null}</span>}
+      {laeuft ? null : <span className="pdruck__wort">{wort(d)}{tag && d.pr.finishedAt ? <span className="pdruck__tag"> · {kurzTag(d.pr.finishedAt)}</span> : null}</span>}
     </div>
   );
 }
@@ -54,7 +56,7 @@ export function DruckeUndMaterial({ p, liste, drucke, rollen }: { p: Project; li
   const zeigen = liste.slice(0, liste.length === drucke + 1 ? drucke + 1 : drucke), rest = liste.length - zeigen.length, restR = bedarf.length - rollen;
   return (
     <>
-      {zeigen.length ? <div className="pdrucke">{zeigen.map((d) => <Druckreihe key={d.pr.id} d={d} farbe={spools.find((x) => x.id === d.pr.spoolId)?.colorHex} tag={!!d.pr.finishedAt} />)}</div> : null}
+      {zeigen.length ? <div className="pdrucke">{zeigen.map((d) => <Druckreihe key={d.pr.id} d={d} farbe={farbbild(teileVon(d.pr).map((t) => spools.find((x) => x.id === t.spoolId)?.colorHex ?? t.colorHex))} tag={!!d.pr.finishedAt} />)}</div> : null}
       {rest > 0 ? <button className="link xs pmehr" onClick={() => openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'drucke' })}>{mehr(rest, 'weiterer Druck', 'weitere Drucke')}</button> : null}
       {bedarf.length ? <div className="pbedarfe">{bedarf.slice(0, rollen).map(({ sp, need, printed, own, missing, open, free }) => <Bedarfsreihe key={sp.id} {...{ sp, need, printed, own, missing, open, free }} />)}</div> : null}
       {restR > 0 ? <button className="link xs pmehr" onClick={() => openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'material' })}>{mehr(restR, 'weitere Rolle', 'weitere Rollen')}</button> : null}

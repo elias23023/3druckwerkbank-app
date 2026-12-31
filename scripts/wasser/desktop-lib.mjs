@@ -84,7 +84,7 @@ export async function openDesktop({ look = 'auto', format = '2000', ton = '', ze
     if (name === 'bereich') return at(null, page.locator('.topbar .ws-chip'));
     if (name === 'projekt') return at('projekte', page.locator('.project-hero .btn', { hasText: 'Neu' }));                 // form in steps: fields, tiles, island library
     if (name === 'projektBearbeiten') return at('projekte', page.locator('.project-hero .btn', { hasText: 'Bearbeiten' })); // the whole form on one long sheet
-    if (name === 'geraet') return at('druck', page.locator('.panel-col--left .item--click'));                                // detail of a printer
+    if (name === 'geraet') return at('druck', page.locator('.druck-haupt .bank__oeffnen'));                                      // detail of a printer
     if (name === 'geraetForm') return at('druck', page.locator('.panel [aria-label="Gerät hinzufügen"]'));
     if (name === 'geraete') return at('druck', page.locator('.panel__head .btn', { hasText: 'verwalten' }));                  // list with tabs
     if (name === 'rolle') return at('material', page.locator('.panel .regal__rolle'));                                         // a filament roll (form)

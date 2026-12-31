@@ -24,7 +24,7 @@ ok('the line of a sheet and the short reason: German, no exclamation mark', /^Du
 const G = gemerkterLeser; const zul = { userId: 7, id: 3, name: 'Gartenteam', role: 'reader' };
 ok('no list yet (start, no connection): the reader is remembered for the copy in this browser', JSON.stringify(G(7, { userId: 7, wid: 3 }, zul, 'Mara')) === JSON.stringify({ name: 'Gartenteam', von: 'Mara' }));
 ok('... and nobody else: another account, another workshop, a writer, nothing kept', [G(8, { userId: 7, wid: 3 }, zul), G(7, { userId: 8, wid: 3 }, zul), G(7, { userId: 7, wid: 4 }, zul), G(7, { userId: 7, wid: 3 }, { ...zul, role: 'editor' }), G(7, null, zul), G(7, { userId: 7, wid: 3 }, null), G(undefined, { userId: 7, wid: 3 }, zul), G(7, { userId: 7, wid: 3 }, { ...zul, userId: 8 })].every((x) => x === null));
-ok('the record of the sync has the name and the fields this reads', /META_KEY = '3druckwerkbank:live'/.test(read('src/lib/live.ts')) && /interface Meta \{\s*userId: number; wid: number;/.test(read('src/lib/live.ts')) && /KOPIE = '3druckwerkbank:live'/.test(read('src/ui/Bereich.tsx')));
+ok('the record of the sync has the name and the fields this reads', /beleg: '3druckwerkbank:live'/.test(read('src/store.ts')) && /interface Meta \{\s*userId: number; wid: number;/.test(read('src/lib/live.ts')) && /KOPIE = '3druckwerkbank:live'/.test(read('src/ui/Bereich.tsx')));
 
 // ---- which sheets edit ----
 const store = read('src/store.ts');
@@ -36,7 +36,7 @@ ok('no kind is named that the store does not know', [...BEARBEITEN, ...OWN].ever
 ok('bogenBearbeitet: forms yes, settings and no sheet no', bogenBearbeitet('spule') && bogenBearbeitet('projektDetail') && !bogenBearbeitet('einstellungen') && !bogenBearbeitet(undefined) && !bogenBearbeitet(null));
 
 const N = bogenNurZumSchreiben;
-ok('an empty form for something new, planning a print, closing a project: nothing to read, the tap gets the sentence', N({ kind: 'projektForm' }) && N({ kind: 'spule' }) && N({ kind: 'geraetForm', deviceKind: 'drucker' }) && N({ kind: 'version', projectId: 'p' }) && N({ kind: 'neuerDruck', projectId: 'p', aendern: 'x' }) && N({ kind: 'abschliessen', projectId: 'p' }));
+ok('an empty form for something new, planning a print, closing a project: nothing to read, the tap gets the sentence', N({ kind: 'projektForm' }) && N({ kind: 'spule' }) && N({ kind: 'fach', deviceId: 'd', index: 1 }) && N({ kind: 'geraetForm', deviceKind: 'drucker' }) && N({ kind: 'version', projectId: 'p' }) && N({ kind: 'neuerDruck', projectId: 'p', aendern: 'x' }) && N({ kind: 'abschliessen', projectId: 'p' }) && N({ kind: 'neu' }));
 ok('the form of an entry that exists opens to be read', !N({ kind: 'projektForm', projectId: 'p' }) && !N({ kind: 'spule', spoolId: 's' }) && !N({ kind: 'geraetForm', deviceId: 'd' }) && !N({ kind: 'version', projectId: 'p', versionId: 'v' }) && ['druck', 'bericht', 'geraet', 'geraete', 'projektDetail', ...OWN].every((kind) => !N({ kind })));
 ok('the store asks it before it opens a sheet', /bogenNurZumSchreiben\(sheet\)\) stop\(note\)/.test(store));
 

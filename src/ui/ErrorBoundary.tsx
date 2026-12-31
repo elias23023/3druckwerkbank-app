@@ -1,8 +1,11 @@
 import { Component, type ReactNode } from 'react';
+import { tagText } from '../lib/termin';
 import { storageName } from '../lib/workspace';
 
 /** What belongs to the sync of a workspace and must go before its store does (only „Meine Werkstatt“ is synced). */
-export const recordsOf = (store: string): string[] => (store === '3druckwerkbank:echt:v1' ? ['3druckwerkbank:live', '3druckwerkbank:cloud'] : []);
+export const recordsOf = (store: string): string[] => (store === '3druckwerkbank:echt:v1' ? ['3druckwerkbank:live', '3druckwerkbank:cloud', ...leftBehind()] : []);
+/** What closed windows had not sent yet (src/lib/abgleichNotiz.ts): laid in at the next start, it could bring back the very entry the page stumbled over. */
+const leftBehind = () => { try { return Object.keys(localStorage).filter((k) => k.startsWith('3druckwerkbank:offen:')); } catch { return []; } };
 
 /** src/store.ts listens: write now what still waits. (An event, not an import: this page must also stand when the store itself does not load.) */
 const FLUSH = 'wb:sichern';
@@ -18,7 +21,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error?: 
       const raw = localStorage.getItem(storageName) ?? '{}';
       const state = JSON.parse(raw).state ?? {};
       const blob = new Blob([JSON.stringify({ version: 1, ...state, ui: undefined, weather: undefined }, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-sicherung-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-sicherung-${tagText(new Date())}.json`; a.click();
     } catch { alert('Die Daten konnten nicht gelesen werden.'); }
   };
   reset = () => {

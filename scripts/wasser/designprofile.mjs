@@ -86,14 +86,15 @@ async function check(width, height, ton) {
     assert.equal(await auswahl.inputValue(), 'archiv');
     assert.equal(await taste('Rosé').getAttribute('aria-pressed'), 'true');
     assert.equal(await taste('Tagwerk').getAttribute('aria-pressed'), 'true');
-    assert(await studio.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Designstudio zu breit');
+    // (the block stands on the side space of the sheet; the picture of a drop reaches 13 px around its button, that must stay inside the sheet)
+    assert(await studio.evaluate(el => { const body = el.closest('.sheet__body'); return body.scrollWidth <= body.clientWidth + 1; }), 'Designstudio zu breit');
     assert(await studio.evaluate(el => {
-      const rahmen = el.getBoundingClientRect();
+      const rahmen = el.getBoundingClientRect(), bogen = el.closest('.sheet').getBoundingClientRect();
       const drin = (box, rand) => box.left >= rand.left - 1 && box.right <= rand.right + 1;
       const knoepfe = [...el.querySelectorAll('button, select, canvas.w3-drop')];
       return knoepfe.every(k => {
         const box = k.getBoundingClientRect();
-        if (box.width && !drin(box, rahmen)) return false;
+        if (box.width && !drin(box, k.matches('canvas') ? bogen : rahmen)) return false;
         if (!k.matches('button')) return true;
         return [...k.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).every(n => {
           const text = document.createRange();

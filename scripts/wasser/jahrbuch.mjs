@@ -80,7 +80,7 @@ async function check(width, height, theme) {
     assert(!(await moment.innerText()).includes(project.result));
     await click('Vorige Erinnerung');
     await click('Bericht');
-    await page.locator('.sheet h2').filter({ hasText: project.name }).waitFor();
+    await page.locator('.album__name').filter({ hasText: project.name }).waitFor();
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !history.state?.wbBogen && !document.querySelector('.sheet'));
     await open();

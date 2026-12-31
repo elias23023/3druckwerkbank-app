@@ -104,7 +104,7 @@ try {
   ok('a question nothing answers: no hit', such('quarzsand').length === 0);
   ok('no question: everything, in the order of the index', J(such('')) === J(index.map((h) => h.id)));
   const leerIdx = buildIndex({ projects: [], tasks: [], prints: [], spools: [], devices: [], openSheet() {} }, nav);
-  ok('an empty workshop still has the worlds and the commands, and the compass names the first steps', leerIdx.filter((h) => h.group === 'Welten').length === 7 && leerIdx.filter((h) => h.group === 'Aktionen').length === 17 && J(leerIdx.filter((h) => h.group === 'Jetzt').map((h) => h.title)) === J(['Ersten Drucker anlegen', 'Erste Rolle anlegen', 'Erstes Projekt anlegen']) && !leerIdx.some((h) => h.id === 'a-archiv'), J(leerIdx.map((h) => h.id)));
+  ok('an empty workshop still has the worlds and the commands, and the compass names the first steps', leerIdx.filter((h) => h.group === 'Welten').length === 7 && leerIdx.filter((h) => h.group === 'Aktionen').length === 19 && J(leerIdx.filter((h) => h.group === 'Jetzt').map((h) => h.title)) === J(['Ersten Drucker anlegen', 'Erste Rolle anlegen', 'Erstes Projekt anlegen']) && !leerIdx.some((h) => h.id === 'a-archiv'), J(leerIdx.map((h) => h.id)));
 
   // ---- (Runde 3) the list as the search shows it: fixed groups, kinds weighed, typos, endings ----
   const zeigt = (q, idx = index, recent = []) => liste(idx, q, recent);

@@ -14,6 +14,10 @@
  *   - a write that failed (storage full) is tried again: with the next change of the store, on leaving, and when the sync made room.
  *   - a workshop somebody took out of the storage meanwhile (sign-out on the private site, "Bereich zurücksetzen") does not come
  *     back through a write that waited: only a change made AFTER the removal writes again, as ever.
+ *   - the workshop and the record of the sync beside it (`beleg`: which workshop of which account, up to which revision, what was
+ *     agreed) are ONE thing in two keys: they are read in the same moment, and a window that puts its workshop over the one of
+ *     another window puts its own record beside it. A workshop beside the record of another window says "all of this was changed
+ *     here" about everything it is behind in, and the next start would send yesterday's state over what the phone did.
  */
 export const KLEIN = 200_000, WARTE_MIN = 200, WARTE_MAX = 1000;
 /** Chromium: 5 MB of characters per site, keys included (measured: 5 242 880). Firefox and Safari name 5 MB as well; what counts in the end is a write that fails. */
@@ -28,8 +32,22 @@ export interface Traeger {
   /** a write failed (the storage is full) or worked again */ result: (ok: boolean) => void;
   /** one entry changed here (`mine`) laid together with what another window wrote; null: there is none (src/lib/zusammenfuehren.ts). `coll`: the list it is in; `prints`: what both windows made of each print, so that a print ended in both does not take its grams twice */ eintrag: (base: Obj | null, mine: Obj | null, theirs: Obj | null, coll?: string, prints?: readonly Druckfassung[]) => Obj | null;
   /** once all is laid together: what a spool holds back and whether a printer is busy follow from the prints both windows acted on */ passt?: (coll: 'spools' | 'devices', entry: Obj, prints: readonly Obj[], drucke: readonly Druckfassung[]) => Obj;
-  /** another window wrote since this one last read or wrote: read it now (`getItem`, `gelesen`) and answer true, or false where each window writes for itself (with an account the server lays them together) */ fremd: () => boolean;
+  /** another window wrote `text` since this one last read or wrote: read it now (`getItem`, `gelesen`) and answer true, or false where each window writes for itself (with an account the server lays them together) */ fremd: (text: string) => boolean;
+  /** the key of the record of the sync that belongs to the workshop; without it there is none (the example) */ beleg?: string;
+  /** no sync runs in this window: it follows what the others write, and says so in what it writes itself */ frei?: () => boolean;
 }
+/**
+ * Whose copy a stored workshop is, written in front of it: account, workshop, and whether a window without a running sync wrote it
+ * (`frei`). A second lock beside the record: where the two disagree, the record is not believed. And a window whose sync runs
+ * must take over what a `frei` one wrote, because nobody else sends it.
+ */
+export interface Gehoert { u?: number; w?: number; frei?: boolean }
+const MARKE = /^\{"gehoert":(\{[^{}]*\}),/;
+export const gehoert = (text: string | null): Gehoert | undefined => { const m = text && MARKE.exec(text.slice(0, 200)); if (!m) return undefined; try { return JSON.parse(m[1]) as Gehoert; } catch { return undefined; } };
+/** The stored text as a plain local workshop, of no account. */
+export const ohneMarke = (text: string): string => text.replace(MARKE, '{');
+/** Account and workshop a record speaks of (both stand at its start, whoever wrote it). */
+const belegt = (text: string | null): Gehoert => { const m = text && /^\{"userId":(\d+),"wid":(\d+)[,}]/.exec(text.slice(0, 80)); return m ? { u: Number(m[1]), w: Number(m[2]) } : {}; };
 type Obj = Record<string, unknown>;
 export interface Druckfassung { base: unknown; mine: unknown; theirs: unknown; merged: unknown }
 type Stand = { state: unknown; version?: number };
@@ -72,21 +90,29 @@ export function werkstattSpeicher(t: Traeger) {
   let basis: Stand | undefined;      // what really stands there, as far as this window knows (a write can fail) ...
   let text = '';                     // ... and its text
   let laenge = 0, dauer = 0, voll = false, zahl = 0, gemischt = false, da = false;
-  /** `spaet`: the state waited, so another window may have written meanwhile. */
-  const schreibe = (spaet = false) => {
-    if (!wartet) return;
-    if (war && !t.has(name)) { wartet = steht = basis = undefined; return; }   // taken out meanwhile: it stays out
-    if (spaet && basis && t.get(name) !== text && t.fremd() && !wartet) return;   // (it was read, laid together and written: `gelesen`)
+  let beleg: string | null = null;   // the record that belongs to the workshop of THIS window, whatever another one has put into the storage since
+  let marke = '', kopie: Gehoert | undefined;
+  const neueMarke = () => { const m = t.beleg ? belegt(beleg) : {}; return m.w ? JSON.stringify({ ...m, ...(t.frei?.() ? { frei: true } : {}) } satisfies Gehoert) : ''; };
+  /** Puts the record of this window beside its workshop. Without room it goes: better none than the one of another window. */
+  const belegDazu = () => { const k = t.beleg; if (!k || t.get(k) === beleg) return; if (beleg === null) t.remove(k); else try { t.set(k, beleg); } catch { beleg = null; t.remove(k); } };
+  const schreibe = () => {
+    if (!wartet) return; const dort = t.get(name);
+    if (war && dort === null) { wartet = steht = basis = undefined; return; }   // taken out meanwhile: it stays out
+    const fremd = dort !== null && dort !== text;
+    if (fremd && basis && t.fremd(dort) && !wartet) return;   // (it was read, laid together and written: `gelesen`)
     const v = wartet; wartet = undefined;
     const a = t.now(); steht = v; zahl += 1;
-    try { const neu = JSON.stringify(v); laenge = neu.length; t.set(name, neu); text = neu; basis = v; voll = false; t.result(true); }
+    try { const m = neueMarke(), neu = m ? `{"gehoert":${m},${JSON.stringify(v).slice(1)}` : JSON.stringify(v); laenge = neu.length; t.set(name, neu); text = neu; marke = m; kopie = gehoert(neu); basis = v; voll = false; t.result(true); if (fremd || dort === null) belegDazu(); }
     catch { voll = true; t.result(false); }
     dauer = t.now() - a;
   };
+  /** The storage holds the workshop of this window (written again when another one replaced it, or when it says the wrong owner). */
+  const meins = () => { if (!wartet && steht && !voll && t.has(name) && (marke !== neueMarke() || t.get(name) !== text)) wartet = steht; schreibe(); };
   return {
     getItem: (k: string): Stand | null => {
-      name = k; const neu = t.get(k); da = false; if (neu === null) return null;
-      let v: Stand; try { v = JSON.parse(neu) as Stand; } catch { return null; }
+      name = k; const neu = t.get(k); da = false; beleg = t.beleg && neu !== null ? t.get(t.beleg) : null; kopie = gehoert(neu); marke = kopie ? JSON.stringify(kopie) : ''; if (neu === null) return null;
+      if (beleg !== null && kopie?.w && (kopie.w !== belegt(beleg).w || kopie.u !== belegt(beleg).u)) beleg = null;   // (the record of another workshop: not believed)
+      let v: Stand; try { v = JSON.parse(neu) as Stand; } catch { beleg = null; return null; }   // (a record beside a workshop nobody can read would say "all of it was deleted here")
       const mine = wartet ?? (voll ? steht : undefined); const b = basis;
       laenge = neu.length; text = neu; da = true; basis = steht = v; wartet = undefined;
       gemischt = !!mine && !!b && obj(v?.state); return gemischt ? drueber(b!, mine!, v, t.eintrag, t.passt) : v;
@@ -96,13 +122,21 @@ export function werkstattSpeicher(t: Traeger) {
       wartet = v; war = t.has(k);
       if (laenge < KLEIN) { schreibe(); return; }
       if (geplant) return; geplant = true;
-      t.later(() => { geplant = false; schreibe(true); }, voll ? WARTE_MAX : Math.min(WARTE_MAX, Math.max(WARTE_MIN, Math.round(dauer * 10))));
+      t.later(() => { geplant = false; schreibe(); }, voll ? WARTE_MAX : Math.min(WARTE_MAX, Math.max(WARTE_MIN, Math.round(dauer * 10))));
     },
     removeItem: (k: string) => { wartet = steht = basis = undefined; t.remove(k); },
     /** Writes what waits, now. `nochmal`: also the last state again after a write that failed (space was made). */
-    flush: (nochmal = false) => { if (nochmal && voll && !wartet && steht) wartet = steht; schreibe(true); },
+    flush: (nochmal = false) => { if (nochmal && voll && !wartet && steht) wartet = steht; schreibe(); },
     /** The state as it was read stands in the storage already: the first hint after the start does not write it again. After a read that laid own changes over it, it is written now. */
     gelesen: (v: Stand) => { if (gemischt) { gemischt = false; wartet = v; war = t.has(name); schreibe(); } else if (!wartet && laenge) steht = basis = v; },
+    /** The record that belongs to the workshop in this window. A window that follows the others takes the one beside their workshop, as long as that is the one it shows. */
+    get beleg() { if (t.beleg && t.frei?.() && t.get(name) === text) beleg = t.get(t.beleg); return beleg; },
+    /** Keeps this record (null: none) and makes sure the workshop it speaks of stands beside it. Throws when there is no room for it; the one from before then stays. */
+    setzeBeleg: (neu: string | null) => { if (!t.beleg) return; if (neu === null) { beleg = null; t.remove(t.beleg); } else { meins(); t.set(t.beleg, neu); beleg = neu; } if (marke !== neueMarke()) meins(); },
+    /** Another window has put its workshop into the storage. */
+    get verdraengt() { const dort = t.get(name); return dort !== null && dort !== text; },
+    /** Whose copy the storage held when it was read last (it says so even when the record is gone or speaks of another workshop). */
+    get kopie() { return kopie; },
     /** Was there a readable workshop when the storage was read last? */
     get gefunden() { return da; },
     get geschrieben() { return zahl; },

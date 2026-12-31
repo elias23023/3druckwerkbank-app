@@ -131,7 +131,10 @@ async function image(request, url) {
   }
   const type = res.headers.get('content-type') ?? '';
   // .avif: older servers send application/octet-stream for it
-  if (res.ok && res.type === 'basic' && !res.redirected && (type.startsWith('image/') || (type === 'application/octet-stream' && url.pathname.endsWith('.avif')))) {
+  // A picture of another version than this build's is shown and not kept: the names stay when the pictures change, so right after a
+  // deploy a window still open asks with its old version and gets the new picture. The server says 'no-store' in that case.
+  const mine = (url.searchParams.get('v') ?? IMG_VERSION) === IMG_VERSION && !/no-store/i.test(res.headers.get('cache-control') ?? '');
+  if (mine && res.ok && res.type === 'basic' && !res.redirected && (type.startsWith('image/') || (type === 'application/octet-stream' && url.pathname.endsWith('.avif')))) {
     touched.add(request.url);
     void cache.put(request, res.clone()).then(async () => { const keys = await cache.keys(); for (const k of keys.slice(0, Math.max(0, keys.length - IMAGES_MAX))) await cache.delete(k); }).catch(() => {});
   }

@@ -47,3 +47,22 @@
    had room stays as it was. */
 .sheet :is(.xs, .small).muted.ellipsis { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .sheet__foot .grund { min-width: 0; overflow-wrap: anywhere; }
+
+/* -- 5 · The height of a sheet on the desktop ----------------------------------------------------------------------
+   A sheet hung from the top edge to the bottom edge of the page, whatever it held: 700 px of empty glass under six islands
+   or three fields. Now it ends with its content. It never gets lower while it is open (--bogen-hoch, the greatest height it
+   had: src/ui/Sheet.tsx), so nothing moves under the hand when a search takes tiles away. A sheet that changes its content
+   by tabs, steps or a row of choices keeps ONE height for all of them: the row and the foot stay in their place. */
+.stage .sheet { bottom: auto; max-height: calc(100% - 28px); min-height: min(max(320px, var(--bogen-hoch, 0px)), calc(100% - 28px)); }
+.stage .sheet:has(.sheet__body > :is(.tabs, .steps, .feld-wechsel)) { height: min(calc(100% - 28px), var(--bogen-fest, 640px)); }
+/* the last button of a foot that had no way to end the sheet (phone only) */
+.sheet__foot > .bogen-fertig { margin-left: auto; }
+
+/* -- 6 · "Alle Inseln", "Ganzes Archiv", "Vorlagen" with up to eight islands ----------------------------------------
+   Five tiles of 148 px stood in one row of a sheet 1120 px wide. A few islands are shown large, four in a row. */
+.stage .inseln.inseln--wenige .inseln__raster { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.stage .inseln.inseln--wenige .inseln__kachel { padding: 12px 14px 14px; gap: 5px; border-radius: 16px; }
+.stage .inseln.inseln--wenige .inseln__kachel > img { height: 156px; }
+.stage .inseln.inseln--wenige .inseln__kachel > b { font-size: 16px; min-height: 0; }
+.stage .inseln.inseln--wenige :is(.inseln__stand, .inseln__satz) { font-size: var(--g-13); }
+.stage .inseln.inseln--wenige .inseln__satz { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }

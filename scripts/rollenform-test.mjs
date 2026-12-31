@@ -1,6 +1,6 @@
 // node scripts/rollenform-test.mjs   drying profiles by material and the name of a spool without a name (src/lib/rollenform.ts),
 // without a browser. The list below is today's DRYING_PROFILES (src/types.ts); the test must not depend on its values.
-const { materialfamilie, trockenprofile, farbwort, rollenname, buchungsstand, rolleLeer } = await import('../src/lib/rollenform.ts');
+const { materialfamilie, trockenprofile, farbwort, rollenname, buchungsstand, rolleLeer, FARBKACHELN, farbeAusWort, rollenvorschlag, marken, eigenerName } = await import('../src/lib/rollenform.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const P = ['PLA Basic', 'PLA Matte', 'PLA-CF', 'PETG Basic', 'PETG HF', 'PETG Matte', 'PETG-CF', 'TPU for AMS', 'Support For PLA/PETG'].map((name) => ({ name }));
@@ -35,4 +35,13 @@ ok('91 from 89,5 g is too much, and the reason names 90', J(buchungsstand(89.5, 
 ok('whole grams as before: 90 of 90 goes, 500 of 90 does not, 0 and nothing are no booking', buchungsstand(90, 90).buchbar && buchungsstand(90, 500).zuViel && !buchungsstand(90, 0).buchbar && !buchungsstand(90, undefined).buchbar && !buchungsstand(90, undefined).zuViel);
 ok('a decimal entry within the shown rest goes', buchungsstand(89.5, 12.5).buchbar && buchungsstand(89.5, 90.4).buchbar && buchungsstand(89.5, 90.5).zuViel);
 ok('0,4 g is an empty spool: nothing to book, rest 0', J(buchungsstand(0.4, 1)) === J({ rest: 0, zuViel: true, buchbar: false }) && rolleLeer(0.4) && rolleLeer(0) && rolleLeer(undefined) && !rolleLeer(0.5) && !rolleLeer(89.5));
+// a new spool with few taps
+ok('twelve tiles, and the drawn colour of each reads as its own word (the clear one as white)', FARBKACHELN.length === 12 && FARBKACHELN.every((f) => farbwort(f.hex) === (f.wort === 'Transparent' ? 'Weiß' : f.wort)), J(FARBKACHELN.map((f) => [f.wort, farbwort(f.hex)])));
+ok('a typed colour word gives its value: "Schwarz" is not drawn blue', farbwort(farbeAusWort('Schwarz')) === 'Schwarz' && farbeAusWort('PLA Schwarz') === farbeAusWort('schwarz') && farbeAusWort('Matt Weiß') === farbeAusWort('weiss') && FARBKACHELN.every((f) => farbeAusWort(f.wort) === f.hex), J(FARBKACHELN.map((f) => [f.wort, farbeAusWort(f.wort)])));
+ok('compound and shaded words', farbwort(farbeAusWort('Eisblau')) === 'Blau' && farbeAusWort('Eisblau') !== farbeAusWort('Blau') && farbwort(farbeAusWort('dunkelgrün')) === 'Grün' && farbeAusWort('Hellblau') > farbeAusWort('Blau') && farbeAusWort('Blau-Grün') === farbeAusWort('Grün'), J([farbeAusWort('Eisblau'), farbeAusWort('dunkelgrün'), farbeAusWort('Hellblau')]));
+ok('a name without a colour gives none', farbeAusWort('Galaxy') === '' && farbeAusWort('') === '' && farbeAusWort(undefined) === '' && farbeAusWort('#3') === '');
+const sp = (id, label, x = {}) => ({ id, label, material: 'PETG', brand: 'Extrudr', price: 24.9, initialGrams: 750, ...x });
+ok('the next spool is like the one before; the first one is a kilo of PLA', J(rollenvorschlag([sp('a', 'x', { material: 'ABS' }), sp('b', 'y')])) === J({ material: 'PETG', brand: 'Extrudr', price: 24.9, initialGrams: 750 }) && rollenvorschlag([]).material === 'PLA' && rollenvorschlag([]).initialGrams === 1000 && rollenvorschlag([]).price === undefined);
+ok('the makers of the workshop, the most used first, none twice', J(marken([sp('a', ''), sp('b', '', { brand: 'eSUN' }), sp('c', '', { brand: 'eSUN ' }), sp('d', '', { brand: '' })])) === J(['eSUN', 'Extrudr']));
+ok('two black spools are told apart by their names', eigenerName('PLA Schwarz', []) === 'PLA Schwarz' && eigenerName('PLA Schwarz', [sp('a', 'PLA Schwarz')]) === 'PLA Schwarz #2' && eigenerName('PLA Schwarz', [sp('a', 'pla schwarz'), sp('b', 'PLA Schwarz #2')]) === 'PLA Schwarz #3' && eigenerName('PLA Schwarz', [sp('a', 'PLA Schwarz')], 'a') === 'PLA Schwarz');
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

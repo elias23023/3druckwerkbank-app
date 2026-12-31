@@ -11,9 +11,8 @@ import type { BambuDevice, BambuFilament, BambuTray } from './bambu';
 export const trayName = (unit: number, slot: number) => (slot >= 254 ? 'Außen' : unit >= 128 ? `HT-${String.fromCharCode(65 + Math.min(unit - 128, 25))}` : `${String.fromCharCode(65 + Math.min(unit, 25))}${slot + 1}`);
 /** Name einer AMS-Einheit: „AMS A“, ein AMS HT „AMS HT A“. */
 export const amsName = (unit: number) => (unit >= 128 ? `AMS HT ${String.fromCharCode(65 + Math.min(unit - 128, 25))}` : `AMS ${String.fromCharCode(65 + Math.min(unit, 25))}`);
-/** Wo ein Fach ist, als Lagerort einer Rolle: „AMS A1“, „AMS HT A“, „Rollenhalter außen“. */
+/** Wo ein Fach ist (`Spool.tray`): „AMS A1“, „AMS HT A“, „Rollenhalter außen“. Der Lagerort des Nutzers bleibt davon unberührt. */
 export const trayOrt = (unit: number, slot: number) => (slot >= 254 ? 'Rollenhalter außen' : unit >= 128 ? amsName(unit) : `AMS ${trayName(unit, slot)}`);
-const IM_DRUCKER = /^(AMS |Rollenhalter außen)/;
 
 /** Ein einfacher Farbname zu einer Farbe (für den Namen einer neuen Rolle; die genaue Farbe steht im Farbfeld). */
 export function farbname(hex?: string): string {
@@ -59,8 +58,8 @@ const wiederDa = (sp: Spool, rest: number | undefined) => !!sp.emptiedAt && rest
  * `anlegen`: 'alle' legt jede unbekannte Rolle an (der Knopf), 'marke' nur Rollen mit Marke (der laufende Abgleich: eine Rolle ohne
  * Marke ist nicht wiederzuerkennen und würde bei jeder Änderung am Fach doppelt entstehen), 'keine' ändert nur Bekanntes.
  * Der gemessene Rest ersetzt den im Material erst ab einem Prozentschritt Unterschied, damit ein genauer von Hand gebuchter Wert
- * nicht bei jedem Abgleich auf die Zehnerstufe des Druckers springt. Eine Rolle mit Marke, die in keinem Fach mehr steckt, verliert
- * ihren Lagerort im Drucker (sonst stünden zwei Rollen im selben Fach).
+ * nicht bei jedem Abgleich auf die Zehnerstufe des Druckers springt. Eine Rolle, die in keinem Fach mehr steckt, verliert ihr Fach
+ * (`tray`; sonst stünden zwei Rollen im selben): Dann gilt wieder ihr Lagerort.
  */
 export function rollenAbgleich(devices: BambuDevice[], spools: Spool[], opt: { anlegen: 'alle' | 'marke' | 'keine'; newId: () => string }): RollenAbgleich {
   const out = new Map<string, Spool>(); let neu = 0; const cur = (id: string) => out.get(id) ?? spools.find((s) => s.id === id);
@@ -75,18 +74,18 @@ export function rollenAbgleich(devices: BambuDevice[], spools: Spool[], opt: { a
       const sp = (t.uid ? alle.find((s) => s.bambuUid === t.uid) : undefined) ?? alle.find((s) => !s.bambuUid && !s.emptiedAt && !vergeben.has(s.id) && gleich(s.material, t.type!) && (!t.color || gleich(s.colorHex, t.color)));
       if (sp) {
         vergeben.add(sp.id);
-        const next: Spool = { ...sp, location: ort, ...(t.uid && !sp.bambuUid ? { bambuUid: t.uid } : {}), ...(t.uid && rest !== undefined && Math.abs(rest - sp.remainingGrams) >= Math.max(1, gewicht / 100) ? { remainingGrams: Math.min(rest, Math.max(sp.initialGrams, rest)) } : {}) };
+        const next: Spool = { ...sp, tray: ort, ...(t.uid && !sp.bambuUid ? { bambuUid: t.uid } : {}), ...(t.uid && rest !== undefined && Math.abs(rest - sp.remainingGrams) >= Math.max(1, gewicht / 100) ? { remainingGrams: Math.min(rest, Math.max(sp.initialGrams, rest)) } : {}) };
         if (wiederDa(sp, rest)) delete next.emptiedAt;
-        if (next.location !== sp.location || next.bambuUid !== sp.bambuUid || next.remainingGrams !== sp.remainingGrams || next.emptiedAt !== sp.emptiedAt) out.set(sp.id, next);
+        if (next.tray !== sp.tray || next.bambuUid !== sp.bambuUid || next.remainingGrams !== sp.remainingGrams || next.emptiedAt !== sp.emptiedAt) out.set(sp.id, next);
       } else if (opt.anlegen === 'alle' || (opt.anlegen === 'marke' && t.uid)) {
         const farbe = farbeVon(t.code, t.color); const idNeu = t.uid ? `s-b${t.uid}` : opt.newId(); if (cur(idNeu)) continue;
-        out.set(idNeu, { id: idNeu, label: [t.name ?? t.type, farbe].filter(Boolean).join(' '), material: t.type, brand: t.tag ? 'Bambu Lab' : '', colorName: farbe, colorHex: t.color ?? '#cccccc', initialGrams: gewicht, remainingGrams: rest ?? gewicht, reservedGrams: 0, location: ort, ...(t.tempMin && t.tempMax ? { profile: `${t.tempMin}–${t.tempMax} °C` } : {}), ...(t.uid ? { bambuUid: t.uid } : {}) });
+        out.set(idNeu, { id: idNeu, label: [t.name ?? t.type, farbe].filter(Boolean).join(' '), material: t.type, brand: t.tag ? 'Bambu Lab' : '', colorName: farbe, colorHex: t.color ?? '#cccccc', initialGrams: gewicht, remainingGrams: rest ?? gewicht, reservedGrams: 0, location: '', tray: ort, ...(t.tempMin && t.tempMax ? { profile: `${t.tempMin}–${t.tempMax} °C` } : {}), ...(t.uid ? { bambuUid: t.uid } : {}) });
         vergeben.add(idNeu); neu += 1;
       }
     }
   }
-  // rolls with a tag that sit in no tray any more
-  if (vollstaendig) for (const s of spools) if (s.bambuUid && !vergeben.has(s.id) && IM_DRUCKER.test(s.location) && !out.has(s.id)) out.set(s.id, { ...s, location: '' });
+  // spools that sit in no tray any more (also one without a tag: every tray was reported)
+  if (vollstaendig) for (const s of spools) if (s.tray && !vergeben.has(s.id) && !out.has(s.id)) { const { tray, ...rest } = s; void tray; out.set(s.id, rest); }
   return { rollen: [...out.values()], neu, geaendert: out.size - neu };
 }
 
@@ -107,17 +106,18 @@ export function bibliothekAbgleich(lib: BambuFilament[], drucker: string[], spoo
     const farbe = farbeVon(f.code, f.color); const basis = [f.name ?? f.type, farbe].filter(Boolean).join(' ');
     // known by its mark; else a spool made by hand: first the one that sits in the same tray, then one of the same material and colour
     const frei = (s: Spool) => !s.bambuUid && !s.emptiedAt && !vergeben.has(s.id) && gleich(s.material, f.type!);
-    const sp = alle().find((s) => s.bambuUid === key) ?? (ort ? alle().find((s) => frei(s) && (s.location === ort || s.location.startsWith(`${trayOrt(f.ams ?? 0, f.slot ?? 0)} ·`) || s.location === trayOrt(f.ams ?? 0, f.slot ?? 0))) : undefined) ?? alle().find((s) => frei(s) && !!f.color && gleich(s.colorHex, f.color));
+    const sp = alle().find((s) => s.bambuUid === key) ?? (ort ? alle().find((s) => frei(s) && (s.tray === ort || s.tray?.startsWith(`${trayOrt(f.ams ?? 0, f.slot ?? 0)} ·`) || s.tray === trayOrt(f.ams ?? 0, f.slot ?? 0))) : undefined) ?? alle().find((s) => frei(s) && !!f.color && gleich(s.colorHex, f.color));
     if (sp) {
       vergeben.add(sp.id);
-      const next: Spool = { ...sp, bambuUid: sp.bambuUid ?? key, location: ort ?? (IM_DRUCKER.test(sp.location) || sp.location === 'im Drucker' ? '' : sp.location),
+      const next: Spool = { ...sp, bambuUid: sp.bambuUid ?? key,
         ...(!sp.bambuUid && ALTER_NAME.test(sp.label) ? { label: nummeriert(basis, alle().filter((x) => x.id !== sp.id)), colorName: sp.colorName || farbe, ...(f.color ? { colorHex: f.color } : {}), brand: sp.brand || (f.vendor ?? '') } : {}),
         ...(f.rest !== undefined && Math.abs(f.rest - sp.remainingGrams) >= Math.max(1, gewicht / 100) ? { remainingGrams: f.rest, initialGrams: Math.max(sp.initialGrams, f.rest) } : {}) };
+      if (ort) next.tray = ort; else delete next.tray;
       if (f.inPrinter && wiederDa(sp, f.leer ? 0 : f.rest)) delete next.emptiedAt;
-      if (next.location !== sp.location || next.bambuUid !== sp.bambuUid || next.remainingGrams !== sp.remainingGrams || next.label !== sp.label || next.emptiedAt !== sp.emptiedAt) out.set(sp.id, next);
+      if (next.tray !== sp.tray || next.bambuUid !== sp.bambuUid || next.remainingGrams !== sp.remainingGrams || next.label !== sp.label || next.emptiedAt !== sp.emptiedAt) out.set(sp.id, next);
     } else if (opt.anlegen && !f.leer) {
       const idNeu = `s-b${key}`; if (alle().some((s) => s.id === idNeu)) continue;
-      out.set(idNeu, { id: idNeu, label: nummeriert(basis, alle()), material: f.type, brand: f.vendor ?? '', colorName: farbe, colorHex: f.color ?? '#cccccc', initialGrams: Math.max(gewicht, f.rest ?? 0), remainingGrams: f.rest ?? gewicht, reservedGrams: 0, location: ort ?? '', ...(f.note ? { notes: f.note } : {}), bambuUid: key });
+      out.set(idNeu, { id: idNeu, label: nummeriert(basis, alle()), material: f.type, brand: f.vendor ?? '', colorName: farbe, colorHex: f.color ?? '#cccccc', initialGrams: Math.max(gewicht, f.rest ?? 0), remainingGrams: f.rest ?? gewicht, reservedGrams: 0, location: '', ...(ort ? { tray: ort } : {}), ...(f.note ? { notes: f.note } : {}), bambuUid: key });
       vergeben.add(idNeu); neu += 1;
     }
   }

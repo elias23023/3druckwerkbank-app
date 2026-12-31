@@ -7,15 +7,16 @@ import { useAuth, useSyncState, signInWithEmail, signUpWithEmail, signInWithGoog
 import { fmtTime, fmtDate, mehr } from '../lib/format';
 import { isDemo, switchWorkspace } from '../lib/workspace';
 import { sicherungName } from '../lib/sicherung';
+import { tagText } from '../lib/termin';
 import { useLive } from '../lib/live';
-import { deleteAccount, clearDeviceCopy, deviceCopy, isPrivateSite, signOutNote, type CloudUser } from '../lib/cloud';
+import { deleteAccount, clearDeviceCopy, deviceCopy, isPrivateSite, ladeZugang, signOutNote, type CloudUser } from '../lib/cloud';
 import { loeschSatz, kannLoeschen, type LoeschSatz } from '../lib/kontoLoeschen';
 import { fehlerSatz, abgleichSatz, zeichen, vergleich, unterschiedSatz, folgeSatz, zahlenSatz, eintraege, type Fehler, type Vergleich } from '../lib/verbindung';
 import { entryTarget } from '../lib/eintragZiel';
 import { KontoZeichenBild } from './KontoZeichen';
 import { werkstattName } from './Bereich';
 import { useSicherheit, sicherTitel, SicherheitInhalt, SicherheitFuss } from './KontoSicherheit';
-import { codeGanz, restSatz } from '../lib/geraete';
+import { bleibtSatz, codeGanz, restSatz } from '../lib/geraete';
 import { navigate, parseHash } from '../router';
 
 /**
@@ -218,7 +219,11 @@ export function KontoSheet({ resetToken, neu, bestaetigen }: { resetToken?: stri
   const verbinden = async () => { setFragt(true); setNochNicht(false); try { await askHealth(); } finally { setFragt(false); setNochNicht(true); } };
   const abmelden = async (ueberall: boolean) => {
     setMeldung('');
-    if (ueberall && !(await fragen({ text: 'Auf allen Geräten abmelden? Du musst dich danach überall neu anmelden.', ja: 'Überall abmelden' }))) return;
+    if (ueberall) {
+      // said before and not after: on the private site signing out leads straight to the gate. Two seconds, then without the line.
+      const wer = await Promise.race([ladeZugang().then((z) => bleibtSatz(z.shared), () => ''), new Promise<string>((r) => { setTimeout(r, 2000, ''); })]);
+      if (!(await fragen({ text: `Auf allen Geräten abmelden? Du musst dich danach überall neu anmelden.${wer ? ` ${wer} Wer Zugang hat, steht in der Werkstatt unter „Mitglieder“.` : ''}`, ja: 'Überall abmelden' }))) return;
+    }
     setGeht(true);
     try { if (await (ueberall ? signOutEverywhere : signOut)((grund) => fragen({ text: `${grund} Trotzdem ${ueberall ? 'auf allen Geräten ' : ''}abmelden?`, ja: 'Trotzdem abmelden', gefahr: true }))) toast(signOutNote(ueberall)); }
     catch (e) { setMeldung(fehlerSatz(e as Fehler)); }
@@ -450,8 +455,8 @@ function Sicherung({ fragen, melde }: { fragen: Fragen; melde: (text: string) =>
   };
   const datei = () => {
     const blob = new Blob([JSON.stringify(b.state, null, 2)], { type: 'application/json' }); const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-sicherung-${b.at.slice(0, 10)}.json`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000); toast(`Download angefordert für ${a.download}`);
+    a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-sicherung-${tagText(new Date(b.at))}.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000); toast(`Gespeichert: ${a.download}`);
   };
   return (
     <div className="konto-sicherung xs">
@@ -470,11 +475,11 @@ function Sicherung({ fragen, melde }: { fragen: Fragen; melde: (text: string) =>
 let gleichLoeschen = false;
 /** Opens the account sheet directly on „Konto löschen“ (the privacy page, src/ui/Datenschutz.tsx). */
 export function kontoLoeschenOeffnen() { gleichLoeschen = true; useStore.getState().openSheet({ kind: 'konto' }); }
-/** The same file as „JSON exportieren“ in the settings (src/ui/About.tsx), under the same name: it says which workshop it holds. */
+/** The same file as „Sicherung speichern“ in the settings (src/ui/About.tsx), under the same name: it says which workshop it holds. */
 export function exportDatei() {
   const s = useStore.getState(); const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = sicherungName(isDemo ? 'demo' : 'echt', new Date()); a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Download angefordert für ${a.download}`);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Gespeichert: ${a.download}`);
 }
 
 type Weg = ReturnType<typeof useKontoLoeschen>;
@@ -568,7 +573,7 @@ function LoeschInhalt({ weg }: { weg: Weg }) {
             ? <li>Auf diesem Gerät bleibt nichts: Diese Seite ist privat, mit dem Konto verschwindet auch die Kopie in diesem Browser.</li>
             : <li>die Kopie deiner eigenen Werkstatt in diesem Browser, bis du sie entfernst. Den Knopf dafür siehst du gleich danach. Fotos vom Server fehlen dann darin.</li>}
         </ul>
-        {isDemo ? null : <span className="xs muted">Was du behalten willst, sichere vorher: <button className="link" type="button" onClick={exportDatei}>JSON exportieren</button></span>}
+        {isDemo ? null : <span className="xs muted">Was du behalten willst, sichere vorher: <button className="link" type="button" onClick={exportDatei}>Sicherung speichern</button></span>}
       </Field>
       {weg.hatPasswort
         ? <Field label="Dein Passwort, zur Bestätigung"><input ref={weg.feld} className="input" type="password" autoComplete="current-password" maxLength={1000} autoFocus disabled={laeuft} value={weg.passwort} onChange={(e) => weg.setPasswort(e.target.value)} />{weg.passwort ? null : <span className="xs muted" id={LEER_ID}>Gib dein Passwort ein, dann wird der Knopf frei.</span>}</Field>

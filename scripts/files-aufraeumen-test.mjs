@@ -1,6 +1,6 @@
 // Test of the decision behind the clean-up of orphaned files (server/files.js): plain node, no database, no disk.
 // node scripts/files-aufraeumen-test.mjs
-import { fileRefs, pickOrphans } from '../server/files.js';
+import { fileRefs, pickOrphans, pickStray } from '../server/files.js';
 
 const out = []; const ok = (name, cond, info = '') => { out.push(!!cond); console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${cond ? '' : info}`); };
 const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
@@ -62,6 +62,14 @@ ok('no files, no work', JSON.stringify(pickOrphans([], [entry(A)], now, AGE)) ==
 ok('fileRefs collects from several texts and ignores non-texts', same(fileRefs([entry(A, B), null, 5, entry(C)]), [A, B, C]));
 r = pickOrphans([file(A, 400, 31), file(B, 400, 31)], fileRefs([entry(B)]), now, AGE);
 ok('a prepared set of references works like texts', same(r.remove, [A]), JSON.stringify(r));
+
+// files on the disk that no row knows
+const disk = (id, days) => ({ id, at: now - days * DAY });
+r = pickStray([disk(A, 40), disk(B, 40), disk(C, 3), { id: D, at: NaN }], new Set([A]), now, AGE);
+ok('a file without a row goes, but not a young one and not one without a date', same(r, [B]), JSON.stringify(r));
+const viele = Array.from({ length: 300 }, (_, i) => disk(hex(100 + i), 90));
+ok('a folder full of files nobody knows: the wrong database, nothing is touched', pickStray(viele, new Set([A]), now, AGE).length === 0);
+ok('many strays beside many more rows go in portions', pickStray(viele, new Set(Array.from({ length: 900 }, (_, i) => hex(5000 + i))), now, AGE, 200).length === 200);
 
 console.log(`${out.filter(Boolean).length}/${out.length} passed`);
 process.exit(out.every(Boolean) ? 0 : 1);

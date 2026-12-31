@@ -35,7 +35,7 @@ for (const ton of a.toene.split(',')) {
     const h = await s.app({ look: appLook, ton, reduced, zeit: a.zeit || null, wetter: a.zeit ? 'klar' : null }); const frames = []; sayLook(h);
     const step = async (name, fn) => { try { await fn(); const file = `${out}/${ton}-app-${name}.png`; await h.shot(file); frames.push({ file, label: name }); } catch (e) { console.log('!!', name, String(e).split('\n')[0].slice(0, 140)); } };
     await step('start', () => h.go('#/start')); await step('heute', () => h.go('#/heute')); await step('projekte', () => h.go('#/projekte')); await step('projekt', () => h.project());
-    await step('material', () => h.go('#/material')); await step('mehr', () => h.go('#/druck'));
+    await step('material', () => h.go('#/material')); await step('mehr', () => h.go('#/mehr')); await step('druck', () => h.go('#/druck'));
     await step('bogen-projekt', () => h.sheet('projekt')); await h.closeSheet(); await step('bogen-rolle', () => h.sheet('rolle')); await h.closeSheet();
     await step('bogen-einstellungen', () => h.sheet('einstellungen')); await h.closeSheet(); await step('bogen-konto', () => h.sheet('konto')); await h.closeSheet();
     await step('suche', async () => { await h.sheet('suche'); await h.page.keyboard.type('sens'); await h.page.waitForTimeout(600); }); await h.page.keyboard.press('Escape'); await h.page.waitForTimeout(300);

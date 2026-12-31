@@ -1,6 +1,7 @@
 import type { Device, PrintJob, Spool, Task } from '../types';
 import { fmtGrams, fmtTime } from './format';
 import { druckStunden } from './buchung';
+import { reserviert, rollenImDruck, teileVon } from './druckteile.ts';
 import { ueberfaellig, type Lauf } from './tagwerk';
 
 const MINUTE = 60_000;
@@ -43,6 +44,13 @@ function freeSlot(slots: Window[], start: number, length: number) {
   return window;
 }
 
+/** The times at which any of several spools is taken, disjoint and sorted: a print waits until all of its spools are free. */
+function gemeinsam(lists: Window[][]): Window[] {
+  const out: Window[] = [];
+  for (const w of lists.flat().sort((a, b) => a.start - b.start)) { const last = out[out.length - 1]; if (last && w.start < last.end) last.end = Math.max(last.end, w.end); else out.push({ ...w }); }
+  return out;
+}
+
 export const WARTUNG_UEBER = 'Wartung überfällig';
 /** A spool that was put away as used up feeds no print any more: the print waits until another one is chosen (it keeps its place in the queue). */
 export const ROLLE_WEG = 'Rolle aufgebraucht';
@@ -63,12 +71,14 @@ export function druckplan({ devices, prints, spools, laeufe }: Werkstatt, now: n
   // enqueuePrint already reserved these grams. Count them once, in queue order. Keep other reservations intact.
   const reserved = new Map<string, number>();
   for (const p of [...active, ...waiting]) {
-    if (p.spoolId) reserved.set(p.spoolId, (reserved.get(p.spoolId) ?? 0) + positive(p.gramsPlanned));
+    for (const [id, g] of reserviert(p)) reserved.set(id, (reserved.get(id) ?? 0) + g);
   }
   const grams = new Map(spools.map(s => {
     const other = Math.max(0, positive(s.reservedGrams) - (reserved.get(s.id) ?? 0));
     return [s.id, Math.max(0, positive(s.remainingGrams) - other)];
   }));
+  /** the spools that feed a print now: one that was taken out of it is free */
+  const feeds = rollenImDruck;
   const running = active.map((job): Druckfenster => {
     const start = millis(job.startedAt);
     const gemeldet = job.resultDue ? undefined : laeufe?.find(l => l.printId === job.id)?.ende;
@@ -76,25 +86,26 @@ export function druckplan({ devices, prints, spools, laeufe }: Werkstatt, now: n
     const known = start <= now && end > start && validTime(end);
     const window = known ? { start, end } : undefined;
     const reason = active.some(p => p !== job && p.printerId === job.printerId) ? 'Zwei Drucke auf einem Drucker'
-      : job.spoolId && active.some(p => p !== job && p.spoolId === job.spoolId) ? 'Rolle auf zwei Druckern belegt'
+      : feeds(job).some(id => active.some(p => p !== job && feeds(p).includes(id))) ? 'Rolle auf zwei Druckern belegt'
       : job.resultDue || (known && end <= now) ? 'Ergebnis buchen'
       : !known ? 'Endzeit unbekannt' : undefined;
     if (reason) held.add(job.printerId);
     else printerEnd.set(job.printerId, end);
-    if (job.spoolId) {
-      if (reason || !window) blockedSpools.add(job.spoolId);
-      else slots.set(job.spoolId, [window]);
-      grams.set(job.spoolId, Math.max(0, (grams.get(job.spoolId) ?? 0) - positive(job.gramsPlanned)));
+    for (const id of feeds(job)) {
+      if (reason || !window) blockedSpools.add(id);
+      else slots.set(id, [window]);
     }
+    for (const [id, g] of reserviert(job)) grams.set(id, Math.max(0, (grams.get(id) ?? 0) - g));
     return { job, window, ready: false, reason };
   });
 
   const queue = waiting.map((job): Druckfenster => {
-    const { printerId, spoolId } = job;
+    const { printerId } = job;
     const printer = printers.get(printerId);
     // Pausing a job does not release its reserved grams. Only moving it back or removing it does.
-    const remaining = spoolId ? grams.get(spoolId) : undefined;
-    if (spoolId && remaining !== undefined) grams.set(spoolId, Math.max(0, remaining - positive(job.gramsPlanned)));
+    // A print with several spools needs every one of them: one that is missing or short holds it back.
+    const rollen = [...reserviert(job)].map(([id, need]) => ({ id, need, remaining: grams.get(id) })), ohne = teileVon(job).some(x => !x.spoolId && positive(x.grams) > 0);
+    for (const x of rollen) if (x.remaining !== undefined) grams.set(x.id, Math.max(0, x.remaining - x.need));
     const block = (reason: string): Druckfenster => {
       held.add(printerId);
       return { job, ready: false, reason };
@@ -105,23 +116,23 @@ export function druckplan({ devices, prints, spools, laeufe }: Werkstatt, now: n
     if (printer.status === 'wartung') return block('Drucker in Wartung');
     if (held.has(printerId)) return block('Vorheriger Druck offen');
     if (printer.status === 'druckt' && !printerEnd.has(printerId)) return block('Drucker belegt · Ende offen');
-    if (spoolId && weg.has(spoolId)) return block(ROLLE_WEG);
+    if (rollen.some(x => weg.has(x.id))) return block(ROLLE_WEG);
     if (!duration(job)) return block('Dauer fehlt');
-    if (spoolId && remaining === undefined) return block('Rolle fehlt');
-    if (spoolId && blockedSpools.has(spoolId)) return block('Rolle belegt · Ende offen');
-    if (remaining !== undefined && remaining < job.gramsPlanned) {
-      const missing = job.gramsPlanned - remaining;
+    if (rollen.some(x => x.remaining === undefined)) return block('Rolle fehlt');
+    if (rollen.some(x => blockedSpools.has(x.id))) return block('Rolle belegt · Ende offen');
+    const knapp = rollen.find(x => (x.remaining ?? 0) < x.need);
+    if (knapp) {
+      const missing = knapp.need - (knapp.remaining ?? 0);
       return block(fmtGrams(missing) + (missing === 1 ? ' fehlt' : ' fehlen') + ' auf der Rolle');
     }
 
     const earliest = printerEnd.get(printerId) ?? now;
-    const used = spoolId ? slots.get(spoolId) ?? [] : [];
-    const window = freeSlot(used, earliest, duration(job));
+    const window = freeSlot(gemeinsam(rollen.map(x => slots.get(x.id) ?? [])), earliest, duration(job));
     if (!window) return block('Dauer prüfen');
-    if (spoolId) slots.set(spoolId, used);
+    for (const x of rollen) slots.set(x.id, gemeinsam([slots.get(x.id) ?? [], [window]]));
     printerEnd.set(printerId, window.end);
     const reason = window.start > earliest ? 'Verschoben · Rolle zuerst anderweitig belegt'
-      : !spoolId && job.gramsPlanned > 0 ? 'Keine Rolle zugeordnet'
+      : ohne ? 'Keine Rolle zugeordnet'
       // (round 3) overdue maintenance warns, it does not block: a start entered here only records what happened at the printer
       : printer.maintenance.some(m => ueberfaellig(m, now)) ? WARTUNG_UEBER
       : printer.maintenance.some(m => ueberfaellig(m, window.end)) ? 'Wartung vor Druckende fällig' : undefined;

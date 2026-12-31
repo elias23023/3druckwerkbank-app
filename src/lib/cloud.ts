@@ -8,7 +8,10 @@
  * chosen at build time with VITE_API. The variable switches nothing any more; the git history has the old way.)
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { setAnderesFenster, storeWriteFailed, useStore } from '../store';
+import { abgleichBeleg, setAnderesFenster, storeWriteFailed, useStore } from '../store';
+import { dropNotes, followed } from './abgleichNotiz';
+import { heardServer } from './serverzeit';
+import { gehoert, ohneMarke } from './speicher';
 import type { PersistedState } from '../types';
 import { isDemo, storageName } from './workspace';
 import { istGrafikwahl } from './geraetegrafik';
@@ -27,9 +30,10 @@ const API = '/api';
  * "Failed to fetch": the error carries a German sentence and `kind` 'netz' (no `status`).
  */
 async function call<T = Record<string, unknown>>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
-  let r: Response;
-  try { r = await fetch(`${API}${path}`, { method: init?.method ?? (init?.json !== undefined ? 'POST' : 'GET'), credentials: 'same-origin', headers: init?.json !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: init?.json !== undefined ? JSON.stringify(init.json) : undefined }); }
+  let r: Response; const asked = Date.now();
+  try { r = await fetch(`${API}${path}`, { method: init?.method ?? (init?.json !== undefined ? 'POST' : 'GET'), credentials: 'same-origin', headers: init?.json !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: init?.json !== undefined ? JSON.stringify(init.json) : undefined, ...(init?.keepalive ? { keepalive: true } : {}) }); }
   catch { lost(); throw Object.assign(new Error(NETZ), { kind: 'netz' }); }
+  heardServer(r.headers?.get('Date'), asked, Date.now());
   let j: Record<string, unknown> | null = null;
   try { j = await r.json(); } catch { j = null; }
   if (!j || typeof j !== 'object') { // the page of the app instead of the server (200: a static copy without a server), or the page of a proxy in front of a server that is down (5xx)
@@ -268,9 +272,15 @@ export function saveWarning(): string | null {
 }
 
 // ---- The copy on this device when the account leaves (sign-out with a foreign workshop open, deleting the account) ----
-const LIVE_META = '3druckwerkbank:live'; // the same key as META_KEY in src/lib/live.ts: which workshop the copy in this browser belongs to
+const LIVE_META = '3druckwerkbank:live'; // the record of the sync: which workshop the copy in this browser belongs to. Removed through `dropSyncMarks` only
 const ECHT_KEY = '3druckwerkbank:echt:v1';
 const MERK_KEY = '3druckwerkbank:einlesen'; // the same key as in src/lib/dateienZurueck.ts: which files of a backup are stored already
+/** The copy in this browser belongs to no account any more: the record of the sync goes, the mark in the stored workshop, and what closed windows had left to send (src/lib/abgleichNotiz.ts). */
+function dropSyncMarks() {
+  dropNotes(); abgleichBeleg.setze(null);
+  if (!isDemo) return;
+  try { localStorage.removeItem(LIVE_META); const t = localStorage.getItem(ECHT_KEY); if (t && gehoert(t)) localStorage.setItem(ECHT_KEY, ohneMarke(t)); } catch { /* no storage */ }
+}
 /** The record the live sync left here: it names the account (and the workshop) the copy in this browser belongs to. */
 const copyMark = (): { userId?: unknown; wid?: unknown } | null => { try { return JSON.parse(localStorage.getItem(LIVE_META) ?? 'null') as { userId?: unknown; wid?: unknown } | null; } catch { return null; } };
 let copyRemoved = false;
@@ -298,7 +308,7 @@ async function foreignCopy(): Promise<boolean> {
 export async function clearDeviceCopy(all = true): Promise<boolean> {
   if (auth.user) return false;
   if (liveLoaded) { try { (await liveMod()).stop(); } catch { /* nothing runs */ } }
-  try { for (const k of all ? [LIVE_META, META_KEY, BACKUP_KEY, KONTO_KEY, MERK_KEY] : [LIVE_META]) localStorage.removeItem(k); } catch { /* no storage */ }
+  dropSyncMarks(); try { if (all) for (const k of [META_KEY, BACKUP_KEY, KONTO_KEY, MERK_KEY]) localStorage.removeItem(k); } catch { /* no storage */ }
   if (all && auth.last) setAuth({ last: null });
   if (isDemo) { try { localStorage.removeItem(ECHT_KEY); } catch { /* no storage */ } return true; } // the example is open: the other workspace is only a stored text
   const s = useStore.getState(); const empty = makeEmptySeed();
@@ -337,7 +347,7 @@ export async function deleteAccount(password: string): Promise<{ private: boolea
   leaving = false;
   if (r.private) { leavePrivate(); return { private: true, foreign }; }
   await forgetFiles();
-  try { for (const k of [LIVE_META, META_KEY, MERK_KEY, `3druckwerkbank:werkstatt:${account.id}`]) localStorage.removeItem(k); } catch { /* no storage */ }
+  dropSyncMarks(); try { for (const k of [META_KEY, MERK_KEY, `3druckwerkbank:werkstatt:${account.id}`]) localStorage.removeItem(k); } catch { /* no storage */ }
   if (foreign) await clearDeviceCopy(false);
   return { private: false, foreign };
 }
@@ -516,13 +526,24 @@ export function restoreBackup(): boolean {
 export async function flushSync() { if (liveLoaded) { try { await (await liveMod()).flush(); } catch { /* ignore */ } } }
 
 // Zweiter Tab ohne Konto-Abgleich: Änderungen aus dem anderen Tab übernehmen, statt sie später mit einem alten Stand zu überschreiben.
-// (Mit Konto läuft der Abgleich über den Server, sobald der Tab wieder sichtbar wird.)
+// (Mit Konto läuft der Abgleich über den Server. Only what a window WITHOUT a running sync wrote into the same workshop is taken over
+// here as well, e.g. the installed app opened without a network beside a tab from before: nobody else sends it.)
+const follow = (text: string): boolean => { if (currentUser === null) return true; const g = gehoert(text); return !!g?.frei && !!place && g.u === place.userId && g.w === place.wid; };
+/**
+ * Another window had put a workshop there that did not come from the one here, and this window has not written since: what is laid
+ * over that one later says nothing about what waits here, it never saw it (`waitingAgain` in src/lib/live.ts).
+ */
+let displaced = -1, waitingAgain: (() => () => void) | null = null;
+const takeOver = () => { const again = displaced === abgleichBeleg.geschrieben() ? waitingAgain?.() : undefined; displaced = -1; followed(() => { void useStore.persist.rehydrate(); }); again?.(); };
 if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
-  if (e.key !== storageName || e.newValue === null || currentUser !== null) return; // angemeldet läuft der Abgleich über den Server
-  void useStore.persist.rehydrate(); // (what was changed here and still waits to be written goes over it: src/lib/speicher.ts)
+  if (e.key !== storageName || e.newValue === null || !abgleichBeleg.verdraengt()) return;
+  let now: string | null = null; try { now = localStorage.getItem(storageName); } catch { /* no storage */ } // (the event may be older than what stands there)
+  if (now === null) return;
+  if (!follow(now)) displaced = abgleichBeleg.geschrieben();
+  else takeOver(); // (what was changed here and still waits to be written goes over it: src/lib/speicher.ts)
 });
 // The same when this window finds the other one's text before it heard of it.
-setAnderesFenster(() => { if (currentUser !== null) return false; void useStore.persist.rehydrate(); return true; });
+setAnderesFenster((text) => { if (!follow(text)) return false; takeOver(); return true; }, () => currentUser === null);
 
 // ---- Vollständige Sicherung (server/sicherung.js) ----
 export interface SicherungStand { last: { at: string; bytes: number; files: number } | null; files: number; bytes: number; running: boolean }
@@ -555,4 +576,4 @@ export function stopSync() {
 let liveLoaded = false;
 let livePending: (() => boolean) | undefined;
 const liveMod = () => import('./live');
-export const internals = { call, hash, hasData, snapshot, backupLocal, setPlace: (p: Place | null) => { place = p; }, setSync, getSync: () => syncState, leaving: () => leaving, signedOut: sessionEnded }; // a session that ended elsewhere ("Überall abmelden", expired): said once; on a private site the workshop must not stay on the screen
+export const internals = { setWaitingAgain: (fn: () => () => void) => { waitingAgain = fn; }, call, hash, hasData, snapshot, backupLocal, setPlace: (p: Place | null) => { place = p; }, setSync, getSync: () => syncState, leaving: () => leaving, signedOut: sessionEnded }; // a session that ended elsewhere ("Überall abmelden", expired): said once; on a private site the workshop must not stay on the screen

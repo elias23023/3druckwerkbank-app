@@ -126,7 +126,7 @@ async function open(url, { kind, lk, format = '2000', netz = '', zeit = 0, stopp
 
 const rows = [];   // { app, drossel, art, visit, ...change }
 const BAR = { handy: '.m-tabs button', desktop: '.dock button' }, SCENE = { handy: '.m-bg img', desktop: '.land img' };
-const ORDER = { handy: ['Heute', 'Projekte', 'Material', 'Mehr', 'Start'], desktop: ['Heute', 'Projekte', '3D-Druck', 'Material', 'Wetter', 'Archiv', 'Start'] };
+const ORDER = { handy: ['Heute', 'Projekte', 'Wetter', 'Mehr', 'Start'], desktop: ['Heute', 'Projekte', '3D-Druck', 'Material', 'Wetter', 'Archiv', 'Start'] };
 async function series(kind, name, url, lk, d, extra) {
   const tag = lk === '' ? ' ohne Look' : extra.stopped ? ' gestoppt' : '';
   for (let run = 0; run < laeufe; run++) {

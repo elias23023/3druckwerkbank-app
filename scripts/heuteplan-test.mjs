@@ -58,13 +58,16 @@ ok('the row of a project date leads to its project, the maintenance row to its d
 ok('the empty workshop: nothing comes up', ansteht({ appointments: [], projects: [], wartung: [] }, NOW).length === 0);
 
 // ---- the sentence of the day ----
-ok('an overdue task speaks first', tagessatz({ tasks: liste, prints: [] }, NOW) === 'Überfällig seit 2 h: ueber.', tagessatz({ tasks: liste, prints: [] }, NOW));
-ok('then the next task of today with its distance', tagessatz({ tasks: [task('Rolle holen', { due: iso(at(13, 40)) })], prints: [] }, NOW) === 'Als Nächstes: Rolle holen (in 1 h).', tagessatz({ tasks: [task('Rolle holen', { due: iso(at(13, 40)) })], prints: [] }, NOW));
+ok('something is overdue: how much, not the row that stands right below', tagessatz({ tasks: liste, prints: [] }, NOW) === 'Eine Aufgabe ist überfällig, zwei sind heute noch dran.', tagessatz({ tasks: liste, prints: [] }, NOW));
+ok('two for today: how many, and when the last one is', tagessatz({ tasks: [task('a', { due: iso(at(13, 40)) }), task('b', { due: iso(at(16, 10)) })], prints: [] }, NOW) === 'Zwei Aufgaben für heute, die letzte um 16:10.');
+ok('the running print speaks before the tasks, a result to book before the running print', tagessatz({ tasks: liste, prints: [] }, NOW, { druck: 'X.' }) === 'X.' && tagessatz({ tasks: liste, prints: [druck('Clip', { resultDue: true })] }, NOW, { druck: 'X.' }).startsWith('„Clip“'));
+ok('the greeting never repeats the first row of the list', [liste, [task('Rolle holen', { due: iso(at(13, 40)) })], [task('Bits sortieren')]].every((t) => !tagessatz({ tasks: t, prints: [] }, NOW).includes(tagesAufgaben(t, NOW).zeilen[0].t.title)));
+ok('then the one task of today', tagessatz({ tasks: [task('Rolle holen', { due: iso(at(13, 40)) })], prints: [] }, NOW) === 'Heute steht nur eine Aufgabe an, bis 13:40.', tagessatz({ tasks: [task('Rolle holen', { due: iso(at(13, 40)) })], prints: [] }, NOW));
 ok('a print whose time is up comes before the tasks', tagessatz({ tasks: liste, prints: [druck('Clip', { resultDue: true })] }, NOW).startsWith('„Clip“ ist fertig gedruckt'));
 ok('but not while its printer still works on it', tagessatz({ tasks: [], prints: [druck('Clip', { resultDue: true })] }, NOW, { amWerk: new Set(['Clip']) }) === 'Heute ist ein guter Tag, etwas zu erschaffen.' && tagessatz({ tasks: [], prints: [druck('Clip', { resultDue: true })] }, NOW, { amWerk: new Set(['andere']) }).startsWith('„Clip“ ist fertig'));
-ok('a task without a date by day', tagessatz({ tasks: [task('Bits sortieren')], prints: [] }, NOW) === 'Als Nächstes: Bits sortieren.');
+ok('a task without a date by day', tagessatz({ tasks: [task('Bits sortieren')], prints: [] }, NOW) === 'Für heute ist nichts fällig. Such dir etwas aus.');
 ok('in the evening the Tagwerk speaks when nothing is due any more', tagessatz({ tasks: [task('Bits sortieren')], prints: [] }, at(19), { abend: 'Ein Druck fertig.' }) === 'Ein Druck fertig.');
-ok('but not while something is overdue', tagessatz({ tasks: liste, prints: [] }, at(19), { abend: 'Ein Druck fertig.' }).startsWith('Überfällig'));
+ok('but not while something is overdue', tagessatz({ tasks: liste, prints: [] }, at(19), { abend: 'Ein Druck fertig.' }).includes('überfällig'));
 ok('everything ticked today', tagessatz({ tasks: [task('a', { done: true, doneAt: iso(at(9)) })], prints: [] }, NOW) === 'Alles erledigt für heute.');
 ok('the empty workshop by day and at night: no praise of the day at 21:30', tagessatz({ tasks: [], prints: [] }, NOW) === 'Heute ist ein guter Tag, etwas zu erschaffen.' && tagessatz({ tasks: [], prints: [] }, at(21, 30)) === 'Die Werkstatt ruht. Morgen geht es weiter.' && tagessatz({ tasks: [], prints: [] }, at(8)) === 'Ein guter Morgen, um etwas anzufangen.');
 
@@ -125,10 +128,10 @@ ok('store: toggleTask runs over hake(), postponeTask over aufMorgen() and sets n
 ok('store: the hints of the ticks come from hakenHinweis() and wartungHinweis()', /undoable\(hakenHinweis\(t, get\(\)\.spools\)/.test(store) && /undoable\(wartungHinweis\(m\.title\)/.test(store));
 ok('Heute: no "Auf morgen" button on a drying', /z\.lage === 'spaeter' \|\| !verschiebbar\(t\) \? null : <button[^>]*heute-zeile__morgen/.test(welt));
 ok('Heute: "Druck neu planen" hands the failed print to the form (vorlage)', /s\.art === 'planen'\) openSheet\(\{ kind: 'neuerDruck', projectId: p\.id, vorlage: s\.printId \}\)/.test(welt));
-ok('Heute: the line for a new task is only cleared when a task was made (a reader keeps the words)', /const vor = useStore\.getState\(\)\.tasks;[^;]*addTask\([^;]*; if \(useStore\.getState\(\)\.tasks !== vor\) setText\(''\)/.test(welt));
+ok('Heute: the line for a new task is only cleared when a task was made (a reader keeps the words)', /const vor = useStore\.getState\(\)\.tasks;[^;]*addTask\([^;]*; if \(useStore\.getState\(\)\.tasks !== vor\) \{ setText\(''\)/.test(lies('src/ui/AufgabeNeu.tsx')));
 ok('band of the day: a late date goes through spaetWort(), nothing lowers the whole text', band.includes('spaetWort(k.wann)') && !/wann\.toLowerCase\(\)/.test(band + welt));
 ok('band of the day: the weather only from a forecast that reaches now, never the stored "current"', band.includes('laufendeStunde(d.hourly, t)') && band.includes('hasPlace(s.location)') && !/\.current\.(temp|code)/.test(band));
-ok('Heute and the card of the day: the weather of now comes from jetztWerte(), never from the stored "current"', welt.includes('jetztWerte(weather?.data, jetzt)') && karte.includes('jetztWerte(weather?.data, now)') && !/weather\.data\.current/.test(welt) && !/weather\.data\.current/.test(karte));
+ok('Heute and the card of the day: the weather of now comes from jetztWerte(), never from the stored "current"', welt.includes('jetztWerte(weather?.data, jetzt)') && /jetztWerte\((weather\?\.)?data, now\)/.test(karte) && !/weather\.data\.current/.test(welt) && !/weather\.data\.current/.test(karte));
 const nackt = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/var\(--[\w-]+,\s*(?:#[0-9a-f]{3,8}|rgba?\([^)]*\))\s*\)/gi, 'var()').match(/#[0-9a-f]{3,8}\b|rgba?\(/gi);
 ok('heute.css: no bare colour literal (colours live in the look; a literal only as the fallback of a var())', !nackt, J(nackt));
 ok('heute.css: the prints field is bounded and scrolls, so the weather below it stays', /\.panel\.heute-drucke \{ flex: 0 0 auto; max-height: 62%; \}/.test(css) && /\.panel\.heute-drucke > \.panel__body \{[^}]*overflow-y: auto/.test(css));

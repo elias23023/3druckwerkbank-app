@@ -78,11 +78,6 @@
    (its night is a veil over its own picture and was not measured). */
 :root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"][data-night="true"] { --wg-glas: .74; }
 
-/* ---- Runde 3: heute ---- */
-/* The season on the desktop's card of the day only says something (no click, no way anywhere): it stands flat beside the
-   solar window, which is a tile because it leads to the weather. The look paints every .tk-fact as a pill; this one not. */
-:root [data-wasser] .tk.tk .tk-facts .tk-fact.tk-fact.tk-fact--still { background: none !important; box-shadow: none !important; }
-
 /* ---- Runde 3: wetter ---- */
 /* The ground of a weather hint (the line in "Aktuell", the rows in the phone's first card): amber for a warning, blue for
    a note. Dark tone = the tints of .alert as they were; light tone = the ink of the sign (--wx-blitz, --wx-regen), thin,
@@ -223,3 +218,50 @@
 [data-wasser="mobil"] .m-main > .btn.btn.btn.btn--ghost:not(.btn--icon) { background: rgba(var(--day-base), .82) !important; color: var(--day-ink) !important; text-shadow: none !important; }
 /* sunrise and sunset stand where the band of the day changes its colour: their own small ground, the same in both tones */
 [data-wasser] .tb-sonne.tb-sonne { padding: 0 6px; border-radius: 999px; background: rgba(20, 30, 66, .82); color: #fff; text-shadow: none; }
+
+/* ---- Runde 5: tageskarte ---- */
+/* The strip of clouds under the sun's way (src/ui/Tageskarte.tsx gives the pictures, src/styles/runde/tageskarte.css the place).
+   Light tone: the picture as it is, by night the dawn, so the card stays light. Dark tone: a little deeper, so the curve shines. */
+:root [data-wasser] .tk .tk-day__bild::before { filter: brightness(.82) saturate(1.1); opacity: .92; }
+:root[data-wa-ton="klar"] [data-wasser] .tk .tk-day__bild::before { background-image: var(--tk-wolken-hell); filter: none; opacity: .95; }
+/* The film of the sky: its sun, moon or cloud stands top right and is seen there; under clock and words it goes back behind a veil in
+   the colour of the card. Light tone: the films are photographs of a grey-blue sky, so they are drawn lighter and only on the right,
+   the left half is the clear glass of the card. */
+:root [data-wasser] .tk .tk-himmel__weit { mask-image: linear-gradient(180deg, black 4%, #000b 41%, transparent 86%); }
+:root [data-wasser] .tk .tk-himmel::after {
+  background: radial-gradient(ellipse 60% 51% at 15% 23%, rgba(var(--day-base), .87), rgba(var(--day-base), .49) 65%, transparent),
+    radial-gradient(ellipse 48% 32% at 85% 34%, rgba(var(--day-base), .86) 7%, rgba(var(--day-base), .62) 46%, transparent 87%),
+    linear-gradient(180deg, transparent 43%, rgba(var(--day-base), .71) 78%, rgba(var(--day-base), .32));
+}
+:root[data-wa-ton="klar"] [data-wasser] .tk .tk-himmel__weit { filter: brightness(1.28) saturate(1.25) contrast(.92); mask-image: radial-gradient(ellipse 78% 74% at 84% 12%, black 22%, #0008 62%, transparent); }
+:root[data-wa-ton="klar"] [data-wasser] .tk .tk-himmel::after {
+  background: radial-gradient(ellipse 70% 58% at 12% 26%, rgba(var(--day-base), .8) 30%, transparent),
+    radial-gradient(ellipse 46% 30% at 86% 42%, rgba(var(--day-base), .72) 12%, transparent),
+    linear-gradient(180deg, rgba(var(--day-base), .2), rgba(var(--day-base), .5) 55%, rgba(var(--day-base), .7) 80%, rgba(var(--day-base), .36));
+}
+:root[data-wa-ton="klar"] [data-wasser] .tk .tk-himmel:is([data-weather="regen"], [data-weather="gewitter"], [data-weather="schnee"]) .tk-himmel__weit { filter: brightness(1.24) saturate(.7) contrast(.92); }
+
+/* ---- Runde 5: handy ---- */
+:root[data-mehr-kontrast][data-wa-ton="klar"] [data-wasser="mobil"] { --jz-faellig: #6b3300; }
+/* What a pulled row of a task will do: green to the right, amber to the left, each with ink that reads on it in both tones. */
+[data-wasser="mobil"] { --m-linie: rgba(255, 255, 255, .15); --m-fach: 255, 255, 255; }
+:root[data-wa-ton="klar"] [data-wasser="mobil"] { --m-linie: rgba(16, 44, 66, .16); --m-fach: 20, 60, 90; }
+[data-wasser="mobil"] .m-wisch__grund > span:first-child { background: #1d7a48; color: #fff; }
+[data-wasser="mobil"] .m-wisch__grund > span:last-child { background: #f2b04c; color: #2c1a02; }
+/* the tiles of the sheet „Neu“ and the round + beside the bar */
+[data-wasser="mobil"] .m-neu .m-kachel.m-kachel { background: var(--wg-platte, rgba(255, 255, 255, .12)); box-shadow: var(--wg-rand, inset 0 0 0 1px rgba(255, 255, 255, .2)); color: var(--day-ink); }
+[data-wasser="mobil"] .m-neu .m-kachel > span { color: var(--day-soft); }
+[data-wasser="mobil"] .m-neu .m-kachel > .ico { color: var(--day-warm); }
+/* (the stuff of the bar beside it: the same layers as .glass.m-tabs in kristall.css) */
+:root [data-wasser="mobil"] .glass.m-neu-knopf.m-neu-knopf {
+  background: radial-gradient(ellipse at 12% -50%, #fff4, transparent 56%), linear-gradient(128deg, rgba(var(--k-wasser), .09), transparent 40%, rgba(var(--k-licht), .1)), rgba(var(--k-basis), var(--k-feld)) !important;
+  color: var(--day-warm); box-shadow: var(--k-saum) !important; -webkit-backdrop-filter: var(--k-filter) !important; backdrop-filter: var(--k-filter) !important;
+}
+:root [data-wasser="mobil"] .m-kacheln .m-kachel > span[data-warn] { color: var(--jz-faellig); }
+[data-wasser="mobil"] .m-main > .m-leise { background: rgba(var(--day-base), .72); color: var(--day-ink); }
+
+/* ---- Runde 5: glas ---- light glass on the phone. Its pictures lie close behind the cards (dark water, wood, rock): a little more
+   mist in the pane and less colour, else the brown of the shore shone green through the shelf. ("Mehr Kontrast" keeps its closed panes.) */
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"] { --wg-glas: .76; --k-filter: blur(14px) saturate(1.5) contrast(.55) brightness(1.5); }
+/* on the desktop by day the same for the fields that hang over the mountains (Wetter, Für die Werkstatt, Dein Jahr), so they are as light as the ones over the clouds */
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) { --wg-glas: .75; --k-filter: blur(14px) saturate(1.7) contrast(.55) brightness(1.47); }

@@ -118,23 +118,27 @@ export function ansteht(w: { appointments: readonly Appointment[]; projects: rea
 
 /**
  * One sentence for the greeting. `abend`: what the Tagwerk says about the day (src/lib/tagwerk.ts, `tagwerk().satz`), handed in
- * from 18:00 on; it speaks when nothing is overdue and nothing is due any more today.
+ * from 18:00 on; it speaks when nothing is overdue and nothing is due any more today. `druck`: when the running print is done, as a sentence.
+ * The tasks stand right below with their hours: the greeting never repeats their first row, it says how much the day holds.
  */
-export function tagessatz(w: { tasks: readonly Task[]; prints: readonly PrintJob[]; appointments?: readonly Appointment[] }, now: Date, o: { abend?: string; /** prints their printer still works on (`laeufe`, src/lib/tagwerk.ts): not finished, whatever the estimate says */ amWerk?: ReadonlySet<string> } = {}): string {
+export function tagessatz(w: { tasks: readonly Task[]; prints: readonly PrintJob[]; appointments?: readonly Appointment[] }, now: Date, o: { abend?: string; druck?: string; /** prints their printer still works on (`laeufe`, src/lib/tagwerk.ts): not finished, whatever the estimate says */ amWerk?: ReadonlySet<string> } = {}): string {
   const std = now.getHours();
   const wartet = w.prints.find((p) => p.status === 'läuft' && p.resultDue && !o.amWerk?.has(p.id));
   if (wartet) return `„${wartet.name}“ ist fertig gedruckt und wartet auf sein Ergebnis.`;
-  const a = tagesAufgaben(w.tasks, now), erste = a.zeilen[0];
-  if (erste?.lage === 'ueber') return `Überfällig ${erste.wann}: ${erste.t.title}.`;
+  const a = tagesAufgaben(w.tasks, now), nochHeute = a.zeilen.filter((z) => z.lage === 'heute'), letzte = nochHeute[nochHeute.length - 1];
   // (an appointment with an hour today that comes before the next task is what comes next)
   const termin = (w.appointments ?? []).flatMap((x) => { const l = terminLage(x, now); return l && !l.late && !x.allDay && l.at > now.getTime() && l.at < mitternacht(now, 1) ? [{ titel: x.title, at: l.at }] : []; }).sort((x, y) => x.at - y.at)[0];
-  if (termin && !(erste?.lage === 'heute' && (erste.at ?? 0) <= termin.at)) return `Als Nächstes: ${termin.titel} (${abstand(termin.at, now.getTime())}).`;
-  if (erste?.lage === 'heute') return `Als Nächstes: ${erste.t.title} (${abstand(erste.at ?? 0, now.getTime())}).`;
+  if (termin) return `${nochHeute.length && (nochHeute[0].at ?? 0) <= termin.at ? 'Heute noch' : 'Als Nächstes'}: ${termin.titel} (${abstand(termin.at, now.getTime())}).`;
+  if (o.druck) return o.druck;
+  if (a.ueber) return `${ANZAHL[a.ueber] ?? a.ueber} ${a.ueber === 1 ? 'Aufgabe ist' : 'Aufgaben sind'} überfällig${letzte ? `, ${`${ZAHL[nochHeute.length] ?? nochHeute.length} ${nochHeute.length === 1 ? 'ist' : 'sind'} heute noch dran`}` : ''}.`;
+  if (letzte) return nochHeute.length === 1 ? `Heute steht nur eine Aufgabe an, bis ${uhr.format(letzte.at)}.` : `${ANZAHL[nochHeute.length] ?? nochHeute.length} Aufgaben für heute, die letzte um ${uhr.format(letzte.at)}.`;
   if (std >= 18 && o.abend) return o.abend;
-  if (erste && std >= 5 && std < 21) return `Als Nächstes: ${erste.t.title}.`;
-  if (!erste && heuteErledigt(w.tasks, now).length) return 'Alles erledigt für heute.';
+  if (a.offen && std >= 5 && std < 21) return 'Für heute ist nichts fällig. Such dir etwas aus.';
+  if (!a.offen && heuteErledigt(w.tasks, now).length) return 'Alles erledigt für heute.';
   return std < 5 || std >= 21 ? 'Die Werkstatt ruht. Morgen geht es weiter.' : std < 11 ? 'Ein guter Morgen, um etwas anzufangen.' : std < 18 ? 'Heute ist ein guter Tag, etwas zu erschaffen.' : 'Ein ruhiger Abend in der Werkstatt.';
 }
+
+const ANZAHL = ['', 'Eine', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs', 'Sieben', 'Acht', 'Neun', 'Zehn', 'Elf', 'Zwölf'], ZAHL = ANZAHL.map((x) => x.toLowerCase());
 
 export interface Naechstes { key: string; art: 'druck' | 'termin' | 'wartung' | 'aufgabe' | 'projekt'; at: number; /** "Jetzt", "14:20", "Morgen", "16.11." */ t: string; text: string }
 /**

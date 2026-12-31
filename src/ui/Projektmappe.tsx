@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import type { DetailTab } from '../forms/ProjektDetail';
-import { fmtDate } from '../lib/format';
-import { projektmappe, type Fach } from '../lib/projektmappe';
+import { fmtDate, kurzTag } from '../lib/format';
+import { modellquelle, projektmappe, type Fach } from '../lib/projektmappe';
 import { useStore } from '../store';
 import type { Project } from '../types';
-import { IFile, IGit, IHistory, IList, IPlus, ISparkle, IWrench } from './Icons';
+import { ICube, IFile, IGit, IHistory, IList, IPlus, ISparkle, IWrench } from './Icons';
 import { useNurLesen } from './Lesen';
 import { useProjektverlauf } from './Projekttagebuch';
 
@@ -17,9 +17,11 @@ const REIHE: Fach[] = ['notizen', 'versionen', 'dateien', 'werkzeuge'];
 export function Mappenzeilen({ p }: { p: Project }) {
   const devices = useStore((s) => s.devices), openSheet = useStore((s) => s.openSheet);
   const verlauf = useProjektverlauf(p).filter((h) => h.type !== 'aufgabe' && h.type !== 'bild' && h.at);   // (the diary's line names what happened; tasks and pictures have their own fields)
+  const quelle = modellquelle(p);
   return (
     <div className="mappe">
-      {projektmappe(p, devices, verlauf, (iso) => fmtDate(iso).slice(0, 6)).zeilen.map((z) => (
+      {quelle ? <a className="mappe__zeile mappe__zeile--weg" href={quelle.url} target="_blank" rel="noreferrer noopener" title="Seite des Modells in einem neuen Fenster"><ICube aria-hidden /><span className="mappe__was">Modell</span><span className="mappe__text">{quelle.name} ↗</span>{quelle.lizenz ? <span className="mappe__neben ellipsis">{quelle.lizenz}</span> : null}</a> : null}
+      {projektmappe(p, devices, verlauf, (iso) => kurzTag(iso)).zeilen.map((z) => (
         <button key={z.fach} type="button" className="mappe__zeile" data-fach={z.fach} onClick={() => openSheet({ kind: 'projektDetail', projectId: p.id, tab: REITER[z.fach] })}>
           {ZEICHEN[z.fach]}<span className="mappe__was">{z.label}</span>
           <span className={`mappe__text${z.lang ? ' mappe__text--lang' : ''}`}>{z.text}</span>

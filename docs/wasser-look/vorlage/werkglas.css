@@ -19,8 +19,8 @@
   --wg-wasser: #2c666f;
   --wg-perle: #184858;
   --wg-spur: #34496726;
-  --wg-grund: 240,248,251;
-  --wg-mulde: rgba(182,207,222,.28);
+  --wg-grund: 249,252,254;
+  --wg-mulde: rgba(160,200,224,.2);
   --wg-rand: inset 0 1.5px 1px white, inset 1px 0 1px #fffa, inset -1px -1px 1px #55759455,
     inset 0 -4px 7px -4px #9dc2d161, inset 0 0 0 1px #41546b30, 0 5px 10px -6px #19344a66;
 }

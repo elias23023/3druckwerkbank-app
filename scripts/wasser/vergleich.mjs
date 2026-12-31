@@ -135,7 +135,7 @@ async function app() {
     const name = `app-${ton}`; if (!only(name)) continue;
     await pair(name, (look) => s.app({ look, ton, reduced: true, zeit: ZEIT }), [
       ['start', (h) => h.go('#/start')], ['heute', (h) => h.go('#/heute')], ['projekte', (h) => h.go('#/projekte')], ['projekt', (h) => h.project()],
-      ['material', (h) => h.go('#/material')], ['mehr', (h) => h.go('#/druck')], ['wetter', (h) => h.go('#/wetter')], ['archiv', (h) => h.go('#/archiv')],
+      ['material', (h) => h.go('#/material')], ['mehr', (h) => h.go('#/mehr')], ['wetter', (h) => h.go('#/wetter')], ['archiv', (h) => h.go('#/archiv')],
       ['bogen-projekt', (h) => h.sheet('projekt')], ['bogen-rolle', async (h) => { await h.closeSheet(); await h.sheet('rolle'); }], ['bogen-einstellungen', async (h) => { await h.closeSheet(); await h.sheet('einstellungen'); }],
       ['bogen-konto', async (h) => { await h.closeSheet(); await h.sheet('konto'); }], ['bogen-hinweise', async (h) => { await h.closeSheet(); await h.sheet('hinweise'); }],
       ['suche', async (h) => { await h.closeSheet(); await h.sheet('suche'); await h.page.keyboard.type('sens'); await h.page.waitForTimeout(600); }],
@@ -256,10 +256,10 @@ async function stile() {
       const name = `stile-app-${ton}`; if (!only(name)) continue;
       const hs = []; for (const look of [a.alt, a.neu]) hs.push(await s.app({ look, ton, reduced, zeit: ZEIT })); hs.forEach(sayLook);
       for (const h of hs) await h.page.evaluate(PAGE_LIB);
-      const screens = [['start', (h) => h.go('#/start')], ['heute', (h) => h.go('#/heute')], ['projekte', (h) => h.go('#/projekte')], ['projekt', (h) => h.project()], ['material', (h) => h.go('#/material')], ['mehr', (h) => h.go('#/druck')],
+      const screens = [['start', (h) => h.go('#/start')], ['heute', (h) => h.go('#/heute')], ['projekte', (h) => h.go('#/projekte')], ['projekt', (h) => h.project()], ['material', (h) => h.go('#/material')], ['mehr', (h) => h.go('#/mehr')],
         ['bogen-projekt', (h) => h.sheet('projekt')], ['bogen-projekt 2', async (h) => { await h.page.locator('.sheet .input').first().fill('Halter'); await h.page.locator('.sheet__foot .btn', { hasText: 'Weiter' }).click(); await h.page.waitForTimeout(700); }],
         ['bogen-einstellungen', async (h) => { await h.closeSheet(); await h.sheet('einstellungen'); }], ['bogen-konto', async (h) => { await h.closeSheet(); await h.sheet('konto'); }], ['bogen-hinweise', async (h) => { await h.closeSheet(); await h.sheet('hinweise'); }],
-        ['bogen-neue-rolle', async (h) => { await h.closeSheet(); await h.sheet('neuerolle'); }], ['bogen-geraete', async (h) => { await h.closeSheet(); await h.go('#/druck'); await h.page.locator('.m-main [aria-label^="Drucker & Warteschlange"]').first().click(); await h.page.waitForTimeout(900); }],
+        ['bogen-neue-rolle', async (h) => { await h.closeSheet(); await h.sheet('neuerolle'); }], ['bogen-geraete', async (h) => { await h.closeSheet(); await h.go('#/mehr'); await h.page.locator('.m-kachel', { hasText: 'Geräte' }).click(); await h.page.waitForTimeout(900); }],
         ['suche', async (h) => { await h.closeSheet(); await h.sheet('suche'); await h.page.keyboard.type('sens'); await h.page.waitForTimeout(600); }], ['hinweis', async (h) => { await h.page.keyboard.press('Escape'); await h.page.waitForTimeout(300); await h.sheet('toast'); }]];
       for (const [scr, fn] of screens) {
         for (const h of hs) { try { await fn(h); } catch (e) { say(`!! ${scr}: ${String(e).split('\n')[0].slice(0, 140)}`); } }

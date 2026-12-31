@@ -4,39 +4,28 @@ import { useMemo, useState } from 'react';
 import { useStore, currentTasks, activeProjects } from '../store';
 import { weich, leer } from '../ui/gehen';
 import { useShallow } from 'zustand/react/shallow';
-import { useNow, greeting, type DayPhase } from '../lib/time';
+import { useNow, greeting } from '../lib/time';
 import { fmtNum, fmtTime } from '../lib/format';
 import { wmo, hasPlace } from '../lib/weather';
 import { OrtKnopf, openPlace } from '../ui/Ort';
-import { useNurLesen, leseGrund } from '../ui/Lesen';
+import { AufgabeNeu } from '../ui/AufgabeNeu';
+import { starteDruck } from '../ui/druckStarten';
+import { SPALTE } from '../ui/spalten';
 import { PanelColumn, Panel, Check, Progress } from '../ui/Glass';
 import { WeatherIcon } from '../ui/WeatherIcon';
-import { IMoon, ICheck, IPlay, IPrinter, ISun, IWind, IDrop, IPlus, IChevR } from '../ui/Icons';
+import { ICheck, IPlay, IPrinter, ISun, IWind, IDrop, IChevR } from '../ui/Icons';
 import { navigate } from '../router';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { Abendsonne } from '../ui/Tagwerk';
 import { Tagesfeld, TerminKnopf, useTagesband } from '../ui/Tagesband';
 import { tipp } from '../ui/tipp';
-import { naechsterSchritt, type Schritt } from '../lib/naechsterSchritt';
+import { schrittreihe, type Vorhaben } from '../lib/naechste';
+import { naechsterSchritt, ruhelage } from '../lib/naechsterSchritt';
 import { useStartSperre } from '../lib/startsperre';
 import { heuteErledigt, kindWort, tagesAufgaben, tagessatz, verschiebbar, type Aufgabenzeile } from '../lib/heuteplan';
+import { laufsatz } from '../lib/startsatz';
 import { jetztWerte, regenAussicht, standText } from '../lib/wetterlage';
 import type { Project, Task } from '../types';
-
-/** The one line at the foot of the task panel: a task for today, without a project (a project's tasks are written in the project). */
-function AufgabeNeu() {
-  const [text, setText] = useState('');
-  const nurLesen = useNurLesen();   // (a member who only reads: the line says so before anything is typed, src/ui/Lesen.tsx)
-  const add = () => { const title = text.trim(); if (!title) return; const vor = useStore.getState().tasks; useStore.getState().addTask({ title, kind: 'allgemein' }); if (useStore.getState().tasks !== vor) setText(''); };   // (a reader's task is stopped by the guard of the store: the words stay in the line)
-  return (
-    <div className="heute-neu">
-      <input className="input" aria-label="Neue Aufgabe" placeholder={nurLesen ? 'Nur lesen: Aufgaben legen Eigentümer und Bearbeiter an' : 'Aufgabe hinzufügen …'} readOnly={nurLesen} {...leseGrund(nurLesen)} value={text} enterKeyHint="done" maxLength={160}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.repeat) return; e.preventDefault(); add(); }} />
-      <button type="button" className="btn btn--icon btn--sm" title="Aufgabe hinzufügen" aria-label="Aufgabe hinzufügen" disabled={!text.trim()} onClick={add}><IPlus width={14} height={14} aria-hidden /></button>
-    </div>
-  );
-}
 
 /** One open task: the tick, the title (it opens the task list of its project), where it belongs and when it is due, "Auf morgen"
  *  (not for a drying: its hour is the end of the drying on the spool, not a plan). */
@@ -62,30 +51,32 @@ function Erledigt({ t }: { t: Task }) {
   return <div className="heute-zeile heute-zeile--erledigt"><Check on label={`${t.title}: wieder öffnen`} onClick={() => toggleTask(t.id)} /><span className="heute-zeile__text"><span className="heute-zeile__titel ellipsis">{t.title}</span></span><span className="xs muted heute-zeile__wann">{t.doneAt ? fmtTime(t.doneAt) : ''}</span></div>;
 }
 
-const RANG: Record<Schritt['art'], number> = { buchen: 0, starten: 1, aufgabe: 2, planen: 3, abschliessen: 4 };
-/** The next step of one running project, with the one button that takes it (the same ways as the head of the opened project). */
-function Schrittzeile({ p, s, haupt }: { p: Project; s: Schritt; haupt: boolean }) {
+/** The next step of one running project, with the one button that takes it (the same ways as the head of the opened project). Without a step the milestone that is open is named. */
+function Schrittzeile({ v: { p, s, ruhe }, haupt }: { v: Vorhaben<Project>; haupt: boolean }) {
   const openSheet = useStore((st) => st.openSheet); const toggleTask = useStore((st) => st.toggleTask);
   const geh = () => {
-    if (s.art === 'planen') openSheet({ kind: 'neuerDruck', projectId: p.id, vorlage: s.printId });   // ("Druck neu planen": the form opens with the failed print's fields)
+    if (!s) navigate({ world: 'projekte', projectId: p.id });
+    else if (s.art === 'planen') openSheet({ kind: 'neuerDruck', projectId: p.id, vorlage: s.printId });   // ("Druck neu planen": the form opens with the failed print's fields)
     else if (s.art === 'abschliessen') openSheet({ kind: 'abschliessen', projectId: p.id });
     else if (s.art === 'aufgabe') { if (s.taskId) toggleTask(s.taskId); }
+    else if (s.art === 'starten' && s.printId && !s.gesperrt) starteDruck(s.printId);   // (nothing is in the way: it runs with this tap)
     else if (s.printId) openSheet({ kind: 'druck', printId: s.printId });
   };
-  const knopf = s.art === 'aufgabe' ? 'Abhaken' : s.art === 'abschliessen' ? 'Abschließen' : s.titel;
+  const satz = !s ? ruhe?.satz : s.art === 'aufgabe' ? s.titel : s.hinweis;
+  const knopf = !s ? 'Öffnen' : s.art === 'aufgabe' ? 'Abhaken' : s.art === 'abschliessen' ? 'Abschließen' : s.titel;
   return (
     <div className="heute-schritt">
       <button type="button" className="heute-schritt__text" title={`${p.name} öffnen`} onClick={() => navigate({ world: 'projekte', projectId: p.id })}>
-        <b className="small ellipsis">{s.art === 'aufgabe' ? s.titel : s.hinweis}</b><span className="xs muted ellipsis">{p.name}</span>
+        <b className="small ellipsis">{p.name}</b><span className="xs muted heute-schritt__satz">{satz}</span>
       </button>
-      <button type="button" className={`btn btn--sm${haupt ? ' btn--primary' : ''}`} aria-label={`${knopf}: ${s.art === 'aufgabe' ? s.titel : p.name}`} onClick={geh}>{knopf}</button>
+      <button type="button" className={`btn btn--sm${haupt ? ' btn--primary' : ''}`} aria-label={`${knopf}: ${s?.art === 'aufgabe' ? s.titel : p.name}`} onClick={geh}>{knopf}</button>
     </div>
   );
 }
 
 /** The rows "Aufgaben heute" holds without rolling at 1920x1080 and 2000x993. */
 const ZEILEN = 6;
-export function Heute({ phase }: { phase: DayPhase }) {
+export function Heute() {
   const now = useNow(10_000);   // (Runde 3, T9) percent and rest time of a print move every ten seconds (the full minute is one of the steps); it was every second
   const { tasks, appointments, prints, projects, devices, settings, weather, spools } = useStore(useShallow((s) => ({ tasks: s.tasks, appointments: s.appointments, prints: s.prints, projects: s.projects, devices: s.devices, settings: s.settings, weather: s.weather, spools: s.spools })));
   const sperre = useStartSperre();   // (the plan of the print world decides what can start, here too)
@@ -107,10 +98,14 @@ export function Heute({ phase }: { phase: DayPhase }) {
   const printers = devices.filter((d) => d.kind === 'drucker');
   const pname = (id?: string) => projects.find((p) => p.id === id)?.name;
   const laufend = useMemo(() => activeProjects(projects).filter((p) => !p.isTemplate), [projects]);
-  // nothing prints: what each running project waits for, the most pressing first, three at most
-  const schritte = useMemo(() => (zeilen.length ? [] : laufend.map((p) => ({ p, s: naechsterSchritt(p, mine, prints, sperre) })).filter((x): x is { p: Project; s: Schritt } => !!x.s).sort((a, b) => RANG[a.s.art] - RANG[b.s.art]).slice(0, 3)), [zeilen.length, laufend, mine, prints, sperre]);
+  // nothing prints: what the running projects wait for, three at most, the one somebody last worked on before the rest (src/lib/naechste.ts)
+  const { schritte, ideen } = useMemo(() => {
+    if (zeilen.length) return { schritte: [], ideen: [] };
+    const { reihe, ideen } = schrittreihe(laufend.map((p) => { const s = naechsterSchritt(p, mine, prints, sperre), ruhe = s ? undefined : ruhelage(p, mine, prints); return { p, s, ruhe: ruhe?.milestoneId ? ruhe : undefined }; }), tasks, prints);
+    return reihe.length ? { schritte: reihe.slice(0, 3), ideen: [] } : ideen.length === 1 ? { schritte: ideen, ideen: [] } : { schritte: [], ideen };
+  }, [zeilen.length, laufend, mine, tasks, prints, sperre]);
   // a printer that is free while its next print waits: one tap enters the start (the label names the print, not only the printer)
-  const startbar = printers.filter((d) => d.status === 'bereit' && !prints.some((p) => p.printerId === d.id && p.status === 'läuft')).map((d) => ({ d, p: queued.find((p) => p.printerId === d.id) })).filter((x) => !!x.p && !sperre(x.p) && !schritte.some((z) => z.s.art === 'starten' && z.s.printId === x.p?.id)).slice(0, 1);   // (not twice: a row of "Als Nächstes" may offer this start already)
+  const startbar = printers.filter((d) => d.status === 'bereit' && !prints.some((p) => p.printerId === d.id && p.status === 'läuft')).map((d) => ({ d, p: queued.find((p) => p.printerId === d.id) })).filter((x) => !!x.p && !sperre(x.p) && !schritte.some((z) => z.s?.art === 'starten' && z.s.printId === x.p?.id)).slice(0, 1);   // (not twice: a row of "Als Nächstes" may offer this start already)
 
   // the weather right now: measured while fresh, else the running hour of the stored forecast (and the field says so), never an old value as the present
   const jetzt = useMemo(() => new Date(minute * 60_000), [minute]);
@@ -119,8 +114,7 @@ export function Heute({ phase }: { phase: DayPhase }) {
   // the day as one line at the foot: everything with an hour, day and night, rain, the solar window (src/ui/Tagesband.tsx)
   const band = useTagesband(now);
   // the greeting says the next thing; in the evening the Tagwerk speaks (what was done today)
-  const satz = useMemo(() => tagessatz({ tasks: mine, prints, appointments }, now, { abend: now.getHours() >= 18 ? tagwerk({ prints, devices }, now, { meldungen: gemeldet }).satz || undefined : undefined, amWerk: new Set(laeufe({ prints, devices }, now.getTime(), gemeldet).flatMap((l) => l.printId ?? [])) }), [mine, prints, devices, appointments, gemeldet, minute]); // eslint-disable-line react-hooks/exhaustive-deps
-  const jung = !printers.length && !laufend.length && !tasks.length && !appointments.length;   // (a workshop with nothing in it yet: the greeting is the one calm sentence)
+  const satz = useMemo(() => tagessatz({ tasks: mine, prints, appointments }, now, { druck: laufsatz(laeufe({ prints, devices }, now.getTime(), gemeldet), now.getTime()), abend: now.getHours() >= 18 ? tagwerk({ prints, devices }, now, { meldungen: gemeldet }).satz || undefined : undefined, amWerk: new Set(laeufe({ prints, devices }, now.getTime(), gemeldet).flatMap((l) => l.printId ?? [])) }), [mine, prints, devices, appointments, gemeldet, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const wo = (t: Task) => pname(t.projectId) ?? (t.deviceId ? devices.find((d) => d.id === t.deviceId)?.name : undefined) ?? kindWort(t.kind);
 
   return (
@@ -128,24 +122,12 @@ export function Heute({ phase }: { phase: DayPhase }) {
       {/* head of the world: the greeting and one sentence about what comes next (the quote of the day has its own field at the right edge) */}
       <Weltkopf title={`${greeting(now)}${settings.userName ? `, ${settings.userName}` : ''}`} sub={satz} className="feld-kopf--gruss feld-kopf--tagessatz" />
 
-      {/* the strip under the island: the hour. What comes next stands on the band at the foot; without a band it says so in one sentence */}
-      <div className="heute-time">
-        <div className="feld-etikett tagesstand">
-          <span>
-            {phase === 'nacht' || phase === 'abend' ? <IMoon aria-hidden /> : <ISun aria-hidden />}
-            {fmtTime(now)}
-          </span>
-          {band || jung ? null : <span>Heute steht nichts mit Uhrzeit an.</span>}
-        </div>
-        {band ? null : <TerminKnopf className="heute-termin-neu" />}
-      </div>
-
       {/* (30.12., wave C) the tasks have the left column to themselves: six rows and the line for a new one stand without rolling.
           The prints moved to the right, under the 3D-Druck island; the next hours of the weather went into the band at the foot. */}
-      <PanelColumn side="left" top="36.5%" bottom="29.8%" width="24.5%">
+      <PanelColumn side="left" top="36.5%" bottom="29.8%" width={SPALTE}>
       <Panel className="heute-aufgaben" title="Aufgaben heute" icon={<ICheck />} delay={120}
         right={<span className="heute-zahl xs" aria-label={`${plan.heute ? `${plan.heute} für heute, ` : ''}${plan.offen} offen`}>{plan.heute ? `${plan.heute} heute · ` : ''}{plan.offen} offen</span>}
-        foot={<><AufgabeNeu />{erledigt.length ? <button type="button" className="btn btn--sm btn--ghost heute-erledigt" aria-expanded={zeigErledigt} onClick={() => setZeigErledigt((v) => !v)}>Heute erledigt: {erledigt.length}</button> : null}</>}>
+        foot={<><AufgabeNeu />{erledigt.length ? <button type="button" className="btn btn--sm btn--ghost heute-erledigt" aria-expanded={zeigErledigt} onClick={() => setZeigErledigt((v) => !v)}>Heute erledigt: {erledigt.length}</button> : null}{/* (without a band nothing has an hour: the way to an appointment stands here then) */}{band ? null : <TerminKnopf className="heute-termin-neu" />}</>}>
         {plan.offen === 0 ? (mine.some((t) => t.done)
           ? <div {...leer()} className="heute-fertig"><Abendsonne className="heute-fertig__sonne" /><b>Alles erledigt.</b></div>
           : <p {...leer()} className="muted small">Noch keine Aufgaben. Schreib unten die erste auf, oder leg sie in einem Projekt an.</p>)
@@ -155,7 +137,7 @@ export function Heute({ phase }: { phase: DayPhase }) {
       </Panel>
       </PanelColumn>
 
-      <PanelColumn side="right" top="38%" bottom="29.8%" width="23.5%">
+      <PanelColumn side="right" top="36.5%" bottom="29.8%" width={SPALTE}>
       <Panel className="heute-drucke" title={zeilen.length ? 'Aktive Drucke' : 'Als Nächstes'} icon={zeilen.length ? <IPrinter /> : <IPlay />} delay={60}
         right={<span className="heute-kopf">
           {startbar.map(({ d, p }) => <button key={d.id} className="btn btn--sm heute-start" title={`Start eintragen: ${p?.name} auf ${d.name}`} onClick={() => startNextPrint(d.id)}><IPlay width={12} height={12} aria-hidden /><span className="ellipsis">Start: {p?.name}</span></button>)}
@@ -170,8 +152,9 @@ export function Heute({ phase }: { phase: DayPhase }) {
             </div>
           </div>
         ))}
-        {zeilen.length ? null : schritte.map(({ p, s }, i) => <Schrittzeile key={p.id} p={p} s={s} haupt={i === 0} />)}
-        {zeilen.length || schritte.length ? null : <>
+        {zeilen.length ? null : schritte.map((v, i) => <Schrittzeile key={v.p.id} v={v} haupt={i === 0} />)}
+        {ideen.length ? <div className="heute-schritt"><button type="button" className="heute-schritt__text" title="Projekte ansehen" onClick={() => navigate({ world: 'projekte' })}><b className="small ellipsis">{fmtNum(ideen.length)} Ideen warten</b><span className="xs muted ellipsis">Zuletzt notiert: {ideen[0].p.name}</span></button><button type="button" className="btn btn--sm btn--primary" onClick={() => navigate({ world: 'projekte' })}>Ansehen</button></div> : null}
+        {zeilen.length || schritte.length || ideen.length ? null : <>
           {printers.length === 0
             ? <div className="heute-schritt"><span className="heute-schritt__text"><b className="small">Noch kein Drucker angelegt.</b><span className="xs muted">Mit ihm beginnt die Werkstatt.</span></span><button className="btn btn--sm btn--primary" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}>Drucker anlegen</button></div>
             : <p className="muted small">{`Kein Druck läuft gerade.${queued[0] ? ` Nächster: ${queued[0].name}.` : ''}`}</p>}

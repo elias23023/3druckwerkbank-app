@@ -1,23 +1,28 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { fmtGrams, fmtNum, mehr } from '../lib/format';
 import { yearbook, type Chapter } from '../lib/jahrbuch';
 import { navigate } from '../router';
-import { islandSrc } from '../scene/Island';
-import { useStore } from '../store';
+import { ASSET_VERSION, islandSrc } from '../scene/Island';
+import { useStore, activeProjects } from '../store';
 import { Panel, Seg, Stat } from './Glass';
+import { Werkbild } from './Werkschau';
 import { IArrowR, ICal, IChevL, IChevR, IStar } from './Icons';
 import { Jahresbild } from './Jahresbild';
 import { Sheet } from './Sheet';
 import { druckStunden } from '../lib/buchung';
-import { jahreszahlen, zeigbar } from '../lib/jahresbild';
+import { buchJahr, gegenVorjahr, hatBild, jahreszahlen, jahrInKuerze, neuesJahr, werkeDesJahres } from '../lib/jahresbild';
+import { naechstes } from '../lib/werkschau';
+import { useNow } from '../lib/time';
 
+const BILD_GESEHEN = '3druckwerkbank:jahresbild';
 const date = new Intl.DateTimeFormat('de-AT', { day: 'numeric', month: 'long' });
 const month = new Intl.DateTimeFormat('de-AT', { month: 'long' });
 const names = Array.from({ length: 12 }, (_, i) => month.format(new Date(2026, i, 1)));
 
-function Statistics({ book }: { book: Chapter }) {
-  const maximum = Math.max(...book.months);
+function Statistics({ book, vor }: { book: Chapter; /** the year before, for the pale bars beside the ones of this year */ vor?: Chapter }) {
+  const satz = gegenVorjahr(book, vor, new Date(), fmtNum), damals = satz ? vor!.months : undefined;
+  const maximum = Math.max(...book.months, ...(damals ?? [])), hoch = (n: number) => (n ? Math.max(4, n / maximum * 96) : 1);
   const byMonth = book.months.flatMap((count, index) => count ? [`${names[index]} ${count}`] : []);
   const unknown = book.prints - book.successes - book.failures - book.rework;
   return (
@@ -25,21 +30,23 @@ function Statistics({ book }: { book: Chapter }) {
       <div className="grid2">
         <Stat value={fmtNum(book.started)} label="Projekte begonnen" />
         <Stat value={fmtNum(book.archived)} label="Projekte abgeschlossen" />
-        <Stat value={fmtNum(book.milestones)} label="Meilensteine mit Datum" />
+        {book.milestones ? <Stat value={fmtNum(book.milestones)} label="Meilensteine mit Datum" /> : null}
         <Stat value={book.weighed ? fmtGrams(book.grams) : '–'} label="Filament erfasst" />
       </div>
       {maximum > 0 ? <>
         {/* the ONE print count of the Archiv (Runde 3d): every print of the workshop that ended in this year, whatever its project.
             The sums of the reports went: a report counts a project's whole life, so its prints fell into the wrong year. */}
         <b>{mehr(book.prints, 'Druck', 'Drucke')} in {book.year} beendet <span className="muted jahrbuch__was">· ganze Werkstatt, auch laufende Projekte</span></b>
-        <div className="jahrbuch__monate" role="img" aria-label={`Drucke je Monat · ${byMonth.join(', ')}`}>
+        {satz ? <p className="jahrbuch__vergleich">{satz}</p> : null}
+        <div className="jahrbuch__monate" data-paar={damals ? '' : undefined} role="img" aria-label={`Drucke je Monat · ${byMonth.join(', ')}${damals ? `. ${vor!.year}: ${damals.flatMap((n, i) => (n ? [`${names[i]} ${n}`] : [])).join(', ')}` : ''}`}>
           {book.months.map((count, i) => (
-            <div key={i} title={`${names[i]} · ${mehr(count, 'Druck', 'Drucke')}`}>
-              <i style={{ height: count ? Math.max(4, count / maximum * 32) : 1 }} />
+            <div key={i} title={`${names[i]} · ${mehr(count, 'Druck', 'Drucke')}${damals ? `, ${vor!.year}: ${fmtNum(damals[i])}` : ''}`}>
+              {damals ? <span className="jahrbuch__paar"><i className="jahrbuch__damals" style={{ height: hoch(damals[i]) }} /><i style={{ height: hoch(count) }} /></span> : <i style={{ height: hoch(count) }} />}
               <span>{names[i][0]}</span>
             </div>
           ))}
         </div>
+        {damals ? <span className="jahrbuch__farben" aria-hidden><i className="jahrbuch__damals" /> {vor!.year} <i /> {book.year}</span> : null}
         <p>{[
           `${fmtNum(book.successes)} gelungen`,
           book.rework ? `${fmtNum(book.rework)} mit Nacharbeit` : '',
@@ -93,19 +100,50 @@ export function useBuecher() {
   return useMemo(() => yearbook({ ...source, stunden: druckStunden }, new Date()), [source]);
 }
 
+/** The picture of a year as a small card: the evening over the clouds, the number of the year, up to three of its pieces. Never the
+ *  canvas itself (2160 x 2700), only its likeness; an ornament, the button around it says where it leads. */
+function Jahreskarte({ book }: { book: Chapter }) {
+  const projects = useStore(s => s.projects);
+  const werke = useMemo(() => werkeDesJahres(projects, book.year).werke.slice(-3), [projects, book]);
+  return <span className="jahreskarte" aria-hidden style={{ backgroundImage: `linear-gradient(#22305ae6, #22305a00 62%), url("/img/landschaft-wolken-winter-abend-1280.webp?v=${ASSET_VERSION}")` }}>
+    <b>{book.year}</b>
+    <span className="jahreskarte__werke" data-n={werke.length}>{werke.map(p => <img key={p.id} src={islandSrc(p.island.libraryId, 256)} alt="" loading="lazy" />)}</span>
+  </span>;
+}
+
 /**
- * The page of the current year in the Archiv: a few numbers and the way into the book. `mobil`: as a card of the phone.
- * An empty workshop has no year yet: nothing stands here.
+ * The year in the Archiv: a few numbers and the way into the book. `mobil`: as a card of the phone. Which year it speaks of:
+ * buchJahr (src/lib/jahresbild.ts). While the year that just ended is the main one, the new year stands below it as a beginning:
+ * the project that is closest to being its first piece. An empty workshop has no year yet: nothing stands here.
  */
 export function Jahresfeld({ mobil }: { mobil?: boolean }) {
-  const openSheet = useStore(s => s.openSheet);
-  const books = useBuecher(), book = books.find(zeigbar) ?? books[0];   // (a milestone on 1 January does not take the numbers of the old year away)
+  const openSheet = useStore(s => s.openSheet), projects = useStore(s => s.projects);
+  const now = useNow('minute');
+  const books = useBuecher(), { haupt: book, neu, alt } = buchJahr(books, now);
+  const jahr = now.getFullYear(), beginn = !!book && book.year < jahr;
+  const erstes = useMemo(() => (beginn && !neu?.archived ? naechstes(activeProjects(projects).filter(p => !p.isTemplate)) : undefined), [beginn, neu, projects]);
   if (!book) return null;
-  const inhalt = <>
+  const auf = (year: number) => openSheet({ kind: 'jahrbuch', year });
+  const bild = hatBild(book), wort = bild ? 'Jahrbuch und Jahresbild' : 'Jahrbuch';
+  // the one quiet line about the other year
+  const leise = neu ? <button type="button" className="link jahresfeld__leise" onClick={() => auf(neu.year)}>{neuesJahr(neu, fmtNum)}</button>
+    : alt ? <button type="button" className="link jahresfeld__leise" onClick={() => auf(alt.year)}>Dein Jahr {alt.year} ansehen</button> : null;
+  const inhalt = beginn ? <>
+    <button type="button" className="item item--click jahresfeld__zeile" onClick={() => auf(book.year)}>
+      {bild ? <Jahreskarte book={book} /> : null}
+      <span className="werk__text"><b className="jahresfeld__satz">{jahrInKuerze(book, fmtNum)}</b><span className="werk__weiter">{wort} <IArrowR width={13} height={13} /></span></span>
+    </button>
+    {erstes ? <button type="button" className="item item--click jahresfeld__zeile" onClick={() => navigate({ world: 'projekte', projectId: erstes.id })}>
+      <Werkbild p={erstes} />
+      <span className="werk__text"><span className="werk__wann">{jahr} beginnt mit</span><b className="werk__name">{erstes.name}</b>
+        <span className="jahresfeld__weit"><span className="werk__weit" aria-hidden><i style={{ width: `${Math.max(3, Math.min(100, erstes.progress))}%` }} /></span>{erstes.progress} %</span></span>
+    </button> : null}
+  </> : <>
     <div className="jahresfeld__zahlen">{jahreszahlen(book, fmtNum).map(z => <span key={z.wort}><b>{z.wert}</b><small>{z.wort}</small></span>)}</div>
-    <button type="button" className="btn jahresfeld__auf" onClick={() => openSheet({ kind: 'jahrbuch', year: book.year })}>Jahrbuch und Jahresbild <IArrowR width={14} height={14} /></button>
+    <button type="button" className="btn jahresfeld__auf" onClick={() => auf(book.year)}>{wort} <IArrowR width={14} height={14} /></button>
   </>;
-  return mobil ? <section className="glass m-card"><h3><ICal /><span className="m-kopf__titel">Dein Jahr {book.year}</span></h3><div className="jahresfeld">{inhalt}</div></section> : <Panel title={`Dein Jahr ${book.year}`} icon={<ICal />} className="jahresfeld-panel" delay={90}><div className="jahresfeld">{inhalt}</div></Panel>;
+  return mobil ? <section className="glass m-card"><h3><ICal /><span className="m-kopf__titel">Dein Jahr {book.year}</span></h3><div className="jahresfeld">{inhalt}{leise}</div></section>
+    : <Panel title={`Dein Jahr ${book.year}`} icon={<ICal />} className="jahresfeld-panel" delay={90} right={leise ?? undefined}><div className="jahresfeld">{inhalt}</div></Panel>;
 }
 
 /** The book of the years (sheet `jahrbuch`): the picture to keep, the moments one by one, the numbers. No persistent state. */
@@ -114,8 +152,11 @@ export function JahrbuchSheet({ jahr }: { jahr?: number }) {
   const books = useBuecher();
   const [year, setYear] = useState(jahr);
   const [wahl, setView] = useState<'bild' | 'momente' | 'statistik'>('bild');
-  const book = books.find(b => b.year === year) ?? books.find(zeigbar) ?? books[0];
-  const bild = !!book && zeigbar(book), view = wahl === 'bild' && !bild ? 'momente' : wahl;   // (a year with nothing but a milestone has no picture yet)
+  const book = books.find(b => b.year === year) ?? buchJahr(books, new Date()).haupt;
+  const bild = !!book && hatBild(book), view = wahl === 'bild' && !bild ? 'momente' : wahl;   // (a year without a piece has no picture yet)
+  // the picture of this year was seen on this device: the sentence of the start page stops announcing it (src/ui/Startsatz.tsx)
+  const gesehen = view === 'bild' ? book?.year : undefined;
+  useEffect(() => { if (gesehen === undefined) return; try { if (!(Number(localStorage.getItem(BILD_GESEHEN)) >= gesehen)) localStorage.setItem(BILD_GESEHEN, String(gesehen)); } catch { /* a browser without storage: it says it again */ } }, [gesehen]);
   return (
     <Sheet title="Jahrbuch" icon={<ICal />} onClose={close} sofort>
       {!book ? <div className="jahrbuch jahrbuch--leer">
@@ -129,7 +170,7 @@ export function JahrbuchSheet({ jahr }: { jahr?: number }) {
             </select> : <strong>{book.year}</strong>}
           <Seg value={view} onChange={setView} options={[...(bild ? [{ v: 'bild' as const, l: 'Jahresbild' }] : []), { v: 'momente', l: 'Momente' }, { v: 'statistik', l: 'Statistik' }]} />
         </div>
-        {view === 'bild' ? <Jahresbild book={book} /> : view === 'momente' ? <Memories key={book.year} book={book} /> : <Statistics book={book} />}
+        {view === 'bild' ? <Jahresbild book={book} /> : view === 'momente' ? <Memories key={book.year} book={book} /> : <Statistics book={book} vor={books.find(b => b.year === book.year - 1)} />}
       </div>}
     </Sheet>
   );

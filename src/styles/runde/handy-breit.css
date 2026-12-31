@@ -9,8 +9,17 @@
   .m-shell .m-main > .m-card:not(.tk) { grid-column: auto; }
   /* a card that is alone on its page or heads it: the project, the weather of now, the list of projects */
   .m-shell .m-main > .m-card:not(.tk):is(:only-child, .m-insel + .m-card, :has(+ .wx-tabs)) { grid-column: 1 / -1; }
-  /* Heute: the tasks are the long card, the two others stand one under the other beside it */
-  .m-shell .m-main > .m-card:first-child:has(+ .m-card + .m-card:last-child) { grid-row: span 2; }
+  /* Heute: the band of the day across the page, then two columns that each run as long as they are: the tasks, and what comes next */
+  .m-shell .m-main > .m-card.m-tag { grid-column: 1 / -1; }
+  .m-shell .m-main > .m-spalte { grid-column: auto; display: flex; flex-direction: column; gap: 12px; }
+  .m-shell .m-main > :not(.m-spalte) + .m-spalte:last-child { grid-column: 1 / -1; }
+  /* 3D-Druck: the printers side by side, plan and inbox below them; a printer that is alone takes the row */
+  .m-shell .m-main > .m-back + .m-card.m-drucker:not(:has(+ .m-drucker)) { grid-column: 1 / -1; }
+  /* Mehr: three tiles in a row under the wide one, all of one height */
+  .m-shell .m-main[data-seite="druck"] .m-kacheln.m-kacheln.m-kacheln.m-kacheln { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(104px, auto); gap: 12px; }
+  .m-shell .m-kacheln > .m-kachel { grid-column: span 3; }
+  .m-shell .m-kacheln > .m-kachel:is(.m-kachel--druck, .m-kachel--breit) { grid-column: 1 / -1; }
+  .m-shell .m-kachel--druck > .m-kachel__insel { width: 190px; }
   /* the shelf is as long as the workshop has spools: across both columns, with twice as many on a board (MMaterial in Mobile.tsx) */
   .m-shell .m-main > .m-card:not(.tk):has(.regal) { grid-column: 1 / -1; }
   .m-shell .m-seiteninsel--wetter { right: calc(50% + 22px); }   /* on the first card, which is the left one here (it lay on the head of the chart) */
@@ -25,6 +34,8 @@
   .m-shell .m-head { padding: calc(4px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 4px calc(var(--m-schiene) + 8px); }
   .m-shell .m-main { padding: 4px calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(var(--m-schiene) + 8px); }
   .m-shell .m-tabs.m-tabs.m-tabs { left: calc(8px + env(safe-area-inset-left)); right: auto; top: calc(8px + env(safe-area-inset-top)); bottom: calc(8px + env(safe-area-inset-bottom)); width: 64px; flex-direction: column; gap: 0; padding: 5px; border-radius: 26px; box-sizing: border-box; }
+  .m-shell[data-plus] .m-tabs.m-tabs.m-tabs { right: auto; bottom: calc(70px + env(safe-area-inset-bottom)); }
+  .m-shell .m-neu-knopf { left: calc(11px + env(safe-area-inset-left)); right: auto; width: 54px; height: 54px; }
   .m-shell .m-tabs.m-tabs button { flex: 1 1 0; min-height: 44px; padding: 3px 0; justify-content: center; }
   .m-shell .m-tabs.m-tabs button::after { inset: 0 -8px; }
   /* the bead of the look marks the tab: it stands across the rail and moves up and down (!important: the look's script

@@ -28,9 +28,10 @@
  * A need whose spool is gone is left out (the spool was deleted).
  */
 import type { PrintJob, Project, Spool } from '../types';
+import { jeTeil } from './druckteile.ts';
 
 type P = Pick<Project, 'id' | 'requiredSpools' | 'archivedAt' | 'deletedAt' | 'createdAt'>;
-type Pr = Pick<PrintJob, 'projectId' | 'spoolId' | 'status' | 'result' | 'gramsPlanned' | 'gramsUsed' | 'booked'>;
+type Pr = Pick<PrintJob, 'projectId' | 'spoolId' | 'status' | 'result' | 'gramsPlanned' | 'gramsUsed' | 'booked'> & Partial<Pick<PrintJob, 'parts'>>;
 type Sp = Pick<Spool, 'id' | 'material' | 'remainingGrams' | 'reservedGrams'> & Partial<Pick<Spool, 'colorHex' | 'emptiedAt'>>;
 
 export interface Bedarf<TP extends P = Project, TS extends Sp = Spool> {
@@ -66,7 +67,7 @@ function rechne<TP extends P, TS extends Sp>(active: readonly TP[], spools: read
   const byId = new Map(spools.map((s) => [s.id, s]));
   const rows: (Bedarf<TP, TS> & { i: number; t: number; ersatz: number })[] = [];
   active.forEach((p, i) => {
-    const mine = prints.filter((pr) => pr.projectId === p.id);
+    const mine = prints.filter((pr) => pr.projectId === p.id).flatMap(jeTeil);   // (a print with several spools counts on each of them with its share)
     const needIds = new Set(p.requiredSpools.map((r) => r.spoolId));
     // good prints from a spool the project has no need on: credit for an open need of the same material and colour
     const spare = new Map<string, number>();

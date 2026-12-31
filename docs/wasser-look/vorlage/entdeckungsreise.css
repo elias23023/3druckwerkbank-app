@@ -1,7 +1,6 @@
 [data-wasser] .reise-einstieg {
   display: flex;
-  padding-inline: var(--wa-drop-pad, 14px);
-  justify-content: center;
+  justify-content: flex-start;   /* (at the left edge of the sheet, like every other row of the settings) */
 }
 [data-wasser] .reise-start { white-space: normal; }
 [data-wasser] .reise-hilfe summary {

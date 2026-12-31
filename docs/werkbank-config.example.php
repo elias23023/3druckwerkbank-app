@@ -15,5 +15,6 @@ return [
   'smtp_port' => '465',
   'smtp_user' => '',
   'smtp_pass' => '',
+  'privat' => false, // true: die Seite ist privat, auch wenn privat.json einmal fehlt (dann kommt niemand hinein, statt alle). In der Umgebung heißt sie WERKBANK_NUR_PRIVAT
   'contact' => '', // eine Zeile für die Datenschutzseite: an wen man sich wendet (Name, E-Mail). Leer = die Seite sagt, dass kein Kontakt eingetragen ist. In der Umgebung heißt sie WERKBANK_CONTACT
 ];

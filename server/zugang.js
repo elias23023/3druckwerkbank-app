@@ -100,7 +100,8 @@ export function mountAccess(api, d) {
     const devices = rows.map((r) => ({ id: sid(r.token_hash), name: r.label || NO_LABEL, since: iso(r.since), seen: iso(r.seen), here: r.token_hash === me }));
     if (!devices.some((x) => x.here)) { const r = await one('SELECT token_hash, label, UNIX_TIMESTAMP(created_at) AS since FROM sessions WHERE token_hash = ? AND user_id = ?', [me, u.id]); if (r) devices.push({ id: sid(me), name: r.label || NO_LABEL, since: iso(r.since), seen: new Date().toISOString(), here: true }); }
     devices.sort((a, b) => Number(b.here) - Number(a.here));
-    res.json({ ok: true, devices, second: await secondOf(u.id) });
+    // ending sessions does not take anybody out of a workshop: how many others are in the own ones, and how many invitations are open
+    res.json({ ok: true, devices, second: await secondOf(u.id), shared: await d.shared(u.id) });
   }));
   /** Ends one session of the account. Only its own are looked through, so the id of somebody else's answers like one that is over. */
   api.post('/auth/access/end', wrap(async (req, res) => {
@@ -116,6 +117,15 @@ export function mountAccess(api, d) {
   // ---- the second step ----
   const isOn = async (uid) => !!(await one('SELECT 1 AS x FROM second_step WHERE user_id = ? AND on_at IS NOT NULL', [uid]));
   const dropTickets = (uid) => q('DELETE FROM second_tickets WHERE user_id = ?', [uid]);
+  /**
+   * A new password was set through the mailbox: the wrong codes of the day are forgotten. They come from somebody who knew the old
+   * password, and the mail about them tells the owner to set a new one: he did, and stood outside for a day. Once a day, or whoever
+   * reads the mailbox could try codes without end.
+   */
+  const codesAgain = async (uid) => {
+    const mark = keyOf('codefrei', uid); if (!(await isOn(uid)) || await count(mark, 'INTERVAL 1 DAY')) return;
+    await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [mark]); await q('DELETE FROM attempts WHERE ip = ?', [keyOf('code', uid)]);
+  };
   const needSecret = () => { if (!box) fail(503, 'Der zweite Schritt ist auf diesem Server nicht eingerichtet.', 'not_configured'); };
   const openKey = (uid, sealed, req) => { try { return box.open(uid, sealed); } catch (e) { logError('second-key', e, req, 500); return fail(500, 'Der zweite Schritt lässt sich gerade nicht prüfen. Bitte wende dich an den Betreiber.', 'server'); } };
 
@@ -130,6 +140,7 @@ export function mountAccess(api, d) {
     await q('DELETE FROM second_step WHERE on_at IS NULL AND made_at < NOW() - INTERVAL 1 DAY'); // a set-up nobody finished leaves no key behind
     const made = await q(`INSERT INTO second_tickets (ticket_hash, user_id, expires_at) SELECT ?, id, DATE_ADD(NOW(), INTERVAL ${TICKET_MIN} MINUTE) FROM users WHERE id = ?${proof === undefined ? '' : ' AND password_hash <=> ?'} LOCK IN SHARE MODE`, [sha256(ticket), uid, ...(proof === undefined ? [] : [proof])]);
     if (made.affectedRows !== 1) wrongNow();
+    if (d.endedSince(req, uid)) { await dropTickets(uid); fail(409, 'Gerade wurden alle Geräte abgemeldet. Bitte melde dich noch einmal an.', 'ended'); } // see `ended` in index.js
     // an error on purpose, not an answer with ok: a page that does not know the second step must never take this for "signed in"
     throw Object.assign(new d.ApiError(401, 'Code nötig.', 'second'), { extra: { ticket, minutes: TICKET_MIN } });
   }
@@ -227,5 +238,5 @@ export function mountAccess(api, d) {
     notice(req, u.email, 'off');
   }));
 
-  return { signIn, isOn, dropTickets, label };
+  return { signIn, isOn, dropTickets, codesAgain, label };
 }

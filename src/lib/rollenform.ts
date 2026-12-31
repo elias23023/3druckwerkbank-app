@@ -72,3 +72,50 @@ export function buchungsstand(restGramm: number | undefined, eingabe: number | u
   const zuViel = eingabe !== undefined && Math.round(eingabe) > rest;
   return { rest, zuViel, buchbar: eingabe !== undefined && eingabe > 0 && rest > 0 && !zuViel };
 }
+
+// ---- a new spool with few taps ----
+/** The twelve plain colours of the form. Each value reads back as its own word (`farbwort`), but the last: filament without a
+ *  colour has no value, the drawing needs one. */
+export const FARBKACHELN: readonly { wort: string; hex: string }[] = [
+  { wort: 'Schwarz', hex: '#1b1c1f' }, { wort: 'Weiß', hex: '#f4f4f1' }, { wort: 'Grau', hex: '#8d9196' }, { wort: 'Rot', hex: '#cf2b2e' },
+  { wort: 'Orange', hex: '#f2811d' }, { wort: 'Gelb', hex: '#f6c915' }, { wort: 'Grün', hex: '#2f9e50' }, { wort: 'Blau', hex: '#2566c4' },
+  { wort: 'Violett', hex: '#7146b0' }, { wort: 'Braun', hex: '#7a4a2b' }, { wort: 'Beige', hex: '#dcc9a3' }, { wort: 'Transparent', hex: '#e9ecec' },
+];
+/** Further words people write for a colour; the compound ones first ("eisblau" is no plain blue). */
+const FARBWORTE: readonly [string, string][] = [
+  ['eisblau', '#a9d3e6'], ['himmelblau', '#6db7e8'], ['nachtblau', '#16264f'], ['marine', '#16264f'], ['petrol', '#0f6a73'], ['türkis', '#1fa9a4'], ['mint', '#9fdcc0'], ['oliv', '#6d7136'],
+  ['anthrazit', '#383c41'], ['silber', '#b9bdc2'], ['kupfer', '#b06a3f'], ['bronze', '#8c6a3c'], ['gold', '#cda349'], ['bordeaux', '#6d1a2a'], ['weinrot', '#6d1a2a'], ['rosa', '#f0a5bd'], ['pink', '#e4458f'], ['magenta', '#c9298f'],
+  ['lila', '#8a55c0'], ['violett', '#7146b0'], ['natur', '#e9e2d0'], ['creme', '#efe4c8'], ['elfenbein', '#efe4c8'], ['holz', '#b98a55'], ['transparent', '#e9ecec'], ['klar', '#e9ecec'],
+  ['schwarz', '#1b1c1f'], ['weiß', '#f4f4f1'], ['weiss', '#f4f4f1'], ['grau', '#8d9196'], ['rot', '#cf2b2e'], ['orange', '#f2811d'], ['gelb', '#f6c915'], ['grün', '#2f9e50'], ['gruen', '#2f9e50'], ['blau', '#2566c4'], ['braun', '#7a4a2b'], ['beige', '#dcc9a3'],
+  ['black', '#1b1c1f'], ['white', '#f4f4f1'], ['grey', '#8d9196'], ['gray', '#8d9196'], ['red', '#cf2b2e'], ['yellow', '#f6c915'], ['green', '#2f9e50'], ['blue', '#2566c4'], ['brown', '#7a4a2b'],
+];
+/** The colour value of a typed colour name: "Schwarz", "Matt Schwarz", "dunkelgrün", "Hellblau", also in "PLA Schwarz". Nothing
+ *  for a name without a colour word in it. The last colour word counts ("Blau-Grün" is a green). */
+export function farbeAusWort(text: string): string {
+  const worte = String(text ?? '').toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+  for (const w of worte.reverse()) {
+    const f = FARBWORTE.find(([x]) => w.endsWith(x)); if (!f) continue;
+    const m = /^(hell|dunkel)/.exec(w); if (!m) return f[1];
+    const ziel = m[1] === 'hell' ? 255 : 0, teil = m[1] === 'hell' ? 0.45 : 0.42;
+    return `#${[1, 3, 5].map((i) => { const v = parseInt(f[1].slice(i, i + 2), 16); return Math.round(v + (ziel - v) * teil).toString(16).padStart(2, '0'); }).join('')}`;
+  }
+  return '';
+}
+
+interface Vorbild { material: string; brand: string; price?: number; initialGrams: number }
+/** What the next spool probably is like: material, maker, weight and price of the one entered last. An empty workshop: PLA, 1 kg. */
+export function rollenvorschlag(spools: readonly Vorbild[]): Vorbild {
+  const l = spools[spools.length - 1];
+  return l ? { material: l.material || 'PLA', brand: l.brand ?? '', price: l.price, initialGrams: l.initialGrams > 0 ? l.initialGrams : 1000 } : { material: 'PLA', brand: '', price: undefined, initialGrams: 1000 };
+}
+/** The makers in the workshop, the most used first: the suggestions of the field "Marke". */
+export function marken(spools: readonly { brand: string }[]): string[] {
+  const n = new Map<string, number>(); for (const s of spools) { const b = s.brand?.trim(); if (b) n.set(b, (n.get(b) ?? 0) + 1); }
+  return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de')).map(([b]) => b);
+}
+/** A name that no other spool has: "PLA Schwarz", then "PLA Schwarz #2". Only for a name the app makes itself. */
+export function eigenerName(name: string, spools: readonly { id: string; label: string }[], selbst?: string): string {
+  const da = new Set(spools.filter((s) => s.id !== selbst).map((s) => s.label.trim().toLowerCase()));
+  if (!da.has(name.toLowerCase())) return name;
+  for (let i = 2; ; i += 1) if (!da.has(`${name} #${i}`.toLowerCase())) return `${name} #${i}`;
+}

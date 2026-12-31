@@ -63,7 +63,7 @@ export function DatenschutzSheet() {
           <li>Wetter: Dein Browser fragt Open-Meteo direkt, mit den Koordinaten des gewählten Orts, bei der Ortssuche mit dem getippten Namen. Open-Meteo sieht dabei deine Internetadresse (IP). Ohne Ort wird kein Wetter geholt.</li>
           <li>Bambu-Cloud: nur, wenn der Eigentümer einer Werkstatt sie verbindet. Dann spricht der Server mit Bambu, nicht dein Browser; auch die Vorschaubilder holt der Server.</li>
           {auth.google ? <li>Anmeldung mit Google: Das Anmeldefeld lädt dafür ein Skript von Google. Meldest du dich so an, kommt auch dein Profilbild von dort.</li> : null}
-          <li>{auth.mail === false ? 'Dieser Server verschickt keine E-Mails: Es gibt keine Bestätigung per E-Mail und keinen Link für ein neues Passwort.' : 'E-Mails zur Bestätigung, zum Passwort, zu Einladungen und zur Sicherheit deines Kontos (etwa bei einer Anmeldung mit einem neuen Gerät) verschickt der Server über das Postfach dieser Seite.'}</li>
+          <li>{auth.mail === false ? 'Dieser Server verschickt keine E-Mails: Es gibt keine Bestätigung per E-Mail und keinen Link für ein neues Passwort.' : 'E-Mails zur Bestätigung, zum Passwort, zu Einladungen und zur Sicherheit deines Kontos (etwa bei einer Anmeldung mit einem neuen Gerät, wenn jemand deine Einladung annimmt, eine Werkstatt gelöscht oder eine vollständige Sicherung heruntergeladen wird) verschickt der Server über das Postfach dieser Seite.'}</li>
           <li>Schriften, Bilder und Skripte kommen von dieser Seite selbst. Es gibt keine Werbung, keine Statistik und keine Tracker. Links zu Herstellern und Händlern öffnen sich erst, wenn du sie antippst.</li>
         </ul>
       </Field>
@@ -73,8 +73,8 @@ export function DatenschutzSheet() {
       </Field>
 
       <Field label="Daten mitnehmen">
-        <p className="small">„JSON exportieren“ lädt {isDemo ? 'die Beispiel-Werkstatt' : 'deine Werkstatt'} als Datei herunter. Fotos, die als Datei auf dem Server liegen, stehen darin als Link, nicht als Bild. In den Einstellungen unter „Sicherung“ lädt der Eigentümer einer Werkstatt alles samt Bildern und Dateien in einem ZIP, auch die, die in den letzten Wochen entfernt wurden und noch auf dem Server liegen (Ordner „Ohne Projekt“); der Server merkt sich davon nur Zeitpunkt, Größe und Zahl der Dateien.</p>
-        <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={exportDatei}>JSON exportieren</button>
+        <p className="small">„Sicherung speichern“ lädt {isDemo ? 'die Beispiel-Werkstatt' : 'deine Werkstatt'} als Datei herunter. Fotos, die als Datei auf dem Server liegen, stehen darin als Link, nicht als Bild. In den Einstellungen unter „Sicherung“ lädt der Eigentümer einer Werkstatt alles samt Bildern und Dateien in einem ZIP, auch die, die in den letzten Wochen entfernt wurden und noch auf dem Server liegen (Ordner „Ohne Projekt“); der Server merkt sich davon nur Zeitpunkt, Größe und Zahl der Dateien.</p>
+        <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={exportDatei}>Sicherung speichern</button>
       </Field>
 
       <Field label="Daten löschen">

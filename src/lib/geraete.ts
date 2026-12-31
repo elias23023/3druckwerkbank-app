@@ -4,7 +4,15 @@
  */
 export interface Geraet { id: string; name: string; since: string; seen: string; here: boolean }
 export interface ZweiterSchritt { available: boolean; on: boolean; since?: string | null; codesLeft?: number }
-export interface Zugang { devices: Geraet[]; second: ZweiterSchritt }
+/** shared: who else gets into the workshops of this account, and how many invitations are still open (they outlive „Überall abmelden“) */
+export interface Zugang { devices: Geraet[]; second: ZweiterSchritt; shared?: { members: number; invites: number } }
+
+/** What „Überall abmelden“ does not end, or '' when there is nothing. */
+export function bleibtSatz(s: Zugang['shared']): string {
+  if (!s || (!s.members && !s.invites)) return '';
+  const m = s.members === 1 ? '1 Mitglied deiner Werkstätten' : `${s.members} Mitglieder deiner Werkstätten`; const e = s.invites === 1 ? '1 offene Einladung' : `${s.invites} offene Einladungen`;
+  return `${[s.members ? m : '', s.invites ? e : ''].filter(Boolean).join(' und ')} ${s.members + s.invites === 1 ? 'bleibt' : 'bleiben'} davon unberührt.`;
+}
 
 const tag = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
 /** A day in words. The server notes the last use at most once an hour, so „vor 12 min“ would say more than it knows. */

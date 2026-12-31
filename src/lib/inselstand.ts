@@ -1,6 +1,6 @@
 /**
  * The quiet sentence on the wooden sign of every main island: how the world stands ("6 Aufgaben offen", "9 Rollen",
- * "9 °C, Überwiegend klar"). One reckoning for the desktop scene (src/App.tsx) and the row of islands on the phone
+ * "9 °C, klar"). One reckoning for the desktop scene (src/App.tsx) and the row of islands on the phone
  * (src/mobile/IslandNav.tsx). Druck and Material speak up when something is going on: that is `lebenszeichen`
  * (src/lib/tagwerk.ts), and `inselschild` puts the two together. An island with nothing to say (the empty workshop)
  * carries no sign. Pure, no store, no React (scripts/inselstand-test.mjs).
@@ -11,7 +11,7 @@ import { heuteErledigt } from './heuteplan';
 import { projekteStand } from './projektreihe';
 import { rollenschild } from './rollensuche';
 import { tagGeschafft, type Lebenszeichen } from './tagwerk';
-import { hasPlace, wmo } from './weather';
+import { hasPlace, himmelKurz, rund } from './weather';
 import { jetztWerte } from './wetterlage';
 
 export interface Inselwerkstatt { tasks: Task[]; projects: Project[]; devices: Device[]; prints: PrintJob[]; spools: Spool[]; location: Settings['location']; wetter?: WeatherData }
@@ -29,7 +29,7 @@ export function inselstand(w: Inselwerkstatt, now: Date): Partial<Record<WorldId
     projekte: projekteStand(w.projects.filter((p) => !weg.has(p.id))),   // ("2 Ideen", "3 Projekte, 1 in Arbeit": an idea does not "run")
     druck: drucker ? (wartend ? mehr(wartend, 'Druck wartet', 'Drucke warten') : drucker === 1 ? 'Drucker bereit' : `${drucker} Drucker bereit`) : undefined,
     material: rollenschild(w.spools),   // the spools in the shelf: one put away as used up is not counted
-    wetter: c ? `${Math.round(c.temp)} °C, ${wmo(c.code).label}` : undefined,
+    wetter: c ? [`${rund(c.temp)}\u00a0°C`, himmelKurz(c.code)].filter(Boolean).join(', ') : undefined,
     archiv: fertig ? `${fertig} abgeschlossen` : undefined,
   };
 }

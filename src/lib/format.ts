@@ -12,6 +12,8 @@ const dayShort = new Intl.DateTimeFormat('de-AT', { weekday: 'short' });
 
 export const fmtLongDate = (d: Date) => dateFmt.format(d);
 export const fmtDate = (iso?: string) => { if (!iso) return '–'; const d = new Date(iso); return Number.isFinite(d.getTime()) ? shortDate.format(d) : '–'; };
+/** "31.12.", and with its year once it is not this one ("31.12.25"): a short date in a list that may reach over the turn of the year. */
+export const kurzTag = (iso: string | undefined, now = new Date()): string => { const s = fmtDate(iso), y = new Date(iso ?? NaN).getFullYear(); return s.length < 8 ? s : s.slice(0, 6) + (y === now.getFullYear() ? '' : s.slice(-2)); };
 export const fmtTime = (iso: string | Date) => timeFmt.format(typeof iso === 'string' ? new Date(iso) : iso);
 export const fmtDayShort = (iso: string) => dayShort.format(new Date(iso));
 export const fmtNum = (n: number, digits = 0) => new Intl.NumberFormat('de-AT', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n);
@@ -45,6 +47,13 @@ export function relTime(iso: string, now = Date.now()): string {
   if (n === 0) return f(h, 'h');
   if (n === 1) return past ? 'gestern' : 'morgen';
   return n < 14 ? f(n, 'Tagen') : fmtDate(iso);
+}
+/** A moment with its day, for a sentence ("Start gestern 22:00"): "22:00" alone means today and nothing else. "heute 14:05", "gestern 22:00", "morgen 07:30", "am 28.12. um 22:00", in another year with it ("am 28.12.2025 um 22:00"); '–' without a date. */
+export function wann(iso: string | undefined, now: number | Date = Date.now()): string {
+  const d = new Date(iso ?? NaN), j = new Date(now); if (!Number.isFinite(d.getTime())) return '–';
+  const n = dayNo(d.getTime()) - dayNo(j.getTime()), uhr = timeFmt.format(d);
+  if (n >= -1 && n <= 1) return `${n === 0 ? 'heute' : n < 0 ? 'gestern' : 'morgen'} ${uhr}`;
+  return `am ${d.getFullYear() === j.getFullYear() ? shortDate.format(d).slice(0, 6) : shortDate.format(d)} um ${uhr}`;
 }
 /** A count with its noun in the right number: mehr(1, 'Projekt', 'Projekte') gives „1 Projekt“. The noun follows the number as it is shown (1,2 reads „1“). */
 export const mehr = (n: number, one: string, many: string) => { const shown = fmtNum(n); return `${shown} ${shown === '1' ? one : many}`; };

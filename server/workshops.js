@@ -5,7 +5,7 @@
  */
 import crypto from 'node:crypto';
 import { FILE_URL } from './files.js'; // a file stored by files.js
-import { oneLine } from './text.js';
+import { oneLine, asName } from './text.js';
 
 export const COLLECTIONS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'energy', 'settings'];
 const ROLES = ['owner', 'editor', 'reader'];
@@ -23,6 +23,23 @@ const MAX_LOADS = 8; // answers with a whole workshop under way per account
 const MAX_PULLS = 64; const SMALL_PULL = 256 * 1024; // ... and answers with what is new: after a save every open window and device of an account asks at once
 const READER_BYTES = 64 * 1024; // the whole request of a reader: one settings entry is a few hundred bytes
 const SAME_ID = new Intl.Collator('en', { sensitivity: 'base' }); // roughly how the column `id` compares: without case and accents
+
+/**
+ * For the ids of a request: which of them mean the row called `id`? The exact one if it is there, otherwise those the column takes for
+ * the same (without case and accents). Sorted once and then searched: compared pair by pair, 2000 ids in other capitals were four
+ * million comparisons and held the whole server for over a second.
+ */
+export function sameRow(ids) {
+  const exact = new Set(ids); let list = null;
+  return (id) => {
+    if (exact.has(id)) return [id];
+    list ??= ids.map((x) => [x.trimEnd(), x]).sort((a, b) => SAME_ID.compare(a[0], b[0]));
+    const want = id.trimEnd(); let lo = 0; let hi = list.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (SAME_ID.compare(list[mid][0], want) < 0) lo = mid + 1; else hi = mid; }
+    const hits = []; for (let i = lo; i < list.length && SAME_ID.compare(list[i][0], want) === 0; i += 1) hits.push(list[i][1]);
+    return hits;
+  };
+}
 
 export async function migrateWorkshops(q) {
   await q(`CREATE TABLE IF NOT EXISTS workshops (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, owner_id INT UNSIGNED NOT NULL, name VARCHAR(80) NOT NULL, rev BIGINT UNSIGNED NOT NULL DEFAULT 0, personal TINYINT(1) NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (owner_id), FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
@@ -117,7 +134,7 @@ export function overLimit(have, ops, sizes, max = LIMITS) {
 }
 
 export function mountWorkshops(api, d) {
-  const { q, one, pool, requireUser, fail, wrap, sha256, cookieOf, str, validEmail, throttle, mayMail, sendMail, mailReady, BASE_URL, bigBody, oneMoreBody, writeLimit } = d;
+  const { q, one, pool, requireUser, fail, wrap, sha256, cookieOf, str, validEmail, throttle, reauth, notice = () => {}, mayMail, mailBack = async () => {}, sendMail, mailReady, BASE_URL, bigBody, oneMoreBody, writeLimit } = d;
   const logError = d.logError ?? ((what, e) => console.error(what, e?.code ?? e?.name ?? 'error'));
   const listeners = new Map(); // workshop id -> Set of open event streams
   /**
@@ -208,12 +225,31 @@ export function mountWorkshops(api, d) {
   }
   const inTx = async (fn) => { const conn = await pool.getConnection(); try { await conn.beginTransaction(); const r = await fn(conn); await conn.commit(); return r; } catch (e) { try { await conn.rollback(); } catch { /* closed */ } throw e; } finally { conn.release(); } };
 
+  /**
+   * The saves of one workshop wait for each other here, before they take one of the five connections to the database. There they would
+   * wait as well (for the row of the workshop), but each with a connection in its hand that everybody else then lacks. One that has
+   * waited WAIT_MS is sent away with "ask again".
+   */
+  const lines = new Map(); const WAIT_MS = 20_000; // workshop -> settles when everybody in its line is through
+  async function oneByOne(id, fn) {
+    const before = lines.get(id); let done; const mine = new Promise((go) => { done = go; });
+    const end = Promise.all([before, mine]).then(() => { if (lines.get(id) === end) lines.delete(id); }); lines.set(id, end);
+    let late;
+    try {
+      if (before) await Promise.race([before, new Promise((go) => { late = setTimeout(() => go('late'), WAIT_MS); })]).then((r) => { if (r === 'late') fail(503, 'Gerade speichern viele gleichzeitig. Gleich noch einmal.', 'db'); });
+      return await fn();
+    } finally { clearTimeout(late); done(); }
+  }
+
   /** Every account has exactly one personal workshop; the old single-document state moves into it once. */
   async function ensurePersonal(u) {
     const have = await one('SELECT id FROM workshops WHERE owner_id = ? AND personal = 1', [u.id]);
     if (have) return have.id;
     return inTx(async (conn) => {
-      const [[again]] = await conn.execute('SELECT id FROM workshops WHERE owner_id = ? AND personal = 1 FOR UPDATE', [u.id]);
+      // The account's row first: two windows opened at once then wait for each other. Locking the workshop that is not there yet
+      // locked only the gap, for both, and each insert waited for the other (a deadlock, "Interner Fehler" in one window).
+      await conn.execute('SELECT id FROM users WHERE id = ? FOR UPDATE', [u.id]);
+      const [[again]] = await conn.execute('SELECT id FROM workshops WHERE owner_id = ? AND personal = 1', [u.id]);
       if (again) return again.id;
       if (d.blockLegacyImport) {
         const [[legacy]] = await conn.execute('SELECT 1 FROM werkstatt WHERE user_id = ? FOR UPDATE', [u.id]);
@@ -243,6 +279,11 @@ export function mountWorkshops(api, d) {
   }
   /** Names of the workshops an account owns that other members work in (the personal one can be shared too). While there are any, the account cannot be deleted. */
   const sharedOwned = async (userId) => (await q('SELECT w.name FROM workshops w WHERE w.owner_id = ? AND (SELECT COUNT(*) FROM members m WHERE m.workshop_id = w.id) > 1 ORDER BY w.name', [userId])).map((r) => String(r.name));
+  /** How many other people are in the workshops of an account, and how many invitations to them are open. */
+  const sharedCount = async (userId) => {
+    const r = await one("SELECT (SELECT COUNT(DISTINCT m.user_id) FROM members m JOIN workshops w ON w.id = m.workshop_id WHERE w.owner_id = ? AND m.user_id <> w.owner_id) AS members, (SELECT COUNT(*) FROM invites i JOIN workshops w ON w.id = i.workshop_id WHERE w.owner_id = ? AND i.expires_at > NOW()) AS invites", [userId, userId]);
+    return { members: Number(r.members), invites: Number(r.invites) };
+  };
   /** Takes an account out of every workshop (for deleting it): its personal settings and memberships in the workshops of others, then the workshops it owns. */
   async function removeAccount(userId) {
     const uid = Number(userId);
@@ -276,9 +317,15 @@ export function mountWorkshops(api, d) {
   }));
 
   api.post('/workshops/:id/delete', wrap(async (req, res) => {
-    const { id } = await access(req, 'owner');
-    if (Number((await one('SELECT personal FROM workshops WHERE id = ?', [id])).personal)) fail(400, 'Die persönliche Werkstatt lässt sich nicht löschen.');
+    const { u, id } = await access(req, 'owner'); await throttle(req, 'wsdel', 20);
+    const w = await one('SELECT name, personal FROM workshops WHERE id = ?', [id]);
+    if (Number(w.personal)) fail(400, 'Die persönliche Werkstatt lässt sich nicht löschen.');
+    // The name and the password, asked here and not only in the browser: there is no way back, and an unlocked computer or a stolen
+    // cookie was enough. The name first, so a slip there costs no try at the password.
+    if (oneLine(str(req.body?.name, 200)).toLowerCase() !== oneLine(String(w.name)).toLowerCase()) fail(400, 'Der Name stimmt nicht mit der Werkstatt überein. Lade die Seite neu, falls du ihn nicht eingeben konntest.', 'name');
+    await reauth(req, u, 'Danach kannst du die Werkstatt zehn Minuten lang löschen.');
     await removeWorkshop(id); res.json({ ok: true });
+    notice(req, String(u.email), 'gone', { what: `„${asName(String(w.name), 'eine Werkstatt')}“` });
   }));
 
   // entries changed since a revision (0 = everything that exists)
@@ -348,7 +395,7 @@ export function mountWorkshops(api, d) {
     // A booked print stays booked: a device that slept through the booking (closed, offline) would otherwise send its old "still running"
     // copy and the material could be booked a second time. Its copy is replaced by the stored one, which every device then loads again.
     // This comes first: a print put in place here is stored as ever and is never a conflict.
-    const { rev, kept, conflicts, left, wrote } = await inTx(async (conn) => {
+    const { rev, kept, conflicts, left, wrote } = await oneByOne(id, () => inTx(async (conn) => {
       // The row of the workshop first, locked: the saves of one workshop go one after the other from here on, so two requests at the
       // same moment cannot both look at the entries before either has written (and both pass).
       const [[ws]] = await conn.execute('SELECT rev, tidied_rev AS tidied FROM workshops WHERE id = ? FOR UPDATE', [id]);
@@ -372,15 +419,14 @@ export function mountWorkshops(api, d) {
         const early = base > 0 && base < Number(ws.tidied);
         const ask = list.filter((o) => !o.held && o.coll !== 'settings'); const stored = new Map();
         for (const coll of new Set(ask.map((o) => o.coll))) {
-          const ids = [...new Set(ask.filter((o) => o.coll === coll).map((o) => o.id))];
+          const ids = [...new Set(ask.filter((o) => o.coll === coll).map((o) => o.id))]; const rowOf = sameRow(ids);
           const [rows] = await conn.query(`SELECT id, json, rev, deleted, updated_by FROM items WHERE workshop_id = ? AND coll = ? AND rev > ? AND id IN (${ids.map(() => '?').join(',')}) FOR UPDATE`, [id, coll, early ? 0 : base, ...ids]);
           for (const r of rows) {
             const have = { rev: Number(r.rev), value: null, by: r.updated_by === null || r.updated_by === undefined ? null : Number(r.updated_by) };
             if (!Number(r.deleted) && r.json !== null) { try { have.value = JSON.parse(r.json); } catch { have.broken = true; /* unreadable: nothing to protect */ } }
             // The column compares without case and accents, so the row found for "P-1" may be called "p-1": it is still the row this
             // change would replace.
-            const hits = ids.includes(String(r.id)) ? [String(r.id)] : ids.filter((x) => SAME_ID.compare(x.trimEnd(), String(r.id).trimEnd()) === 0);
-            for (const x of hits) stored.set(`${coll}/${x}`, have);
+            for (const x of rowOf(String(r.id))) stored.set(`${coll}/${x}`, have);
           }
           if (early) for (const x of ids) if (!stored.has(`${coll}/${x}`)) stored.set(`${coll}/${x}`, { rev: Number(ws.tidied), value: null, by: null });
         }
@@ -394,7 +440,7 @@ export function mountWorkshops(api, d) {
       if (!list.length) return { rev: Number(ws.rev), kept, conflicts, left, wrote: false };
       await checkRoom(conn, id, list);
       return { rev: await writeItems(conn, id, u.id, list), kept, conflicts, left, wrote: true };
-    });
+    }));
     if (wrote) tell(id, { rev, by: u.id, client: kept ? '' : str(req.body?.client, 40) }); // kept: the sender has to load what the server kept as well
     res.json({ ok: true, rev, kept, ...(kept ? { left } : {}), ...(conflicts.length ? { conflicts } : {}) });
   }));
@@ -442,11 +488,11 @@ export function mountWorkshops(api, d) {
     await q('DELETE FROM invites WHERE (workshop_id = ? AND email = ?) OR expires_at < NOW()', [id, email]);
     await q('INSERT INTO invites (token_hash, workshop_id, email, role, invited_by, expires_at) VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 7 DAY))', [sha256(token), id, email, role, u.id]);
     const ws = await one('SELECT name FROM workshops WHERE id = ?', [id]);
-    // what somebody else typed goes into a mail of ours only as a name: one line, and no address of a page
-    const plain = (t, instead) => { const x = oneLine(t); return /:\/\/|\S\.[a-z]{2,}/i.test(x) ? instead : x; };
-    const who = plain(u.name || u.email, u.email); const wsName = plain(ws.name, 'Gemeinsame Werkstatt');
+    // what somebody else typed goes into a mail of ours only as a name
+    const who = asName(u.name || u.email, u.email); const wsName = asName(ws.name, 'Gemeinsame Werkstatt');
     try { await sendMail(email, `3Druckwerkbank: Einladung in die Werkstatt „${wsName}“`, `Hallo,\n\n${who} lädt dich in die Werkstatt „${wsName}“ ein (${role === 'reader' ? 'nur lesen' : 'mitarbeiten'}).\n\nMit diesem Link nimmst du die Einladung an (gültig sieben Tage). Melde dich dafür mit dieser E-Mail-Adresse an oder lege damit ein Konto an:\n${BASE_URL}/#/einladung/${token}\n\nWenn du die Person nicht kennst, ignoriere diese E-Mail.\n`); }
-    catch (e) { await q('DELETE FROM invites WHERE token_hash = ?', [sha256(token)]); logError('invite-mail', e); fail(502, 'Die Einladung konnte nicht verschickt werden.', 'no_mail'); }
+    catch (e) { await q('DELETE FROM invites WHERE token_hash = ?', [sha256(token)]); await mailBack(email); logError('invite-mail', e); // (the allowance goes back, or the second try would be refused for five minutes)
+      fail(502, 'Die Einladung konnte nicht verschickt werden.', 'no_mail'); }
     tell(id, { members: true }); res.json({ ok: true });
   }));
 
@@ -472,10 +518,16 @@ export function mountWorkshops(api, d) {
     const inv = /^[a-f0-9]{64}$/.test(token) ? await one('SELECT workshop_id, email, role FROM invites WHERE token_hash = ? AND expires_at > NOW()', [sha256(token)]) : null;
     if (!inv) fail(400, 'Die Einladung ist ungültig oder abgelaufen.');
     if (inv.email !== String(u.email).toLowerCase()) fail(403, 'Diese Einladung gilt für eine andere E-Mail-Adresse. Melde dich mit der eingeladenen Adresse an.', 'forbidden');
+    const there = await roleOf(u.id, inv.workshop_id);
     await q('INSERT INTO members (workshop_id, user_id, role) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE role = role', [inv.workshop_id, u.id, inv.role === 'reader' ? 'reader' : 'editor']);
     await q('DELETE FROM invites WHERE token_hash = ?', [sha256(token)]);
     tell(Number(inv.workshop_id), { members: true });
     res.json({ ok: true, id: Number(inv.workshop_id) });
+    // Its owner gets a line: an invitation sent with a stolen session made a member who stays when all devices are signed out. By the
+    // address that was invited, never by the name the person chose.
+    if (there) return;
+    const w = await one('SELECT w.name, u.email FROM workshops w JOIN users u ON u.id = w.owner_id WHERE w.id = ?', [inv.workshop_id]).catch(() => null);
+    if (w) notice(req, String(w.email), 'member', { what: `${inv.email} ist jetzt in „${asName(String(w.name), 'eine deiner Werkstätten')}“ und darf ${inv.role === 'reader' ? 'nur lesen' : 'mitarbeiten'}` });
   }));
 
   api.post('/workshops/:id/members/:uid', wrap(async (req, res) => {
@@ -492,5 +544,5 @@ export function mountWorkshops(api, d) {
     await q('DELETE FROM members WHERE workshop_id = ? AND user_id = ?', [id, uid]); tell(id, { members: true, removed: uid }); hangUp(id, uid); res.json({ ok: true });
   }));
   const startTidy = () => { const run = () => void tidyDeleted().catch((e) => logError('deleted-entries', e)); setTimeout(() => { run(); setInterval(run, 24 * 60 * 60_000).unref(); }, 40 * 60_000).unref(); };
-  return { access, tell, startTidy, tidyDeleted, removeWorkshop, sharedOwned, removeAccount, closeAll, hangUpUser, hangUpSession };
+  return { access, tell, startTidy, tidyDeleted, removeWorkshop, sharedOwned, sharedCount, removeAccount, closeAll, hangUpUser, hangUpSession };
 }

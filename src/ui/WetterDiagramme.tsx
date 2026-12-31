@@ -572,7 +572,7 @@ export function sonnenWerte(tag: WeatherDay | undefined, lat: number, jetzt: Dat
 }
 
 /** The sun's height over the horizon through the day: its arc, sunrise and sunset, the highest point, and where it stands now. */
-function Sonnenbogen_({ tag, lat, jetzt, hoehe = 104 }: { tag: WeatherDay | undefined; lat: number; jetzt: Date; hoehe?: number }) {
+function Sonnenbogen_({ tag, lat, jetzt, hoehe = 104, knapp }: { tag: WeatherDay | undefined; lat: number; jetzt: Date; hoehe?: number; /** the arc alone with its two times: the field says the rest (desktop, field "Jetzt"). A chosen minute is read at the point itself */ knapp?: boolean }) {
   const [ref, W] = useBreite('sonne'); const uid = useId().replace(/[^a-zA-Z0-9]/g, ''); const [wahl, setWahl] = useState<number | null>(null);   // chosen minute of the day
   const zeiger = useWahl(wahl, setWahl, (a, b) => Math.abs(a - b) <= 60);
   const s = sonnenWerte(tag, lat, jetzt);
@@ -580,11 +580,11 @@ function Sonnenbogen_({ tag, lat, jetzt, hoehe = 104 }: { tag: WeatherDay | unde
   const start = new Date(tag.date + 'T00:00').getTime(); const tagDatum = new Date(tag.date + 'T12:00');
   const mittagMin = (s.mittag.getTime() - start) / 60_000;
   const elev = (min: number) => sunElevation(lat, tagDatum, (min - mittagMin) / 60);
-  const pl = 6, pr = 6, pw = Math.max(40, W - pl - pr); const top = 30; const hoechst = Math.max(1, s.hoechst);
+  const pl = 6, pr = 6, pw = Math.max(40, W - pl - pr); const top = knapp ? 12 : 30; const hoechst = Math.max(1, s.hoechst);
   // Over the horizon the field is to scale (its top is the day's highest point). The night has the shallow strip under it:
   // the whole depth of the night (down to the lowest point, twelve hours from the highest) is pressed into it, without an axis.
   const tiefst = Math.min(-1, sunElevation(lat, tagDatum, 12));
-  const boden = top + hoehe; const horizont = top + hoehe * 0.8; const H = boden + 34;
+  const boden = top + hoehe; const horizont = top + hoehe * 0.8; const H = boden + (knapp ? 16 : 34);
   const x = (min: number) => pl + (min / 1440) * pw; const y = (e: number) => (e >= 0 ? horizont - (e / hoechst) * (horizont - top) : horizont + (e / tiefst) * (boden - horizont - 3));
   const aufMin = (s.auf.getTime() - start) / 60_000, unterMin = (s.unter.getTime() - start) / 60_000, jetztMin = (jetzt.getTime() - start) / 60_000;
   const weg: P[] = []; for (let m = 0; m <= 1440; m += 10) weg.push([x(m), y(elev(m))]);
@@ -601,11 +601,11 @@ function Sonnenbogen_({ tag, lat, jetzt, hoehe = 104 }: { tag: WeatherDay | unde
   const kx = (tx: number, w: number) => clamp(tx, pl + w / 2, pl + pw - w / 2);
   return (
     <div className="wx" ref={ref}>
-      <div className="wx-lese">
+      {knapp ? null : <div className="wx-lese">
         <span className="wx-wert wx-wert--zeit"><b>{wahl === null ? 'jetzt' : `${uhr(wahl)} Uhr`}</b></span>
         <span className="wx-wert"><i className="wx-key wx-key--linie wx-t-warm" /><b>{zeigeE === null ? '–' : `${zahl(zeigeE)}°`}</b><span>{zeigeE !== null && zeigeE < 0 ? 'unter dem Horizont' : 'Sonnenhöhe'}</span></span>
         {wahl !== null && heuteDa ? <Zurueck text="jetzt" onClick={() => setWahl(null)} /> : null}
-      </div>
+      </div>}
       {W > 0 ? (
         <svg className="wx-plot" width="100%" viewBox={`0 0 ${W} ${H}`} role="group" aria-roledescription="Diagramm" tabIndex={0}
           aria-label={`Sonnenbogen: Aufgang ${fmtTime(s.auf)} Uhr, Untergang ${fmtTime(s.unter)} Uhr, Höchststand ${zahl(s.hoechst)} Grad um ${fmtTime(s.mittag)} Uhr. Mit den Pfeiltasten eine Uhrzeit wählen.`}
@@ -617,14 +617,17 @@ function Sonnenbogen_({ tag, lat, jetzt, hoehe = 104 }: { tag: WeatherDay | unde
           <path className="wx-linie wx-t-warm" pathLength={1} d={tagLinie} />
           <g className="wx-spaet">
             <circle className="wx-punkt wx-t-warm" cx={r1(x(aufMin))} cy={r1(horizont)} r={3} /><circle className="wx-punkt wx-t-warm" cx={r1(x(unterMin))} cy={r1(horizont)} r={3} />
+            {knapp ? <><text className="wx-marke" x={r1(x(aufMin) - 9)} y={horizont - 6} textAnchor="end">{fmtTime(s.auf)}</text><text className="wx-marke" x={r1(x(unterMin) + 9)} y={horizont - 6}>{fmtTime(s.unter)}</text></> : <>
             <text className="wx-achse" x={r1(kx(x(aufMin), 46))} y={boden + 14} textAnchor="middle">Aufgang</text><text className="wx-marke" x={r1(kx(x(aufMin), 36))} y={boden + 28} textAnchor="middle">{fmtTime(s.auf)}</text>
             <text className="wx-achse" x={r1(kx(x(unterMin), 58))} y={boden + 14} textAnchor="middle">Untergang</text><text className="wx-marke" x={r1(kx(x(unterMin), 36))} y={boden + 28} textAnchor="middle">{fmtTime(s.unter)}</text>
             <text className="wx-achse" x={r1(kx(x(mittagMin), 160))} y={top - 14} textAnchor="middle">Höchststand {zahl(s.hoechst)}° um {fmtTime(s.mittag)} Uhr</text>
+            </>}
           </g>
           {wahl !== null ? <line className="wx-kreuzlinie" x1={r1(x(wahl))} x2={r1(x(wahl))} y1={top - 6} y2={boden} /> : null}
           {zeigeMin !== null && zeigeE !== null ? (zeigeE >= 0
             ? <circle className="wx-sonne" cx={r1(x(zeigeMin))} cy={r1(y(zeigeE))} r={6.5} />
             : <circle className="wx-sonne wx-sonne--unten" cx={r1(x(zeigeMin))} cy={r1(y(zeigeE))} r={4.5} />) : null}
+          {knapp && wahl !== null && zeigeE !== null ? <text className="wx-marke" x={r1(kx(x(wahl), 96))} y={H - 2} textAnchor="middle">{uhr(wahl)}, {zahl(zeigeE)}°</text> : null}
         </svg>
       ) : <div style={{ height: H }} />}
     </div>

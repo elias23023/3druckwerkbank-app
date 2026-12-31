@@ -42,3 +42,27 @@ jobs:
         run: npm audit --omit=dev --audit-level=high --prefix server
       - name: Kritische Lücken in den Paketen der Oberfläche (auch die nur zum Bauen)
         run: npm audit --audit-level=critical
+
+  # The real server with a real database: accounts, shared workshops, mails (a mailbox of its own, nothing leaves the machine).
+  # In a container, because it needs root for MariaDB, and Debian 12 brings the version of our own tests (10.11).
+  server:
+    runs-on: ubuntu-latest
+    container: node:22-bookworm
+    timeout-minutes: 25
+    steps:
+      - name: Datenbank
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends mariadb-server
+      - uses: actions/checkout@v4
+      - name: Pakete und Oberfläche
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          npm ci
+          npm ci --prefix server
+          npm run build
+          rm -rf server/public && cp -r dist server/public
+      - name: Schnittstelle der Werkstätten
+        run: bash scripts/ws-lokal.sh api
+      - name: Mails, Zugang und Angriffe
+        run: |
+          mariadb -uroot -e 'select 1' >/dev/null
+          node scripts/mail-test.mjs

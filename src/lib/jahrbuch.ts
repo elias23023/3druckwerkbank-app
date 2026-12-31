@@ -31,6 +31,8 @@ function chapter(year: number) {
     hours: 0,
     weighed: 0,
     months: Array<number>(12).fill(0),
+    /** when each print of the year ended (for „bis heute“ against the year before) */
+    ends: [] as number[],
     moments: [] as Moment[],
   };
 }
@@ -135,6 +137,7 @@ export function yearbook(source: Source, now: Date): Chapter[] {
     book.prints++;
     book.hours += source.stunden?.(print) ?? 0;
     book.months[new Date(at).getMonth()]++;
+    book.ends.push(at);
     if (typeof print.gramsUsed === 'number' && print.gramsUsed >= 0 && Number.isFinite(print.gramsUsed)) {
       book.weighed++;
       book.grams += print.gramsUsed;

@@ -214,8 +214,11 @@ r = await B(`/workshops/${W}/members/${idB}/remove`, { json: {} }); ok('B leaves
 r = await B(`/workshops/${W}/items?since=0`); ok('after leaving no access', r.s === 404, String(r.s));
 await new Promise((r) => setTimeout(r, 1500)); ac.abort(); await liveP;
 ok('live channel delivered the changes', ev.some((e) => e.hello) && ev.filter((e) => e.rev).length >= 3 && ev.some((e) => e.members), JSON.stringify(ev));
-r = await A(`/workshops/${W}/delete`, { json: {} }); ok('A deletes the shared workshop', r.s === 200);
-r = await A('/workshops'); const personal = r.j.workshops.find((w) => w.personal); r = await A(`/workshops/${personal.id}/delete`, { json: {} }); ok('personal workshop cannot be deleted', r.s === 400, String(r.s));
+// deleting a workshop wants its name and the password: an open session alone (a stolen cookie, an unlocked computer) is not enough
+const weg = async (id, body) => { const x = await A(`/workshops/${id}/delete`, { json: body }); return `${x.s} ${x.j.kind ?? ''}`.trim(); }; const wName = 'Testwerkstatt ' + tag;
+{ const nein = [await weg(W, {}), await weg(W, { name: wName + 'x', password: pw }), await weg(W, { name: wName }), await weg(W, { name: wName, password: 'falsch-' + tag })]; const da = (await A('/workshops')).j.workshops.some((w) => w.id === W); ok('a workshop goes only with its name and the password', nein.join() === '400 name,400 name,403 credentials,403 credentials' && da, nein.join()); }
+r = await weg(W, { name: wName, password: pw }); ok('A deletes the shared workshop', r === '200', r);
+r = await A('/workshops'); const personal = r.j.workshops.find((w) => w.personal); r = await A(`/workshops/${personal.id}/delete`, { json: { name: personal.name, password: pw } }); ok('personal workshop cannot be deleted', r.s === 400, String(r.s));
 // deleting an account: B owns a workshop C works in; C has a file in the own personal workshop and settings in B's (C's address has had no mail yet: one mail per address in five minutes)
 r = await mk()('/auth/delete', { json: { password: pw } }); ok('no deletion without a session', r.s === 401, String(r.s));
 r = await B('/workshops', { json: { name: 'Von B ' + tag } }); const WB = r.j.id;
@@ -236,7 +239,7 @@ r = await B(`/workshops/${WB}/members`); ok('the membership left with the accoun
 { r = await A('/workshops', { json: { name: 'Leer ' + tag } }); const L = r.j.id; const ops = (list, more = {}) => A(`/workshops/${L}/ops`, { json: { client: 'l', ops: list, ...more } }); const seit = async (n) => (await A(`/workshops/${L}/items?since=${n}`)).j.items.map((x) => `${x.id}:${x.value === null ? 'weg' : 'da'}`).sort().join(' ');
   const nie = Array.from({ length: 50 }, (_, i) => ({ coll: 'tasks', id: `nie${i}`, value: null })); await ops([{ coll: 'tasks', id: 'da', value: { id: 'da', title: 'x' } }]); const vorher = (await A(`/workshops/${L}/items?since=0`)).j.rev;
   const r1 = await ops(nie), r2 = await ops(nie, { base: 0 }); const leer = await seit(vorher); r = await ops([{ coll: 'tasks', id: 'da', value: null }, { coll: 'tasks', id: 'kurz', value: { id: 'kurz', title: 'x' } }, { coll: 'tasks', id: 'kurz', value: null }]); const danach = await seit(vorher);
-  ok('deleting what never was leaves no row, a real deletion is told to the other devices', r1.s === 200 && r2.s === 200 && leer === '' && r.s === 200 && danach === 'da:weg kurz:weg', JSON.stringify([r1.s, r2.s, leer, danach])); await A(`/workshops/${L}/delete`, { json: {} }); }
+  ok('deleting what never was leaves no row, a real deletion is told to the other devices', r1.s === 200 && r2.s === 200 && leer === '' && r.s === 200 && danach === 'da:weg kurz:weg', JSON.stringify([r1.s, r2.s, leer, danach])); await weg(L, { name: 'Leer ' + tag, password: pw }); }
 // How much one workshop holds (server/workshops.js, LIMITS). 50 000 entries are too many to write in a test: ws-lokal.sh starts the
 // server with a small number (WB_MAX_ENTRIES), without it this part is left out. The reckoning itself: scripts/ws-grenze-test.mjs.
 const voll = Number(process.env.WB_MAX_ENTRIES) || 0;
@@ -248,7 +251,7 @@ if (voll && voll <= 2000) {
   r = await ops([...auf(1, voll - 1), ...auf(5, 0, 'geändert')]); ok('the last free place is taken, and changing entries goes on', r.s === 200 && await zahl() === voll, JSON.stringify(r.j));
   r = await ops(auf(5, 5, 'auch noch')); ok('a full workshop can still be changed', r.s === 200, JSON.stringify(r.j));
   r = await ops([{ coll: 'tasks', id: 't0', value: null }, { coll: 'tasks', id: 'neu', value: { id: 'neu', title: 'neu' } }]); ok('deleting makes room', r.s === 200 && await zahl() === voll, JSON.stringify(r.j));
-  await A(`/workshops/${V}/delete`, { json: {} });
+  await weg(V, { name: 'Voll ' + tag, password: pw });
 }
 // Deleted entries leave an empty row for the browsers that missed the deletion. Made and deleted on purpose they filled the workshop until
 // nobody could add anything; now the oldest rows give way, and a browser from before them is told to load anew.
@@ -264,7 +267,7 @@ if (reihen && reihen <= 4000 && voll) {
   const spaet = await A(`/workshops/${L}/ops`, { json: { client: 'l', base: first - 1, ops: [{ coll: 'tasks', id: 'x0-0', value: { id: 'x0-0', title: 'doch' } }] } }), nun = await A(`/workshops/${L}/ops`, { json: { client: 'l', base: jetzt, ops: [{ coll: 'tasks', id: 'neu', value: { id: 'neu', title: 'x' } }, { coll: 'tasks', id: 'neu', value: null }] } });
   ok('changing an entry from before the removed rows: named as deleted, not made anew without a word', spaet.s === 200 && spaet.j.conflicts?.[0]?.id === 'x0-0' && spaet.j.conflicts[0].value === null && spaet.j.rev === jetzt && nun.s === 200 && !nun.j.conflicts, JSON.stringify([spaet.j, nun.j]));
   ok('the whole workshop loads without the deleted entries', ganz.s === 200 && ganz.j.items.length === 0 && ganz.j.rev === jetzt, `${ganz.s} ${ganz.j.items?.length}`);
-  await A(`/workshops/${L}/delete`, { json: {} });
+  await weg(L, { name: 'Leere Zeilen ' + tag, password: pw });
 }
 // eight answers with a whole workshop at once per account: each can be 40 MB and waits in memory until it is taken
 {
@@ -298,7 +301,7 @@ if (reihen && reihen <= 4000 && voll) {
   r = await A(`/workshops/${V}/backup`, { json: {} }); let warten = 0, fertig = false; const t = Date.now(); const andere = (async () => { while (!fertig) { const a = Date.now(); await B('/auth/me'); warten = Math.max(warten, Date.now() - a); await new Promise((x) => setTimeout(x, 40)); } })();
   const x = await fetch(H + r.j.url, { headers: { Cookie: cookie } }).then(async (y) => ({ s: y.status, b: Buffer.from(await y.arrayBuffer()) })).catch((e) => ({ s: String(e), b: Buffer.alloc(0) })); fertig = true; await andere; const j = x.b.length ? JSON.parse((await oeffneSicherung(new Blob([x.b]))).text) : null;
   ok('an archive nobody can break from inside an entry', s.join() === '200,200,200,200' && x.s === 200 && j?.projects.length === 4 && x.b.includes('Bilder und Dateien/Projekt (2)/a (17000).png'), `${s} ${x.s} ${x.b.length}`); ok('meanwhile the server answers everybody else', warten < 1500, `${warten} ms of ${Date.now() - t}`);
-  await A(`/workshops/${V}/delete`, { json: {} });
+  await weg(V, { name: 'Zu viel ' + tag, password: pw });
 }
 // A full limit says when it has room again (Retry-After, whole seconds), so a page can name the wait instead of "some minutes".
 // Saves: 60 a minute per account, counted before the body is read (an empty change is a 400 and still counts); eight at a time, so the few database connections do not queue up.

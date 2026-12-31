@@ -10,9 +10,9 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { oneLine } from './text.js';
+import { oneLine, asName } from './text.js';
 import { zipWriter, packer, breather } from './zip.js';
-import { overviewPage } from './sicherungsseite.js';
+import { overviewParts } from './sicherungsseite.js';
 import { COLLECTIONS, IMAGE_DATA } from './workshops.js';
 
 const PER_DAY = 5; const AT_ONCE = 2; const TICKET_MS = 60_000; const STALL_MS = 60_000; const MIN_PACE = 50_000; // bytes a second
@@ -56,7 +56,7 @@ export function pathMaker() {
 
 export function mountBackup(api, d) {
   const { q, one, pool, fail, wrap, access, count, keyOf, tooMany, freeIn, writeLimit, files, sha256, cookieOf } = d;
-  const logError = d.logError; const running = new Set(); const tickets = new Map(); // ticket -> { uid, wid, session, until }
+  const logError = d.logError; const notice = d.notice ?? (() => {}); const running = new Set(); const tickets = new Map(); // ticket -> { uid, wid, session, until }
   const key = (uid) => keyOf('sicherung', uid);
   const lastOf = async (wid) => { const r = await one('SELECT UNIX_TIMESTAMP(at) AS at, bytes, files FROM backups WHERE workshop_id = ?', [wid]); return r ? { at: new Date(Number(r.at) * 1000).toISOString(), bytes: Number(r.bytes), files: Number(r.files) } : null; };
 
@@ -83,10 +83,10 @@ export function mountBackup(api, d) {
     tickets.delete(String(req.params.ticket)); // (nothing is awaited between here and `running.add`: of two at the same moment one goes on)
     if (running.has(u.id) || running.size >= AT_ONCE) fail(429, 'Es läuft schon eine Sicherung.', 'rate', 60);
     if (res.destroyed) return;
-    running.add(u.id); let watch = null;
+    running.add(u.id); let watch = null; let what = '';
     try {
       await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key(u.id)]);
-      const ws = await one('SELECT name FROM workshops WHERE id = ?', [id]); const at = new Date(); const day = at.toISOString().slice(0, 10);
+      const ws = await one('SELECT name FROM workshops WHERE id = ?', [id]); what = `„${asName(String(ws.name), 'eine Werkstatt')}“`; const at = new Date(); const day = at.toISOString().slice(0, 10);
       const { json, projects, spools } = await entriesOf(id, u.id);
       res.set({ 'Content-Type': 'application/zip', 'Cache-Control': 'private, no-store, no-transform', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${safeName(ws.name, 'Werkstatt')} ${day}.zip`)}` });
       res.setTimeout(STALL_MS, () => res.destroy()); // nobody takes anything for a minute: the place is free again
@@ -104,7 +104,10 @@ export function mountBackup(api, d) {
       if (!res.headersSent) throw e;
       if (e?.code !== 'ZIP_CLOSED' && !(e?.status < 500)) logError('backup', e, req, 500);
       res.destroy(); // a broken-off download is shown as failed by the browser, never as a complete archive
-    } finally { clearInterval(watch); running.delete(u.id); }
+    } finally {
+      clearInterval(watch); running.delete(u.id);
+      if (what && res.headersSent) notice(req, String(u.email), 'backup', { what }); // also when it was broken off: whoever took it could stop at the last byte
+    }
   }));
 
   /** The entries as one state (a snapshot of the database), packed; of the projects and spools what the page shows. Pictures inside the entries stay out of memory. */
@@ -167,7 +170,8 @@ export function mountBackup(api, d) {
     }
     for (const row of rows.values()) if (!placed.has(row.id)) await store(row, 'Ohne Projekt', row.name, null); // removed from its project, still in the store (30 days)
     await zip.buffer('zuordnung.json', Buffer.from(JSON.stringify({ zuordnung: map, fehlen: missing, hinweis: 'Welche Datei der Werkstatt unter welchem Namen liegt. Die App braucht das beim Einlesen.' }, null, 1)));
-    await zip.buffer('Übersicht.html', Buffer.from(overviewPage({ name, at, projects: shown, spools, missing })));
+    const page = packer(); for (const part of overviewParts({ name, at, projects: shown, spools, missing })) { await page.add(part); await breathe(); }
+    await zip.packed('Übersicht.html', await page.done());
     return { bytes: await zip.end(), files: n };
   }
 }

@@ -55,6 +55,9 @@
 /* the folder (src/ui/Projektmappe.tsx) */
 .mappe { display: flex; flex-direction: column; min-width: 0; }
 .mappe__zeile { display: grid; grid-template-columns: 17px 68px minmax(0, 1fr) auto; align-items: baseline; gap: 9px; padding: 7px 2px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; line-height: 1.35; text-align: left; cursor: pointer; }
+.mappe__zeile--weg { text-decoration: none; }
+.mappe__zeile--weg > .mappe__text { text-decoration: underline; text-underline-offset: 3px; }
+.mappe__zeile--weg > .mappe__neben { max-width: 15ch; }
 .mappe__zeile + .mappe__zeile { border-top: 1px solid var(--glass-border); }
 .mappe__zeile > .ico { width: 16px; height: 16px; align-self: start; margin-top: 2px; color: var(--text-2); }
 .mappe__was { font-size: 13px; color: var(--text-2); }

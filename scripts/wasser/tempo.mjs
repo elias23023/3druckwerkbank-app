@@ -3,7 +3,8 @@
 //   WASSER_APP=http://127.0.0.1:4173 node scripts/wasser/tempo.mjs [--nur ruhe,bilder] [--sekunden 10] [--drossel 1600] [--namen]
 //
 // Exit code 1 when a hidden tab still works every second (see "hidden" below); everything else is printed as a number.
-//   --nur        only these parts: ruhe (passes, shown and hidden), bilder (picture order on the phone)
+//   --nur        only these parts (or --teile): ruhe (passes, shown and hidden), bilder (picture order on the phone),
+//                tippen (work of the main thread per tap), stunde (what stays in memory after 200 changes of page)
 //   --sekunden   how long each count runs (default 10)
 //   --drossel    the picture order is measured twice: on the open line, and on a line of this many kbit/s with 150 ms delay
 //                (default 1600; 0 = only the open line). A dev server sends hundreds of small files: there the slow run takes minutes.
@@ -33,9 +34,16 @@
 //   - how many pictures of the page itself were still loading when the first store picture was asked for (wanted: 0)
 //   - how many store pictures were loading at the same time (wanted: 1, one after the other)
 //   - none at all when the connection asks to save data or reports 2g (navigator.connection, replaced by the script)
+//
+// TIPPEN: what one tap costs the main thread, in THREAD time (Chromium's Performance domain, threadTicks). Each action runs six
+// times, the smallest counts. Thread time leaves out waiting, but NOT the load of the machine: the same build gave 195 to 453 ms for
+// one page in four runs on 31.12. The limits in GRENZE stand about 1.5 times above the largest of those runs, so a FAIL means
+// something became several times dearer; to compare two builds, run both one after the other on a quiet machine and read the numbers.
+// STUNDE: 25 rounds through all eight pages with a sheet in each, then the garbage is collected. FAIL when, against the state after
+// three rounds, more than 4 MB, 250 nodes or 40 listeners have stayed: then something is never taken down.
 import { pw, wetterRoute, APP, zeitOf, args } from './lib.mjs';
 
-const o = args({ nur: '', sekunden: '10', drossel: '1600' }, { flags: ['namen', 'streng'] });
+const o = args({ nur: '', teile: '', sekunden: '10', drossel: '1600' }, { flags: ['namen', 'streng'] });
 const SEK = Math.max(2, Number(o.sekunden) || 10), DROSSEL = Math.max(0, Number(o.drossel) || 0);
 const T0 = zeitOf('tag'), ORIGIN = new URL(APP).origin, DEMO = '3druckwerkbank:v1';
 const SPRUNG = 5 * 60_000;                                       // how far the clock is moved while the tab is hidden
@@ -177,12 +185,64 @@ async function bilder() {
   await ordnung('connection reports 2g', { verbindung: { effectiveType: '2g' } });
 }
 
+/* ------------------------------------------------------------------ tippen, stunde: work per tap, memory after many */
+const HUELLEN = [{ name: 'phone', w: 390, h: 844 }, { name: 'desktop', w: 1920, h: 1080 }];
+const WEG = ['heute', 'projekte', 'druck', 'material', 'wetter', 'archiv', 'start'];
+const GRENZE = {   // ms of thread time in software graphics (how they were set: the head of this file)
+  phone: { heute: 400, projekte: 320, druck: 680, material: 500, wetter: 750, archiv: 450, start: 580, settings: 350, close: 160, search: 110 },
+  desktop: { heute: 300, projekte: 350, druck: 650, material: 700, wetter: 1000, archiv: 320, start: 550, settings: 750, close: 220, search: 200 },
+};
+async function offen(h) {
+  const f = await fenster({ w: h.w, h: h.h, uhr: 'steht' }); const { page, ctx } = f; const cdp = await ctx.newCDPSession(page);
+  await cdp.send('Performance.setTimeDomain', { timeDomain: 'threadTicks' }).catch(() => {}); await cdp.send('Performance.enable');
+  await page.goto(`${APP}/#/start`, { waitUntil: 'networkidle' }); await page.waitForSelector('.m-shell, .stage'); await page.waitForTimeout(3000);
+  const stand = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
+  const zu = h.name === 'phone' ? { settings: '.m-head [aria-label="Konto und Einstellungen"]', search: '.m-head [aria-label="Suche"]' } : { settings: '.topbar [aria-label="Einstellungen"]', search: '.topbar__search' };
+  return { ...f, cdp, stand, seite: (w) => page.evaluate((x) => { location.hash = `#/${x}`; }, w), oeffne: (was) => page.evaluate((q) => document.querySelector(q).click(), zu[was]), schliesse: () => page.keyboard.press('Escape') };
+}
+async function tippen() {
+  console.log('\ntippen: work of the main thread per tap in ms of thread time (smallest of six; limit)');
+  for (const h of HUELLEN) {
+    const f = await offen(h); const R = {};
+    const mess = async (name, tu, ms = 900) => { const a = await f.stand(); await tu(); await f.page.waitForTimeout(ms); const b = await f.stand(); (R[name] ??= []).push((b.TaskDuration - a.TaskDuration) * 1000); };
+    try {
+      for (let i = 0; i < 6; i++) {
+        for (const w of WEG) await mess(`page ${w}`, () => f.seite(w));
+        for (const was of ['settings', 'search']) { await mess(was, () => f.oeffne(was)); await mess('close', f.schliesse); }
+        await mess('rest', async () => {});
+      }
+      const ruhe = Math.min(...R.rest);                          // (what the page does by itself in the same time)
+      for (const [name, v] of Object.entries(R)) {
+        if (name === 'rest') continue; const ms = Math.max(0, Math.min(...v) - ruhe), g = GRENZE[h.name][name.split(' ').pop()], gut = ms <= g; if (!gut) bad += 1;
+        zeile(gut ? 'OK' : 'FAIL', `${h.name}: ${name}`, `${num(ms.toFixed(0), 4)}   (limit ${g})`);
+      }
+    } catch (e) { bad += 1; zeile('FAIL', `tippen ${h.name}`, String(e.message ?? e).split('\n')[0]); } finally { await f.close(); }
+  }
+}
+async function stunde() {
+  console.log('\nstunde: what stays after 200 changes of page (after the garbage is collected)');
+  for (const h of HUELLEN) {
+    const f = await offen(h);
+    const rest = async () => { for (let i = 0; i < 3; i++) { await f.cdp.send('HeapProfiler.collectGarbage'); await f.page.waitForTimeout(150); } const m = await f.stand(); return { mb: m.JSHeapUsedSize / 1048576, nodes: m.Nodes, listeners: m.JSEventListeners }; };
+    try {
+      let a = null;
+      for (let i = 1; i <= 25; i++) {
+        for (const [k, w] of WEG.entries()) { await f.seite(w); await f.page.waitForTimeout(170); if (k % 3 === 1) { await f.oeffne(k > 2 ? 'search' : 'settings'); await f.page.waitForTimeout(170); await f.schliesse(); await f.page.waitForTimeout(170); } }
+        if (i === 3) { await f.page.waitForTimeout(1200); a = await rest(); }
+      }
+      await f.page.waitForTimeout(1200); const b = await rest(), d = { mb: b.mb - a.mb, nodes: b.nodes - a.nodes, listeners: b.listeners - a.listeners };
+      const gut = d.mb <= 4 && d.nodes <= 250 && d.listeners <= 40; if (!gut) bad += 1;
+      zeile(gut ? 'OK' : 'FAIL', `${h.name}: stays`, `${d.mb.toFixed(1)} MB (${a.mb.toFixed(1)} -> ${b.mb.toFixed(1)}), ${d.nodes} nodes, ${d.listeners} listeners   (limits 4, 250, 40)`);
+    } catch (e) { bad += 1; zeile('FAIL', `stunde ${h.name}`, String(e.message ?? e).split('\n')[0]); } finally { await f.close(); }
+  }
+}
+
 /* ------------------------------------------------------------------ the run */
-const TEILE = { ruhe, bilder };
-const nur = String(o.nur || '').split(',').map((x) => x.trim()).filter(Boolean);
+const TEILE = { ruhe, bilder, tippen, stunde };
+const nur = String(o.nur || o.teile || '').split(',').map((x) => x.trim()).filter(Boolean);
 for (const n of nur) if (!(n in TEILE)) { console.error(`!! --nur ${n}: not one of ${Object.keys(TEILE).join(' | ')}`); await browser.close(); process.exit(2); }
 console.log(`tempo against ${APP}  (passes = commits of React; parts = function components that ran; see the head of scripts/wasser/tempo.mjs)`);
 for (const [n, teil] of Object.entries(TEILE)) if (!nur.length || nur.includes(n)) await teil();
 await browser.close();
-console.log(bad ? `\n${bad} FAIL: a hidden tab still works${o.streng ? ', or the store does not wait' : ''}` : '\nno hidden tab works every second');
+console.log(bad ? `\n${bad} FAIL` : '\nall within the limits');
 process.exit(bad ? 1 : 0);

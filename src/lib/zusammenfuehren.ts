@@ -28,8 +28,12 @@
  *   - a print one side took out of the queue while the other started it: it runs (`stays`, `back`), it is on the printer. And
  *     what a started print prints with (spool, printer, grams, time) is what the starting side had, not what the other changed
  *   - `at` and `allDay` of an appointment are one value: whoever moved it says both
+ *   - the spools of a print and what each gives (`spoolId`, `parts`, the two sums) are one value where a version has several
+ *     (`teileMischen`, src/lib/druckteile.ts), and so are start and end of a print both corrected
  *   - stamps of the last change (`updatedAt`) are not content: the later one stays, and they are never named
  */
+import { entnommen, reserviert, rollenVon, teileMischen } from './druckteile.ts';
+
 export type Entry = Record<string, unknown>;
 export interface Merged {
   /** The entry as it is from now on; `null`: it is deleted. */
@@ -79,11 +83,14 @@ const gramsOf = (list: Hand[]) => list.reduce((n, h) => n + (h.grams as number),
 /** Bookings by hand both sides have and `base` has not: the account holds mine already. */
 const shared = (b: Entry, m: Entry, t: Entry) => { const theirs = new Set(hand(t).map((h) => h.id)); return without(hand(m), b).filter((h) => theirs.has(h.id)); };
 
+/** The other way round: bookings by hand both sides have taken back (one of them without hearing that it had arrived). It is one taking back. */
+const undone = (b: Entry, m: Entry, t: Entry) => without(hand(b), m, t);
+
 /** One amount both sides moved. `undefined`: it cannot be reckoned (no number was agreed on), the ordinary rule holds. */
 function amount(k: string, how: { set?: string; moved?: string }, b: Entry, m: Entry, t: Entry, ctx: Context): { v: number; from: 'both' | 'mine' | 'theirs' } | undefined {
   const [vb, vm, vt] = [b[k], m[k], t[k]]; if (!num(vb) || !num(vm) || !num(vt)) return undefined;
   const said = (x: Entry) => !!how.set && text(x[how.set]) > text(b[how.set]);
-  if (!said(m) && !said(t)) return { v: glatt(vb + (vm - vb) + (vt - vb) + (ctx.doubled?.(k) ?? 0) + (how.moved ? gramsOf(shared(b, m, t)) : 0)), from: 'both' };
+  if (!said(m) && !said(t)) return { v: glatt(vb + (vm - vb) + (vt - vb) + (ctx.doubled?.(k) ?? 0) + (how.moved ? gramsOf(shared(b, m, t)) - gramsOf(undone(b, m, t)) : 0)), from: 'both' };
   const mineSays = said(m) && !(said(t) && text(t[how.set as string]) >= text(m[how.set as string]));
   const [word, other] = mineSays ? [m, t] : [t, m];
   // booked by the other side after the number was set: that still goes off. Booked before, or booked on both sides: whoever set the
@@ -103,25 +110,34 @@ function bothLines(b: unknown, m: unknown, t: unknown, known: boolean): string |
 }
 
 /** A print both sides know about, in its versions: what both knew, mine, theirs, and what stands after the merge. */
-export interface Printed { base: unknown; mine: unknown; theirs: unknown; merged: unknown }
+export interface Printed { base: unknown; mine: unknown; theirs: unknown; merged: unknown; /** what I had sent of it without an answer, and it arrived: both sides have it. Counts only for a spool or printer where the same is not known (`reckoned`) */ shared?: boolean; /** (with `shared`) the revision of the workshop the print stands in the account with */ rev?: number }
+/**
+ * The prints that count for one entry. `arrived`: what I had sent of it stands in the account, its base is that. `rev`: the revision
+ * their version of it was written with. Older than my print there: somebody wrote it a moment before, so it was not stored with the
+ * print and what the print took is not in it.
+ */
+export const reckoned = (prints: readonly Printed[], arrived?: boolean, rev = Infinity): Printed[] => prints.filter((p) => !(p.shared && arrived)).map((p) => (p.shared && p.rev! > rev ? { ...p, theirs: p.base } : p));
 /** What one print does to an amount: a waiting or running one holds its grams back, an ended one took grams off its spool and gave its printer hours. */
-function effect(p: unknown, coll: string, id: string, field: string, most: number): number {
+function effect(p: unknown, coll: string, id: string, field: string, most: number, seen = ''): number {
   if (!isObj(p)) return 0;
   const ended = p.booked === true || p.status === 'abgebrochen';
-  if (coll === 'spools' && p.spoolId === id) {
-    if (field === 'reservedGrams') return !ended && (p.status === 'wartend' || p.status === 'läuft') && num(p.gramsPlanned) ? Math.max(0, p.gramsPlanned) : 0;
-    if (field === 'remainingGrams') return ended && num(p.gramsUsed) ? -Math.min(most, Math.max(0, p.gramsUsed)) : 0;
+  // (weighed after the booking: the number contains it whatever the print says since, a correction moved nothing there)
+  if (ended && seen && field !== 'reservedGrams' && (text(p.takenAt) || text(p.finishedAt)) < seen) return 0;
+  if (coll === 'spools') {
+    if (field === 'reservedGrams') return ended ? 0 : reserviert(p as Druck).get(id) ?? 0;
+    if (field === 'remainingGrams') return ended ? -Math.min(most, entnommen(p as Druck).get(id) ?? 0) : 0;
   }
   if (coll === 'devices' && p.printerId === id && field === 'hoursTotal' && ended) { const h = (Date.parse(text(p.finishedAt)) - Date.parse(text(p.startedAt))) / 3_600_000; return h > 0 ? h : 0; }
   return 0;
 }
+type Druck = Parameters<typeof reserviert>[0];
 /**
  * The same print ended on both sides ("Ergebnis buchen" on the phone and on the computer): each side took its grams, but it is one
  * print. Answers how far the sum of both differences is off for an entry of `coll`: what the merged print does, instead of what
  * each side's version did.
  */
 export const doubledBy = (prints: readonly Printed[], coll: string, id: string, base: Entry | null | undefined) => (field: string): number => {
-  const vorrat = base?.remainingGrams, most = num(vorrat) ? vorrat : Infinity; const e = (p: unknown) => effect(p, coll, id, field, most);
+  const vorrat = base?.remainingGrams, most = num(vorrat) ? vorrat : Infinity, seen = text(base?.[coll === 'devices' ? 'hoursSetAt' : 'weighedAt']); const e = (p: unknown) => effect(p, coll, id, field, most, seen);
   return prints.reduce((sum, p) => sum + e(p.merged) + e(p.base) - e(p.mine) - e(p.theirs), 0);
 };
 const over = (p: unknown) => isObj(p) && (p.booked === true || p.status === 'abgebrochen');
@@ -141,10 +157,26 @@ export const countedBy = (prints: readonly Printed[], coll: string, id: string, 
     }, 0);
   },
 });
+/**
+ * A spool or printer that is no clash, though BOTH sides changed a print it belongs to: one corrected the grams and the other the
+ * time, or one changed the spool while the other booked the print. It says what that one version of the print made of it; where
+ * another version stands now, it has to fit that one. (Both made the same of it: it is in the number once.) The same object where
+ * nothing is off.
+ */
+export function settleOneSided<T extends Entry>(v: T, coll: string, prints: readonly Printed[]): T {
+  const both = prints.filter((p) => !p.shared && p.mine !== p.base && p.theirs !== p.base); if (!both.length) return v;
+  const vorrat = v.remainingGrams, most = num(vorrat) ? vorrat : Infinity, seen = text(v[coll === 'devices' ? 'hoursSetAt' : 'weighedAt']);
+  let out = v; for (const k of Object.keys(AMOUNTS[coll] ?? {})) {
+    if (!num(v[k])) continue; const e = (p: unknown) => effect(p, coll, text(v.id), k, most, seen);
+    const d = both.reduce((sum, p) => { const m = e(p.mine), t = e(p.theirs); return sum + e(p.merged) - m + (Math.abs(m - t) < 1e-9 ? 0 : e(p.base) - t); }, 0);
+    if (Math.abs(d) > 1e-6) out = { ...out, [k]: glatt((v[k] as number) + d) };
+  }
+  return out;
+}
 /** The spools and printers a print both sides acted on names in any of its versions: what they say has to fit to the print as it is now (`settleSpool`, `settlePrinter`). */
 export function touchedBy(prints: readonly Printed[]): { spools: Set<string>; printers: Set<string> } {
   const spools = new Set<string>(), printers = new Set<string>();
-  for (const p of prints) { if (p.mine === p.base || p.theirs === p.base) continue; for (const v of [p.base, p.mine, p.theirs, p.merged]) if (isObj(v)) { if (text(v.spoolId)) spools.add(text(v.spoolId)); if (text(v.printerId)) printers.add(text(v.printerId)); } }
+  for (const p of prints) { if (p.mine === p.base || p.theirs === p.base) continue; for (const v of [p.base, p.mine, p.theirs, p.merged]) if (isObj(v)) { for (const s of rollenVon(v as Druck)) spools.add(s); if (text(v.printerId)) printers.add(text(v.printerId)); } }
   return { spools, printers };
 }
 
@@ -186,7 +218,9 @@ function fields(base: Entry, mine: Entry, theirs: Entry, took: (k: string) => vo
     const b = base[k], m = mine[k], t = theirs[k];
     let v: unknown;
     // (an amount both moved, asked first: two equal bookings reach the same number and are still two)
-    const sum = amounts[k] && !sameValue(b, m) && !sameValue(b, t) ? amount(k, amounts[k], base, mine, theirs, ctx) : undefined;
+    // (nor does it matter who moved it where a print counts otherwise than its side booked it: deleted there after it had arrived)
+    const both = !sameValue(b, m) && !sameValue(b, t), off = !both && !!amounts[k] && !sameValue(m, t) && !(amounts[k].set && (mine[amounts[k].set] ?? theirs[amounts[k].set])) && !!ctx.doubled?.(k);
+    const sum = amounts[k] && (both || off) ? amount(k, amounts[k], base, mine, theirs, ctx) : undefined;
     const lines = !sum && ctx.coll === 'spools' && k === 'notes' && !sameValue(m, t) ? bothLines(b, m, t, shared(base, mine, theirs).length > 0) : null;
     if (sum) { v = sum.v; if (sum.from === 'mine') { if (!sameValue(m, t)) clash(k); } else took(k); }
     else if (lines !== null) { v = lines; took(k); }
@@ -207,6 +241,7 @@ function fields(base: Entry, mine: Entry, theirs: Entry, took: (k: string) => vo
 
 /** Both changed a list of objects with `id`: element by element. `null`: it is no such list, it counts as one value. */
 function lists(b: unknown, m: unknown, t: unknown, took: () => void, clash: () => void): unknown[] | null {
+  if (Array.isArray(b)) { m ??= []; t ??= []; }   // (the last element was taken away and the field with it: an empty list, not "no list")
   const mine = rows(m), theirs = rows(t), base = b === undefined ? new Map<string, Row>() : rows(b);
   if (!mine || !theirs || !base) return null;
   const out: unknown[] = [];
@@ -230,6 +265,52 @@ function lists(b: unknown, m: unknown, t: unknown, took: () => void, clash: () =
     else { head = false; if (!sameValue(old, my)) out.push(my); else took(); } // removed by them: changed by me it stays, untouched it goes
   }
   return [...front, ...out];
+}
+
+/** A print starts, ends and is booked once: another moment there is somebody else's. (`takenAt` too: a print whose time ran out ends at the same reckoned moment on both devices.) */
+const ONCE = new Set(['startedAt', 'finishedAt', 'takenAt']);
+
+/**
+ * What counts as known by both for an entry this browser SENT without hearing whether it arrived (the answer was lost, the page
+ * was closed while it was on its way). `sent`: what was sent, the oldest first (null: a deletion), `theirs`: what the account has.
+ *   - the account shows it: it arrived, and that is what both know. Taking it back here is then a change like any other, and what
+ *     the others did afterwards is theirs. A new element of a list proves it. An equal field alone does not: both may have ticked
+ *     a step and come to 50 %. It counts only when nothing I had sent with it is missing there.
+ *   - something I sent is missing there: it never arrived, my change is an unsent one like any other.
+ *   - neither is to be seen, and the account has something else in a field I have not touched since: whoever wrote that
+ *     most likely had mine before their eyes (a send that got no answer usually arrived), so theirs stands. Without this the
+ *     computer would put the note from yesterday evening back over the one the phone made of it this morning.
+ *     Amounts and lists do not need the guess: their single bookings and elements say what arrived.
+ */
+export function agreedAfter(base: Entry | undefined, sent: readonly (Entry | null)[], mine: Entry | null, theirs: Entry | null, coll?: string): Entry | undefined {
+  if (!theirs) return sent.includes(null) ? undefined : base;
+  const exact = sent.find((s) => s && sameValue(s, theirs)); if (exact) return exact;
+  const amounts = (coll && AMOUNTS[coll]) || {}; const b = base ?? {}; let last: Entry | undefined, lost = false;
+  for (let i = sent.length - 1; i >= 0; i -= 1) {
+    const s = sent[i]; if (!s) continue; last ??= s;
+    if (!base && !sent[i - 1]) return s;   // (a new entry: with this id it can only be mine)
+    // (sent after another one: only what is new in it speaks for it, the older one may have arrived alone)
+    const v = sent[i - 1] ?? b; let sure = false, like = false, missing = false;
+    for (const k of Object.keys({ ...v, ...s })) {
+      if (k in amounts || sameValue(v[k], s[k]) || (coll === 'devices' && k === 'status')) continue;   // (whoever ends the print sets the printer free)
+      const [was, now, there, first] = [rows(v[k] ?? []), rows(s[k] ?? []), rows(theirs[k] ?? []), rows(b[k] ?? [])];
+      if ((Array.isArray(v[k]) || Array.isArray(s[k])) && was && now && there) {
+        for (const id of now.keys()) if (!was.has(id)) { if (!there.has(id)) missing = true; else if (!first?.has(id)) sure = true; }
+        for (const id of was.keys()) if (!now.has(id)) { if (there.has(id)) missing = true; else if (first?.has(id)) like = true; }   // (never there, as far as both know: gone says nothing)
+      } else if (sameValue(s[k], theirs[k])) like ||= !sameValue(b[k], theirs[k]);   // (back to what it was before: says nothing)
+      // (what I booked last is not in what they have: another booking of the same print, or my last correction, which the account has not seen)
+      else if ((k === 'takenAt' && text(theirs[k])) || (k === 'drawnAt' && text(s[k]) > text(theirs[k]))) missing = true;
+      else if (ONCE.has(k) || (!STAMPS.has(k) && (sameValue(b[k], theirs[k]) || sameValue(v[k], theirs[k])))) missing = true;
+    }
+    if (sure || (like && !missing)) return s;
+    if (missing) lost = true;
+  }
+  if (!last || !base || !mine || lost) return base;
+  // (no guess about a print that is over: its spool and its printer are reckoned from what both knew of it, and would go by another state)
+  if (coll === 'prints' && (over(last) || over(base))) return base;
+  const out: Entry = { ...base };
+  for (const k of Object.keys({ ...base, ...last })) if (!(k in amounts) && !STAMPS.has(k) && !rows(last[k] ?? base[k]) && sameValue(mine[k], last[k]) && !sameValue(theirs[k], base[k])) out[k] = last[k];
+  return out;
 }
 
 const differing = (a: Entry, b: Entry) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !STAMPS.has(k) && !sameValue(a[k], b[k]));
@@ -257,9 +338,15 @@ export function merge3(base: Entry | null | undefined, mine: Entry | null, their
   }
   // The trash. Only where one side put the entry there since both agreed (or nothing is known to compare with, as above).
   const trashT = !base?.deletedAt && !!theirs.deletedAt && !mine.deletedAt, trashM = !base?.deletedAt && !!mine.deletedAt && !theirs.deletedAt;
-  if (trashM && (!base || touched(base, theirs))) return { value: theirs, taken: [], kept: [], same: true, stays: true };
+  if (trashM && (!base || touched(base, theirs))) {
+    // (it stays, with what I had written into it before I threw it away)
+    const { deletedAt: _, ...rest } = mine; if (!base || !touched(base, rest)) return { value: theirs, taken: [], kept: [], same: true, stays: true };
+    const value = fields(base, rest, theirs, () => {}, () => {}, ctx); return { value, taken: [], kept: [], same: sameValue(value, theirs), stays: true };
+  }
   if (!base) {
     if (trashT) return { value: mine, taken: [], kept: [], same: false, back: true };
+    // (a print goes on in one direction: started or ended there and not here, my copy is the older one)
+    if (ctx.coll === 'prints' && ((over(theirs) && !over(mine)) || (began(theirs) && !began(mine) && !leftQueue(mine)))) return { value: theirs, taken: differing(mine, theirs), kept: [], same: true };
     return { value: mine, taken: [], kept: differing(mine, theirs), same: false };
   }
   const taken = new Set<string>(), kept = new Set<string>();
@@ -273,6 +360,18 @@ export function merge3(base: Entry | null | undefined, mine: Entry | null, their
       if (on === theirs) { kept.delete(k); if (!sameValue(base[k], on[k])) taken.add(k); } else { taken.delete(k); kept.add(k); }
     }
   }
+  if (ctx.coll === 'prints') {
+    // (a print that began on one side only has the spools of that side, see SETUP; else mine where both changed them)
+    const einer = !began(base) && began(mine) !== began(theirs), ich = einer ? began(mine) : true;
+    const mix = teileMischen(base as Druck, (ich ? mine : theirs) as Druck, (ich ? theirs : mine) as Druck, einer);
+    if (mix) { const meins = (mix.von === 'mine') === ich;
+      for (const k of PARTS) {
+        const v = mix.felder[k]; if (v === undefined) delete value[k]; else value[k] = v; taken.delete(k); kept.delete(k);
+        if (meins ? !sameValue(theirs[k], v) && !sameValue(base[k], theirs[k]) : !sameValue(base[k], v)) (meins ? kept : taken).add(k);
+      } }
+    // (both ended it, or both corrected its times: start and end belong together, else it took as long as nobody said)
+    if (over(mine) && over(theirs) && !sameValue([base.startedAt, base.finishedAt], [mine.startedAt, mine.finishedAt])) for (const k of ['startedAt', 'finishedAt']) if (mine[k] !== undefined) value[k] = mine[k];
+  }
   if (trashT && touched(base, mine)) {
     // (what they changed before they threw it away is merged in like any other change; only the trash itself is not taken)
     delete value.deletedAt; taken.delete('deletedAt');
@@ -283,6 +382,8 @@ export function merge3(base: Entry | null | undefined, mine: Entry | null, their
 const began = (p: Entry) => p.status === 'läuft' || p.booked === true || !!p.startedAt;
 const leftQueue = (p: Entry) => p.status === 'abgebrochen' && !p.startedAt;
 const SETUP = ['spoolId', 'printerId', 'gramsPlanned', 'estimatedMinutes'];
+/** What a print says about its spools: one value where a version has several of them. */
+const PARTS = ['spoolId', 'gramsPlanned', 'gramsUsed', 'parts', 'material', 'eurPerKg'];
 /** Changed in content since `base`: any field but the stamp of the last change and the trash mark itself (throwing away touches both). */
 const touched = (base: Entry, now: Entry) => differing(base, now).some((k) => k !== 'deletedAt');
 
@@ -316,8 +417,7 @@ export function settleProject(m: Merged, mine: Entry | null, theirs: Entry | nul
 export function settleSpool(spool: Entry, prints: readonly unknown[]): Entry {
   let grams = 0;
   for (const p of prints) {
-    if (!isObj(p) || p.spoolId !== spool.id || p.booked === true || (p.status !== 'wartend' && p.status !== 'läuft' && p.status !== 'geplant')) continue;
-    grams += typeof p.gramsPlanned === 'number' && p.gramsPlanned > 0 ? p.gramsPlanned : 0;
+    if (isObj(p)) grams += reserviert(p as Druck).get(text(spool.id)) ?? 0;
   }
   return Math.abs((typeof spool.reservedGrams === 'number' ? spool.reservedGrams : 0) - grams) < 1e-6 ? spool : { ...spool, reservedGrams: glatt(grams) };
 }
@@ -362,7 +462,7 @@ const FIELD: Record<string, string> = {
   initialGrams: 'Gewicht', remainingGrams: 'Gewicht', hoursTotal: 'Druckstunden', reservedGrams: 'Gewicht', gramsPlanned: 'Gewicht', gramsUsed: 'Gewicht',
   profile: 'Trocknung', lastDriedAt: 'Trocknung', reorderUrl: 'Einkaufslink', url: 'Link', qty: 'Menge', done: 'Haken',
   model: 'Modell', nozzle: 'Düse', slots: 'Fächer', maintenance: 'Wartung', maintenanceUrl: 'Wartungsseite',
-  printerId: 'Drucker', spoolId: 'Rolle', projectId: 'Projekt', result: 'Ergebnis', lessons: 'Erkenntnisse',
+  printerId: 'Drucker', spoolId: 'Rolle', parts: 'Rolle', reasons: 'Grund', startedAt: 'Zeiten', finishedAt: 'Zeiten', projectId: 'Projekt', result: 'Ergebnis', lessons: 'Erkenntnisse',
 };
 /** "Name", "Name und Termin", "Name, Termin und 2 weiteren Feldern", "einem Feld", "3 Feldern" (dative, after "Bei"). */
 export function fieldWords(keys: string[]): string {

@@ -172,7 +172,10 @@ const html = (url, season, cssUrl, jsUrl) => `${head('3Druckwerkbank – Anmelde
   // page) and never builds an address with the password in it. The button starts disabled, so Enter does nothing before the script runs.
   + `<form id="f" method="post" action="/" autocomplete="on"><div class="feld" id="le"><label for="e">E-Mail</label><div class="feld__kasten"><input id="e" type="email" name="email" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="du@beispiel.at" maxlength="190" required></div></div><div class="feld" id="lc"><label for="c">Code</label><div class="feld__kasten"><input id="c" type="text" name="code" autocomplete="one-time-code" inputmode="numeric" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="123456" maxlength="20" aria-describedby="ch" disabled></div><span class="feld__hilfe" id="ch">Oder ein Wiederherstellungscode.</span></div><div class="feld" id="lp"><label for="p" id="lpt">Passwort</label><div class="feld__kasten"><input id="p" type="password" name="password" autocomplete="current-password" enterkeyhint="go" placeholder="Passwort" aria-describedby="h" required><button type="button" class="auge" id="a" aria-pressed="false" aria-label="Passwort anzeigen">${EYE}</button></div><span class="feld__hilfe" id="h" hidden>Mindestens 8 Zeichen.</span></div><button type="submit" class="knopf" id="b" disabled>Anmelden</button><div class="leise"><button type="button" class="leise__knopf" id="v">Passwort vergessen?</button><button type="button" class="leise__knopf" id="n">Erstes Mal hier?</button></div></form><p class="sr" id="l" role="status"></p></main><p class="fuss">Privater Zugang. Nur freigegebene Adressen kommen hinein.</p></div><script src="${jsUrl}" defer></script></body></html>`;
 /** Shown instead of the app while the session cannot be looked up; asks again by itself (the stylesheet is served without that lookup). */
-const awayHtml = (url, season, cssUrl, retry) => `${head('3Druckwerkbank – kurze Störung', cssUrl, `<meta http-equiv="refresh" content="${esc(retry)}">`)}<body>${sky(url, season)}<div class="schleier"></div><div class="buehne buehne--kurz"><main class="karte karte--kurz">${brand(false)}<h1 class="gruss">Kurze Störung</h1><p class="lead">Die Seite versucht es gleich von selbst noch einmal.</p></main></div></body></html>`;
+const pauseHtml = (url, season, cssUrl, retry, title, lead) => `${head(`3Druckwerkbank – ${title}`, cssUrl, `<meta http-equiv="refresh" content="${esc(retry)}">`)}<body>${sky(url, season)}<div class="schleier"></div><div class="buehne buehne--kurz"><main class="karte karte--kurz">${brand(false)}<h1 class="gruss">${title}</h1><p class="lead">${lead}</p></main></div></body></html>`;
+const awayHtml = (url, season, cssUrl, retry) => pauseHtml(url, season, cssUrl, retry, 'Kurze Störung', 'Die Seite versucht es gleich von selbst noch einmal.');
+/** ... and while the tables are brought up to a new program (server/index.js, `tables`): nothing is broken, so it does not say so. */
+const buildingHtml = (url, season, cssUrl) => pauseHtml(url, season, cssUrl, 5, 'Wir bauen kurz um', 'Gleich geht es weiter. Die Seite öffnet sich von selbst.');
 
 // ---------------------------------------------------------------- script of the page (runs in the browser, sent as text)
 /* eslint-disable no-undef */
@@ -409,7 +412,7 @@ const text = (fn) => tight(`(${fn.toString()})();`);
  * @param pub        folder of the built app (server/public)
  * @param retry      seconds after which the short-outage page asks again
  * @param linkAlive  async (req, token) => { email, first } of the account this link belongs to (first: it makes the account), null when it is dead (throws like the API when over the limit)
- * @returns away: HTML of the short-outage page; open(req, res): answers the gate's public files, with or without a session
+ * @returns away: HTML of the short-outage page; building: the same while a new program starts; open(req, res): answers the gate's public files, with or without a session
  *          (true when answered); answer(req, res, next): everything a visitor without a session gets
  */
 export function makeGate({ pub, retry = '10', linkAlive = null }) {
@@ -421,7 +424,7 @@ export function makeGate({ pub, retry = '10', linkAlive = null }) {
   const url = (name) => { const f = files.get(name); return f ? `/tor/${name}?v=${f.v}` : ''; };
   const CSS = css(url); const JS = text(page); const SW = text(guard);
   const cssUrl = `/privat.css?v=${short(CSS)}`; const jsUrl = `/privat.js?v=${short(JS)}`;
-  const pages = new Map(SEASONS.map((s) => [s, { gate: html(url, s, cssUrl, jsUrl), away: awayHtml(url, s, cssUrl, retry) }]));
+  const pages = new Map(SEASONS.map((s) => [s, { gate: html(url, s, cssUrl, jsUrl), away: awayHtml(url, s, cssUrl, retry), building: buildingHtml(url, s, cssUrl) }]));
   // The same bytes for everybody: a shared store (the CDN) may keep them. With the right ?v= the address names exactly this
   // content and may be kept for good; without it the browser asks each time.
   const cache = (req, v) => (req.query.v === v ? 'public, max-age=31536000, immutable' : 'public, no-cache');
@@ -458,5 +461,5 @@ export function makeGate({ pub, retry = '10', linkAlive = null }) {
     return res.type('text/html').send(pages.get(seasonOf()).gate);
   }
 
-  return { get away() { return pages.get(seasonOf()).away; }, open, answer, files: [...files.keys()] };
+  return { get away() { return pages.get(seasonOf()).away; }, get building() { return pages.get(seasonOf()).building; }, open, answer, files: [...files.keys()] };
 }

@@ -19,8 +19,22 @@ export function nextSeasonStart(date: Date): Date {
   return next !== undefined ? new Date(y, next, 1) : new Date(y + 1, 2, 1);
 }
 
+/** Calendar days until the next season begins, counted from midnight to midnight: the same number all day long and never 0 (on the
+ *  last day of a season it is 1). Rounding, because one of the days between may have 23 or 25 hours. */
 export function daysUntilNextSeason(date: Date): number {
-  return Math.max(0, Math.round((nextSeasonStart(date).getTime() - date.getTime()) / 86400000));
+  return Math.round((nextSeasonStart(date).getTime() - new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()) / 86400000);
+}
+
+/** The same said in words, for the card of the day and the weather page: "Frühling in 60 Tagen", on the last day "Frühling beginnt morgen". */
+export function naechsteJahreszeit(date: Date): string {
+  const n = daysUntilNextSeason(date), name = SEASON_META[seasonOf(nextSeasonStart(date))].label;
+  return n === 1 ? `${name} beginnt morgen` : `${name} in ${n} Tagen`;
+}
+
+/** The tip of the day for this season: one of its tips, a new one every day. */
+export function tippDesTages(season: Season, date: Date): string {
+  const tips = SEASON_META[season].tips;
+  return tips[Math.round(new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12).getTime() / 86400000) % tips.length];
 }
 
 export interface SeasonMeta {

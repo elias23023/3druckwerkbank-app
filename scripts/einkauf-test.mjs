@@ -12,7 +12,7 @@ assert.equal(ids(liste), 'abcde', 'the list of the store stays as it is');
 assert.deepEqual(einkaufsreihen([]), { offen: [], erledigt: [] });
 assert.deepEqual([nachbar(liste, 'b')?.id, nachbar(liste, 'e')?.id, nachbar(liste, 'a'), nachbar([{ id: 'x', done: false }], 'x')], ['d', 'd', undefined, undefined], 'the keyboard goes on with the next open row, from the last one back');
 // 176 bought rows stood above the 4 open ones: no shell draws the raw list any more
-for (const f of ['src/worlds/Material.tsx', 'src/mobile/Mobile.tsx']) {
+for (const f of ['src/worlds/Material.tsx', 'src/mobile/MMaterial.tsx']) {
   const s = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   assert.match(s, /<Einkaufsfeld/, f); assert.doesNotMatch(s, /shopping\](\.sort\([^\n]*)?\.map\(|\{shopping\.map\(/, f);
 }

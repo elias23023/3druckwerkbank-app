@@ -1,6 +1,7 @@
 import type { Device, PrintJob, Spool } from '../types';
 import type { Druckfolge } from './druckplan';
 import type { Lauf } from './tagwerk';
+import { jetzigeRolle } from './druckteile.ts';
 
 /**
  * The print plan as a band (src/ui/Druckband.tsx): one line per printer from now over 24 hours, every job a block in the
@@ -29,7 +30,7 @@ const wochentag = new Intl.DateTimeFormat('de-AT', { weekday: 'short' });
 
 export function druckband(q: { plan: Druckfolge; devices: readonly Device[]; spools: readonly Spool[]; now: number; /** what runs now (laeufe, src/lib/tagwerk.ts): ends as the printer reports them */ laeufe?: readonly Lauf[]; sonne?: readonly { sunrise: string; sunset: string }[]; /** only this printer */ nur?: string }): Druckband | null {
   const { plan, now } = q; const bis = now + BAND_STUNDEN * H;
-  const farbe = (p: PrintJob) => q.spools.find((s) => s.id === p.spoolId)?.colorHex;
+  const farbe = (p: PrintJob) => q.spools.find((s) => s.id === jetzigeRolle(p))?.colorHex;
   const starts = plan.running.filter((r) => !q.nur || r.job.printerId === q.nur).map((r) => ms(r.job.startedAt)).filter((t) => t < now);
   const von = starts.length ? Math.max(now - DAVOR, Math.min(...starts)) : now;
   const x = (t: number) => Math.min(1, Math.max(0, (t - von) / (bis - von)));

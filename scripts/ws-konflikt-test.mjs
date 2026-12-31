@@ -2,7 +2,7 @@
 // What the route does around it (lock, transaction, live channel, `by` in the entries) is tested by scripts/ws-api.mjs against a server.
 // node scripts/ws-konflikt-test.mjs
 import fs from 'node:fs';
-import { keepBooked, sift, sameJson } from '../server/workshops.js';
+import { keepBooked, sift, sameJson, sameRow } from '../server/workshops.js';
 
 const out = []; const ok = (name, cond, info = '') => { out.push(!!cond); console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${cond ? '' : info}`); };
 const op = (coll, id, value, more = {}) => ({ coll, id, value: value === null ? null : { id, ...value }, ...more });
@@ -86,6 +86,19 @@ ok('nothing to store: no new revision and no message on the live channel', /if \
 ok('the answer names conflicts only when there are some', /res\.json\(\{ ok: true, rev, kept, \.\.\.\(kept \? \{ left \} : \{\}\), \.\.\.\(conflicts\.length \? \{ conflicts \} : \{\}\) \}\)/.test(route));
 ok('every write notes who wrote', /ON DUPLICATE KEY UPDATE json = VALUES\(json\), rev = VALUES\(rev\), deleted = VALUES\(deleted\), updated_by = VALUES\(updated_by\)/.test(src));
 ok('the entries carry `by`', /"by":\$\{r\.updated_by === null/.test(src) && /SELECT coll, id, json, rev, deleted, updated_by FROM items/.test(src));
+
+// --- which id of a request means a row
+{
+  const of = sameRow(['P-1', 'p-2', 'Ä-3', 'x ', 'weiß', 'P-2']); const J = (x) => JSON.stringify([...x].sort());
+  ok('the exact id, otherwise the ones the column takes for the same', J(of('P-1')) === J(['P-1']) && J(of('p-1')) === J(['P-1']) && J(of('a-3')) === J(['Ä-3']) && J(of('X')) === J(['x ']) && J(of('p-2')) === J(['p-2']) && of('p-9').length === 0 && of('').length === 0, J(of('p-1')));
+  const both = sameRow(['P-2', 'p-2 ', 'q']); ok('several ids for one row', J(both('p-2')) === J(['P-2', 'p-2 ']), J(both('p-2')));
+  // 2000 stored rows, the same 2000 in capitals: compared pair by pair this held the server for over a second
+  const list = Array.from({ length: 2000 }, (_, i) => `projekt-äöü-${i}-abcdef`); const t0 = performance.now(); const find = sameRow(list.map((x) => x.toUpperCase())); const hits = list.reduce((n, x) => n + find(x).length, 0); const ms = performance.now() - t0;
+  const c0 = performance.now(); const C = new Intl.Collator('en', { sensitivity: 'base' }); for (let i = 0; i < 100_000; i += 1) C.compare(list[i % 2000], 'PROJEKT-ÄÖÜ-1-ABCDEF'); const each = (performance.now() - c0) / 100_000;
+  ok('2000 ids in other capitals: all found, with less work than a tenth of all pairs', hits === 2000 && ms < each * 400_000 + 20, `${hits} hits, ${Math.round(ms)} ms, a pair takes ${(each * 1000).toFixed(2)} us`);
+  ok('and the route uses it', /const rowOf = sameRow\(ids\)/.test(src) && !/filter\(\(x\) => SAME_ID/.test(src));
+}
+ok('a save waits in the line of its workshop before it takes a connection', /await oneByOne\(id, \(\) => inTx\(/.test(src));
 
 console.log(`${out.filter(Boolean).length}/${out.length} passed`);
 if (!out.every(Boolean)) process.exitCode = 1;

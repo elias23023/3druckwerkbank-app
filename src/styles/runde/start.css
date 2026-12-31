@@ -1,7 +1,7 @@
 /* ---- Start: the sentence under the weekday (Runde 3d, src/ui/Startsatz.tsx) ---- sizes; its colours are the look's
    (bogenglas.css, block "Runde 3d: start-archiv") */
 .start-satz { display: none; }
-@media (min-width: 1100px) and (min-height: 820px) {
+@media (min-width: 1600px) and (min-height: 906px) {
   .stage .ui > .start-satz {
     position: absolute; z-index: 2; left: 50%; top: calc(30px + 6.2vh + min(1.4vw, 2.5vh) + 16px); transform: translate(-50%, -50%);
     display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; padding: 5px 12px; border: 0; border-radius: 999px; background: none; color: inherit; cursor: pointer;
@@ -11,9 +11,30 @@
   .stage .ui > .start-satz:hover > span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
   .stage .ui > .start-satz:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 }
-/* below the fixed stage the sentence is the first line of the page */
+/* below the fixed stage (a laptop): the sentence, then the six islands whole on the first screen, the two cards under them. The
+   scene is the last part of the document, so here the page itself is the grid and .ui only lends its parts to it. The islands
+   fill 17 to 90 % of the height of their frame: the empty sky above and below is cut off (--oben, --unten), and the frame is as
+   large as the first screen leaves room for (--kopf: what stands above it). */
 @media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
-  .stage .ui > .start-satz { position: relative; left: auto; top: auto; transform: none; grid-column: 1 / -1; order: -99; justify-self: center; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border: 0; border-radius: 999px; background: none; font: 500 17px/1.3 var(--font); cursor: pointer; }
+  .stage[data-world="start"] {
+    --kopf: 36px; --oben: .165; --unten: .1; --rand: max(3%, calc((100% - max(1180px, 76vw)) / 2));
+    --fw: min(92vw, calc((100vh - 152px - 40px - var(--kopf)) / (1 - var(--oben) - var(--unten)) * 16 / 9)); --fh: calc(var(--fw) * 9 / 16);
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; align-items: start; gap: 16px; padding: 12px var(--rand) 18px;
+  }
+  .stage[data-world="start"] .ui { display: contents; }
+  .stage[data-world="start"] .frame { grid-column: 1 / -1; justify-self: center; order: -97; width: var(--fw); margin: calc(var(--fh) * var(--oben) * -1 - 8px) -40px calc(var(--fh) * var(--unten) * -1); }
+  .stage .ui > .start-satz { position: relative; display: inline-flex; grid-column: 1 / -1; order: -99; justify-self: center; align-items: center; gap: 7px; padding: 4px 12px; border: 0; border-radius: 999px; background: none; color: inherit; cursor: pointer; font: 500 17px/1.3 var(--font); }
+  .stage[data-world="start"] .ui .start-neben > .erststart.erststart { order: -98; }
+  .stage[data-world="start"]:has(.erststart) .start-satz { display: none; }   /* (a newcomer has built nothing yet: the sentence would tell of the example) */
+  /* an empty workshop: its first steps in one low row above the islands, all four side by side */
+  .stage[data-world="start"]:has(.es) { --kopf: 126px; }
+  .stage[data-world="start"] .ui .start-neben > .es { order: -98; display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 16px; row-gap: 6px; padding: 10px 16px 12px; }
+  .stage[data-world="start"] .ui .start-neben > .es > .panel__body { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding-bottom: 0; }
+  .stage[data-world="start"] .ui .start-neben > .es > .panel__head { gap: 10px; }
+  .stage[data-world="start"] .ui .start-neben > .es > .panel__foot { grid-area: 1 / 3; padding: 0; gap: 16px; }
+  .stage[data-world="start"] .ui .start-neben > .es--fest > .es-fest__wege { gap: 16px; }
+  .stage[data-world="start"]:has(.es--fest) { --kopf: 100px; }
+  .stage[data-world="start"] .ui .start-neben > .es--fest { grid-template-columns: 1fr auto; }
 }
 
 /* ---- the same sentence in the card of the phone ---- */
@@ -22,7 +43,6 @@
 .m-shell .m-today .tk-satz > span { flex: 1 1 auto; font-size: 15px; font-weight: 550; line-height: 1.32; }
 .m-shell .m-today .tk-satz > svg { flex: none; width: 16px; height: 16px; opacity: .7; }
 
-.m-shell .m-today .tk__wx .xs { letter-spacing: 0; white-space: nowrap; }   /* place and source stay one line */
 
 /* ---- Phone: all six islands at a glance ---- two rows of three; the row that ran off the edge hid half of them */
 .m-shell .m-islands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 4px; overflow: visible; padding: 6px 0 10px; }

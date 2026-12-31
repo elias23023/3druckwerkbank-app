@@ -7,7 +7,7 @@
 // - Parts are made here, at module level, never inside a component.
 // - The service worker precaches every script of the build (pwaBuild in vite.config.ts), so parts also work offline.
 import { Component, useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from 'react';
-import type { Route } from '../router';
+import { amSchreibtisch, type Route } from '../router';
 
 type Shell = 'handy' | 'desktop';
 
@@ -87,7 +87,8 @@ const isMobile = () => window.matchMedia(MOBILE_QUERY).matches;
  * main.tsx waits for it before it renders, so the first picture is complete. Never rejects, and never waits long: without
  * an answer the app starts anyway and the part comes in late.
  */
-export function firstParts(route: Route): Promise<unknown> {
+export function firstParts(adresse: Route): Promise<unknown> {
+  const route = amSchreibtisch(adresse);
   const need: Array<{ preload: () => Promise<unknown> }> = [];
   if (isMobile()) { need.push(Mobile); if (route.world === 'wetter') need.push(MWetter); if (route.world === 'druck') need.push(BambuKarte); }
   else if (route.world === 'projekte' && route.projectId) need.push(ProjektInnen, Projekte); // (an unknown project shows the list)

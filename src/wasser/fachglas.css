@@ -150,7 +150,7 @@
 
   /* Archiv, Jahrbuch und Druckstatistik. Der Zähler für einen leeren Monat
      behält die neutrale, direkt am Balken gesetzte Farbe. */
-  :root [data-wasser] :is(.bars > div > i, .jahrbuch__monate i) {
+  :root [data-wasser] :is(.bars > div > i, :is(.jahrbuch__monate, .jahrbuch__farben) i) {
     border-radius: 9px 9px 3px 3px;
     background: linear-gradient(105deg, #fff4, transparent 47%),
       linear-gradient(var(--wg-perle), var(--wg-wasser));

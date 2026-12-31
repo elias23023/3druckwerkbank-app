@@ -1,9 +1,9 @@
 import { memo, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { druckhistorie, druckplan, fensterText, type Druckfenster, type Druckfolge, type Ergebnis } from '../lib/druckplan';
+import { druckenergie, druckhistorie, druckplan, fensterText, WARTUNG_UEBER, type Druckfenster, type Druckfolge, type Ergebnis } from '../lib/druckplan';
 import { useBambu } from '../lib/bambu';
 import { laeufe } from '../lib/tagwerk';
-import { fmtDate, fmtDuration, fmtGrams, mehr } from '../lib/format';
+import { fmtDate, fmtDuration, fmtEur, fmtGrams, fmtNum, mehr } from '../lib/format';
 import { navigate } from '../router';
 import { useStore } from '../store';
 import type { Device, PrintJob } from '../types';
@@ -11,6 +11,7 @@ import { Seg } from './Glass';
 import { IDown, IGear, IUp, IX } from './Icons';
 import { leer, weich } from './gehen';
 import { Druckband } from './Druckband';
+import { grundSatz } from '../lib/druckgrund.ts';
 
 const reasons = ['Material fehlt', 'Drucker belegt', 'Wartung überfällig', 'Werkzeug fehlt', 'Wetter / PV abwarten', 'Komplexität', 'Eigener Grund'];
 const labels: Record<Ergebnis, string> = {
@@ -36,20 +37,23 @@ function QueueTools({ job, index, length, filtered }: { job: PrintJob; index: nu
         onClick={() => movePrint(job.id, 1)}><IDown width={15} height={15} /></button>
     </> : null}
     {/* (fix, asked by the booking part) a waiting print is changed in the sheet that planned it: spool, grams, time, printer */}
-    {job.projectId ? <button className="btn btn--sm" onClick={() => useStore.getState().openSheet({ kind: 'neuerDruck', projectId: job.projectId as string, aendern: job.id })}>Ändern</button> : null}
+    <button className="btn btn--sm" onClick={() => useStore.getState().openSheet({ kind: 'neuerDruck', projectId: job.projectId, aendern: job.id })}>Ändern</button>
     <button className="btn btn--icon btn--danger" title="Aus Warteschlange entfernen" aria-label="Aus Warteschlange entfernen"
       onClick={remove}><IX width={15} height={15} /></button>
     {filtered ? <span>Zum Verschieben „Alle Drucker“ wählen.</span> : null}
   </div>;
 }
 
+export type Planansicht = 'plan' | 'historie';
 interface View {
   now: number;
+  /** a field of the desktop world 3D-Druck: its head holds the two views, its foot „Druck planen“, and the bench beside it says what is due at a printer */
+  feld?: boolean;
   printerId: string;
   names: Map<string, string>;
 }
 
-function Schedule({ plan, now, names, printerId, devices, prints }: View & { plan: Druckfolge; devices: Device[]; prints: PrintJob[] }) {
+function Schedule({ plan, now, names, printerId, devices, prints, feld }: View & { plan: Druckfolge; devices: Device[]; prints: PrintJob[] }) {
   const [edit, setEdit] = useState('');
   const [hell, setHell] = useState('');   // the job under the pointer, in the band or in the list: both light up
   const [ganz, setGanz] = useState(false);
@@ -60,28 +64,28 @@ function Schedule({ plan, now, names, printerId, devices, prints }: View & { pla
   // (an empty plan has a band too when a printer reports work the app does not know; else the band draws nothing)
   if (!running.length && !queue.length) return <>{band}<div {...leer()} className="dp-empty">
     <span>{printerId ? 'Für diesen Drucker ist nichts geplant.' : 'Noch kein Druck geplant.'}</span>
-    <button className="btn btn--sm" onClick={() => navigate({ world: 'projekte' })}>Zu den Projekten</button>
+    {feld ? null : <button className="btn btn--sm" onClick={() => navigate({ world: 'projekte' })}>Zu den Projekten</button>}
   </div></>;
 
-  const row = ({ job, window, reason }: Druckfenster, index: number) => {
-    const active = job.status === 'läuft';
+  const row = ({ job, window, reason: grund }: Druckfenster, index: number) => {
+    const active = job.status === 'läuft', reason = feld && (grund === WARTUNG_UEBER || (active && job.resultDue)) ? undefined : grund;   // (one place per fact: the bench has the point and its tick, and the button that books)
     // (round 3c) one line per job: when, what, where. A second line only for a reason, never cut. How long it takes is the length
     // of its block in the band; duration and grams stand in the job's sheet and in the title.
-    const wo = [printerId || names.size < 2 ? '' : names.get(job.printerId) ?? 'Drucker fehlt', active && !reason ? 'läuft' : ''].filter(Boolean).join(' · ');
+    const wo = [printerId || names.size < 2 ? '' : names.get(job.printerId) ?? 'Drucker fehlt', active && !reason && !feld ? 'läuft' : ''].filter(Boolean).join(' · ');
     const editing = edit === job.id;
     const tools = 'Reihenfolge und Wartegrund für ' + job.name;
-    return <div key={job.id} className={`dp-job${hell === job.id ? ' dp-job--hell' : ''}`} onPointerEnter={event => { if (event.pointerType === 'mouse') setHell(job.id); }} onPointerLeave={() => setHell('')} data-status={reason ? 'hinweis' : active ? 'aktiv' : 'plan'}
+    return <div key={job.id} className={`dp-job${hell === job.id ? ' dp-job--hell' : ''}`} onPointerEnter={event => { if (event.pointerType === 'mouse') setHell(job.id); }} onPointerLeave={() => setHell('')} data-status={grund ? 'hinweis' : active ? 'aktiv' : 'plan'}
       {...weich(job.id, () => !useStore.getState().prints.some(p => p.id === job.id && (p.status === 'wartend' || p.status === 'läuft')))}>
       <div className="dp-row">
         <button className="dp-details" title={[job.name, fmtDuration(job.estimatedMinutes), fmtGrams(job.gramsPlanned)].join(' · ')} onClick={() => open(job.id)}>
           <span className="dp-line">
-            <b>{window ? fensterText(window, now) : 'Zeit offen'}</b>
+            <b>{active && feld && job.resultDue ? 'fertig' : !window ? 'Zeit offen' : active && feld && window.end > now ? `bis ${fensterText(window, now).split(' – ')[1]}` : fensterText(window, now)}</b>
             <span className="ellipsis dp-was">{job.name}</span>
             {wo ? <span className="muted">{wo}</span> : null}
           </span>
           {reason ? <span className="dp-note">{reason}</span> : null}
         </button>
-        {!active ? <button className="btn btn--icon" aria-expanded={editing} title={tools} aria-label={tools}
+        {!active ? <button className={`btn btn--icon${feld ? ' btn--ghost' : ''}`} aria-expanded={editing} title={tools} aria-label={tools}
           onClick={() => setEdit(editing ? '' : job.id)}><IGear width={16} height={16} /></button> : null}
       </div>
       {!active && editing ? <QueueTools job={job} index={index} length={queue.length} filtered={!!printerId} /> : null}
@@ -99,29 +103,33 @@ function Schedule({ plan, now, names, printerId, devices, prints }: View & { pla
   return <>
     {band}
     <div>{running.map(row)}{sicht.map(q => row(q, queue.indexOf(q)))}</div>
-    {queue.length ? <div className="dp-fuss">
+    {queue.length && (falte || !feld) ? <div className="dp-fuss">
       {falte ? <button className="link xs" aria-expanded={ganz} onClick={() => setGanz(!ganz)}>{ganz ? 'weniger zeigen' : 'und ' + (versteckt === 1 ? 'ein weiterer' : versteckt + ' weitere')}</button> : null}
-      <span className="dp-caption muted">{falte && !ganz ? '' : mehr(queue.length, 'Druck', 'Drucke') + ' in der Warteschlange · '}Schätzung ohne Autostart</span>
+      {feld ? null : <span className="dp-caption muted">{falte && !ganz ? '' : mehr(queue.length, 'Druck', 'Drucke') + ' in der Warteschlange · '}Schätzung ohne Autostart</span>}
     </div> : null}
   </>;
 }
 
-function History({ prints, now, names, printerId }: View & { prints: PrintJob[] }) {
+function History({ prints, now, names, printerId, devices, feld }: View & { prints: PrintJob[]; devices: Device[] }) {
   const [days, setDays] = useState(30);
   const [result, setResult] = useState<Ergebnis | ''>('');
-  const [limit, setLimit] = useState(10);
+  const erst = feld ? 3 : 10, [limit, setLimit] = useState(erst);   // (three stand in the field without rolling, more on request)
   const history = useMemo(() => druckhistorie(prints, now, { printerId, days, result: result || undefined }),
     [prints, now, printerId, days, result]);
   const { rows, counts, rated, success, measured, grams, minutes, failedGrams } = history;
+  // what the printing cost: what a meter measured in this time, else the print time times the printer's power
+  const { energy, preis, watt } = useStore(useShallow(s => ({ energy: s.energy, preis: s.settings.pricePerKwh, watt: s.settings.printerWatts })));
+  const gemessen = printerId || result ? 0 : (energy ?? []).filter(e => e.source === 'messung' && (!days || Date.parse(e.at) >= now - days * 86400_000)).reduce((a, e) => a + e.wh, 0) / 1000;
+  const kwh = gemessen || druckenergie(rows, devices, watt);
   return <>
     <div className="dp-filters">
       <select className="select" aria-label="Zeitraum" value={days}
-        onChange={event => { setDays(Number(event.target.value)); setLimit(10); }}>
+        onChange={event => { setDays(Number(event.target.value)); setLimit(erst); }}>
         {[7, 30, 90].map(n => <option key={n} value={n}>{n} Tage</option>)}
         <option value={0}>Gesamt</option>
       </select>
       <select className="select" aria-label="Druckergebnis" value={result}
-        onChange={event => { setResult(event.target.value as Ergebnis | ''); setLimit(10); }}>
+        onChange={event => { setResult(event.target.value as Ergebnis | ''); setLimit(erst); }}>
         <option value="">Alle Ergebnisse</option>
         {Object.entries(labels).map(([v, text]) => <option key={v} value={v}>{text}</option>)}
       </select>
@@ -130,14 +138,15 @@ function History({ prints, now, names, printerId }: View & { prints: PrintJob[] 
       <div className="dp-summary">
         <b>{!result && rated ? counts.erfolg + ' von ' + rated + ' erfolgreich · ' + success + ' %' : mehr(rows.length, 'Druck', 'Drucke')}</b>
         <span>{minutes ? fmtDuration(minutes) + ' Druckzeit · ' : ''}{measured ? fmtGrams(grams) + ' erfasst' : 'Kein Verbrauch erfasst'}</span>
+        {kwh > 0 ? <span>{gemessen ? '' : '≈ '}{fmtNum(kwh, 2)} kWh{gemessen ? ' gemessen' : ''} · ≈ {fmtEur(kwh * preis)}</span> : null}
         {!result && counts.fehldruck ? <span>{mehr(counts.fehldruck, 'Fehldruck', 'Fehldrucke')}{failedGrams ? ' · ' + fmtGrams(failedGrams) + ' verbraucht' : ''}</span> : null}
       </div>
       <div>{rows.slice(0, limit).map(({ job, result }) => (
-        <button key={job.id} className="dp-details dp-history" onClick={() => open(job.id)}>
+        <button key={job.id} className="dp-details dp-history" title={feld ? grundSatz(job) || undefined : undefined} onClick={() => open(job.id)}>
           <span className="dp-line"><b className="ellipsis">{job.name}</b><span>{labels[result]}</span></span>
           <span className="muted">{[fmtDate(job.finishedAt), names.get(job.printerId) ?? 'Drucker entfernt',
             job.gramsUsed !== undefined && job.gramsUsed >= 0 ? fmtGrams(job.gramsUsed) : ''].filter(Boolean).join(' · ')}</span>
-          {job.notes ? <span className="ellipsis">{job.notes}</span> : null}
+          {!feld && grundSatz(job) ? <span className="ellipsis">{grundSatz(job)}</span> : null}
         </button>
       ))}</div>
       {rows.length > limit ? <button className="btn btn--sm" onClick={() => setLimit(limit + 10)}>Weitere Drucke</button> : null}
@@ -146,33 +155,39 @@ function History({ prints, now, names, printerId }: View & { prints: PrintJob[] 
 }
 
 // Keep the app's one-second clock outside this list. Stored edits update the projection immediately.
-const Overview = memo(function Overview({ plan, now, devices, prints }: {
-  plan: Druckfolge; now: number; devices: Device[]; prints: PrintJob[];
+const Overview = memo(function Overview({ plan, now, devices, prints, ansicht }: {
+  plan: Druckfolge; now: number; devices: Device[]; prints: PrintJob[]; ansicht?: Planansicht;
 }) {
-  const [tab, select] = useState<'plan' | 'historie'>('plan');
+  const [eigen, select] = useState<Planansicht>('plan'), feld = !!ansicht, tab = ansicht ?? eigen;
   const [selected, setSelected] = useState('');
   const names = useMemo(() => new Map(devices.filter(d => d.kind === 'drucker').map(d => [d.id, d.name])), [devices]);
   const printerId = names.has(selected) ? selected : '';
+  // (two or three printers are lines of the band and need no filter in the plan; the history of one printer is still a question)
+  const filter = names.size > (feld && tab === 'plan' ? 3 : 1);
   return <div className="druckplan">
-    <div className="dp-head">
-      <Seg value={tab} onChange={select} options={[{ v: 'plan', l: 'Plan' }, { v: 'historie', l: 'Historie' }]} />
-      {names.size > 1 || printerId ? <select className="select" value={printerId} aria-label="Drucker filtern"
+    {feld && !filter ? null : <div className="dp-head">
+      {feld ? null : <Planwahl value={tab} onChange={select} />}
+      {filter ? <select className="select" value={printerId} aria-label="Drucker filtern"
         onChange={event => setSelected(event.target.value)}>
         <option value="">Alle Drucker</option>
         {[...names].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select> : null}
-    </div>
-    {tab === 'plan' ? <Schedule now={now} names={names} printerId={printerId} plan={plan} devices={devices} prints={prints} />
-      : <History now={now} names={names} printerId={printerId} prints={prints} />}
+    </div>}
+    {tab === 'plan' ? <Schedule now={now} feld={feld} names={names} printerId={filter ? printerId : ''} plan={plan} devices={devices} prints={prints} />
+      : <History now={now} feld={feld} names={names} printerId={printerId} prints={prints} devices={devices} />}
   </div>;
 });
 
-export function Druckplan({ now, plan }: { now: Date; plan?: Druckfolge }) {
+/** The two views of the plan as a row of options; in the world 3D-Druck it stands in the head of the field. */
+export const Planwahl = ({ value, onChange }: { value: Planansicht; onChange: (v: Planansicht) => void }) => <Seg value={value} onChange={onChange} options={[{ v: 'plan', l: 'Plan' }, { v: 'historie', l: 'Historie' }]} />;
+
+/** `ansicht`: given by a field whose head holds `Planwahl` (desktop); without it the plan has its own row of options (phone). */
+export function Druckplan({ now, plan, ansicht }: { now: Date; plan?: Druckfolge; ansicht?: Planansicht }) {
   const { devices, prints, spools } = useStore(useShallow(s => ({ devices: s.devices, prints: s.prints, spools: s.spools })));
   const minute = Math.floor(now.getTime() / 60_000); const bambu = useBambu();
   // A freshly recorded start or finish can be a fraction of a second newer than the last clock tick.
   const at = useMemo(() => Date.now(), [minute, prints, devices, spools]);
   const schedule = useMemo(() => plan ?? druckplan({ devices, prints, spools, laeufe: laeufe({ devices, prints }, at, bambu.linked ? bambu.devices : []) }, at),
     [plan, devices, prints, spools, at, bambu.linked, bambu.devices]);
-  return <Overview now={at} plan={schedule} devices={devices} prints={prints} />;
+  return <Overview now={at} plan={schedule} devices={devices} prints={prints} ansicht={ansicht} />;
 }

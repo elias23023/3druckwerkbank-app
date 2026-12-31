@@ -1,29 +1,106 @@
 /* ---- Runde 3: 3D-Druck ----
    Sizes and layout of the print world (colours belong to the look). ".stage" = desktop only. */
 
-/* The right column: the look laid it out as three fixed shares (2 : 1 : 1), which cut all three panels at both desktop
-   sizes. Now the two small panels are as tall as what they say and the plan takes the room that is left (and scrolls). */
-.stage .ui .panel-col:has(> .dp-panel) { display: flex; }
-.stage .ui .panel-col > .panel.dp-panel { flex: 0 1000 auto; }
-.stage .ui .panel-col > .panel.dp-panel > .panel__body { min-height: 64px; padding-bottom: 4px; }
-.stage .ui .panel-col > .panel.druck-fest { flex: none; padding-block: 9px; gap: 6px; }
-.stage .ui .panel-col:has(> .dp-panel) { gap: 10px; }
-.stage .ui .panel-col > .panel.druck-fest > .panel__body { min-height: 0; overflow: visible; padding-bottom: 3px; -webkit-mask-image: none; mask-image: none; }
-.stage .ui .panel-col > .panel.druck-fest:has(.eingang__zeile + .eingang__zeile) > .panel__body { overflow: auto; max-height: 190px; }
-.druck-mehr { align-self: flex-start; text-align: left; }
+/* ---- Runde 5: three fields on one line ---- (src/worlds/Druck.tsx) Columns and main field stand on src/ui/spalten.ts and grow upwards;
+   nothing in them rolls. Body 14 px, small 13 px. */
+@media (min-width: 1600px) and (min-height: 906px) {
+  .stage .ui .panel-col:has(> :is(.dp-panel, .amsf-feld)) { display: flex; justify-content: flex-end; }
+  .stage .ui .panel-col > .panel:is(.dp-panel, .amsf-feld) { flex: 0 1 auto; }
+  .stage .ui .panel-col > .panel:is(.dp-panel, .amsf-feld) > .panel__body { min-height: 0; padding-bottom: 3px; -webkit-mask-image: none; mask-image: none; }
+}
+.stage .ui .panel-col > .panel:is(.dp-panel, .amsf-feld) { padding: 13px 16px 14px; gap: 10px; }
+.stage .ui > .panel.druck-haupt { padding: 13px 18px 15px; gap: 10px; }
+.stage :is(.druck-haupt, .dp-panel, .amsf-feld) > .panel__head h3 { font-size: 17px; }
+.stage .druck-haupt > .panel__body { overflow: visible; }
+.stage :is(.bank__neu, .amsf-feld__auf, .bank__oeffnen) { width: 30px; height: 30px; flex: none; }
 
-/* Eingang: one print = name, facts, one row of controls */
-.eingang__zeile { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.eingang__zeile + .eingang__zeile { padding-top: 7px; border-top: 1px solid var(--glass-border); }
-.eingang__taten { gap: 6px; min-width: 0; margin-top: 2px; }
-.eingang__taten .select { flex: 1 1 0; width: 0; min-width: 0; padding-block: 4px; font-size: var(--g-12); }
+/* the empty workshop: a pale dial that waits for its first print */
+.druck-leer { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 22px; padding: 6px 4px; }
+.druck-leer__uhr { opacity: .55; }
+.druck-leer__text { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; font-size: 14.5px; line-height: 1.45; }
+.druck-leer__text > h2 { font-size: 22px; line-height: 1.15; }
+.druck-leer__text > .btn { margin-top: 5px; }
+
+/* ---- The AMS ---- (src/ui/AmsFeld.tsx) spools in their housing: clear lid, a dark edge with the numbers of the slots. The slot the print
+   takes from carries a light. Edge and light are a material like brass and dial (messing.css): the same in both tones. */
+.amsf-reihen { display: flex; flex-direction: column; gap: 14px; --amsf-hoch: 112px; }
+.amsf-einheit { display: flex; flex-direction: column; gap: 9px; }
+.amsf-klima { display: flex; align-items: center; gap: 0 9px; min-width: 0; font-size: 14px; line-height: 1.3; }
+.amsf-klima > b { font-size: 15px; }
+.amsf-klima > b::first-letter { text-transform: uppercase; }
+.amsf-klima__uhr { flex: none; width: 46px; height: 46px; }
+.amsf-klima > span:last-child { font-variant-numeric: tabular-nums; }
+.amsf__wanne { position: relative; display: flex; padding: 12px 6px 0; border-radius: 26px 26px 12px 12px; background: var(--amsf-deckel, linear-gradient(180deg, #ffffff38, #ffffff0d 46%, #ffffff1a)); box-shadow: var(--amsf-rand, inset 0 0 0 1px #ffffff52, inset 0 2px 0 #ffffff8c); }
+.amsf__wanne::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 27px; border-radius: 5px 5px 12px 12px; background: linear-gradient(180deg, #4a4f57 0, #2c3036 12%, #1b1e22 100%); box-shadow: inset 0 1px 0 #d9b469, inset 0 2px 0 #0006, 0 9px 14px -8px #0a1420b3; }
+.amsf__fach { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; }
+button.amsf__fach { cursor: pointer; }
+.amsf__fach:focus-visible { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); outline-offset: 1px; }
+.amsf__rolle { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: calc(var(--amsf-hoch) - 6px); margin-bottom: -6px; }
+.amsf__rolle > svg { display: block; width: auto; max-width: 100%; height: 100%; transition: transform var(--t-fast, .15s); }
+button.amsf__fach:is(:hover, :focus-visible) .amsf__rolle:not([data-leer]) > svg { transform: translateY(-3px); }
+.amsf__rolle[data-leer] { align-items: center; }
+.amsf__rolle[data-leer] > svg { width: 22px; height: 22px; padding: 11px; box-sizing: content-box; border-radius: 50%; border: 1.5px dashed currentColor; opacity: .6; }
+.amsf__nr { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 27px; font-size: 13px; font-weight: 650; color: #f4efe6; text-shadow: none; font-variant-numeric: tabular-nums; }
+.amsf__nr > i { width: 7px; height: 7px; border-radius: 50%; background: #0d0f12; box-shadow: inset 0 0 0 1px #6b7078; }
+.amsf__fach.on .amsf__nr > i { background: #ffb95e; box-shadow: 0 0 0 1px #ffe2b0, 0 0 9px 2px #ffa640; }
+.amsf__fach.on::before { content: ""; position: absolute; left: 6%; right: 6%; bottom: 20px; height: 78%; border-radius: 50%; background: radial-gradient(closest-side, #ffb04a, transparent); opacity: .5; pointer-events: none; }
+.amsf__fach.on > * { position: relative; }
+.amsf__namen { display: flex; padding: 7px 6px 0; }
+.amsf__name { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 0 3px; text-align: center; font-size: 13px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.amsf__name > b { max-width: 100%; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.amsf__rest--warm { color: var(--day-warm, #f0b35c); font-weight: 650; }
+.amsf__neu { font-size: 13px; }
+/* one spool alone (AMS HT, the holder outside) keeps the size it has among four */
+.amsf[data-n="1"] { width: 34%; }
+.amsf[data-n="2"] { width: 56%; }
+/* two units, three and more: smaller spools, so all of them stand in the column without rolling */
+.amsf-reihen[data-reihen="2"] { --amsf-hoch: 78px; gap: 10px; }
+.amsf-reihen[data-reihen="2"] .amsf-klima__uhr { width: 38px; height: 38px; }
+.amsf-reihen[data-reihen="3"] { --amsf-hoch: 52px; gap: 7px; }
+.amsf-reihen[data-reihen="3"] .amsf-einheit { gap: 5px; }
+.amsf-reihen[data-reihen="3"] .amsf__wanne { padding-top: 7px; }
+.amsf-reihen[data-reihen="3"] .amsf__namen { padding-top: 4px; }
+.amsf-reihen[data-reihen="3"] .amsf__name > b { display: block; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+.amsf-reihen[data-reihen="3"] .amsf-klima__uhr { width: 26px; height: 26px; }
+.amsf-feld__alle { align-self: flex-start; margin-top: 10px; }
+.amsf-feld .pflege { margin-top: 11px; }
+
+/* one point of maintenance on its device: tick, what, when */
+.pflege { position: relative; z-index: 1; display: flex; align-items: center; gap: 9px; min-width: 0; padding-top: 9px; border-top: 1px solid var(--glass-border); font-size: 13.5px; }
+.pflege > .check { flex: none; }
+.pflege__text { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pflege__was { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pflege__wann { flex: none; }
+.pflege--ueber .pflege__wann { color: var(--day-warm, inherit); font-weight: 650; }
+
+/* ---- The plan as a field of the desktop ---- */
+.stage .dp-panel .druckplan { font-size: 14px; gap: 9px; }
+.stage .dp-panel .druckplan .dp-row { min-height: 36px; }
+.stage .dp-panel .druckplan .dp-line { gap: 10px; }
+.stage .dp-panel .druckplan .dp-line > .dp-was { padding-left: 0; }
+.stage .dp-panel .druckplan .dp-line > .muted { font-size: 13px; }
+.stage .dp-panel .druckplan .dp-note { font-size: 13px; }
+.stage .dp-panel .druckplan .dp-row > .btn--icon { width: 28px; height: 28px; opacity: .75; }
+.stage .dp-panel .druckplan .dp-row > .btn--icon:is(:hover, :focus-visible, [aria-expanded="true"]) { opacity: 1; }
+.stage .dp-panel .druckplan .dp-fuss .link { font-size: 13px; }
+.stage .dp-panel .druckplan .dp-details { padding-block: 5px; }
+.stage .dp-panel > .panel__head > .seg { flex: none; }
+.stage .dp-panel > .panel__foot { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.dp-neu { align-self: flex-start; }
+.dp-eingang { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 8px 2px 0; border: 0; border-top: 1px solid var(--glass-border); background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.dp-eingang > .ico { flex: none; opacity: .8; }
+.dp-eingang > b { font-weight: 650; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+
+/* the inbox, a sheet (src/forms/EingangBogen.tsx): one print = name, facts, one row of controls */
+.eingang { display: flex; flex-direction: column; gap: 12px; }
+.eingang__tabs { align-self: flex-start; }
+.eingang__zeile { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.eingang__zeile + .eingang__zeile { padding-top: 12px; border-top: 1px solid var(--glass-border); }
+.eingang__taten { gap: 8px; min-width: 0; margin-top: 5px; flex-wrap: wrap; }
+.eingang__taten .select { flex: 1 1 170px; min-width: 0; }
 .eingang__taten .btn { flex: none; }
-
-/* Main panel: start buttons with their reason; the empty workshop's panel is as tall as its text */
-.druck-haupt .panel__foot { flex-wrap: wrap; row-gap: 6px; }
-.stage .ui > .panel.druck-haupt--leer { max-width: 560px; }
-.stage .druck-haupt .druck-stats { margin-top: 0; padding-top: 7px; }
-.stage .druck-haupt .druck-stats__kopf > .xs { margin-left: 6px; font-weight: 400; }
+.eingang__fertig { min-height: 32px; }
+.eingang__fertig > .muted { max-width: 50%; }
 
 /* Device sheet and checklist */
 .geraet-tabs { align-self: flex-start; }
@@ -47,54 +124,84 @@
 /* AMS faces: the spool drawn as in the material world (Rollenfront), in the box the old drawing had */
 .ams .ams-front { display: block; width: 40px; height: 40px; }
 
-/* ---- Runde 3c: Druckerbank ---- (src/ui/Druckerbank.tsx) one tile per printer, from two on. The main panel hangs from its top
-   edge and is as tall as what it says; the row under the tiles keeps its height whatever is chosen. */
-.druck-haupt .bank { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.bank__reihe { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
-.bank__platz { position: relative; display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 10px 12px 11px; border-radius: 16px; }
-.bank__wahl { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 13px; min-width: 0; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+/* ---- Druckerbank ---- (src/ui/Druckerbank.tsx) one tile per printer, the dryer beside them. --bank-tat: the room the button takes
+   under the text; a finger gets a higher button, so it asks for more (else it lay on „Wartung überfällig“). */
+.bank { display: flex; flex-direction: column; gap: 12px; min-width: 0; --bank-uhr: 94px; --bank-tat: 37px; }
+@media (pointer: coarse) { .bank { --bank-tat: 50px; } }
+.bank__reihe { display: grid; grid-template-columns: repeat(var(--bank-n, 1), minmax(0, 1fr)); gap: 10px; }
+.bank__reihe[data-n="2"] { --bank-n: 2; } .bank__reihe[data-n="3"] { --bank-n: 3; } .bank__reihe[data-n="4"] { --bank-n: 4; } .bank__reihe[data-n="5"] { --bank-n: 5; }
+.bank__reihe[data-trockner] { grid-template-columns: repeat(var(--bank-n, 1), minmax(0, 1.68fr)) minmax(0, 1fr); }
+.bank__platz { position: relative; display: grid; grid-template: "kopf" auto "rest" minmax(0, 1fr) / minmax(0, 1fr); row-gap: 10px; min-width: 0; padding: 12px 13px; border-radius: 18px; }
+.bank__platz > .pflege { grid-area: rest; align-self: end; }
+.bank__wahl { grid-area: kopf; display: grid; grid-template-columns: var(--bank-uhr) minmax(0, 1fr); align-items: center; gap: 14px; min-width: 0; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .bank__wahl::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }   /* (the whole tile chooses; its button lies above) */
-.bank__uhr { display: block; width: 100%; aspect-ratio: 1; }
-.bank__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.bank__name { display: flex; align-items: baseline; gap: 7px; min-width: 0; font-size: var(--g-12); }
+.bank__uhr { position: relative; display: block; width: 100%; aspect-ratio: 1; }
+.bank__uhr > img { position: absolute; z-index: 1; inset: 21%; width: 58%; height: 58%; border-radius: 50%; object-fit: cover; }
+.bank__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; align-self: start; padding-block: 3px var(--bank-tat); min-height: var(--bank-uhr); box-sizing: border-box; }
+.bank__name { display: flex; align-items: baseline; gap: 7px; min-width: 0; font-size: 13px; }
 .bank__name small { flex: none; font-size: var(--g-12); opacity: .8; }
-.bank__was { font-size: 15px; font-weight: 600; line-height: 1.25; }
-.bank__stand { font-size: var(--g-12); line-height: 1.3; font-variant-numeric: tabular-nums; }
-.bank__stand--warn { font-weight: 600; }
-.bank__stand { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.bank__text { padding-bottom: 36px; }
-.bank__tat { display: flex; position: absolute; z-index: 1; left: 117px; bottom: 11px; max-width: calc(100% - 129px); }
-/* three: smaller dials. Four and five: name beside the dial, the two lines and the button under it over the whole width */
-.bank__reihe[data-n="3"] .bank__wahl { grid-template-columns: 76px minmax(0, 1fr); gap: 11px; }
-.bank__reihe[data-n="3"] .bank__tat { left: 97px; max-width: calc(100% - 107px); }
-.bank__reihe[data-n="3"] .bank__platz { padding-inline: 10px; }
-.bank__reihe[data-n="3"] .bank__was, .bank__reihe--eng .bank__was { font-size: 13.5px; }
-.bank__reihe--eng { gap: 8px; }
-.bank__reihe--eng .bank__platz { padding: 9px 10px 10px; }
-.bank__reihe--eng .bank__wahl { grid-template: "uhr name" "was was" "stand stand" / 54px minmax(0, 1fr); gap: 3px 9px; padding-bottom: 36px; }
+.bank__was { font-size: 16px; font-weight: 620; line-height: 1.22; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.bank__stand { font-size: 14px; line-height: 1.3; font-variant-numeric: tabular-nums; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.bank__stand--warn { font-weight: 600; color: var(--day-warm, inherit); }
+/* the button stands in the same cell as the text, at its end: a name over two lines pushes it down instead of running under it */
+.bank__tat { grid-area: kopf; z-index: 1; align-self: end; justify-self: start; display: flex; max-width: calc(100% - var(--bank-links)); margin-left: var(--bank-links); white-space: nowrap; }
+.bank__platz { --bank-links: calc(var(--bank-uhr) + 14px); }
+/* the dryer: the smallest of the tiles, its button under everything */
+.bank__platz--trockner { --bank-uhr: 62px; --bank-links: 0px; grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "kopf" "tat" "rest"; }
+.bank__platz--trockner .bank__wahl { gap: 11px; }
+.bank__platz--trockner .bank__text { min-height: 0; padding-bottom: 0; align-self: center; }
+.bank__platz--trockner .bank__was { font-size: 15px; }
+.bank__platz--trockner .bank__tat { grid-area: tat; }
+.bank__platz--trockner .mi .mi-wort, .bank__platz--trockner .mi .mi-zahl { font-size: 34px; }
+.bank__platz--trockner .mi .mi-einheit { font-size: 20px; }
+/* three printers: smaller dials. Four and five: the name beside the dial, the lines and the button under it over the whole width */
+.bank__reihe[data-n="3"] { --bank-uhr: 78px; }
+.bank__reihe:is([data-n="3"], .bank__reihe--eng) .bank__platz { padding-inline: 11px; --bank-links: 0px; grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "kopf" "tat" "rest"; }
+.bank__reihe:is([data-n="3"], .bank__reihe--eng) .bank__tat { grid-area: tat; }
+.bank__reihe[data-n="3"] .bank__wahl { gap: 11px; }
+.bank__reihe[data-n="3"] .bank__was, .bank__reihe--eng .bank__was { font-size: 14px; }
+.bank__reihe[data-n="3"] .bank__stand { font-size: 13px; }
+.bank__reihe[data-n="3"] .bank__wahl { align-items: start; }
+.bank__reihe[data-n="3"] .bank__text { min-height: 0; padding-bottom: 0; }
+.bank__reihe--eng { gap: 8px; --bank-uhr: 56px; }
+.bank__reihe--eng .bank__platz { padding: 10px 10px 11px; row-gap: 8px; }
+.bank__reihe--eng .bank__wahl { grid-template: "uhr name" "was was" "stand stand" / var(--bank-uhr) minmax(0, 1fr); gap: 3px 9px; }
 .bank__reihe--eng .bank__uhr { grid-area: uhr; }
 .bank__reihe--eng .bank__text { display: contents; }
-.bank__reihe--eng .bank__name { grid-area: name; flex-direction: column; gap: 0; font-size: 13px; }
+.bank__reihe--eng .bank__name { grid-area: name; flex-direction: column; gap: 0; }
 .bank__reihe--eng .bank__name > b { max-width: 100%; }
-.bank__reihe--eng .bank__was { grid-area: was; }
-.bank__reihe--eng .bank__stand { grid-area: stand; font-size: var(--g-12); min-height: 2.6em; }
-.bank__reihe--eng .bank__tat { left: 10px; max-width: calc(100% - 20px); }
+.bank__reihe--eng .bank__was { grid-area: was; -webkit-line-clamp: 1; line-clamp: 1; }
+.bank__reihe--eng .bank__stand { grid-area: stand; font-size: 13px; }
+.bank__reihe[data-n="5"] .bank__stand { min-height: 2.6em; }
+.bank__reihe--eng .pflege { font-size: 13px; flex-wrap: wrap; }
+.bank__reihe--eng .pflege__text { flex-direction: column; gap: 0; }
+.bank__reihe--eng .pflege__was { max-width: 100%; }
 .bank .mi .mi-wort { font-size: 21px; }
 .bank .mi .mi-zahl { font-size: 32px; }
-.bank__detail { display: flex; align-items: center; gap: 12px; min-height: 32px; min-width: 0; font-size: 13px; }
-.bank__rolle { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; }
+.bank .mi[data-pct="100"] .mi-zahl { font-size: 28px; }
+.bank__reihe--eng .mi-wort { display: none; }
+/* a dryer that found no place in the row: one line under it */
+.bank__zeile { display: flex; align-items: baseline; gap: 10px; min-height: 30px; padding: 4px 4px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.bank__rest { font-size: 13px; align-self: flex-start; }
+/* what belongs to the chosen printer. With dials its height is fixed, so nothing moves when another tile is chosen */
+.bank__detail { display: flex; align-items: center; gap: 16px; min-width: 0; padding: 0 2px 0 4px; font-size: 14px; }
+.bank__detail--uhren { min-height: 62px; }
+.bank__jetzt { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.bank__rolle { display: flex; align-items: center; gap: 9px; min-width: 0; font-variant-numeric: tabular-nums; }
+.bank__rolle > b { font-weight: 620; }
+.bank__rolle > span:last-child { flex: none; }
 .bank__rolle .swatch { flex: none; width: 18px; height: 18px; }
-.bank__fakten { display: flex; flex: 1 1 0; gap: 0 14px; min-width: 0; overflow: hidden; flex-wrap: wrap; max-height: 1.5em; }
+.bank__fakten { display: flex; gap: 0 14px; min-width: 0; overflow: hidden; flex-wrap: wrap; max-height: 1.45em; font-size: 13px; font-variant-numeric: tabular-nums; }
 .bank__fakten > span { white-space: nowrap; }
-.bank__detail > .druck-stats__kopf { flex: none; margin-left: auto; align-self: center; }
-.druck-stats__inhalt { display: flex; flex-direction: column; gap: 6px; }
-/* one printer: the wide tile, its one button at the end of the head line */
-.druck-einer { gap: 16px; }
-.druck-einer__kopf { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
-.druck-einer__kopf > .btn { flex: none; }
-.druck-grund { color: var(--day-warm, inherit); font-weight: 600; }
-/* from four printers on their list is one line each and close together, so the AMS under it keeps its room */
-.stage .ui .panel-col > .druck-geraete--viele .item { padding-block: 4px; }
+.bank__meldung { font-size: 13px; font-weight: 600; color: var(--day-warm, inherit); }
+.thermos { flex: none; display: flex; gap: 20px; }
+.thermo { display: flex; align-items: center; gap: 9px; }
+.thermo__uhr { flex: none; width: 60px; height: 60px; }
+.thermo__text { display: flex; flex-direction: column; line-height: 1.2; font-size: 13px; }
+.thermo__text > b { font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.thermo--ruht { opacity: .72; }
+.thermos:has(> :nth-child(4)) { gap: 13px; }
+.thermos:has(> :nth-child(4)) .thermo__uhr { width: 48px; height: 48px; }
 
 /* ---- Runde 3c: Druckband ---- (src/ui/Druckband.tsx) the plan as a band over its list: one line per printer, 24 hours. */
 .dband { display: grid; grid-template-columns: fit-content(76px) minmax(0, 1fr); column-gap: 8px; padding: 2px 1px 0; --db-spur: 15px; }
@@ -122,9 +229,6 @@
 .dband__stunden > span[data-tag] { font-weight: 650; }
 .druckplan .dp-job--hell .dp-details { background-image: linear-gradient(color-mix(in srgb, currentColor 9%, transparent), color-mix(in srgb, currentColor 9%, transparent)); }
 
-/* small dials: what does not fit in them stands beside them */
-.bank .mi[data-pct="100"] .mi-zahl { font-size: 28px; }
-.bank__reihe--eng .mi-wort { display: none; }
 /* phone: when and where share the first line, the name has one of its own (beside the times it was a column of single words) */
 .m-shell .m-main .druckplan .dp-line { flex-wrap: wrap; row-gap: 1px; }
 .m-shell .m-main .druckplan .dp-line > .dp-was { order: 3; flex: 1 0 100%; padding-left: 0; }

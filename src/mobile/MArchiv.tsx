@@ -9,7 +9,7 @@ import { alsReihe, naechstes } from '../lib/werkschau';
 import { navigate } from '../router';
 import { IArrowR, ICopy, IStar } from '../ui/Icons';
 import { tipp } from '../ui/tipp';
-import { Werkbild, Werktext } from '../ui/Werkschau';
+import { Blass, Werkbild, Werktext } from '../ui/Werkschau';
 
 /** From this many pieces on the page has a search. */
 const SUCHE_AB = 6;
@@ -36,7 +36,7 @@ export function MArchiv() {
         <input className="input" type="search" placeholder="Name, Erfahrung, Jahr …" aria-label="Im Archiv suchen" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="pills pills--frei"><button type="button" aria-pressed={fav} className={`pill${fav ? ' pill--on' : ''}`} onClick={() => setFav(!fav)}><IStar width={14} height={14} fill={fav ? 'currentColor' : 'none'} /> Favoriten</button></div>
       </div> : null}
-      {all.length === 0 ? <p className="muted">Jedes fertige Projekt bekommt hier seinen Platz: mit Foto, mit dem, was gut ging, und mit dem, was du gelernt hast.</p> : null}
+      {all.length === 0 ? <Blass /> : null}
       {all.length > 0 && !sicht.length ? <p className="muted">Nichts gefunden. <button type="button" className="link" onClick={() => { setQ(''); setFav(false); }}>Alle zeigen</button></p> : null}
       {sicht.map((p, i) => {
         const j = jahrVon(p), neu = jahre && j !== undefined && (i === 0 || jahrVon(sicht[i - 1]) !== j);

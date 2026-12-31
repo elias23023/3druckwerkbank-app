@@ -6,7 +6,13 @@
 .reihe-ort { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
 .reihe-ort__platz { margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reihe-ort__platz b { font-size: 14px; font-variant-numeric: tabular-nums; }
-.reihe-ort__alle { flex: none; }
+.reihe-ort__alle { flex: none; margin-left: auto; }
+/* with many projects the place in the row stands beside the title and the two selects share one row with „Alle Inseln“: the field
+   ends above the far left island */
+.projekte-kopf__platz { margin-left: 6px; font: 600 14px/1 var(--font); letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text-2); }
+.projekte-kopf .reihe-ort { flex-wrap: wrap; gap: 6px; }
+.projekte-kopf .reihe-ort .filter-select { flex: 0 1 auto; min-width: 74px; max-width: calc(50% - 3px); }
+.projekte-kopf .reihe-ort .reihe-ort__alle { padding-inline: 10px; }
 
 /* one tick per island under the buttons of the middle project; a long row shows a track with one mark */
 .reihe-marken { position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; min-height: 16px; }

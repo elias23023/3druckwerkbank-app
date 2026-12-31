@@ -301,11 +301,11 @@ console.log('OK Gründe der Ablehnung als Sätze');
 {
   const { Rounds, MERGE_ROUNDS, MERGE_GIVEN_UP, Calm } = await import('../src/lib/syncBatch.ts');
   const rounds = new Rounds(); const key = 'projects/p';
-  assert.equal(MERGE_ROUNDS, 3);
-  assert(!rounds.over(key)); rounds.hit(key); rounds.hit(key); assert(!rounds.over(key));
+  assert(MERGE_ROUNDS >= 4 && MERGE_ROUNDS <= 10); const most = () => { for (let i = 1; i < MERGE_ROUNDS; i += 1) rounds.hit(key); };
+  assert(!rounds.over(key)); most(); assert(!rounds.over(key));
   rounds.hit(key); assert(rounds.over(key)); assert(!rounds.over('projects/q'));
   rounds.done(key); assert(!rounds.over(key));           // the server took it: the count starts anew
-  rounds.hit(key); rounds.hit(key); rounds.hit(key); rounds.clear(); assert(!rounds.over(key));
+  most(); rounds.hit(key); rounds.clear(); assert(!rounds.over(key));
   const list = new Refusals(); const op = { key, value: { name: 'Gartenhaus' }, text: 'merged-3' };
   list.giveUp(op, MERGE_GIVEN_UP);
   assert.deepEqual(list.list, [{ coll: 'projects', id: 'p', reason: MERGE_GIVEN_UP }]);

@@ -183,7 +183,7 @@ try {
   assert.equal(isProjectBlocked(organizer, seed, now), false);
   const knapp = seed.spools.map(sp => sp.id === slot.job.spoolId ? { ...sp, remainingGrams: 1 } : sp);
   assert.equal(isProjectBlocked(organizer, { ...seed, spools: knapp }, now), true);   // missing material still blocks
-  // (round 3, fix druck-1) the tab a device sheet opens on; the sheet asks once (src/forms/Kleine.tsx), so a tick never flips it
+  // (round 3, fix druck-1) the tab a device sheet opens on; the sheet asks once (src/forms/GeraetSheet.tsx), so a tick never flips it
   const { geraetReiter } = await vite.ssrLoadModule('/src/lib/wartungsplan.ts');
   const mittag = +new Date(2026, 11, 17, 12);
   const geraet = (kind, ...due) => ({ kind, maintenance: due.map(([min, done]) => ({ due: new Date(mittag + min * 60_000).toISOString(), done: !!done })) });

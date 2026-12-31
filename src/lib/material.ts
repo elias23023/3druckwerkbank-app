@@ -4,6 +4,7 @@ import type { PrintJob, Project, Spool, Task } from '../types';
 import { fehlend } from './bedarf';
 import { FAST_LEER_G } from './tagwerk';
 import { farbwort } from './rollenform';
+import { mitOrt } from './rollenort';
 import { imRegal, nachMarken, rollenordnung, rollensuche, trockenstand, type Marke, type Rollenordnung } from './rollensuche';
 import { useNow } from './time';
 
@@ -48,7 +49,8 @@ export function fehlmengen(projects: Project[], spools: Spool[], prints: PrintJo
 export interface Rollenwahl { marken?: readonly Marke[]; farbe?: string; trocknet?: ReadonlySet<string> }
 export function useMaterialbestand(alle: Spool[], projects: Project[], sort: Sortierung = 'material', suche = '', wahl: Rollenwahl = {}) {
   const [auswahl, setMat] = useState('alle');
-  const spools = useMemo(() => imRegal(alle), [alle]);   // a spool put away as used up is in no list
+  const devices = useStore((s) => s.devices);
+  const spools = useMemo(() => mitOrt(imRegal(alle), devices), [alle, devices]);   // a spool put away as used up is in no list; every other says where it is now (its slot in the AMS)
   const { mats, mat, rollen } = useMemo(() => materialfilter(spools, auswahl), [spools, auswahl]);
   const { marken, farbe, trocknet } = wahl;
   const list = useMemo(() => {

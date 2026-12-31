@@ -3,7 +3,9 @@
  * The store (finishPrint, cancelPrint, importJson, resetDemo, archiveProject) and the sheets ask here, so the rules can be
  * checked without a browser.
  */
-import type { Device, Milestone, PrintJob, Project, Settings, Spool } from '../types';
+import type { Device, Milestone, PrintJob, PrintPart, Project, Settings, Spool } from '../types';
+import { jeTeil, teileVon } from './druckteile.ts';
+import { anteil, type Ausgang } from './druckbuchung.ts';
 
 const ms = (iso?: string) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? t : undefined; };
 const pos = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0);
@@ -22,17 +24,26 @@ export function druckEnde(p: Pick<PrintJob, 'startedAt' | 'estimatedMinutes'>, n
   return { finishedAt: new Date(end).toISOString(), hours: (end - start) / 3_600_000 };
 }
 
-export type Ausgang = 'erfolg' | 'nacharbeit' | 'fehldruck' | 'abgebrochen';
+export type { Ausgang } from './druckbuchung.ts';
 /**
- * The grams the result sheet proposes: a print that came out used its plan; one that failed or was cancelled used the share
- * of the plan that the elapsed time gives (what the panel of the print world shows as "55 / 120 g").
+ * The grams the result sheet proposes, one number per part of the print (`teileVon`, src/lib/druckteile.ts; a print with one spool
+ * has one): a print that came out used its plan; one that failed or was cancelled used the share of the plan that the elapsed time
+ * gives (what the panel of the print world shows as "55 / 120 g"). A spool that was taken out keeps what was said then.
  */
-export function verbrauchVorschlag(p: Pick<PrintJob, 'startedAt' | 'estimatedMinutes' | 'gramsPlanned'>, ausgang: Ausgang | null, now: number): number {
-  const plan = pos(p.gramsPlanned);
-  if (ausgang !== 'fehldruck' && ausgang !== 'abgebrochen') return plan;
-  const start = ms(p.startedAt); if (start === undefined) return 0;
-  const share = Math.min(1, Math.max(0, (now - start) / (Math.max(1, pos(p.estimatedMinutes)) * 60_000)));
-  return Math.round(plan * share);
+export function verbrauchTeile(p: Pick<PrintJob, 'startedAt' | 'estimatedMinutes' | 'gramsPlanned'> & Partial<Pick<PrintJob, 'spoolId' | 'parts'>>, ausgang: Ausgang | null, now: number): number[] {
+  return teileVon(p).map((x) => (x.until || (ausgang !== 'fehldruck' && ausgang !== 'abgebrochen') ? pos(x.grams) : Math.round(pos(x.grams) * anteil(p, x, now))));
+}
+/** The same as one sum. */
+export const verbrauchVorschlag = (p: Parameters<typeof verbrauchTeile>[0], ausgang: Ausgang | null, now: number): number => verbrauchTeile(p, ausgang, now).reduce((a, b) => a + b, 0);
+
+/**
+ * A good result long before the time is up: most likely the START was entered too late (or not at all until now), not the print
+ * fast. Then the sheet asks "Druckzeit 2 h übernehmen?" and hands the answer to finishPrint as `minutes`. `minuten`: the plan;
+ * undefined: nothing to ask. A failed print ends early by nature and is never asked about.
+ */
+export function druckzeitFrage(p: Pick<PrintJob, 'startedAt' | 'estimatedMinutes' | 'status'>, ausgang: Ausgang | null, now: number): { minuten: number; vergangen: number } | undefined {
+  const start = ms(p.startedAt), plan = Math.round(pos(p.estimatedMinutes)); if (p.status !== 'läuft' || (ausgang !== 'erfolg' && ausgang !== 'nacharbeit') || start === undefined || plan < 10) return undefined;
+  const vergangen = Math.max(0, (now - start) / 60_000); return vergangen < plan / 4 ? { minuten: plan, vergangen: Math.round(vergangen) } : undefined;
 }
 
 /** The sentence under the grams field when more is booked than the spool holds (undefined: it fits). */
@@ -70,7 +81,7 @@ export interface Bilanz {
   grams: number; /** of it lost to failed and cancelled prints */ gramsLost: number;
   hours: number; materialEur: number; kwh: number; energyEur: number; costEur: number;
 }
-type BPrint = Pick<PrintJob, 'projectId' | 'printerId' | 'spoolId' | 'status' | 'result' | 'estimatedMinutes' | 'startedAt' | 'finishedAt' | 'gramsUsed'> & Partial<Pick<PrintJob, 'eurPerKg' | 'watts'>>;
+type BPrint = Pick<PrintJob, 'projectId' | 'printerId' | 'spoolId' | 'status' | 'result' | 'estimatedMinutes' | 'startedAt' | 'finishedAt' | 'gramsUsed'> & Partial<Pick<PrintJob, 'eurPerKg' | 'watts' | 'gramsPlanned' | 'parts'>>;
 /** The hours a booked print took: from start to end where both are known (never more than the estimate), else the estimate. */
 export function druckStunden(pr: Pick<PrintJob, 'estimatedMinutes' | 'startedAt' | 'finishedAt' | 'status'>): number {
   const est = pos(pr.estimatedMinutes) / 60, a = ms(pr.startedAt), b = ms(pr.finishedAt);
@@ -81,6 +92,8 @@ export function druckStunden(pr: Pick<PrintJob, 'estimatedMinutes' | 'startedAt'
 export const materialEur = (g: number, sp?: Pick<Spool, 'initialGrams' | 'price'>) => (pos(g) / (pos(sp?.initialGrams) || 1000)) * (sp?.price ?? 25);
 /** The same for a print: by its spool; the spool was deleted: by the price per kg the print kept of it (PrintJob.eurPerKg), else the estimate. */
 export const druckMaterialEur = (g: number, pr: Pick<PrintJob, 'eurPerKg'>, sp?: Pick<Spool, 'initialGrams' | 'price'>) => (sp || pr.eurPerKg === undefined ? materialEur(g, sp) : (pos(g) / 1000) * pos(pr.eurPerKg));
+/** What the filament of a whole print cost, every spool by its own price. */
+export const materialVonDruck = (pr: Partial<Pick<PrintJob, 'gramsUsed' | 'gramsPlanned' | 'spoolId' | 'parts' | 'material' | 'eurPerKg'>>, spools: readonly Pick<Spool, 'id' | 'initialGrams' | 'price'>[]): number => jeTeil(pr).reduce((n, x) => n + druckMaterialEur(pos(x.gramsUsed), x, spools.find((s) => s.id === x.spoolId)), 0);
 /** The printer of a print for the energy; it was deleted: the wattage the print kept of it (PrintJob.watts), so that what a project cost does not change afterwards. */
 export const druckerVon = (pr: Pick<PrintJob, 'printerId' | 'watts'>, devices: readonly Pick<Device, 'id' | 'wattage'>[]): Pick<Device, 'wattage'> | undefined => devices.find((x) => x.id === pr.printerId) ?? (pr.watts !== undefined ? { wattage: pr.watts } : undefined);
 /** Energy of some hours at a printer: its own wattage, else the one of the settings. */
@@ -96,7 +109,7 @@ export function bilanz(prints: readonly BPrint[], spools: readonly Pick<Spool, '
     if (done) { b.prints += 1; if (pr.result === 'fehldruck') b.failed += 1; } else b.cancelled += 1;
     b.grams += g; if (gone || pr.result === 'fehldruck') b.gramsLost += g;
     b.hours += h;
-    b.materialEur += druckMaterialEur(g, pr, spools.find((x) => x.id === pr.spoolId));
+    b.materialEur += materialVonDruck(pr, spools);
     b.kwh += druckKwh(h, druckerVon(pr, devices), settings);
   }
   b.energyEur = b.kwh * pos(settings.pricePerKwh);
@@ -116,36 +129,86 @@ export function bilanzZeile(b: Bilanz, f: { grams: (n: number) => string; eur: (
   return parts.join(' · ');
 }
 
-// ---- the project moves with its prints: only offered, never done by itself ----
+// ---- the project moves with its prints: inside the start or the booking itself, so one "Rückgängig" takes both back ----
 const STATIONEN: Project['stage'][] = ['Idee', 'Konstruktion', 'Planung', 'Vorbereitung', 'Druck', 'Nacharbeit', 'Qualität', 'Abgeschlossen'];
-export type Fortschritt = { art: 'meilenstein'; milestoneId: string; titel: string; satz: string; knopf: string } | { art: 'station'; stage: Project['stage']; satz: string; knopf: string };
+const steht = (p: Pick<Project, 'archivedAt'> & Partial<Pick<Project, 'deletedAt'>>) => !!p.archivedAt || !!p.deletedAt;
+type Schrittfolge = Pick<Project, 'milestones' | 'archivedAt'> & Partial<Pick<Project, 'deletedAt'>>;
 /** After a booked result that came out: the first open milestone that names this kind of print. */
-export function meilensteinNachDruck(p: Pick<Project, 'milestones' | 'archivedAt'>, kind: PrintJob['kind'], result: PrintJob['result']): Fortschritt | undefined {
-  if (p.archivedAt || (result !== 'erfolg' && result !== 'nacharbeit')) return undefined;
+export function meilensteinNachDruck(p: Schrittfolge, kind: PrintJob['kind'], result: PrintJob['result']): Milestone | undefined {
+  if (steht(p) || (result !== 'erfolg' && result !== 'nacharbeit')) return undefined;
   const open = [...p.milestones].sort((a, b) => a.order - b.order).filter((m: Milestone) => !m.done && !m.skipped);
   // (a milestone from a damaged backup may come without a title: it fits nothing, the booking must not throw)
   const fits = (m: Milestone) => { const t = (typeof m.title === 'string' ? m.title : '').toLowerCase(); return kind === 'test' ? /test|probe|prototyp/.test(t) : !/test|probe|prototyp/.test(t) && /final|druck|serie/.test(t); };
-  const m = open.find(fits); if (!m) return undefined;
-  return { art: 'meilenstein', milestoneId: m.id, titel: m.title, satz: `Meilenstein „${m.title}“ erreicht?`, knopf: 'Abhaken' };
+  return open.find(fits);
 }
-/** At the start of a print of a project that stands before "Druck": offer the station. */
-export function stationBeimStart(p: Pick<Project, 'stage' | 'archivedAt'>): Fortschritt | undefined {
-  if (p.archivedAt) return undefined;
-  const i = STATIONEN.indexOf(p.stage); if (i < 0 || i >= STATIONEN.indexOf('Druck')) return undefined;
-  return { art: 'station', stage: 'Druck', satz: `Das Projekt steht noch auf „${p.stage}“.`, knopf: 'Station auf Druck stellen' };
+/** What a print moves in its project: a station (only ever forward) and the milestones that are reached with it. */
+export interface Bewegung { stage?: Project['stage']; meilensteine: Milestone[] }
+/** At the start of a print: a project that stands before "Druck" stands on "Druck". */
+export function bewegungBeimStart(p: Pick<Project, 'stage' | 'archivedAt'> & Partial<Pick<Project, 'deletedAt'>>): Bewegung {
+  const i = STATIONEN.indexOf(p.stage); return { stage: !steht(p) && i >= 0 && i < STATIONEN.indexOf('Druck') ? 'Druck' : undefined, meilensteine: [] };
+}
+/**
+ * At a booked result: the milestone of this print is reached, and so are the open ones before it (nobody prints a part that was
+ * not drawn). A good FINAL print with nothing else of the project in the queue leads on to "Qualität", one with rework to
+ * "Nacharbeit"; a test print stays on "Druck". A failed or cancelled print moves nothing but was printed: "Druck". `prints`: all of them.
+ */
+export function bewegungNachDruck(p: Pick<Project, 'id' | 'stage'> & Schrittfolge, pr: Pick<PrintJob, 'id' | 'kind' | 'result'>, prints: readonly Pick<PrintJob, 'id' | 'projectId' | 'status'>[]): Bewegung {
+  const start = bewegungBeimStart(p), m = meilensteinNachDruck(p, pr.kind, pr.result); if (steht(p)) return start;
+  const meilensteine = m ? [...p.milestones].sort((a, b) => a.order - b.order).filter((x, i, l) => !x.done && !x.skipped && i <= l.indexOf(m)) : [];
+  const offen = prints.some((x) => x.id !== pr.id && x.projectId === p.id && (x.status === 'wartend' || x.status === 'läuft' || x.status === 'geplant'));
+  const zu: Project['stage'] | undefined = pr.kind === 'final' && !offen ? (pr.result === 'erfolg' ? 'Qualität' : pr.result === 'nacharbeit' ? 'Nacharbeit' : undefined) : undefined;
+  return { stage: zu && STATIONEN.indexOf(p.stage) >= 0 && STATIONEN.indexOf(zu) > STATIONEN.indexOf(p.stage) ? zu : start.stage, meilensteine };
+}
+
+// ---- the line of a print in the history of its project ----
+/** `finishPrint`, `cancelPrint` and the correction write it, the diary (src/lib/projekttagebuch.ts) finds the print by it: title, grams and the end of the print. */
+export function verlaufszeile(p: Pick<PrintJob, 'name' | 'status' | 'result' | 'gramsUsed'>): { type: 'druck' | 'fehler'; title: string; detail: string } {
+  if (p.status === 'abgebrochen') return { type: 'druck', title: `Druck abgebrochen: ${p.name}`, detail: pos(p.gramsUsed) ? `${p.gramsUsed} g verbraucht` : 'kein Material gebucht' };
+  return { type: p.result === 'fehldruck' ? 'fehler' : 'druck', title: `Druck ${p.result === 'fehldruck' ? 'Fehldruck' : p.result === 'nacharbeit' ? 'mit Nacharbeit' : 'erfolgreich'}: ${p.name}`, detail: `${p.gramsUsed} g verbraucht` };
+}
+/** The task a result leaves behind; undefined: none. A failed print whose reason was named needs no "Ursache prüfen". */
+export function aufgabeNachDruck(p: Pick<PrintJob, 'name' | 'status' | 'result'> & Partial<Pick<PrintJob, 'reasons'>>): { title: string; kind: 'nacharbeit' | 'allgemein' } | undefined {
+  return p.status === 'abgebrochen' ? undefined : p.result === 'nacharbeit' ? { title: `Nacharbeit: ${p.name}`, kind: 'nacharbeit' } : p.result === 'fehldruck' && !p.reasons?.length ? { title: `Ursache prüfen: ${p.name}`, kind: 'allgemein' } : undefined;
 }
 
 // ---- a print planned again ----
-type VPrint = Pick<PrintJob, 'name' | 'kind' | 'printerId' | 'versionId' | 'spoolId' | 'estimatedMinutes' | 'gramsPlanned'>;
+type VPrint = Pick<PrintJob, 'name' | 'kind' | 'printerId' | 'versionId' | 'spoolId' | 'estimatedMinutes' | 'gramsPlanned'> & Partial<Pick<PrintJob, 'parts' | 'material'>>;
+type NSpool = Pick<Spool, 'id' | 'material' | 'remainingGrams' | 'reservedGrams'> & Partial<Pick<Spool, 'emptiedAt' | 'colorHex' | 'label'>>;
+/** The start of a print form. `parts`: only for a print with several spools. `hinweis`: why the spool is not as it was, or that it does not hold enough (one sentence per spool); it has to be shown. */
+export interface Druckvorlage { name: string; kind: PrintJob['kind']; printerId?: string; versionId?: string; spoolId?: string; minutes: number; grams: number; parts?: { spoolId?: string; grams: number }[]; hinweis?: string }
+/** The parts of a print as one would plan them today: a spool that was changed under way is no second colour, its grams go to the one that followed. */
+function geplanteTeile(v: VPrint): PrintPart[] {
+  const l = teileVon(v).map((x) => ({ ...x })); for (let i = 0; i < l.length - 1; i += 1) if (l[i].until && l[i + 1].since === l[i].until) { l[i + 1].grams = pos(l[i + 1].grams) + pos(l[i].grams); l[i].grams = 0; }
+  const out: PrintPart[] = []; for (const x of l) { if (!pos(x.grams) && l.length > 1) continue; const da = x.spoolId ? out.find((y) => y.spoolId === x.spoolId) : undefined; if (da) da.grams += pos(x.grams); else out.push({ spoolId: x.spoolId, grams: pos(x.grams), material: x.material }); }
+  return out.length ? out : [{ spoolId: v.spoolId, grams: 0 }];
+}
 /**
- * The fields of a print that is planned again after a failed or cancelled one: everything as it was; if its spool no longer
- * holds the grams, another spool of the same material that does (free = remaining − reserved): of the same colour if there is one.
+ * The fields of a print that is planned again after a failed or cancelled one: everything as it was, above all the COLOUR. Where a
+ * spool no longer holds the grams (free = remaining − reserved), another one of the same material and colour that does takes its
+ * place, and `hinweis` says so. Another colour is never put in: the part would come out wrong for anybody who trusts the form. Then
+ * the old spool stays and `hinweis` says what is missing.
  */
-export function nochmal(v: VPrint, spools: readonly (Pick<Spool, 'id' | 'material' | 'remainingGrams' | 'reservedGrams'> & Partial<Pick<Spool, 'emptiedAt' | 'colorHex'>>)[], printerIds: readonly string[]): { name: string; kind: PrintJob['kind']; printerId?: string; versionId?: string; spoolId?: string; minutes: number; grams: number } {
-  const frei = (s: Pick<Spool, 'remainingGrams' | 'reservedGrams'>) => Math.max(0, pos(s.remainingGrams) - pos(s.reservedGrams));
-  const g = pos(v.gramsPlanned), old = spools.find((s) => s.id === v.spoolId);
-  // (a spool put away as used up is never picked: neither the old one while another holds the grams, nor another one in its place)
-  const andere = old ? spools.filter((s) => s.id !== old.id && !s.emptiedAt && s.material === old.material && frei(s) >= g) : [], farbe = (s?: { colorHex?: string }) => (s?.colorHex ?? '').trim().toLowerCase();
-  const sp = old && !old.emptiedAt && frei(old) >= g ? old : andere.find((s) => farbe(s) === farbe(old)) ?? andere[0] ?? old;
-  return { name: v.name, kind: v.kind, printerId: printerIds.includes(v.printerId) ? v.printerId : undefined, versionId: v.versionId, spoolId: sp?.id, minutes: Math.max(1, Math.round(pos(v.estimatedMinutes)) || 1), grams: Math.round(g) };
+export function nochmal(v: VPrint, spools: readonly NSpool[], printerIds: readonly string[]): Druckvorlage {
+  const frei = (s: NSpool) => Math.max(0, pos(s.remainingGrams) - pos(s.reservedGrams)), farbe = (s?: NSpool) => (s?.colorHex ?? '').trim().toLowerCase(), name = (s: NSpool) => (s.label ? `„${s.label}“` : 'Die Rolle'), g = (n: number) => `${Math.round(n)} g`;
+  const satz: string[] = [], weg = new Set<string>();
+  const parts = geplanteTeile(v).map((x) => {
+    const need = pos(x.grams), old = spools.find((s) => s.id === x.spoolId);
+    if (!old) { if (x.spoolId || x.material) satz.push(`Die Rolle von damals${x.material ? ` (${x.material})` : ''} gibt es nicht mehr. Wähle eine andere.`); return { spoolId: undefined, grams: Math.round(need) }; }
+    if (!old.emptiedAt && frei(old) >= need) { weg.add(old.id); return { spoolId: old.id, grams: Math.round(need) }; }
+    // (a spool put away as used up is never picked: neither the old one while another holds the grams, nor another one in its place)
+    const neu = spools.find((s) => s.id !== old.id && !s.emptiedAt && !weg.has(s.id) && s.material === old.material && farbe(s) === farbe(old) && frei(s) >= need);
+    const warum = old.emptiedAt ? 'ist aufgebraucht' : `hat nur noch ${g(frei(old))} frei`;
+    satz.push(neu ? `${name(old)} ${warum}. Vorgeschlagen ist ${neu.label ? `„${neu.label}“` : 'eine andere Rolle'} in derselben Farbe.` : `${name(old)} ${warum}, gebraucht werden ${g(need)}.`);
+    weg.add((neu ?? old).id); return { spoolId: (neu ?? old).id, grams: Math.round(need) };
+  });
+  return { name: v.name, kind: v.kind, printerId: printerIds.includes(v.printerId) ? v.printerId : undefined, versionId: v.versionId, spoolId: parts[0].spoolId, minutes: Math.max(1, Math.round(pos(v.estimatedMinutes)) || 1), grams: parts.reduce((n, x) => n + x.grams, 0), ...(parts.length > 1 ? { parts } : {}), ...(satz.length ? { hinweis: satz.join(' ') } : {}) };
+}
+/**
+ * What a new print of a project most likely is like: its last one ("wie zuletzt"), instead of numbers nobody measured. Without a
+ * project: the last print without one. undefined: there is none, the form then starts empty. The name is not taken over.
+ */
+export function wieZuletzt(projectId: string | undefined, prints: readonly PrintJob[], spools: readonly NSpool[], printerIds: readonly string[]): Druckvorlage | undefined {
+  const t = (p: PrintJob) => ms(p.finishedAt) ?? ms(p.startedAt) ?? 0; let last: PrintJob | undefined;
+  for (const p of prints) if ((p.projectId ?? undefined) === projectId && !p.imported && !p.ignored && pos(p.gramsPlanned) && (!last || p.status === 'wartend' || t(p) >= t(last)) && !(last?.status === 'wartend' && p.status !== 'wartend')) last = p;
+  return last && nochmal(last, spools, printerIds);
 }

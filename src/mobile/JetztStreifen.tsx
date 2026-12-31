@@ -1,6 +1,6 @@
 // The "Jetzt-Streifen" of the phone (Runde 3): while a print runs, a slim strip above the bar of tabs names it on every page
 // but Start (there the card „Läuft gerade“ stands right under the card of the day and the sign of the Druck island says the
-// same). A tap opens the print's sheet; a print only the Bambu printer itself knows opens its device, or „Mehr“. When the time
+// same). A tap opens the print's sheet; a print only the Bambu printer itself knows opens its device, or „3D-Druck“. When the time
 // is up the strip turns amber and says „Ergebnis buchen“. Nothing moves but the bar, and it only with the minute.
 // Which print: src/lib/jetzt.ts; sizes: src/styles/runde/handy.css, colours: the look (bogenglas.css).
 import { useLayoutEffect, useRef } from 'react';

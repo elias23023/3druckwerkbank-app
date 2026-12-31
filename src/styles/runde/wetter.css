@@ -3,13 +3,66 @@
 /* -- the hour tiles of the desktop stand on the grid of the curve above them (tile i under point i): same count, same
       side margins (inline, from LINKS and RECHTS), no gap between the columns */
 .wx-haupt .hours.wx-kacheln { display: grid; gap: 0; overflow: visible; }
-.wx-haupt .wx-kacheln .hour { margin: 0 1.5px; padding: 5px 0; }   /* (28 px for „jetzt“ and „100“ at 1920: the % stands in the line above) */
-.hour .wx-risiko { white-space: nowrap; }
-.wx-haupt .wx-kacheln .wx-risiko { font-size: var(--g-12); letter-spacing: -.02em; }
-.hour .wx-risiko[data-nass] { color: var(--wx-regen, #9fd4ff); }
+.wx-haupt .wx-kacheln .hour { margin: 0 1.5px; padding: 8px 0; gap: 6px; font-size: 13px; }
+.wx-haupt .wx-kacheln .hour > b:not(.wx-tagname) { font-size: 15px; }
+.hour .wx-risiko { white-space: nowrap; min-height: 1.3em; }
+.wx-haupt .hours.wx-kacheln { position: relative; }
+.wx-tropfen { position: absolute; left: 0; bottom: 10px; display: flex; align-items: center; gap: 2px; font-size: 13px; line-height: 1.3; color: var(--wx-regen, #9fd4ff); }   /* (what the numbers under the hours are) */
+.hour .wx-risiko[data-nass] { color: var(--wx-regen, #9fd4ff); font-weight: 650; }
 
-/* -- panel "Aktuell": what the air carries, the first hint, when the data is from */
-.wx-aktuell .wx-luft, .wx-aktuell .wx-stand { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ---- Runde 5: four fields on one line ---- (src/worlds/Wetter.tsx) Body 14 px, small 13 px, and nothing rolls. */
+@media (min-width: 1600px) and (min-height: 906px) {
+  .stage .ui .panel-col:has(> :is(.wx-jetztfeld, .wx-fragen)) { display: flex; justify-content: flex-end; }
+  .stage .ui .panel-col > .panel:is(.wx-jetztfeld, .wx-fragen, .wx-tage) { flex: 0 1 auto; }
+  .stage .ui .panel-col > .panel:is(.wx-jetztfeld, .wx-fragen, .wx-tage) > .panel__body { min-height: 0; padding-bottom: 3px; -webkit-mask-image: none; mask-image: none; }
+}
+.stage .ui .panel-col > .panel:is(.wx-jetztfeld, .wx-fragen, .wx-tage) { padding: 13px 18px 14px; gap: 8px; }
+@media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) { .stage .ui .panel-col > .wx-jetztfeld { grid-row: span 2; } }
+.stage .ui > .panel.wx-haupt { --g-12: 13px; padding: 13px 20px 15px; gap: 10px; }
+.stage .wx-haupt > .panel__body { overflow: visible; min-height: 274px; display: flex; flex-direction: column; justify-content: center; }   /* (one height for all five views: changing the view moves nothing) */
+.stage :is(.wx-haupt, .wx-jetztfeld, .wx-fragen, .wx-tage) > .panel__head h3 { font-size: 17px; }
+.stage .wx-haupt .wx-tabs button { padding: 4px 11px; font-size: 13px; }
+.stage .wx-haupt .wx-raster { gap: 10px 30px; }
+.stage .wx-haupt .wx-raster--3 { --g-12: 12px; }   /* (seven days in a third of the field: day, arrow and quarter stand close) */
+.wx-saison { margin: 2px 0 0; font-size: 13px; line-height: 1.45; text-wrap: pretty; color: var(--text-2); }
+.stage .ui > .panel.wx-ohne-ort { padding: 16px 22px 18px; }
+.wx-ohne-ort__text { font-size: 14.5px; line-height: 1.5; }
+
+.stage .wx-jetztfeld > .panel__body { display: flex; flex-direction: column; gap: 12px; font-size: 14px; }
+.wx-grad-jetzt { display: flex; align-items: center; gap: 14px; }
+.wx-grad-jetzt > b { font: 600 44px/1 var(--display); letter-spacing: -.02em; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.wx-grad-jetzt > span { display: flex; flex-direction: column; font-size: 15px; font-weight: 600; line-height: 1.3; }
+.wx-grad-jetzt small { font-size: 13.5px; font-weight: 450; color: var(--text-2); }
+.wx-uhren { display: flex; justify-content: space-between; gap: 6px; }
+.wx-uhr { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.3; }
+.wx-uhr__blatt { display: block; width: min(96px, 88%); aspect-ratio: 1; margin-bottom: 7px; }
+.wx-uhr > b { font: 600 18px/1.2 var(--display); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.wx-uhr > span:last-child { font-size: 13px; white-space: nowrap; }
+.wx-fakten { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin: 0; }
+.wx-licht { padding-top: 11px; border-top: 1px solid var(--glass-border); }
+.wx-licht > p { display: flex; justify-content: space-between; gap: 12px; margin: 0; white-space: nowrap; }
+.wx-licht > p > b { font-weight: 650; }
+.stage .wx-jetztfeld .wx-warnzeile, .stage .wx-fragen .wx-warnzeile { min-height: 32px; font-size: 14px; }
+.stage .wx-jetztfeld .wx-stand { font-size: 13px; color: var(--text-2); }
+.stage .wx-jetztfeld .wx-neu { width: 30px; height: 30px; }
+
+.stage .wx-fragen .wf { padding: 9px 0; }
+.stage .wx-fragen .wf:first-child { padding-top: 2px; }
+.stage .wx-fragen .wf:last-child { padding-bottom: 6px; }
+.stage .wx-fragen .wf__antwort { font-size: 16.5px; }
+.stage .wx-fragen :is(.wf__frage, .wf__detail, .wf__zahl small) { font-size: 13px; }
+.stage .wx-fragen .wf__zahl b { font-size: 21px; }
+.wx-regel { font-size: 13px; color: var(--text-2); }
+
+.wx-tageszeile { display: grid; grid-template-columns: 44px 24px 32px minmax(60px, 1fr) 32px 52px; align-items: center; gap: 9px; width: 100%; min-height: 27px; padding: 2px 6px; margin: 0; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+.wx-tageszeile .wx-grad { text-align: right; }
+.wx-mm { font-size: 13px; text-align: right; white-space: nowrap; }
+.wx-tageszeile:is(:hover, .on) { background: color-mix(in srgb, currentColor 9%, transparent); }
+.wx-tageszeile:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+.stage .wx-tage > .panel__body { display: flex; flex-direction: column; gap: 0; margin-inline: -6px; padding-inline: 0; }
+
+/* -- when the data is from, and the first hint */
+.wx-jetztfeld .wx-stand { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wx-stand--weg { color: var(--text); font-weight: 600; }
 .wx-warnzeile { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 26px; margin: 0; padding: 3px 8px; border: 0; border-radius: 9px; font: inherit; font-size: var(--g-12); line-height: 1.3; color: inherit; text-align: left; cursor: pointer; background: var(--wx-warn-grund, rgba(255,181,71,.16)); }   /* (the tint of .alert; per tone in the look, bogenglas.css) */
 .wx-warnzeile > .ellipsis { flex: 1 1 auto; min-width: 0; }
@@ -45,8 +98,6 @@ button.wx-hinweis { width: 100%; margin: 0; font: inherit; color: inherit; text-
 .wx-standzeile { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: auto; }
 .wx-standzeile .wx-stand { flex: 1 1 auto; min-width: 0; }
 .wx-standzeile .wx-neu { flex: none; }
-/* -- room in the side columns at 1920x1080: the tips of the season stand closer, the right panel scrolls before it cuts */
-.wx-tipps { gap: 3px; }
 
 /* -- Werkstattfragen (src/ui/Werkstattfragen.tsx): three answers, one row each: sign, question with its answer and reason,
       and the number that carries it. The whole row leads to its diagram. A hair line between them, no boxes. */
@@ -69,9 +120,38 @@ button.wx-hinweis { width: 100%; margin: 0; font: inherit; color: inherit; text-
 .m-card .wf__antwort { font-size: 16px; }
 .m-card .wf :is(.wf__frage, .wf__detail) { font-size: var(--g-12); }
 .m-card .wf small { font-size: var(--g-12); }
-.days--spanne > div > span:last-child { white-space: nowrap; }
 
 /* -- the band of the sky over the phone's hour tiles: it lies in the row and rolls with it */
-.m-hours.wx-kacheln { position: relative; padding-top: 18px; }
+.m-hours.wx-kacheln { position: relative; }
 .wx-himmelstreifen { position: absolute; left: 0; top: 0; display: block; overflow: visible; }
 .hour .wx-tagname { font-size: inherit; line-height: inherit; color: var(--text); }
+
+/* ---- Runde 5: the weather page of the phone (src/mobile/MWetter.tsx) in two screens ---- */
+/* the week as seven columns; the strip is one button */
+.m-shell .m-main .m-wx-woche { padding: 6px; }
+.wx-woche { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 14px; }
+.wx-woche:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.wx-woche__tag { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 8px 0; border-radius: 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+:root[data-schrift-gross] .wx-woche__tag > span { font-size: var(--g-12); letter-spacing: -.02em; }
+.wx-woche__tag[data-heute] { background: color-mix(in srgb, currentColor 8%, transparent); font-weight: 650; }
+.wx-woche__tag b { font: 600 18px/1.15 var(--display); font-variant-numeric: lining-nums tabular-nums; margin-left: .25em; }
+.wx-woche__tag i { font-style: normal; font-weight: 500; line-height: 1.2; color: var(--text-2); margin-left: .25em; }
+/* wind, humidity and UV in one row (air pressure stands in its diagram behind the button) */
+.m-wx-werte--drei { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.m-shell .m-main .m-wx-werte--drei .m-stat { padding-inline: 8px 4px; }
+.m-wx-satz { text-wrap: pretty; }
+:root[data-schrift-gross] .m-wx-werte--drei { grid-template-columns: 1fr 1fr; }
+:root[data-schrift-gross] .m-wx-werte--drei > :last-child { grid-column: 1 / -1; }
+/* large type: the number of an answer stands under its words, so these keep the width of the card */
+:root[data-schrift-gross] .m-card .wf { grid-template-columns: 30px minmax(0, 1fr); }
+:root[data-schrift-gross] .m-card .wf__zahl { grid-column: 2; flex-direction: row; align-items: baseline; gap: 7px; }
+.m-shell .m-main .m-wx-fuss > :first-child { flex: 1 1 0; }
+/* a card of one line: no rain ahead */
+.m-shell .m-main .m-wx-zeile { flex-direction: row; align-items: center; gap: 9px; padding-block: 12px; font-size: 14px; font-weight: 600; }
+.m-wx-zeile .ico { flex: none; width: 18px; height: 18px; color: var(--wx-regen, #7cc6ff); }
+.m-main .m-wx-mehr { align-self: center; }
+/* a wide phone or a tablet: the weather of now and what it means for the workshop side by side, the week under them */
+@media (min-width: 700px) {
+  .m-shell .m-main > .m-card.m-card:not(.tk):has(+ .m-wx-woche), .m-shell .m-main > #wx-karte-werkstatt.m-card:not(.tk) { grid-column: auto; align-self: stretch; }
+  .m-shell .m-main > .m-card.m-wx-woche:not(.tk), .m-shell .m-main > .m-card.m-wx-zeile:not(.tk) { grid-column: 1 / -1; }
+}

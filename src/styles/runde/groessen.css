@@ -40,12 +40,19 @@
    field of the world first, the quote last. The frame keeps its 16:9, so every island stays where worldLayouts.ts put it. */
 @media (min-width: 901px) and ((max-width: 1599px) or (max-height: 905px)) {
   .stage { scrollbar-width: thin; }
+  /* where the page slips under the head and the dock its edge is soft: a strip across the edge blurs both sides of it. (No mask on the
+     scroller: it would make a stacking context, and Safari then cuts off head, dock and landscape.) Below the bars, above the fields. */
+  .stage::before, .stage::after { content: ""; position: fixed; left: 0; right: 0; height: 40px; z-index: calc(var(--z-ui) + 1); pointer-events: none;
+    -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); -webkit-mask-image: linear-gradient(transparent, #000 42% 62%, transparent); mask-image: linear-gradient(transparent, #000 42% 62%, transparent); }
+  .stage::before { top: 44px; } .stage::after { bottom: 68px; }
   .stage .ui { width: min(94%, max(1180px, 76vw)); }
+  /* the scene is small here: the islands follow the pointer by a third of the way, or a neighbour slides under the title or the bar */
+  .stage .island { transform: translate(-50%, -50%) translate(calc(var(--px, 0) * .3 * var(--par, 0px)), calc(min(0, var(--py, 0)) * .1 * var(--par, 0px))) scale(var(--s, 1)); }
   /* --ub, --ul: width and left edge of the row of fields; --fl: left edge of the frame; --cut: what is cut off its top */
   .stage:not([data-world="start"]) {
     --streif: clamp(176px, calc((100vh - 152px) * .38), 330px); --ub: min(94vw, max(1180px, 76vw)); --ul: calc((100vw - var(--ub)) / 2);
     --fh: min(calc(var(--streif) / .62), calc((100vw - var(--ul) - 222px) * 9 / 16)); --cut: calc(var(--fh) * .015); --fw: calc(var(--fh) * 16 / 9);
-    --fl: max(calc((100vw - var(--fw)) / 2), calc(var(--ul) + 250px - var(--fw) * .06));   /* (in a narrow window the scene moves aside for the title) */
+    --fl: max(calc((100vw - var(--fw)) / 2), calc(var(--ul) + 250px - var(--fw) * .035));   /* (in a narrow window the scene moves aside for the title) */
   }
   .stage:not([data-world="start"]) .frame { order: -1; width: var(--fw); margin: calc(var(--cut) * -1) 0 calc(var(--streif) + var(--cut) - var(--fh)) var(--fl); }
   /* the strip is the first row of the grid of fields: an empty place as high as the strip, with the title in its left part */
@@ -57,11 +64,10 @@
   .stage:not([data-world="start"]) .ui .panel--haupt { order: -1; }
   /* a tall field takes two rows, so the next short one stands under its short neighbour and not under a hole */
   .stage .ui :is(.heute-aufgaben, .dp-panel) { grid-row: span 2; }
-  /* Wetter: its five values in one row (ten narrow columns; a field takes five of them, a value two) */
+  /* Wetter: ten narrow columns, a field takes five of them */
   .stage[data-world="wetter"] .ui { grid-template-columns: repeat(10, minmax(0, 1fr)); }
   .stage[data-world="wetter"] .ui .panel { grid-column: span 5; }
   .stage[data-world="wetter"] .ui > .panel--haupt.panel--haupt { grid-column: 1 / -1; }
-  .stage[data-world="wetter"] .ui > .wchip.wchip { grid-column: span 2; min-width: 0; padding-inline: 8px; white-space: nowrap; }
   .stage[data-world="wetter"] .ui .panel-col > .panel.feld-kopf { grid-area: 1 / 1 / 2 / 6; }
   /* (druck.css keeps its right column a flex box: here every column is taken apart) */
   .stage .ui > .panel-col.panel-col:has(> .dp-panel) { display: contents; }
@@ -84,7 +90,7 @@
   .stage .ui .panel :is(.btn, .pill:is(button), .select, .input) { min-height: 40px; }
   .stage .ui .panel :is(.btn--icon, .panel__head .btn--icon) { min-width: 40px; }
   .stage .ui .panel :is(.tabs, .seg) button { min-height: 38px; }
-  .stage .ui .panel :is(.heute-zeile__text, .druck-stats__kopf) { min-height: 38px; }
+  .stage .ui .panel .heute-zeile__text { min-height: 38px; }
   .stage .ui .panel .check { --wa-haken-hit: -7px; }   /* (the reach of the tick, see boegen.css; its picture keeps its size) */
 }
 /* two fields that were 3 and 5 px too short at a scale just under 1: a little less room inside */

@@ -32,6 +32,44 @@ export function plaetzeImBild(anzahl: number): Platz[] {
 const jahrVon = (iso?: string) => { const d = new Date(iso ?? ''); return Number.isFinite(d.getTime()) ? d.getFullYear() : undefined; };
 /** The year has something to show: a piece or a number. (A milestone or a lesson alone makes a year of the book, but no picture.) */
 export const zeigbar = (b: Pick<Chapter, 'started' | 'archived' | 'prints'>) => b.started + b.archived + b.prints > 0;
+/** The picture of a year needs a piece to show: finished, or at least begun. A year with one print and nothing else gave an empty sea of clouds. */
+export const hatBild = (b: Pick<Chapter, 'started' | 'archived'>) => b.started + b.archived > 0;
+
+type Jahr = Pick<Chapter, 'year' | 'started' | 'archived' | 'prints'>;
+/**
+ * Which year the Archiv speaks of (the field „Dein Jahr“ and the first page of the year book). `books`: the newest first.
+ *
+ * The year that just ended stays the main one through January, and longer until the new one has something to say: a finished
+ * project or five prints. Otherwise the first booking on 1 January replaced fifteen projects by "1 Druck". `neu`: the running year
+ * beside it, once anything happened in it. `alt`: the year before, once the running year is the main one.
+ */
+export function buchJahr<B extends Jahr>(books: readonly B[], now: Date): { haupt?: B; neu?: B; alt?: B } {
+  const jahr = now.getFullYear(), laufend = books.find((b) => b.year === jahr && zeigbar(b)), vorher = books.find((b) => b.year < jahr && zeigbar(b));
+  if (vorher && (now.getMonth() === 0 || !laufend || (!laufend.archived && laufend.prints < 5))) return { haupt: vorher, neu: laufend };
+  return { haupt: laufend ?? books[0], alt: laufend ? vorher : undefined };
+}
+
+/** What a year has so far, in a few words: "1 Projekt fertig, 3 Drucke". */
+export const jahrInKuerze = (b: Pick<Chapter, 'started' | 'archived' | 'prints' | 'grams' | 'hours'>, num: (n: number, digits?: number) => string, hoechstens = 2) => jahreszahlen(b, num).slice(0, hoechstens).map((z) => `${z.wert} ${z.wort}`).join(', ');
+
+/** The quiet line about a year that has just begun: "2027 hat begonnen: 1 Druck". */
+export function neuesJahr(b: Pick<Chapter, 'year' | 'started' | 'archived' | 'prints' | 'grams' | 'hours'>, num: (n: number, digits?: number) => string): string {
+  if (b.archived || !b.prints) return `${b.year}: ${jahrInKuerze(b, num, 1)}`;
+  return `${b.year} hat begonnen: ${jahrInKuerze({ ...b, started: 0 }, num, 1)}`;
+}
+
+/**
+ * The prints of this year against the year before. The running year is measured against the same day a year ago, a year that is
+ * over against the whole year before it. Nothing is said without prints in the year before.
+ */
+export function gegenVorjahr(b: Pick<Chapter, 'year' | 'prints' | 'ends'>, vor: Pick<Chapter, 'year' | 'prints' | 'ends'> | undefined, now: Date, num: (n: number) => string): string | undefined {
+  if (!vor || vor.year !== b.year - 1 || !vor.prints) return undefined;
+  const drucke = (n: number) => (n === 1 ? '1 Druck' : `${num(n)} Drucke`);
+  if (b.year !== now.getFullYear()) return `${b.year}: ${drucke(b.prints)}, ${vor.year}: ${num(vor.prints)}.`;
+  const bis = new Date(vor.year, now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime(), damals = vor.ends.filter((t) => t <= bis).length;
+  return `Bis heute ${drucke(b.prints)}, letztes Jahr um diese Zeit ${damals ? num(damals) : 'noch keiner'}.`;
+}
+
 /** The pieces of the year in the order they were finished. Too many: favourites first, then the newest. Nothing finished yet: the ideas that began.
  *  A piece kept as a template is a piece like the others, as in the numbers under the picture (yearbook, src/lib/jahrbuch.ts). */
 export function werkeDesJahres(projects: readonly Project[], jahr: number): { werke: Project[]; weitere: number; begonnen: boolean } {

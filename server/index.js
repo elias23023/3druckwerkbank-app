@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import mysql from 'mysql2/promise';
 import bcrypt from 'bcryptjs';
+import { makeHasher, makeLine, tooCommon } from './passwoerter.js';
 import nodemailer from 'nodemailer';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { migrateWorkshops, mountWorkshops } from './workshops.js';
@@ -49,6 +50,7 @@ function phpPairs(php) {
   }
   const out = {};
   for (const m of bare.matchAll(/\u0000(\d+)\u0000\s*=>\s*((?:\u0000\d+\u0000\s*\.\s*)*\u0000\d+\u0000)/g)) out[strs[+m[1]]] = [...m[2].matchAll(/\u0000(\d+)\u0000/g)].map((x) => strs[+x[1]]).join('');
+  for (const m of bare.matchAll(/\u0000(\d+)\u0000\s*=>\s*(true|false)\b/gi)) out[strs[+m[1]]] = m[2].toLowerCase() === 'true' ? 'true' : ''; // 'privat' => true
   return out;
 }
 function loadConfig() {
@@ -62,7 +64,7 @@ function loadConfig() {
   const candidates = [e.WERKBANK_CONFIG, cut >= 0 ? path.join(here.slice(0, cut), 'domains', ...rel) : null, path.join(os.homedir(), 'domains', ...rel), path.join(here, '..', 'werkbank-private', 'config.php')].filter(Boolean);
   try {
     const file = candidates.find((c) => fs.existsSync(c)); if (!file) throw new Error('none');
-    const php = fs.readFileSync(file, 'utf8'); const map = { db_name: 'DB_NAME', db_user: 'DB_USER', db_pass: 'DB_PASS', google_client_id: 'GOOGLE_CLIENT_ID', mail_from: 'MAIL_FROM', base_url: 'BASE_URL', smtp_host: 'SMTP_HOST', smtp_port: 'SMTP_PORT', smtp_user: 'SMTP_USER', smtp_pass: 'SMTP_PASS', app_secret: 'APP_SECRET', contact: 'WERKBANK_CONTACT' };
+    const php = fs.readFileSync(file, 'utf8'); const map = { db_name: 'DB_NAME', db_user: 'DB_USER', db_pass: 'DB_PASS', google_client_id: 'GOOGLE_CLIENT_ID', mail_from: 'MAIL_FROM', base_url: 'BASE_URL', smtp_host: 'SMTP_HOST', smtp_port: 'SMTP_PORT', smtp_user: 'SMTP_USER', smtp_pass: 'SMTP_PASS', app_secret: 'APP_SECRET', contact: 'WERKBANK_CONTACT', privat: 'WERKBANK_NUR_PRIVAT' };
     for (const [name, value] of Object.entries(phpPairs(php))) { const k = map[name]; if (k && !out[k] && !(ownDb && k.startsWith('DB_'))) out[k] = value; }
   } catch { /* no PHP config here: environment only */ }
   return out;
@@ -79,8 +81,10 @@ if (staging) checkStagingStorage(staging);
  * closed. Only the listed addresses can sign in, everybody else gets nothing but the sign-in page. The file is not in the repository:
  *   { "emails": ["me@example.org", "friend@example.org"], "accounts": [{ "email": "friend@example.org", "password_hash": "$2b$12$..." }] }
  * "accounts" are created at start when they do not exist yet (a test account without a mailbox). Remove the file and restart to open the site again.
+ * must: config.php says 'privat' => true. Then a missing file keeps the site closed (nobody is listed, so nobody gets in) instead of
+ * opening it to everybody: a file lost at a restore or behind a changed folder made no sound. To open the site that line goes as well.
  */
-function loadPrivate() {
+function loadPrivate(must) {
   const here = path.dirname(fileURLToPath(import.meta.url)); const cut = here.indexOf('/domains/');
   const own = cut >= 0 ? path.join(here.slice(0, cut), 'domains', here.slice(cut + 9).split('/')[0], 'werkbank-private', 'privat.json') : null;
   for (const file of (staging ? [staging.access] : [process.env.WERKBANK_PRIVAT, own].filter(Boolean))) {
@@ -93,15 +97,15 @@ function loadPrivate() {
       return { on: true, emails, accounts: accounts.filter((a) => emails.has(a.email)) };
     } catch { return { on: true, emails: new Set(), accounts: [] }; }
   }
-  return { on: false, emails: new Set(), accounts: [] };
+  return { on: must, lost: must, emails: new Set(), accounts: [] };
 }
-const PRIVATE = loadPrivate();
+const env = loadConfig();
+const PRIVATE = loadPrivate(!!env.WERKBANK_NUR_PRIVAT && !/^(?:0|false|nein|no|off)$/i.test(env.WERKBANK_NUR_PRIVAT));
 if (onStaging && (!PRIVATE.on || !PRIVATE.emails.size)) {
   throw new Error('Die Baustelle benötigt eine eigene gültige private Anmeldeliste.');
 }
 const allowed = (email) => !PRIVATE.on || PRIVATE.emails.has(String(email ?? '').toLowerCase());
 
-const env = loadConfig();
 // Whom to ask about one's data: one line of the operator (`contact` in config.php, or WERKBANK_CONTACT), shown on the privacy page.
 // The long name on purpose: the environment is taken over as a whole, and a bare CONTACT set for another reason must not be published.
 const CONTACT = String(env.WERKBANK_CONTACT ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim().slice(0, 200);
@@ -112,10 +116,12 @@ const BCRYPT_COST = 12;
 const MAX_PW_BYTES = 72; // bcrypt only looks at the first 72 bytes
 const configured = !!(env.DB_NAME && env.DB_USER && env.DB_PASS);
 
-// queueLimit: with a database that does not answer, requests are turned away instead of piling up; connectTimeout: a new connection gives up after 5 s
-const pool = configured ? mysql.createPool({ host: '127.0.0.1', port: 3306, database: env.DB_NAME, user: env.DB_USER, password: env.DB_PASS, charset: 'utf8mb4', connectionLimit: 5, queueLimit: 50, connectTimeout: 5000, timezone: 'Z', dateStrings: true }) : null;
+// queueLimit: with a database that does not answer, requests are turned away instead of piling up (200, not 50: one sign-in
+// asks half a dozen times, so seventy people at the door in the same moment filled it and everybody else read "Datenbank nicht erreichbar"; no
+// query waits longer than QUERY_MS in it); connectTimeout: a new connection gives up after 5 s
+const pool = configured ? mysql.createPool({ host: '127.0.0.1', port: 3306, database: env.DB_NAME, user: env.DB_USER, password: env.DB_PASS, charset: 'utf8mb4', connectionLimit: 5, queueLimit: 200, connectTimeout: 5000, timezone: 'Z', dateStrings: true }) : null;
 const QUERY_MS = 10_000; // an ordinary query, the wait for a free connection included
-const POOL_CODES = { 'Queue limit reached.': 'POOL_QUEUE_FULL', 'No connections available.': 'POOL_QUEUE_FULL', 'Pool is closed.': 'POOL_CLOSED' }; // the pool's own refusals come without a code
+const POOL_CODES = { 'Queue limit reached.': 'POOL_QUEUE_FULL', 'No connections available.': 'POOL_QUEUE_FULL', 'Pool is closed.': 'POOL_CLOSED' }; // the pool's own refusals, for a driver that gives them no code (the installed one says POOL_ENQUEUELIMIT and POOL_CONNLIMIT, see DB_DOWN)
 const q = (sql, params = []) => new Promise((resolve, reject) => {
   // the limit of the driver only covers the answer to the statement; this one also covers the wait for a connection and the preparing
   const late = setTimeout(() => reject(Object.assign(new Error('query timeout'), { code: 'PROTOCOL_SEQUENCE_TIMEOUT' })), QUERY_MS + 500);
@@ -133,7 +139,7 @@ const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
  * Shared hosting adds its own: too many connections for the server or for the account, a connection cut while idle.
  */
 const DB_DOWN = new Set(['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN', 'PROTOCOL_CONNECTION_LOST', 'PROTOCOL_SEQUENCE_TIMEOUT', 'PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR', 'PROTOCOL_ENQUEUE_AFTER_QUIT',
-  'POOL_QUEUE_FULL', 'POOL_CLOSED', 'ER_ACCESS_DENIED_ERROR', 'ER_DBACCESS_DENIED_ERROR', 'ER_ACCOUNT_HAS_BEEN_LOCKED', 'ER_CON_COUNT_ERROR', 'ER_TOO_MANY_USER_CONNECTIONS', 'ER_USER_LIMIT_REACHED', 'ER_OUT_OF_RESOURCES', 'ER_SERVER_SHUTDOWN', 'ER_NORMAL_SHUTDOWN', 'ER_CONNECTION_KILLED', 'ER_QUERY_INTERRUPTED', 'ER_STATEMENT_TIMEOUT']);
+  'POOL_QUEUE_FULL', 'POOL_ENQUEUELIMIT', 'POOL_CONNLIMIT', 'POOL_CLOSED', 'ER_ACCESS_DENIED_ERROR', 'ER_DBACCESS_DENIED_ERROR', 'ER_ACCOUNT_HAS_BEEN_LOCKED', 'ER_CON_COUNT_ERROR', 'ER_TOO_MANY_USER_CONNECTIONS', 'ER_USER_LIMIT_REACHED', 'ER_OUT_OF_RESOURCES', 'ER_SERVER_SHUTDOWN', 'ER_NORMAL_SHUTDOWN', 'ER_CONNECTION_KILLED', 'ER_QUERY_INTERRUPTED', 'ER_STATEMENT_TIMEOUT']);
 // fatal: the driver lost or never got the connection; 4151: MariaDB's "account is locked", which the driver knows under another name
 const dbDown = (err) => !!err && !(err instanceof ApiError) && (DB_DOWN.has(err.code) || err.fatal === true || err.errno === 4151);
 const DB_AWAY = 'Datenbank nicht erreichbar.'; const RETRY_S = '10'; // Retry-After of every "database away" answer
@@ -225,6 +231,14 @@ async function refreshSession(req, res) {
 }
 const requireUser = async (req) => (await currentUser(req)) ?? fail(401, 'Nicht angemeldet.', 'auth');
 /**
+ * "Überall abmelden" also ends a sign-in that is under way: checking a password takes a third of a second, and a session written after
+ * the others were deleted stayed. The moment is noted before the sessions go and looked at after a session (or a ticket, zugang.js) was
+ * written, so one of the two always sees the other. In memory: there is one process, and a sign-in is over within the two minutes.
+ */
+const ended = new Map(); const ENDED_MS = 2 * 60_000; // account -> when
+function endedNow(uid) { const now = Date.now(); for (const [k, at] of ended) if (now - at > ENDED_MS) ended.delete(k); ended.set(Number(uid), now); }
+const endedSince = (req, uid) => (ended.get(Number(uid)) ?? 0) >= req.wbAt;
+/**
  * A new session; answers the number of this browser's mark (see below), or null when none was made. Only `signIn` (zugang.js), the
  * second half of a sign-in there and the direct registration call it.
  *  - quiet: no mail about a new browser, this way of signing in sends its own.
@@ -238,6 +252,7 @@ async function setSession(req, res, userId, { quiet = false, proof } = {}) {
   const token = crypto.randomBytes(32).toString('hex');
   const made = await q(`INSERT INTO sessions (token_hash, user_id, expires_at, label, seen_at) SELECT ?, id, DATE_ADD(NOW(), INTERVAL ${SESSION_DAYS} DAY), ?, NOW() FROM users WHERE id = ?${proof === undefined ? '' : ' AND password_hash <=> ?'} LOCK IN SHARE MODE`, [sha256(token), access.label(req), userId, ...(proof === undefined ? [] : [proof])]);
   if (made.affectedRows !== 1) return null;
+  if (endedSince(req, userId)) { await q('DELETE FROM sessions WHERE token_hash = ?', [sha256(token)]); fail(409, 'Gerade wurden alle Geräte abgemeldet. Bitte melde dich noch einmal an.', 'ended'); }
   await q('DELETE FROM sessions WHERE expires_at < NOW()');
   await q('UPDATE users SET last_login_at = NOW() WHERE id = ?', [userId]);
   res.cookie(cookieName(req), token, { ...cookieOpts(req), maxAge: SESSION_DAYS * 86400_000 });
@@ -330,23 +345,17 @@ async function throttle(req, action, max = 20) {
   await hit(key, max);
 }
 const pwBytes = (pw) => Buffer.byteLength(pw, 'utf8');
-const checkNewPassword = (pw) => { if (pw.length < 8) fail(400, 'Das Passwort braucht mindestens 8 Zeichen.'); if (pwBytes(pw) > MAX_PW_BYTES) fail(400, 'Das Passwort darf höchstens 72 Zeichen lang sein.'); };
+const checkNewPassword = (pw) => { if (pw.length < 8) fail(400, 'Das Passwort braucht mindestens 8 Zeichen.'); if (pwBytes(pw) > MAX_PW_BYTES) fail(400, 'Das Passwort darf höchstens 72 Zeichen lang sein.'); if (tooCommon(pw)) fail(400, 'Dieses Passwort haben zu viele, es ist schnell erraten. Nimm bitte ein anderes.'); };
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), BCRYPT_COST);
 /**
- * Password hashes are computed one at a time. bcryptjs works on the main thread in slices of about 100 ms: a handful at once held
- * up every other request for seconds. One connection may have four in the line and all together forty; more is refused at once.
+ * Password hashes: one at a time, in a thread of their own, with a line in front (server/passwoerter.js). known: this browser has signed
+ * in to the address before, or the request already belongs to an account; the last places and the front of the line are kept for those.
  */
-const hashLine = []; let hashing = false;
-async function hashTurn(req, fn) {
-  const key = ipKey(req);
-  if (hashLine.length >= 40 || hashLine.filter((x) => x.key === key).length >= 4) fail(429, 'Gerade melden sich viele gleichzeitig an. Bitte in ein paar Sekunden noch einmal.', 'rate', 5);
-  const me = { key }; const turn = new Promise((go) => { me.go = go; }); hashLine.push(me);
-  const next = () => { if (hashing || !hashLine.length) return; hashing = true; hashLine[0].go(); };
-  next(); await turn;
-  try { return await fn(); } finally { hashLine.shift(); hashing = false; next(); }
-}
-const hashPw = (req, pw) => hashTurn(req, () => bcrypt.hash(pw, BCRYPT_COST));
-const checkPw = (req, pw, hash) => (pwBytes(pw) > 1000 ? Promise.resolve(false) : hashTurn(req, () => bcrypt.compare(pw, hash)));
+const hasher = makeHasher(undefined, (e) => logError('hash-thread', e));
+const hashLine = makeLine(() => fail(429, 'Gerade melden sich viele gleichzeitig an. Bitte in ein paar Sekunden noch einmal.', 'rate', 5));
+const hashTurn = (req, known, fn) => { const key = ipKey(req); return hashLine.turn({ key, net: key.startsWith('v6:') ? key.slice(0, 15) : key, known }, fn); }; // v6: + 12 hex digits = the /48
+const hashPw = (req, pw, known = false) => hashTurn(req, known, () => hasher.hash(pw, BCRYPT_COST));
+const checkPw = (req, pw, hash, known = false) => (pwBytes(pw) > 1000 ? Promise.resolve(false) : hashTurn(req, known, () => hasher.compare(pw, hash)));
 /**
  * A guess at a password: `ok()` says whether it was right. Only wrong guesses count, `max` of them per key in the window. The row is
  * written first and counted afterwards, so guesses sent at the same time cannot all pass; it is taken back when the guess was right
@@ -376,8 +385,18 @@ const mailer = env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS ? nodemailer.crea
   requireTLS: !/^(127\.|localhost$|::1$)/.test(env.SMTP_HOST), // another port than 465 starts in the clear: no password before TLS is up (a mail server on this machine excepted)
   auth: { user: env.SMTP_USER, pass: env.SMTP_PASS }, connectionTimeout: 10_000, socketTimeout: 15_000 }) : null;
 let mailReady = false;
-const checkMail = () => { if (mailer) mailer.verify().then(() => { mailReady = true; }).catch((e) => { mailReady = false; logError('mail-check', e); }); };
-checkMail(); setInterval(checkMail, 30 * 60_000).unref();
+/**
+ * Whether the mailbox takes mail: asked at the start, then every half an hour. After a "no" much sooner: one bad moment at the start
+ * used to switch off links for a new password and invitations for half an hour.
+ */
+const MAIL_AGAIN = [30, 60, 120, 300]; const MAIL_CALM = 30 * 60; let mailTries = 0; let mailTimer = null;
+function checkMail() {
+  if (!mailer) return;
+  clearTimeout(mailTimer);
+  const again = (s) => { clearTimeout(mailTimer); mailTimer = setTimeout(checkMail, s * 1000).unref(); };
+  mailer.verify().then(() => { mailReady = true; mailTries = 0; again(MAIL_CALM); }, (e) => { mailReady = false; logError('mail-check', e); again(MAIL_AGAIN[Math.min(mailTries, MAIL_AGAIN.length - 1)]); mailTries += 1; });
+}
+checkMail();
 const mailFrom = () => `3Druckwerkbank <${validEmail(env.MAIL_FROM) ? env.MAIL_FROM : env.SMTP_USER}>`;
 /**
  * One mail per address in 5 minutes and three per hour, whoever asks. The link for a new password has a budget of its own ('mailreset'):
@@ -391,7 +410,19 @@ async function mayMail(email, purpose = 'mail', daily = false) {
   if (await count(key, daily ? 'INTERVAL 1 DAY' : 'INTERVAL 5 MINUTE') > 1 || await count(key, 'INTERVAL 1 HOUR') > 3) { await q('DELETE FROM attempts WHERE ip = ? ORDER BY at DESC LIMIT 1', [key]); return false; }
   return true;
 }
-const sendMail = (to, subject, text) => mailer.sendMail({ from: mailFrom(), to, subject, text });
+/** One mail out. It also shows how the mailbox is: one that went out says "ready", one that failed has it asked again at once. */
+const sendMail = (to, subject, text) => mailer.sendMail({ from: mailFrom(), to, subject, text }).then((r) => { mailReady = true; return r; }, (e) => { checkMail(); throw e; });
+/**
+ * Allowance and sending together. False: the allowance is used up, nothing went out. A mail that fails gives its place back and
+ * throws: kept, the place made the person's next try a mail that never came, while the page said one was on its way. The row of a
+ * link stays: a mail reported as failed can have arrived all the same, and a link nobody got opens nothing and ends within the hour.
+ */
+async function mailWithin(email, purpose, { subject, text, daily = false, before = null }) {
+  if (!(await inTurn(() => mayMail(email, purpose, daily)))) return false;
+  try { await before?.(); await sendMail(email, subject, text); return true; }
+  catch (e) { await mailBack(email, purpose); throw e; }
+}
+const mailBack = (email, purpose = 'mail') => q('DELETE FROM attempts WHERE ip = ? ORDER BY at DESC LIMIT 1', [keyOf(purpose, email)]).catch(() => {});
 /**
  * Something important changed on an account: a line to its own address, after the answer has gone out; nobody waits for it and a
  * failure only reaches the log. No link except the plain address of the site (a mail with a "secure your account" button is what a
@@ -408,6 +439,10 @@ const NOTICES = {
   off: { key: 'mail2aus', subject: 'Zweiter Schritt ausgeschaltet', text: ({ device }) => `beim Anmelden genügt ab jetzt wieder das Passwort. Der Code aus der Authenticator-App wird nicht mehr verlangt (ausgeschaltet mit: ${device}).\n\nWarst du das, ist nichts zu tun.` },
   newdevice: { key: 'mailneu', subject: 'Anmeldung mit einem neuen Gerät', text: ({ devices }) => `${devices.length === 1 ? `mit deinem Konto hat sich ein Browser angemeldet, den wir dafür nicht wiedererkennen: ${devices[0]}.` : `mit deinem Konto haben sich ${devices.length} Browser angemeldet, die wir dafür nicht wiedererkennen: ${countNames(devices)}.`}\n\nWarst du das, ist nichts zu tun. Auch dein eigener Browser zählt als neu, wenn seine Cookies gelöscht wurden. Alle angemeldeten Geräte siehst du im Konto unter „Sicherheit“.` },
   recovery: { key: 'mailrec', subject: 'Wiederherstellungscode benutzt', text: ({ device, left }) => `gerade hat sich jemand mit einem Wiederherstellungscode angemeldet: ${device}. ${left === 1 ? 'Ein Code ist' : `${left} Codes sind`} noch übrig.\n\nWarst du das, ist nichts zu tun. Neue Codes bekommst du, wenn du den zweiten Schritt aus- und wieder einschaltest.` },
+  // the three things a stolen session could do for good without the password, or that outlive "Überall abmelden". Names of workshops only through `asName`.
+  member: { key: 'mailmit', notMe: 'Hast du diese Person nicht eingeladen: Öffne die Seite selbst im Browser und setze über „Passwort vergessen“ ein neues Passwort. Entferne die Person danach in deiner Werkstatt unter „Mitglieder“. Das neue Passwort allein nimmt sie nicht heraus.', subject: 'Einladung angenommen', text: ({ list }) => `${list.length === 1 ? `deine Einladung wurde angenommen: ${list[0]}.` : `deine Einladungen wurden angenommen:\n${list.map((x) => `- ${x}`).join('\n')}`}\n\nHast du eingeladen, ist nichts zu tun.` },
+  gone: { key: 'mailweg', subject: 'Werkstatt gelöscht', text: ({ list }) => `${list.length === 1 ? `eine deiner Werkstätten wurde gerade gelöscht, mit allen Einträgen, Bildern und Dateien: ${list[0]}.` : `${list.length} deiner Werkstätten wurden gerade gelöscht, mit allen Einträgen, Bildern und Dateien:\n${list.map((x) => `- ${x}`).join('\n')}`}\n\nWarst du das, ist nichts zu tun.` },
+  backup: { key: 'mailsich', subject: 'Sicherung heruntergeladen', text: ({ list }) => `gerade wurde eine vollständige Sicherung heruntergeladen, mit allen Einträgen, Bildern und Dateien: ${[...new Set(list)].join(', ')}.\n\nWarst du das, ist nichts zu tun.` },
   wrongcodes: { key: 'mailfalsch', daily: true, subject: 'Falsche Codes beim Anmelden', text: ({ device, n }) => `seit gestern um diese Zeit wurden für dein Konto mindestens ${n} falsche Codes für den zweiten Schritt eingegeben (zuletzt: ${device}). Dafür muss man dein Passwort kennen. Hineingekommen ist damit niemand.\n\nHast du dich selbst vertippt, ist nichts zu tun.` },
 };
 const LOCAL_MAIL = /^(127\.|localhost$|::1$)/.test(env.SMTP_HOST ?? '');
@@ -418,30 +453,31 @@ function notice(req, email, kind, more = {}) {
   if (!mailReady || !validEmail(email)) return;
   if (!LOCAL_MAIL && /@example\.(com|org|net)$/i.test(email)) return; // made-up test accounts
   if (onStaging && PRIVATE.accounts.some((a) => a.email === email.toLowerCase())) return; // the test accounts of the staging site have no mailbox
-  if (kind === 'newdevice') { const list = newDevices.get(email) ?? []; if (list.length < 50) list.push(access.label(req)); newDevices.set(email, list); return tellNewDevices(); }
+  if (GATHERED.has(kind)) { const device = access.label(req); gather(kind, email, [kind === 'newdevice' ? device : kind === 'member' ? more.what : `${more.what} (mit: ${device})`]); return tellGathered(); }
   void sendNotice(email, kind, { device: access.label(req), ...more });
 }
 async function sendNotice(email, kind, more) {
   const n = NOTICES[kind];
   try {
-    if (!(await inTurn(() => mayMail(email, n.key, n.daily)))) return false;
-    await sendMail(email, `3Druckwerkbank: ${n.subject}`, `Hallo,\n\n${n.text(more)}\n\n${n.notMe ?? NOT_ME}\n\n${BASE_URL}\n`);
-  } catch (e) { logError('notice-mail', e); }
-  return true;
+    return await mailWithin(email, n.key, { daily: n.daily, subject: `3Druckwerkbank: ${n.subject}`, text: `Hallo,\n\n${n.text(more)}\n\n${n.notMe ?? NOT_ME}\n\n${BASE_URL}\n` });
+  } catch (e) { logError('notice-mail', e); return true; }
 }
 /**
- * New browsers whose mail the allowance holds back (a second one within five minutes): they wait here and go out together in the next
- * mail, asked for again every quarter of a minute. Dropped, the stranger who signs in right after the owner's new phone was never
- * mentioned. In memory: a restart within those minutes loses them, the list of devices in the account still shows them.
+ * Notes whose mail the allowance holds back (a second new browser within five minutes, two workshops deleted one after the other): they
+ * wait here and go out together in the next mail, asked for again every quarter of a minute. Dropped, the stranger who signs in right
+ * after the owner's new phone was never mentioned. In memory: a restart within those minutes loses them (the list of devices in the
+ * account still shows the browsers).
  */
-const newDevices = new Map(); let newDevicesTimer = null; // address -> names of the browsers not yet told about
-function tellNewDevices() {
-  for (const [email, devices] of newDevices) {
-    newDevices.delete(email); // taken out while it is tried; one that arrives meanwhile starts a list of its own
-    void one('SELECT 1 AS x FROM users WHERE email = ?', [email]).then((there) => !there || sendNotice(email, 'newdevice', { devices }), () => false).then((done) => {
+const GATHERED = new Set(['newdevice', 'member', 'gone', 'backup']);
+const gathered = new Map(); let gatherTimer = null; // "kind address" -> { kind, email, list }
+function gather(kind, email, more, first = false) { const k = `${kind} ${email}`; const have = gathered.get(k)?.list ?? []; gathered.set(k, { kind, email, list: (first ? [...more, ...have] : [...have, ...more]).slice(0, 50) }); }
+function tellGathered() {
+  for (const [k, { kind, email, list }] of gathered) {
+    gathered.delete(k); // taken out while it is tried; one that arrives meanwhile starts a list of its own
+    void one('SELECT 1 AS x FROM users WHERE email = ?', [email]).then((there) => !there || sendNotice(email, kind, { devices: list, list }), () => false).then((done) => {
       if (done) return;
-      newDevices.set(email, [...devices, ...(newDevices.get(email) ?? [])].slice(0, 50));
-      newDevicesTimer ??= setTimeout(() => { newDevicesTimer = null; tellNewDevices(); }, 15_000).unref();
+      gather(kind, email, list, true);
+      gatherTimer ??= setTimeout(() => { gatherTimer = null; tellGathered(); }, 15_000).unref();
     });
   }
 }
@@ -573,6 +609,9 @@ function oneMoreBody(req, res, key, max = MAX_BODIES) {
 api.use((req, res, next) => (/^\/workshops\/\d+\/(ops|files)$/.test(req.path) ? next() : smallBody(req, res, next)));
 api.use((req, _res, next) => (configured || req.path === '/health' ? next() : next(new ApiError(503, 'Konto-Dienst nicht eingerichtet (Konfiguration fehlt).', 'not_configured'))));
 
+// Until the tables fit this program no request may meet them (a sign-in then said "Interner Fehler"): "ask again", which the app and the sign-in page know from an outage.
+api.use((req, _res, next) => (tables || req.path === '/health' ? next() : next(new ApiError(503, STARTING, 'db'))));
+
 /** Whether the database answers: SELECT 1 with a limit of 2 s; the result is remembered for 10 s, and questions asked meanwhile share one answer. */
 const DB_CHECK_MS = 2000; const DB_KEEP_MS = 10_000;
 let dbSeen = { at: 0, ok: false }; let dbAsking = null;
@@ -591,20 +630,24 @@ function dbOk() {
 // the build this server hands out (the meta "wb-stand" of the page), read once at start
 const STAND = (() => { try { const m = /name="wb-stand" content="([\w.+-]{1,40})"/.exec(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'public', 'index.html'), 'utf8')); return m ? m[1] : null; } catch { return null; } })();
 let started = false; // the start chain (tables, private accounts, clean-up, printers) has run once
+const STARTING = 'Der Server startet gerade. Gleich geht es weiter.';
+let tables = false; // ... its first step has: the tables fit this program
 api.get('/health', wrap(async (req, res) => {
   if (!configured) return res.status(503).json({ ok: false, error: 'Konto-Dienst nicht eingerichtet (Konfiguration fehlt).', kind: 'not_configured' });
   // for a watcher from outside as well: no session needed, nothing personal in the answer
   // contact: the operator's line for the privacy page ('' when none is entered); not in `shut`, the sign-in page does not show it
-  const state = { configured: true, stand: STAND, started, sweep: files.lastSweep(), bambuLinks: bambu.links(), google: !!env.GOOGLE_CLIENT_ID, googleClientId: env.GOOGLE_CLIENT_ID || null, mail: mailReady, files: files.ready, bambu: bambu.ready, private: PRIVATE.on, contact: CONTACT };
+  const state = { configured: true, stand: STAND, started, bereit: started, sweep: files.lastSweep(), bambuLinks: bambu.links(), google: !!env.GOOGLE_CLIENT_ID, googleClientId: env.GOOGLE_CLIENT_ID || null, mail: mailReady, files: files.ready, bambu: bambu.ready, private: PRIVATE.on, contact: CONTACT };
   // A private site tells a caller without a session of a listed address only what the sign-in page and the check after a deploy need:
-  // that it answers, whether the database does, which build runs, that it is private, whether mail goes out. The inner state (start
+  // that it answers, whether the database does, which build runs, that it is private, whether mail goes out, whether the start is through
+  // (`bereit`: without it a deploy whose tables were too old looked healthy from outside while everybody signed in got errors). The inner state (start
   // chain, clean-up, printer links, file store, the Google client) is for members. While the database is away nobody can be told
   // apart: the short form.
-  const shut = { configured: true, stand: STAND, private: true, mail: mailReady }; // mail: the sign-in page promises a link for a new password only when one can be sent
+  const shut = { configured: true, stand: STAND, private: true, mail: mailReady, bereit: started }; // mail: the sign-in page promises a link for a new password only when one can be sent
   const away = () => res.status(503).set('Retry-After', RETRY_S).json({ ok: false, error: DB_AWAY, kind: 'db', db: false, ...(PRIVATE.on ? shut : state) });
   if (!(await dbOk())) return away();
+  if (!tables) return res.status(503).set('Retry-After', RETRY_S).json({ ok: false, error: STARTING, kind: 'db', db: true, ...(PRIVATE.on ? shut : state) });
   // a session that cannot be looked up is "database away", never "signed out" (see currentUser)
-  let u = null; try { u = await currentUser(req); if (u) await refreshSession(req, res); } catch (e) { logError('health', e.cause ?? e, req, 503); dbDoubt(); return away(); }
+  let u = null; try { u = await currentUser(req); if (u) { await refreshSession(req, res); markDevice(req, res, u.email); /* a session from before the marks: without one the next sign-in on this very device was announced to its owner as a new one */ } } catch (e) { logError('health', e.cause ?? e, req, 503); dbDoubt(); return away(); }
   res.json(PRIVATE.on && !u ? { ok: true, db: true, ...shut, user: null } : { ok: true, db: true, ...state, user: u ? userOut(u) : null });
 }));
 api.get('/auth/me', wrap(async (req, res) => { const u = await currentUser(req); res.json({ ok: true, user: u ? userOut(u) : null }); }));
@@ -612,7 +655,7 @@ api.get('/auth/me', wrap(async (req, res) => { const u = await currentUser(req);
 const forgetCache = (res) => res.set('Clear-Site-Data', '"cache"');
 api.post('/auth/logout', wrap(async (req, res) => { await clearSession(req, res); forgetCache(res); res.json({ ok: true, private: PRIVATE.on }); }));
 // ends every session of the account on all devices
-api.post('/auth/logout-all', wrap(async (req, res) => { const u = await requireUser(req); await q('DELETE FROM sessions WHERE user_id = ?', [u.id]); await access.dropTickets(u.id); ws.hangUpUser(u.id); forgetCache(res); res.clearCookie(cookieName(req), cookieOpts(req)); res.json({ ok: true, private: PRIVATE.on }); }));
+api.post('/auth/logout-all', wrap(async (req, res) => { const u = await requireUser(req); endedNow(u.id); await q('DELETE FROM sessions WHERE user_id = ?', [u.id]); await access.dropTickets(u.id); ws.hangUpUser(u.id); forgetCache(res); res.clearCookie(cookieName(req), cookieOpts(req)); res.json({ ok: true, private: PRIVATE.on }); }));
 
 api.post('/auth/register', wrap(async (req, res) => {
   const email = str(req.body?.email).trim().toLowerCase(); const pw = str(req.body?.password, 1000);
@@ -647,9 +690,8 @@ api.post('/auth/register', wrap(async (req, res) => {
       await q('DELETE FROM pending WHERE expires_at < NOW()');
       await q('INSERT INTO pending (token_hash, email, password_hash, expires_at) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [sha256(token), email, hash]);
     }
-    if (!(await mayMail(email, 'mailreg'))) return;
-    if (have.same) { await sendMail(email, '3Druckwerkbank: Du hast schon ein Konto', `Hallo,\n\nfür diese Adresse gibt es bereits ein Konto bei 3Druckwerkbank. Melde dich einfach an:\n${BASE_URL}/\n\nPasswort vergessen? Im Konto-Panel gibt es dafür einen Link.\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n`); return; }
-    await sendMail(email, '3Druckwerkbank: Konto bestätigen', `Hallo,\n\nöffne diesen Link und gib dort das Passwort ein, das du gerade gewählt hast. Dann ist dein Konto angelegt (gültig eine Stunde):\n${BASE_URL}/#/konto/bestaetigen/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail. Ohne das Passwort entsteht kein Konto.\n`);
+    if (have.same) { await mailWithin(email, 'mailreg', { subject: '3Druckwerkbank: Du hast schon ein Konto', text: `Hallo,\n\nfür diese Adresse gibt es bereits ein Konto bei 3Druckwerkbank. Melde dich einfach an:\n${BASE_URL}/\n\nPasswort vergessen? Im Konto-Panel gibt es dafür einen Link.\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n` }); return; }
+    await mailWithin(email, 'mailreg', { subject: '3Druckwerkbank: Konto bestätigen', text: `Hallo,\n\nöffne diesen Link und gib dort das Passwort ein, das du gerade gewählt hast. Dann ist dein Konto angelegt (gültig eine Stunde):\n${BASE_URL}/#/konto/bestaetigen/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail. Ohne das Passwort entsteht kein Konto.\n` });
   } catch (e) { logError('register-mail', e); }
 }));
 
@@ -690,16 +732,18 @@ api.post('/auth/login', wrap(async (req, res) => {
   const right = await guess(device ? keyOf('loginfail', `${email}#${device}`) : keyOf('loginfail', email), device ? 10 : 30, async () => {
     u = sameEmail(await one('SELECT id, email, password_hash FROM users WHERE email = ?', [email]), email);
     // always compare a hash, so the response time does not reveal whether the address exists
-    const valid = await checkPw(req, pw, u?.password_hash ?? DUMMY_HASH);
+    const valid = await checkPw(req, pw, u?.password_hash ?? DUMMY_HASH, !!device);
+    // a hash of the PHP time is cheaper, so a wrong password was answered four times faster and told that the account exists
+    if (!valid && u?.password_hash && needsRehash(u.password_hash)) await checkPw(req, pw, DUMMY_HASH, !!device);
     return !!u && !!u.password_hash && valid && allowed(email);
   });
   if (!right) fail(401, 'E-Mail oder Passwort stimmen nicht.', 'credentials');
   let proof = u.password_hash; // from here on only as long as this is the stored hash: a new password set meanwhile wins (see setSession)
   if (needsRehash(proof) && pwBytes(pw) <= MAX_PW_BYTES) {
-    const hash = await hashPw(req, pw);
+    const hash = await hashPw(req, pw, true);
     if ((await q('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?', [hash, u.id, proof])).affectedRows === 1) proof = hash;
     // changed by somebody else: a second sign-in at the same moment (the same password, fine) or a new password (then this one is over)
-    else { const now = (await one('SELECT password_hash FROM users WHERE id = ?', [u.id]))?.password_hash; if (now && await checkPw(req, pw, now)) proof = now; }
+    else { const now = (await one('SELECT password_hash FROM users WHERE id = ?', [u.id]))?.password_hash; if (now && await checkPw(req, pw, now, true)) proof = now; }
   }
   await access.signIn(req, res, u.id, { proof }); // a session, or "Code nötig" with a ticket (second step, zugang.js)
   res.json({ ok: true, user: userOut(await userById(u.id)) });
@@ -746,19 +790,17 @@ api.post('/auth/reset-request', wrap(async (req, res) => {
     if (!mailReady || !allowed(email)) return;
     const u = sameEmail(await one('SELECT id, email FROM users WHERE email = ?', [email]), email); // exactly this address, see sameEmail
     if (!u && !PRIVATE.on) return;
-    if (!(await mayMail(email, u ? 'mailreset' : 'mailerst'))) return;
     const token = crypto.randomBytes(32).toString('hex');
     // Private site, a listed address without an account ("Erstes Mal hier?" at the gate): the same link makes the account, with the
     // password its owner chooses behind it (/auth/reset). It waits beside the registrations, with no password of its own.
     if (!u) {
-      await q('DELETE FROM pending WHERE expires_at < NOW()');
-      await q("INSERT INTO pending (token_hash, email, password_hash, expires_at) VALUES (?, ?, '', DATE_ADD(NOW(), INTERVAL 1 HOUR))", [sha256(token), email]);
-      await sendMail(email, '3Druckwerkbank: Dein Zugang', `Hallo,\n\ndeine Adresse ist für diese private Werkstatt freigegeben. Über diesen Link wählst du in der nächsten Stunde dein Passwort, dann bist du angemeldet:\n${BASE_URL}/#/konto/reset/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail. Ohne den Link entsteht kein Konto.\n`);
+      const before = async () => { await q('DELETE FROM pending WHERE expires_at < NOW()'); await q("INSERT INTO pending (token_hash, email, password_hash, expires_at) VALUES (?, ?, '', DATE_ADD(NOW(), INTERVAL 1 HOUR))", [sha256(token), email]); };
+      await mailWithin(email, 'mailerst', { before, subject: '3Druckwerkbank: Dein Zugang', text: `Hallo,\n\ndeine Adresse ist für diese private Werkstatt freigegeben. Über diesen Link wählst du in der nächsten Stunde dein Passwort, dann bist du angemeldet:\n${BASE_URL}/#/konto/reset/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail. Ohne den Link entsteht kein Konto.\n` });
       return;
     }
-    await q('DELETE FROM resets WHERE expires_at < NOW()'); // earlier links stay good for their hour: a stranger who asks again must not kill the one just being opened
-    await q('INSERT INTO resets (token_hash, user_id, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [sha256(token), u.id]);
-    await sendMail(email, '3Druckwerkbank: Passwort zurücksetzen', `Hallo,\n\nüber diesen Link kannst du in der nächsten Stunde ein neues Passwort setzen:\n${BASE_URL}/#/konto/reset/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n`);
+    // earlier links stay good for their hour: a stranger who asks again must not kill the one just being opened
+    const before = async () => { await q('DELETE FROM resets WHERE expires_at < NOW()'); await q('INSERT INTO resets (token_hash, user_id, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [sha256(token), u.id]); };
+    await mailWithin(email, 'mailreset', { before, subject: '3Druckwerkbank: Passwort zurücksetzen', text: `Hallo,\n\nüber diesen Link kannst du in der nächsten Stunde ein neues Passwort setzen:\n${BASE_URL}/#/konto/reset/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n` });
   } catch (e) { logError('reset-mail', e); }
 }));
 
@@ -782,7 +824,7 @@ api.post('/auth/reset', wrap(async (req, res) => {
   checkNewPassword(pw);
   const who = await linkOwner(token);
   if (who?.first) { // the account is made here: its owner reads this mailbox and is on the list. The link counts once, together with the account or not at all.
-    const hash = await hashPw(req, pw); const conn = await pool.getConnection(); let id = 0;
+    const hash = await hashPw(req, pw, true); const conn = await pool.getConnection(); let id = 0;
     try {
       await conn.beginTransaction();
       const [{ affectedRows }] = await conn.execute("DELETE FROM pending WHERE token_hash = ? AND password_hash = ''", [sha256(token)]);
@@ -797,7 +839,7 @@ api.post('/auth/reset', wrap(async (req, res) => {
   if (!r || (PRIVATE.on && !allowed((await one('SELECT email FROM users WHERE id = ?', [r.user_id]))?.email))) fail(400, 'Der Link ist ungültig oder abgelaufen.');
   // Together or not at all, and the account's row first: a sign-in with the old password that is under way waits for this transaction and
   // then finds another hash (setSession, signIn). The link counts once, also when it comes twice at the same moment.
-  const hash = await hashPw(req, pw); const conn = await pool.getConnection(); let used = 0;
+  const hash = await hashPw(req, pw, true); const conn = await pool.getConnection(); let used = 0; // (true: a living link counts like a known browser, nobody can guess one)
   try {
     await conn.beginTransaction();
     await conn.execute('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?', [hash, r.user_id]);
@@ -806,18 +848,18 @@ api.post('/auth/reset', wrap(async (req, res) => {
     await (used === 1 ? conn.commit() : conn.rollback());
   } catch (e) { await conn.rollback().catch(() => {}); throw e; } finally { conn.release(); }
   if (used !== 1) fail(400, 'Der Link ist ungültig oder abgelaufen.');
-  ws.hangUpUser(r.user_id);
+  ws.hangUpUser(r.user_id); await access.codesAgain(r.user_id);
   const user = await userById(r.user_id); notice(req, user.email, 'password');
   await access.signIn(req, res, r.user_id, { quiet: true, proof: hash }); // the mailbox stands for the password only: a second step stays on and is asked for now
   res.json({ ok: true, user: userOut(user) });
 }));
 
 const gone = []; // called with the id when a workshop is deleted
-const ws = mountWorkshops(api, { blockLegacyImport: onStaging, q, one, pool, requireUser, fail, wrap, sha256, cookieOf, str, validEmail, throttle, mayMail, sendMail, mailReady: () => mailReady, BASE_URL, bigBody, oneMoreBody, writeLimit, gone, logError });
-const access = mountAccess(api, { q, one, pool, wrap, fail, ApiError, str, sha256, throttle, guess, count, keyOf, tooMany, freeIn, requireUser, reauth, setSession, knownDevice, markDevice, cookieOf, userOut, userById, allowed, hangUpSession: ws.hangUpSession, notice, logError, env });
+const ws = mountWorkshops(api, { blockLegacyImport: onStaging, q, one, pool, requireUser, fail, wrap, sha256, cookieOf, str, validEmail, throttle, reauth, notice, mayMail: (email) => inTurn(() => mayMail(email)), mailBack, sendMail, mailReady: () => mailReady, BASE_URL, bigBody, oneMoreBody, writeLimit, gone, logError });
+const access = mountAccess(api, { q, one, pool, wrap, fail, ApiError, str, sha256, throttle, guess, count, keyOf, tooMany, freeIn, requireUser, reauth, setSession, knownDevice, markDevice, cookieOf, userOut, userById, allowed, hangUpSession: ws.hangUpSession, shared: ws.sharedCount, endedSince, notice, logError, env });
 const files = mountFiles(api, { stagingFiles: staging?.files, q, one, requireUser, fail, wrap, env, here: path.dirname(fileURLToPath(import.meta.url)), access: ws.access, writeLimit, oneMoreBody, logError });
 const bambu = mountBambu(api, { q, one, fail, wrap, str, validEmail, throttle, hit, keyOf, access: ws.access, tell: ws.tell, env, logError });
-mountBackup(api, { q, one, pool, fail, wrap, access: ws.access, count, keyOf, tooMany, freeIn, writeLimit, files, sha256, cookieOf, logError });
+mountBackup(api, { q, one, pool, fail, wrap, access: ws.access, count, keyOf, tooMany, freeIn, writeLimit, files, sha256, cookieOf, notice, logError });
 gone.push(files.removeWorkshop, bambu.stop);
 
 /**
@@ -828,7 +870,7 @@ async function reauth(req, u, then) {
   const row = await one('SELECT password_hash FROM users WHERE id = ?', [u.id]); if (!row) fail(401, 'Nicht angemeldet.', 'auth');
   if (row.password_hash) {
     const pw = str(req.body?.password, 1000);
-    if (!(await guess(keyOf('accdelfail', u.id), 10, () => checkPw(req, pw, row.password_hash)))) fail(403, 'Das Passwort stimmt nicht.', 'credentials');
+    if (!(await guess(keyOf('accdelfail', u.id), 10, () => checkPw(req, pw, row.password_hash, true)))) fail(403, 'Das Passwort stimmt nicht.', 'credentials');
   } else if (!(await one('SELECT 1 AS x FROM sessions WHERE token_hash = ? AND created_at > (NOW() - INTERVAL 10 MINUTE)', [sha256(cookieOf(req))]))) {
     fail(403, `Dieses Konto hat kein Passwort. Melde dich bitte ab und wieder an. ${then}`, 'fresh');
   }
@@ -886,20 +928,26 @@ const pub = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 // The page, its stylesheet and script, the guard worker and the few public files it may load live in tor.js.
 // linkAlive: the account a link for a password belongs to, null when it is dead (whoever opens a link that was passed on sees whose account it is); the page asks before anybody types a new password into it (same limit as the reset itself).
 const GATE = !PRIVATE.on ? null : makeGate({ pub, retry: RETRY_S, linkAlive: async (req, token) => { await throttle(req, 'reset', 20); return linkOwner(token); } });
+/** 503 with a page that comes back by itself, or one line where no page was asked for. */
+function comeBack(req, res, page, line) {
+  res.status(503).set({ 'Cache-Control': 'no-store', 'Retry-After': RETRY_S, 'X-Robots-Tag': 'noindex, nofollow' });
+  if (req.method !== 'GET' || /\.[a-z0-9]{1,12}$/i.test(req.path)) return res.type('text/plain').send(line);
+  return res.type('text/html').send(page);
+}
 if (PRIVATE.on) app.use((req, res, next) => {
   if (req.path === '/api' || req.path.startsWith('/api/')) return next();
   if (GATE.open(req, res)) return; // stylesheet, script, sky, island, fonts of the sign-in page: the same for everybody, no session is looked up
   // a page asked for with a cookie whose session is over (ended on another device, run out): this browser was signed in once, so its cache goes too
   const gate = () => { if (cookieOf(req) && req.accepts('html') && !/\.[a-z0-9]+$/i.test(req.path) && (req.method === 'GET')) { forgetCache(res); res.clearCookie(cookieName(req), cookieOpts(req)); } GATE.answer(req, res, next); };
   if (!configured) return gate();
+  // The tables are being brought up to this program (a deploy; usually a blink, longer while something holds a table): nobody can be
+  // told apart yet. Without a cookie it is the sign-in page all the same, with one a calm page that asks again by itself.
+  if (!tables) return cookieOf(req) ? comeBack(req, res, GATE.building, 'Wir bauen gerade kurz um. Gleich geht es weiter.') : gate();
   // The session cannot be looked up (database away for a moment): 503 for every path, /sw.js included. The sign-in page and the
   // guard worker here told the installed app "signed out": it emptied its stores and reloaded into the sign-in page. With 5xx the
   // browser keeps the worker it has, and that worker shows its stored start page.
   const away = (e) => {
-    logError('gate', e?.cause ?? e, req, 503); dbDoubt();
-    res.status(503).set({ 'Cache-Control': 'no-store', 'Retry-After': RETRY_S, 'X-Robots-Tag': 'noindex, nofollow' });
-    if (req.method !== 'GET' || /\.[a-z0-9]{1,12}$/i.test(req.path)) return res.type('text/plain').send('Kurze Störung. Bitte gleich noch einmal versuchen.');
-    return res.type('text/html').send(GATE.away);
+    logError('gate', e?.cause ?? e, req, 503); dbDoubt(); comeBack(req, res, GATE.away, 'Kurze Störung. Bitte gleich noch einmal versuchen.');
   };
   currentUser(req).then((u) => (u ? next() : gate())).catch(away);
 });
@@ -918,7 +966,14 @@ app.use((req, res, next) => {
   const file = path.join(pub, rel); if (!file.startsWith(pub + path.sep)) return next();
   sendPacked(req, res, file, cacheFor(file)).then((sent) => { if (!sent) next(); }, () => { if (res.headersSent) return res.destroy(); res.removeHeader('Content-Encoding'); next(); });
 });
-app.use(express.static(pub, { index: false, setHeaders: (res, file) => { res.set('Cache-Control', cacheFor(file)); if (PACK_EXT.test(file)) res.vary('Accept-Encoding'); /* the plain answer of a file that also goes out packed */ if (file.endsWith('.avif')) res.type('image/avif'); } }));
+/**
+ * Pictures keep their names when their content changes; the address carries the version (`?v=`, ASSET_VERSION, which the build also
+ * writes into sw.js). A window still open from before a deploy asks with its old version and gets the new picture: right to show, but
+ * never to keep, or that wrong pair stays in the browser for a year, also after a way back to the older build.
+ */
+const IMG_V = (() => { try { return /const IMG_VERSION = '([\w.-]{1,40})'/.exec(fs.readFileSync(path.join(pub, 'sw.js'), 'utf8'))?.[1] ?? null; } catch { return null; } })();
+const foreignPicture = (req) => IMG_V !== null && req.path.startsWith('/img/') && req.query.v !== undefined && req.query.v !== IMG_V;
+app.use(express.static(pub, { index: false, setHeaders: (res, file) => { res.set('Cache-Control', foreignPicture(res.req) ? 'no-store' : cacheFor(file)); if (PACK_EXT.test(file)) res.vary('Accept-Encoding'); /* the plain answer of a file that also goes out packed */ if (file.endsWith('.avif')) res.type('image/avif'); } }));
 // a missing file is a 404, not the start page: a script or picture that is gone must never be answered with HTML (second guard for the service worker and for pages loaded during a deploy)
 app.get(/^\/(assets|img|icons)\//, (_req, res) => res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('Nicht gefunden'));
 app.get('*', (req, res, next) => {
@@ -953,12 +1008,18 @@ server.keepAliveTimeout = 65_000; server.headersTimeout = 66_000;
  * start during an outage left the server looking healthy with no printers, no clean-up and, on an empty database, no tables.
  */
 let closing = false;
+/** Which table (and column) a statement of `migrate` is about, for the log: "users.email". Only names that stand in our own statements. */
+const stepName = (sql) => { const s = sql.replace(/\s+/g, ' '); const m = /^ ?(?:CREATE TABLE IF NOT EXISTS|ALTER TABLE|UPDATE|INSERT INTO|DELETE FROM|SELECT .*? FROM) (\w+(?:\.\w+)?)/i.exec(s); const c = /\b(?:MODIFY|ADD COLUMN IF NOT EXISTS) (\w+)/i.exec(s); return m ? `${m[1]}${c ? `.${c[1]}` : ''}` : 'tables'; };
+const named = (sql, params) => q(sql, params).catch((e) => { throw Object.assign(e, { step: stepName(sql) }); });
 async function startUp() {
-  const steps = startupSteps(onStaging, { migrate: () => migrate(q), checkSchema: schemaCheck(migrate, q), mayMigrate: werkbankSchema === 'anlegen', ensurePrivateAccounts, files, ws, bambu });
+  const steps = startupSteps(onStaging, { migrate: () => migrate(named), checkSchema: schemaCheck(migrate, q), mayMigrate: werkbankSchema === 'anlegen', ensurePrivateAccounts, files, ws, bambu });
   let i = 0; let wait = 2000;
   while (i < steps.length && !closing) {
-    try { await steps[i][1](); i += 1; wait = 2000; }
-    catch (e) { logError(`start-${steps[i][0]}`, e); await new Promise((r) => { setTimeout(r, wait).unref(); }); wait = Math.min(wait * 2, 60_000); }
+    try { await steps[i][1](); i += 1; wait = 2000; tables = true; }
+    catch (e) {
+      logError(`start-${steps[i][0]}${e?.step ? ` ${e.step}` : ''}`, e); // the table it waits for, so whoever reads it knows whether to wait
+      await new Promise((r) => { setTimeout(r, wait).unref(); }); wait = Math.min(wait * 2, 60_000);
+    }
   }
   started = i === steps.length;
 }
@@ -988,4 +1049,4 @@ process.on('SIGTERM', () => shutDown('SIGTERM')); process.on('SIGINT', () => shu
 process.on('uncaughtException', (e) => { logError('uncaught', e); process.exit(1); });
 process.on('unhandledRejection', (e) => { logError('unhandled-rejection', e); process.exit(1); });
 
-server.listen(Number(env.PORT) || 3000, () => console.log(`${new Date().toISOString()} 3druckwerkbank server on ${Number(env.PORT) || 3000}, configured=${configured}, stand=${STAND ?? '-'}`));
+server.listen(Number(env.PORT) || 3000, () => console.log(`${new Date().toISOString()} 3druckwerkbank server on ${Number(env.PORT) || 3000}, configured=${configured}, private=${PRIVATE.on}${PRIVATE.lost ? ' (privat.json fehlt, config.php sagt privat: niemand kommt hinein)' : ''}, stand=${STAND ?? '-'}`));

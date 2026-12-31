@@ -32,6 +32,18 @@ const fail = (status, message) => { throw Object.assign(new Error(message), { st
   srv.closeAllConnections(); srv.close(); fs.rmSync(dir, { recursive: true, force: true });
 }
 
+// ---- a disk without room: a plain sentence, and no half file stays ----
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-voll-')); const routes = new Map(); const api = { get() {}, post: (p, ...h) => routes.set(p, h.at(-1)) }; let rows = 0;
+  mountFiles(api, { q: async (sql) => { if (/^INSERT INTO files/.test(sql)) { rows += 1; if (rows > 1) throw Object.assign(new Error('x'), { code: 'ER_X' }); } return []; }, one: async () => ({ n: 0 }), requireUser: async () => ({ id: 1 }), fail, wrap: (fn) => fn, env: { FILES_DIR: dir }, here: dir, access: async () => ({ id: 1, u: { id: 1 } }), writeLimit() {}, oneMoreBody() {}, logError() {} });
+  const send = async () => { let out = null; const e = await routes.get('/workshops/:id/files')({ ws: { u: { id: 1 }, id: 1 }, body: Buffer.alloc(5000, 1), headers: {} }, { json: (x) => { out = x; } }).then(() => null, (x) => x); return { out, e }; };
+  const left = () => (fs.existsSync(path.join(dir, '1')) ? fs.readdirSync(path.join(dir, '1')).length : 0); const real = fs.promises.writeFile;
+  fs.promises.writeFile = async (p, b, o) => { fs.writeFileSync(p, b.subarray(0, 100), o); throw Object.assign(new Error('voll'), { code: 'ENOSPC' }); };
+  const full = await send(); fs.promises.writeFile = real; ok('no room: 507 with a plain sentence, nothing left behind', full.e?.status === 507 && /kein Platz/.test(full.e.message) && left() === 0 && rows === 0, `${full.e?.status} ${left()}`);
+  const good = await send(); const lost = await send(); ok('with room it is stored; without its row the file goes again', good.out?.ok === true && lost.e?.code === 'ER_X' && left() === 1, `${JSON.stringify(good.out)} ${left()}`);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 // ---- a live channel nobody reads is cut, the others go on ----
 {
   const routes = new Map(); const api = { get: (p, ...h) => routes.set(p, h.at(-1)), post() {} };

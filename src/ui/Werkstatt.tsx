@@ -29,15 +29,18 @@ function useTun() {
   return { busy, fehler, tun, sag: (wo: string, text: string) => setFehler({ wo, text }), still: () => setFehler(null) };
 }
 type Tun = ReturnType<typeof useTun>;
-function Meldung({ f, wo }: { f: Fehler; wo: string }) { return f && f.wo === wo ? <span className="pill pill--bad xs ws-meldung" role="alert">{f.text}</span> : null; }
+/** The answer to the last row of the sheet appears below its edge: brought into view, by the body of the sheet alone (never the page). */
+const insBild = (el: HTMLElement | null) => { const body = el?.closest<HTMLElement>('.sheet__body'); if (!el || !body) return; const d = el.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom; if (d > 0) body.scrollTop += d + 8; };
+function Meldung({ f, wo }: { f: Fehler; wo: string }) { return f && f.wo === wo ? <span ref={insBild} className="pill pill--bad xs ws-meldung" role="alert">{f.text}</span> : null; }
 
 /**
  * A question inside the sheet, in place of the browser's own dialog (which names the page's address, cannot be styled, and is
- * switched off in some installed apps). `tippe`: the answer wants this word typed (deleting a whole workshop).
+ * switched off in some installed apps). `tippe`: the answer wants this word typed (deleting a whole workshop); `passwort`: and the
+ * password of the account, which `onJa` gets (undefined for an account that has none).
  */
-function Frage({ children, ja, onJa, onNein, busy, tippe }: { children: ReactNode; ja: string; onJa: () => void; onNein: () => void; busy?: boolean; tippe?: string }) {
-  const [wert, setWert] = useState(''); const [falsch, setFalsch] = useState(false);
-  const feld = useRef<HTMLInputElement>(null);
+function Frage({ children, ja, onJa, onNein, busy, tippe, passwort = false }: { children: ReactNode; ja: string; onJa: (passwort: string) => void; onNein: () => void; busy?: boolean; tippe?: string; passwort?: boolean }) {
+  const [wert, setWert] = useState(''); const [falsch, setFalsch] = useState<'' | 'name' | 'passwort'>(''); const [pw, setPw] = useState('');
+  const feld = useRef<HTMLInputElement>(null); const pwFeld = useRef<HTMLInputElement>(null);
   // „Abbrechen“ gives the focus back to the button that asked (read while the question is drawn for the first time, before a
   // control of the question takes the focus)
   const vorher = useRef<Element | null>(null); if (vorher.current === null) vorher.current = document.activeElement;
@@ -59,18 +62,25 @@ function Frage({ children, ja, onJa, onNein, busy, tippe }: { children: ReactNod
     const el = box.current; const body = el?.closest<HTMLElement>('.sheet__body'); if (!el || !body) return;
     const f = el.getBoundingClientRect(), b = body.getBoundingClientRect(); if (f.bottom > b.bottom) body.scrollTop += f.bottom - b.bottom + 8;
   }, []);
-  const los = () => { if (tippe !== undefined && wert.trim() !== tippe.trim()) { setFalsch(true); feld.current?.focus(); return; } onJa(); };
+  const los = () => { if (tippe !== undefined && wert.trim() !== tippe.trim()) { setFalsch('name'); feld.current?.focus(); return; } if (passwort && !pw) { setFalsch('passwort'); pwFeld.current?.focus(); return; } onJa(pw); };
   return (
     <div ref={box} className="wa-mulde ws-frage" role="alertdialog" aria-label={ja}>
       <span className="small">{children}</span>
       {tippe !== undefined ? (
         <label className="col ws-frage__tippe">
           <span className="xs">Tippe zur Sicherheit den Namen der Werkstatt:</span>
-          <input ref={feld} className="input" autoFocus value={wert} maxLength={80} autoComplete="off" aria-invalid={falsch || undefined}
-            onChange={(e) => { setWert(e.target.value); setFalsch(false); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); los(); } }} />
+          <input ref={feld} className="input" autoFocus value={wert} maxLength={80} autoComplete="off" aria-invalid={falsch === 'name' || undefined}
+            onChange={(e) => { setWert(e.target.value); setFalsch(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); los(); } }} />
         </label>
       ) : null}
-      {falsch ? <span className="xs ws-fehlt" role="alert">Der Name stimmt nicht überein.</span> : null}
+      {passwort ? (
+        <label className="col ws-frage__tippe">
+          <span className="xs">Und das Passwort deines Kontos:</span>
+          <input ref={pwFeld} className="input" type="password" autoComplete="current-password" value={pw} maxLength={1000} aria-invalid={falsch === 'passwort' || undefined}
+            onChange={(e) => { setPw(e.target.value); setFalsch(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); los(); } }} />
+        </label>
+      ) : null}
+      {falsch ? <span className="xs ws-fehlt" role="alert">{falsch === 'name' ? 'Der Name stimmt nicht überein.' : 'Das Passwort fehlt noch.'}</span> : null}
       <div className="row ws-frage__taten">
         <button className="btn btn--sm btn--danger" type="button" disabled={busy} onClick={los}>{ja}</button>
         <button className="btn btn--sm btn--ghost" type="button" autoFocus={tippe === undefined} onClick={zurueck}>Abbrechen</button>
@@ -137,7 +147,7 @@ export function WerkstattInhalt({ userId }: { userId: number }) {
     void tun('name', async () => { await renameWorkshop(n); setUmb(null); toast(`Die Werkstatt heißt jetzt „${n}“.`); });
   };
   const verlassen = () => void tun('verlassen', async () => { sageWeg(active.id, 'verlassen'); try { await removeMember(userId); } catch (e) { sageWeg(active.id, null); throw e; } });
-  const loeschen = () => void tun('loeschen', async () => { sageWeg(active.id, 'geloescht'); try { await deleteWorkshop(); } catch (e) { sageWeg(active.id, null); throw e; } });
+  const loeschen = (passwort: string) => void tun('loeschen', async () => { sageWeg(active.id, 'geloescht'); try { await deleteWorkshop(active.name, passwort); } catch (e) { sageWeg(active.id, null); throw e; } });
   const andere = live.members.length - 1;
   return (
     <>
@@ -221,7 +231,7 @@ export function WerkstattInhalt({ userId }: { userId: number }) {
       {owner && !active.personal ? (
         <Field label="Werkstatt löschen">
           <div className="row ws-kopf"><span className="xs muted grow">Entfernt die Werkstatt mit allen Projekten, Rollen und Dateien, für alle Mitglieder.</span><button className="btn btn--sm tippziel" type="button" disabled={!!busy} onClick={() => { t.still(); setFrage({ art: 'loeschen' }); }}>Werkstatt löschen …</button></div>
-          {frage?.art === 'loeschen' ? <Frage ja="Werkstatt löschen" tippe={active.name} busy={!!busy} onNein={() => setFrage(null)} onJa={loeschen}>„{voll}“ mit allen Inhalten löschen?{andere > 0 ? ` ${andere === 1 ? '1 weiteres Mitglied verliert' : `${andere} weitere Mitglieder verlieren`} den Zugang.` : ''} Das lässt sich nicht zurücknehmen.</Frage> : null}
+          {frage?.art === 'loeschen' ? <Frage ja="Werkstatt löschen" tippe={active.name} passwort={auth.user?.hasPassword === true} busy={!!busy} onNein={() => setFrage(null)} onJa={loeschen}>„{voll}“ mit allen Inhalten löschen?{andere > 0 ? ` ${andere === 1 ? '1 weiteres Mitglied verliert' : `${andere} weitere Mitglieder verlieren`} den Zugang.` : ''} Das lässt sich nicht zurücknehmen.</Frage> : null}
           <Meldung f={fehler} wo="loeschen" />
         </Field>
       ) : null}

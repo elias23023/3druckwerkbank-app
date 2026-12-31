@@ -1,7 +1,7 @@
 // node scripts/zusammenfuehren-test.mjs
 // Two people, one entry: the rules of src/lib/zusammenfuehren.ts, without a browser and without a server.
 import assert from 'node:assert/strict';
-import { merge3, sameValue, fieldWords, entryWords, memberWords, mergeNotice, foreignNotice, foreignWhat, settleProject, settleSpool, settlePrinter, touchedBy, countedBy, doubledBy, wokenPrints } from '../src/lib/zusammenfuehren.ts';
+import { agreedAfter, merge3, sameValue, fieldWords, entryWords, memberWords, mergeNotice, foreignNotice, foreignWhat, settleProject, settleSpool, settlePrinter, touchedBy, countedBy, doubledBy, wokenPrints } from '../src/lib/zusammenfuehren.ts';
 
 let n = 0; const ok = (name) => { n += 1; console.log('OK ' + name); };
 const base = { id: 'p1', name: 'Gartenhaus', notes: '', stage: 'Idee', tags: ['holz'], island: { kind: 'bibliothek', libraryId: 'werkstatt' }, updatedAt: '2026-12-30T10:00:00.000Z',
@@ -393,4 +393,35 @@ ok('gleicher Inhalt, egal in welcher Reihenfolge der Schlüssel');
   assert.deepEqual(M(stunde, tag), stunde); assert.deepEqual(M(tag, stunde), tag); assert.deepEqual(M({ ...a, title: 'Neu' }, tag), { ...tag, title: 'Neu' }); assert.deepEqual(M(tag, { ...a, title: 'Neu' }), { ...tag, title: 'Neu' });
   ok('Termin: wer ihn verlegt, bestimmt auch, ob er ganztägig ist');
 }
+// ---- an emptied list whose field is gone; a booking taken back twice; what was written before the trash ----
+{
+  const b = { id: 'r', remainingGrams: 460, handBookings: [{ id: 'h', at: '2026-12-30T10:00:00.000Z', grams: 40 }] }, back = { id: 'r', remainingGrams: 500 };
+  let r = merge3(b, back, { ...b, remainingGrams: 400, handBookings: [{ id: 'h2', at: '2026-12-30T11:00:00.000Z', grams: 60 }, ...b.handBookings] }, { coll: 'spools' });
+  assert.equal(r.value.remainingGrams, 440); assert.deepEqual(r.value.handBookings.map((h) => h.id), ['h2']); assert(!r.kept.includes('handBookings'));
+  ok('die letzte Zeile einer Liste entfernt, dort kam eine dazu: die neue bleibt, die entfernte geht');
+  r = merge3(b, back, { ...back, label: 'Neu' }, { coll: 'spools' }); assert.equal(r.value.remainingGrams, 500); ok('dieselbe Buchung auf beiden Seiten zurückgenommen: die Gramm kommen einmal zurück');
+  r = merge3(base, with_(base, { notes: 'davor', deletedAt: '2026-12-30T11:00:00.000Z' }), with_(base, { name: 'Dort' }), { coll: 'projects' }); assert(r.stays && !r.same); assert.equal(r.value.notes, 'davor'); assert.equal(r.value.name, 'Dort'); assert(!r.value.deletedAt);
+  r = merge3(base, with_(base, { deletedAt: '2026-12-30T11:00:00.000Z' }), with_(base, { name: 'Dort' }), { coll: 'projects' }); assert(r.stays && r.same); ok('hier weggeworfen, dort weiter bearbeitet: es bleibt, mit dem, was hier davor hineingeschrieben wurde');
+}
+// ---- sent, and no answer came ----
+{
+  const b = { id: 'p', name: 'Alt', notes: '', history: [], updatedAt: '1' }, sent = { ...b, notes: 'gestern', updatedAt: '2' }, A = (mine, theirs, s = [sent], c = 'projects') => agreedAfter(b, s, mine, theirs, c);
+  assert.equal(A(b, { ...sent }), sent); assert.equal(A(b, { ...sent, name: 'Dort' }), sent); assert.equal(merge3(A(b, sent), b, sent).value.notes, ''); ok('im Konto steht, was ich schickte: es kam an, „Rückgängig“ gilt');
+  assert.equal(A(sent, { ...b, name: 'Dort', updatedAt: '3' }), b); ok('es fehlt dort: es kam nie an und bleibt eine eigene Änderung');
+  assert.equal(merge3(A(sent, { ...b, notes: 'heute', updatedAt: '3' }), sent, { ...b, notes: 'heute', updatedAt: '3' }).value.notes, 'heute'); ok('dort steht im selben Feld etwas Neueres: das bleibt');
+  const zwei = { ...b, progress: 50, history: [{ id: 'h1' }] }; assert.equal(A(zwei, { ...b, progress: 50, history: [{ id: 'h2' }] }, [zwei]), b); ok('ein gleicher Wert allein beweist nichts: beide hakten etwas ab');
+  assert.equal(agreedAfter(b, [null], null, null), undefined); assert.equal(agreedAfter(b, [sent], sent, null), b); assert.equal(agreedAfter(undefined, [sent], sent, { ...sent, name: 'x' }), sent); ok('gelöscht, und dort ist es weg: vereinbart ist nichts mehr');
+  const p = { id: 'd', status: 'läuft', spoolId: 'r' }, ich = { ...p, status: 'fertig', booked: true, gramsUsed: 66, finishedAt: 'b' }; assert.equal(agreedAfter(p, [ich], ich, { ...ich, finishedAt: 'a' }, 'prints'), p); assert.equal(agreedAfter(p, [{ ...ich, takenAt: '9' }], ich, { ...ich, takenAt: '8' }, 'prints'), p); ok('derselbe Druck auf beiden Geräten beendet: die Buchung dort ist nicht meine, auch bei gleicher Endzeit');
+}
+{ // sent several times without an answer: what proves the arrival, and what does not (each case lost something in scripts/geschichten.mjs)
+  const zeile = (id) => ({ id, title: id }), b = { id: 'p', name: 'Alt', progress: 0, history: [zeile('h0')] }, eins = { ...b, progress: 50, history: [zeile('h1'), zeile('h0')] }, zwei = { ...eins, progress: 0 };
+  assert.equal(agreedAfter(b, [eins, zwei], zwei, { ...b, name: 'Dort', history: [zeile('x'), zeile('h0')] }, 'projects'), b); ok('zurück auf den alten Wert gestellt: dass er dort steht, beweist nichts');
+  assert.equal(agreedAfter(b, [eins, { ...eins, notes: 'n' }], { ...eins, notes: 'n' }, { ...eins, name: 'Dort' }, 'projects'), eins); ok('nur das Erste ist angekommen: das Zweite gilt weiter als nicht gesendet');
+  const ohne = { ...b, history: [zeile('h1')] }, mit = { ...b, history: [zeile('h1'), zeile('h0')] };
+  assert.notEqual(agreedAfter(b, [ohne, mit], mit, { ...b, name: 'Dort' }, 'projects'), mit); ok('eine Zeile, die immer dort stand, beweist nicht, dass mein Stand angekommen ist');
+  assert.notEqual(agreedAfter(b, [mit, b, mit, b], mit, { ...b, name: 'Dort' }, 'projects'), mit); ok('eine Zeile, die dort nie stand, fehlt nicht als Beweis');
+  const w = { id: 'd', status: 'wartend' }, l = { ...w, status: 'läuft', startedAt: 'a' }, e = { ...l, status: 'fertig', booked: true }, C = { coll: 'prints' };
+  assert.equal(merge3(undefined, w, l, C).value, l); assert.equal(merge3(undefined, l, e, C).value, e); assert.equal(merge3(undefined, e, l, C).value, e); ok('ein neuer Druck in zwei Fenstern: der weitere Stand gilt');
+}
+
 console.log(`${n} Gruppen bestanden`);

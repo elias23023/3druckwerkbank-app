@@ -63,7 +63,13 @@
 .regal--hand .regal__text > b { font-size: 14px; }
 .regal--hand .regal__lage { white-space: normal; text-wrap: balance; }
 .regal--hand :is(.regal__lage, .regal__schild) { font-size: 13px; }
-.regal__brett.regal-leer { align-items: center; justify-content: space-between; gap: 18px; padding-bottom: var(--rg-kante); }
+.regal__brett.regal-leer { align-items: stretch; gap: 26px; padding: 0 26px var(--rg-kante); }
+.regal-leer__text { flex: 0 1 300px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; padding-bottom: 6px; }
+.regal-leer__text > b { font: 600 17px/1.25 var(--display); }
+.regal-leer__text > p { margin: 0; }
+/* (pale, not grey: one sees what the shelf is for; nothing here can be tapped) */
+.regal-leer__rollen { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; justify-content: space-around; gap: 12px; opacity: .34; pointer-events: none; }
+.regal-leer__rollen > svg { flex: 0 1 160px; min-width: 0; width: 160px; height: 100%; max-height: 150px; }
 .regal-leer > p { margin: 0; }
 .rollenfront { display: block; }
 .rollenfront__scheibe { fill: color-mix(in srgb, var(--day-ink, #dfe9ee) 12%, transparent); stroke: color-mix(in srgb, var(--day-ink, #dfe9ee) 58%, transparent); stroke-width: 1; }
@@ -137,6 +143,7 @@ button.ek-worte:is(:hover, :focus-visible) > b { text-decoration: underline; tex
 .material-rat { align-self: flex-start; margin-top: 3px; }
 .mr { display: flex; flex-direction: column; gap: 12px; }
 .mr > .pills { display: grid; grid-template-columns: repeat(3, auto); }   /* (two full rows: „Lebensmittel“ stood alone in the second) */
+:root[data-schrift-gross] .m-shell .mr > .pills { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
 .mr-antwort { display: flex; flex-direction: column; min-height: 318px; }
 .mr-vorsicht { margin: 0 0 4px; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.45; background: color-mix(in srgb, var(--day-warm, #f0b35c) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--day-warm, #f0b35c) 45%, transparent); }
 .mr-zeile { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 3px 10px; padding: 10px 2px; border-bottom: 1px solid color-mix(in srgb, currentColor 13%, transparent); font-size: 14px; line-height: 1.4; }
@@ -220,3 +227,51 @@ button.rollenleben__zeile:is(:hover, :focus-visible) { background: color-mix(in 
   .rollenzeile:has(> input[type="number"]) { grid-template-columns: 90px minmax(0, 1fr); }
   .rollenzeile:has(> input[type="number"]) > button, .rollenzeile:has(> select) > :is(select, span) { grid-column: 1 / -1; }
 }
+
+/* ---- Neue Rolle and "Angaben ändern" (src/forms/SpuleForm.tsx) ---- material, colour, save: what every spool needs is seen without rolling */
+.rolle-kopf { display: flex; align-items: center; gap: 16px; min-height: 108px; }
+.rolle-kopf > .filamentrolle { width: 96px; flex: none; }
+.rolle-kopf__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 14px; }
+.rolle-kopf__text > b { font: 580 22px/1.15 var(--display); overflow-wrap: anywhere; }
+.rolle-kopf__neu { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.rolle-kopf__reihe { display: flex; }
+.rolle-kopf__reihe > .rollenfront { width: 26px; height: 26px; }
+.rolle-kopf__reihe > .rollenfront + .rollenfront { margin-left: -9px; }   /* (one behind the other, as on a rod) */
+.rolle-ende { margin-left: auto; }
+.m-shell .rolle-ende { display: none; }   /* (no room for a third button in one row; the X closes) */
+.farbkacheln { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.farbkachel { display: flex; flex-direction: column; align-items: center; gap: 5px; min-height: 64px; padding: 7px 2px 5px; border: 0; border-radius: 13px; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 1.15; cursor: pointer; }
+.farbkachel > i { width: 32px; height: 32px; border-radius: 50%; box-shadow: inset 0 2px 3px var(--rm-punkt-licht, #ffffff94), inset 0 -4px 6px var(--rm-punkt-schatten, #0003), 0 0 0 1px var(--rm-punkt-rand, #8ba7aa99), 0 3px 7px -2px #0006; }
+/* (clear filament: one sees what lies behind it) */
+.farbkachel > .farbkachel__klar { background-image: linear-gradient(45deg, #9fb0b6 25%, transparent 25% 75%, #9fb0b6 75%), linear-gradient(45deg, #9fb0b6 25%, transparent 25% 75%, #9fb0b6 75%); background-size: 12px 12px; background-position: 0 0, 6px 6px; }
+.farbkachel:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+:is(.farbkachel, .fachkachel, .amsfach, .fachpunkt)[aria-pressed="true"] { background: color-mix(in srgb, var(--day-warm, #ffbd6b) 10%, transparent); box-shadow: inset 0 0 0 2px var(--day-warm, #ffbd6b); }
+.farbkachel[aria-pressed="true"] { font-weight: 650; }
+:is(.farbkachel, .fachkachel, .amsfach, .fachpunkt):focus-visible { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); outline-offset: 1px; }
+.farbgenau { gap: 12px; margin-top: 4px; }
+.farbton { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.farbton > input { width: 34px; height: 30px; padding: 0; border: 0; border-radius: 9px; background: none; cursor: pointer; }
+.rolle-mehr__innen { display: flex; flex-direction: column; gap: 14px; }
+.rolle-kopf__fehlt { color: var(--day-warm, #f0b35c); font-weight: 600; }
+
+/* ---- a slot of an AMS and its spool (src/ui/Fachwahl.tsx) ---- */
+.fachwahl, .amsfaecher { display: flex; flex-direction: column; gap: 10px; }
+.fachwahl__kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+:is(.fachkachel, .amsfach) { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; min-height: 112px; padding: 10px 6px 8px; border: 0; border-radius: 15px; background: color-mix(in srgb, currentColor 6%, transparent); color: inherit; font: inherit; font-size: 13px; line-height: 1.2; text-align: center; cursor: pointer; }
+:is(.fachkachel, .amsfach):hover { background: color-mix(in srgb, currentColor 11%, transparent); }
+:is(.fachkachel, .amsfach) > .rollenfront { width: 48px; height: 48px; }
+:is(.fachkachel, .amsfach) > b { max-width: 100%; margin-top: 2px; font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+:is(.fachkachel, .amsfach) > span { opacity: .84; font-variant-numeric: tabular-nums; }
+:is(.fachkachel--neu > i, .amsfach__leer) { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 45%, transparent); }
+.fachwahl__leeren { align-self: flex-start; }
+.amsfaecher__reihe { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.fachreihen { display: flex; flex-direction: column; gap: 6px; }
+.fachreihe { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.fachreihe__name { min-width: 44px; max-width: 40%; margin-right: 6px; font-size: 14px; font-weight: 600; }
+.fachpunkt { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 0; max-width: 92px; min-height: 42px; padding: 4px 8px; border: 0; border-radius: 12px; background: color-mix(in srgb, currentColor 6%, transparent); color: inherit; font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.fachpunkt:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
+.fachpunkt > .rollenfront { width: 28px; height: 28px; }
+.fachpunkt > i { width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 40%, transparent); }
+.rollenplatz { display: flex; flex-direction: column; gap: 7px; padding-block: 4px; }
+@media (max-width: 380px) { .rolle-loeschwort { display: none; } }   /* (three buttons in one row; the sign keeps its name for a screen reader) */
+@media (max-width: 480px) { .rolle-material.pills { display: grid; grid-template-columns: repeat(4, auto); justify-content: stretch; } .farbkacheln { grid-template-columns: repeat(4, minmax(0, 1fr)); } .fachwahl__kacheln { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

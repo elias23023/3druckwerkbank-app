@@ -159,7 +159,7 @@ function Schluessel({ s, meldung }: { s: Sich; meldung: React.ReactNode }) {
 function Codes({ s }: { s: Sich }) {
   const toast = useStore((st) => st.toast); const text = codeDatei(s.codes, s.email, window.location.origin);
   const kopieren = async () => { try { await navigator.clipboard.writeText(s.codes.join('\n')); s.mitgenommen.current = true; toast('Codes kopiert.'); } catch { toast('Kopieren ging nicht. Speichere sie als Datei.'); } };
-  const datei = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = '3druckwerkbank-codes.txt'; a.click(); s.mitgenommen.current = true; setTimeout(() => URL.revokeObjectURL(a.href), 1000); toast(`Download angefordert für ${a.download}`); };
+  const datei = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = '3druckwerkbank-codes.txt'; a.click(); s.mitgenommen.current = true; setTimeout(() => URL.revokeObjectURL(a.href), 1000); toast(`Gespeichert: ${a.download}`); };
   return (
     <>
       <p className="small" role="status"><b>Der zweite Schritt ist ein.</b> Mit diesen Codes kommst du hinein, wenn das Handy weg ist. Jeder gilt einmal. Du siehst sie nur jetzt.</p>

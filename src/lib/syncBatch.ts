@@ -118,9 +118,9 @@ function itemWords(op: Op): string {
 /**
  * Two people, one entry: the server did not store a change because somebody else had written the entry meanwhile; the browser
  * merges and sends again (src/lib/live.ts, src/lib/zusammenfuehren.ts). If the other side keeps writing, that could go round
- * for ever: after `MERGE_ROUNDS` answers of that kind in a row the entry is given up for now (`Refusals.giveUp`).
+ * for ever (three were too few: two people who end the same print within a second need them all): after `MERGE_ROUNDS` answers of that kind in a row the entry is given up for now (`Refusals.giveUp`).
  */
-export const MERGE_ROUNDS = 3;
+export const MERGE_ROUNDS = 6;
 export const MERGE_GIVEN_UP = 'Jemand anderes ändert diesen Eintrag gerade immer wieder. Bitte versuche es gleich noch einmal.';
 export class Rounds {
   private n = new Map<string, number>();

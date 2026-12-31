@@ -1,10 +1,11 @@
 import { tipp } from '../ui/tipp';
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
+import type { WeatherDay } from '../types';
 import { useShallow } from 'zustand/react/shallow';
-import { fmtDuration, fmtNum, fmtTime } from '../lib/format';
+import { fmtDayShort, fmtDuration, fmtNum, fmtTime } from '../lib/format';
 import { dailyPvKwh, hasPlace, hoursFrom, pressureTrend, pvKw, todayDaily, uvLabel, weatherAlerts, wmo, type WeatherAlert } from '../lib/weather';
-import { jetztWerte, standZeile, wettersatz } from '../lib/wetterlage';
+import { jetztWerte, nass, standZeile, wettersatz } from '../lib/wetterlage';
 import { useWetterLaeuft } from '../lib/wetterlauf';
 import { reiterTasten } from '../ui/reiterTasten';
 import { Solarplan, useSolarplan } from '../ui/Solarplan';
@@ -14,20 +15,21 @@ import { KeinOrt, OrtKnopf } from '../ui/Ort';
 import { sunTurn } from '../lib/sun';
 import { WeatherIcon } from '../ui/WeatherIcon';
 import { WetterBild } from '../ui/WetterBild';
-import { HimmelStreifen, LuftVerlauf, NiederschlagVerlauf, Saeulen, SolarVerlauf, Sonnenbogen, TageZeilen, TemperaturVerlauf, UvVerlauf, WindPfeil, WindVerlauf, niederschlagSumme, stundeSatz, tagesReihen, windAus, zahl } from '../ui/WetterDiagramme';
+import { LuftVerlauf, NiederschlagVerlauf, Saeulen, SolarVerlauf, Sonnenbogen, TageZeilen, TemperaturVerlauf, UvVerlauf, WindPfeil, WindVerlauf, niederschlagSumme, stundeSatz, tagesReihen, windAus, zahl } from '../ui/WetterDiagramme';
 import { IBolt, ICal, IClock, IDrop, IEnergy, IInfo, IRefresh, ISun, IThermo, IWind, IWrench } from '../ui/Icons';
 
 /**
- * The weather page of the phone (tab „Wetter“). Always there: the weather right now on top and „Die nächsten Tage“; in
- * between the diagrams of the chosen view (src/ui/WetterDiagramme.tsx):
- *   24 h / 48 h      temperature, hour by hour, rain, wind, pressure and humidity
- *   7 Tage           the days' temperature spans, rain and wind per day
+ * The weather page of the phone (tab „Wetter“), about two screens long: the weather right now with one sentence, the week as a strip,
+ * what it means for the workshop, then the diagrams of the chosen view (src/ui/WetterDiagramme.tsx):
+ *   24 h / 48 h      temperature (24 h: with the hours under it), rain, wind; pressure and humidity behind „Mehr Werte“
+ *   7 Tage           the days with their temperature spans, rain and wind per day
  *   Sonne & Strom    the sun's arc, UV index, the solar power estimate per hour and per day
  * Every part has a state without its values (an older stored forecast) and the page one without any weather (offline).
  */
 type Ansicht = '24' | '48' | 'tage' | 'sonne';
 const ANSICHTEN: { id: Ansicht; label: string }[] = [{ id: '24', label: '24 h' }, { id: '48', label: '48 h' }, { id: 'tage', label: '7 Tage' }, { id: 'sonne', label: 'Sonne & Strom' }];
 const ANSICHT_IDS = ANSICHTEN.map((a) => a.id);
+let mehrGemerkt = false;       // „Mehr Werte“ is open: kept like the view
 let gemerkt: Ansicht = '24';   // the view stays while the app is open (the page is built anew on every change of tab)
 
 function Karte({ title, icon, right, children, id }: { title: string; icon?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; id?: string }) {
@@ -37,8 +39,15 @@ function Karte({ title, icon, right, children, id }: { title: string; icon?: Rea
 function HinweisZeichen({ level, size = 18 }: { level: WeatherAlert['level']; size?: number }) {
   return level === 'warn' ? <IBolt width={size} height={size} style={{ color: 'var(--wx-blitz, #ffb547)', flex: 'none' }} /> : <IInfo width={size} height={size} style={{ color: 'var(--wx-regen, #7cc6ff)', flex: 'none' }} />;
 }
-/** The step from tile to tile in „Stunde für Stunde“ (52 px and a gap of 6, .m-hours in mobile.css): the band of the sky over them is this long per hour. */
-const KACHEL = 58;
+/** The week at one glance: weekday, sign, highest and lowest value. The whole strip is one button to the view „7 Tage“, where the days have their words. */
+function Woche({ tage, heute, onOeffne }: { tage: WeatherDay[]; heute: string; onOeffne: () => void }) {
+  const wort = (d: WeatherDay) => (d.date === heute ? 'Heute' : fmtDayShort(d.date + 'T12:00').replace(/\.$/, ''));
+  return (
+    <button type="button" className="wx-woche" onClick={onOeffne} aria-label={`Die nächsten Tage: ${tage.map((d) => `${wort(d)} ${zahl(d.tmin)} bis ${zahl(d.tmax)} Grad, ${wmo(d.code).label}`).join('; ')}. Ansicht 7 Tage öffnen`}>
+      {tage.map((d) => <span key={d.date} className="wx-woche__tag" data-heute={d.date === heute || undefined}><span>{wort(d)}</span><WeatherIcon code={d.code} isDay size={24} /><b>{zahl(d.tmax)}°</b><i>{zahl(d.tmin)}°</i></span>)}
+    </button>
+  );
+}
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function MWetter({ now }: { now: Date }) {
@@ -48,6 +57,7 @@ export function MWetter({ now }: { now: Date }) {
   const [ansicht, setAnsicht] = useState<Ansicht>(gemerkt);
   // what is chosen in the diagrams of the view: diagrams over the same hours or days share one choice (wahl), the others have their own
   const [wahl, setWahl] = useState<number | null>(null); const [wahl2, setWahl2] = useState<number | null>(null); const [wahl3, setWahl3] = useState<number | null>(null);
+  const [mehrWerte, setMehrWerte] = useState(mehrGemerkt); const zeigeMehr = (an: boolean) => { mehrGemerkt = an; setMehrWerte(an); };
   const waehle = (a: Ansicht) => { gemerkt = a; setAnsicht(a); setWahl(null); setWahl2(null); setWahl3(null); };
 
   // the diagrams follow the clock by the minute, not by the second
@@ -74,7 +84,7 @@ export function MWetter({ now }: { now: Date }) {
   const trend = hat && reicht ? pressureTrend(d!.hourly, now) : null;
   const alerts = useMemo(() => (d?.hourly.length && reicht ? weatherAlerts(d, jetzt).filter((al) => al.kind !== 'trocken' && al.kind !== 'feucht') : []), [d, jetzt, reicht]);   // (what the dew point means stands in the answers for the workshop)
   const satz = useMemo(() => wettersatz(d, jetzt, true), [d, jetzt]);   // (the warnings stand right under it)
-  const warnungen = alerts.filter((al) => al.level === 'warn').slice(0, 2);   // these stand in the first card; the notes follow at the end of the page
+  const warnungen = alerts.filter((al) => al.level === 'warn').slice(0, 2);   // these stand in the first card; one note stands there too, several follow at the end of the page
   const weitere = alerts.filter((al) => !warnungen.includes(al));
   const plan = useSolarplan(now, dreiTage);
   const fenster = plan.result.best?.mark;
@@ -84,11 +94,12 @@ export function MWetter({ now }: { now: Date }) {
   const sumMm = niederschlagSumme(strip);
   const stand = standZeile(weather, now, laeuft);
   // a hint or an answer leads to its hour: the view that holds it, the hour chosen in its diagrams, the diagram scrolled into sight
-  const rolle = (id: string) => window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'center', behavior: document.documentElement.dataset.motion === 'reduziert' ? 'auto' : 'smooth' }), 60);
+  const rolle = (id: string, block: ScrollLogicalPosition = 'center') => window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block, behavior: document.documentElement.dataset.motion === 'reduziert' ? 'auto' : 'smooth' }), 60);
   const zuStunde = (at: string | undefined, ziel: string) => {
     const t = at ? new Date(at).getTime() : NaN; const h = (t - hour * 3600_000) / 3600_000;
     if (!at || !(h >= -1 && h < 48)) { waehle('tage'); return; }
     const a: Ansicht = h < 24 ? '24' : '48'; const liste = hoursFrom(d!.hourly, new Date(hour * 3600_000), a === '48' ? 49 : 25, 1);
+    if (ziel === 'wx-karte-luft') zeigeMehr(true);
     gemerkt = a; setAnsicht(a); setWahl(liste.findIndex((x) => x.time === at)); setWahl2(null); setWahl3(null); rolle(ziel);
   };
   const zuHinweis = (al: WeatherAlert) => zuStunde(al.at, al.kind === 'regen' ? 'wx-karte-regen' : al.kind === 'sturm' ? 'wx-karte-wind' : 'wx-karte-luft');
@@ -96,7 +107,7 @@ export function MWetter({ now }: { now: Date }) {
   const zuAntwort = (a: Antwort) => {
     if (a.id === 'sonne') { waehle('sonne'); rolle('wx-karte-solar'); }
     else if (a.at) zuStunde(a.at, a.id === 'luft' ? 'wx-karte-luft' : 'wx-karte-temperatur');
-    else { waehle('48'); rolle(a.id === 'luft' ? 'wx-karte-luft' : 'wx-karte-temperatur'); }
+    else { if (a.id === 'luft') zeigeMehr(true); waehle('48'); rolle(a.id === 'luft' ? 'wx-karte-luft' : 'wx-karte-temperatur'); }
   };
   const neu = <button className={`btn btn--icon btn--ghost wx-neu${laeuft ? ' wx-neu--laeuft' : ''}`} onClick={refresh} disabled={laeuft || !weather} aria-busy={laeuft} aria-label={laeuft ? 'Wetter wird geholt' : 'Wetter aktualisieren'}><IRefresh width={15} height={15} /></button>;
   const gemeinsam = { stunden, jetzt, aktiv: wahl, onAktiv: setWahl, tage: alleTage };
@@ -116,14 +127,14 @@ export function MWetter({ now }: { now: Date }) {
         {cur ? (
           <>
             <div className="row" style={{ gap: 14 }}><WetterBild code={cur.code} isDay={cur.isDay} width={92} /><div className="col grow"><b className="m-big">{fmtNum(cur.temp)} °C</b><span className="small muted">{wmo(cur.code).label}{cur.feels !== undefined ? <> · <span className="m-wx-gefuehlt">gefühlt {fmtNum(cur.feels)} °C</span></> : null}</span></div></div>
-            {satz ? <p className="small m-wx-satz">{satz}</p> : null}
+            <p className="small m-wx-satz">{satz ? `${satz} ` : ''}Jetzt {zahl(cur.cloud)}{'\u00a0'}% Wolken.</p>
             {warnungen.map((al) => <div key={al.kind} className="m-wx-warn" {...tipp(() => zuHinweis(al))}><HinweisZeichen level={al.level} size={16} /><span className="small"><b>{al.title}</b> {al.detail}</span></div>)}
-            {weitere.length ? <div className="m-wx-warn m-wx-warn--mehr" {...tipp(() => document.getElementById('wx-karte-hinweise')?.scrollIntoView({ block: 'start' }))}><HinweisZeichen level="info" size={16} /><span className="small">{weitere.length === 1 ? <><b>{weitere[0].title}</b> {weitere[0].detail.split(':')[0]}</> : warnungen.length ? `und ${weitere.length} weitere Hinweise` : `${weitere.length} Hinweise aus der Vorhersage`}</span></div> : null}
-            <div className="m-wx-werte">
-              <div className="m-stat"><span><IWind />Wind</span><b>{fmtNum(cur.wind)} km/h</b><small>{cur.windDir !== undefined ? <><WindPfeil grad={cur.windDir} size={12} />{windAus(cur.windDir)}</> : null}{cur.windDir !== undefined && cur.gust !== undefined ? ' · ' : ''}{cur.gust !== undefined ? `Böen ${fmtNum(cur.gust)}` : cur.windDir === undefined ? 'in 10 m Höhe' : ''}</small></div>
-              <div className="m-stat"><span><IDrop />Luftfeuchte</span><b>{cur.humidity !== undefined ? `${zahl(cur.humidity)} %` : '–'}</b><small>{cur.humidity !== undefined ? `draußen · Wolken ${zahl(cur.cloud)} %` : `Bewölkung ${fmtNum(cur.cloud)} %`}</small></div>
-              <div className="m-stat"><span><IThermo />Luftdruck</span><b>{cur.pressure !== undefined ? `${zahl(cur.pressure)} hPa` : '–'}</b><small>{trend ? (trend.label === 'gleichbleibend' ? 'bleibt gleich' : `${trend.label}, ${trend.delta > 0 ? '+' : ''}${zahl(trend.delta, 1)} in 3 h`) : 'am Ort'}</small></div>
-              <div className="m-stat"><span><ISun />UV-Index</span><b>{cur.uv !== undefined ? zahl(cur.uv, 1) : '–'}</b><small>{cur.uv !== undefined ? uvLabel(cur.uv) : ''}{today?.uvMax !== undefined ? `${cur.uv !== undefined ? ' · ' : ''}heute bis ${zahl(today.uvMax, 1)}` : ''}</small></div>
+            {weitere.length === 1 ? <div className="m-wx-warn m-wx-warn--mehr" {...tipp(() => zuHinweis(weitere[0]))}><HinweisZeichen level="info" size={16} /><span className="small"><b>{weitere[0].title}</b> {weitere[0].detail}</span></div> : null}
+            {weitere.length > 1 ? <div className="m-wx-warn m-wx-warn--mehr" {...tipp(() => document.getElementById('wx-karte-hinweise')?.scrollIntoView({ block: 'start' }))}><HinweisZeichen level="info" size={16} /><span className="small">{warnungen.length ? `und ${weitere.length} weitere Hinweise` : `${weitere.length} Hinweise aus der Vorhersage`}</span></div> : null}
+            <div className="m-wx-werte m-wx-werte--drei">
+              <div className="m-stat"><span>Wind</span><b>{fmtNum(cur.wind)} km/h</b><small>{cur.windDir !== undefined ? <><WindPfeil grad={cur.windDir} size={12} />{windAus(cur.windDir)}</> : null}{cur.windDir !== undefined && cur.gust !== undefined ? ' · ' : ''}{cur.gust !== undefined ? `Böen ${fmtNum(cur.gust)}` : cur.windDir === undefined ? 'in 10\u00a0m Höhe' : ''}</small></div>
+              <div className="m-stat"><span>Luftfeuchte</span><b>{cur.humidity !== undefined ? `${zahl(cur.humidity)} %` : '–'}</b><small>{cur.humidity !== undefined ? 'draußen' : ''}</small></div>
+              <div className="m-stat"><span>UV-Index</span><b>{cur.uv !== undefined ? zahl(cur.uv, 1) : '–'}</b><small>{today?.uvMax !== undefined ? `heute bis ${zahl(today.uvMax, 1)}` : cur.uv !== undefined ? uvLabel(cur.uv) : ''}</small></div>
             </div>
           </>
         ) : !hat ? (
@@ -135,7 +146,9 @@ export function MWetter({ now }: { now: Date }) {
         {hat ? <div className={`m-wx-fuss xs${weather?.error && !laeuft ? ' wx-stand--weg' : ' faint'}`}><span className="ellipsis"><OrtKnopf name={settings.location.name} kurz /> · {stand}{weather?.error || laeuft ? '' : ' · Open-Meteo'}</span>{neu}</div> : null}
       </Karte>
 
-      {hat && reicht ? <Karte title="Für die Werkstatt" icon={<IWrench />}>
+      {hat && reicht && tage.length > 1 ? <section className="glass m-card m-wx-woche"><Woche tage={tage} heute={heute} onOeffne={() => { waehle('tage'); rolle('wx-karte-tage', 'nearest'); }} /></section> : null}
+
+      {hat && reicht ? <Karte id="wx-karte-werkstatt" title="Für die Werkstatt" icon={<IWrench />}>
         <Werkstattfragen antworten={fragen} onZeige={zuAntwort} />
         <span className="xs faint">{FAUSTREGELN}</span>
       </Karte> : null}
@@ -144,16 +157,16 @@ export function MWetter({ now }: { now: Date }) {
 
       {hat && reicht && (ansicht === '24' || ansicht === '48') ? (
         <>
-          <Karte id="wx-karte-temperatur" title="Temperatur" icon={<IThermo />} right={lang ? '48 Stunden' : '24 Stunden'}><TemperaturVerlauf key={ansicht} {...gemeinsam} /></Karte>
-          {!lang ? (
-            <Karte title="Stunde für Stunde" icon={<IClock />}>
-              <div className="m-hours hours wx-kacheln"><HimmelStreifen stunden={strip} tage={alleTage} breite={strip.length * KACHEL} />{strip.map((h, i) => <div key={h.time} aria-label={stundeSatz(h, i === 0)} aria-pressed={wahl !== null && stunden[wahl]?.time === h.time} className={`hour${i === 0 ? ' now' : ''}${wahl !== null && stunden[wahl]?.time === h.time ? ' wx-gewaehlt' : ''}`} {...tipp(() => { const k = stunden.findIndex((x) => x.time === h.time); setWahl(k >= 0 && k !== wahl ? k : null); })}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><span className="muted wx-risiko" data-nass={h.precipProb >= 50 || undefined}>{h.precipProb}{'\u202f'}%</span>{solar ? <div className="pvbar"><i style={{ height: `${(pvKw(h.ghi, settings.pvKwp) / maxPv) * 100}%` }} /></div> : null}</div>)}</div>
-              <span className="xs faint">{solar ? 'Prozent: Regenrisiko der Stunde · Balken: Solarstrom-Schätzung' : 'Prozent: Regenrisiko der Stunde'}</span>
-            </Karte>
-          ) : null}
-          <Karte id="wx-karte-regen" title="Niederschlag" icon={<IDrop />} right={`${zahl(sumMm, 1)} mm in ${lang ? 48 : 24} h`}><NiederschlagVerlauf key={ansicht} {...gemeinsam} /></Karte>
+          <Karte id="wx-karte-temperatur" title="Temperatur" icon={<IThermo />} right={lang ? '48 Stunden' : '24 Stunden'}><TemperaturVerlauf key={ansicht} {...gemeinsam} />
+            {!lang ? <>
+              <div className="m-hours hours wx-kacheln">{strip.map((h, i) => <div key={h.time} aria-label={stundeSatz(h, i === 0)} aria-pressed={wahl !== null && stunden[wahl]?.time === h.time} className={`hour${i === 0 ? ' now' : ''}${wahl !== null && stunden[wahl]?.time === h.time ? ' wx-gewaehlt' : ''}`} {...tipp(() => { const k = stunden.findIndex((x) => x.time === h.time); setWahl(k >= 0 && k !== wahl ? k : null); })}><span className="muted">{i === 0 ? 'jetzt' : fmtTime(h.time)}</span><WeatherIcon code={h.code} isDay={h.isDay} size={16} /><b>{fmtNum(h.temp)}°</b><span className="muted wx-risiko" data-nass={h.precipProb >= 50 || undefined}>{h.precipProb}{'\u202f'}%</span>{solar ? <div className="pvbar"><i style={{ height: `${(pvKw(h.ghi, settings.pvKwp) / maxPv) * 100}%` }} /></div> : null}</div>)}</div>
+              <span className="xs faint">{solar ? 'Prozent: Regenrisiko · Balken: Solarstrom, geschätzt' : 'Prozent: Regenrisiko der Stunde'}</span>
+            </> : null}
+          </Karte>
+          {sumMm < .05 && !strip.some(nass) ? <section className="glass m-card m-wx-zeile" id="wx-karte-regen"><IDrop /><span>Kein Niederschlag in {lang ? 48 : 24}{'\u00a0'}h</span></section>
+            : <Karte id="wx-karte-regen" title="Niederschlag" icon={<IDrop />} right={`${zahl(sumMm, 1)} mm in ${lang ? 48 : 24} h`}><NiederschlagVerlauf key={ansicht} {...gemeinsam} /></Karte>}
           <Karte id="wx-karte-wind" title="Wind" icon={<IWind />}><WindVerlauf key={ansicht} {...gemeinsam} />{stunden.some((h) => h.windDir !== undefined) ? <span className="xs faint">Pfeile: wohin der Wind weht</span> : null}</Karte>
-          <Karte id="wx-karte-luft" title="Luftdruck & Luftfeuchte" icon={<IThermo />}><LuftVerlauf key={ansicht} {...gemeinsam} /></Karte>
+          {!mehrWerte ? <button type="button" className="btn btn--ghost m-wx-mehr" onClick={() => zeigeMehr(true)}>Luftdruck und Luftfeuchte zeigen</button> : <Karte id="wx-karte-luft" title="Luftdruck & Luftfeuchte" icon={<IThermo />} right={trend ? (trend.label === 'gleichbleibend' ? 'Druck bleibt gleich' : `Druck ${trend.label}`) : undefined}><LuftVerlauf key={ansicht} {...gemeinsam} /></Karte>}
         </>
       ) : null}
 
@@ -184,12 +197,9 @@ export function MWetter({ now }: { now: Date }) {
         </>
       ) : null}
 
-      {hat ? <Karte title="Die nächsten Tage" icon={<ICal />}>
-        {tage.length === 0 ? <span className="muted small">Die gespeicherte Vorhersage reicht nicht mehr bis heute.</span> : <TageZeilen tage={tage} heute={heute} jetztTemp={cur?.temp} />}
-      </Karte> : null}
-
       {hat && reicht && ansicht === 'tage' ? (
         <>
+          <Karte id="wx-karte-tage" title="Die nächsten Tage" icon={<ICal />}><TageZeilen tage={tage} heute={heute} jetztTemp={cur?.temp} /></Karte>
           <Karte title="Niederschlag je Tag" icon={<IDrop />} right="mm">
             <Saeulen titel="Niederschlag je Tag in Millimetern" tage={tage} heute={heute} werte={je.regen} ton="wasser" name="Niederschlag" einheit="mm" stellen={1} hoehe={84} still="kein Niederschlag erwartet" zeile={je.risiko} aktiv={wahl} onAktiv={setWahl} />
           </Karte>
@@ -199,7 +209,7 @@ export function MWetter({ now }: { now: Date }) {
           </Karte>
         </>
       ) : null}
-      {alerts.length ? <Karte id="wx-karte-hinweise" title="Hinweise aus der Vorhersage" icon={<IBolt />}>{alerts.map((al) => <div key={al.kind} className="m-row" {...tipp(() => zuHinweis(al))}><HinweisZeichen level={al.level} /><div className="col grow" style={{ gap: 1 }}><b className="small">{al.title}</b><span className="xs muted">{al.detail}</span></div></div>)}<span className="xs faint">Einfache Regeln aus der Vorhersage, kein amtlicher Warndienst.</span></Karte> : null}
+      {weitere.length > 1 ? <Karte id="wx-karte-hinweise" title="Hinweise aus der Vorhersage" icon={<IBolt />}>{weitere.map((al) => <div key={al.kind} className="m-row" {...tipp(() => zuHinweis(al))}><HinweisZeichen level={al.level} /><div className="col grow" style={{ gap: 1 }}><b className="small">{al.title}</b><span className="xs muted">{al.detail}</span></div></div>)}<span className="xs faint">Einfache Regeln aus der Vorhersage, kein amtlicher Warndienst.</span></Karte> : null}
     </>
   );
 }

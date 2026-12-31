@@ -59,6 +59,8 @@ button.heute-zeile__text:hover .heute-zeile__titel { text-decoration: underline;
 .heute-schritt__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; font: inherit; color: inherit; padding: 2px; border-radius: 6px; }
 button.heute-schritt__text { cursor: pointer; }
 button.heute-schritt__text:hover b { text-decoration: underline; text-underline-offset: 3px; }
+/* (the reason why a print cannot start stands at the end of the sentence: two lines before it is cut) */
+.heute-schritt__satz { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.3; }
 .heute-schritt > .btn { flex: none; }
 
 /* The greeting carries one sentence about the day: two lines at most. */
@@ -135,14 +137,6 @@ button.heute-termin__text { cursor: pointer; }
 button.heute-termin__text:hover { text-decoration: underline; text-underline-offset: 3px; }
 .heute-termin > :last-child { flex: none; white-space: nowrap; }
 
-/* Card of the day (Start): the season is a flat fact, the temperature and the solar window lead to the weather. */
-.tk-fact--still { display: flex; align-items: center; gap: 10px; }
-.tk__temp--tipp, .tk-fact.item--click, .tk-fact.m-row--click { cursor: pointer; }
-.tk__temp--tipp { border-radius: 10px; }
-/* (over the sky film every fact gets a dark glass pill in global.css; the season takes it back and keeps only the text shadow
-   of the other loose lines, which stands with theirs in global.css: `.tk--himmel :is(…, .tk-fact--still)`) */
-.tk.tk--himmel .tk-fact.tk-fact.tk-fact.tk-fact.tk-fact--still { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; box-shadow: none; }
-
 /* The hut lights up when the tasks of the day are done (src/lib/tagwerk.ts, tagGeschafft). The lights come on softly
    (global.css, .island__licht); with reduced motion they are simply on. */
 :root[data-motion="reduziert"] .island .island__img.island__licht.island__licht.island__licht { transition: none; }
@@ -171,7 +165,6 @@ button.heute-termin__text:hover { text-decoration: underline; text-underline-off
 .tb-bild > .tb-zone button { pointer-events: auto; }
 .heute-termin__wo { margin-left: 8px; font-size: var(--g-12); color: var(--text-2); }
 .stage .heute-termin-neu { pointer-events: auto; flex: none; text-shadow: none; }
-.stage .heute-time:has(> .heute-termin-neu) { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .termin-zeit { display: flex; align-items: center; gap: 8px; }
 .termin-zeit > .input { flex: 1 1 90px; min-width: 0; }
 .termin-zeit > .pill { flex: none; }

@@ -207,7 +207,7 @@ const HANDYBOEGEN = {
   'Projekt · Aufgaben': (s) => reiter(s, 'Aufgaben'),
   'Projekt · Dateien': (s) => reiter(s, 'Dateien'),
   'Rolle': async (s) => { await s.geh('#/material'); await klick(s.page.locator('.m-main .regal__rolle'), 'a spool on the shelf in Material'); },
-  'Gerät': async (s) => { await s.geh('#/druck'); await klick(s.page.locator('.m-main .btn', { hasText: 'Gerät hinzufügen' }), '"Gerät hinzufügen" behind "Mehr"'); },
+  'Gerät': async (s) => { await s.geh('#/mehr'); await klick(s.page.locator('.m-kachel', { hasText: 'Geräte' }), 'the tile "Geräte" of "Mehr"'); await klick(s.page.locator('.sheet__foot .btn', { hasText: 'Drucker' }), '"Drucker" at the foot of the list of devices'); },
   'Einstellungen': (s) => menue(s, 'Einstellungen'),
   'Druck planen': async (s) => { await s.projekt(); await klick(s.page.locator('.m-projekt .mehrmenue > .btn'), 'menu "Mehr" of the opened project'); await klick(s.page.locator('.m-projekt [role="menuitem"]', { hasText: 'Druck planen' }), '"Druck planen" in the opened project'); },
   'Hinweise': (s) => klick(s.page.locator('.m-head [aria-label^="Hinweise"]'), 'the drop "Hinweise" in the head of the phone'),
@@ -320,7 +320,7 @@ async function platzhalter(t) {
       const titel = await s.kommt('"Neue Rolle"');
       await page.addStyleTag({ content: '.__ohne::placeholder { color: transparent !important; -webkit-text-fill-color: transparent !important; } .__ohne { caret-color: transparent !important; }' });
       // the fields that show an example now: empty, with a placeholder, written in. Each is rolled to the middle and measured alone.
-      const n = await page.evaluate(() => { const b = [...document.querySelectorAll('.sheet:not(.wa-geht)')].pop(); let i = 0; for (const el of b.querySelectorAll('input, textarea')) { if (!el.placeholder || el.value || el.disabled || /^(checkbox|radio|range|file|color|hidden)$/.test(el.type) || !el.getClientRects().length) continue; el.setAttribute('data-pl', String(i++)); } if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); return i; });
+      const n = await page.evaluate(() => { const b = [...document.querySelectorAll('.sheet:not(.wa-geht)')].pop(); let i = 0; b.querySelectorAll('details').forEach((x) => { x.open = true; });   /* (fields behind "Mehr Angaben" are drawn only when it is open) */ for (const el of b.querySelectorAll('input, textarea')) { if (!el.placeholder || el.value || el.disabled || /^(checkbox|radio|range|file|color|hidden)$/.test(el.type) || !el.getClientRects().length) continue; el.setAttribute('data-pl', String(i++)); } if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); return i; });
       if (!n) throw new Error(`the sheet "${titel}" has no empty field with a placeholder`);
       const res = [];
       for (let i = 0; i < n; i++) {
