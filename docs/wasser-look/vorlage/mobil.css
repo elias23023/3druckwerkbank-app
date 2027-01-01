@@ -225,6 +225,9 @@
 [data-wasser="mobil"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):active:not(:disabled) { background: var(--gk-amber-fill-press), var(--gk-amber-under) !important; box-shadow: var(--gk-amber-press) !important; }
 /* free over the scene (a main action outside a card): the glass blurs what lies behind it, more shade for the label */
 [data-wasser="mobil"] .m-main :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):not(:where(.m-card, .glass:not(.btn)) *) { --gk-amber-under: rgba(var(--gl-tint), .72); -webkit-backdrop-filter: blur(14px) saturate(1.4) brightness(.62) !important; backdrop-filter: blur(14px) saturate(1.4) brightness(.62) !important; }
+/* the same for a quiet button with a label that stands free over the scene: since the pictures of the pages are lighter by day
+   (1 Jan 2027), its label needs more body under it; the glass blurs what lies behind, like the round buttons of the head */
+[data-wasser="mobil"] .m-main .btn.btn:not(.btn--primary):not(.btn--ghost):not(:where(.m-card, .glass:not(.btn)) *) { --gk-under: rgba(10, 16, 28, .32); -webkit-backdrop-filter: var(--gk-blur) !important; backdrop-filter: var(--gk-blur) !important; }
 /* not to be had right now: plain dim glass, no amber (it was a muddy bronze pill, louder than "Abbrechen" beside it) */
 [data-wasser="mobil"] :is(.btn.btn.btn--primary, [data-w3][data-w3].btn--primary):disabled { background: var(--gk-fill), var(--gk-under) !important; box-shadow: var(--gk-rim) !important; color: var(--gk-ink) !important; text-shadow: var(--gk-shade) !important; }
 /* filters and fields */
