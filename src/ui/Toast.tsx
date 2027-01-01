@@ -81,9 +81,12 @@ export function Toast() {
   // while a hint stands over the page of the phone, the page has room at its end to come out from under it (runde/handy.css)
   const da = !!(toast || step || update);
   useEffect(() => { const shell = da ? document.querySelector<HTMLElement>('.m-shell') : null; if (!shell) return;
-    /* room at the end only where the page rolls anyway: one that fits stays still */
-    const seite = shell.querySelector('.m-main'); if (seite && seite.scrollHeight <= seite.clientHeight + 1) return;
-    shell.dataset.hinweis = ''; return () => { delete shell.dataset.hinweis; }; }, [da]);
+    /* room at the end only where the page rolls anyway: one that fits stays still. Asked again on every page the hint stays for. */
+    let bild = 0;
+    const messen = () => { delete shell.dataset.hinweis; const seite = shell.querySelector('.m-main'); if (!seite || seite.scrollHeight > seite.clientHeight + 1) shell.dataset.hinweis = ''; };
+    const weiter = () => { delete shell.dataset.hinweis; cancelAnimationFrame(bild); bild = requestAnimationFrame(() => { bild = requestAnimationFrame(messen); }); };
+    messen(); window.addEventListener('hashchange', weiter);
+    return () => { window.removeEventListener('hashchange', weiter); cancelAnimationFrame(bild); delete shell.dataset.hinweis; }; }, [da]);
   const text = toast ? `${toast.text}${toast.undo ? `${/[.!?]$/.test(toast.text) ? '' : '.'} Rückgängig ist möglich.` : ''}` : step ? `${step.text} ${step.label}.` : update ? 'Neue Version verfügbar' : '';
   return (<>
     <Ansage text={text} />

@@ -60,7 +60,6 @@ Vor dem Zusammenführen laufen `npm test`, `npm run build`, `verify.mjs`, `pruef
 - `.github/workflows/pruefen.yml` läuft bei jedem Push auf `main`, `baustelle`, `welt/**`, `werkstatt/**`: ein Lauf mit Tests, Build und Audit, einer mit dem echten Server (`ws-lokal.sh api`, `mail-test`). Er liefert nichts aus. Die Prüfungen im Browser macht der Hauptchat.
 
 ## Bekannte Lücken
-- `bedienung.mjs` sucht noch einen alten Platzhalter und bricht deshalb ab.
 - Nie geprüft: echte Geräte, ein echter iPhone-Browser, ein echter Bambu-Drucker, Mails hinter dem echten Postfach.
 
 ## Neu (noch einzuordnen)
