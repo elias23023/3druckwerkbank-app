@@ -1,14 +1,14 @@
-# Der Abend des Umstiegs: von e18af30 auf den neuen Stand
+# Der Abend des Umstiegs: vom laufenden auf den neuen Stand
 
-**Vollzogen am 1. Jänner 2027, 17:30 Uhr Wien, auf `733f952`.** Davor: Probe mit `umstieg-probe.sh e18af30` (alles gut), Sicherung des ganzen Kontos bei Hostinger um 17:25 Uhr (Dateien und beide Datenbanken), Rückweg-Archiv bei Hostinger neben der Seite abgelegt. Danach: `bereit`, `private` und `mail` wahr, `baustelle-pruefen.mjs --ohne-konto` bestanden, Protokoll ohne Fehler, keine gemeldeten Paketlücken. Nicht geprüft: Anmeldung und echte Daten, das macht der Eigentümer. Das Blatt bleibt als Vorlage für den nächsten Umstieg; die Kennung des alten Stands ist dann `733f952`.
+**Vollzogen am 1. Jänner 2027, 17:30 Uhr Wien, auf `733f952`.** Davor: Probe mit `umstieg-probe.sh e18af30` (alles gut), Sicherung des ganzen Kontos bei Hostinger um 17:25 Uhr (Dateien und beide Datenbanken), Rückweg-Archiv bei Hostinger neben der Seite abgelegt. Danach: `bereit`, `private` und `mail` wahr, `baustelle-pruefen.mjs --ohne-konto` bestanden, Protokoll ohne Fehler, keine gemeldeten Paketlücken. Nicht geprüft: Anmeldung und echte Daten, das macht der Eigentümer. Das Blatt bleibt als Vorlage für den nächsten Umstieg. Der alte Stand ist dann `733f952`, auch für Probe und Rückweg. Bis dahin bleibt `e18af30-rueckweg.zip` der Rückweg von `733f952`.
 
-Geprobt am 31.12. auf dieser Maschine: e18af30 mit eigener Datenbank, privatem Modus und Ordnern wie bei Hostinger, darauf 3645ccb.
+Die Zahlen und alles mit (G) stammen vom ersten Umstieg. Geprobt am 31.12. auf dieser Maschine: e18af30 mit eigener Datenbank, privatem Modus und Ordnern wie bei Hostinger, darauf 3645ccb.
 Vier Konten (eines mit Altbestand), eine große Werkstatt, eine gemeinsame, ein Leser, eine offene Einladung, 7 Sitzungen, 52 Dateien, laufende Drucke.
 
 **(G)** = geprobt. **(–)** = nicht geprobt, weil es nur bei Hostinger geht.
-`<neu>` = die Kennung des Archivs, das eingespielt wird.
+`<neu>` = die Kennung des Archivs, das eingespielt wird. `<alt>` = die Kennung des Stands, der auf der Hauptseite läuft (Feld `stand` in `/api/health`; seit dem 1. Jänner 2027 `733f952`).
 
-**Vor dem Abend die Probe mit dem Stand wiederholen, der wirklich eingespielt wird:** `bash scripts/umstieg-probe.sh e18af30` (etwa eine Minute, eigene Datenbank auf dieser Maschine). Sie füllt den alten Server, stellt um, vergleicht alles, geht zurück und noch einmal vor. Zuletzt am 31.12. mit dem Stand nach 3645ccb: alles gut (G).
+**Vor dem Abend die Probe mit dem Stand wiederholen, der wirklich eingespielt wird:** `bash scripts/umstieg-probe.sh <alt>` (etwa eine Minute, eigene Datenbank auf dieser Maschine; ohne Kennung bricht sie ab). Sie füllt den alten Server, stellt um, vergleicht alles, geht zurück und noch einmal vor. Zuletzt am 31.12. von e18af30 auf den Stand nach 3645ccb: alles gut (G). Von `733f952` aus ist sie noch nicht gelaufen.
 
 ## Kurz
 
@@ -19,12 +19,12 @@ Vier Konten (eines mit Altbestand), eine große Werkstatt, eine gemeinsame, ein 
 
 ## Vorher (am Tag davor, etwa 30 Minuten)
 
-1. [ ] Nachsehen, welcher Stand wirklich live ist: `https://3druckwerkbank.com/api/health`, Feld `stand`. Erwartet: `e18af30`. Steht dort etwas anderes oder kein `stand`, **anhalten**: Die Probe gilt nur für e18af30. (–)
+1. [ ] Nachsehen, welcher Stand wirklich live ist: `https://3druckwerkbank.com/api/health`, Feld `stand`. Erwartet: `<alt>`. Steht dort etwas anderes oder kein `stand`, **anhalten**: Die Probe gilt nur für den Stand, mit dem sie lief. (–)
 2. [ ] Archiv für den Rückweg bauen (G, etwa eine Minute; am Arbeitsordner ändert sich nichts):
    ```
-   bash scripts/paket.sh --rueckweg e18af30 /pfad/e18af30.zip
+   bash scripts/paket.sh --rueckweg <alt> /pfad/<alt>.zip
    ```
-   Etwa 120 MB. Eine Warnung zu `ws` ist erwartet: Der alte Stand hat eine bekannte Lücke in den Paketen, für einen Abend als Rückweg geht das. Eine Kopie liegt als `reference/pakete/e18af30-rueckweg.zip` und wird nicht weggeräumt. **Das Archiv zusätzlich an einen Ort legen, der den Abend überlebt**, nicht nur in den Ordner einer Cloud-Sitzung.
+   Etwa 120 MB. Meldet `paket.sh` bekannte Lücken in den Paketen des alten Stands (bei e18af30: `ws`), geht das für einen Abend als Rückweg. Eine Kopie liegt als `reference/pakete/<alt>-rueckweg.zip` und wird nicht weggeräumt. **Das Archiv zusätzlich an einen Ort legen, der den Abend überlebt**, nicht nur in den Ordner einer Cloud-Sitzung.
 3. [ ] Neues Archiv bereitlegen. Nicht auf dem Zweig `baustelle` bauen: So ein Archiv startet auf der Hauptseite nicht (G). `paket.sh` sagt am Ende „passt für: Hauptseite“, und Archive für die Baustelle tragen `-baustelle` im Namen. Probe: `unzip -p <neu>.zip package.json | grep werkbankTarget` muss leer bleiben. `werkbankSchema` darf darin stehen, es stört nicht (G).
 4. [ ] `npm audit` in `server/` und bei Hostinger `hosting_nodejs_list-vulnerabilities`. (–)
 5. [ ] Am Server nachsehen, dass diese Dinge da sind. Sie sind **nicht** im Archiv (nur Namen, keine Werte weitergeben): (–)
@@ -71,15 +71,15 @@ Vorschlag für die Nachricht:
 
 > Heute Abend bekommt die Werkstatt eine neue Oberfläche. Sie ist kurz weg, höchstens ein paar Minuten. Lade die Seite danach einmal neu. Musst du dich dabei neu anmelden, kommt eine Mail über ein „neues Gerät“. Das ist dann deine eigene Anmeldung.
 
-## Zurück auf e18af30
+## Zurück auf `<alt>`
 
 Wann: Anmelden geht nicht, Einträge fehlen, oder `bereit` ist nach 5 Minuten nicht `true`.
 
-1. [ ] `e18af30.zip` hochladen, bauen wie oben, Cache leeren. **Die Datenbank bleibt, wie sie ist.** Start auf den geänderten Tabellen (G), Hochladen (–).
-2. [ ] Prüfen: anmelden, eine Aufgabe abhaken. `stand` ist dann `e18af30`. `bereit` kennt der alte Stand nicht, `baustelle-pruefen.mjs --ohne-konto` fällt dort deshalb durch.
+1. [ ] `<alt>.zip` hochladen, bauen wie oben, Cache leeren. **Die Datenbank bleibt, wie sie ist.** Start auf den geänderten Tabellen (G), Hochladen (–).
+2. [ ] Prüfen: anmelden, eine Aufgabe abhaken. `stand` ist dann `<alt>`, und `baustelle-pruefen.mjs https://3druckwerkbank.com --ohne-konto --stand <alt>` läuft durch. (Nur e18af30 kannte `bereit` nicht und fiel dort durch.)
 3. [ ] Offene Tabs: Sie zeigen nach einer Weile wieder „Neue Version verfügbar“, nach dem Neuladen steht die alte Oberfläche (G).
 
-Was dabei anders ist:
+Was dabei anders ist (festgestellt beim Rückweg auf e18af30; für `<alt>` sagt es die Probe neu):
 
 - Neue Angaben (aufgebraucht abgelegt, Handbuchungen, ganztägig) bleiben gespeichert, die alte Oberfläche zeigt sie nur nicht (G). Eine abgelegte Rolle steht dort wieder unter den anderen.
 - **Der zweite Schritt beim Anmelden gilt nicht mehr**, das Passwort allein genügt (G). Wer ihn eingeschaltet hat, muss das wissen. Nach dem nächsten Umstieg gilt er wieder.

@@ -90,13 +90,13 @@ export function Projekttagebuch({ p }: { p: Project }) {
   return <section className="tagebuch" aria-label="Projekttagebuch" data-sofort>
     <NeuerEintrag p={p} onAdded={() => { select('alle'); setQuery(''); }} />
     <div className="tagebuch__kopf">
-      <h3>Projektverlauf</h3>
+      <h3>Tagebuch</h3>
       <span role="status">{mehr(filtered.length, 'Eintrag', 'Einträge')}</span>
     </div>
     {/* (data-lesen: this row only filters what is shown; in a sheet a reader keeps it, src/lib/lesen.ts) */}
     <div data-lesen="frei" style={{ display: 'contents' }}><Seg options={FILTER} value={filter} onChange={select} /></div>
-    {items.length >= SUCHE_AB ? <input className="input" type="search" aria-label="Projektverlauf durchsuchen"
-      placeholder="Verlauf durchsuchen …" value={query} onChange={e => { setQuery(e.target.value); setLimit(SEITE); }} /> : null}
+    {items.length >= SUCHE_AB ? <input className="input" type="search" aria-label="Tagebuch durchsuchen"
+      placeholder="Tagebuch durchsuchen …" value={query} onChange={e => { setQuery(e.target.value); setLimit(SEITE); }} /> : null}
     {!filtered.length && <p>{items.length ? 'Keine passenden Einträge.' : 'Noch kein Eintrag.'}</p>}
     <div className="tagebuch__verlauf">
       {filtered.slice(0, limit).map((h, i) => <Fragment key={h.key}>

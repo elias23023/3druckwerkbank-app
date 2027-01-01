@@ -12,7 +12,7 @@ import { keepBooked, sift } from '../server/workshops.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = await rolldown({ input: 'app', cwd: root, logLevel: 'silent', transform: { define: { 'import.meta.env': JSON.stringify({ PROD: true, DEV: false, MODE: 'production', BASE_URL: '/', VITE_API: 'node' }) } },
-  plugins: [{ name: 'app', resolveId: (id) => (id === 'app' ? '\0app' : null), load: (id) => (id === '\0app' ? `import { useStore } from ${JSON.stringify(`${root}/src/store.ts`)}; import * as live from ${JSON.stringify(`${root}/src/lib/live.ts`)}; globalThis.APP = { useStore, live };` : null) }] });
+  plugins: [{ name: 'app', resolveId: (id) => (id === 'app' ? '\0app' : null), load: (id) => (id === '\0app' ? `import { useStore, pruefsumme } from ${JSON.stringify(`${root}/src/store.ts`)}; import * as live from ${JSON.stringify(`${root}/src/lib/live.ts`)}; globalThis.APP = { useStore, live, pruefsumme };` : null) }] });
 const { output } = await bundle.generate({ format: 'iife', name: 'X', codeSplitting: false }); await bundle.close();
 const script = new vm.Script(output[0].code, { filename: 'app.js' });
 
@@ -120,5 +120,23 @@ await reihenfolgen(async (w, zu, wie) => { await laeuft(w, plan('x')); getrennt(
 await reihenfolgen(async (w, zu, wie) => { await gebucht(w, plan('x'), 100); getrennt(w); vor(5); w.a.st.upsertSpool({ ...w.a.sp('r'), remainingGrams: 390 }); vor(5); w.b.st.correctPrint(w.b.pr('x').id, { parts: [{ spoolId: 'r', grams: 70 }] }); await zu(); ok(`A weighs 390 g, B corrects the print from before it: the scale wins${wie}`, drei('390/0'), steht(w)); });
 await reihenfolgen(async (w, zu, wie) => { await laeuft(w, bunt('x')); getrennt(w); vor(60); w.a.st.deleteSpool('r2'); vor(1); w.b.st.finishPrint(w.b.pr('x').id, 'erfolg', liste(60, 40)); await zu(); const p = w.a.pr('x'); ok(`A deletes the second spool, B books the print: no print names a spool that is gone${wie}`, [true, true, ...drei('440/0')], [gleich(w), (p.parts ?? [p]).every((x) => !x.spoolId || !!w.a.sp(x.spoolId)), ...steht(w)]); });
 await reihenfolgen(async (w, zu, wie) => { getrennt(w); vor(120); w.a.st.enterPastPrint({ name: 'x', kind: 'final', printerId: 'd', parts: liste(30, 20), minutes: 60, endedAt: new Date(uhr.t - 30 * 60_000).toISOString(), result: 'erfolg' }); vor(1); w.b.st.bookConsumption('r', 10); await zu(); ok(`A enters a print from before, B books by hand${wie}`, [...drei('460/0'), ...drei('480/0'), ...drei('bereit 101')], [...steht(w), ...steht(w, 'r2'), ...druckt(w)]); });
+
+// ---- what reading the stored workshop rewrites is no change of this browser (src/store.ts `belegNachLesen`) ----
+// A build before 31.12.2026 wrote the text of its slot into a spool, `normalizeState` takes it out on every load. The spool as it was stored
+// is what the record of the sync speaks of: read otherwise, it counted as changed here and stayed as a whole against the booking of the other device.
+{ const ams = { ...drucker('ams'), kind: 'ams', slots: [{ index: 1, spoolId: 'r' }] }, alt = (x) => ({ ...x, location: 'ams Slot 1' });
+  const w = await paar({ ...seed(), devices: [drucker('d'), ams] }), { s, a, b } = w; a.close(); await ruhe(1);
+  const KEY = '3druckwerkbank:echt:v1', REC = '3druckwerkbank:live', kopf = /^\{"gehoert":\{[^{}]*\},/.exec(a.store.get(KEY))?.[0] ?? '{', st = JSON.parse(`{${a.store.get(KEY).slice(kopf.length)}`);
+  st.state.spools = st.state.spools.map((x) => (x.id === 'r' ? alt(x) : x)); a.store.set(KEY, kopf + JSON.stringify(st).slice(1));
+  const rec = JSON.parse(a.store.get(REC)); rec.hashes['spools/r'] = a.app.pruefsumme(JSON.stringify(st.state.spools.find((x) => x.id === 'r'))); delete rec.bases; a.store.set(REC, JSON.stringify(rec));
+  s.items.get('spools/r').value = alt(s.v('spools/r'));   // (the account holds the old form as well)
+  b.st.bookConsumption('r', 100); await ruhe(); await a.reopen(); await ruhe(20);
+  ok('a spool stored in the words of an older build, booked on the other device meanwhile: the booking stands', [...drei('400/0'), 1, ''], [...steht(w), s.v('spools/r').handBookings?.length, a.sp('r').location]);
+  a.offline = true; a.st.upsertSpool({ ...a.sp('r'), notes: 'trocken lagern' }); a.close(); vor(1); b.st.bookConsumption('r', 50); await ruhe(); a.offline = false; await a.reopen(); await ruhe(20);
+  ok('... and a note written here afterwards meets the next booking field by field', [...drei('350/0'), 'trocken lagern'], [...steht(w), s.v('spools/r').notes]); a.kill(); b.kill(); }
+// (the settings of the first browser of an account went into it as they were made, and read with one field more after the next load)
+{ const s = new Server(); s.seed(seed()); const pc = new Browser(s, 1); await pc.start(); await ruhe(); pc.close(); await ruhe(1);
+  const handy = new Browser(s, 1); await handy.start(); await ruhe(); handy.st.setSettings({ userName: 'Elias', theme: 'dunkel' }); await ruhe(); await pc.reopen(); await ruhe(20);
+  ok('settings made on the phone while the first browser of the account was closed: they stand in all three', drei('Elias dunkel'), [pc.st.settings, handy.st.settings, s.v('settings/u1')].map((x) => `${x?.userName} ${x?.theme}`)); pc.kill(); handy.kill(); }
 
 console.log(bad ? `\n${bad} of ${n} failed` : `\n${n} ok`); process.exit(bad ? 1 : 0);

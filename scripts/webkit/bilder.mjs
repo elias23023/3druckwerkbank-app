@@ -10,7 +10,7 @@ fs.mkdirSync(out, { recursive: true });
 
 const WELTEN = ['start', 'heute', 'projekte', 'druck', 'material', 'wetter', 'archiv'];
 /** Sheets are opened the way a person can always reach them: through the search. [name, what is typed] */
-const BOEGEN = [['einstellungen', 'Einstellungen öffnen'], ['konto', 'Konto & Synchronisation'], ['hinweise', 'Hinweise ansehen'], ['rolle-neu', 'Neue Rolle anlegen'], ['projekt-neu', 'Neues Projekt anlegen'], ['geraete', 'Geräte & Werkzeuge verwalten'], ['ort', 'Ort wählen'], ['werkstatt', 'Werkstatt wechseln'], ['inseln', 'Alle Inseln'], ['drucker-neu', 'Drucker anlegen']];
+const BOEGEN = [['einstellungen', 'Einstellungen öffnen'], ['konto', 'Konto & Abgleich'], ['hinweise', 'Hinweise ansehen'], ['rolle-neu', 'Neue Rolle anlegen'], ['projekt-neu', 'Neues Projekt anlegen'], ['geraete', 'Geräte & Werkzeuge verwalten'], ['ort', 'Ort wählen'], ['werkstatt', 'Werkstatt wechseln'], ['inseln', 'Alle Inseln'], ['drucker-neu', 'Drucker anlegen']];
 const FORM = { desk: [2000, 993], handy: [390, 844] };
 const SZENEN = [];
 for (const [form, ton, zeit] of [['desk', 'hell', 'tag'], ['desk', 'dunkel', 'nacht'], ['handy', 'hell', 'tag'], ['handy', 'dunkel', 'nacht']]) {

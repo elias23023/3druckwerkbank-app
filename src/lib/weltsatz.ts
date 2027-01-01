@@ -24,10 +24,22 @@ export function projekteSatz(projects: readonly Kern[]): string {
   return `${gross(zahl(baut.length))} in Arbeit${zweiter ? `, ${zweiter}` : ''}.`;
 }
 
+/**
+ * The second half of "… fertig, …": how many of them in this year. While this year has none yet, it tells of the year before instead
+ * of "noch keins": on 1 January the archive is as full as the day before. The head of the Archiv and the search say the same;
+ * `wort` writes the number (the head in words, the search in figures). `archiviert`: when each finished project was closed.
+ */
+export function fertigWann(archiviert: readonly string[], now: Date, wort: (n: number) => string = zahl): string {
+  const im = (j: number) => archiviert.filter((a) => new Date(a).getFullYear() === j).length, heuer = im(now.getFullYear()), n = heuer || im(now.getFullYear() - 1);
+  if (!n) return 'in diesem Jahr noch keins';
+  const wann = heuer ? 'in diesem Jahr' : 'im letzten Jahr';
+  return n < archiviert.length ? `${wort(n)} davon ${wann}` : n === 1 ? wann : `alle ${wann}`;
+}
+
 /** Archiv: "Zwölf Projekte fertig, sieben davon in diesem Jahr." */
 export function archivSatz(projects: readonly Kern[], now: Date): string {
-  const weg = projects.filter((p) => p.archivedAt && !p.deletedAt), jahr = weg.filter((p) => new Date(p.archivedAt!).getFullYear() === now.getFullYear()).length;
+  const weg = projects.filter((p) => p.archivedAt && !p.deletedAt);
   if (!weg.length) return 'Was fertig wird, bekommt hier seinen Platz.';
   const alle = weg.length === 1 ? 'Ein Projekt fertig' : `${gross(zahl(weg.length))} Projekte fertig`;
-  return `${alle}, ${!jahr ? 'in diesem Jahr noch keins' : jahr < weg.length ? `${zahl(jahr)} davon in diesem Jahr` : weg.length === 1 ? 'in diesem Jahr' : 'alle in diesem Jahr'}.`;
+  return `${alle}, ${fertigWann(weg.map((p) => p.archivedAt!), now)}.`;
 }

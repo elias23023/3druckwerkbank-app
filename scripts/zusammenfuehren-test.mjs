@@ -431,4 +431,19 @@ ok('gleicher Inhalt, egal in welcher Reihenfolge der Schlüssel');
   assert.equal(merge3(undefined, w, l, C).value, l); assert.equal(merge3(undefined, l, e, C).value, e); assert.equal(merge3(undefined, e, l, C).value, e); ok('ein neuer Druck in zwei Fenstern: der weitere Stand gilt');
 }
 
+// ---- a full list of bookings by hand (200): what falls out of it on both sides was not taken back by both ----
+{
+  const at = (i) => new Date(Date.parse('2026-12-01T08:00:00.000Z') + i * 60_000).toISOString(), hb = (i, grams = 5) => ({ id: `h${i}`, at: at(i), grams });
+  const voll = { id: 'r', remainingGrams: 4000, reservedGrams: 0, drawnAt: at(199), handBookings: Array.from({ length: 200 }, (_, i) => hb(i)) };
+  const bucht = (s, g, i) => ({ ...s, remainingGrams: s.remainingGrams - g, drawnAt: at(i), handBookings: [...s.handBookings, hb(i, g)].slice(-200) });
+  let r = merge3(voll, bucht(voll, 40, 300), bucht(voll, 60, 301), { coll: 'spools' });
+  assert.equal(r.value.remainingGrams, 3900); assert.equal(r.value.handBookings.length, 200); assert.deepEqual(r.value.handBookings.slice(-2).map((h) => h.grams).sort(), [40, 60]); assert.equal(r.value.handBookings[0].id, 'h2');
+  r = merge3(voll, bucht(bucht(voll, 40, 300), 10, 302), bucht(voll, 60, 301), { coll: 'spools' }); assert.equal(r.value.remainingGrams, 3890); assert.equal(r.value.handBookings.length, 200);
+  // (and what both really took back still counts once, in a full list as in a short one)
+  const ohne = (s, i) => ({ ...s, remainingGrams: s.remainingGrams + 5, handBookings: s.handBookings.filter((h) => h.id !== `h${i}`) });
+  r = merge3(voll, ohne(voll, 199), ohne(voll, 199), { coll: 'spools' }); assert.equal(r.value.remainingGrams, 4005);
+  r = merge3(voll, bucht(ohne(voll, 199), 40, 300), ohne(voll, 199), { coll: 'spools' }); assert.equal(r.value.remainingGrams, 3965); assert.equal(r.value.handBookings.length, 200);
+  ok('200 Handbuchungen: zwei neue zählen je einmal, die Liste bleibt bei 200, gemeinsam Zurückgenommenes zählt weiter einmal');
+}
+
 console.log(`${n} Gruppen bestanden`);

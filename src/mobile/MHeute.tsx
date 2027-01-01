@@ -14,7 +14,7 @@ import { schrittreihe, type Vorhaben } from '../lib/naechste';
 import { ansteht, heuteErledigt, kindWort, tagesAufgaben, tagessatz, verschiebbar, type Aufgabenzeile } from '../lib/heuteplan';
 import { aufgabenSicht } from '../lib/handy';
 import { fmtNum, fmtTime } from '../lib/format';
-import { STATUS_COLOR } from '../forms/GeraetForm';
+import { STATUS_COLOR } from '../lib/geraetefarbe';
 import { AufgabeNeu } from '../ui/AufgabeNeu';
 import { starteDruck } from '../ui/druckStarten';
 import { Druckfrage, useDruckfragen } from '../ui/Druckfrage';

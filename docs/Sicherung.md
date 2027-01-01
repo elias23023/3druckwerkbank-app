@@ -133,9 +133,13 @@ Cache leeren). Die Datenbank bleibt dann, wie sie ist.
 
 ## Danach prüfen
 
-- `https://<Domain>/api/health` antwortet 200 mit `"db":true` und `"started":true`. `stand` nennt die Kennung des Programms.
-- `node scripts/baustelle-pruefen.mjs https://3druckwerkbank.com --ohne-konto` läuft durch.
-- Im privaten Modus: Ein Fenster ohne Anmeldung zeigt nur die Anmeldeseite, ein Bild unter `/img/…` antwortet 401.
+- `https://<Domain>/api/health` antwortet 200 mit `"db":true` und `"bereit":true`. `stand` nennt die Kennung des Programms.
+  (`started` zeigt eine private Seite nur mit Sitzung, und Schritt 7 hat alle Sitzungen beendet.)
+- `node scripts/baustelle-pruefen.mjs https://3druckwerkbank.com --ohne-konto --stand <Kennung des laufenden Archivs>` läuft
+  durch. Die Kennung ist der Stand, der laufen soll (`reference/pakete/LIVE`, sonst `CLAUDE.md`, Abschnitt „Stand“). Ohne
+  `--stand` vergleicht das Werkzeug mit dem Commit des Arbeitsordners und fällt durch, sobald dort mehr liegt als eingespielt
+  ist. Im privaten Modus prüft es auch, dass Seite, Skript und Bild der App ohne Anmeldung 401 bekommen.
+- Im privaten Modus: Ein Fenster ohne Anmeldung zeigt nur die Anmeldeseite.
 - Anmelden. Die Werkstatt ist da, ein Projekt mit Fotos zeigt seine Fotos.
 - Die Bambu-Anbindung im Konto-Bogen zeigt wieder die Drucker. Verlangt sie eine neue Anmeldung, passt `app_secret` nicht zur
   Datenbank, oder der Zugang bei Bambu ist inzwischen abgelaufen.

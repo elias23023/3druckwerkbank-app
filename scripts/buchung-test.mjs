@@ -186,6 +186,14 @@ try {
   const rep = st().reports[0];
   ok('store: the report reckons 2 h at the 90 W of that printer (0,18 kWh) and 100 g at 20 € per kg', rep.printsTotal === 1 && rep.hours === 2 && rep.gramsUsed === 100 && rep.costEur === Math.round((2 + 0.18 * st().settings.pricePerKwh) * 100) / 100, J(rep));
 
+  // closing with „Als Vorlage speichern“ is ONE step (the sheet called setTemplate afterwards: its hint took the "Rückgängig" of the closing away)
+  frisch(); id = plane();
+  st().archiveProject('p', 'Hält.', [], true);
+  ok('store: closed and kept as a template in one step, the hint offers "Rückgängig"', st().ui.toast?.undo === true && st().ui.toast.text === 'Projekt abgeschlossen, als Vorlage gespeichert' && st().projects[0].isTemplate === true && !!st().projects[0].archivedAt && st().projects[0].history[0].title === 'Als Vorlage gespeichert' && st().prints.find((x) => x.id === id).status === 'abgebrochen', J([st().ui.toast, st().projects[0].history[0]]));
+  st().undo();
+  ok('store: "Rückgängig" opens it again: no template, no report, and its print waits as before', !st().projects[0].archivedAt && !st().projects[0].isTemplate && st().reports.length === 0 && st().prints.find((x) => x.id === id).status === 'wartend' && st().spools[0].reservedGrams === 200, J([st().projects[0].archivedAt, st().projects[0].isTemplate, st().prints.find((x) => x.id === id).status, st().spools[0].reservedGrams]));
+  { const { readFileSync } = await import('node:fs'); ok('the closing sheet sets no template on its own', !/setTemplate\(/.test(readFileSync(new URL('../src/forms/AbschliessenSheet.tsx', import.meta.url), 'utf8'))); }
+
   // a start moves the station, from whichever button it is entered, and nothing is offered afterwards
   const { currentNotice } = await vite.ssrLoadModule('/src/lib/notice.ts');
   frisch(); id = plane();
@@ -233,11 +241,15 @@ try {
     const aus = startSperre({ devices: [{ ...dev[0], status: 'offline' }], prints: pr, spools: sp(500) }, now);
     ok('step with the plan: printer offline → "Druck ansehen" with the reason', naechsterSchritt(pk, [], pr, aus)?.titel === 'Druck ansehen' && naechsterSchritt(pk, [], pr, aus)?.gesperrt === 'Drucker offline', J(naechsterSchritt(pk, [], pr, aus)));
   }
-  // (round 3) no browser dialog in the sheets of this part: the hint with "Rückgängig" or a question inside the sheet
+  // (round 3) no browser dialog in the app: the hint with "Rückgängig" or a question inside the sheet. Every file under src (a sign-out
+  // with something unsent still asked through window.confirm in src/lib/cloud.ts), but for the crash page, which stands when no sheet can.
   {
-    const { readFileSync } = await import('node:fs');
-    const mit = ['src/forms/DruckSheet.tsx', 'src/forms/NeuerDruckSheet.tsx', 'src/forms/GeraetSheet.tsx', 'src/forms/VersionSheet.tsx', 'src/forms/AbschliessenSheet.tsx', 'src/ui/Rollenteile.tsx', 'src/forms/ProjektDetail.tsx', 'src/ui/About.tsx', 'src/ui/Sicherung.tsx', 'src/worlds/ProjektInnen.tsx'].filter((f) => /\b(confirm|alert|prompt)\(/.test(readFileSync(new URL('../' + f, import.meta.url), 'utf8')));
-    ok('no confirm(), alert() or prompt() in the booking sheets, the project sheet, the settings and the opened project', mit.length === 0, mit.join(', '));
+    const { readFileSync, readdirSync } = await import('node:fs'); const AUSNAHME = ['src/ui/ErrorBoundary.tsx'];
+    const alle = readdirSync(new URL('../src', import.meta.url), { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && /\.tsx?$/.test(d.name)).map((d) => `${d.parentPath}/${d.name}`.replace(/\\/g, '/').replace(/^.*\/(?=src\/)/, '')).filter((f) => !f.startsWith('src/wasser/') && !AUSNAHME.includes(f));
+    const mit = alle.filter((f) => /\b(confirm|alert|prompt)\(/.test(readFileSync(new URL('../' + f, import.meta.url), 'utf8')));
+    ok('no confirm(), alert() or prompt() anywhere in the app', alle.length > 200 && ['src/lib/cloud.ts', 'src/ui/Konto.tsx', 'src/ui/EinladungBogen.tsx', 'src/forms/DruckSheet.tsx'].every((f) => alle.includes(f)) && mit.length === 0, mit.join(', ') || `${alle.length} files`);
+    const cloud = readFileSync(new URL('../src/lib/cloud.ts', import.meta.url), 'utf8');
+    ok('a sign-out cannot be asked for without a question of the sheet', /async function endSession\(everywhere: boolean, ask: SignOutAsk\) \{/.test(cloud) && /export const signOut = \(ask: SignOutAsk\)/.test(cloud) && /export const signOutEverywhere = \(ask: SignOutAsk\)/.test(cloud));
   }
   // (review of round 3, buchung-4) foreign data: a milestone without a title gets one in normalizeState
   const { normalizeState } = await vite.ssrLoadModule('/src/store.ts');

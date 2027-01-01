@@ -32,7 +32,7 @@ const felder = (p: PrintJob, wahl: Ausgang | null = null): Felder => ({ wahl, am
 /** The sheet of one print, whatever became of it: first what it is now, then the one thing that can be done with it. */
 export function DruckSheet({ printId, wahl }: { printId: string; wahl?: 'abgebrochen' }) {
   const p = useStore((s) => s.prints.find((x) => x.id === printId));
-  return p ? <Druckbogen p={p} zuerst={p.status === 'läuft' ? wahl : undefined} /> : null;
+  return p ? <Druckbogen p={p} zuerst={p.status === 'läuft' ? wahl : undefined} /> : null;   // (a print that is gone never gets here: the host says so, src/lib/bogenfort.ts)
 }
 
 function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {

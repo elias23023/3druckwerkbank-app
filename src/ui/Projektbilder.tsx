@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useAddPhoto } from '../forms/ProjektDetail';
+import { legeFotoAb } from '../forms/dateiAblegen';
 import { fmtDate } from '../lib/format';
 import { bilderVon } from '../lib/projektmappe';
 import { useStore } from '../store';
@@ -7,9 +7,10 @@ import type { Project } from '../types';
 import { IPlus } from './Icons';
 import { haltLeser } from './Lesen';
 
-/** "+ Bild": a label drawn as a button around the hidden file field (the keyboard reaches it). */
+/** "+ Bild": a label drawn as a button around the hidden file field (the keyboard reaches it). The picture is laid down by
+ *  legeFotoAb itself, not by the hook of the project sheet: that import brought the whole sheet and the 3D view into this world. */
 export function BildNeu({ p, className }: { p: Project; className: string }) {
-  const addPhoto = useAddPhoto(p);
+  const addPhoto = (file: File) => legeFotoAb(p.id, file);
   return (
     <label className={className} title="Foto hinzufügen"><IPlus aria-hidden />Bild
       <input type="file" accept="image/*" className="datei-leise" aria-label="Foto hinzufügen" onClick={haltLeser} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }}

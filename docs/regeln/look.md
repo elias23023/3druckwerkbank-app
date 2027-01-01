@@ -11,7 +11,8 @@ Bausteine im Einzelnen: `docs/Wasser-Look.md` (lang; Kopf und Abschnitt 4 und 9 
 - Ein spät geladenes Skript importiert nie ein Stylesheet: Der Look muss zuletzt stehen.
 
 ## Farbe hier, Größe dort
-- **Der Look ändert nie Größen.** Linien sind innere Schatten. Was Platz braucht, steht in der App: `src/styles/runde/*.css` (je Thema), `src/styles/teile/*.css` (letzte App-Dateien vor dem Look), `src/styles/global.css`. Bei gleichem Gewicht gewinnt der Look.
+- **Neue Größen stehen nie im Look.** Linien sind innere Schatten. Was Platz braucht, steht in der App: `src/styles/runde/*.css` (je Thema), `src/styles/teile/*.css` (letzte App-Dateien vor dem Look), `src/styles/global.css`. Bei gleichem Gewicht gewinnt der Look.
+- Altbestand: Kopfleiste, Namensschild und Knöpfe eines Projekts, Tageskarte und einige Bauteile legt der Look noch selbst aus (`kopfleiste.css`, `werkglas.css`, `kern.css`). Die Liste mit ihren Grenzen steht in `VOM_LOOK` (`scripts/wasser/desktop.mjs`, „Nichts ist verrückt“) und wird nur kürzer. Auch sonst nennt der Look noch einzelne alte Schriftgrößen und Abstände: Bleibt eine Größe in der App ohne Wirkung, im Look nach ihr suchen.
 - Farben je Welt und Bauteil stehen in `bogenglas.css` in benannten Blöcken. Zeichen haben Namen: Wetter `--wx-*`, Status `--sym-*`, Himmelsband `--hb-*`. Ein festes Farbliteral an einem Zeichen heißt `var(--sym-…, #alt)`.
 - Anzeigen und Tun sind getrennt: Ein Zustand (`span.pill--ok`, `--warn`, `--bad`, `--acc`, `.chip`) ist ein flaches Etikett mit Punkt. Nur Knöpfe sind Pillen.
 
@@ -19,7 +20,7 @@ Bausteine im Einzelnen: `docs/Wasser-Look.md` (lang; Kopf und Abschnitt 4 und 9 
 - **Das Glas geht vor.** Eine Fläche ist eine Scheibe: Die Landschaft scheint durch, die Kante fängt Licht. Nie eine Fläche mit Weiß oder Dunkel zudecken, um Kontrast zu holen.
 - **Heller Ton: Alle Flächen nehmen einen einzigen Filter** (`--k-filter`, über `--gl-filter`). Er dunkelt nie ab, also kein `brightness` unter 1. Die Füllung ist dünn (`--wg-glas` etwa ein Drittel, nachts knapp die Hälfte); den hellen Grund holt der Filter (`contrast` unter 1 hebt das Dunkle, `brightness` über 1). Werte: Block „glass again“ am Ende von `bogenglas.css`. Kante und Glanz: `--wg-schale` und `--wg-spiegelung` im hellen Block von `weltglas.css`. `helles-glas-test` wacht.
 - Wird eine Schrift auf dem hellen Glas zu schwach, wird ihre Farbe dunkler oder der Filter heller, nie die Füllung dichter.
-- Dunkler Ton: `--gl-tint`, `--gl-a`, `--gl-dunkel` und der Filter in `kristall.css`. Die Tönung folgt der Tageszeit. Das Namensschild eines Projekts hat eine eigene (`--gl-schild`), weil es den Hintergrund nicht abdunkeln kann.
+- Dunkler Ton: Die Füllung von Feldern, Karten, Dock und Reiterleiste ist `--wg-nebel` mit `--wg-glas` (oberster Block von `weltglas.css`). Bögen und Suche stehen dichter: `max(.81, --k-feld)` statt `--wg-glas` (`weltglas.css`, Regel an `.glass.sheet` und `.glass.cmd`). Die Füllung folgt nicht der Tageszeit. Den Filter hinter Feldern, Bögen und Suche setzt am Desktop `--gl-filter` mit `--gl-dunkel` (`desktop.css`, Teil 11); hinter Dock und Suchfeld der Kopfleiste und am Handy hinter allen diesen Flächen gilt `--k-filter` (`kristall.css`). `--gl-tint` und `--gl-a` erreichen diese Flächen nicht: Sie tönen nur noch Etiketten und Knöpfe frei über der Szene, dort folgt die Tönung der Tageszeit. Das Namensschild eines Projekts hat eine eigene (`--gl-schild`), weil es den Hintergrund nicht abdunkeln kann.
 - Wer eine Tönung ändert, misst danach die kleine Schrift: `WASSER_APP=<build> node scripts/wasser/lesbar.mjs`. Ziel im Mittel 6 zu 1, nichts Sichtbares unter 4,5.
 - „Automatisch“ ist nur bei den Looks `blau` und `nacht` dunkel.
 - „Mehr Kontrast“ (`data-mehr-kontrast`, Farben `--kn-*`) und „Karten-Kontrast“ behalten eigene Werte: geschlossene Flächen, kein Filter.
@@ -42,8 +43,8 @@ Bausteine im Einzelnen: `docs/Wasser-Look.md` (lang; Kopf und Abschnitt 4 und 9 
 - In einem Becken gilt die leisere Schrift nur mit `:not(.on, .pill--on)`.
 
 ## Bewegung und Ruhe
-- **In Ruhe zeichnet nichts.** Jede neue Schleife braucht `animation-play-state: var(--wa-lauf, running) !important` und läuft bei `data-motion="reduziert"` nicht.
-- `data-wa-hinten` am Wurzelelement heißt: Ein Bogen oder die Suche ist offen, dahinter ruht alles.
+- **In Ruhe zeichnet nichts.** Jede neue Schleife braucht `animation-play-state: var(--wa-lauf, running) !important` und läuft bei `data-motion="reduziert"` nicht. `ruhe-test` liest alle Stylesheets nach dem Schalter; „Bewegung reduziert“ prüft er nicht.
+- `data-wa-hinten` am Wurzelelement heißt: Ein Bogen oder die Suche ist offen. Am Handy ruht dahinter alles. Am Desktop ruhen die Felder (`.ui`); die Szene läuft neben dem Bogen weiter, darum hat der Schleier dort keinen Weichzeichner.
 - Weiches Verschwinden: Zeilen in Listen bekommen `{...weich(id)}`, leere Texte `leer()` (`src/ui/gehen.ts`). Das hängt an der Reihenfolge, in der React entfernt. Nach einem React-Update zusätzlich `rennen.mjs`, `spaet.mjs` und `sonde.mjs` in `docs/wasser-look/entwurf/gehen/` laufen lassen.
 - In `scan()` von `wasser.js` erst schreiben, dann messen.
 
@@ -55,7 +56,8 @@ Bausteine im Einzelnen: `docs/Wasser-Look.md` (lang; Kopf und Abschnitt 4 und 9 
 - Klassen und Werte am Wurzelelement setzt `src/lib/wurzel.ts` vor dem ersten Bild.
 
 ## Schrift
-- Kleine Schrift nur über `--g-12` und `--g-13`, **nie eine Zahl unter 12 px** (`schriftgroesse-test`).
+- Kleine Schrift nur über `--g-12` und `--g-13`, **nie eine Zahl unter 12 px**, auch nicht als kleinste Zahl in `min()` (`schriftgroesse-test`).
+- Buchstaben in einem Bild sind ausgenommen (`BILD` im Test, `FEST` in `schriftgroesse.ts`). Die Namen auf den Glastafeln am Start begrenzt das Glas: In einem Fenster schmäler als etwa 1350 px liegen sie unter 12 px. `bedienung.mjs` verlangt sie auch dort auf dem Glas.
 - „Schrift: Groß“ (`src/lib/schriftgroesse.ts`) schreibt die Schriftregeln zur Laufzeit um. Was zu einem Bild gehört, steht dort in `FEST`. Der Desktop fließt dann. Die Einstellung gilt je Gerät, wie „Mehr Kontrast“.
 - Eigene Schriften in `src/styles/schrift.css`: nur woff2, aus dem eigenen Build, kein `preload`. Namen von Welten und Inseln in Fraunces, Text in Inter, Handschrift in Caveat.
 

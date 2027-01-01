@@ -54,6 +54,39 @@ try {
       assert.equal(w.current.time, `${tag0}T10:00`);
     });
   }
+  // ---- the request has a deadline of its own: a connection that hangs ends with a sentence, not with "Wetter wird geladen …" for ever
+  {
+    const ort = { name: 'Testort', lat: 48, lon: 15, tz: 'Europe/Vienna' }, setzen = globalThis.setTimeout, loeschen = globalThis.clearTimeout;
+    const bis = (signal) => new Promise((_, nein) => { const ab = () => nein(signal.reason); if (signal.aborted) ab(); else signal.addEventListener('abort', ab); });   // (never answers, but hears the signal, as fetch does)
+    // (every timer the request sets is taken back by the time it ends, whichever way it ends)
+    const frage = async (fetch, ...mehr) => {
+      const echt = globalThis.fetch, offen = new Set(); globalThis.fetch = fetch;
+      globalThis.setTimeout = (...x) => { const id = setzen(...x); offen.add(id); return id; }; globalThis.clearTimeout = (id) => { offen.delete(id); loeschen(id); };
+      try { return { data: await W.fetchWeather(ort, ...mehr) }; } catch (e) { return { e }; } finally { globalThis.fetch = echt; globalThis.setTimeout = setzen; globalThis.clearTimeout = loeschen; assert.equal(offen.size, 0, 'no timer is left behind'); }
+    };
+    const gut = await frage(async () => ({ ok: true, json: async () => null }), undefined, 5000);
+    const stumm = await frage((_, { signal }) => bis(signal), undefined, 30);
+    const koerper = await frage(async (_, { signal }) => ({ ok: true, json: () => bis(signal) }), undefined, 30);
+    const ac = new AbortController(); setTimeout(() => ac.abort(), 10); const weg = await frage((_, { signal }) => bis(signal), ac.signal, 5000);
+    const ac2 = new AbortController(); setTimeout(() => ac2.abort(), 10); const wegImKoerper = await frage(async (_, { signal }) => ({ ok: true, json: () => bis(signal) }), ac2.signal, 5000);
+    const ac3 = new AbortController(); ac3.abort(); let gefragt = 0; const schonWeg = await frage((_, { signal }) => { gefragt += 1; return bis(signal); }, ac3.signal, 5000);
+    const kaputt = await frage(async () => { throw new TypeError('Failed to fetch'); }), voll = await frage(async () => ({ ok: false, status: 429 })), unsinn = await frage(async () => ({ ok: true, json: async () => { throw new SyntaxError('no JSON'); } }));
+    ok('fetchWeather: its deadline', () => {
+      assert.equal(stumm.e?.message, 'der Wetterdienst antwortet nicht', 'no answer within the deadline is a sentence'); assert.notEqual(stumm.e.name, 'AbortError', 'and no AbortError: the app notes the failed try and waits');
+      assert.equal(koerper.e?.message, 'der Wetterdienst antwortet nicht', 'the deadline holds to the end of the body'); assert.notEqual(koerper.e.name, 'AbortError');
+      assert.equal(weg.e?.name, 'AbortError', 'ended by the caller: still an AbortError, which nobody is told'); assert.equal(wegImKoerper.e?.name, 'AbortError', 'also while the body is read');
+      assert.equal(schonWeg.e?.name, 'AbortError', 'a signal that has already ended'); assert.equal(gefragt, 1);
+      assert.equal(kaputt.e?.message, 'keine Verbindung zum Wetterdienst'); assert.equal(voll.e?.message, 'der Wetterdienst ist gerade überlastet'); assert.equal(unsinn.e?.message, 'unerwartete Antwort des Wetterdienstes', 'the other sentences stay');
+      assert.equal(gut.e?.message, 'unerwartete Antwort des Wetterdienstes', 'an answer in time is read as before (and its timer is gone, see above)');
+      assert(W.WETTER_FRIST_MS >= 10_000 && W.WETTER_FRIST_MS < 60_000, 'shorter than the minute after which the app asks again');
+    });
+  }
+  ok('standortSatz: what went wrong with the position, and the way on', () => {
+    assert.equal(W.standortSatz(1), 'Der Standort ist nicht freigegeben. Gib ihn im Browser frei oder such deinen Ort mit Namen oder Postleitzahl.');
+    assert.equal(W.standortSatz(2), 'Der Standort ließ sich nicht bestimmen. Such deinen Ort mit Namen oder Postleitzahl.'); assert.equal(W.standortSatz(3), W.standortSatz(2), 'took too long: no word about permissions');
+    assert.equal(W.standortSatz(), 'Dieser Browser gibt keinen Standort frei. Such deinen Ort mit Namen oder Postleitzahl.');
+    for (const c of [undefined, 1, 2, 3, 99]) assert.match(W.standortSatz(c), /such deinen Ort mit Namen oder Postleitzahl\.$/i, 'every sentence ends with the next step');
+  });
   ok('nachUhr', () => { assert.equal(W.nachUhr('2027-07-01T10:00', undefined), '2027-07-01T10:00', 'an answer without its difference stays as it is'); assert.equal(W.nachUhr('2027-07-01T10:00', 7200), '2027-07-01T10:00'); assert.equal(W.nachUhr(null, 3600), 'null'); });
   ok('himmelKurz: one line on the sign of the island', () => { for (const c of Object.keys(W.WMO)) assert(W.himmelKurz(Number(c)).length > 0 && W.himmelKurz(Number(c)).length <= 14, `${c}: ${W.himmelKurz(Number(c))}`); assert.equal(W.himmelKurz(1), 'klar'); assert.equal(W.himmelKurz(12345), ''); });
 

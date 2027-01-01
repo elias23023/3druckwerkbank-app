@@ -2,7 +2,8 @@
 //   The reader of werkbank-private/config.php (phpPairs in server/index.js) on its own, without starting the server:
 //   comments, double quotes, joined strings, a key given twice. Importing server/index.js would start the server, so the
 //   function is taken out of the file as text. In the same way: the operator's contact line (config key, cleaning, where the
-//   health answer carries it) and the limits (a full limit names the wait that the answer sends as Retry-After).
+//   health answer carries it), the limits (a full limit names the wait that the answer sends as Retry-After) and the line the
+//   start writes when the database does not count in UTC.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -41,6 +42,13 @@ t('array()', "<?php return array('a' => 'b');", { a: 'b' });
   ok('ohne privat.json: offen wie immer', open.on === false && open.emails.size === 0);
   ok('ohne privat.json, aber privat => true: zu, und niemand steht auf der Liste', shut.on === true && shut.lost === true && shut.emails.size === 0 && shut.accounts.length === 0);
   ok('die erste Zeile im Protokoll sagt, ob die Seite privat ist', /private=\$\{PRIVATE\.on\}/.test(src) && /privat: 'WERKBANK_NUR_PRIVAT'/.test(src));
+  // a list that is there but cannot be read, or names nobody: closed, and nobody on it. The server then asks every session to come
+  // again instead of calling it signed out (LIST_AWAY; played against the real server in scripts/zugang-tuer.mjs).
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-privat-')); const liste = path.join(dir2, 'privat.json');
+  const lies = (text) => { fs.writeFileSync(liste, text); return new Function('path', 'fs', 'fileURLToPath', 'staging', 'process', 'here0', `${src.slice(i, j).replace('fileURLToPath(import.meta.url)', 'here0')}\nreturn loadPrivate;`)(path, fs, null, null, { env: { WERKBANK_PRIVAT: liste } }, '/home/niemand/domains/beispiel.invalid/public_html/index.js')(false); };
+  for (const [was, text] of [['ein Komma zu viel', '{ "emails": ["a@example.com",] }'], ['leer', ''], ['keine Liste darin', '{ "emails": "a@example.com" }'], ['niemand genannt', '{ "emails": [] }']]) { const p = lies(text); ok(`privat.json, ${was}: zu, niemand steht auf der Liste`, p.on === true && p.emails.size === 0 && p.accounts.length === 0 && !p.lost); }
+  const gut = lies('\uFEFF{ "emails": [" A@Example.com "] }'); ok('privat.json in Ordnung: zu, die Adresse steht klein geschrieben auf der Liste', gut.on === true && gut.emails.size === 1 && gut.emails.has('a@example.com')); fs.rmSync(dir2, { recursive: true, force: true });
+  ok('ohne lesbare Adresse gilt keine Sitzung als abgemeldet: der Server fragt wieder, und sagt es beim Start', /const LIST_AWAY = PRIVATE\.on && !PRIVATE\.emails\.size;/.test(src) && /if \(u && LIST_AWAY\) throw Object\.assign\(new ApiError\(503, [^\n]*'db'\)/.test(src) && src.indexOf('if (u && LIST_AWAY) throw') < src.indexOf('return u && allowed(u.email) ? u : null') && /if \(LIST_AWAY\) console\.error\(/.test(src));
 }
 // Exercise only the path and URL rules. No config, database, mail transport or network.
 const rules = src.slice(src.indexOf('const BASE_URL ='), src.indexOf('const SESSION_DAYS ='));
@@ -122,4 +130,26 @@ if (writeCode) {
   clock.t += e.retry * 1000; ok('Speichern: nach der genannten Zeit geht es wieder', (await refusal(async () => writeLimit(7, 60, 'ops'))) === null);
 }
 ok('Antwort: eine bekannte Wartezeit steht als Retry-After im Kopf', /if \(err\.retry > 0\) res\.set\('Retry-After', String\(Math\.ceil\(err\.retry\)\)\)/.test(cut('api.use((err, req, res, _next)', "app.use('/api', api)")) && /constructor\(status, message, kind = 'error', retry = 0\)/.test(src));
+
+// ---- the clock of the database: every limit counts with it, so the start says when it is not UTC ----
+const clockCode = cut('const dbClockNote =', '\nasync function startUp');
+ok('clock of the database: code found', clockCode.includes('function askDbClock'));
+if (clockCode) {
+  // the code as it stands, with a database that answers what the test says, and the log as a list
+  const server = (answer) => { const o = { asked: [], log: [] }; o.fn = new Function('one', 'console', clockCode + '\nreturn { dbClockNote, askDbClock };')(async (sql) => { o.asked.push(sql); return answer(); }, { error: (x) => o.log.push(x) }); return o; };
+  const settle = () => new Promise((r) => { setTimeout(r, 10); });
+  const { dbClockNote } = server(() => null).fn;
+  ok('clock of the database: in UTC not a word', dbClockNote(0) === '' && dbClockNote(0, 'SYSTEM/UTC') === '' && dbClockNote(NaN) === '' && dbClockNote(undefined) === '');
+  ok('clock of the database: otherwise one sentence with the distance, ahead of UTC and behind it', /^note datenbank: rechnet nicht in UTC \(Abstand 120 Minuten, Zone SYSTEM\/CEST\)\. /.test(dbClockNote(120, 'SYSTEM/CEST')) && /Abstand -300 Minuten\)/.test(dbClockNote(-300)) && /Zeitumstellung/.test(dbClockNote(60)), dbClockNote(120, 'SYSTEM/CEST'));
+  let s = server(() => ({ m: 60, z: 'Europe/Vienna/CET' })); s.fn.askDbClock(); s.fn.askDbClock(); await settle(); s.fn.askDbClock(); await settle();
+  ok('clock of the database: one question that only reads and one line in the log, however many steps the start has', s.asked.length === 1 && /^SELECT /.test(s.asked[0]) && !/\b(?:SET|UPDATE|INSERT|DELETE|ALTER|CREATE|DROP)\b/i.test(s.asked[0]) && s.log.length === 1 && /^\d{4}-\d\d-\d\dT[\d:.]+Z note datenbank: rechnet nicht in UTC \(Abstand 60 Minuten, Zone Europe\/Vienna\/CET\)/.test(s.log[0]), JSON.stringify([s.asked.length, s.log]));
+  s = server(() => ({ m: '0', z: 'SYSTEM/UTC' })); s.fn.askDbClock(); await settle(); ok('clock of the database: when it counts in UTC the log stays silent', s.asked.length === 1 && s.log.length === 0, JSON.stringify(s.log));
+  s = server(() => ({ m: 120, z: 'SYS\nTEM <b>\u0000 x'.repeat(9) })); s.fn.askDbClock(); await settle(); ok('clock of the database: the name of the zone reaches the log as one clean, short line', s.log.length === 1 && !/[\n<>\u0000 ]{2}|[<>\n\u0000]/.test(s.log[0]) && s.log[0].length < 260, JSON.stringify(s.log));
+  // an answer nobody can read, and a database that fails: no line, no fault that anybody has to catch (an unhandled rejection ends the process)
+  let loud = 0; const onLoud = () => { loud += 1; }; process.on('unhandledRejection', onLoud);
+  for (const answer of [() => null, () => ({ m: null }), () => ({}), () => { throw Object.assign(new Error('gone'), { code: 'ECONNRESET' }); }]) { s = server(answer); s.fn.askDbClock(); await settle(); if (s.log.length) loud += 1; }
+  await settle(); process.off('unhandledRejection', onLoud);
+  ok('clock of the database: no readable answer, or a query that fails: not a word, and the start never hears of it', loud === 0, String(loud));
+  ok('clock of the database: asked in the start, after a step that went through, nowhere else, and never set', /try \{ await steps\[i\]\[1\]\(\); i \+= 1; wait = 2000; tables = true; askDbClock\(\); \}/.test(src) && [...src.matchAll(/askDbClock\(\)/g)].length === 2 && !/SET\s+(?:SESSION\s+|GLOBAL\s+|@@)?time_zone/i.test(src));
+}
 console.log(bad ? `${bad} FEHLER` : `${all} OK`); process.exit(bad ? 1 : 0);

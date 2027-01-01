@@ -1,4 +1,7 @@
-// node scripts/bambu-test.mjs   the reading of printer reports (server/bambu.js), without a printer and without a database
+// node scripts/bambu-test.mjs   the reading of printer reports (server/bambu.js), without a printer and without a database; and the stand of
+// the example workshop (demoStand, src/lib/bambu.ts), loaded with the real store in memory
+import fs from 'node:fs';
+import { createServer } from 'vite';
 import { mergeReport, liveOf, scrub, taskOut, coverOk, pictureType, filamentOut, spoolMark } from '../server/bambu.js';
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const full = { gcode_state: 'RUNNING', mc_percent: 42, mc_remaining_time: 73, subtask_name: 'Halter', nozzle_temper: 219.6, nozzle_target_temper: 220, bed_temper: 60.2, bed_target_temper: 60, chamber_temper: 34, layer_num: 120, total_layer_num: 300, spd_lvl: 2, stg_cur: 0, wifi_signal: '-45dBm', cooling_fan_speed: '12', nozzle_diameter: '0.4', print_error: 0, hms: [], lights_report: [{ node: 'chamber_light', mode: 'on' }],
@@ -69,4 +72,35 @@ const { listenToReports } = await import('../server/bambu-reports.js');
 ok('odd shapes in a report do not throw', [{ nozzle_diameter: { toString: 1, valueOf: 1 } }, { ams: { ams: [{ id: { toString: 1 } }] } }, { hms: [{ attr: {}, code: [] }] }, { device: { extruder: { info: [{}, {}] } } }, { wifi_signal: {}, print_error: {} }].every((p) => { try { liveOf(mergeReport(undefined, p)); return true; } catch { return false; } }));
 ok('nozzle size as text or as a number', liveOf({ nozzle_diameter: '0.4' }).nozzleSize === '0.4' && liveOf({ nozzle_diameter: 0.6 }).nozzleSize === '0.6');
 { let r; for (let i = 0; i < 40; i++) r = mergeReport(r, Object.fromEntries(Array.from({ length: 50 }, (_, k) => [`f${i}_${k}`, 1]))); r = mergeReport(r, { f0_0: 2 }); ok('the picture of a printer does not grow without end, known fields still change', Object.keys(r).length <= 400 && r.f0_0 === 2, String(Object.keys(r).length)); }
+// ---- the example workshop: what a printer would report, out of the example data (demoStand, src/lib/bambu.ts) ----
+// Until 1.1. the hook behind it listened to the WHOLE store and every place that shows a printer built its own copy every five
+// seconds: a hint or a typed draft redrew the stage with all islands. Now three lists go in and ONE result is shared.
+{ const quelle = fs.readFileSync(new URL('../src/lib/bambu.ts', import.meta.url), 'utf8');
+  ok('the hook of the example workshop does not listen to the whole store', !/useStore\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*\1\s*\)/.test(quelle) && !/useStore\(\s*\)/.test(quelle), 'useStore((st) => st) or useStore() in src/lib/bambu.ts');
+  ok('it reads the three lists it needs, each by itself', ['devices', 'prints', 'spools'].every((l) => new RegExp(`useStore\\(\\((\\w+)\\) => \\1\\.${l}\\)`).test(quelle))); }
+const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true }, logLevel: 'silent' });
+try {
+  globalThis.window = Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false }) }); const memory = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: (k) => memory.delete(k) } });
+  globalThis.fetch = () => { throw new Error('no network in this test'); };
+  const { demoStand } = await vite.ssrLoadModule('/src/lib/bambu.ts');
+  const T = Date.parse('2026-12-28T10:00:00Z'), MIN = 60_000, J = (x) => JSON.stringify(x);
+  const devices = [{ id: 'p1', name: 'X1C', model: 'Bambu Lab X1 Carbon', kind: 'drucker', status: 'bereit' }, { id: 'a1', name: 'AMS', model: '', kind: 'ams', status: 'bereit', parentId: 'p1', slots: [{ index: 1 }, { index: 2, spoolId: 'petg' }] },
+    { id: 'p2', name: 'A1', model: 'Bambu Lab A1', kind: 'drucker', status: 'bereit' }, { id: 'p3', name: 'alt', model: '', kind: 'drucker', status: 'offline' }, { id: 't', name: 'Trockner', model: '', kind: 'trockner', status: 'bereit' }];
+  const spools = [{ id: 'petg', label: 'PETG Blau', material: 'PETG', colorHex: '#2244ff', initialGrams: 1000, remainingGrams: 400 }];
+  const lauf = { id: 'd1', name: 'Halter', status: 'läuft', printerId: 'p1', spoolId: 'petg', gramsPlanned: 80, estimatedMinutes: 120, startedAt: new Date(T - 30 * MIN).toISOString() };
+  const prints = [lauf, { id: 'd0', name: 'Clip', status: 'fertig', printerId: 'p1', gramsPlanned: 10, gramsUsed: 12, estimatedMinutes: 20, startedAt: new Date(T - 300 * MIN).toISOString(), finishedAt: new Date(T - 280 * MIN).toISOString(), result: 'erfolg' }];
+  const s = demoStand(devices, prints, spools, T), [x, a, alt] = s.devices;
+  ok('one entry per printer, none for AMS and dryer', s.devices.length === 3 && J(s.devices.map((d) => d.id)) === '["demo:p1","demo:p2","demo:p3"]' && s.linked && s.status === 'verbunden' && s.wid === null, J(s.devices.map((d) => d.id)));
+  ok('a running print: RUNNING, the share and the rest of the estimate', x.live.state === 'RUNNING' && x.live.percent === 25 && x.live.remainingMin === 90 && x.live.file === 'Halter' && x.job.id === 'demo-d1', J(x.live));
+  ok('its spool is the active tray of the AMS, the other tray is empty', x.live.trayNow === 1 && x.live.ams[0].trays[0].empty === true && x.live.ams[0].trays[1].type === 'PETG' && x.live.ams[0].trays[1].remain === 40 && x.live.nozzleTarget === 250 && x.live.bedTarget === 75, J(x.live.ams));
+  ok('what ended on this printer stands as its recent jobs', x.recent.length === 1 && x.recent[0].title === 'Clip' && x.recent[0].grams === 12 && a.recent.length === 0, J(x.recent));
+  ok('a free printer is idle, one that is off reports nothing', a.live.state === 'IDLE' && a.job === null && a.online && alt.live === null && !alt.online, J([a.live, alt]));
+  ok('the time is over and nobody said how it went: FINISH', demoStand(devices, [{ ...lauf, resultDue: true }], spools, T).devices[0].live.state === 'FINISH');
+  ok('an empty workshop: no printer, nothing connected', J(demoStand([], [], [], T)) === J({ wid: null, available: true, canManage: false, linked: false, account: 'Beispiel', status: 'aus', devices: [] }), J(demoStand([], [], [], T)));
+  const eins = demoStand(devices, prints, spools, T);
+  ok('the same lists at the same time give the SAME object (every place shares one)', demoStand(devices, prints, spools, T) === eins && demoStand(devices, prints, spools, T).devices === eins.devices);
+  ok('five seconds later it is a new one', demoStand(devices, prints, spools, T + 5000) !== eins && demoStand(devices, prints, spools, T + 5000).devices[0].live.at === T + 5000);
+  ok('a changed list is a new one too, and equal in what it says', (() => { const neu = demoStand(devices, [...prints], spools, T); return neu !== eins && J(neu) === J(eins); })());
+} finally { await vite.close(); }
 console.log(`${bad ? `${bad} failed` : 'all passed'}`); process.exit(bad ? 1 : 0);

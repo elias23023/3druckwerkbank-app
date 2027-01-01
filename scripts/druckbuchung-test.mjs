@@ -56,6 +56,13 @@ const T = Date.parse('2026-12-28T10:00:00Z'), S = (id, rest, x = {}) => ({ id, l
   const { rollenleben } = await import('../src/lib/rollenleben.ts'), nein = korrigiert(fremd, { parts: [{ spoolId: 'r', grams: 40 }] }), ja = korrigiert(fremd, { parts: [{ spoolId: 'r', grams: 40 }], abziehen: true }), b = buche(fremd, ja, g, 'z');
   ok('a print from outside: a correction takes nothing off the spool, unless one says so', buche(fremd, nein, g, 'z').spools[0].remainingGrams === 400 && b.spools[0].remainingGrams === 360 && near(b.devices[0].hoursTotal, 12) && b.print.booked, J(b));
   ok('… nor does "Abgebrochen"', buche(fremd, korrigiert(fremd, { result: 'abgebrochen' }), g, 'z').spools[0].remainingGrams === 400);
+  // (hard rule 20) a job of the cloud that names no planned time: its time is from its start to its end, so "Von der Rolle abziehen" keeps the real start and gives the printer the real hours
+  { const { druckAusAuftrag } = await import('../src/lib/unbekannterDruck.ts'), job = { id: '900', title: 'Deckel', start: iso(T - 5 * H), end: iso(T), status: 2, grams: 40 }, p = { ...druckAusAuftrag(job, 'a').druck, queueOrder: 0 };
+    const nach = korrigiert(p, { parts: [{ spoolId: 'r', grams: 40 }], abziehen: true }), x = buche(p, nach, { spools: [S('r', 400)], devices: [D('a')], prints: [p] }, 'z');
+    ok('a job of the cloud without a planned time, taken off the spool: the start stays, the printer gets the five hours it ran', druckMinuten(p) === 300 && nach.startedAt === job.start && nach.finishedAt === job.end && near(x.devices[0].hoursTotal, 15) && x.spools[0].remainingGrams === 360, J([p, nach, x.devices[0].hoursTotal]));
+    // … with a planned time shorter than start to end (it paused): never more than the estimate, so the start moves to end minus estimate
+    const kurz = { ...druckAusAuftrag({ ...job, id: '901', minutes: 240 }, 'a').druck, queueOrder: 0 }, k = korrigiert(kurz, { parts: [{ spoolId: 'r', grams: 40 }], abziehen: true }), y = buche(kurz, k, { spools: [S('r', 400)], devices: [D('a')], prints: [kurz] }, 'z');
+    ok('… with a planned time of four hours in those five: the end stays, the start is end minus estimate, the printer gets four hours', kurz.estimatedMinutes === 240 && kurz.startedAt === job.start && k.finishedAt === job.end && k.startedAt === iso(T - 4 * H) && near(y.devices[0].hoursTotal, 14) && y.spools[0].remainingGrams === 360, J([kurz, k, y.devices[0].hoursTotal])); }
   ok('… and the life of the spool counts only what left it', rollenleben(S('r', 400), [nein]).summe === 0 && rollenleben(S('r', 400), [nein]).drucke.length === 1 && rollenleben(S('r', 360), [b.print]).summe === 40); }
 
 // ---- every reckoning that goes by spool knows the parts ----

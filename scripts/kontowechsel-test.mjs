@@ -72,4 +72,26 @@ await test('a workshop too large for the browser, opened without a network: what
   p.goOnline(); await w.rest(20); assert.equal(sync().status, 'bereit'); assert.deepEqual(titles(7), ['OFFLINE', 't1', 't2']); assert.equal(w.server.values(7, 'tasks').find((t) => t.title === 'OFFLINE').done, true); assert.deepEqual(p.state.tasks.map((t) => t.title).sort(), ['OFFLINE', 't1', 't2']);
   d.store.limit = Infinity; add(p, 'DREI'); await w.rest(5); assert.ok(!d.store.has('3druckwerkbank:nur-im-konto'), 'with room again the mark goes');
 });
+await test('the settings of the account before stay out of the next one (name and place are that member\'s)', async () => {
+  const { w, p, signOut, signIn } = await world(); p.state.setSettings({ userName: 'Anna Geheim' }); p.state.setLocation({ name: 'Annas Dorf', lat: 47.1, lon: 15.2, tz: 'Europe/Vienna' }); await w.rest(5); await signOut(); await signIn(BERT);
+  const his = w.server.workshop(9).items.get('settings/u2')?.value; assert.deepEqual([his?.userName, his?.location?.name, p.state.settings.userName, p.state.settings.location.name], [undefined, '', undefined, '']);
+  await signOut(); await signIn(ANNA); assert.deepEqual([p.state.settings.userName, p.state.settings.location.name], ['Anna Geheim', 'Annas Dorf'], 'and she finds her own again');
+});
+await test('a workshop that holds nothing but energy readings is one: it goes into an empty account, a filled one asks', async () => {
+  for (const filled of [false, true]) { const w = new World(5); if (filled) w.server.fill(7, { tasks: [task('t1')] }); w.server.workshop(7).personal = ANNA; const d = new Device(), p = new Window(w, ANNA, d, 'P');   // (not started: no account yet)
+    p.state.setSettings({ userName: 'Ich' }); for (const at of ['2026-12-28T10:00:00.000Z', '2026-12-29T10:00:00.000Z']) p.state.addEnergy({ at, wh: 500, pricePerKwh: 0.3, source: 'messung' }); await w.rest(3); p.start(); await w.rest(12);
+    assert.equal(p.state.energy.length, 2, 'nothing is replaced without a word'); assert.equal(p.app.cloud.internals.getSync().status, filled ? 'konflikt' : 'bereit');
+    if (!filled) { assert.equal(w.server.values(7, 'energy').length, 2); assert.equal(w.server.workshop(7).items.get('settings/u1')?.value?.userName, 'Ich', 'settings made without an account go along'); } }
+});
+await test('the account that leaves takes its own notes and its put-aside copy along, not those of another account', async () => {
+  const DEFEKT = '3druckwerkbank:echt:v1:defekt', aside = (uid) => `{"gehoert":{"u":${uid},"w":7},"state":{"tasks":[]}}`;
+  for (const all of [false, true]) { const { w, p, d, signOut, signIn, titles } = await world(); await signOut(); add(p, 'NUR HIER'); await w.rest(3); await signIn(BERT);
+    const notes = () => [...d.store.keys()].filter((k) => k.startsWith('3druckwerkbank:offen:')).length; assert.equal(notes(), 1, 'what Anna left here waits for her'); await signOut();
+    // (`false, BERT`: what the sign-out from a workshop of others and the deletion of the account do; `true`: "Kopie löschen")
+    d.store.set(DEFEKT, aside(BERT)); assert.ok(await p.app.cloud.clearDeviceCopy(all, BERT)); assert.equal(notes(), all ? 0 : 1, 'her note stays unless the person clears the device'); assert.equal(d.store.has(DEFEKT), false, 'his put-aside copy goes with him');
+    d.store.set(DEFEKT, aside(ANNA)); assert.ok(await p.app.cloud.clearDeviceCopy(all, BERT)); assert.equal(d.store.has(DEFEKT), !all, 'hers only when the person clears the device');
+    await signIn(ANNA); assert.deepEqual(titles(7), all ? ['t1', 't2'] : ['NUR HIER', 't1', 't2']); }
+  const fs = await import('node:fs'), cloud = fs.readFileSync(new URL('../src/lib/cloud.ts', import.meta.url), 'utf8');
+  assert.ok(!/clearDeviceCopy\(false\)|dropSyncMarks\(\)/.test(cloud) && /copyRemoved = await clearDeviceCopy\(false, account\?\.id\)/.test(cloud) && /dropSyncMarks\(account\.id\)/.test(cloud), 'sign-out and deleting the account name the account that leaves');
+});
 process.exit(bad ? 1 : 0);

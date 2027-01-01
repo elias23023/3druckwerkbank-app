@@ -44,7 +44,6 @@
 .m-hero { display: flex; gap: 12px; align-items: center; }
 .m-hero img { width: 96px; height: 96px; object-fit: contain; }
 .m-hero h2 { font-size: 22px; font-weight: 700; line-height: 1.1; }
-.m-ms { display: flex; flex-direction: column; gap: 6px; }
 .m-hours { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
 .m-hours > div { min-width: 52px; }
 .m-shell .input, .m-shell .select, .m-shell .textarea { font-size: 16px; padding: 10px 12px; }

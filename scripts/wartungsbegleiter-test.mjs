@@ -1,5 +1,6 @@
 // Isolated in-memory workshop. No account, external requests or printer data.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createServer } from 'vite';
 
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null },
@@ -39,6 +40,40 @@ try {
   assert.deepEqual(points, before);
   console.log('OK Wartung · Fristen, Sortierung, fehlendes Datum, Skip und geänderte Checkliste');
 
+  // the colour of the inner summary („Liste sichern oder einlesen“): the rule of the app must outweigh the look's rule for every
+  // summary of a panel (src/wasser/fachglas.css), or the line turns from warm to ink. A member of :is() carried that weight once.
+  {
+    const glieder = (s) => { const out = []; let tief = 0, ab = 0; for (let i = 0; i < s.length; i++) { if (s[i] === '(') tief++; else if (s[i] === ')') tief--; else if (s[i] === ',' && !tief) { out.push(s.slice(ab, i)); ab = i + 1; } } return [...out, s.slice(ab)].map(x => x.trim()); };
+    const schwerer = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    // [ids, classes, types]; :is() and :not() weigh as their heaviest member, :where() weighs nothing
+    const gewicht = (sel) => {
+      const w = [0, 0, 0]; let rest = sel;
+      for (let m; (m = /:(is|not|where)\(/.exec(rest));) {
+        let tief = 1, i = m.index + m[0].length; const ab = i;
+        while (tief) { if (rest[i] === '(') tief++; else if (rest[i] === ')') tief--; i++; }
+        if (m[1] !== 'where') glieder(rest.slice(ab, i - 1)).map(gewicht).sort(schwerer).at(-1).forEach((n, k) => { w[k] += n; });
+        rest = rest.slice(0, m.index) + ' ' + rest.slice(i);
+      }
+      rest = rest.replace(/\[[^\]]*\]/g, () => { w[1]++; return ' '; }).replace(/::[\w-]+/g, () => { w[2]++; return ' '; })
+        .replace(/#[\w-]+/g, () => { w[0]++; return ' '; }).replace(/[.:][\w-]+/g, () => { w[1]++; return ' '; });
+      w[2] += (rest.match(/[a-zA-Z][\w-]*/g) ?? []).length;
+      return w;
+    };
+    assert.deepEqual(gewicht('.pflegeplan :is(summary, .pflegeplan__teil strong, .link)'), [0, 2, 1]);
+    assert.deepEqual(gewicht('.pflegeplan :is(.x li[data-faellig="true"] span, summary, .link)'), [0, 3, 2]);
+    assert.deepEqual(gewicht(':root [data-wasser] :is(.druckprobe, .pflegeplan) summary'), [0, 3, 1]);
+    const regeln = (file) => [...fs.readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map(m => ({ sel: m[1].trim().replace(/\s+/g, ' '), body: m[2] }));
+    const farbe = /(^|[;\s])color\s*:/;
+    const warm = regeln('../src/styles/teile/wartungsbegleiter.css').filter(r => /color:\s*var\(--day-warm/.test(r.body) && glieder(r.sel).some(g => /summary/.test(g)));
+    assert.equal(warm.length, 1, 'one rule gives the summary its warm colour');
+    const look = fs.readdirSync(new URL('../src/wasser/', import.meta.url)).filter(f => f.endsWith('.css')).flatMap(f => regeln('../src/wasser/' + f))
+      .filter(r => farbe.test(r.body)).flatMap(r => glieder(r.sel)).filter(g => /\.pflegeplan\b(?!_)/.test(g) && /summary$/.test(g));
+    assert.ok(look.length >= 1, 'the look still has its colour rule for the summary of a panel');
+    for (const g of look) assert.ok(schwerer(gewicht(warm[0].sel), gewicht(g)) > 0, `„${warm[0].sel}“ must outweigh „${g}“`);
+    console.log('OK Farbe · die Zeile „Liste sichern oder einlesen“ bleibt warm: die Regel der App wiegt mehr als die des Looks');
+  }
+
   // (round 3) what a printer printed since a point was last done: hours, grams, share of a spool; no rule about when it is due
   {
     const { seitWartung, seitText } = await vite.ssrLoadModule('/src/lib/wartungsplan.ts');
@@ -61,6 +96,18 @@ try {
     assert.match(seitText(jung), /^seit dem Anlegen: 1 h · 15 g$/);
     assert.equal(seitText(seitWartung(neu, [alt, neu], [], 'a', now)), undefined);
     console.log('OK Seit dem letzten Mal · Stunden, Gramm und Rollenanteil je Wartungspunkt, ohne Regel für die Fälligkeit');
+    // the history of the device sheet says the same numbers, from the same function: a print cancelled after 3 h ran 3 h and took 40 g, but nothing came out
+    const { seitDem, seitDemText } = await vite.ssrLoadModule('/src/lib/wartungsplan.ts');
+    const ab = job(-60, { status: 'abgebrochen', startedAt: iso(-240), estimatedMinutes: 600, gramsUsed: 40 }), nur = seitDem([job(-5000), ab], 'a', now - 1000 * 60000, now);
+    assert.deepEqual(nur, { drucke: 0, gelungen: 0, minuten: 180, gramm: 40 });
+    assert.equal(seitDemText(nur), '3 h · 40 g');
+    assert.deepEqual(seitWartung(neu, [alt, neu], [job(-5000), ab], 'a', now).minuten, nur.minuten);
+    const drei = seitDem([...prints, ab, job(-400, { result: 'erfolg' }), job(-350, { result: 'nacharbeit' })], 'a', now - 1000 * 60000, now);
+    assert.deepEqual(drei, { drucke: 4, gelungen: 1, minuten: 420, gramm: 505 });
+    assert.equal(seitDemText(drei), '7 h · 505 g · 1 von 4 gelungen');
+    assert.equal(seitDemText(seitDem(prints, 'a', now - 5 * 60000, now)), 'noch nichts gedruckt');
+    assert.ok(!/druckStunden|\.reduce\(\(n, r\)/.test(fs.readFileSync(new URL('../src/forms/GeraetSheet.tsx', import.meta.url), 'utf8').split('const zuletzt')[1]), 'the device sheet adds up nothing itself');
+    console.log('OK Verlauf des Geräts · dieselbe Rechnung wie am Wartungspunkt, ein Abbruch zählt Stunden und Gramm, nicht als Druck');
   }
 
   const part = { name: 'Düse', ort: 'Regal 2', anzahl: 3, minimum: 1 };

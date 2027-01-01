@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { AmsFaecher } from '../ui/Fachwahl';
 import { WartungFeld } from '../ui/Wartung';
 import { druckhistorie } from '../lib/druckplan';
-import { geraetReiter } from '../lib/wartungsplan';
+import { geraetReiter, seitDem, seitDemText } from '../lib/wartungsplan';
 import { Druckertagebuch } from '../ui/Druckertagebuch';
 import { useBambu, bambuFor } from '../lib/bambu';
 import { Druckprobe } from '../ui/Druckprobe';
@@ -12,10 +12,9 @@ import { useStore, printProgress, printRemainingMin } from '../store';
 import { Sheet } from '../ui/Sheet';
 import { Field, Progress, Stat } from '../ui/Glass';
 import { CALIBRATIONS } from '../types';
-import { fmtDate, fmtDuration, fmtGrams, fmtNum, resultLabel } from '../lib/format';
+import { fmtDate, fmtDuration, fmtNum, resultLabel } from '../lib/format';
 import { useNow } from '../lib/time';
 import { DeviceIcon } from './GeraetForm';
-import { druckStunden } from '../lib/buchung';
 import { wieGemeldet } from '../lib/naechsterSchritt';
 import { laeufe } from '../lib/tagwerk';
 
@@ -30,7 +29,7 @@ export function GeraetSheet({ deviceId, reiter }: { deviceId: string; reiter?: '
   // (fix) the opening tab is decided ONCE: ticking the last due point (or midnight) must not flip the open sheet to another tab
   const [auto] = useState<GeraetTab>(() => reiter ?? geraetReiter(useStore.getState().devices.find((x) => x.id === deviceId), Date.now()));
   const [kal, setKal] = useState(false);
-  const d = s.devices.find((x) => x.id === deviceId); if (!d) return null;
+  const d = s.devices.find((x) => x.id === deviceId); if (!d) return null;   // (a device that is gone never gets here: the host says so, src/lib/bogenfort.ts)
   const t = Math.max(now.getTime(), Date.now());   // (the clock ticks every ten seconds: what was booked or ticked since then counts too)
   const job = wieGemeldet(s.prints, laeufe(s, t, bambu.devices)).find((p) => p.printerId === d.id && p.status === 'läuft');   // (while the printer still works on it there is no result to book)
   const verlauf = druckhistorie(s.prints, t, { printerId: d.id });
@@ -40,10 +39,8 @@ export function GeraetSheet({ deviceId, reiter }: { deviceId: string; reiter?: '
   const offen = d.maintenance.filter((m) => !m.done);
   const tabs = d.kind === 'werkzeug' ? [] : GERAET_TABS.filter((x) => x.v !== 'verlauf' || d.kind === 'drucker');
   const tab: GeraetTab = pick && tabs.some((x) => x.v === pick) ? pick : tabs.length ? auto : 'stand';
-  // what the printer did since its maintenance was last ticked (the totals of the idea „Druckertagebuch“)
+  // what the printer did since its maintenance was last ticked (the totals of the idea „Druckertagebuch“): reckoned in src/lib/wartungsplan.ts (`seitDem`)
   const zuletzt = d.maintenance.reduce((m, x) => Math.max(m, x.doneAt ? Date.parse(x.doneAt) || 0 : 0), 0);
-  const seit = zuletzt ? verlauf.rows.filter((r) => r.at >= zuletzt && r.result !== 'abgebrochen') : [];
-  const seitGut = seit.filter((r) => r.result === 'erfolg').length;
   const gedruckt = verlauf.rows.length - verlauf.counts.abgebrochen;
   const minuten = (n: number) => fmtNum(n, Number.isInteger(n) ? 0 : 1);
   return (
@@ -72,10 +69,10 @@ export function GeraetSheet({ deviceId, reiter }: { deviceId: string; reiter?: '
       </> : null}
       {tab === 'verlauf' ? <>
         {verlauf.rows.length === 0 ? <p className="small muted">Noch kein Druck auf diesem Drucker gebucht. Sobald du ein Ergebnis buchst, steht er hier.</p> : <>
-          <div className="grid3"><Stat value={gedruckt} label={gedruckt === 1 ? 'Druck' : 'Drucke'} /><Stat value={fmtDuration(verlauf.minutes)} label="Druckzeit laut Plan" /><Stat value={verlauf.success !== undefined ? `${verlauf.success} %` : '–'} label="gelungen" /></div>
-          {zuletzt ? <p className="small muted">Seit der letzten Wartung am {fmtDate(new Date(zuletzt).toISOString())}: {seit.length ? `${fmtDuration(seit.reduce((n, r) => n + druckStunden(r.job) * 60, 0))} · ${fmtGrams(seit.reduce((n, r) => n + Math.max(0, r.job.gramsUsed ?? (r.result === 'abgebrochen' ? 0 : r.job.gramsPlanned) ?? 0), 0))} · ${seitGut} von ${fmtNum(seit.length)} gelungen` : 'noch nichts gedruckt'}</p> : null}
+          <div className="grid3"><Stat value={gedruckt} label={gedruckt === 1 ? 'Druck' : 'Drucke'} /><Stat value={fmtDuration(verlauf.minutes)} label="Druckzeit" /><Stat value={verlauf.success !== undefined ? `${verlauf.success} %` : '–'} label="gelungen" /></div>
+          {zuletzt ? <p className="small muted">Seit der letzten Wartung am {fmtDate(new Date(zuletzt).toISOString())}: {seitDemText(seitDem(s.prints, d.id, zuletzt, t))}</p> : null}
           <Druckertagebuch d={d} prints={s.prints} now={t} />
-          <Field label="Letzte Drucke">{verlauf.rows.slice(0, 8).map(({ job: p, result }) => <div key={p.id} className="row small"><span className={`pill xs ${result === 'erfolg' ? 'pill--ok' : result === 'fehldruck' ? 'pill--bad' : 'pill--warn'}`}>{result === 'abgebrochen' ? 'abgebrochen' : result === 'offen' ? 'ohne Ergebnis' : resultLabel(result)}</span><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.finishedAt)}</span></div>)}{verlauf.rows.length > 8 ? <span className="xs muted">Alle {fmtNum(verlauf.rows.length)} stehen im Druckplan unter „Historie“.</span> : null}</Field>
+          <Field label="Letzte Drucke">{verlauf.rows.slice(0, 8).map(({ job: p, result }) => <div key={p.id} className="row small"><span className={`pill xs ${result === 'erfolg' ? 'pill--ok' : result === 'fehldruck' ? 'pill--bad' : 'pill--warn'}`}>{result === 'abgebrochen' ? 'abgebrochen' : result === 'offen' ? 'ohne Ergebnis' : resultLabel(result)}</span><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.finishedAt)}</span></div>)}{verlauf.rows.length > 8 ? <span className="xs muted">Alle {fmtNum(verlauf.rows.length)} stehen im Druckplan unter „Verlauf“.</span> : null}</Field>
         </>}
         {bd?.recent?.length ? <Field label="Letzte Aufträge (Bambu-Cloud)"><BambuAuftraege b={bambu} d={bd} printerId={d.id} /></Field> : null}
       </> : null}

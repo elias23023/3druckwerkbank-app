@@ -406,3 +406,15 @@ console.log('OK Gründe der Ablehnung als Sätze');
   stored = '{"rev":12}'; let tries = 0; assert.equal(keepRecord((t) => { tries += 1; room(5)(t); }, text, undefined), 'alt'); assert.equal(tries, 1); // without bases there is no second try
   console.log('OK Stand des Abgleichs bei vollem Speicher: ohne Ausgangsstände statt gar nicht, und nie entfernt');
 }
+
+// ---- every list of the store stands at every place that has to know it (docs/regeln/abgleich.md, "Eine neue Liste des Stores") ----
+{
+  const fs = await import('node:fs'); const { COLLECTIONS } = await import('../server/workshops.js'); const { LISTEN } = await import('../src/lib/dateiadressen.ts');
+  const soll = COLLECTIONS.filter((c) => c !== 'settings').sort(); const src = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const names = (text) => [...new Set([...text.matchAll(/['.]([a-z]+)\b/g)].map((m) => m[1]).filter((w) => soll.includes(w)))].sort();
+  assert.equal(soll.length, 9); assert.deepEqual(LISTEN.map(([c]) => c).sort(), soll, 'src/lib/dateiadressen.ts');
+  for (const [f, re] of [['src/store.ts', /const LISTEN = \[[^\]]*\]/], ['src/lib/live.ts', /const COLLS = \[[^\]]*\]/], ['src/lib/abgleichBasisWacht.ts', /const COLLS = \[[^\]]*\]/], ['src/lib/verbindung.ts', /const LISTEN: \[string, string, string\]\[\] = \[[\s\S]*?\n\];/], ['src/lib/cloud.ts', /const hasData = [^\n]*/]]) {
+    const m = re.exec(src(f)); assert.ok(m, `${f}: the list is not where it was`); assert.deepEqual(names(m[0]), soll, f);
+  }
+  console.log('OK jede Liste des Stores steht an allen Stellen, die sie kennen müssen (auch: was als Werkstatt mit Inhalt zählt)');
+}

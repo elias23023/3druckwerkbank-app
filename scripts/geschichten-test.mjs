@@ -2,7 +2,7 @@
 // The sync, told as stories (scripts/geschichten/): first the ones that once lost something, by hand and short, then a fixed portion of
 // random ones. Real store, real sync, no browser, no server, no waiting.   node scripts/geschichten-test.mjs [part of a title]
 // Another state of the repository: WURZEL=<copy> node scripts/geschichten-test.mjs
-import strict from 'node:assert/strict'; import { Device, Window, World } from './geschichten/welt.mjs'; import { play, project, spool, START, story, task } from './geschichten/stories.mjs';
+import strict from 'node:assert/strict'; import { Device, Window, World } from './geschichten/welt.mjs'; import { ACTIONS, LISTS, play, project, spool, START, story, task } from './geschichten/stories.mjs'; import { rng } from './geschichten/welt.mjs';
 /** (what comes out of a window has the arrays of its own sandbox) */
 const plain = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x))); const assert = { ok: strict.ok, equal: strict.equal, deepEqual: (a, b, m) => strict.deepEqual(plain(a), plain(b), m) };
 let n = 0, bad = 0; const only = process.argv[2];
@@ -148,4 +148,30 @@ await batch('three windows started together, 40 stories', 808, 847, { shared: tr
 const PRINTS = ['book', 'weigh', 'plan', 'begin', 'finish', 'cancel', 'change', 'colours', 'swap', 'correct', 'remove', 'past', 'clock', 'undo'];
 for (const seed of [20314, 20684, 21191, 21346, 21969]) await batch(`prints, two devices, seed ${seed}`, seed, seed, { only: PRINTS });
 for (const seed of [30151, 30786, 30817]) await batch(`prints, two windows, seed ${seed}`, seed, seed, { only: PRINTS, shared: true });
+// The pair a build before 31.12.2026 left behind (no mark in the workshop, none in the record, no bases; a spool says the text of its slot),
+// and the first start of this build comes without a network: what the reading rewrites is no change of this browser, whatever is done next.
+for (const note of [true, false]) await test(`a workshop stored by an older build, first opened offline, ${note ? 'the rewritten spool gets a note' : 'something else is changed'}: the booking of the other device stands`, async () => {
+  const w = new World(11), lists = START(), OLD = 'ams Slot 1'; lists.spools[0].location = OLD; lists.devices.find((d) => d.id === 'ams').slots[0].spoolId = 'r1'; w.server.fill(7, lists); w.server.workshop(7).personal = 1;
+  const dp = new Device(), phone = new Window(w, 1, dp, 'H'); phone.start(); await w.rest(10); phone.close(); await w.rest(2);
+  const KEY = '3druckwerkbank:echt:v1', REC = '3druckwerkbank:live', st = JSON.parse(dp.store.get(KEY).replace(/^\{"gehoert":\{[^{}]*\},/, '{')), sp = st.state.spools.find((x) => x.id === 'r1'); sp.location = OLD; dp.store.set(KEY, JSON.stringify(st));
+  const rec = JSON.parse(dp.store.get(REC)); rec.hashes['spools/r1'] = phone.app.cloud.internals.hash(JSON.stringify(sp)); delete rec.bases; delete rec.marke; dp.store.set(REC, JSON.stringify(rec)); w.server.workshop(7).items.get('spools/r1').value = plain(sp);
+  const desk = new Window(w, 1, new Device(), 'D'); desk.start(); await w.rest(10); desk.state.bookConsumption('r1', 100); await w.rest(5);
+  phone.offline = true; phone.reopen(); await w.rest(5); assert.equal(phone.app.live.waitingOnDevice(), 0, 'nothing waits after the reading alone');
+  if (note) phone.state.upsertSpool({ ...phone.state.spools.find((x) => x.id === 'r1'), notes: 'trocken lagern' }); else phone.state.addTask({ title: 'etwas anderes', kind: 'allgemein' });
+  await w.rest(5); phone.close(); await w.rest(2); phone.reopen(); await w.rest(3); assert.equal(phone.app.live.waitingOnDevice(), 1, 'one change waits, also after the next reload'); phone.goOnline(); await w.rest(20);
+  const r = w.server.values(7, 'spools').find((x) => x.id === 'r1'); assert.deepEqual([r.remainingGrams, r.handBookings?.length, r.notes, phone.state.spools.find((x) => x.id === 'r1').remainingGrams, desk.state.spools.find((x) => x.id === 'r1').remainingGrams], [4900, 1, note ? 'trocken lagern' : undefined, 4900, 4900]);
+});
+// What the store holds after a reload is, entry by entry, the text it held before: otherwise the reload alone makes "own changes" that win
+// over newer ones from the account (`normalizeState` filled in a field no action writes: the settings of every first browser of an account).
+await test('a reload alone changes no entry, whatever was done before, 12 stories', async () => {
+  const flat = (s) => new Map([...LISTS.flatMap((c) => (s[c] ?? []).map((x) => [`${c}/${x.id}`, JSON.stringify(x)])), ['settings', JSON.stringify(s.settings)]]);
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const w = new World(seed); if (seed % 4) w.server.fill(7, START()); w.server.workshop(7).personal = 1; const p = new Window(w, 1, new Device(), 'P'); p.start(); await w.rest(8);
+    const r = rng(seed * 31 + 7), names = Object.keys(ACTIONS).filter((k) => k !== 'undo');
+    for (let i = 0; i < 40; i += 1) { ACTIONS[names[Math.floor(r() * names.length)]][1](p.state, [0, 1, 2, 3].map(() => Math.floor(r() * 1e6)), w.t); await w.rest(r() < 0.3 ? 400 : 2); }
+    await w.rest(20); const before = flat(p.state); assert.equal(p.app.live.waitingOnDevice(), 0, `seed ${seed}: all of it is in the account`);
+    p.close(); await w.rest(2); p.load(); await w.rest(1); const after = flat(p.state);   // (loaded anew, the account not asked yet)
+    for (const [k, t] of before) assert.equal(after.get(k), t, `seed ${seed}: ${k}`); assert.equal(p.app.live.waitingOnDevice(), 0, `seed ${seed}: nothing waits after the reload`);
+  }
+});
 console.log(`${n} passed${bad ? `, ${bad} FAILED` : ''}`); process.exit(bad ? 1 : 0);

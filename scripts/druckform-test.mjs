@@ -1,6 +1,7 @@
 // The form "Druck planen" and the sheet of a print, without a browser (src/lib/druckform.ts):  node scripts/druckform-test.mjs
 import assert from 'node:assert/strict';
-import { belegt, druckstart, eingelegt, farbbild, feldzeit, formGrund, freieSpulen, knapp, offenerBedarf, teileGrund, teilzeile, vonFeldzeit, wahlfolge } from '../src/lib/druckform.ts';
+import fs from 'node:fs';
+import { belegt, dateiLiegt, druckstart, eingelegt, farbbild, feldzeit, formGrund, freieSpulen, knapp, nichtMehrZuAendern, offenerBedarf, teileGrund, teilzeile, vonFeldzeit, wahlfolge } from '../src/lib/druckform.ts';
 
 let n = 0; const test = (name, run) => { try { run(); n++; } catch (e) { console.error(`FEHLER: ${name}\n${e.message}`); process.exitCode = 1; } };
 const NOW = Date.parse('2026-12-31T18:00:00Z'), vor = (h) => new Date(NOW - h * 3600_000).toISOString();
@@ -84,4 +85,23 @@ test('a row whose spool was deleted says what it was, and may stay so', () => {
   const x = teilzeile({ material: 'PETG', colorHex: '#123456' }, 36); assert.deepEqual(x.weg, { material: 'PETG', colorHex: '#123456' }); assert.equal(teileGrund([x], [], true), ''); assert.equal(teilzeile({ spoolId: 'weiss', material: 'PLA' }, 1).weg, undefined); assert.equal(teilzeile({}, 1).weg, undefined);
 });
 test('more than 30 days is said, not planned', () => { assert.equal(formGrund({ name: 'x', printerId: 'x', teile: [{ spoolId: 'weiss', grams: 1 }], minutes: 50_000 }, 'reihe', [rolle('weiss')], NOW), 'Dauer zu lang'); });
+test('"Ändern" of a print that waits no more never becomes a form for a new print', () => {
+  const prints = [druck('a', { status: 'wartend' }), druck('b', { status: 'läuft' }), druck('c'), druck('d', { status: 'abgebrochen' })];
+  assert.equal(nichtMehrZuAendern(undefined, prints), undefined); assert.equal(nichtMehrZuAendern('a', prints), undefined);
+  assert.deepEqual(nichtMehrZuAendern('b', prints), { satz: 'Dieser Druck läuft schon.', da: true });   // (started on another device while the form was open)
+  assert.deepEqual(nichtMehrZuAendern('c', prints), { satz: 'Dieser Druck wartet nicht mehr.', da: true }); assert.deepEqual(nichtMehrZuAendern('d', prints), { satz: 'Dieser Druck wartet nicht mehr.', da: true });
+  assert.deepEqual(nichtMehrZuAendern('weg', prints), { satz: 'Diesen Druck gibt es nicht mehr.', da: false });   // ("Rückgängig", or removed elsewhere)
+  // the sheet asks it before it draws its form, so "In die Reihe legen" is never offered for the fields of the old print
+  const bogen = fs.readFileSync(new URL('../src/forms/NeuerDruckSheet.tsx', import.meta.url), 'utf8'), frage = bogen.indexOf('nichtMehrZuAendern(aendern, w.prints)');
+  assert.ok(frage > 0 && /if \(fort\) return/.test(bogen.slice(frage, frage + 120)) && frage < bogen.indexOf('buche.current = '), 'NeuerDruckSheet.tsx answers before it can book');
+});
+test('the print file lies at the project it was put to, not at the one chosen afterwards', () => {
+  const file = { name: 'Halter.gcode.3mf', size: 1200 }, A = { id: 'A', files: [] }, B = { id: 'B', files: [] };
+  assert.equal(dateiLiegt('A', A, file), true); assert.equal(dateiLiegt('A', B, file), false);   // (fetched from A or saved with plate 1 at A, then "Wofür?" B: it can be put there)
+  assert.equal(dateiLiegt(undefined, B, file), false); assert.equal(dateiLiegt('A', undefined, file), false);
+  assert.equal(dateiLiegt('A', { id: 'B', files: [{ name: 'Halter.gcode.3mf', size: 1200 }] }, file), true);   // (the same file is at B as well)
+  assert.equal(dateiLiegt(undefined, { id: 'B', files: [{ name: 'Halter.gcode.3mf', size: 999 }] }, file), false); assert.equal(dateiLiegt('B', B, undefined), true);
+  const bogen = fs.readFileSync(new URL('../src/forms/NeuerDruckSheet.tsx', import.meta.url), 'utf8'), datei = fs.readFileSync(new URL('../src/forms/useDruckdatei.ts', import.meta.url), 'utf8');
+  assert.ok(/liegt = dateiLiegt\(/.test(bogen) && /dd\.abgelegt\(p\.id\)/.test(bogen) && !/abgelegt\??: (boolean|true)/.test(datei), 'the form remembers WHERE the file lies, not only that it lies somewhere');
+});
 console.log(`druckform: ${n} Prüfungen bestanden`);

@@ -110,6 +110,14 @@ export function rollenvorschlag(spools: readonly Vorbild[], material?: string): 
   if (wort !== undefined && !l) return { material: material as string, brand: '', price: undefined, initialGrams: 1000 };
   return l ? { material: l.material || 'PLA', brand: l.brand ?? '', price: l.price, initialGrams: l.initialGrams > 0 ? l.initialGrams : 1000 } : { material: 'PLA', brand: '', price: undefined, initialGrams: 1000 };
 }
+/** What the weight of a spool still needs before it can be saved; '' when it stands there. A field that was emptied is unknown, and
+ *  the app makes up no grams: the kilo is a proposal when the form opens (`rollenvorschlag`), never a value put in behind one's back. */
+export const gewichtGrund = (initialGrams: unknown): string => (Number(initialGrams) >= 1 ? '' : 'Gewicht neu fehlt');
+/** Weight and rest as they are saved: the rest never above the weight and never below 0. Nothing while the weight is missing. */
+export function rollengewicht(initialGrams: unknown, remainingGrams: unknown): { initialGrams: number; remainingGrams: number } | undefined {
+  if (gewichtGrund(initialGrams)) return undefined;
+  const initial = Number(initialGrams); return { initialGrams: initial, remainingGrams: Math.min(initial, Math.max(0, Number(remainingGrams) || 0)) };
+}
 /** The makers in the workshop, the most used first: the suggestions of the field "Marke". */
 export function marken(spools: readonly { brand: string }[]): string[] {
   const n = new Map<string, number>(); for (const s of spools) { const b = s.brand?.trim(); if (b) n.set(b, (n.get(b) ?? 0) + 1); }

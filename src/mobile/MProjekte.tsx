@@ -45,7 +45,7 @@ export function MProjekte() {
             <div className="project-preview__body">
               <div className="row">
                 <b className="small">{p.name}</b>
-                {p.favorite && <span className="project-star">★</span>}
+                {p.favorite && <span className="project-star" role="img" aria-label="Favorit">★</span>}
               </div>
               <Progress value={p.progress} />
               <span className={stopped ? 'xs project-blocked' : 'xs muted'}>

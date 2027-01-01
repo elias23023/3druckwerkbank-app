@@ -1,6 +1,7 @@
 // node scripts/rollenform-test.mjs   drying profiles by material and the name of a spool without a name (src/lib/rollenform.ts),
 // without a browser. The list below is today's DRYING_PROFILES (src/types.ts); the test must not depend on its values.
-const { materialfamilie, trockenprofile, farbwort, rollenname, buchungsstand, rolleLeer, FARBKACHELN, farbeAusWort, rollenvorschlag, marken, eigenerName } = await import('../src/lib/rollenform.ts');
+const { materialfamilie, trockenprofile, farbwort, rollenname, buchungsstand, rolleLeer, FARBKACHELN, farbeAusWort, rollenvorschlag, marken, eigenerName, gewichtGrund, rollengewicht } = await import('../src/lib/rollenform.ts');
+import fs from 'node:fs';
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const P = ['PLA Basic', 'PLA Matte', 'PLA-CF', 'PETG Basic', 'PETG HF', 'PETG Matte', 'PETG-CF', 'TPU for AMS', 'Support For PLA/PETG'].map((name) => ({ name }));
@@ -45,4 +46,10 @@ ok('the next spool is like the one before; the first one is a kilo of PLA', J(ro
 ok('another material: maker and price of the last spool of THAT material, never of another one', J(rollenvorschlag([sp('a', 'x', { material: 'TPU', brand: 'SUNLU', price: 31.9, initialGrams: 500 }), sp('b', 'y')], 'tpu ')) === J({ material: 'TPU', brand: 'SUNLU', price: 31.9, initialGrams: 500 }) && J(rollenvorschlag([sp('b', 'y')], 'PLA')) === J({ material: 'PLA', brand: '', price: undefined, initialGrams: 1000 }), J(rollenvorschlag([sp('b', 'y')], 'PLA')));
 ok('the makers of the workshop, the most used first, none twice', J(marken([sp('a', ''), sp('b', '', { brand: 'eSUN' }), sp('c', '', { brand: 'eSUN ' }), sp('d', '', { brand: '' })])) === J(['eSUN', 'Extrudr']));
 ok('two black spools are told apart by their names', eigenerName('PLA Schwarz', []) === 'PLA Schwarz' && eigenerName('PLA Schwarz', [sp('a', 'PLA Schwarz')]) === 'PLA Schwarz #2' && eigenerName('PLA Schwarz', [sp('a', 'pla schwarz'), sp('b', 'PLA Schwarz #2')]) === 'PLA Schwarz #3' && eigenerName('PLA Schwarz', [sp('a', 'PLA Schwarz')], 'a') === 'PLA Schwarz');
+// the weight of a new spool is never made up: an emptied field ("Gewicht neu") is asked for, it does not become a kilo
+ok('an empty or zero weight is missing, and says so', [0, undefined, '', NaN, -5, 0.4].every((g) => gewichtGrund(g) === 'Gewicht neu fehlt') && gewichtGrund(1000) === '' && gewichtGrund(1) === '' && gewichtGrund(250.5) === '');
+ok('without a weight nothing is saved, never 1000 g', [0, undefined, NaN].every((g) => rollengewicht(g, 200) === undefined));
+ok('with a weight: the rest never above it, never below 0, an empty rest is 0', J(rollengewicht(750, 200)) === J({ initialGrams: 750, remainingGrams: 200 }) && J(rollengewicht(750, 900)) === J({ initialGrams: 750, remainingGrams: 750 }) && J(rollengewicht(750, -3)) === J({ initialGrams: 750, remainingGrams: 0 }) && J(rollengewicht(750, undefined)) === J({ initialGrams: 750, remainingGrams: 0 }));
+{ const form = fs.readFileSync(new URL('../src/forms/SpuleForm.tsx', import.meta.url), 'utf8');
+  ok('the form saves weights only through rollengewicht, and both of its buttons know the reason', !/\|\|\s*1000/.test(form) && !/initialGrams:\s*(initial|Math\.)/.test(form) && (form.match(/rollengewicht\(/g) ?? []).length === 2 && (form.match(/gewichtGrund\(/g) ?? []).length >= 2); }
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

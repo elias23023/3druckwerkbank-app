@@ -1,6 +1,7 @@
 import { inTagen } from '../lib/termin';
 import { wartungspunkte, wartungsseite } from '../lib/wartung';
 import { geraetename, MODELLE, neuesAms, type Bauart } from '../lib/geraeteform';
+import { STATUS_COLOR } from '../lib/geraetefarbe';
 import { useRef, useState } from 'react';
 import { useBambu } from '../lib/bambu';
 import { useStore } from '../store';
@@ -16,7 +17,6 @@ export const KIND_LABEL: Record<DeviceKind, string> = { drucker: 'Drucker', ams:
 export const STATUS_BY_KIND: Record<DeviceKind, Device['status'][]> = {
   drucker: ['bereit', 'wartung', 'offline'], ams: ['bereit', 'wartung', 'offline'], trockner: ['bereit', 'trocknet', 'wartung', 'offline'], werkzeug: ['verfügbar', 'im Einsatz', 'fehlt'],
 };
-export const STATUS_COLOR: Record<string, string> = { bereit: '#4ccf7a', druckt: '#7cc6ff', wartung: '#ffb547', offline: '#8a8f96', trocknet: '#ffbd6b', 'verfügbar': '#4ccf7a', 'im Einsatz': '#ffb547', fehlt: '#ff6b6b' };
 export function DeviceIcon({ kind, ...p }: { kind: DeviceKind; width?: number; height?: number; className?: string }) {
   return kind === 'ams' ? <ILayers {...p} /> : kind === 'werkzeug' ? <IWrench {...p} /> : kind === 'trockner' ? <IThermo {...p} /> : <IPrinter {...p} />;
 }

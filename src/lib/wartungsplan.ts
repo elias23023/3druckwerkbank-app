@@ -96,6 +96,30 @@ export function leseSicherung(text: string) {
   } catch { return null; }
 }
 
+/** What a printer did from a moment on (`seit` undefined: ever), from the booked prints: print hours and grams, also of a cancelled
+ *  print (no print that came out, but the printer ran and filament went through it). `drucke`: the ones that came out, `gelungen`:
+ *  those with the result "erfolg". The one place that adds this up: the points of the maintenance and the history of the device sheet. */
+export function seitDem(prints: readonly PrintJob[], printerId: string, seit: number | undefined, now: number) {
+  let minuten = 0, gramm = 0, drucke = 0, gelungen = 0;
+  for (const p of prints) {
+    const ab = p.status === 'abgebrochen';
+    if (p.printerId !== printerId || (p.status !== 'fertig' && p.status !== 'fehlgeschlagen' && !ab)) continue;
+    const at = Date.parse(p.finishedAt ?? '');
+    if (!Number.isFinite(at) || at > now || (seit !== undefined && at < seit)) continue;
+    if (!ab) drucke++;
+    if (p.status === 'fertig' && p.result === 'erfolg') gelungen++;
+    minuten += Math.round(druckStunden(p) * 60);
+    const g = p.gramsUsed ?? (ab ? 0 : p.gramsPlanned);
+    gramm += Number.isFinite(g) && g > 0 ? g : 0;
+  }
+  return { drucke, gelungen, minuten, gramm };
+}
+/** The words for it in the history of a printer: "3 h · 40 g · 1 von 2 gelungen"; a cancelled print alone has hours and grams, but nothing that came out. */
+export function seitDemText(s: ReturnType<typeof seitDem>) {
+  if (!s.drucke && !s.minuten && !s.gramm) return 'noch nichts gedruckt';
+  return `${fmtDuration(s.minuten)} · ${fmtGrams(s.gramm)}${s.drucke ? ` · ${fmtNum(s.gelungen)} von ${fmtNum(s.drucke)} gelungen` : ''}`;
+}
+
 /** What a printer did since a maintenance point was last done: print hours, grams and prints, from the booked prints.
  *  "Since": the moment the point it came from was ticked; else the moment the point was created (the app's ids carry
  *  it); else every print the workshop knows. Nothing here decides when a point is due. */
@@ -105,17 +129,7 @@ export function seitWartung(m: MaintenanceItem, items: readonly MaintenanceItem[
   const done = vor?.doneAt ? Date.parse(vor.doneAt) : NaN;
   const made = parseInt(m.id.replace(/^[a-z]+-/, '').slice(0, 8), 36);
   const seit = Number.isFinite(done) ? done : made > Date.UTC(2020, 0) && made <= now ? made : undefined;
-  let minuten = 0, gramm = 0, drucke = 0;
-  for (const p of prints) {
-    const ab = p.status === 'abgebrochen';   // (cancelled: no print that came out, but the printer ran and filament went through it)
-    if (p.printerId !== printerId || (p.status !== 'fertig' && p.status !== 'fehlgeschlagen' && !ab)) continue;
-    const at = Date.parse(p.finishedAt ?? '');
-    if (!Number.isFinite(at) || at > now || (seit !== undefined && at < seit)) continue;
-    if (!ab) drucke++;
-    minuten += Math.round(druckStunden(p) * 60);
-    const g = p.gramsUsed ?? (ab ? 0 : p.gramsPlanned);
-    gramm += Number.isFinite(g) && g > 0 ? g : 0;
-  }
+  const { drucke, minuten, gramm } = seitDem(prints, printerId, seit, now);
   return { seit, bekannt: Number.isFinite(done), drucke, minuten, gramm, rollen: gramm / ROLLE_G };
 }
 

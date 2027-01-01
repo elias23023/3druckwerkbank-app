@@ -7,7 +7,7 @@ import { fmtDuration, fmtGrams, fmtNum } from '../lib/format';
 import { trocknende } from '../lib/material';
 import { laeufe } from '../lib/tagwerk';
 import { useNow } from '../lib/time';
-import { aufDerBank, gewaehlterPlatz, werkbank, type Platz } from '../lib/werkbank';
+import { aufDerBank, gewaehlterPlatz, mitFrage, werkbank, type Platz } from '../lib/werkbank';
 import { printProgress, useStore } from '../store';
 import { AmsFeld } from '../ui/AmsFeld';
 import { BambuKarte, BambuNeu } from '../ui/BambuLive';
@@ -30,7 +30,7 @@ import { jetzigeRolle, rollenImDruck, rollenVon } from '../lib/druckteile.ts';
 export function Druck() {
   const now = useNow(10_000);   // (Runde 3, T9) percent and rest time of a print move every ten seconds
   const { devices, prints, spools, projects, settings, tasks } = useStore(useShallow((s) => ({ devices: s.devices, prints: s.prints, spools: s.spools, projects: s.projects, settings: s.settings, tasks: s.tasks })));
-  const a = useStore(useShallow((s) => ({ openSheet: s.openSheet, startNextPrint: s.startNextPrint, startReported: s.startReported, toast: s.toast, toggleTask: s.toggleTask })));
+  const a = useStore(useShallow((s) => ({ openSheet: s.openSheet, startNextPrint: s.startNextPrint, toggleTask: s.toggleTask })));
   const [ansicht, setAnsicht] = useState<Planansicht>('plan');
   // A pick by hand holds until another result falls due: the world follows the print that needs the person.
   const [pick, setPick] = useState<{ id: string; due: number } | undefined>();
@@ -67,7 +67,7 @@ export function Druck() {
 
   // maintenance stands on its device; the tile then says something else in its line about now
   const pflege = useMemo(() => new Map(devices.flatMap((d) => { const z = d.kind === 'drucker' || d.kind === 'trockner' ? pflegezeile(d, jetzt) : undefined; return z ? [[d.id, z] as const] : []; })), [devices, jetzt]);
-  const plaetze = zeigen.map((p) => ohneWartung(p, pflege.get(p.id), devices.find((d) => d.id === p.id), plan.queue.find((q) => q.job.id === p.printId)?.job));
+  const plaetze = zeigen.map((p) => ohneWartung(mitFrage(p, druckfragen.some((f) => f.g.printerId === p.id)), pflege.get(p.id), devices.find((d) => d.id === p.id), plan.queue.find((q) => q.job.id === p.printId)?.job));
   const bilder = new Map(gemeldet.flatMap((x): [string, string][] => { const d = printers.find((y) => bambuFor(bambu, y)?.id === x.id), url = coverUrl(bambu, x.job); return d && url ? [[d.id, url]] : []; }));
   const trocknet = useMemo(() => [...trocknende(tasks).values()], [tasks]), erster = devices.find((d) => d.kind === 'trockner')?.id;
   const trockner = devices.filter((d) => d.kind === 'trockner').map((d) => trocknerplatz(d, trocknet, spools, d.id === erster, jetzt));
@@ -82,12 +82,11 @@ export function Druck() {
   const klima = ams ? bambuFor(bambu, devices.find((d) => d.id === ams.parentId))?.live?.ams?.[0] : undefined;
 
   // The ONE thing to do at a printer. A start entered here records the print, it never sends a command to a printer.
-  // (the question stands below for the chosen printer only: the tile of another one leads to its own)
+  // (the question stands below for the chosen printer only: the tile of another one leads to its own. A tile with a question never
+  // enters a start itself, `mitFrage`: the print the printer works on is named by the answer, not by the head of the queue)
   const offeneFrage = (p: Platz) => p.tat === 'geraet' && p.id !== platz?.id && druckfragen.some((f) => f.g.printerId === p.id);
   const tun = (p: Platz) => {
-    const f = druckfragen.find((x) => x.g.printerId === p.id);
-    if (p.tat === 'start' && f && p.printId) { const r = a.startReported(p.printId, f.g); if (!r.ok && r.error) a.toast(r.error); }   // (it runs already: with the start the printer reports)
-    else if (p.tat === 'start') a.startNextPrint(p.id);
+    if (p.tat === 'start') a.startNextPrint(p.id);
     else if (offeneFrage(p)) setPick({ id: p.id, due: dueCount });
     else if (p.tat === 'geraet') a.openSheet({ kind: 'geraet', deviceId: p.id });
     else if (p.tat === 'planen') a.openSheet({ kind: 'neuerDruck', printerId: p.id });

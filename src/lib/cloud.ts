@@ -8,7 +8,7 @@
  * chosen at build time with VITE_API. The variable switches nothing any more; the git history has the old way.)
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { abgleichBeleg, flushStore, setAnderesFenster, storeWriteFailed, useStore } from '../store';
+import { abgleichBeleg, flushStore, pruefsumme, setAnderesFenster, storeWriteFailed, useStore } from '../store';
 import { dropNotes, followed } from './abgleichNotiz';
 import { dropNotice, offer } from './notice';
 import { heardServer } from './serverzeit';
@@ -138,15 +138,20 @@ function sayAway() {
 
 // ---- can the server be reached ----
 // A server that does not answer is asked again after 3, 10, then every 30 s, at once when the browser comes back online and when
-// the tab is looked at again. Until it answers nobody counts as signed out: `user` stays what it was (null at the start), `last`
-// names the account that was signed in here.
+// the tab is looked at again. A tab nobody looks at does not ask (like every other beat of the app): left open in the background
+// it would ask day and night. Somebody signed in hears of the server through the sync (`found`). Until it answers nobody counts
+// as signed out: `user` stays what it was (null at the start), `last` names the account that was signed in here.
 const LADDER = [3_000, 10_000, 30_000];
 let healthTry = 0; let healthTimer: ReturnType<typeof setTimeout> | null = null;
 let asking: Promise<void> | null = null; let asked = false;
+/** (a test that loads this file without a browser has a window of its own making, but no document) */
+const unseen = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 function askAgainLater() {
-  if (healthTimer || auth.reach === 'ohne') return;
-  healthTimer = setTimeout(() => { healthTimer = null; void askHealth(); }, LADDER[Math.min(healthTry, LADDER.length - 1)]); healthTry += 1;
+  if (healthTimer || auth.reach === 'ohne' || unseen()) return;
+  healthTimer = setTimeout(() => { healthTimer = null; if (!unseen()) void askHealth(); }, LADDER[Math.min(healthTry, LADDER.length - 1)]); healthTry += 1;
 }
+/** The tab is looked at again: the question that rested is asked now. */
+const seenAgain = () => { if (asked && auth.reach === 'weg' && !unseen()) void askHealth(); };
 /** A call got no answer of the server. */
 function lost() { if (auth.reach === 'ohne') return; if (auth.reach !== 'weg') setAuth({ reach: 'weg' }); askAgainLater(); }
 /** A call of the running sync was answered: the server is there again (who is signed in is known already). Without a user only /health can say so. */
@@ -208,8 +213,8 @@ if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', (e) => { if (emptied || !storeWriteFailed || allInAccount()) return; flushStore(true); if (storeWriteFailed) e.preventDefault(); });
   window.addEventListener('online', () => { if (asked && auth.reach === 'weg') void askHealth(); });
   window.addEventListener('offline', () => { if (asked) void askHealth(); }); // the browser says so before any call of the sync fails: ask, so the sign shows it at once (a server on this very machine still answers)
-  // (a test that loads this file without a browser has a window of its own making, but no document)
-  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (asked && auth.reach === 'weg' && document.visibilityState === 'visible') void askHealth(); });
+  // (`pageshow`: a page that comes back out of the browser's memory is not told by every browser that it is seen again)
+  if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', seenAgain); window.addEventListener('pageshow', seenAgain); }
   // Another tab of this browser forgot the account („Abmelden“, „Konto löschen“, the private site emptied the browser). This tab
   // must not go on as if nothing had happened: an answer of /health that is on its way names the account again (`era`), and on
   // the private site this tab still holds the workshop and would store it again with the next change. Private site (or not
@@ -315,14 +320,19 @@ export function saveWarning(): string | null {
 const LIVE_META = '3druckwerkbank:live'; // the record of the sync: which workshop the copy in this browser belongs to. Removed through `dropSyncMarks` only
 const ECHT_KEY = '3druckwerkbank:echt:v1';
 const MERK_KEY = '3druckwerkbank:einlesen'; // the same key as in src/lib/dateienZurueck.ts: which files of a backup are stored already
-/** The copy in this browser belongs to no account any more: the record of the sync goes, the mark in the stored workshop, and what closed windows had left to send (src/lib/abgleichNotiz.ts). */
-function dropSyncMarks() {
-  dropNotes(); abgleichBeleg.setze(null); shown = null; setOnlyInAccount(null);
+/**
+ * The copy in this browser belongs to no account any more: the record of the sync goes, the mark in the stored workshop, and what closed windows had left to send (src/lib/abgleichNotiz.ts).
+ * `konto`: the account that leaves. What ANOTHER account left here unsent waits for its own sign-in (`keepUnsent`, src/lib/live.ts) and stays; without it (the person takes the copy off the device) all of it goes.
+ */
+function dropSyncMarks(konto?: number) {
+  dropNotes(konto === undefined ? undefined : (n) => n.userId !== konto); abgleichBeleg.setze(null); shown = null; setOnlyInAccount(null);
   if (!isDemo) return;
   try { localStorage.removeItem(LIVE_META); const t = localStorage.getItem(ECHT_KEY); if (t && gehoert(t)) localStorage.setItem(ECHT_KEY, ohneMarke(t)); } catch { /* no storage */ }
 }
 /** The record the live sync left here: it names the account (and the workshop) the copy in this browser belongs to. */
 const copyMark = (): { userId?: unknown; wid?: unknown } | null => { try { return JSON.parse(localStorage.getItem(LIVE_META) ?? 'null') as { userId?: unknown; wid?: unknown } | null; } catch { return null; } };
+/** What „Bereich zurücksetzen“ put aside after a crash (src/ui/ErrorBoundary.tsx) is a whole workshop as well, with whose it was in front: it goes with the copy. `konto`: only when it is that account's. */
+function dropBrokenCopy(konto?: number) { try { const k = `${ECHT_KEY}:defekt`, t = localStorage.getItem(k); if (t !== null && (konto === undefined || gehoert(t)?.u === konto)) localStorage.removeItem(k); } catch { /* no storage */ } }
 let copyRemoved = false;
 let leaving = false; // the account is being deleted: the server reports its workshops as gone while it works, the live sync must not start anew
 /**
@@ -343,12 +353,12 @@ async function foreignCopy(): Promise<boolean> {
  * workshop as deletions, see `open` in src/lib/live.ts). Only without a session: a running sync would carry the empty state on.
  * `all`: the place, the other settings, the weather and the backup copy go too; the look (light or dark, motion) stays.
  * Without `all` the own settings stay (they are the member's, not the workshop's); with the example open the whole stored text of
- * "Meine Werkstatt" goes, settings and drafts included.
+ * "Meine Werkstatt" goes, settings and drafts included. `konto` (without `all`): the account that left, whose notes and put-aside copy go with it.
  */
-export async function clearDeviceCopy(all = true): Promise<boolean> {
+export async function clearDeviceCopy(all = true, konto?: number): Promise<boolean> {
   if (auth.user) return false;
   if (liveLoaded) { try { (await liveMod()).stop(); } catch { /* nothing runs */ } }
-  dropSyncMarks(); try { if (all) for (const k of [META_KEY, ...backupKeys(), KONTO_KEY, MERK_KEY]) localStorage.removeItem(k); } catch { /* no storage */ }
+  dropSyncMarks(all ? undefined : konto); dropBrokenCopy(all ? undefined : konto); try { if (all) for (const k of [META_KEY, ...backupKeys(), KONTO_KEY, MERK_KEY]) localStorage.removeItem(k); } catch { /* no storage */ }
   if (all && auth.last) setAuth({ last: null });
   if (isDemo) { try { localStorage.removeItem(ECHT_KEY); } catch { /* no storage */ } return true; } // the example is open: the other workspace is only a stored text
   const s = useStore.getState(); const empty = makeEmptySeed();
@@ -388,15 +398,14 @@ export async function deleteAccount(password: string): Promise<{ private: boolea
   const weg = kopieNachAbmelden(!!r.private, foreign);
   if (weg === 'alles') { leavePrivate(); return { private: true, foreign }; }
   await forgetFiles();
-  dropSyncMarks(); try { for (const k of [META_KEY, MERK_KEY, `3druckwerkbank:werkstatt:${account.id}`]) localStorage.removeItem(k); } catch { /* no storage */ }
-  if (weg === 'fremde') await clearDeviceCopy(false);
+  dropSyncMarks(account.id); try { for (const k of [META_KEY, MERK_KEY, `3druckwerkbank:werkstatt:${account.id}`]) localStorage.removeItem(k); } catch { /* no storage */ }
+  if (weg === 'fremde') await clearDeviceCopy(false, account.id);
   return { private: false, foreign };
 }
 
-/** Asks before a sign-out that would lose something. The account sheet passes its own question inside the sheet; without one the browser asks. */
+/** Asks before a sign-out that would lose something. Every caller passes the question of its own sheet: never a dialog of the browser. */
 export type SignOutAsk = (reason: string, everywhere: boolean) => boolean | Promise<boolean>;
-const browserAsk: SignOutAsk = (reason, everywhere) => window.confirm(`${reason}\n\nTrotzdem ${everywhere ? 'auf allen Geräten ' : ''}abmelden?`);
-async function endSession(everywhere: boolean, ask: SignOutAsk = browserAsk) {
+async function endSession(everywhere: boolean, ask: SignOutAsk) {
   const account = auth.user;
   await flushSync();
   // (compared by the account, not by the object: a question to /health that is answered meanwhile brings a new object for the same account)
@@ -435,7 +444,7 @@ async function endSession(everywhere: boolean, ask: SignOutAsk = browserAsk) {
   if (weg === 'alles') leavePrivate(); else {
     await forgetFiles();
     if (weg === 'fremde') {
-      copyRemoved = await clearDeviceCopy(false);
+      copyRemoved = await clearDeviceCopy(false, account?.id);
       if (copyRemoved && account) { try { localStorage.removeItem(`3druckwerkbank:werkstatt:${account.id}`); } catch { /* no storage */ } } // the next sign-in opens the own workshop, where local entries are taken over or the user chooses
     }
   }
@@ -443,8 +452,8 @@ async function endSession(everywhere: boolean, ask: SignOutAsk = browserAsk) {
 }
 /** What the sign-out that just ended has to say (once, as a hint). */
 export const signOutNote = (everywhere = false) => (everywhere ? 'Auf allen Geräten abgemeldet.' : 'Abgemeldet.') + (copyRemoved ? ' Die Kopie der fremden Werkstatt ist von diesem Gerät entfernt.' : '');
-export const signOut = (ask?: SignOutAsk) => endSession(false, ask);
-export const signOutEverywhere = (ask?: SignOutAsk) => endSession(true, ask);
+export const signOut = (ask: SignOutAsk) => endSession(false, ask);
+export const signOutEverywhere = (ask: SignOutAsk) => endSession(true, ask);
 
 /** Google Identity Services laden und den offiziellen Knopf in ein Element rendern. */
 export function renderGoogleButton(el: HTMLElement, clientId: string, onCredential: (c: string) => void): () => void {
@@ -471,13 +480,14 @@ export function useSyncState(): SyncState { return useSyncExternalStore((l) => {
 
 const META_KEY = '3druckwerkbank:cloud'; // the record of the old PHP sync (one stored state per account): never written any more, only removed where the copy on this device goes
 const BACKUP_KEY = '3druckwerkbank:echt:sicherung';
-const hash = (str: string): string => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return `${(h >>> 0).toString(36)}.${str.length}`; };
+const hash = pruefsumme;
 
 function snapshot(): PersistedState {
   const s = useStore.getState();
   return { version: 1, seededAt: s.seededAt, projects: s.projects, devices: s.devices, spools: s.spools, tasks: s.tasks, prints: s.prints, reports: s.reports, appointments: s.appointments, shopping: s.shopping, settings: s.settings, energy: s.energy };
 }
-const hasData = (s: PersistedState | null | undefined) => !!s && [s.projects, s.spools, s.prints, s.tasks, s.devices, s.reports, s.appointments, s.shopping].some((a) => Array.isArray(a) && a.length > 0);
+/** Every list of the store (docs/regeln/abgleich.md: a new one belongs here too, or a workshop that holds nothing else is replaced at the sign-in without a question and without a copy). */
+const hasData = (s: PersistedState | null | undefined) => !!s && [s.projects, s.spools, s.prints, s.tasks, s.devices, s.reports, s.appointments, s.shopping, s.energy].some((a) => Array.isArray(a) && a.length > 0);
 const counts = (s: PersistedState, updatedAt?: string | null): SyncCounts => ({ projects: (s.projects ?? []).filter((p) => !p.deletedAt).length, spools: (s.spools ?? []).length, devices: (s.devices ?? []).length, updatedAt: updatedAt ?? undefined });
 type Place = { userId: number; wid: number };
 let place: Place | null = null; // account and workshop that src/lib/live.ts has opened

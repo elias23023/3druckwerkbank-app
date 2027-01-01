@@ -12,6 +12,8 @@
 #   differ: a known hole in an old package is a warning, not a stop (an old commit always has some, and the evening something is
 #   broken is no time to repair a script), and the version of the pictures is raised, so browsers that already hold the newer
 #   pictures under the old address fetch the right ones.
+#   WERKBANK_NOTAUSGANG=1 in front: the archive carries docs/pwa-notausgang-sw.js in place of the built sw.js (docs/PWA.md,
+#   „Notausgang“: a service worker that holds visitors on a broken state). Its copy is kept as <build id>-notausgang.zip.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$PWD"; PAKETE="${WB_PAKETE:-$REPO/reference/pakete}"; WEG=''; TMP=''; META=''
@@ -22,7 +24,7 @@ if [ "${1:-}" = --live ]; then
   echo "$NAME" > "$PAKETE/LIVE"; echo "Auf der Hauptseite läuft: $NAME (bleibt aufbewahrt)"; exit 0
 fi
 if [ "${1:-}" = --rueckweg ]; then
-  WEG="$(git rev-parse --verify --short "${2:?Commit fehlt, z. B. --rueckweg e18af30}^{commit}")"; shift 2
+  WEG="$(git rev-parse --verify --short "${2:?Commit fehlt, z. B. --rueckweg 733f952}^{commit}")"; shift 2
   TMP="$(mktemp -d)"; git clone -q --shared --no-checkout "$REPO" "$TMP/repo"; git -C "$TMP/repo" -c advice.detachedHead=false checkout -q "$WEG"
 fi
 OUT="$(realpath -m "${1:-app.zip}")"
@@ -41,6 +43,12 @@ rm -rf server/public && cp -r dist server/public && rm -rf server/public/api # (
 if grep -q "= 'wolken';" src/scene/looks.ts; then find server/public/img -maxdepth 1 -regextype posix-extended -regex '.*/landschaft-(fruehling|sommer|herbst|winter)-[^/]*' -delete
 else find server/public/img -maxdepth 1 -name 'landschaft-wolken-*' -delete; fi
 node scripts/check-hintergruende.mjs server/public
+# the emergency exit of the service worker, from THIS folder (an older commit taken with --rueckweg may not have it). It has to
+# happen here: the copy of dist/ above replaces whatever was laid into server/public by hand. The server reads the version of the
+# pictures out of sw.js (server/index.js, IMG_V; without it a picture asked for with an old version would be kept for a year):
+# that one line of the built worker goes along as a comment. A build without it (an old commit) gets none.
+NOT=''; if [ "${WERKBANK_NOTAUSGANG:-}" = 1 ]; then NOT=-notausgang; cp "$REPO/docs/pwa-notausgang-sw.js" server/public/sw.js
+  { grep -o "const IMG_VERSION = '[^']*'" dist/sw.js || true; } | head -1 | sed 's|^|// |' >> server/public/sw.js; fi
 # no PHP (the old way is gone from the tree; the look stays as a guard), no settings, no maps (public/.htaccess has always been in the archive and stays: what the web
 # server in front makes of it on Hostinger is not known, so nothing changes there)
 BAD="$(find server/public \( -name '*.php' -o -name '.env*' -o -name '*.map' \) | head -5)"
@@ -76,6 +84,7 @@ echo "Paket: $OUT ($(du -h "$OUT" | cut -f1)), Stand $STAND, Programm $(ls serve
 # The way back after a bad deploy: a copy of every finished archive stays under reference/pakete/ (not in git). Upload the previous
 # one, build, clear the cache: no need to find the commit and build it again. The name says when an archive only starts on the staging site.
 [ -z "$WEG" ] || ENDUNG=-rueckweg
+ENDUNG="$NOT$ENDUNG" # never under the name of the ordinary archive of the same build
 if [[ "$STAND" =~ ^[A-Za-z0-9._+-]+$ ]]; then
   mkdir -p "$PAKETE"; KOPIE="$PAKETE/$STAND$ENDUNG.zip"
   [ "$OUT" -ef "$KOPIE" ] || cp -f "$OUT" "$KOPIE"
@@ -85,3 +94,4 @@ if [[ "$STAND" =~ ^[A-Za-z0-9._+-]+$ ]]; then
   [ -n "$LIVE" ] || echo "Hinweis: Welches Paket auf der Hauptseite läuft, ist nicht vermerkt (bash scripts/paket.sh --live <kennung>); ohne den Vermerk kann es hier verschwinden." >&2
 else echo "Hinweis: keine Kennung in server/public/index.html, deshalb keine Kopie unter reference/pakete." >&2; fi
 echo "passt für: $ZIEL$([ "$ZIEL" = Baustelle ] && echo ' (auf der Hauptseite startet dieses Paket nicht)' || true)"
+[ -z "$NOT" ] || echo "ACHTUNG: Dieses Paket trägt den Notausgang statt des Service Workers (docs/PWA.md). Danach wieder ein Paket ohne WERKBANK_NOTAUSGANG einspielen."

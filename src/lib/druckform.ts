@@ -99,6 +99,25 @@ export function belegt(printerId: string, prints: readonly PrintJob[], name: str
   const b = bis(p); return b ? `Auf ${name} läuft noch „${p.name}“, ${b}` : `Auf ${name} fehlt noch das Ergebnis von „${p.name}“`;
 }
 
+/**
+ * "Ändern" was opened for a waiting print, and it waits no more (started on another device, taken out of the queue, "Rückgängig").
+ * The form must not go on as one for a new print: its button would plan the same print a second time. What it says instead, and
+ * whether the print is still there to be looked at; undefined while it waits (and for a form that changes nothing).
+ */
+export function nichtMehrZuAendern(aendern: string | undefined, prints: readonly Pick<PrintJob, 'id' | 'status'>[]): { satz: string; da: boolean } | undefined {
+  if (!aendern) return undefined;
+  const p = prints.find((x) => x.id === aendern);
+  if (!p) return { satz: 'Diesen Druck gibt es nicht mehr.', da: false };
+  return p.status === 'wartend' ? undefined : { satz: p.status === 'läuft' ? 'Dieser Druck läuft schon.' : 'Dieser Druck wartet nicht mehr.', da: true };
+}
+/**
+ * Does the print file lie at the chosen project? `abgelegt`: the project it was put to, or fetched from, in this form. Another
+ * project chosen since: it does not lie there, unless a file of the same name and size does.
+ */
+export function dateiLiegt(abgelegt: string | undefined, projekt: { id: string; files: readonly { name: string; size?: number }[] } | undefined, file: { name: string; size: number } | undefined): boolean {
+  return !!projekt && (abgelegt === projekt.id || (!!file && projekt.files.some((x) => x.name === file.name && x.size === file.size)));
+}
+
 export interface Druckeingabe { name: string; printerId: string; teile: readonly Teilzeile[]; minutes?: number; ende?: string; ergebnis?: Ausgang | null }
 /** The one thing that is missing before the button works; '' when nothing is. In the order of the form. */
 export function formGrund(d: Druckeingabe, wann: Wann, spools: readonly Pick<Spool, 'id' | 'emptiedAt'>[], now: number, besetzt?: string): string {

@@ -56,6 +56,13 @@ export function rueckblick(now: Date): { year: number; wende: boolean } | undefi
   if (m === 0 && d <= 6) return { year: now.getFullYear() - 1, wende: d === 1 };
   return undefined;
 }
+/** The book of `year` is open on `now`: is that the picture the start page announces these days? Only then the device notes
+ *  it as seen. The book of another year, or any book outside the days of looking back, says nothing about the picture to come. */
+export const merktBild = (year: number, now: Date): boolean => rueckblick(now)?.year === year;
+/** A note read back on `now` can only be true once its year was looked back on, from 27 December of that year. A note for a
+ *  later year was left by the book of the new year, opened before merktBild was asked: it would silence the picture at that
+ *  year's end. src/ui/Startsatz.tsx does not count it and takes it away. */
+export const merkerGilt = (year: number, now: Date): boolean => now.getTime() >= new Date(year, 11, 27).getTime();
 
 /** What to do before a start that is possible but not without a remark (the reasons of druckplan). */
 const VORHER: Record<string, string> = { 'Keine Rolle zugeordnet': ' Noch ist ihm keine Rolle zugeordnet.', 'Wartung überfällig': ' Vorher ist die Wartung dran.' };

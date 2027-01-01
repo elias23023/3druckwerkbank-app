@@ -11,10 +11,11 @@
 import type { Device, PrintJob, PrintPart, Spool } from '../types';
 import type { BambuDevice, BambuJob, BambuTray } from './bambu';
 import { auftraegeVon, mitAuftraegen } from './druckgrund.ts';
-import { mitTeilen, teileVon } from './druckteile.ts';
+import { mitTeilen, teileAusAuftrag, teileVon } from './druckteile.ts';
 import { trayOrt } from './bambuRollen.ts';
 import { fmtGrams, fold, klarname, ohneEndung, tagUhr } from './format.ts';
 import { kurzeDauer, laeufe } from './tagwerk.ts';
+import { zuLang } from './zahl.ts';
 
 const MIN = 60_000, STUNDE = 60 * MIN;
 const ms = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isFinite(t) ? t : undefined; };
@@ -163,4 +164,20 @@ export const satz = (g: Meldedruck): string => (g.name ? `${g.drucker} druckt �
 export function angaben(g: Meldedruck, now: number): string[] {
   const n = g.teile.reduce((s, x) => s + x.grams, 0);
   return [g.start === undefined ? 'Start unbekannt, zählt ab jetzt' : `Start ${g.etwa ? 'etwa ' : ''}${tagUhr(g.start, now)}`, g.pause ? `pausiert, danach noch ${kurzeDauer((g.ende - now) / MIN)}` : `fertig ${tagUhr(g.ende, now)}`, g.gramm ? fmtGrams(n) : 'Gramm meldet der Drucker nicht'];
+}
+
+// ---- a job of the cloud's list that is over, for the inbox ----
+/**
+ * A job of "Letzte Aufträge" as the print that goes into the inbox (`importPrint`), or what the cloud does not say about it.
+ * Nothing is made up: the end is the one the cloud names, the time is its own, else from its start to its end, and a result stands
+ * only where the cloud's status is one the app knows (2 done, 3 not done). A print cannot hold "unknown" for its end or its time, so
+ * a job without one of them is not taken over (`fehlt`). Neither is one without a number or one that still runs (nothing at all).
+ */
+export function druckAusAuftrag(j: BambuJob, printerId: string): { druck?: Omit<PrintJob, 'queueOrder'>; fehlt?: 'ende' | 'dauer' } {
+  if (!j.id || j.status === 4) return {};
+  const bis = ms(j.end), von = ms(j.start); if (bis === undefined) return { fehlt: 'ende' };
+  const minuten = j.minutes !== undefined && j.minutes >= 1 ? Math.round(j.minutes) : von !== undefined && bis > von ? Math.max(1, Math.round((bis - von) / MIN)) : undefined;
+  if (minuten === undefined || zuLang(minuten)) return { fehlt: 'dauer' };
+  return { druck: { id: auftragId(j.id), printerId, name: j.title ?? 'Druck', kind: 'final', status: 'fertig', ...(j.status === 2 ? { result: 'erfolg' as const } : j.status === 3 ? { result: 'fehldruck' as const } : {}), estimatedMinutes: minuten, startedAt: j.start, finishedAt: j.end,
+    gramsPlanned: Math.round(j.grams ?? 0), gramsUsed: j.grams !== undefined ? Math.round(j.grams) : undefined, ...teileAusAuftrag(j.filaments), imported: true, notes: mitAuftraegen({}, [j.id]) } };
 }

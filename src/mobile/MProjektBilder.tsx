@@ -1,6 +1,6 @@
 // Parts of the opened project on the phone (MProjekt in Mobile.tsx): the island by day and by night, the camera button
 // and the card „Bilder“. Sizes and layout: src/styles/runde/handy-projekt.css.
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useStore } from '../store';
 import { useNow } from '../lib/time';
 import { todayDaily } from '../lib/weather';
@@ -65,14 +65,14 @@ const KLEINE = 4;   // small pictures under the large one
 /** The card „Bilder“ of the opened project (only when there are some): the newest one large, the others small under it.
  *  A tap opens the files of the project. */
 export function MProjektBilder({ p }: { p: Project }) {
-  const openSheet = useStore((st) => st.openSheet), bilder = bilderVon(p), [gross, ...weitere] = bilder;
+  const openSheet = useStore((st) => st.openSheet), bilder = bilderVon(p), [gross, ...weitere] = bilder, kopf = useId();
   const zeigen = () => openSheet({ kind: 'projektDetail', projectId: p.id, tab: 'dateien' });
   const rest = weitere.length > KLEINE ? weitere.length - (KLEINE - 1) : 0;
   const bild = (f: Project['files'][number], klasse: string) => <button key={f.id} type="button" className={`thumb m-bild${klasse}`} onClick={zeigen} aria-label={`Bild ${f.name} bei den Dateien zeigen`}><img src={f.dataUrl} alt="" loading="lazy" decoding="async" /></button>;
   return (
-    <section className="glass m-card m-bilder-karte">
+    <section className="glass m-card m-bilder-karte" aria-labelledby={kopf}>
       {/* (Runde 3) the whole head is the button, as in every card of the phone (Card in Mobile.tsx; sizes: runde/handy.css) */}
-      <h3 className="m-kopfzeile"><IImage /><span className="m-kopf__titel">Bilder</span>{bilder.length > 1 ? <span className="cnt pill xs">{bilder.length}</span> : null}<button className="m-kopf" onClick={zeigen} aria-label="Bilder: alles anzeigen"><IChevR aria-hidden /></button></h3>
+      <h3 aria-level={2} className="m-kopfzeile"><IImage /><span className="m-kopf__titel" id={kopf}>Bilder</span>{bilder.length > 1 ? <span className="cnt pill xs">{bilder.length}</span> : null}<button className="m-kopf" onClick={zeigen} aria-label="Bilder: alles anzeigen"><IChevR aria-hidden /></button></h3>
       {gross ? bild(gross, ' m-bild--gross') : null}
       {weitere.length ? <div className="m-bilder">
         {weitere.slice(0, rest ? KLEINE - 1 : KLEINE).map((f) => bild(f, ''))}

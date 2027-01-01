@@ -177,7 +177,7 @@ const Overview = memo(function Overview({ plan, now, devices, prints, ansicht }:
 });
 
 /** The two views of the plan as a row of options; in the world 3D-Druck it stands in the head of the field. */
-export const Planwahl = ({ value, onChange }: { value: Planansicht; onChange: (v: Planansicht) => void }) => <Seg value={value} onChange={onChange} options={[{ v: 'plan', l: 'Plan' }, { v: 'historie', l: 'Historie' }]} />;
+export const Planwahl = ({ value, onChange }: { value: Planansicht; onChange: (v: Planansicht) => void }) => <Seg value={value} onChange={onChange} options={[{ v: 'plan', l: 'Plan' }, { v: 'historie', l: 'Verlauf' }]} />;
 
 /** `ansicht`: given by a field whose head holds `Planwahl` (desktop); without it the plan has its own row of options (phone). */
 export function Druckplan({ now, plan, ansicht }: { now: Date; plan?: Druckfolge; ansicht?: Planansicht }) {

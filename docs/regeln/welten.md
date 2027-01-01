@@ -72,6 +72,8 @@ Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/l
 - Regen, Regenrisiko, Strahlung und Böen gelten bei Open-Meteo für die Stunde davor. `readHourly` legt sie auf ihre Stunde.
 - Neue Felder der Anfrage: in `types.ts` optional, `WEATHER_FIELDS` erhöhen **und** `aufStand()` beibringen, den vorigen Stand umzurechnen.
 - Ohne Ort gibt es kein Wetter: vorher `hasPlace(settings.location)` fragen, Bausteine `KeinOrt` und `OrtKnopf`, Bogen `ort`. Ein Ort ändert sich nur über `setLocation` (leert das alte Wetter), gesucht wird mit `searchPlaces`. Nie einen Ort fest im Text nennen.
+- Der Abruf der Vorhersage hat eine eigene Frist (`WETTER_FRIST_MS`, 20 Sekunden, bis zum Ende der Antwort): Danach steht „der Wetterdienst antwortet nicht“, die alte Vorhersage bleibt, und der nächste Versuch wartet wie nach jedem Fehlversuch. Ein Abbruch durch den Aufrufer bleibt ein `AbortError`.
+- Was bei „Mein Standort“ schiefging, sagt `standortSatz()` (`src/lib/weather.ts`) nach dem Code des Browsers. Jede Meldung der Ortswahl nennt den nächsten Schritt.
 - „Für die Werkstatt“: drei Antworten nur aus `src/lib/werkstattwetter.ts`. Die Schwellen sind Faustregeln der App und stehen so da. `draussenGrund()` ist die eine Regel für draußen, `dryWindow` braucht die Tage der Vorhersage. Regen und Schnee sagt überall `regenAussicht`.
 - Diagramme sind Inline-SVG ohne Bibliothek (`src/ui/WetterDiagramme.tsx`). Je Feld eine Achse, nie zwei Skalen. Jedes Diagramm hat einen Zustand ohne seine Werte.
 - Solarplan: Er empfiehlt nur, er steuert nichts.
@@ -80,6 +82,8 @@ Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/l
 ## Archiv
 - Werkschau: `src/ui/Werkschau.tsx`, `src/lib/werkschau.ts`. Gezählt wird überall wie im Jahrbuch: jeder Druck, der im Jahr geendet hat.
 - Von welchem Jahr das Archiv spricht, entscheidet allein `buchJahr` (`src/lib/jahresbild.ts`). Der Januar gehört dem alten Jahr.
+- „… davon in diesem Jahr“ im Kopf des Archivs und in der Suche schreibt `fertigWann()` (`src/lib/weltsatz.ts`). Hat das laufende Jahr noch kein fertiges Projekt, nennt es das Jahr davor („… davon im letzten Jahr“).
+- Der Satz am Start kündigt das Jahresbild vom 27. Dezember bis 6. Jänner an, bis das Buch dieses Jahres in diesen Tagen auf dem Gerät offen war. Nur dann merkt sich das Gerät das Jahr (`merktBild`, `src/lib/startsatz.ts`); das Buch eines anderen Jahres oder an einem anderen Tag merkt nichts. Ein Merker für ein Jahr, dessen Rückblick noch nicht begonnen hat, zählt am Start nicht und wird dort gelöscht (`merkerGilt`).
 - Der Bericht eines Projekts ist ein Album (`src/forms/BerichtSheet.tsx`, `src/lib/album.ts`), geprüft mit `album.mjs`. Das Jahresbild zeichnet der Browser (2160×2700).
 - Zurückholen: `reopenProject`, mit „Rückgängig“.
 - Zahlen eines Drucks nur über `druckStunden`, `druckerVon`, `bilanz` (`src/lib/buchung.ts`).
@@ -103,6 +107,6 @@ Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/l
 - Eine neue Rolle übernimmt Marke und Preis nur von der letzten Rolle desselben Materials, sichtbar als „wie zuletzt“.
 - Die Zeile eines Drucks im Tagebuch schreibt `verlaufszeile`. Wer gespeicherte Zeilen vergleicht oder zeigt, liest sie durch `zeilentitel`, denn ältere heißen „Druck Fehldruck: …“.
 - Ob ein Druck in einer Jahreszahl zählt, sagt nur `zaehltMit()` (`src/lib/jahrbuch.ts`), für Jahrbuch und Suche gleich. Abgebrochene nennt die Suche getrennt.
-- Die Zeile über den Strom schreibt nur `stromzeile()` (`src/lib/druckplan.ts`): Geschätztes und am Zähler Gemessenes stehen getrennt, nie in einer Summe als „gemessen“.
+- Die Zeile über den Strom schreibt nur `stromzeile()` (`src/lib/druckplan.ts`): Geschätztes und am Zähler Gemessenes stehen getrennt, nie in einer Summe als „gemessen“. Die Summen des Verbrauchsprotokolls in den Einstellungen rechnet `stromsummen()` daneben: gemessen und geschätzt je für sich, ein Eintrag ohne Quelle zählt als geschätzt.
 - „In n Tagen“ rechnet nur `inTagen()` (`src/lib/termin.ts`): Kalendertage, damit die Uhrzeit über die Zeitumstellung gleich bleibt.
 - Die Drucke oder Aufgaben eines Projekts in einer Schleife über Projekte holt `jeProjekt()` (`src/lib/jeProjekt.ts`), sonst läuft jede Liste je Projekt einmal durch.

@@ -3,8 +3,8 @@ import { Sheet } from './Sheet';
 import { Field } from './Glass';
 import { ICloudSun } from './Icons';
 import { useStore } from '../store';
-import { fmtNum } from '../lib/format';
-import { searchPlaces, hasPlace, type Place } from '../lib/weather';
+import { fmtNum, mehr } from '../lib/format';
+import { searchPlaces, hasPlace, standortSatz, type Place } from '../lib/weather';
 
 /**
  * The place for weather, daylight and the solar window: the place in use, the search by name or postcode, the own position.
@@ -26,15 +26,16 @@ export function OrtSuche({ focus, onPick, className }: { focus?: boolean; onPick
     if (q.trim().length < 2) return;
     setBusy(true); setErr('');
     try { const r = await searchPlaces(q, AbortSignal.timeout(10_000)); if (!alive.current) return; setHits(r); if (r.length === 0) setErr('Kein Ort gefunden. Probiere einen anderen Namen oder die Postleitzahl.'); }
-    catch { if (!alive.current) return; setHits(null); setErr('Die Ortssuche ist gerade nicht erreichbar.'); }
+    catch { if (!alive.current) return; setHits(null); setErr('Die Ortssuche ist gerade nicht erreichbar. Prüfe die Verbindung und versuche es noch einmal.'); }
     finally { if (alive.current) setBusy(false); }
   };
   const here = () => {
-    if (!navigator.geolocation) { setErr('Dieser Browser gibt keinen Standort frei.'); return; }
+    if (!navigator.geolocation) { setErr(standortSatz()); return; }
     setBusy(true); setErr('');
     navigator.geolocation.getCurrentPosition(
       (pos) => { if (!alive.current) return; setBusy(false); pick('Mein Standort', Math.round(pos.coords.latitude * 10000) / 10000, Math.round(pos.coords.longitude * 10000) / 10000, Intl.DateTimeFormat().resolvedOptions().timeZone); },
-      () => { if (!alive.current) return; setBusy(false); setErr('Der Standort wurde nicht freigegeben.'); }, { timeout: 10_000, maximumAge: 600_000 });
+      // (only code 1 is a matter of permissions: at a desk the browser often knows no position, or gives up after the ten seconds below)
+      (e) => { if (!alive.current) return; setBusy(false); setErr(standortSatz(e?.code ?? 2)); }, { timeout: 10_000, maximumAge: 600_000 });
   };
   return (
     <Field label="Ort für Wetter, Tageslicht und Solarfenster" className={`ort-feld${className ? ' ' + className : ''}`}>
@@ -44,6 +45,9 @@ export function OrtSuche({ focus, onPick, className }: { focus?: boolean; onPick
         <button className="btn btn--sm" disabled={busy || q.trim().length < 2} onClick={() => void search()}>{busy ? 'Suche …' : 'Suchen'}</button>
         <button className="btn btn--sm btn--ghost" disabled={busy} onClick={here} title="Meinen Standort verwenden">Mein Standort</button>
       </div>
+      {/* (always there, so that a screen reader hears it fill: the list of hits itself says nothing when it comes; empty while a search
+          runs, else the same number of hits a second time would not be said) */}
+      <span className="m-nur-sr" role="status">{!busy && hits && hits.length ? mehr(hits.length, 'Ort gefunden', 'Orte gefunden') : ''}</span>
       {hits && hits.length ? <div className="list">{hits.map((h, i) => <button key={`${h.lat}-${h.lon}-${i}`} className="item place-hit" onClick={() => pick([h.name, h.detail.split(', ')[0]].filter(Boolean).join(', '), h.lat, h.lon, h.tz)}><b className="small">{h.name}</b><span className="xs muted grow ellipsis">{h.detail}</span></button>)}</div> : null}
       {err ? <span className="pill pill--warn xs" role="status" style={{ alignSelf: 'flex-start', whiteSpace: 'normal' }}>{err}</span> : null}
       <span className="xs muted">Quelle: Open-Meteo. Der Ort gilt für diese Werkstatt. Bist du angemeldet, gilt er auf allen deinen Geräten.</span>

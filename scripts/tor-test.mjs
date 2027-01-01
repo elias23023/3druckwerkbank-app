@@ -44,6 +44,34 @@ t('Skript ist gültiges JavaScript', (() => { try { new vm.Script(js.body); retu
 t('Schrift liegt unter fester Adresse, Datei aus assets/', (await ask('GET', '/tor/caveat-600.woff2', { open: true })).file === path.join(pub, 'assets', 'caveat-latin-600-normal-DDDD4444.woff2'));
 t('Insel liegt unter fester Adresse, Datei aus img/', (await ask('GET', '/tor/insel-nacht-640.webp', { open: true })).file === path.join(pub, 'img', 'insel-heute-nacht-640.webp'));
 
+// ---- no type under 12 px (hard rule 16; scripts/schriftgroesse-test.mjs reads the stylesheets of the app, this one is built here).
+// A size that follows the screen (vw, cqw) has no floor: only the sign on the island may have one, lettering inside the picture
+// like .island__tafel in the app.
+// A size in em or % counts against the 16 px of the page; what stands behind the stroke of `font:` is the line height.
+{ const klein = (text) => { const out = [];
+    for (const m of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const g of m[2].matchAll(/(?:^|;)\s*font(?:-size)?\s*:([^;]+)/g)) {
+      const v = g[1].split('/')[0]; const px = /(?:^|[\s(,])(\d*\.?\d+)px/.exec(v); const rel = /(?:^|[\s(,])(\d*\.?\d+)(em|%)/.exec(v);
+      const frei = /\d(?:vw|vh|vmin|vmax|svh|cqw|cqh|cqi|pt|rem)\b/.test(v) || /\b(?:smaller|x-small|xx-small)\b/.test(v);
+      if ((px && Number(px[1]) < 12) || (rel && Number(rel[1]) * (rel[2] === '%' ? 0.16 : 16) < 12) || (frei && m[1].trim() !== '.insel__tafel')) out.push(`${m[1].trim().slice(0, 40)} ${g[1].trim().slice(0, 40)}`);
+    }
+    return out; };
+  const zu = ['a{font-size:11px}', 'a{color:red; font-size: 11px}', 'a{font-size:.6em}', 'a{font-size : 70%}', 'a{font : 600 11px/1.4 Inter}', 'a{font-size:x-small}', 'a{font-size:3vw}', 'a{font-size:.7rem}'].filter((x) => klein(x).length !== 1);
+  const auf = ['a{font-size:12px}', 'a{font:400 16px/1.45 Inter}', 'a{font:inherit;font-weight:600}', 'a{font-size:1em}', 'a{font-size:75%}', 'a{font:400 16px/11px Inter}', '.insel__tafel{font-size:3.2cqw}', 'a{font-family:x;font-variant-numeric:tabular-nums}'].filter((x) => klein(x).length !== 0);
+  t('die Suche nach kleiner Schrift sieht jede Schreibweise: px, em, %, Wörter, mit und ohne Leerzeichen', zu.length === 0 && auf.length === 0, `nicht gemeldet: ${zu.join(' ')} · zu Unrecht gemeldet: ${auf.join(' ')}`);
+  const hier = klein(css.body);
+  t('keine Schrift unter 12 px im Stil des Tors', /font-size:\d/.test(css.body) && hier.length === 0, hier.join(' | ')); }
+
+// ---- what the gate leaves in a browser whose session ended while the app was closed: by name the keys „Abmelden“ in the app keeps
+// (wipePrivate in src/lib/cloud.ts with istGrafikwahl in src/lib/geraetegrafik.ts). Two lists in two programs: compared here.
+{ const stays = new RegExp(/STAYS = \/(.*?)\/;/.exec(js.body)?.[1] ?? '^$'); const lies = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const wahl = lies('../src/lib/geraetegrafik.ts'); const kept = /export const istGrafikwahl = ([\s\S]*?);\n/.exec(wahl)?.[1] ?? '';
+  const keys = [...wahl.matchAll(/export const (\w+) = geraetewahl\('3druckwerkbank:([\w:-]+)'/g)].filter((m) => kept.includes(`${m[1]}.behalten(`)).map((m) => m[2]);
+  const fixed = [...(/if \(!\[([^\]]+)\]\.includes\(k\)\) localStorage\.removeItem\(k\)/.exec(lies('../src/lib/cloud.ts'))?.[1] ?? '').matchAll(/'3druckwerkbank:([\w:-]+)'/g)].map((m) => m[1]);
+  const app = [...fixed, ...keys, ...(kept.includes('profilBehalten(') ? ['designprofil:1'] : [])];
+  t('jede Ansichts-Einstellung, die „Abmelden“ in der App behält, bleibt auch am Tor', fixed.length === 3 && keys.length >= 6 && app.every((k) => stays.test(k)), `fehlt am Tor: ${app.filter((k) => !stays.test(k)).join()} (${fixed.length} feste, ${keys.length} gewählte)`);
+  const names = (/^\^\((.*)\)\$$/.exec(stays.source)?.[1] ?? '').split('|').map((x) => x.replace(/:\.\*$/, ':1'));
+  t('und sonst bleibt am Tor nichts: keine Werkstatt, kein Konto', names.length === app.length && names.every((k) => app.includes(k)) && !['echt:v1', 'konto', 'live', 'cloud', 'werkstatt-hinweis'].some((k) => stays.test(k)), names.filter((k) => !app.includes(k)).join()); }
+
 for (const u of ['/assets/index-FFFF6666.js', '/assets/inter-latin-500-normal-EEEE5555.woff2', '/assets/caveat-latin-600-normal-DDDD4444.woff2', '/img/insel-heute-640.webp', '/img/insel-projekte-1254.webp', '/img/landschaft-wolken-winter-mittag-1672.webp', '/manifest.webmanifest', '/robots.txt', '/icons/icon-512.png', '/index.html', '/tor/insel-tag-2048.webp', '/tor/himmel-winter-morgen.webp', '/tor/inter-500.woff2', '/tor/../img/insel-projekte-1254.webp', '/TOR/inter-400.woff2', '/privat.css.map']) {
   const o = await ask('GET', u, { open: true }); const a = o.open === false ? await ask('GET', u) : o;
   t('401 ohne Sitzung: ' + u, o.open === false && a.status === 401 && !a.next && a.file === null && a.head['Cache-Control'] === 'no-store');
@@ -63,6 +91,8 @@ const wartet = (html, s) => new RegExp(`<noscript><meta http-equiv="refresh" con
 t('Störungsseite: fragt von selbst wieder (Skript, ohne Skript der Browser), ohne Symbol der App', wartet(gate.away, 10) && !/\/icons\/icon-192/.test(gate.away) && /Kurze Störung/.test(gate.away));
 t('Umbau-Seite: ruhig, fragt von selbst wieder, dieselbe Karte wie die Störungsseite', wartet(gate.building, 5) && /Wir bauen kurz um/.test(gate.building) && !/Störung/.test(gate.building) && gate.building.includes('karte--kurz'));
 t('dauert der Umbau Minuten, sagt die Seite es und verspricht kein „gleich“', wartet(gate.stuck, 15) && /Das dauert länger/.test(gate.stuck) && /Betreiber/.test(gate.stuck) && !/[Gg]leich/.test(gate.stuck.replace(/<[^>]+>/g, '')));
+{ const worte = gate.closed.replace(/<[^>]+>/g, ' '); // no readable address on the list, no configuration: nothing is rebuilt and nothing is broken for a moment
+  t('ist die Seite zu, bis der Betreiber etwas richtet, sagt sie genau das: kein Umbau, keine Störung, kein „gleich“', wartet(gate.closed, 15) && /Gerade geschlossen/.test(worte) && /Betreiber/.test(worte) && /von selbst/.test(worte) && !/Umbau|bauen|Störung|[Gg]leich|dauert/.test(worte) && gate.closed.includes('karte--kurz') && !/\/icons\/icon-192/.test(gate.closed), worte.slice(-220)); }
 { const o = await ask('GET', /\/warten\.js\?v=[a-f0-9]+/.exec(gate.building)[0], { open: true }); t('das Skript dieser Seiten geht ohne Sitzung hinaus, für immer', o.status === 200 && o.head['Cache-Control'] === 'public, max-age=31536000, immutable' && o.head['Content-Type'] === 'application/javascript');
   // played: what it does with the answers. A hash in the address: only a real reload asks again, a refresh to the same address is a jump within the page.
   const spiel = async (...antworten) => { const timers = []; let neu = 0; const gefragt = []; const status = { innerHTML: 'alt', replaceChildren(x) { this.innerHTML = x; } }; const doc = { currentScript: { dataset: { s: '5' } }, title: 'alt', querySelector: () => status };

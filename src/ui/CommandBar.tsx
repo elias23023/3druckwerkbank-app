@@ -11,11 +11,12 @@ import { gehtBogen } from './gehen';
 import { fokusNach } from './fokusNach';
 import { neuLaden } from './neuLaden';
 import { standWeg } from '../lib/pwa';
+import { suchansage, suchrest } from '../lib/suchansage';
 
 const groupIcons: Record<string, typeof ISearch> = {
   Antwort: IBolt, Jetzt: IBolt, Zuletzt: IHistory, Neu: IPlus,
   Welten: IHome, Projekte: IFlag, Archiv: IArchive, Versionen: IGit, Aufgaben: ICheck,
-  Drucke: IPrinter, Rollen: ISpool, Geräte: IPrinter, Werkzeuge: IWrench, Historie: IHistory, Aktionen: ISparkle,
+  Drucke: IPrinter, Rollen: ISpool, Geräte: IPrinter, Werkzeuge: IWrench, Tagebuch: IHistory, Aktionen: ISparkle,
 };
 
 function ResultGroup({ name }: { name: string }) {
@@ -66,6 +67,7 @@ export function CommandBar({ mobile = false }: { mobile?: boolean }) {
     return { hits: [...l.hits, neu], groups: [...l.groups, 'Neu'], mehr: l.mehr };
   }, [index, q, recent, favs, meldungen]); // eslint-disable-line react-hooks/exhaustive-deps
   const found = hits.some((h) => h.group !== 'Neu');
+  const rest = suchrest(mehr);   // (the list was cut: said under it, on the phone as its last line)
   const listId = useId();
   // Nothing found: the row that makes a task of the words is not chosen by itself. Enter after a slip of the finger must not
   // write anything; the arrow down reaches it.
@@ -142,11 +144,14 @@ export function CommandBar({ mobile = false }: { mobile?: boolean }) {
               ) : null)}
             </div>
           ))}
+          {mobile && rest ? <p className="muted small cmd__rest" aria-hidden>{rest}</p> : null}
         </div>
+        {/* what a screen reader hears while typing: the place always stands, only its words change (as `Ansage` in Toast.tsx) */}
+        <span className="m-nur-sr" role="status">{suchansage({ bereit: !!werk, q, treffer: hits.filter((h) => h.group !== 'Neu').length, mehr })}</span>
         {mobile ? null : (
           <div className="cmd__fuss" aria-hidden>
             <span><kbd>↑</kbd><kbd>↓</kbd> wählen</span><span><kbd>Enter</kbd> öffnen</span><span><kbd>Esc</kbd> schließen</span>
-            {mehr > 0 ? <span className="cmd__mehr">und {mehr} weitere: tippe genauer</span> : null}
+            {rest ? <span className="cmd__mehr">{rest}</span> : null}
           </div>
         )}
       </div>

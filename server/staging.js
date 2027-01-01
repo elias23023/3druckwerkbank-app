@@ -23,8 +23,9 @@ export function isStaging(file, target) {
 
 // Staging must have the complete, dedicated DB configuration from the site's environment.
 // Refuse to start before looking up shared settings or opening a connection.
+// The test database is known by the end of its name: the part in front is the name of the hosting account, which stays out of the repository.
 export function checkStagingDb(env) {
-  if (env.DB_NAME !== 'u685288958_wb_test' || !env.DB_USER || !(env.DB_PASS || env.DB_PASSWORD)) {
+  if (typeof env.DB_NAME !== 'string' || !/^[A-Za-z0-9]+_wb_test$/.test(env.DB_NAME) || !env.DB_USER || !(env.DB_PASS || env.DB_PASSWORD)) {
     throw new Error('Baustelle ohne eindeutige Testdatenbank. Start abgebrochen.');
   }
 }

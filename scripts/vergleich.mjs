@@ -181,6 +181,23 @@ const SAETZE = {
     { id: 'handy-projekt', titel: 'Projekt am Handy', format: 'h390', was: 'Weg, nächster Schritt und Zahlen stehen auf der ersten Seite.', tun: (s) => s.geh('#/projekte/p-sensorhalter', 1200) },
     { id: 'handy-material', titel: 'Material am Handy', format: 'h390', was: 'Das Regal, ein Brett je Material.', tun: (s) => s.geh('#/material', 1200) },
   ],
+  // round 9: the glass is glass again (thin panes, the scene shows through), islands and landscape lighter and fuller in colour
+  runde9: [
+    { id: 'start', titel: 'Start', format: 'd2000', was: 'Himmel und Inseln sind heller und farbiger. Die Felder sind wieder Glas: Man sieht die Landschaft durch.', tun: (s) => s.geh('#/start', 1600) },
+    { id: 'heute', titel: 'Heute', format: 'd2000', was: 'Durch „Aufgaben heute“ und „Aktive Drucke“ scheinen die Berge. Die Kanten fangen das Licht.', tun: (s) => s.geh('#/heute', 1600) },
+    { id: 'wetter', titel: 'Wetter', format: 'd2000', was: 'Vorher weiße Karten, jetzt Scheiben mit Himmel und Fels dahinter.', tun: (s) => s.geh('#/wetter', 1600) },
+    { id: 'druck', titel: '3D-Druck', format: 'd2000', was: 'Die Insel leuchtet kräftiger, die Felder unten sind Glas über den Wolken.', tun: (s) => s.geh('#/druck', 1600) },
+    { id: 'material', titel: 'Material', format: 'd2000', was: 'Das Regal steht in einer Scheibe statt auf einer weißen Karte.', tun: (s) => s.geh('#/material', 1600) },
+    { id: 'archiv', titel: 'Archiv', format: 'd2000', was: 'Die Werkschau liegt auf Glas, der Baum der Insel ist grüner.', tun: (s) => s.geh('#/archiv', 1600) },
+    { id: 'projekt', titel: 'Geöffnetes Projekt', format: 'd2000', was: 'Hauptfeld, Aufgaben und Mappe lassen die Landschaft durch.', tun: (s) => s.geh('#/projekte/p-sensorhalter', 1600) },
+    { id: 'einstellungen', titel: 'Bogen Einstellungen', format: 'd2000', was: 'Auch ein offener Bogen ist Glas: Der Himmel scheint durch.', tun: async (s) => { await s.geh('#/heute'); await s.klick('.stage .ui [aria-label="Einstellungen"]'); await s.kommt('Einstellungen'); } },
+    { id: 'wetter-abend', titel: 'Wetter am Abend', format: 'd2000', zeit: 'abend', was: 'Die goldene Stunde behält ihre Stimmung und wird etwas wärmer.', tun: (s) => s.geh('#/wetter', 1600) },
+    { id: 'heute-nacht', titel: 'Heute, nachts, helle Ansicht', format: 'd1920', zeit: 'nacht', was: 'Nachts waren die hellen Felder weiße Blöcke. Jetzt sind sie Glas im Mondlicht.', tun: (s) => s.geh('#/heute', 1600) },
+    { id: 'handy-start', titel: 'Start am Handy', format: 'h390', was: 'Der Hintergrund ist heller und farbiger, die Karten sind Glas.', tun: (s) => s.geh('#/start', 1200) },
+    { id: 'handy-heute', titel: 'Heute am Handy', format: 'h390', was: 'Durch die Karten sieht man See und Berge.', tun: (s) => s.geh('#/heute', 1200) },
+    { id: 'handy-material', titel: 'Material am Handy', format: 'h390', was: 'Das Regal in einer Scheibe, der See dahinter leuchtet.', tun: (s) => s.geh('#/material', 1200) },
+    { id: 'handy-projekte', titel: 'Projekte am Handy', format: 'h390', was: 'Die kleinen Inseln der Projekte sind heller.', tun: (s) => s.geh('#/projekte', 1200) },
+  ],
   // round 2 ("the way in"): the sign-in page of a private site, the welcome, the account sheet, the workshops, the connection.
   // Needs two servers and an account on each (see the head).
   runde2: [

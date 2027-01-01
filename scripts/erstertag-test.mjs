@@ -1,6 +1,6 @@
 // node scripts/erstertag-test.mjs   the first day as pure reckoning (src/lib/erstertag.ts), without a browser: what the welcome
 // says about the account, the account's line in the card „Erste Schritte“, and where that card stands.
-const { ersterDruckFrisch, ersterDruckProjekt, kontoSatz, kontoZeile, schritteStand } = await import('../src/lib/erstertag.ts');
+const { ersterDruckFrisch, ersterDruckProjekt, kontoHinweis, kontoSatz, kontoZeile, schritteStand } = await import('../src/lib/erstertag.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 
@@ -19,6 +19,17 @@ ok('every sentence ends with a full stop and has no dash', [kontoSatz(ohne), kon
 ok('a server, nobody signed in: the line offers the account', kontoZeile(dienst) === 'offen');
 ok('signed in: the line only says so', kontoZeile(drin) === 'dabei');
 ok('no line without a service and before the server answered', kontoZeile(ohne) === null && kontoZeile(noch) === null && kontoZeile({ ...noch, configured: true }) === null);
+
+// ---- the line beside „Konto & Abgleich“ in the settings: only the ways to sign in that this page has ----
+ok('settings: no answer of the server yet, or the server is away: nothing is said', kontoHinweis(noch) === '' && kontoHinweis({ ...dienst, reach: 'weg' }) === '' && kontoHinweis({ ...ohne, reach: 'weg' }) === '');
+ok('settings: a page without an account service says so and promises no sign-in', kontoHinweis(ohne) === 'Hier gibt es kein Konto. Alles bleibt in diesem Browser.' && !/Anmelden|Google/.test(kontoHinweis({ ...ohne, google: true })), kontoHinweis(ohne));
+ok('settings: a server without Google names the e-mail alone', kontoHinweis(dienst) === 'Anmelden mit E-Mail: dieselbe Werkstatt auf jedem Gerät.' && kontoHinweis({ ...dienst, google: false, reach: 'ok' }) === kontoHinweis(dienst), kontoHinweis(dienst));
+ok('settings: Google is named only where it is set up', kontoHinweis({ ...dienst, google: true }) === 'Anmelden mit Google oder E-Mail: dieselbe Werkstatt auf jedem Gerät.', kontoHinweis({ ...dienst, google: true }));
+ok('settings: signed in: the address, no offer (also while the server is away)', kontoHinweis({ ...drin, google: true }) === 'Angemeldet als a@example.com.' && kontoHinweis({ ...drin, reach: 'weg' }) === 'Angemeldet als a@example.com.', kontoHinweis(drin));
+{ const about = (await import('node:fs')).readFileSync(new URL('../src/ui/About.tsx', import.meta.url), 'utf8');
+  ok('settings: About.tsx shows that sentence and no fixed promise of Google', /\{kontoHinweis\(auth\)\}/.test(about) && !/Anmelden mit Google/.test(about));
+  // the numbers of the settings go through Zahlfeld: an emptied field must not write 0 into settings that are synced
+  ok('settings: no bare number field writes into the settings (a slider may)', !/type="number"(?:(?!\/>).)*setSettings\(/.test(about) && (about.match(/<Zahlfeld /g) ?? []).length >= 3, String((about.match(/<Zahlfeld /g) ?? []).length)); }
 
 // ---- where the card stands ----
 const leer = { devices: [], spools: [], projects: [], prints: [] };

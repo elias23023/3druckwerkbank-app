@@ -34,10 +34,38 @@ ok('other queries stay', fliessend('(max-width: 900px)'), undefined);
 }
 
 // The floor: no stylesheet names a size under 12 px. (Letters inside a drawing or a picture are listed; em and % follow their parent.)
+// Every rule is read, also one that holds nested rules (scripts/wasser/regeln.mjs), and every px number of a value counts:
+// min() can fall to its smallest one, max() not below its largest, clamp() not below its first.
 const BILD = /inseluhr|island__tafel|\.mi\b|\.mi-|tk-|photo|frame|kbd|\.wa-/;
+const { regeln } = await import('./wasser/regeln.mjs');
+const teile = (s) => { const out = []; let d = 0, from = 0; for (let i = 0; i < s.length; i++) { if (s[i] === '(') d++; else if (s[i] === ')') d--; else if (s[i] === ',' && !d) { out.push(s.slice(from, i)); from = i + 1; } } out.push(s.slice(from)); return out; };
+/** how small a size can get, as far as its px numbers tell (undefined: it names none) */
+const untergrenze = (wert) => {
+  const v = wert.replace(/!important/, '').trim(), f = /^(min|max|clamp|var)\((.*)\)$/s.exec(v);
+  if (f && [...f[2]].reduce((d, c) => (d < 0 ? d : c === '(' ? d + 1 : c === ')' ? d - 1 : d), 0) === 0) {   // one function around the whole value
+    const arg = teile(f[2]), px = arg.map(untergrenze).filter((n) => n !== undefined);
+    if (f[1] === 'var') return arg.length > 1 ? untergrenze(arg.slice(1).join(',')) : undefined;
+    if (f[1] === 'clamp' && untergrenze(arg[0]) !== undefined) return untergrenze(arg[0]);
+    return px.length ? (f[1] === 'max' ? Math.max(...px) : Math.min(...px)) : undefined;
+  }
+  const px = /(?:^|\s|\()(\d*\.?\d+)px/.exec(v); return px ? Number(px[1]) : undefined;
+};
+/** the sizes under 12 px that a stylesheet names */
+const zuKlein = (css, f) => regeln(css).flatMap(({ sel, body }) => (BILD.test(sel) ? [] : [...body.matchAll(/(?:^|[;\s])(font(?:-size)?):\s*([^;]+)/g)].flatMap((g) => {
+  const wert = g[1] === 'font' ? groesseAusKurzform(g[2].replace(/!important/, '')) : g[2], px = wert === undefined ? undefined : untergrenze(wert);
+  return px !== undefined && px < 12 ? [`${f}: ${sel.slice(0, 60)} ${g[2].trim().slice(0, 40)}`] : [];
+})));
+ok('a size under 12 px is found', zuKlein('.a { font-size: 9px; }', 'x').length, 1);
+ok('... in a rule that holds nested rules', zuKlein('.a { font-size: 9px; color: red; & button { font-size: 14px; } }', 'x').join(), 'x: .a 9px');
+ok('... in a nested rule, in a rule inside @media', zuKlein('.a { & b { font-size: 11px; } } @media (min-width: 1px) { .c { font-size: 10px; } }', 'x').length, 2);
+ok('... as the smaller number of min()', zuKlein('.a { font-size: min(14px, 9px); }', 'x').length, 1);
+ok('... as the floor of clamp(), as the size of a shorthand', zuKlein('.a { font-size: clamp(9px, 1cqw, 22px); } .b { font: 600 11px/1.2 var(--font); }', 'x').length, 2);
+ok('max() with 12 px, clamp() from 12 px, a token, a line height in px are no size under 12 px', zuKlein('.a { font-size: max(12px, 9px); } .b { font-size: clamp(12px, .9cqw, 15px); } .c { font: 570 var(--g-12)/1.2 var(--display); } .d { font: 600 13px/9px var(--font); } .e { font-size: min(16px, 4cqw); }', 'x').join(), '');
+ok('letters of a picture are left out, also with their parent', zuKlein('.island__tafel { & b { font-size: 9px; } }', 'x').join(), '');
 const klein = []; const walk = (d) => { for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) { const f = `${d}/${e.name}`; if (e.isDirectory()) walk(f); else if (e.name.endsWith('.css')) datei(f); } };
-const datei = (f) => { const css = fs.readFileSync(path.join(root, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''); for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const g of m[2].matchAll(/font(?:-size)?:\s*([^;]+)/g)) { const px = /(?:^|\s|\()(\d*\.?\d+)px/.exec(g[1]); if (px && Number(px[1]) < 12 && !BILD.test(m[1])) klein.push(`${f}: ${m[1].trim().slice(0, 60)} ${g[1].trim().slice(0, 40)}`); } };
+let gelesen = 0; const datei = (f) => { const css = fs.readFileSync(path.join(root, f), 'utf8'); gelesen += regeln(css).reduce((n, r) => n + [...r.body.matchAll(/(?:^|[;\s])font(?:-size)?:/g)].length, 0); klein.push(...zuKlein(css, f)); };
 walk('src/styles'); walk('docs/wasser-look/vorlage'); datei('src/mobile/mobile.css');
+ok('the sizes of the stylesheets were read', gelesen > 500, true);
 ok('no font-size under 12 px (use var(--g-12))', klein.join(' | '), '');
 if (bad) { console.error(`${bad} failed`); process.exit(1); }
 console.log('schriftgroesse: all passed');

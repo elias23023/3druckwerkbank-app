@@ -65,6 +65,7 @@
 :root[data-wa-ton="klar"] [data-wasser] :is(.glass, .m-card, .sheet, .cmd, .feld-kopf) {
   --wx-sonne: #8a4b00; --wx-mond: #36498a; --wx-teils: #6f5410; --wx-regen: #175a92; --wx-blitz: #8f4600;
   --sym-druck: #175a92; --sym-ok: #176837; --sym-material: #6339b8; --sym-fehlt: #a82c22;
+  --rl-gut: var(--sym-ok); --rl-fehl: var(--sym-fehlt);   /* (the life line of a spool, "rollenleben" below: a name made of var() is resolved where it is SET, so at the root it kept the pale colours of the dark tone) */
   --wa-zeichen: #184858; --wa-zeichen-grund: #1848581f;
 }
 /* == 6 · Light tone by night: the panes stand closer ================================================================
@@ -101,7 +102,7 @@
    them by name, with the dark value as fallback): the sign and the bar of a running print, amber when the time is up
    and the result waits, the track under the bar. Dark tone = the app's blue and amber; light tone = their dark inks. */
 :root [data-wasser="mobil"] { --jz-lauf: var(--sym-druck, #7cc6ff); --jz-faellig: #ffb547; --jz-bahn: rgba(255, 255, 255, .14); }
-:root[data-wa-ton="klar"] [data-wasser="mobil"] { --jz-lauf: #175a92; --jz-faellig: #7a3a00; --jz-bahn: rgba(10, 30, 50, .14); }
+:root[data-wa-ton="klar"] [data-wasser="mobil"] { --jz-lauf: #175a92; --jz-faellig: #6e3400; --jz-bahn: rgba(10, 30, 50, .14); }
 /* The strip itself is the glass of the cards (kristall.css: base, seam and filter of the tone), but denser: the page rolls
    under it, as under the bar of tabs. Its ink is the ink of a card. */
 :root [data-wasser="mobil"] .glass.m-jetzt {
@@ -265,7 +266,7 @@
    and --wg-spiegelung of the light tone in weltglas.css. By night the scene is dark, so pane and filter are stronger there. */
 /* ---- Runde 5: glas ---- light glass on the phone. Its pictures lie close behind the cards (dark water, wood, rock): a little more
    mist in the pane and less colour, else the brown of the shore shone green through the shelf. ("Mehr Kontrast" keeps its closed panes.) */
-:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"] { --wg-glas: .36; --k-filter: blur(12px) saturate(1.9) contrast(.58) brightness(1.55); }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"] { --wg-glas: .33; --k-filter: blur(12px) saturate(1.9) contrast(.63) brightness(1.4); }
 :root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:is([data-look="nacht"], [data-look="blau"]) { --wg-glas: .48; --k-filter: blur(12px) saturate(1.6) contrast(.55) brightness(1.9); }
 /* on the desktop by day the same for the fields that hang over the mountains (Wetter, Für die Werkstatt, Dein Jahr), so they are as light as the ones over the clouds */
 :root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) { --wg-glas: .3; --k-filter: blur(11px) saturate(1.9) contrast(.6) brightness(1.48); }

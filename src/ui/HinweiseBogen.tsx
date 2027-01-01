@@ -59,7 +59,7 @@ export function HinweiseSheet() {
         </div>
       ))}
       {weggelegt ? <button type="button" className="link xs hinweis__zurueck" onClick={() => merkeNotiz({ spaeter: {} })}>{weggelegt === 1 ? '1 Hinweis ist auf später gelegt: wieder zeigen' : `${weggelegt} Hinweise sind auf später gelegt: wieder zeigen`}</button> : null}
-      <p className="xs faint">Hinweise entstehen aus Wartung, Materialbedarf, Fehldrucken, Rollenbestand, dem Eingang, den Meldungen der Drucker und dem Speicher des Browsers.</p>
+      <p className="xs faint">Hinweise entstehen aus Wartung, Materialbedarf, Fehldrucken, Rollenbestand, dem Eingang, den Meldungen der Drucker, dem Speicher des Browsers und der Uhr dieses Geräts.</p>
     </Sheet>
   );
 }

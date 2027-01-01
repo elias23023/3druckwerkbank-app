@@ -7,10 +7,11 @@ import { stagingDomain, checkStagingDb, checkStagingStorage, isStaging, stagingP
 import { mountWorkshops } from '../server/workshops.js';
 import { allowPhotoMove } from '../src/lib/staging.ts';
 
-const test = { DB_NAME: 'u685288958_wb_test', DB_USER: 'demo', DB_PASSWORD: 'sample' };
+const test = { DB_NAME: 'konto_wb_test', DB_USER: 'demo', DB_PASSWORD: 'sample' }; // (the account name in front is made up: the real one is in no file here)
 checkStagingDb(test);
 checkStagingDb({ ...test, DB_PASSWORD: undefined, DB_PASS: 'sample' });
-for (const env of [{}, { ...test, DB_NAME: 'other' }, { ...test, DB_USER: '' }, { ...test, DB_PASSWORD: '' }]) {
+// the database of the main site, a name that only holds the ending, the ending alone: never the test database
+for (const env of [{}, { ...test, DB_NAME: 'other' }, { ...test, DB_NAME: 'konto_werkbank' }, { ...test, DB_NAME: 'konto_wb_test_alt' }, { ...test, DB_NAME: 'konto_wb_test; x' }, { ...test, DB_NAME: 'wb_test' }, { ...test, DB_NAME: ['konto_wb_test'] }, { ...test, DB_USER: '' }, { ...test, DB_PASSWORD: '' }]) {
   assert.throws(() => checkStagingDb(env), /Testdatenbank/);
 }
 assert.equal(allowPhotoMove(stagingDomain), false);

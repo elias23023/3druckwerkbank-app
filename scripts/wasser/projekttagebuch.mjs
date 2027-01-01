@@ -36,7 +36,7 @@ async function check(width, height) {
     assert(a && b && initial.tasks.some(t => t.projectId === a.id));
     const diary = page.locator('.sheet .tagebuch');
     const field = diary.getByLabel('Neuer Tagebucheintrag');
-    const search = diary.getByLabel('Projektverlauf durchsuchen');
+    const search = diary.getByLabel('Tagebuch durchsuchen');
     const button = name => diary.getByRole('button', { name, exact: true });
     const tab = name => page.locator('.sheet .tabs--raster').getByRole('button', { name, exact: true });
     const open = async project => {

@@ -21,6 +21,7 @@ import { internals as c } from './cloud';
 import { batches, Calm, connectionSentence, HintQueue, MERGE_GIVEN_UP, Refusals, refusalNotice, retryDelay, retrySentence, Rounds, unsentKeys, withRole, type Op, type Rejected } from './syncBatch';
 import { agreedAfter, countedBy, entryWords, foreignNotice, foreignWhat, memberWords, merge3, mergeNotice, over, quietChange, reckoned, sameValue, settleOneSided, ungebucht, settlePrinter, settleProject, settleSpool, touchedBy, wokenPrints, type Entry, type Foreign, type Printed, type Told } from './zusammenfuehren';
 import { isDemo } from './workspace';
+import { DEFAULT_SETTINGS } from '../seed';
 import { clearFileCache } from './pwa';
 import { allowPhotoMove } from './staging';
 import { entryTarget, lookAt } from './eintragZiel';
@@ -891,7 +892,8 @@ async function open(id: number, g: number) {
   if (localHas && !ws?.personal) full = !c.backupLocal('Werkstatt gewechselt');
   const replace = () => {
     const sk = `settings/u${userId}`; const carried = !remote.has(sk);
-    if (carried) remote.set(sk, useStore.getState().settings); // eigene Einstellungen in eine neue Werkstatt mitnehmen
+    // eigene Einstellungen in eine neue Werkstatt mitnehmen. (Those of ANOTHER account that stood in this browser stay out: name and place are that member's, and would be sent as this one's.)
+    if (carried) remote.set(sk, !copy?.u || copy.u === userId ? useStore.getState().settings : DEFAULT_SETTINGS);
     apply(remote, undefined, true); if (carried) synced.delete(sk); // not on the server yet: the push below sends them (a reader's too, see above)
     arm(g); saveMeta(); sayElsewhere(); if (over) toast(`Ein alter Tab hat die Werkstatt in diesem Browser überschrieben. Es gilt der Stand aus dem Konto${kept ? ', der andere ist gesichert' : ''}.`);
     c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString() });

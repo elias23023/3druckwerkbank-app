@@ -73,6 +73,13 @@ export function werkbank(w: { devices: readonly Device[]; prints: readonly Print
   });
 }
 
+/**
+ * The tile of a printer for whose print a question stands (src/lib/unbekannterDruck.ts: it works on something nobody entered).
+ * The question is answered in its own line, never by the tile: the head of the queue may be another print than the one the printer
+ * works on, and the question may propose another one or none. So the tile offers no start then; its button leads to the printer.
+ */
+export const mitFrage = (p: Platz, fragt: boolean): Platz => (fragt && p.tat === 'start' ? { ...p, printId: undefined, tat: 'geraet', knopf: 'Drucker ansehen', primary: false } : p);
+
 /** The tiles that stand on the bench: all of them, or the `max` most urgent ones in their usual order (the chosen one always). */
 export function aufDerBank(alle: readonly Platz[], wahl?: string, max = PLAETZE): { zeigen: Platz[]; rest: number } {
   if (alle.length <= max) return { zeigen: [...alle], rest: 0 };

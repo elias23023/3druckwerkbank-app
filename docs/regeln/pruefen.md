@@ -38,23 +38,26 @@ Vor dem Zusammenführen laufen `npm test`, `npm run build`, `verify.mjs`, `pruef
 ## Server lokal
 - `bash scripts/ws-lokal.sh [api|e2e|beide|server|stopp]` startet eine Testvariante mit eigener MariaDB. `server` lässt sie zum Ansehen stehen (Port 3111). Braucht `server/public` und `server/node_modules`. Einrichten: `apt-get update && apt-get install -y --no-install-recommends mariadb-server`.
 - `mail-test.mjs` startet den echten Server mit eigenem Postausgang, nichts verlässt die Maschine. `--module <ordner>` probiert neue Pakete.
-- Mehrere Konten gegen eine echte Website: `scripts/ws-testvariante.sh <ordner>` baut eine Testvariante (Registrierung ohne Mail, Einladung in der Antwort), nur für die Baustelle. Danach sofort wieder die saubere Fassung einspielen.
+- Mehrere Konten gegen eine echte Website: `scripts/ws-testvariante.sh <ordner>` baut eine Testvariante nach `<ordner>/tv` (Registrierung ohne Mail, Einladung in der Antwort), nur für die Baustelle. Der Ordner darf relativ sein und Leerzeichen tragen. Danach sofort wieder die saubere Fassung einspielen.
 - Kopien der Testvariante verkürzen Grenzen (`WB_MAX_ENTRIES`, `WB_MAX_ROWS`): nie an einer echten Website setzen.
 - Nie an fremde echte Adressen mailen. Die Registrierung ist auf 10 Versuche in 15 Minuten begrenzt: nicht in einer Schleife registrieren.
 - Privaten Modus lokal testen: `WERKBANK_PRIVAT=<datei>`.
 
 ## Nach dem Einspielen
-- Baustelle: `NODE_USE_ENV_PROXY=1 WBUSER=<Testkonto> WBPW=<Passwort> node scripts/baustelle-pruefen.mjs --stand <kennung>`. Ohne Konto und gegen die Hauptseite: `--ohne-konto`.
+- Baustelle: `NODE_USE_ENV_PROXY=1 WBUSER=<Testkonto> WBPW=<Passwort> node scripts/baustelle-pruefen.mjs --stand <kennung>`. Ohne Konto und gegen die Hauptseite: `--ohne-konto` (ohne Browser; eine private Seite muss Seite, Skript und Bild der App mit 401 ablehnen). Was im Browser-Teil gegen die Seite zählt, steht in `scripts/baustelle-fehler.mjs`.
 - Danach das Laufzeit-Protokoll bei Hostinger lesen (`docs/regeln/server.md`).
 
 ## Prüfungen schreiben
 - Eine Regel in `src/lib` bekommt `scripts/<name>-test.mjs`. `npm test` findet ihn von selbst, `*-test.mjs` braucht kein Eintragen. Ein Test, der echte Zeit misst, steht in `ALONE` (`scripts/alle-tests.mjs`).
+- `npm test` rechnet in Wiener Zeit, auch auf GitHub; eine andere Zone mit `TZ=<zone> npm test`. Ein einzeln gestarteter Test läuft in der Zone der Maschine, außer er setzt sie selbst.
+- Fehlt einem Test etwas (Pakete des Servers, ein Werkzeug), endet er mit Fehler und sagt, was fehlt. Nie „übersprungen“ mit Code 0: Der Lauf zählt das als bestanden. Was ein System nicht prüfen kann, meldet er als `NOTE`.
 - Playwright liegt unter `/opt/node-tools/node_modules/playwright/index.js`.
 - Prüfungen, die einen Druck buchen, machen den laufenden Beispiel-Druck zuerst fällig (`faellig()` in `desktop.mjs` und `bogen.mjs`).
 - Werkzeuge, die nicht den ersten Besuch prüfen, setzen `3druckwerkbank:willkommen`.
 - Messungen, die Dateien ersetzen oder zählen, brauchen `serviceWorkers: 'block'`.
 - Anker in der Oberfläche, die Werkzeuge brauchen: `docs/regeln/welten.md`, Abschnitt 3D-Druck.
-- `NOTE` in der Ausgabe eines Tests heißt: bekannte Schwäche, noch da.
+- `NOTE` in der Ausgabe eines Tests heißt: bekannte Schwäche, noch da, oder hier nicht prüfbar.
+- Die Vorschau sendet keine CSP. `scripts/csp-test.mjs` liest sie deshalb aus `server/index.js` und meldet im Quelltext und in den Seiten, die der Server selbst baut, was der Browser der echten Seite blockieren würde (Stil-Block oder Skript zur Laufzeit, `eval`, Rahmen, eine Adresse, die dort nicht steht); eine Adresse, die Menschen nur antippen, steht im Test in `ONLY_LINK`. Die Pakete liest er nur im Build: nach `npm run build` läuft er noch einmal.
 
 ## GitHub
 - `.github/workflows/pruefen.yml` läuft bei jedem Push auf `main`, `baustelle`, `welt/**`, `werkstatt/**`: ein Lauf mit Tests, Build und Audit, einer mit dem echten Server (`ws-lokal.sh api`, `mail-test`). Er liefert nichts aus. Die Prüfungen im Browser macht der Hauptchat.
@@ -66,6 +69,7 @@ Vor dem Zusammenführen laufen `npm test`, `npm run build`, `verify.mjs`, `pruef
 - Nach Änderungen an Feldern, Schildern oder Bögen laufen `viel.mjs` (viele Drucke, lange Namen, ohne Wetterdienst), `handy.mjs` und `lesbar.mjs --nur bogenbreite`.
 - `mail-test.mjs --port <n>` belegt auch die Ports n+1 bis n+6. Läuft dort ein anderer Server, fallen Prüfungen ohne erkennbaren Grund durch.
 - `npm run build` wiegt am Ende die App, wie sie verschickt wird (`scripts/check-gewicht.mjs`), und bricht über der Grenze ab. Zuerst den neuen festen Import suchen und nach `src/ui/Lazy.tsx` verlegen; die Grenze nur heben, wenn es beim Start wirklich gebraucht wird.
+- Eine Welt und die Handy-Hülle importieren nie fest aus einem Bogen, auch keine Konstante: Sonst kommt der Bogen samt Rahmen (`src/ui/Sheet.tsx`) vor das erste Bild. Gemeinsames liegt in einer Datei ohne Oberfläche oder in einer kleinen Datei neben dem Bogen (`src/lib/geraetefarbe.ts`, `src/ui/Jahresfeld.tsx`). `scripts/erstes-bild-test.mjs` nennt die Kette der Importe.
 - Nach Änderungen an `Lazy.tsx`, Suche oder am Start des Looks: `WASSER_APP=<build> node scripts/wasser/nachladen.mjs` (Tippen und Enter, bevor die Suche da ist, abgerissene Dateien, ein einziges Stylesheet), dann `offline.mjs`.
 - Den Ordner eines Builds nicht neu bauen, solange eine Messung daraus liest: Fehlende Dateien sehen aus wie ein Fehler der App.
 - Nach Änderungen an Bögen, Auswahlfeldern, Druckplan oder Suche: `handgriffe.mjs` (doppeltes Enter, doppeltes Tippen, Pfeiltasten, Fokus nach dem Abhaken, Reihe verschieben, Befehle der Suche).

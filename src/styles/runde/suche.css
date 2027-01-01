@@ -8,6 +8,7 @@
 .cmd__neben { max-width: 45%; }
 .cmd__taste { flex: none; }
 .cmd__leer { margin: 0; padding: 10px; }
+.cmd__rest { margin: 0; padding: 8px 10px 2px; }   /* the phone: the last line of a list that was cut (the desk says it in the foot) */
 .cmd__list { min-height: 0; }
 
 /* the hint with „Rückgängig“: how many steps it holds behind its words, the key behind the button (only where there are keys) */

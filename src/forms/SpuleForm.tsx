@@ -11,7 +11,7 @@ import { id, nowIso, fmtDate, fmtDuration, fmtEur, fmtGrams, fmtNum, fmtTime, me
 import { ISpool, ITrash } from '../ui/Icons';
 import { Zahlfeld } from '../ui/Zahlfeld';
 import { zahl } from '../lib/zahl';
-import { trockenprofile, rollenname, buchungsstand, eigenerName, FARBKACHELN, farbeAusWort, marken, rollenvorschlag } from '../lib/rollenform';
+import { trockenprofile, rollenname, buchungsstand, eigenerName, FARBKACHELN, farbeAusWort, gewichtGrund, marken, rollengewicht, rollenvorschlag } from '../lib/rollenform';
 import { fachAusText, fachName, fachVon, heimatort, ortsverb } from '../lib/rollenort';
 import { trocknende } from '../lib/material';
 import { trockenstand } from '../lib/rollensuche';
@@ -105,11 +105,10 @@ function NeueRolle({ fach: zuerst }: { fach?: Fachziel }) {
     setD((x) => ({ ...x, ...mit, ...('initialGrams' in mit && !restHand.current ? { remainingGrams: mit.initialGrams } : {}) }));
   };
   const name = eigenerName(rollenname(d.material, d.colorName, d.colorHex), spools), label = d.label.trim() || name;
-  const farbig = !!d.colorHex, fehlt = !d.material.trim() ? 'Welches Material?' : !farbig && !d.colorName.trim() && !d.label.trim() ? 'Tippe eine Farbe an.' : '';
+  const farbig = !!d.colorHex, fehlt = !d.material.trim() ? 'Welches Material?' : !farbig && !d.colorName.trim() && !d.label.trim() ? 'Tippe eine Farbe an.' : gewichtGrund(d.initialGrams);
   const save = (noch: boolean) => {
-    if (fehlt) return;
-    const initial = Math.max(1, Number(d.initialGrams) || 1000);
-    const rolle: Spool = { ...d, material: d.material.trim(), brand: d.brand.trim(), colorName: d.colorName.trim(), location: d.location.trim(), label, colorHex: d.colorHex || farbeAusWort(label) || OHNE_FARBE, initialGrams: initial, remainingGrams: Math.min(initial, Math.max(0, Number(d.remainingGrams) || 0)), reorderUrl: d.reorderUrl?.trim() || undefined };
+    const gewicht = rollengewicht(d.initialGrams, d.remainingGrams); if (fehlt || !gewicht) return;   // (an emptied "Gewicht neu" is asked for, never filled with a kilo)
+    const rolle: Spool = { ...d, material: d.material.trim(), brand: d.brand.trim(), colorName: d.colorName.trim(), location: d.location.trim(), label, colorHex: d.colorHex || farbeAusWort(label) || OHNE_FARBE, ...gewicht, reorderUrl: d.reorderUrl?.trim() || undefined };
     // (the name of a slot under „Lagerort“: the spool goes into it, src/lib/rollenort.ts)
     const imText = fachAusText(rolle.location, devices); if (imText) rolle.location = '';
     upsertSpool(rolle);
@@ -131,7 +130,7 @@ function NeueRolle({ fach: zuerst }: { fach?: Fachziel }) {
       foot={<>{fehlt && neu.length ? <button className="btn btn--primary" onClick={closeSheet}>Fertig</button> : <button className="btn btn--primary" disabled={!!fehlt} aria-describedby={fehlt ? 'rolle-fehlt' : undefined} onClick={() => save(false)}>Speichern</button>}<button className="btn" disabled={!!fehlt} aria-describedby={fehlt ? 'rolle-fehlt' : undefined} onClick={() => save(true)}>Speichern und noch eine</button>{neu.length ? null : <button className="btn btn--ghost rolle-ende" onClick={closeSheet}>Abbrechen</button>}</>}>
       <div className="rolle-kopf" ref={oben}>
         <Filamentrolle spool={bild} />
-        <div className="rolle-kopf__text"><b>{fehlt && !d.label.trim() ? d.material || 'Neue Rolle' : label}</b><span className="muted">{[d.brand, `${fmtNum((Number(d.initialGrams) || 0) / 1000, 2)} kg`, d.price !== undefined ? fmtEur(d.price) : ''].filter(Boolean).join(' · ')}</span>
+        <div className="rolle-kopf__text"><b>{fehlt && !d.label.trim() ? d.material || 'Neue Rolle' : label}</b><span className="muted">{[d.brand, gewichtGrund(d.initialGrams) ? '' : `${fmtNum(Number(d.initialGrams) / 1000, 2)} kg`, d.price !== undefined ? fmtEur(d.price) : ''].filter(Boolean).join(' · ')}</span>
           {/* (what is missing stands here, beside the spool that has no colour yet, instead of a second line in the foot) */}
           {fehlt ? <span className="grund rolle-kopf__fehlt" id="rolle-fehlt" role="status">{fehlt}</span> : ziel && fach ? <span className="muted">kommt in {fachName(ziel, fach.index, devices)}</span> : null}
           {neu.length ? <span className="rolle-kopf__neu"><span className="rolle-kopf__reihe" aria-hidden="true">{neu.slice(-8).map((x) => <Rollenfront key={x.id} spool={x} />)}</span>{mehr(neu.length, 'Rolle', 'Rollen')} eingetragen</span> : null}</div>
@@ -184,15 +183,16 @@ function RolleBogen({ spoolId }: { spoolId: string }) {
   const [touched, setTouched] = useState<(keyof Spool)[]>([]);
   const upd = (p: Partial<Spool>) => { setD({ ...d, ...p }); setTouched((t) => [...new Set([...t, ...(Object.keys(p) as (keyof Spool)[])])]); };
   const close = () => s.closeSheet();
+  const fehlt = gewichtGrund(touched.includes('initialGrams') ? d.initialGrams : existing.initialGrams);   // (what the spool weighed new is never made up: an emptied field locks „Speichern“)
   const save = () => {
     // nur die hier geänderten Felder übernehmen: Bestand, Reservierung und Trocknung können sich inzwischen geändert haben (Buchung, Druck, Konto)
     const fresh = useStore.getState().spools.find((x) => x.id === d.id);
     const next: Spool = fresh ? { ...fresh, ...(Object.fromEntries(touched.map((k) => [k, d[k]])) as Partial<Spool>) } : d;
-    const initial = Math.max(1, Number(next.initialGrams) || 1000);
+    const gewicht = rollengewicht(next.initialGrams, next.remainingGrams); if (!gewicht) return;   // (see `fehlt`: the button says why)
     // a new storage place: the name of a slot puts the spool there. Any other text says where it is now, so a tray some printer reported once goes (with the constant sync the printer knows better and says it again)
     const imText = touched.includes('location') ? fachAusText(next.location, s.devices) : undefined;
     if (imText) next.location = existing.location; else if (touched.includes('location') && next.location.trim() !== existing.location && !s.settings.bambuSpoolSync) next.tray = undefined;
-    s.upsertSpool({ ...next, label, initialGrams: initial, remainingGrams: Math.min(initial, Math.max(0, Number(next.remainingGrams) || 0)), reservedGrams: Math.max(0, next.reservedGrams || 0), reorderUrl: next.reorderUrl?.trim() || undefined });
+    s.upsertSpool({ ...next, label, ...gewicht, reservedGrams: Math.max(0, next.reservedGrams || 0), reorderUrl: next.reorderUrl?.trim() || undefined });
     close(); if (imText) s.assignSlot(imText.deviceId, imText.index, next.id); else s.toast('Rolle gespeichert');
   };
   const nochEine = () => { merkeVorlage(existing); s.openSheet({ kind: 'spule' }); };   // (a form of its own, filled from this spool: src/lib/rollenvorlage.ts)
@@ -200,7 +200,7 @@ function RolleBogen({ spoolId }: { spoolId: string }) {
   const usedBy = s.projects.filter((p) => !p.archivedAt && p.requiredSpools.some((r) => r.spoolId === d.id));
   return (
     <Sheet title={existing.label} icon={<ISpool />} onClose={close}
-      foot={<>{touched.length ? <><button className="btn btn--primary" onClick={save}>Speichern</button><button className="btn btn--ghost" onClick={close}>Abbrechen</button></> : <><button className="btn" onClick={nochEine}>Noch so eine</button><button className="btn btn--ghost" data-lesen="frei" onClick={close}>Schließen</button></>}<button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} aria-label="Rolle löschen" title="Rolle löschen" onClick={loeschen}><ITrash width={13} height={13} /><span className="rolle-loeschwort">Löschen</span></button></>}>
+      foot={<>{touched.length ? <><button className="btn btn--primary" disabled={!!fehlt} onClick={save}>Speichern</button><button className="btn btn--ghost" onClick={close}>Abbrechen</button>{fehlt ? <span className="xs muted grund" role="status">{fehlt}</span> : null}</> : <><button className="btn" onClick={nochEine}>Noch so eine</button><button className="btn btn--ghost" data-lesen="frei" onClick={close}>Schließen</button></>}<button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} aria-label="Rolle löschen" title="Rolle löschen" onClick={loeschen}><ITrash width={13} height={13} /><span className="rolle-loeschwort">Löschen</span></button></>}>
         <div className="col" style={{ gap: 6 }}>
           {/* a tap on a print opens it; with unsaved entries in this form the rows only tell (the other sheet would take their place) */}
           <Rollendetail key={existing.id} spool={existing} satz={satz} leben={linie ? { linie, jetzt: now, wort, onDruck: touched.length ? undefined : (printId) => s.openSheet({ kind: 'druck', printId }) } : undefined} />

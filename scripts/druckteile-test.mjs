@@ -32,6 +32,10 @@ gleich('a print per part: each with its own grams', jeTeil(fertig).map((p) => [p
 ok('a print with one spool is itself', jeTeil(alt)[0] === alt);
 const gewechselt = mitTeilen([{ spoolId: 'a', grams: 20, until: 't' }, { spoolId: 'c', grams: 22, since: 't' }]);
 ok('after a change the new spool feeds the print, the old one still belongs to it', J(rollenVon(gewechselt)) === '["a","c"]' && J(rollenImDruck(gewechselt)) === '["c"]' && jetzigeRolle(gewechselt) === 'c' && jetzigeTeile(gewechselt).length === 1 && nutztRolle(gewechselt, 'a'), J(gewechselt));
+// (docs/regeln/druckmodell.md, 1) a view that names ONE spool of a print asks jetzigeRolle: `spoolId` of the print stays the first one after "Rolle gewechselt"
+{ const fs = await import('node:fs'), path = await import('node:path'), wurzel = path.resolve(import.meta.dirname, '../src'), hits = [];
+  const geh = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) geh(f); else if (e.name.endsWith('.tsx')) fs.readFileSync(f, 'utf8').split('\n').forEach((z, n) => { if (/\.id === (print|pr|job|main|next|druck)\.spoolId\b/.test(z)) hits.push(`${path.relative(wurzel, f)}:${n + 1}`); }); } };
+  geh(wurzel); ok('no view looks the spool of a print up by its `spoolId` (Heute named the spool that was taken out)', hits.length === 0, hits.join(', ')); }
 gleich('the materials, also of a spool that is gone', materialVon({ ...mitTeilen([{ spoolId: 'a', grams: 1 }, { grams: 2, material: 'TPU' }]) }, [{ id: 'a', material: 'PLA' }]), ['PLA', 'TPU']);
 gleich('a sum is shared out as planned and adds up', verteilt([{ grams: 30 }, { grams: 12 }, { grams: 1 }], 50), [35, 14, 1]);
 gleich('nothing was planned: in equal shares', verteilt([{ grams: 0 }, { grams: 0 }], 11), [6, 5]);

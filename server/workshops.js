@@ -486,7 +486,7 @@ export function mountWorkshops(api, d) {
   api.get('/workshops/:id/members', wrap(async (req, res) => {
     const { id, role } = await access(req);
     const members = await q('SELECT u.id, u.email, u.name, u.avatar_url, m.role FROM members m JOIN users u ON u.id = m.user_id WHERE m.workshop_id = ? ORDER BY FIELD(m.role, \'owner\', \'editor\', \'reader\'), u.name', [id]);
-    const invites = role === 'owner' ? await q('SELECT email, role, expires_at FROM invites WHERE workshop_id = ? AND expires_at > NOW() ORDER BY email, expires_at', [id]) : [];
+    const invites = role === 'owner' ? await q('SELECT email, role, expires_at FROM invites WHERE workshop_id = ? AND expires_at > NOW() ORDER BY BINARY email, expires_at', [id]) : [];
     res.json({ ok: true, role, members: members.map((m) => ({ id: Number(m.id), email: m.email, name: m.name, avatar: m.avatar_url, role: m.role })), invites: invites.filter((i, n) => i.email !== invites[n + 1]?.email).map((i) => ({ email: i.email, role: i.role })) }); // (while a second mail is on its way an address has two rows: the newer one counts)
   }));
 
@@ -501,14 +501,16 @@ export function mountWorkshops(api, d) {
     if (await one('SELECT 1 AS x FROM members m JOIN users u ON u.id = m.user_id WHERE m.workshop_id = ? AND u.email = ?', [id, email])) fail(409, 'Diese Person ist schon Mitglied.', 'exists');
     if (!(await mayInvite(u.id, id, email))) fail(429, 'An diese Adresse ging gerade erst eine E-Mail. Bitte in ein paar Minuten noch einmal.', 'rate');
     const token = crypto.randomBytes(32).toString('hex'); let earlier = [];
+    // The column `invites.email` compares without accents (`é` as `e`), unlike `users.email`: every question for an address there also
+    // asks for its exact letters (`BINARY`), or the invitation of one person ended, was counted as or withdrawn with that of another.
     try {
       await q('DELETE FROM invites WHERE expires_at < NOW()');
       earlier = await inTx(async (conn) => {
         // counted with the workshop's row locked, so invitations sent at the same moment cannot all pass; the address itself is left out: sending again needs no place of its own
         const [[ws]] = await conn.execute('SELECT id FROM workshops WHERE id = ? FOR UPDATE', [id]); if (!ws) fail(404, 'Werkstatt nicht gefunden.');
-        const [[have]] = await conn.execute('SELECT (SELECT COUNT(*) FROM members WHERE workshop_id = ?) + (SELECT COUNT(DISTINCT email) FROM invites WHERE workshop_id = ? AND email <> ? AND expires_at > NOW()) AS n', [id, id, email]);
+        const [[have]] = await conn.execute('SELECT (SELECT COUNT(*) FROM members WHERE workshop_id = ?) + (SELECT COUNT(DISTINCT BINARY email) FROM invites WHERE workshop_id = ? AND BINARY email <> ? AND expires_at > NOW()) AS n', [id, id, email]);
         if (Number(have.n) >= 20) fail(400, 'Mehr als 20 Mitglieder und Einladungen sind nicht möglich.');
-        const [old] = await conn.execute('SELECT token_hash FROM invites WHERE workshop_id = ? AND email = ?', [id, email]);
+        const [old] = await conn.execute('SELECT token_hash FROM invites WHERE workshop_id = ? AND email = ? AND BINARY email = ?', [id, email, email]);
         await conn.execute('INSERT INTO invites (token_hash, workshop_id, email, role, invited_by, expires_at) VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 7 DAY))', [sha256(token), id, email, role, u.id]);
         return old.map((x) => x.token_hash);
       });
@@ -526,7 +528,7 @@ export function mountWorkshops(api, d) {
 
   api.post('/workshops/:id/invites/revoke', wrap(async (req, res) => {
     const { id } = await access(req, 'owner'); const email = str(req.body?.email).trim().toLowerCase();
-    const r = await q('DELETE FROM invites WHERE workshop_id = ? AND email = ?', [id, email]);
+    const r = await q('DELETE FROM invites WHERE workshop_id = ? AND email = ? AND BINARY email = ?', [id, email, email]);
     // accepted in this very moment: "withdrawn" would be wrong, the person is in
     if (!r.affectedRows && await one('SELECT 1 AS x FROM members m JOIN users u ON u.id = m.user_id WHERE m.workshop_id = ? AND u.email = ?', [id, email])) { tell(id, { members: true }); fail(409, 'Die Einladung wurde gerade schon angenommen. Die Person steht jetzt bei den Mitgliedern.', 'exists'); }
     res.json({ ok: true });
@@ -568,7 +570,7 @@ export function mountWorkshops(api, d) {
       if (me) return true; // in already, also by the same link a moment ago (a double click)
       if (!ws || used !== 1) fail(400, 'Die Einladung ist ungültig oder abgelaufen.');
       await conn.execute('INSERT INTO members (workshop_id, user_id, role) VALUES (?, ?, ?)', [inv.workshop_id, u.id, inv.role === 'reader' ? 'reader' : 'editor']);
-      await conn.execute('DELETE FROM invites WHERE workshop_id = ? AND email = ?', [inv.workshop_id, inv.email]); // a second mail to the same person: nothing is open any more
+      await conn.execute('DELETE FROM invites WHERE workshop_id = ? AND email = ? AND BINARY email = ?', [inv.workshop_id, inv.email, inv.email]); // a second mail to the same person: nothing is open any more
       return false;
     });
     tell(Number(inv.workshop_id), { members: true });

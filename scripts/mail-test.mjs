@@ -3,14 +3,14 @@
 // server/index.js sends; the test opens the links in it. Covers registration and confirmation, "you already have an account",
 // new password, invitation, the private site, and that no mail goes where it must not go; then what a stranger who knows an address
 // and the holder of a lost device must not be able to do (review of 30 Dec: konto-1 to konto-9); then the devices of an account and the
-// second step with every attack we could think of (scripts/zugang-faelle.mjs, zugang-angriff.mjs), and a bad day: mailbox away, a crowd at the door (zugang-haerte.mjs). Nothing leaves this machine.
+// second step with every attack we could think of (scripts/zugang-faelle.mjs, zugang-angriff.mjs), and a bad day: mailbox away, a crowd at the door (zugang-haerte.mjs), a step that fails half way, a private list that cannot be read (zugang-tuer.mjs). Nothing leaves this machine.
 //
 //   node scripts/mail-test.mjs [--module <node_modules>] [--port 3161] [--browser] [--public <dist>]
 //     --module    try other packages than server/node_modules (before an update)
 //     --browser   also open the reset link in Chromium, on the open site and at the gate (needs a surface built from this stand, in server/public or where --public says)
 // Needs: a running MariaDB with root access (see scripts/ws-lokal.sh). Makes and drops the database wb_mail.
 import net from 'node:net'; import http from 'node:http'; import zlib from 'node:zlib'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto';
-import { zugangFaelle } from './zugang-faelle.mjs'; import { zugangAngriffe } from './zugang-angriff.mjs'; import { zugangHaerte } from './zugang-haerte.mjs'; import { zugangEinladung } from './zugang-einladung.mjs';
+import { zugangFaelle } from './zugang-faelle.mjs'; import { zugangAngriffe } from './zugang-angriff.mjs'; import { zugangHaerte } from './zugang-haerte.mjs'; import { zugangEinladung } from './zugang-einladung.mjs'; import { zugangTuer } from './zugang-tuer.mjs';
 import { spawn, execFileSync } from 'node:child_process'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -99,6 +99,8 @@ ok('within five minutes no second mail to the same address, same answer', r.t ==
 frei(); r = await A('/api/auth/register', { email: 'elias@example.com', password: PW2 }); m = await post(k);
 ok('a known address gets the same answer and a mail without any link to an account', r.t === antwort && /schon ein Konto|bereits ein Konto/.test(m?.text ?? '') && !link(m, 'konto/bestaetigen') && !link(m, 'konto/reset'), m?.text);
 ok('its password is unchanged', (await A('/api/auth/login', { email: 'elias@example.com', password: PW2 })).s === 401 && (await A('/api/auth/login', { email: 'elias@example.com', password: PW })).s === 200);
+{ k = box.length; const a = await A('/api/auth/register', { email: 'elias@example.com', password: 'Elias-2027!' }), b = await A('/api/auth/register', { email: 'niemand@example.com', password: 'Niemand-2027!' }), c = await A('/api/auth/register', { email: 'niemand@example.com', password: 'Werkbank2027!' });
+  ok('a password made of the own address or of a common word with digits is refused at the registration, in the same words for a known and an unknown address, and no mail goes out', a.s === 400 && b.s === 400 && a.t === b.t && /E-Mail-Adresse/.test(a.j.error) && c.s === 400 && /haben zu viele/.test(c.j.error) && !(await post(k, 500)) && sql("SELECT COUNT(*) FROM pending WHERE email='niemand@example.com'") === '0', `${a.t} ${b.t} ${c.t}`); }
 
 // ---- addresses that are none, or look like another one ----
 frei(); k = box.length;
@@ -107,12 +109,14 @@ frei(); await A('/api/auth/reset-request', { email: 'élias@example.com' });
 ok('no mail to anything that is no plain address, or only looks like an existing one', !(await post(k, 900)), JSON.stringify(box.slice(k).map((x) => x.rcpt)));
 
 // ---- a new password with a real link ----
-frei(); k = box.length; ok('a forged host without its own origin is refused', (await A('/api/auth/reset-request', { email: 'elias@example.com' }, { kopf: { 'X-Forwarded-Host': 'boese.example' } })).s === 403);
-const unbekannt = await A('/api/auth/reset-request', { email: 'niemand@example.com' }); const bekannt = await A('/api/auth/reset-request', { email: 'elias@example.com' }, { kopf: { 'X-Forwarded-Host': 'boese.example', Origin: 'http://boese.example' } }); m = await post(k); await wait(300);
+frei(); k = box.length; ok('a forged host without its own origin is refused, and so is one whose origin comes over http', (await A('/api/auth/reset-request', { email: 'elias@example.com' }, { kopf: { 'X-Forwarded-Host': 'boese.example' } })).s === 403 && (await A('/api/auth/reset-request', { email: 'elias@example.com' }, { kopf: { 'X-Forwarded-Host': 'boese.example', Origin: 'http://boese.example' } })).s === 403);
+const unbekannt = await A('/api/auth/reset-request', { email: 'niemand@example.com' }); const bekannt = await A('/api/auth/reset-request', { email: 'elias@example.com' }, { kopf: { 'X-Forwarded-Host': 'boese.example', Origin: 'https://boese.example' } }); m = await post(k); await wait(300);
 ok('known and unknown address get the same answer, only the known one a mail', unbekannt.t === bekannt.t && unbekannt.s === bekannt.s && box.length === k + 1 && m?.rcpt.join() === 'elias@example.com', box.length - k);
 const t2 = link(m, 'konto/reset'); ok('the link points to the site, whatever host the request named', !!t2 && !/boese/.test(m.raw), m?.text);
 r = await A('/api/auth/reset-who', { token: t2 }); ok('the form can say for whom the link is; a made-up link says nothing', r.j.email === 'elias@example.com' && (await A('/api/auth/reset-who', { token: 'a'.repeat(64) })).s === 400);
 ok('a short password is refused and does not use the link up', (await A('/api/auth/reset', { token: t2, password: 'kurz' })).s === 400);
+r = await A('/api/auth/reset', { token: t2, password: 'elias-2027!' }); ok('nor does a password made of the address the link belongs to, and the sentence is one the sign-in page shows', r.s === 400 && /E-Mail-Adresse/.test(r.j.error) && !/Link/.test(r.j.error), r.t);
+r = await A('/api/auth/reset', { token: 'a'.repeat(64), password: 'elias-2027!' }); ok('a dead link says only that it is dead', r.s === 400 && /Link/.test(r.j.error) && !/E-Mail-Adresse/.test(r.j.error), r.t);
 r = await A('/api/auth/reset', { token: t2, password: PW2 }); ok('the link sets the new password and signs in', r.s === 200 && !!r.cookie, r.t); const neu = r.cookie;
 ok('the session from before is over, the new one lives', !(await A('/api/health', undefined, { cookie: alt })).j.user && !!(await A('/api/health', undefined, { cookie: neu })).j.user);
 ok('old password out, new one in, link used up', (await A('/api/auth/login', { email: 'elias@example.com', password: PW })).s === 401 && (await A('/api/auth/login', { email: 'elias@example.com', password: PW2 })).s === 200 && (await A('/api/auth/reset', { token: t2, password: PW3 })).s === 400);
@@ -262,6 +266,7 @@ const gastAn = (pw) => ruf(PORT + 4, '/api/auth/login', { email: 'kellnerin@exam
 let kid = start(PORT + 4, { WERKBANK_PRIVAT: LISTE }); await da(PORT + 4); await wait(400); frei(); r = await warte(PW); ok('an account listed in privat.json is there after the start', r.s === 200, r.s);
 r = await ruf(PORT + 4, '/api/auth/delete', { password: PW }, { cookie: r.cookie }); ok('its owner deletes it', r.s === 200, r.t); kid.kill(); await wait(500);
 kid = start(PORT + 4, { WERKBANK_PRIVAT: LISTE }); await da(PORT + 4); await wait(800); frei(); r = await gastAn(PW); ok('and it does not come back with the next start', r.s === 401 && sql("SELECT COUNT(*) FROM users WHERE email='kellnerin@example.com'") === '0', r.s);
+await zugangTuer({ A, PORT, port: PORT + 5, T, sql, ok, wait, frei, box, zettel, lies, post, link, spawnServer: start }); // a step that fails after the point of no return, a list that cannot be read, no configuration
 const logs = [PORT, PORT + 1, PORT + 2, PORT + 3, PORT + 4, PORT + 6].map((p) => fs.readFileSync(path.join(T, `server-${p}.log`), 'utf8')).join('\n');
 ok('no address, link or password in the log', !/@example\.com|[a-f0-9]{64}/.test(logs) && ![PW, PW2, PW3].some((x) => logs.includes(x)), logs.split('\n').find((l) => /@example\.com|[a-f0-9]{64}/.test(l)));
 console.log(`${n - bad}/${n} passed`); ende(bad ? 1 : 0);

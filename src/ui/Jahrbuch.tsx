@@ -1,19 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useShallow } from 'zustand/react/shallow';
+import { useEffect, useState } from 'react';
 import { fmtGrams, fmtNum, mehr } from '../lib/format';
-import { yearbook, type Chapter } from '../lib/jahrbuch';
+import type { Chapter } from '../lib/jahrbuch';
 import { navigate } from '../router';
-import { ASSET_VERSION, islandSrc } from '../scene/Island';
-import { useStore, activeProjects } from '../store';
-import { Panel, Seg, Stat } from './Glass';
-import { Werkbild } from './Werkschau';
-import { IArrowR, ICal, IChevL, IChevR, IStar } from './Icons';
+import { islandSrc } from '../scene/Island';
+import { useStore } from '../store';
+import { Seg, Stat } from './Glass';
+import { ICal, IChevL, IChevR, IStar } from './Icons';
 import { Jahresbild } from './Jahresbild';
+import { useBuecher } from './Jahresfeld';
 import { Sheet } from './Sheet';
-import { druckStunden } from '../lib/buchung';
-import { buchJahr, gegenVorjahr, hatBild, jahreszahlen, jahrInKuerze, neuesJahr, werkeDesJahres } from '../lib/jahresbild';
-import { naechstes } from '../lib/werkschau';
-import { useNow } from '../lib/time';
+import { buchJahr, gegenVorjahr, hatBild } from '../lib/jahresbild';
+import { merktBild } from '../lib/startsatz';
 
 const BILD_GESEHEN = '3druckwerkbank:jahresbild';
 const date = new Intl.DateTimeFormat('de-AT', { day: 'numeric', month: 'long' });
@@ -95,57 +92,6 @@ function Memories({ book }: { book: Chapter }) {
   </>;
 }
 
-export function useBuecher() {
-  const source = useStore(useShallow(s => ({ projects: s.projects, reports: s.reports, prints: s.prints })));
-  return useMemo(() => yearbook({ ...source, stunden: druckStunden }, new Date()), [source]);
-}
-
-/** The picture of a year as a small card: the evening over the clouds, the number of the year, up to three of its pieces. Never the
- *  canvas itself (2160 x 2700), only its likeness; an ornament, the button around it says where it leads. */
-function Jahreskarte({ book }: { book: Chapter }) {
-  const projects = useStore(s => s.projects);
-  const werke = useMemo(() => werkeDesJahres(projects, book.year).werke.slice(-3), [projects, book]);
-  return <span className="jahreskarte" aria-hidden style={{ backgroundImage: `linear-gradient(#22305ae6, #22305a00 62%), url("/img/landschaft-wolken-winter-abend-1280.webp?v=${ASSET_VERSION}")` }}>
-    <b>{book.year}</b>
-    <span className="jahreskarte__werke" data-n={werke.length}>{werke.map(p => <img key={p.id} src={islandSrc(p.island.libraryId, 256)} alt="" loading="lazy" />)}</span>
-  </span>;
-}
-
-/**
- * The year in the Archiv: a few numbers and the way into the book. `mobil`: as a card of the phone. Which year it speaks of:
- * buchJahr (src/lib/jahresbild.ts). While the year that just ended is the main one, the new year stands below it as a beginning:
- * the project that is closest to being its first piece. An empty workshop has no year yet: nothing stands here.
- */
-export function Jahresfeld({ mobil }: { mobil?: boolean }) {
-  const openSheet = useStore(s => s.openSheet), projects = useStore(s => s.projects);
-  const now = useNow('minute');
-  const books = useBuecher(), { haupt: book, neu, alt } = buchJahr(books, now);
-  const jahr = now.getFullYear(), beginn = !!book && book.year < jahr;
-  const erstes = useMemo(() => (beginn && !neu?.archived ? naechstes(activeProjects(projects).filter(p => !p.isTemplate)) : undefined), [beginn, neu, projects]);
-  if (!book) return null;
-  const auf = (year: number) => openSheet({ kind: 'jahrbuch', year });
-  const bild = hatBild(book), wort = bild ? 'Jahrbuch und Jahresbild' : 'Jahrbuch';
-  // the one quiet line about the other year
-  const leise = neu ? <button type="button" className="link jahresfeld__leise" onClick={() => auf(neu.year)}>{neuesJahr(neu, fmtNum)}</button>
-    : alt ? <button type="button" className="link jahresfeld__leise" onClick={() => auf(alt.year)}>Dein Jahr {alt.year} ansehen</button> : null;
-  const inhalt = beginn ? <>
-    <button type="button" className="item item--click jahresfeld__zeile" onClick={() => auf(book.year)}>
-      {bild ? <Jahreskarte book={book} /> : null}
-      <span className="werk__text"><b className="jahresfeld__satz">{jahrInKuerze(book, fmtNum)}</b><span className="werk__weiter">{wort} <IArrowR width={13} height={13} /></span></span>
-    </button>
-    {erstes ? <button type="button" className="item item--click jahresfeld__zeile" onClick={() => navigate({ world: 'projekte', projectId: erstes.id })}>
-      <Werkbild p={erstes} />
-      <span className="werk__text"><span className="werk__wann">{jahr} beginnt mit</span><b className="werk__name">{erstes.name}</b>
-        <span className="jahresfeld__weit"><span className="werk__weit" aria-hidden><i style={{ width: `${Math.max(3, Math.min(100, erstes.progress))}%` }} /></span>{erstes.progress} %</span></span>
-    </button> : null}
-  </> : <>
-    <div className="jahresfeld__zahlen">{jahreszahlen(book, fmtNum).map(z => <span key={z.wort}><b>{z.wert}</b><small>{z.wort}</small></span>)}</div>
-    <button type="button" className="btn jahresfeld__auf" onClick={() => auf(book.year)}>{wort} <IArrowR width={14} height={14} /></button>
-  </>;
-  return mobil ? <section className="glass m-card"><h3><ICal /><span className="m-kopf__titel">Dein Jahr {book.year}</span></h3><div className="jahresfeld">{inhalt}{leise}</div></section>
-    : <Panel title={`Dein Jahr ${book.year}`} icon={<ICal />} className="jahresfeld-panel" delay={90} right={leise ?? undefined}><div className="jahresfeld">{inhalt}</div></Panel>;
-}
-
 /** The book of the years (sheet `jahrbuch`): the picture to keep, the moments one by one, the numbers. No persistent state. */
 export function JahrbuchSheet({ jahr, seite = 'bild' }: { jahr?: number; seite?: 'bild' | 'momente' | 'statistik' }) {
   const close = useStore(s => s.closeSheet);
@@ -155,9 +101,11 @@ export function JahrbuchSheet({ jahr, seite = 'bild' }: { jahr?: number; seite?:
   const book = books.find(b => b.year === year) ?? buchJahr(books, new Date()).haupt;
   const bild = !!book && hatBild(book), view = wahl === 'bild' && !bild ? 'momente' : wahl;   // (a year without a piece has no picture yet)
   // the book of this year was open on this device: the sentence of the start page stops announcing it (src/ui/Startsatz.tsx).
-  // Whatever page is open: a year without a picture could not be put away otherwise.
+  // Whatever page is open: a year without a picture could not be put away otherwise. Only the year the days of looking back
+  // speak of is noted (merktBild), and exactly that year: the book of the new year, opened in January, took the note away
+  // from the old one, and a book opened in summer would have silenced the sentence of its own December.
   const gesehen = book?.year;
-  useEffect(() => { if (gesehen === undefined) return; try { if (!(Number(localStorage.getItem(BILD_GESEHEN)) >= gesehen)) localStorage.setItem(BILD_GESEHEN, String(gesehen)); } catch { /* a browser without storage: it says it again */ } }, [gesehen]);
+  useEffect(() => { if (gesehen === undefined || !merktBild(gesehen, new Date())) return; try { if (Number(localStorage.getItem(BILD_GESEHEN)) !== gesehen) localStorage.setItem(BILD_GESEHEN, String(gesehen)); } catch { /* a browser without storage: it says it again */ } }, [gesehen]);
   return (
     <Sheet title="Jahrbuch" icon={<ICal />} onClose={close} sofort>
       {!book ? <div className="jahrbuch jahrbuch--leer">

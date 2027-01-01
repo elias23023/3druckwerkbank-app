@@ -1,6 +1,7 @@
 /** The sentence of the start page (src/lib/startsatz.ts): what it says in which state. No browser. */
 import assert from 'node:assert/strict';
-import { rueckblick, startsatz, umWann } from '../src/lib/startsatz.ts';
+import fs from 'node:fs';
+import { merkerGilt, merktBild, rueckblick, startsatz, umWann } from '../src/lib/startsatz.ts';
 const now = new Date(2026, 10, 13, 12, 40), h = (n) => now.getTime() + n * 3_600_000;
 const leer = { prints: [], laeufe: [], projects: [], heute: [], ueberfaellig: 0, geschafft: false };
 const sagt = (mehr, n = now, ohne) => startsatz({ ...leer, ...mehr }, n, ohne);
@@ -58,4 +59,25 @@ for (const d of [new Date(2026, 11, 28), new Date(2027, 0, 3), new Date(2027, 0,
 for (const d of [new Date(2026, 11, 31), new Date(2027, 0, 1)]) assert.equal(sagt(zwei, d).ziel.art, 'jahrbuch', 'on the two days of the turn it still speaks first');
 for (const d of [new Date(2026, 11, 31), new Date(2027, 0, 3)]) assert.notEqual(sagt({ jahr, bildGesehen: 2026 }, d).ziel.art, 'jahrbuch', 'opened already');
 assert.equal(sagt({ jahr, bildGesehen: 2025 }, new Date(2026, 11, 31)).ziel.art, 'jahrbuch', 'the picture of last year does not count for this one');
+// the note "picture seen" is written only for the year the days of looking back speak of: the book of the new year, opened in
+// January, moved it to 2027 (the sentence about 2026 came back and could not be put away), and a book opened during the year
+// silenced the sentence of its own December
+assert.equal(merktBild(2026, new Date(2027, 0, 3)), true); assert.equal(merktBild(2027, new Date(2027, 0, 3)), false, 'the book of the new year is not the picture of these days');
+assert.equal(merktBild(2027, new Date(2027, 1, 15)), false, 'a book opened during the year notes nothing'); assert.equal(merktBild(2027, new Date(2027, 11, 28)), true);
+assert.equal(merktBild(2026, new Date(2026, 11, 26)), false, 'the day before the looking back begins'); assert.equal(merktBild(2026, new Date(2027, 0, 7)), false);
+assert.equal(sagt({ jahr: { ...jahr, year: 2027 }, bildGesehen: 2026 }, new Date(2027, 11, 31)).ziel.art, 'jahrbuch', 'a year later the sentence comes again');
+assert.notEqual(sagt({ jahr: { ...jahr, year: 2027 }, bildGesehen: 2027 }, new Date(2027, 11, 31)).ziel.art, 'jahrbuch');
+{ const buch = fs.readFileSync(new URL('../src/ui/Jahrbuch.tsx', import.meta.url), 'utf8'), merkt = buch.split('\n').find((l) => l.includes('localStorage.setItem(BILD_GESEHEN')) ?? '';
+  assert.match(merkt, /!merktBild\(gesehen, new Date\(\)\)\) return;/, 'the sheet of the year book asks merktBild before it writes the note');
+  assert.match(merkt, /getItem\(BILD_GESEHEN\)\) !== gesehen/, 'and writes exactly that year, also over a newer one'); assert.doesNotMatch(merkt, />= gesehen/); }
+// a note that is already wrong on a device (2027, written in January 2027 by the book of the new year): it cannot be told from a
+// true one in December 2027, so the start page does not count it before and takes it away
+assert.equal(merkerGilt(2027, new Date(2027, 0, 1)), false, 'a note for the year that has just begun cannot be true');
+assert.equal(merkerGilt(2027, new Date(2027, 11, 26, 23, 59)), false); assert.equal(merkerGilt(2027, new Date(2027, 11, 27)), true, 'from the first day of looking back it can');
+assert.equal(merkerGilt(2026, new Date(2027, 0, 1)), true, 'the note of the year that just ended stays'); assert.equal(merkerGilt(2026, new Date(2026, 11, 28)), true);
+assert.equal(merkerGilt(2025, new Date(2027, 5, 1)), true, 'an old note harms nothing and stays');
+{ const satz = fs.readFileSync(new URL('../src/ui/Startsatz.tsx', import.meta.url), 'utf8');
+  assert.match(satz, /merkerGilt\(jahr, now\) \? jahr : undefined/, 'the start page does not count a note that cannot be true');
+  assert.match(satz, /!merkerGilt\(jahr, new Date\(\)\)\) try \{ localStorage\.removeItem\(BILD_GESEHEN\)/, 'and takes it away');
+  assert.match(satz, /useEffect\(raeumeMerker, \[\]\)/, 'in an effect, not while drawing'); assert.match(satz, /bildGesehen: bildGesehen\(t\)/); }
 console.log('startsatz ok');

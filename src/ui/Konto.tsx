@@ -39,7 +39,7 @@ type OffeneFrage = FrageText & { antwort: (ja: boolean) => void };
 // the bar came onto the page does not count (counted from there, not from the asking: drawing it takes its time on a slow device).
 const FRAGE_RUHE = 500;
 type Fragen = (f: FrageText) => Promise<boolean>;
-function useFrage(): { frage: OffeneFrage | null; fragen: Fragen } {
+export function useFrage(): { frage: OffeneFrage | null; fragen: Fragen } {
   const [frage, setFrage] = useState<OffeneFrage | null>(null);
   const offen = useRef<OffeneFrage | null>(null);
   const fragen = useRef<Fragen>((f) => new Promise<boolean>((resolve) => {
@@ -51,7 +51,7 @@ function useFrage(): { frage: OffeneFrage | null; fragen: Fragen } {
   useEffect(() => () => { offen.current?.antwort(false); }, []); // the sheet closed under the question: nothing was confirmed
   return { frage, fragen: fragen.current };
 }
-function Frage({ f }: { f: OffeneFrage | null }) {
+export function Frage({ f }: { f: OffeneFrage | null }) {
   const id = useId();
   // which question stands on the page, and since when (an effect runs once the bar is drawn)
   const da = useRef<{ f: OffeneFrage | null; seit: number }>({ f: null, seit: 0 });
@@ -574,7 +574,7 @@ function useKontoLoeschen(user: CloudUser | null, fragen: Fragen) {
       if (satz.art === 'abgemeldet') toast(satz.text); // the sheet shows the sign-in now
     } finally { unterwegs.current = false; }
   };
-  const abmelden = async () => { try { await signOut(); } catch (e) { toast(e instanceof Error ? e.message : 'Abmelden nicht möglich.'); } };
+  const abmelden = async () => { try { await signOut((grund) => fragen({ text: `${grund} Trotzdem abmelden?`, ja: 'Trotzdem abmelden', gefahr: true })); } catch (e) { toast(e instanceof Error ? e.message : 'Abmelden nicht möglich.'); } };
   const kopieLoeschen = async () => {
     if (!(await fragen({ text: 'Die Kopie von „Meine Werkstatt“ in diesem Browser löschen? Das lässt sich nicht zurücknehmen.', ja: 'Kopie löschen', gefahr: true }))) return;
     if (await clearDeviceCopy()) { setKopie(null); setKopieWeg(true); toast('Die Kopie auf diesem Gerät ist gelöscht.'); }

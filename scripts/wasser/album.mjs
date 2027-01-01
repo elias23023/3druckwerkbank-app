@@ -24,7 +24,8 @@ for (const format of ['1920', '2000']) {
   await bild(p, `archiv-januar-${format}`);
   await feld.locator('.jahresfeld__zeile').first().click(); await p.waitForSelector('.sheet'); await p.waitForTimeout(500);
   sag(/2026/.test(await p.locator('.sheet').innerText()), `${format}: it opens the book of that year`);
-  sag(await p.evaluate(() => localStorage.getItem('3druckwerkbank:jahresbild')) === '2026', `${format}: the seen picture is noted on this device`);
+  // (8 January: the days of looking back ended on the 6th, the start page announces nothing, so the book notes nothing: merktBild, src/lib/startsatz.ts)
+  sag(await p.evaluate(() => localStorage.getItem('3druckwerkbank:jahresbild')) === null, `${format}: after the days of looking back the book notes no seen picture`);
   await p.locator('.sheet').getByRole('button', { name: 'Statistik' }).click(); await p.waitForTimeout(300); await bild(p, `statistik-${format}`);
   await h.closeSheet(); await feld.locator('.jahresfeld__leise').click(); await p.waitForSelector('.sheet'); await p.waitForTimeout(400);
   await p.locator('.sheet').getByRole('button', { name: 'Statistik' }).click(); await p.waitForTimeout(300);

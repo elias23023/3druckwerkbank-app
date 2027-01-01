@@ -14,6 +14,7 @@ import { fokusNach } from './fokusNach';
 import { useRuhezeit } from './ruhezeit';
 import { geheZumSpeicher, mb, useSpeicherlage } from './speicherlage';
 import { speicherHinweis, SCHRITT_WORT } from '../lib/speicher';
+import { uhrSatz } from '../lib/serverzeit';
 
 export interface Hint { id: string; level: 'warn' | 'bad' | 'info'; title: string; detail: string; go: () => void; /** one word: where the row leads */ wohin: string; /** a step that can be done right here */ tun?: { label: string; run: () => void }; /** it needs you now: it cannot be put off */ fest?: boolean; /** only for notes the user may put away */ dismiss?: () => void }
 
@@ -50,6 +51,8 @@ export function useHints(clock: Date): Hint[] {
   const { devices, spools, projects, prints, tasks } = useStore(useShallow((s) => ({ devices: s.devices, spools: s.spools, projects: s.projects, prints: s.prints, tasks: s.tasks })));
   const openSheet = useStore((s) => s.openSheet); const addTask = useStore((s) => s.addTask); const toast = useStore((s) => s.toast);
   const bambu = useBambu(); const weg = useEnde(); const speicher = useSpeicherlage(minute);
+  // (read anew with every pass, at the latest with the next minute; nothing is stored and nobody is woken for it)
+  const uhr = uhrSatz();
   // a printer at work again: its put away note is forgotten
   useEffect(() => { const busy = bambu.devices.filter((d) => isBusy(d.live) && ende[mark(d.id)]); if (busy.length) { const next = { ...ende }; busy.forEach((d) => { delete next[mark(d.id)]; }); setEnde(next); } }, [bambu.devices]);
   return useMemo(() => {
@@ -70,8 +73,12 @@ export function useHints(clock: Date): Hint[] {
     });
     const eng = speicherHinweis(speicher.b, speicher.voll, speicher.schritt, mb, speicher.konto);
     if (eng) out.unshift({ id: 'speicher', level: speicher.voll && !speicher.konto ? 'bad' : 'warn', title: eng.title, detail: eng.detail, wohin: SCHRITT_WORT[speicher.schritt], fest: speicher.voll && !speicher.konto, go: () => geheZumSpeicher(speicher.schritt) });
+    // the clock of this device against the server's (src/lib/serverzeit.ts): only where a server has answered twice, only what was measured.
+    // It warns and locks nothing; one row with one id, whatever the number says, so it can be put off like the others. (It counts as new
+    // again when the sheet was last open while it was not there: before the second answer after a start, or after the clock was right.)
+    if (uhr) out.unshift({ id: 'uhr', level: 'warn', title: uhr, detail: 'Verglichen mit der Uhr des Servers. Drucke und Termine richten sich nach der Uhr dieses Geräts.', wohin: 'Heute', go: () => navigate({ world: 'heute' }) });
     return sortiert(out);
-  }, [minute, speicher, devices, spools, projects, prints, tasks, openSheet, addTask, toast, bambu.devices, weg]);
+  }, [minute, uhr, speicher, devices, spools, projects, prints, tasks, openSheet, addTask, toast, bambu.devices, weg]);
 }
 
 export function HinweisKnopf({ now, mobil }: { now: Date; mobil?: boolean }) {

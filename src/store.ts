@@ -21,8 +21,8 @@ import { rolleLeer, druckFilament } from './lib/rollenform';
 import { fachName, ortLesen, slottexte } from './lib/rollenort';
 import { DAUER_HOECHSTENS, zuLang } from './lib/zahl';
 import { aufStand } from './lib/weather';
-import { werkstattSpeicher, type Traeger } from './lib/speicher';
-import { countedBy, merge3, settlePrinter, settleSpool, touchedBy, type Entry } from './lib/zusammenfuehren';
+import { belegt, werkstattSpeicher, type Traeger } from './lib/speicher';
+import { countedBy, HAND_MAX, merge3, settlePrinter, settleSpool, touchedBy, type Entry } from './lib/zusammenfuehren';
 import { stempel } from './lib/serverzeit';
 import { bogenNurZumSchreiben, leserJetzt, leserSatz } from './lib/lesen';
 
@@ -88,7 +88,7 @@ export interface Store extends PersistedState {
   /** Umzug eines eingebetteten Fotos in eine Datei auf dem Server (src/lib/live.ts): ersetzt nur, wenn das Bild noch dasselbe ist. */
   moveFilePicture: (pid: string, fid: string, from: string, to: string, size: number) => void;
   setRequiredSpool: (pid: string, spoolId: string, grams: number) => void;
-  archiveProject: (pid: string, result: string, lessons: string[]) => void; projectFromTemplate: (pid: string) => string;
+  archiveProject: (pid: string, result: string, lessons: string[], /** keep it as a template as well: one step, taken back together */ alsVorlage?: boolean) => void; projectFromTemplate: (pid: string) => string;
   /** „Wieder öffnen“: an archived project runs again (station and progress as before the closing, its report goes; undo brings both back). */
   reopenProject: (pid: string) => void;
   // tasks
@@ -224,7 +224,7 @@ export function normalizeState(j: Partial<PersistedState> | null | undefined, /*
     tasks: arr<Task>(o.tasks).filter((t) => okId(t.id)).map((t) => passend(t, FELDER.aufgabe)).map((t) => ({ ...t, done: !!t.done, title: str(t.title, 'Aufgabe'), order: num(t.order), kind: t.kind ?? 'allgemein', spoolId: typeof t.spoolId === 'string' ? t.spoolId : undefined })),
     reports: withId(arr<ArchiveReport>(o.reports), 'r').map((r) => ({ ...teil(r, ['result', 'completedAt', 'projectId'], ['lessons', 'versionsUsed']), completedAt: am(r.completedAt), result: str(r.result), printsTotal: num(r.printsTotal), printsFailed: num(r.printsFailed), gramsUsed: num(r.gramsUsed), hours: num(r.hours), costEur: num(r.costEur), lessons: worte(r.lessons), versionsUsed: worte(r.versionsUsed) })),
     appointments: withId(arr<PersistedState['appointments'][number]>(o.appointments).filter((a) => typeof a.at === 'string'), 'a').map((a) => ({ ...a, at: am(a.at), title: str(a.title, 'Termin'), kind: a.kind === 'erinnerung' ? 'erinnerung' as const : 'termin' as const, allDay: a.allDay === true ? true : undefined, projectId: opt(a.projectId), doneAt: datumLesen(a.doneAt) })), shopping: withId(arr<ShoppingItem>(o.shopping), 'sh').map((x) => passend(x, FELDER.einkauf)).map((x) => ({ ...x, done: !!x.done, doneAt: datumLesen(x.doneAt), title: str(x.title, 'Eintrag'), qty: str(x.qty, '1'), url: httpUrl(x.url), spoolId: typeof x.spoolId === 'string' ? x.spoolId : undefined })),
-    settings: { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? passend(o.settings, FELDER.einstellung) : {}), preferredMaterials: worte(o.settings?.preferredMaterials), parallax: clamp(num(o.settings?.parallax, 1), 0, 1.5), notifications: oneOf<NonNullable<Settings['notifications']>>(o.settings?.notifications, ['alle', 'wichtig', 'aus'], 'alle'), location: place(o.settings?.location), theme: oneOf(o.settings?.theme, ['auto', 'hell', 'dunkel'], DEFAULT_SETTINGS.theme), motion: oneOf(o.settings?.motion, ['auto', 'reduziert', 'voll'], DEFAULT_SETTINGS.motion), season: oneOf<NonNullable<Settings['season']>>(o.settings?.season, ['auto', 'fruehling', 'sommer', 'herbst', 'winter'], 'auto'), firstStepsHidden: o.settings?.firstStepsHidden === true ? true : undefined, bambuStumm: stummLesen(o.settings?.bambuStumm) }, energy: withId(arr<EnergyEntry>(o.energy), 'e').map((x) => passend(x, FELDER.strom)).filter((x) => x.at !== undefined && x.wh !== undefined).map((x) => (datumLesen(x.at) ? x : { ...x, at: '' })).map((x) => (x.pricePerKwh === undefined || !x.source ? { ...x, pricePerKwh: x.pricePerKwh ?? DEFAULT_SETTINGS.pricePerKwh, source: x.source ?? 'messung' } : x)),
+    settings: { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? passend(o.settings, FELDER.einstellung) : {}), preferredMaterials: worte(o.settings?.preferredMaterials), parallax: clamp(num(o.settings?.parallax, 1), 0, 1.5), notifications: oneOf<NonNullable<Settings['notifications']>>(o.settings?.notifications, ['alle', 'wichtig', 'aus'], 'alle'), location: place(o.settings?.location), theme: oneOf(o.settings?.theme, ['auto', 'hell', 'dunkel'], DEFAULT_SETTINGS.theme), motion: oneOf(o.settings?.motion, ['auto', 'reduziert', 'voll'], DEFAULT_SETTINGS.motion), season: o.settings?.season === undefined ? undefined : oneOf<NonNullable<Settings['season']>>(o.settings.season, ['auto', 'fruehling', 'sommer', 'herbst', 'winter'], 'auto') /* (nobody chose one: it stays out, as a new workshop has it; filled in here, the settings read otherwise than they were stored) */, firstStepsHidden: o.settings?.firstStepsHidden === true ? true : undefined, bambuStumm: stummLesen(o.settings?.bambuStumm) }, energy: withId(arr<EnergyEntry>(o.energy), 'e').map((x) => passend(x, FELDER.strom)).filter((x) => x.at !== undefined && x.wh !== undefined).map((x) => (datumLesen(x.at) ? x : { ...x, at: '' })).map((x) => (x.pricePerKwh === undefined || !x.source ? { ...x, pricePerKwh: x.pricePerKwh ?? DEFAULT_SETTINGS.pricePerKwh, source: x.source ?? 'schaetzung' } : x)),
   };
 }
 
@@ -247,6 +247,33 @@ export function normalizeOver(j: PersistedState, cur: PersistedState): Persisted
   }
   if (j.settings && j.settings === cur.settings) out.settings = cur.settings;
   return n;
+}
+
+/** The checksum the record of the sync keeps of each entry (`Meta.hashes`, src/lib/live.ts). */
+export const pruefsumme = (str: string): string => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return `${(h >>> 0).toString(36)}.${str.length}`; };
+/**
+ * What `normalizeState` rewrites while the stored workshop is read is no change of this browser. The record of the sync beside it
+ * holds the checksum of every entry as it was agreed, and that is the text it was stored with. Where the stored text (`roh`) still has
+ * that checksum and only the reading made another text of it (`gelesen`), the record takes the checksum of what was read; an entry the
+ * reading dropped leaves the record. Without this the next sync took each such entry for changed here: it stayed as a whole against
+ * a newer one from the account (a booking of another device was gone), and a dropped one was deleted there for everybody.
+ * Answers the record as it has to stand now, or null when nothing of it changes.
+ */
+export function belegNachLesen(beleg: string | null, roh: Partial<PersistedState>, gelesen: Partial<PersistedState>): string | null {
+  if (beleg === null) return null;
+  // (first what the reading changed at all, mostly nothing: the record can be large and is only read for those)
+  const anders: [k: string, war: string, ist: string | undefined][] = []; const eintrag = (k: string, war: unknown, ist: unknown) => { const a = JSON.stringify(war), b = ist === undefined ? undefined : JSON.stringify(ist); if (a !== b) anders.push([k, a, b]); };
+  for (const coll of LISTEN) {
+    const l = roh[coll] as unknown; if (!Array.isArray(l)) continue; const nach = new Map(((gelesen[coll] ?? []) as { id: string }[]).map((x) => [x.id, x]));
+    for (const x of l as ({ id?: unknown } | null)[]) if (typeof x?.id === 'string') eintrag(`${coll}/${x.id}`, x, nach.get(x.id));
+  }
+  let meta: { userId?: unknown; hashes?: Record<string, string> } | null; try { meta = JSON.parse(beleg); } catch { return null; }
+  const hashes = meta?.hashes; if (!meta || !hashes || typeof hashes !== 'object') return null;
+  if (roh.settings && typeof roh.settings === 'object' && meta.userId) eintrag(`settings/u${String(meta.userId)}`, roh.settings, gelesen.settings);
+  let neu = false;
+  // (another checksum: changed here before it was stored, that one waits to be sent as ever)
+  for (const [k, war, ist] of anders) if (Object.hasOwn(hashes, k) && pruefsumme(war) === hashes[k]) { if (ist === undefined) delete hashes[k]; else hashes[k] = pruefsumme(ist); neu = true; }
+  return neu ? JSON.stringify(meta) : null;
 }
 
 export function suggestedProgress(p: Project): number {
@@ -295,6 +322,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') { window.a
 /** What a print moved in its project (PrintJob.moved), from foreign data. */
 const bewegt = (v: unknown): PrintJob['moved'] => { if (!v || typeof v !== 'object') return undefined; const m = v as Record<string, unknown>, st = (x: unknown) => (STAGES.includes(x as Project['stage']) ? (x as Project['stage']) : undefined), from = st(m.from), to = st(m.to), milestones = worte(m.milestones); return from || milestones.length ? { ...(from && to ? { from, to } : {}), ...(milestones.length ? { milestones } : {}) } : undefined; };
 let gewandelt = false; // what was read is not what stands in the storage (the islands below): the next change writes it, whatever it is
+let ebenGelesen: [roh: Partial<PersistedState>, gelesen: Partial<PersistedState>] | null = null; // the stored workshop and what the reading made of it, until the record beside it has heard of it (`belegNachLesen`)
 export const useStore = create<Store>()(
   persist(
     (set, get) => {
@@ -542,12 +570,12 @@ export const useStore = create<Store>()(
         // kein `touch`: der Umzug ist keine Bearbeitung, das Projekt soll nicht als „zuletzt geändert“ nach oben rücken
         moveFilePicture: (pid, fid, from, to, size) => { if (!FILE_URL.test(to)) return; set((s) => ({ projects: s.projects.map((p) => (p.id === pid && p.files.some((f) => f.id === fid && f.dataUrl === from) ? { ...p, files: p.files.map((f) => (f.id === fid && f.dataUrl === from ? { ...f, dataUrl: to, size } : f)) } : p)) })); },
         setRequiredSpool: (pid, spoolId, grams) => updProject(pid, (p) => ({ ...p, requiredSpools: grams <= 0 ? p.requiredSpools.filter((r) => r.spoolId !== spoolId) : p.requiredSpools.some((r) => r.spoolId === spoolId) ? p.requiredSpools.map((r) => (r.spoolId === spoolId ? { ...r, grams } : r)) : [...p.requiredSpools, { spoolId, grams }] })),
-        archiveProject: (pid, result, lessons) => {
+        archiveProject: (pid, result, lessons, alsVorlage) => {
           const s = get(); const p = s.projects.find((x) => x.id === pid); if (!p) return;
           for (const pr of s.prints) if (pr.projectId === pid && (pr.status === 'wartend' || pr.status === 'geplant')) get().cancelPrint(pr.id);
           // the same reckoning the opened project shows while it runs (src/lib/buchung.ts): hours as printed, energy by the wattage of each printer, cancelled prints with their grams
           const report: ArchiveReport = { id: id('r'), projectId: pid, completedAt: nowIso(), result, versionsUsed: p.versions.filter((v) => v.status !== 'verworfen').map((v) => v.label), ...berichtZahlen(pid), lessons };
-          set((st) => ({ reports: [report, ...st.reports], projects: st.projects.map((x) => (x.id === pid ? touch({ ...x, stage: 'Abgeschlossen', progress: 100, archivedAt: nowIso(), beforeArchive: x.stage === 'Abgeschlossen' ? x.beforeArchive : { stage: x.stage, progress: x.progress }, experiences: [...x.experiences, ...lessons], history: [ev('abgeschlossen', 'Projekt abgeschlossen', result), ...x.history] }) : x)) }));
+          set((st) => ({ reports: [report, ...st.reports], projects: st.projects.map((x) => (x.id === pid ? touch({ ...x, stage: 'Abgeschlossen', progress: 100, archivedAt: nowIso(), beforeArchive: x.stage === 'Abgeschlossen' ? x.beforeArchive : { stage: x.stage, progress: x.progress }, experiences: [...x.experiences, ...lessons], ...(alsVorlage ? { isTemplate: true } : {}), history: [...(alsVorlage ? [ev('entscheidung', 'Als Vorlage gespeichert')] : []), ev('abgeschlossen', 'Projekt abgeschlossen', result), ...x.history] }) : x)) }));
         },
         // The way back from the archive. Station: the one from before the closing (projects closed before 12/2026 carry none: the last
         // station their history names, else „Qualität“, the last one before „Abgeschlossen“). Progress: from the milestones again,
@@ -734,7 +762,7 @@ export const useStore = create<Store>()(
         // (every way to SET the rest of a spool comes through here: the form, the AMS, the library of the cloud. It is stamped as a weighing, bookings are not: src/lib/zusammenfuehren.ts, AMOUNTS)
         upsertSpool: (sp) => set((s) => ({ spools: s.spools.some((x) => x.id === sp.id) ? s.spools.map((x) => (x.id === sp.id ? (sp.remainingGrams !== x.remainingGrams ? { ...sp, weighedAt: stempel() } : sp) : x)) : [...s.spools, sp] })),
         deleteSpool: (sid) => set((s) => ({ spools: s.spools.filter((x) => x.id !== sid), devices: s.devices.map((d) => (d.slots?.some((sl) => sl.spoolId === sid) ? { ...d, slots: d.slots.map((sl) => (sl.spoolId === sid ? { index: sl.index } : sl)) } : d)), projects: s.projects.map((p) => (p.requiredSpools.some((r) => r.spoolId === sid) ? { ...p, requiredSpools: p.requiredSpools.filter((r) => r.spoolId !== sid) } : p)), prints: s.prints.map((p) => { if (!nutztRolle(p, sid)) return p; const sp = s.spools.find((x) => x.id === sid); return { ...p, ...mitTeilen(teileVon(p).map((x) => (x.spoolId === sid ? { ...x, spoolId: undefined, ...(sp ? { ...druckFilament(sp), colorHex: sp.colorHex } : {}) } : x)), p.gramsUsed !== undefined) }; }) })),   // (Runde 3: material) its prints keep material and price per kg
-        bookConsumption: (sid, grams, note) => { if (!(grams > 0)) return; updSpool(sid, (sp) => ({ ...sp, remainingGrams: Math.max(0, sp.remainingGrams - grams), drawnAt: stempel(), ...(sp.remainingGrams > 0 ? { handBookings: [...(sp.handBookings ?? []), { id: id('hb'), at: stempel(), grams: Math.min(grams, sp.remainingGrams), ...(note ? { note } : {}) }].slice(-200) } : {}), notes: note ? `${sp.notes ? sp.notes + '\n' : ''}${new Date().toLocaleDateString('de-AT')}: ${grams} g gebucht – ${note}` : sp.notes })); },
+        bookConsumption: (sid, grams, note) => { if (!(grams > 0)) return; updSpool(sid, (sp) => ({ ...sp, remainingGrams: Math.max(0, sp.remainingGrams - grams), drawnAt: stempel(), ...(sp.remainingGrams > 0 ? { handBookings: [...(sp.handBookings ?? []), { id: id('hb'), at: stempel(), grams: Math.min(grams, sp.remainingGrams), ...(note ? { note } : {}) }].slice(-HAND_MAX) } : {}), notes: note ? `${sp.notes ? sp.notes + '\n' : ''}${new Date().toLocaleDateString('de-AT')}: ${grams} g gebucht – ${note}` : sp.notes })); },
         markDried: (sid) => updSpool(sid, (sp) => ({ ...sp, lastDriedAt: nowIso() })),
         // ---- Runde 3: material ----
         startDrying: (sid, profile) => { const sp = get().spools.find((x) => x.id === sid); if (!sp) return;
@@ -785,7 +813,7 @@ export const useStore = create<Store>()(
       const wrap = <K extends keyof Store>(key: K, label: (...a: any[]) => string) => { const orig = api[key] as unknown as (...a: unknown[]) => unknown; (api as unknown as Record<string, unknown>)[key] = (...a: unknown[]) => undoable(label(...a), () => orig(...a)); };
       wrap('deleteProject', () => 'In den Papierkorb verschoben');
       wrap('purgeProject', () => 'Projekt endgültig gelöscht');
-      wrap('archiveProject', () => 'Projekt abgeschlossen und archiviert');
+      wrap('archiveProject', (_pid: string, _result: string, _lessons: string[], alsVorlage?: boolean) => (alsVorlage ? 'Projekt abgeschlossen, als Vorlage gespeichert' : 'Projekt abgeschlossen und archiviert'));
       wrap('reopenProject', () => 'Projekt wieder geöffnet');
       wrap('setStage', (_pid: string, stage: string) => `Station: ${stage}`);
       wrap('duplicateProject', () => 'Kopie angelegt');   // (Runde 3) one click made a copy without a word: now the hint with „Rückgängig“
@@ -866,7 +894,8 @@ export const useStore = create<Store>()(
         let moved = true; if (isDemo) try { moved = localStorage.getItem('3druckwerkbank:inseln') === '2'; if (!moved) localStorage.setItem('3druckwerkbank:inseln', '2'); } catch { /* no storage: nothing was stored either */ }
         if (isDemo && !moved && Array.isArray(p.projects)) gewandelt = true, p.projects = p.projects.map((pr) => { const m = DEMO_ISLANDS[pr?.id]; return m && pr.island?.kind === 'bibliothek' && m[0].includes(pr.island.libraryId) ? { ...pr, island: { ...pr.island, libraryId: m[1] } } : pr; });
         if (!p.projects && !p.devices && !p.spools) return { ...current, ui: { ...current.ui, drafts: p.ui?.drafts ?? {}, recent: Array.isArray(p.ui?.recent) ? p.ui.recent : [] } };
-        return { ...current, ...normalizeState(p), weather: p.weather && p.weather.data && Array.isArray(p.weather.data.hourly) ? aufStand(p.weather) : undefined,   // (a forecast stored with an older reading is converted or dropped, never shown as it was: lib/weather.ts)
+        const stand = normalizeState(p); if (!isDemo) ebenGelesen = [p, stand];
+        return { ...current, ...stand, weather: p.weather && p.weather.data && Array.isArray(p.weather.data.hourly) ? aufStand(p.weather) : undefined,   // (a forecast stored with an older reading is converted or dropped, never shown as it was: lib/weather.ts)
           ui: { ...current.ui, drafts: p.ui?.drafts && typeof p.ui.drafts === 'object' ? p.ui.drafts : {}, recent: Array.isArray(p.ui?.recent) ? p.ui.recent : [] } };
       },
     },
@@ -876,7 +905,14 @@ export const useStore = create<Store>()(
 // (what was just read stands in the storage already: the first hint after the start does not write it all again)
 const gelesen = () => { const o = useStore.persist.getOptions(); speicher.gelesen({ state: o.partialize?.(useStore.getState()), version: o.version }); };
 if (!gewandelt) gelesen();
-useStore.persist.onFinishHydration(gelesen); // (read again because another window wrote: what waited here was laid over it and is written now)
+// (and the record beside it speaks of the entries as they were read, not as an older reading had stored them)
+// (only a record that speaks of the workshop that was read: the stored text says whose it is, a build before 31.12.2026 wrote none)
+const belegLesen = () => {
+  const r = ebenGelesen; ebenGelesen = null; if (!r) return; const text = speicher.beleg, von = speicher.kopie, fuer = belegt(text); if (von?.w && (von.w !== fuer.w || von.u !== fuer.u)) return;
+  const neu = belegNachLesen(text, r[0], r[1]); if (neu) try { speicher.setzeBeleg(neu); } catch { /* no room: the record stays as it was */ }
+};
+belegLesen();
+useStore.persist.onFinishHydration(() => { gelesen(); belegLesen(); }); // (read again because another window wrote: what waited here was laid over it and is written now)
 // The record of the sync speaks of the workshop that stands beside it. Without that workshop (reset in another window, unreadable) it
 // says "everything was deleted here", and the next sync would delete it all in the account, for every member: such a record goes.
 if (!isDemo && (!speicher.gefunden || speicher.beleg === null) && !speicher.verdeckt) try { localStorage.removeItem('3druckwerkbank:live'); } catch { /* no storage */ }

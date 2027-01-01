@@ -9,6 +9,7 @@ import { kartenglas, inselbilder, schriftgrad } from '../lib/geraetegrafik';
 import { IGear, IInfo, IRefresh, ITrash, IUser, IPrinter, IWrench, IChevR, IFlag } from './Icons';
 import { weich } from './gehen';
 import { fmtDate, fmtEur, fmtNum, sourceLabel } from '../lib/format';
+import { stromsummen, stromsummenSatz } from '../lib/druckplan';
 import { OrtSuche } from './OrtBogen';
 import { Sprungleiste } from './Sprungleiste';
 import { Sicherung } from './Sicherung';
@@ -19,11 +20,15 @@ import { ReiseStart } from './Entdeckungsreise';
 import { stationen } from '../lib/entdeckungsreise';
 import { Hinweiszeiten } from './Hinweiszeiten';
 import { workspace, WORKSPACE_META, isDemo } from '../lib/workspace';
-import { schritteStand } from '../lib/erstertag';
+import { kontoHinweis, schritteStand } from '../lib/erstertag';
+import { useAuth } from '../lib/cloud';
+import { Zahlfeld } from './Zahlfeld';
 import { hasPlace } from '../lib/weather';
 import { sicherungName } from '../lib/sicherung';
 
 /** The state of this build stands in the page itself (vite.config.ts writes it as <meta>), not in the scripts. */
+/** A setting that is a number: an emptied or unreadable field and a negative number write nothing; the field shows the kept value again when it is left (Zahlfeld). */
+const gilt = (n: number | undefined): n is number => n !== undefined && n >= 0;
 const standMeta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? '';
 /** The four sections of the settings, in the order of the sheet: the jump bar at its top rolls to their headings. */
 const ABSCHNITTE = [{ id: 'ein-ansicht', name: 'Ansicht' }, { id: 'ein-werkstatt', name: 'Werkstatt' }, { id: 'ein-ort', name: 'Ort & Energie' }, { id: 'ein-daten', name: 'Daten & Konto' }];
@@ -31,6 +36,7 @@ const ABSCHNITTE = [{ id: 'ein-ansicht', name: 'Ansicht' }, { id: 'ein-werkstatt
 export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
   const s = useStore();
   const st = s.settings;
+  const auth = useAuth();   // (the line beside „Konto & Abgleich“ names only what this page offers: kontoHinweis)
   const glas = kartenglas.useWahl();
   const schrift = schriftgrad.useWahl();
   const bilder = inselbilder.useWahl();
@@ -44,7 +50,7 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
   const exportJson = () => { const blob = new Blob([s.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = sicherungName(isDemo ? 'demo' : 'echt', new Date()); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); s.toast(`Gespeichert: ${a.download}`); };
   const [halt, setHalt] = useState<(() => void) | null>(null);   // a backup is being read in: leaving asks there first (src/ui/Sicherung.tsx)
   const trash = s.projects.filter((p) => p.deletedAt);
-  const energy = s.energy ?? [];
+  const energy = s.energy ?? [], summen = stromsummenSatz(stromsummen(energy));   // (two sums, never one: src/lib/druckplan.ts)
   const mats = [...new Set(s.spools.map((x) => x.material))];
   return (
     <Sheet title="Einstellungen" icon={<IGear />} onClose={() => (halt ? halt() : s.closeSheet())} sofort haelt={!!halt}>
@@ -106,23 +112,23 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
       <h3 className="ein-titel" id="ein-ort">Ort &amp; Energie</h3>
       <OrtSuche focus={focus === 'ort'} />
       <div className="grid2">
-        <Field label="PV-Anlage (kWp, 0 = keine)"><input className="input" type="number" step="0.5" min={0} value={st.pvKwp} onChange={(e) => s.setSettings({ pvKwp: Number(e.target.value) })} /></Field>
-        <Field label="Strompreis (€/kWh)"><input className="input" type="number" step="0.01" min={0} value={st.pricePerKwh} onChange={(e) => s.setSettings({ pricePerKwh: Number(e.target.value) })} /></Field>
-        <Field label="Leistung beim Drucken (W)"><input className="input" type="number" step="10" min={0} value={st.printerWatts} onChange={(e) => s.setSettings({ printerWatts: Number(e.target.value) })} /></Field>
+        <Field label="PV-Anlage (kWp, 0 = keine)"><Zahlfeld step="0.5" min={0} value={st.pvKwp} onChange={(n) => { if (gilt(n)) s.setSettings({ pvKwp: n }); }} /></Field>
+        <Field label="Strompreis (€/kWh)"><Zahlfeld step="0.01" min={0} value={st.pricePerKwh} onChange={(n) => { if (gilt(n)) s.setSettings({ pricePerKwh: n }); }} /></Field>
+        <Field label="Leistung beim Drucken (W)"><Zahlfeld step="10" min={0} value={st.printerWatts} onChange={(n) => { if (gilt(n)) s.setSettings({ printerWatts: n }); }} /></Field>
       </div>
       <div className="hr" />
       <Field label="Verbrauch eintragen">
         <div className="row" data-lesen="zu" style={{ gap: 6, flexWrap: 'wrap' }}>
           <input className="input" type="number" style={{ width: 90 }} placeholder="Wh" aria-label="Verbrauch in Wattstunden" value={en.wh} onChange={(e) => setEn({ ...en, wh: e.target.value })} />
-          <select className="select" style={{ width: 'auto' }} value={en.projectId} onChange={(e) => setEn({ ...en, projectId: e.target.value })}><option value="">ohne Projekt</option>{s.projects.filter((p) => !p.deletedAt).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-          <select className="select" style={{ width: 'auto' }} value={en.source} onChange={(e) => setEn({ ...en, source: e.target.value as 'messung' | 'schaetzung' })}><option value="messung">Messung</option><option value="schaetzung">Schätzung</option></select>
+          <select className="select" style={{ width: 'auto' }} aria-label="Projekt" value={en.projectId} onChange={(e) => setEn({ ...en, projectId: e.target.value })}><option value="">ohne Projekt</option>{s.projects.filter((p) => !p.deletedAt).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+          <select className="select" style={{ width: 'auto' }} aria-label="Messung oder Schätzung" value={en.source} onChange={(e) => setEn({ ...en, source: e.target.value as 'messung' | 'schaetzung' })}><option value="messung">Messung</option><option value="schaetzung">Schätzung</option></select>
           <input className="input grow" placeholder="Notiz" aria-label="Notiz zum Verbrauch" value={en.note} onChange={(e) => setEn({ ...en, note: e.target.value })} />
-          <button className="btn btn--sm" disabled={!Number(en.wh)} onClick={() => { s.addEnergy({ at: new Date().toISOString(), wh: Number(en.wh), projectId: en.projectId || undefined, pricePerKwh: st.pricePerKwh, source: en.source, note: en.note || undefined }); setEn({ ...en, wh: '', note: '' }); }}>Erfassen</button>
+          <button className="btn btn--sm" disabled={!Number(en.wh)} onClick={() => { s.addEnergy({ at: new Date().toISOString(), wh: Number(en.wh), projectId: en.projectId || undefined, pricePerKwh: st.pricePerKwh, source: en.source, note: en.note || undefined }); setEn({ ...en, wh: '', note: '' }); }}>Eintragen</button>
           <NurLesen />
         </div>
         {energy.length ? <button type="button" className="btn btn--sm ein-falt__kopf" aria-expanded={logOpen} aria-controls={logOpen ? 'ein-protokoll' : undefined} onClick={() => setLogOpen(!logOpen)}><IChevR className="ein-falt__pfeil" width={13} height={13} aria-hidden="true" /> Verbrauchsprotokoll ({energy.length})</button> : null}
         {logOpen && energy.length ? <div className="ein-protokoll" id="ein-protokoll">{energy.slice(0, 12).map((e) => <div key={e.id} data-lesen="zu" {...weich(e.id, () => !(useStore.getState().energy ?? []).some((x) => x.id === e.id))} className="row small ein-wert"><span className="muted ein-wert__tag">{fmtDate(e.at)}</span><b>{fmtNum(e.wh)} Wh</b><span className={`pill xs ${e.source === 'messung' ? 'pill--ok' : 'pill--warn'}`}>{sourceLabel(e.source)}</span><span className="muted grow ellipsis ein-wert__was">{s.projects.find((p) => p.id === e.projectId)?.name ?? '–'}{e.note ? ` · ${e.note}` : ''}</span><span>{fmtEur((e.wh / 1000) * e.pricePerKwh)}</span><button className="btn btn--icon btn--ghost ein-wert__weg" aria-label="Eintrag löschen" title="Löschen" onClick={() => s.deleteEnergy(e.id)}><ITrash width={11} height={11} /></button></div>)}{energy.length > 12 ? <span className="xs muted">Die 12 neuesten von {energy.length} Einträgen.</span> : null}</div> : null}
-        <span className="xs muted">Gesamt: {fmtNum(energy.reduce((a, e) => a + e.wh, 0) / 1000, 2)} kWh · {fmtEur(energy.reduce((a, e) => a + (e.wh / 1000) * e.pricePerKwh, 0))} (Verbrauch × Preis). Gemessenes und Geschätztes bleiben getrennt. Was du nicht einträgst, fehlt in der Summe.</span>
+        <span className="xs muted">{summen ? `${summen} (Verbrauch × Preis). ` : ''}Gemessenes und Geschätztes bleiben getrennt. Was du nicht einträgst, fehlt in den Summen.</span>
       </Field>
       <div className="hr" />
       <h3 className="ein-titel" id="ein-daten">Daten &amp; Konto</h3>
@@ -130,7 +136,7 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><span className={`ws-chip ws-chip--${workspace}`}><i className="dot" />{WORKSPACE_META[workspace].label}</span><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'bereich' })}>Werkstatt wechseln</button><span className="xs muted">{WORKSPACE_META[workspace].hint}</span></div>
       </Field>
       <Field label="Konto">
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'konto' })}><IUser width={13} height={13} /> Konto &amp; Synchronisation</button><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'datenschutz' })}>Datenschutz und Konto löschen</button><span className="xs muted">Anmelden mit Google oder E-Mail, Daten auf allen Geräten.</span></div>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'konto' })}><IUser width={13} height={13} /> Konto &amp; Abgleich</button><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'datenschutz' })}>Datenschutz und Konto löschen</button><span className="xs muted">{kontoHinweis(auth)}</span></div>
       </Field>
       <Field label="Sicherung"><Sicherung exportJson={exportJson} leise={() => setFrage(null)} halt={(f) => setHalt(() => f)} /></Field>
       <Field label="Daten">

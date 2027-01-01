@@ -38,6 +38,15 @@ export async function searchPlaces(query: string, signal?: AbortSignal): Promise
     .map((r) => ({ name: r.name!, detail: [r.admin2 !== r.name ? r.admin2 : undefined, r.admin1, r.country].filter(Boolean).join(', '), lat: Math.round(r.latitude! * 10000) / 10000, lon: Math.round(r.longitude! * 10000) / 10000, tz: r.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone }));
 }
 
+const MIT_NAMEN = 'Such deinen Ort mit Namen oder Postleitzahl.';
+/**
+ * What to say when the browser gives no position, each with the way on. `code`: the one of the browser's error (1 not allowed, 2 not to be
+ * had, 3 took too long); none: this browser knows no position at all. Only 1 is a matter of permissions; the search by name always works.
+ */
+export const standortSatz = (code?: number): string => (code === undefined ? `Dieser Browser gibt keinen Standort frei. ${MIT_NAMEN}`
+  : code === 1 ? 'Der Standort ist nicht freigegeben. Gib ihn im Browser frei oder such deinen Ort mit Namen oder Postleitzahl.'
+  : `Der Standort ließ sich nicht bestimmen. ${MIT_NAMEN}`);
+
 /** The set of fields asked for below. Raised when fields are added: a forecast stored with an older set is fetched again at
  *  once (App.tsx), so the diagrams do not wait half an hour for felt temperature, humidity and wind direction. */
 export const WEATHER_FIELDS = 3;   // 3: rain, risk, radiation and gusts stand at the hour they belong to (readHourly)
@@ -95,7 +104,10 @@ export function nachUhr(stamp: unknown, offset: unknown): string {
   const s = String(stamp); if (typeof offset !== 'number' || !Number.isFinite(offset) || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s)) return s;
   return lokal(new Date(Date.parse(`${s}:00Z`) - offset * 1000));
 }
-export async function fetchWeather(loc: Settings['location'], signal?: AbortSignal): Promise<WeatherData> {
+/** After this long without an answer a request for the forecast ends with a sentence (src/App.tsx notes it like every failed try and waits three minutes). */
+export const WETTER_FRIST_MS = 20_000;
+/** `signal` ends the request from outside (an AbortError, which nobody is told); `fristMs`: its own deadline, up to the end of the answer's body. */
+export async function fetchWeather(loc: Settings['location'], signal?: AbortSignal, fristMs = WETTER_FRIST_MS): Promise<WeatherData> {
   const p = new URLSearchParams({
     latitude: String(loc.lat), longitude: String(loc.lon), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || loc.tz, forecast_days: '7', // Zeiten immer in der Zeitzone des Geräts, passend zur Uhr der App
     current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure',
@@ -103,10 +115,17 @@ export async function fetchWeather(loc: Settings['location'], signal?: AbortSign
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,precipitation_sum,precipitation_probability_max,shortwave_radiation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max',
   });
   // the message ends up in the weather panel: say it in the user's language, never as a raw script error
-  let res: Response;
-  try { res = await fetch(`https://api.open-meteo.com/v1/forecast?${p}`, { signal }); } catch (e) { if ((e as Error)?.name === 'AbortError') throw e; throw new Error('keine Verbindung zum Wetterdienst'); }
-  if (!res.ok) throw new Error(res.status === 429 ? 'der Wetterdienst ist gerade überlastet' : `Open-Meteo ${res.status}`);
-  const j = await res.json().catch(() => null);
+  // (a connection that hangs was broken off quietly at the next minute and asked again at once: "Wetter wird geladen …" without end, the refresh button
+  //  locked, never the pause after a failed try. Not AbortSignal.any: iPhones before iOS 17.4 do not know it.)
+  const ac = new AbortController(), ende = () => ac.abort(), still = () => new Error('der Wetterdienst antwortet nicht'); let spaet = false;
+  const frist = setTimeout(() => { spaet = true; ac.abort(); }, fristMs);
+  if (signal?.aborted) ac.abort(); else signal?.addEventListener('abort', ende, { once: true });
+  let res: Response, j;
+  try {
+    try { res = await fetch(`https://api.open-meteo.com/v1/forecast?${p}`, { signal: ac.signal }); } catch (e) { if (spaet) throw still(); if ((e as Error)?.name === 'AbortError') throw e; throw new Error('keine Verbindung zum Wetterdienst'); }
+    if (!res.ok) throw new Error(res.status === 429 ? 'der Wetterdienst ist gerade überlastet' : `Open-Meteo ${res.status}`);
+    j = await res.json().catch((e) => { if (spaet) throw still(); if (signal?.aborted) throw e; return null; });
+  } finally { clearTimeout(frist); signal?.removeEventListener('abort', ende); }
   const lists = (o: unknown, keys: string) => !!o && keys.split(',').every((k) => Array.isArray((o as Record<string, unknown>)[k]));
   if (!j || !j.current || !lists(j.hourly, 'time,temperature_2m,weather_code,precipitation_probability,precipitation,cloud_cover,shortwave_radiation,is_day,wind_speed_10m')
     || !lists(j.daily, 'time,weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,precipitation_sum,shortwave_radiation_sum')) throw new Error('unerwartete Antwort des Wetterdienstes');

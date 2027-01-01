@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null },
   optimizeDeps: { noDiscovery: true } });
 try {
-  const { druckplan, druckhistorie, fensterText, druckenergie, hauptdruck, hauptstand, startknopf, stromzeile, WARTUNG_UEBER } = await vite.ssrLoadModule('/src/lib/druckplan.ts');
+  const { druckplan, druckhistorie, fensterText, druckenergie, hauptdruck, hauptstand, startknopf, stromzeile, stromsummen, stromsummenSatz, WARTUNG_UEBER } = await vite.ssrLoadModule('/src/lib/druckplan.ts');
   const { makeEmptySeed, makeSeed } = await vite.ssrLoadModule('/src/seed.ts');
   const now = +new Date(2026, 11, 17, 23, 40);
   const at = min => now + min * 60_000;
@@ -189,6 +189,14 @@ try {
   assert.equal(geraetReiter(geraet('werkzeug', [-1440]), mittag), 'stand');
   assert.equal(geraetReiter(geraet('trockner'), mittag), 'stand');
   assert.equal(geraetReiter(undefined, mittag), 'stand');
+  // the energy log of the settings: a reading and a guess are two sums, never one
+  { const log = [{ wh: 500, pricePerKwh: 0.3, source: 'messung' }, { wh: 300, pricePerKwh: 0.3, source: 'schaetzung' }, { wh: 200, pricePerKwh: 0.5, source: 'messung' }], su = stromsummen(log), nah = (a, b) => Math.abs(a - b) < 1e-9;
+    assert.ok(nah(su.gemessen.kwh, 0.7) && nah(su.gemessen.eur, 0.25) && nah(su.geschaetzt.kwh, 0.3) && nah(su.geschaetzt.eur, 0.09), JSON.stringify(su));
+    const satz = stromsummenSatz(su).replace(/\u00a0/g, ' '); assert.match(satz, /^Gemessen: 0,70 kWh · [^.]*0,25[^.]*\. Geschätzt: 0,30 kWh · [^.]*0,09[^.]*$/, satz); assert.doesNotMatch(satz, /1,00 kWh|Gesamt/);
+    assert.equal(stromsummenSatz(stromsummen([])), ''); assert.match(stromsummenSatz(stromsummen([log[1]])), /^Geschätzt: 0,30 kWh/); assert.match(stromsummenSatz(stromsummen([log[0]])), /^Gemessen: 0,50 kWh · [^.]*$/);
+    const fremd = stromsummen([{ wh: 400, pricePerKwh: 0.3 }, { wh: 100, pricePerKwh: 0.3, source: 'zaehler' }]); assert.ok(fremd.gemessen.kwh === 0 && nah(fremd.geschaetzt.kwh, 0.5), 'an entry that does not say it was measured is no reading');
+    // (the view shows these sums and adds nothing up itself: it said „Gesamt“ over readings and guesses together)
+    const { readFileSync } = await import('node:fs'), seite = readFileSync(new URL('../src/ui/About.tsx', import.meta.url), 'utf8'); assert.ok(/stromsummenSatz\(stromsummen\(energy\)\)/.test(seite) && !/energy\.reduce\(/.test(seite) && !/Gesamt:/.test(seite), 'src/ui/About.tsx adds the energy log up itself'); }
   console.log('OK Druckwelt · Energie aus gebuchten Drucken, der Druck, der dich braucht, zuerst, Startknopf, kein Block durch Wartung, Reiter des Geräte-Bogens');
 } finally {
   await vite.close();

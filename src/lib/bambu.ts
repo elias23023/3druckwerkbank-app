@@ -2,13 +2,13 @@
  * Bambu-Drucker über die Bambu-Cloud (experimentell): Der Server hält die Verbindung,
  * die Oberfläche zeigt nur den gemeldeten Stand. Es wird nichts an den Drucker geschickt und nichts von selbst gebucht.
  */
-import { useMemo, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { internals } from './cloud';
-import { jetzigeRolle } from './druckteile';
+import { jetzigeRolle, rollenImDruck } from './druckteile';
 import { isDemo } from './workspace';
 import { useNow } from './time';
 import { useStore, printProgress, printRemainingMin } from '../store';
-import type { Device } from '../types';
+import type { Device, PrintJob, Spool } from '../types';
 import { rollenAbgleich, bibliothekAbgleich } from './bambuRollen';
 import { id as neueId } from './format';
 export { trayName, amsName, trayOrt, trayRest } from './bambuRollen';
@@ -44,23 +44,34 @@ export const coverUrl = (b: BambuState, job: BambuJob | null | undefined): strin
 export async function bambuDiagnose(): Promise<string> { if (!state.wid) throw new Error('Keine Werkstatt geöffnet.'); return JSON.stringify(await internals.call(`/workshops/${state.wid}/bambu/diagnose`), null, 1); }
 
 // ---- Beispiel-Werkstatt: ein Stand, wie ihn ein Drucker melden würde, aus den Demodaten (läuft mit dem Beispieldruck mit) ----
+let demoMerk: { devices: Device[]; prints: PrintJob[]; spools: Spool[]; now: number; stand: BambuState } | undefined;
+/**
+ * Der Stand der Beispiel-Werkstatt zu diesem Augenblick. Rechnet nur aus dem, was hineingeht, und hält EIN Ergebnis: dieselben
+ * Listen und dieselbe Zeit geben dasselbe Objekt zurück. So teilen sich alle Stellen, die `useBambu()` rufen, einen Stand
+ * (wie in einer echten Werkstatt), statt dass jede alle fünf Sekunden ihren eigenen baut.
+ */
+export function demoStand(devices: Device[], prints: PrintJob[], spools: Spool[], now: number): BambuState {
+  const m = demoMerk; if (m && m.devices === devices && m.prints === prints && m.spools === spools && m.now === now) return m.stand;
+  const out: BambuDevice[] = devices.filter((d) => d.kind === 'drucker').map((d) => {
+    const job = prints.find((p) => p.printerId === d.id && p.status === 'läuft'); const ams = devices.find((x) => x.kind === 'ams' && x.parentId === d.id);
+    const tray = (sl: { index: number; spoolId?: string }): BambuTray => { const sp = spools.find((x) => x.id === sl.spoolId); return sp ? { slot: sl.index - 1, type: sp.material, name: sp.label, color: sp.colorHex, remain: Math.round(Math.min(1, sp.remainingGrams / Math.max(1, sp.initialGrams)) * 100), grams: sp.initialGrams, tag: true } : { slot: sl.index - 1, empty: true }; };
+    const units: BambuAms[] | undefined = ams?.slots?.length ? [{ id: 0, humidityPct: 18, temp: 26, trays: ams.slots.map(tray) }] : undefined;
+    const active = job && ams?.slots ? ams.slots.find((sl) => sl.spoolId === jetzigeRolle(job)) : undefined; const sp = job ? spools.find((x) => x.id === jetzigeRolle(job)) : undefined;
+    const recent: BambuJob[] = prints.filter((p) => p.printerId === d.id && p.status === 'fertig').sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? '')).slice(0, 5).map((p) => ({ id: `demo-${p.id}`, title: p.name, grams: p.gramsUsed ?? p.gramsPlanned, minutes: p.estimatedMinutes, start: p.startedAt, end: p.finishedAt, status: p.result === 'fehldruck' ? 3 : 2 }));
+    if (!job) return { id: `demo:${d.id}`, name: d.name, model: d.model, online: d.status !== 'offline', live: d.status === 'offline' ? null : { at: now, state: 'IDLE', nozzle: 27, nozzleTarget: 0, bed: 24, bedTarget: 0, chamber: 25, wifi: -52, fan: 0, nozzleSize: '0.4', light: false, ams: units, trayNow: 255 }, job: null, recent };
+    const f = printProgress(job, now); const layers = 240; const hot = /PETG|ABS|ASA/i.test(sp?.material ?? '') ? 250 : 220; const bed = /ABS|ASA/i.test(sp?.material ?? '') ? 100 : /PETG/i.test(sp?.material ?? '') ? 75 : 60;
+    return { id: `demo:${d.id}`, name: d.name, model: d.model, online: true,
+      live: { at: now, state: job.resultDue ? 'FINISH' : 'RUNNING', percent: Math.round(f * 100), remainingMin: printRemainingMin(job, now), file: job.name, nozzle: hot - 1, nozzleTarget: hot, bed, bedTarget: bed, chamber: 38, layer: Math.max(1, Math.round(f * layers)), layers, speed: 2, stage: 0, wifi: -48, fan: 70, nozzleSize: '0.4', light: true, ams: units, trayNow: active ? active.index - 1 : 255 },
+      job: { id: `demo-${job.id}`, title: job.name, grams: job.gramsPlanned, minutes: job.estimatedMinutes, start: job.startedAt, filaments: sp ? [{ type: sp.material, color: sp.colorHex, grams: job.gramsPlanned, slot: active ? active.index - 1 : undefined }] : undefined }, recent };
+  });
+  const stand: BambuState = { wid: null, available: true, canManage: false, linked: out.length > 0, account: 'Beispiel', status: out.length ? 'verbunden' : 'aus', devices: out };
+  demoMerk = { devices, prints, spools, now, stand }; return stand;
+}
+// (only the three lists it reads, never the whole store: a hint, a typed draft or an opened sheet must not redraw every place
+// that shows a printer; the stage with all islands is one of them)
 function useDemoBambu(): BambuState {
-  const { devices, prints, spools } = useStore((st) => st); const now = useNow(5000).getTime();
-  return useMemo(() => {
-    const out: BambuDevice[] = devices.filter((d) => d.kind === 'drucker').map((d) => {
-      const job = prints.find((p) => p.printerId === d.id && p.status === 'läuft'); const ams = devices.find((x) => x.kind === 'ams' && x.parentId === d.id);
-      const tray = (sl: { index: number; spoolId?: string }): BambuTray => { const sp = spools.find((x) => x.id === sl.spoolId); return sp ? { slot: sl.index - 1, type: sp.material, name: sp.label, color: sp.colorHex, remain: Math.round(Math.min(1, sp.remainingGrams / Math.max(1, sp.initialGrams)) * 100), grams: sp.initialGrams, tag: true } : { slot: sl.index - 1, empty: true }; };
-      const units: BambuAms[] | undefined = ams?.slots?.length ? [{ id: 0, humidityPct: 18, temp: 26, trays: ams.slots.map(tray) }] : undefined;
-      const active = job && ams?.slots ? ams.slots.find((sl) => sl.spoolId === jetzigeRolle(job)) : undefined; const sp = job ? spools.find((x) => x.id === jetzigeRolle(job)) : undefined;
-      const recent: BambuJob[] = prints.filter((p) => p.printerId === d.id && p.status === 'fertig').sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? '')).slice(0, 5).map((p) => ({ id: `demo-${p.id}`, title: p.name, grams: p.gramsUsed ?? p.gramsPlanned, minutes: p.estimatedMinutes, start: p.startedAt, end: p.finishedAt, status: p.result === 'fehldruck' ? 3 : 2 }));
-      if (!job) return { id: `demo:${d.id}`, name: d.name, model: d.model, online: d.status !== 'offline', live: d.status === 'offline' ? null : { at: now, state: 'IDLE', nozzle: 27, nozzleTarget: 0, bed: 24, bedTarget: 0, chamber: 25, wifi: -52, fan: 0, nozzleSize: '0.4', light: false, ams: units, trayNow: 255 }, job: null, recent };
-      const f = printProgress(job, now); const layers = 240; const hot = /PETG|ABS|ASA/i.test(sp?.material ?? '') ? 250 : 220; const bed = /ABS|ASA/i.test(sp?.material ?? '') ? 100 : /PETG/i.test(sp?.material ?? '') ? 75 : 60;
-      return { id: `demo:${d.id}`, name: d.name, model: d.model, online: true,
-        live: { at: now, state: job.resultDue ? 'FINISH' : 'RUNNING', percent: Math.round(f * 100), remainingMin: printRemainingMin(job, now), file: job.name, nozzle: hot - 1, nozzleTarget: hot, bed, bedTarget: bed, chamber: 38, layer: Math.max(1, Math.round(f * layers)), layers, speed: 2, stage: 0, wifi: -48, fan: 70, nozzleSize: '0.4', light: true, ams: units, trayNow: active ? active.index - 1 : 255 },
-        job: { id: `demo-${job.id}`, title: job.name, grams: job.gramsPlanned, minutes: job.estimatedMinutes, start: job.startedAt, filaments: sp ? [{ type: sp.material, color: sp.colorHex, grams: job.gramsPlanned, slot: active ? active.index - 1 : undefined }] : undefined }, recent };
-    });
-    return { wid: null, available: true, canManage: false, linked: out.length > 0, account: 'Beispiel', status: out.length ? 'verbunden' : 'aus', devices: out };
-  }, [devices, prints, spools, now]);
+  const devices = useStore((st) => st.devices), prints = useStore((st) => st.prints), spools = useStore((st) => st.spools);
+  return demoStand(devices, prints, spools, useNow(5000).getTime());
 }
 
 /** Stand der Werkstatt laden; `null` trennt (abgemeldet, andere Werkstatt). */
@@ -74,14 +85,15 @@ export async function loadBambu(wid: number | null = state.wid) {
  * 'marke': der laufende Abgleich (Einstellung `bambuSpoolSync`). Mit geladener Bibliothek legt er jede neue Rolle der Bibliothek an (so steht es
  * am Schalter; eine im Material gelöschte Rolle kommt also wieder, solange sie dort steht), ohne Bibliothek nur Rollen mit Marke; Rest und Fach werden nachgeführt.
  * Nie in der Beispiel-Werkstatt, nie für Mitglieder, die nur lesen (deren Speichern lehnt der Server ohnehin ab).
+ * Der Rest einer Rolle, von der ein laufender Druck nimmt, wartet auf dessen Ergebnis. `ohneRest`: neue Rollen, deren Rest niemand nennt (0 g).
  */
-export function rollenUebernehmen(anlegen: 'alle' | 'marke'): { neu: number; geaendert: number } {
-  if (isDemo || !state.wid || leseRolle()) return { neu: 0, geaendert: 0 };
-  const st = useStore.getState();
+export function rollenUebernehmen(anlegen: 'alle' | 'marke'): { neu: number; geaendert: number; ohneRest: number } {
+  if (isDemo || !state.wid || leseRolle()) return { neu: 0, geaendert: 0, ohneRest: 0 };
+  const st = useStore.getState(), imDruck = new Set(st.prints.filter((p) => p.status === 'läuft').flatMap((p) => rollenImDruck(p)));
   // with the library of the account at hand it is the source (all spools, weights in grams); otherwise the trays of the printers
-  const r = bibliothek.wid === state.wid && bibliothek.list.length ? bibliothekAbgleich(bibliothek.list, state.devices.map((d) => d.name), st.spools, { anlegen: true }) : rollenAbgleich(state.devices, st.spools, { anlegen, newId: () => neueId('s') });
+  const r = bibliothek.wid === state.wid && bibliothek.list.length ? bibliothekAbgleich(bibliothek.list, state.devices.map((d) => d.name), st.spools, { anlegen: true, imDruck }) : rollenAbgleich(state.devices, st.spools, { anlegen, newId: () => neueId('s'), imDruck });
   for (const sp of r.rollen) st.upsertSpool(sp);
-  return { neu: r.neu, geaendert: r.geaendert };
+  return { neu: r.neu, geaendert: r.geaendert, ohneRest: r.ohneRest };
 }
 let bibliothek: { wid: number | null; list: BambuFilament[]; at: number } = { wid: null, list: [], at: 0 };
 /** Die Filament-Bibliothek des Bambu-Kontos vom Server holen (`frisch`: der Server fragt die Cloud neu, wenn seine Liste älter als 30 s ist). */

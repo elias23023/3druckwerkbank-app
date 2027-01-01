@@ -52,14 +52,14 @@ ${fontUrl('caveat-600.woff2') ? face('Caveat', 600, fontUrl('caveat-600.woff2'))
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 :root{color-scheme:light dark;
---tinte:#17272e;--leise:#3f5158;--glas:rgba(255,255,255,.66);--glas-rand:rgba(255,255,255,.82);--feld:rgba(255,255,255,.70);--feld-rand:rgba(23,39,46,.60);--platz:#4f6067;
+--tinte:#17272e;--leise:#35474e;--glas:rgba(255,255,255,.5);--glas-rand:rgba(255,255,255,.82);--glas-filter:blur(16px) saturate(1.7) contrast(.75) brightness(1.2);--glas-kante:inset 0 1.5px 1px #fff,inset 1.5px 0 1px rgba(255,255,255,.77),inset -1.5px -1.5px 2px rgba(95,169,188,.7),inset 0 -14px 18px -13px rgba(189,239,255,.85),inset 0 10px 14px -11px rgba(255,255,255,.85);--feld:rgba(255,255,255,.70);--feld-rand:rgba(23,39,46,.60);--platz:#4f6067;
 --haupt-a:#2c6f7c;--haupt-b:#1e5560;--haupt-text:#fff;--haupt-rand:rgba(255,255,255,.28);--wartet-a:#437d89;--wartet-b:#3a707b;
 --schatten:rgba(24,52,66,.22);--schleier:linear-gradient(180deg,rgba(255,255,255,0) 40%,rgba(255,255,255,.18) 100%);
 --rot:#8f271d;--rot-grund:rgba(255,238,234,.92);--rot-rand:rgba(155,45,34,.40);--gut:#1c5236;--gut-grund:rgba(234,247,238,.92);--gut-rand:rgba(28,82,54,.38);
 --ring:#1e5560;--tafel:#3a2a1a;--fuss:#101d23;
 --grund:linear-gradient(180deg,#8fb9e0 0%,#cfe0ef 45%,#f3f6f9 78%,#fff 100%)}
 @media (prefers-color-scheme:dark){:root{
---tinte:#eef4f6;--leise:#c6d2d7;--glas:rgba(10,24,32,.62);--glas-rand:rgba(255,255,255,.16);--feld:rgba(255,255,255,.09);--feld-rand:rgba(255,255,255,.44);--platz:#c6d1d6;
+--tinte:#eef4f6;--leise:#c6d2d7;--glas:rgba(10,24,32,.62);--glas-rand:rgba(255,255,255,.16);--glas-filter:blur(22px);--glas-kante:inset 0 0 0 0 transparent;--feld:rgba(255,255,255,.09);--feld-rand:rgba(255,255,255,.44);--platz:#c6d1d6;
 --haupt-a:rgba(244,186,104,.34);--haupt-b:rgba(226,150,60,.26);--haupt-text:#ffe9c4;--haupt-rand:rgba(246,196,120,.62);--wartet-a:rgba(244,186,104,.20);--wartet-b:rgba(226,150,60,.14);
 --schatten:rgba(0,0,0,.45);--schleier:linear-gradient(180deg,rgba(6,14,22,.10) 0%,rgba(6,14,22,.34) 100%);
 --rot:#ffd3cb;--rot-grund:rgba(104,26,19,.74);--rot-rand:rgba(255,160,146,.50);--gut:#cdeed8;--gut-grund:rgba(20,70,44,.74);--gut-rand:rgba(150,220,180,.48);
@@ -75,12 +75,12 @@ body{margin:0;min-height:100vh;min-height:100svh;color:var(--tinte);font:400 16p
 .insel--fort{visibility:hidden}
 .insel__bild{display:block;width:100%;height:auto;aspect-ratio:1254/834}
 .insel__tafel{position:absolute;left:38.96%;top:69.9%;width:21.88%;height:9.03%;display:flex;align-items:center;justify-content:center;white-space:nowrap;font-family:'Fraunces',Georgia,'Times New Roman',serif;font-weight:600;font-size:1.3vw;font-size:3.2cqw;color:var(--tafel)}
-.karte{position:relative;flex:none;display:flex;flex-direction:column;--luft:10px;gap:var(--luft);width:100%;max-width:460px;margin:auto 0;padding:20px 20px 10px;border-radius:26px;background:var(--glas);border:1px solid var(--glas-rand);box-shadow:0 22px 60px var(--schatten);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+.karte{position:relative;flex:none;display:flex;flex-direction:column;--luft:10px;gap:var(--luft);width:100%;max-width:460px;margin:auto 0;padding:20px 20px 10px;border-radius:26px;background:var(--glas);border:1px solid var(--glas-rand);box-shadow:var(--glas-kante),0 22px 60px var(--schatten);-webkit-backdrop-filter:var(--glas-filter);backdrop-filter:var(--glas-filter)}
 .marke{display:flex;align-items:center;gap:12px}
 .marke__bild{width:52px;height:52px;border-radius:15px;flex:none}
 .marke__text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .marke__name{font-family:'Fraunces',Georgia,'Times New Roman',serif;font-weight:600;font-size:24px;line-height:1.1;letter-spacing:-.01em}
-.marke__zeile{font-size:11px;font-weight:600;letter-spacing:.14em;color:var(--leise)}
+.marke__zeile{font-size:12px;font-weight:600;letter-spacing:.14em;color:var(--leise)}
 .gruss{margin:2px 0 0;font-family:'Caveat',Georgia,'Times New Roman',serif;font-weight:600;font-size:34px;line-height:36px;height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tinte)}
 .wort{display:grid;align-items:center;min-height:84px}
 .wort>*{grid-area:1/1;min-width:0}
@@ -138,7 +138,7 @@ body:not(.modus-an) #n{display:none}
 @media (max-height:730px){.insel{display:none}}
 /* the narrowest phones: the sentences keep the width they have at 360px */
 @media (max-width:399px){.modus-an .leise{justify-content:space-between}.modus-an .leise__knopf{padding:0 4px;font-size:14px}}
-@media (max-width:340px){.karte{padding-left:14px;padding-right:14px}.meldung{padding-left:12px;padding-right:12px}.meldung::before{display:none}}
+@media (max-width:340px){.karte{padding-left:14px;padding-right:14px}.marke__zeile{letter-spacing:.1em}.meldung{padding-left:12px;padding-right:12px}.meldung::before{display:none}}
 @media (min-width:600px){.wort{min-height:66px}.karte{--luft:16px;padding:36px 36px 28px;border-radius:30px}.gruss{margin-top:6px;font-size:40px;line-height:42px;height:42px}.karte--kurz{padding-bottom:36px}}
 @media (min-width:940px) and (min-height:660px){
 .buehne{display:grid;grid-template-columns:460px minmax(0,860px);grid-template-rows:1fr auto;column-gap:clamp(40px,11vw,210px);row-gap:12px;justify-content:center;align-items:center;padding:28px 48px 26px}
@@ -182,6 +182,8 @@ const awayHtml = (url, season, cssUrl, waitUrl, retry) => pauseHtml(url, season,
 const buildingHtml = (url, season, cssUrl, waitUrl) => pauseHtml(url, season, cssUrl, waitUrl, 5, 'Wir bauen kurz um', 'Gleich geht es weiter. Die Seite öffnet sich von selbst.');
 /** ... and when that takes minutes: "in a moment" is no longer true, and nobody would tell the operator. (Without the contact line of the operator: this page also comes to a made-up cookie.) */
 const stuckHtml = (url, season, cssUrl, waitUrl) => pauseHtml(url, season, cssUrl, waitUrl, 15, 'Das dauert länger', 'Der Umbau braucht mehr Zeit als gedacht. Sag bitte dem Betreiber der Seite Bescheid. Sobald es weitergeht, öffnet sich die Seite von selbst.');
+/** ... and when nobody can be told apart until the operator repairs something (no readable address on the list of the private site, no configuration): nothing is rebuilt and nothing is "in a moment", so it says neither. */
+const closedHtml = (url, season, cssUrl, waitUrl) => pauseHtml(url, season, cssUrl, waitUrl, 15, 'Gerade geschlossen', 'Im Moment kommt niemand hinein. Sag bitte dem Betreiber der Seite Bescheid. Sobald die Seite wieder offen ist, öffnet sie sich von selbst.');
 
 // ---------------------------------------------------------------- script of the page (runs in the browser, sent as text)
 /* eslint-disable no-undef */
@@ -380,8 +382,9 @@ function page() {
   // The session ended while no window of the app was open (a lost device, „Überall abmelden“, run out): nobody took the workshop out of
   // this browser yet. The server is asked first, and only its clear "nobody is signed in here" empties the browser: this page also shows
   // while the server is only half up, and then a change that was not sent yet must stay. Same keys as wipePrivate in src/lib/cloud.ts,
-  // and the same decision (KEEP_AFTER_ENDED there: if it ever becomes true, this block goes as well).
-  const APP = '3druckwerkbank:', STAYS = /^(v1|bereich|inseln|kartenglas|inselbilder|lichtsaum|blattseite|lieblingsinsel|designprofil:.*)$/;
+  // and the same decision (KEEP_AFTER_ENDED there: if it ever becomes true, this block goes as well). STAYS: the view settings of
+  // this device, by name the ones istGrafikwahl (src/lib/geraetegrafik.ts) keeps; scripts/tor-test.mjs compares the two lists.
+  const APP = '3druckwerkbank:', STAYS = /^(v1|bereich|inseln|kartenglas|schrift|inselbilder|lichtsaum|blattseite|lieblingsinsel|designprofil:.*)$/;
   let copy = false; try { copy = localStorage.getItem(APP + 'konto') !== null || localStorage.getItem(APP + 'live') !== null; } catch (_) { /* no storage */ }
   if (copy) fetch('/api/health', { cache: 'no-store', credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((h) => {
     if (!h || h.db !== true || h.configured !== true || h.user !== null) return;
@@ -438,7 +441,7 @@ const text = (fn) => tight(`(${fn.toString()})();`);
  * @param pub        folder of the built app (server/public)
  * @param retry      seconds after which the short-outage page asks again
  * @param linkAlive  async (req, token) => { email, first } of the account this link belongs to (first: it makes the account), null when it is dead (throws like the API when over the limit)
- * @returns away: HTML of the short-outage page; building: the same while a new program starts; stuck: when that takes minutes; open(req, res): answers the gate's public files, with or without a session
+ * @returns away: HTML of the short-outage page; building: the same while a new program starts; stuck: when that takes minutes; closed: while the operator has to repair something; open(req, res): answers the gate's public files, with or without a session
  *          (true when answered); answer(req, res, next): everything a visitor without a session gets
  */
 export function makeGate({ pub, retry = '10', linkAlive = null }) {
@@ -450,7 +453,7 @@ export function makeGate({ pub, retry = '10', linkAlive = null }) {
   const url = (name) => { const f = files.get(name); return f ? `/tor/${name}?v=${f.v}` : ''; };
   const CSS = css(url); const JS = text(page); const SW = text(guard); const WAIT = text(pause);
   const cssUrl = `/privat.css?v=${short(CSS)}`; const jsUrl = `/privat.js?v=${short(JS)}`; const waitUrl = `/warten.js?v=${short(WAIT)}`;
-  const pages = new Map(SEASONS.map((s) => [s, { gate: html(url, s, cssUrl, jsUrl), away: awayHtml(url, s, cssUrl, waitUrl, retry), building: buildingHtml(url, s, cssUrl, waitUrl), stuck: stuckHtml(url, s, cssUrl, waitUrl) }]));
+  const pages = new Map(SEASONS.map((s) => [s, { gate: html(url, s, cssUrl, jsUrl), away: awayHtml(url, s, cssUrl, waitUrl, retry), building: buildingHtml(url, s, cssUrl, waitUrl), stuck: stuckHtml(url, s, cssUrl, waitUrl), closed: closedHtml(url, s, cssUrl, waitUrl) }]));
   // The same bytes for everybody: a shared store (the CDN) may keep them. With the right ?v= the address names exactly this
   // content and may be kept for good; without it the browser asks each time.
   const cache = (req, v) => (req.query.v === v ? 'public, max-age=31536000, immutable' : 'public, no-cache');
@@ -488,5 +491,5 @@ export function makeGate({ pub, retry = '10', linkAlive = null }) {
     return res.type('text/html').send(pages.get(seasonOf()).gate);
   }
 
-  return { get away() { return pages.get(seasonOf()).away; }, get building() { return pages.get(seasonOf()).building; }, get stuck() { return pages.get(seasonOf()).stuck; }, open, answer, files: [...files.keys()] };
+  return { get away() { return pages.get(seasonOf()).away; }, get building() { return pages.get(seasonOf()).building; }, get stuck() { return pages.get(seasonOf()).stuck; }, get closed() { return pages.get(seasonOf()).closed; }, open, answer, files: [...files.keys()] };
 }

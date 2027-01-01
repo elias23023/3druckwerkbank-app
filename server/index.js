@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import mysql from 'mysql2/promise';
 import bcrypt from 'bcryptjs';
-import { makeHasher, makeLine, tooCommon } from './passwoerter.js';
+import { makeHasher, makeLine, tooCommon, nearAddress } from './passwoerter.js';
 import nodemailer from 'nodemailer';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { migrateWorkshops, mountWorkshops } from './workshops.js';
@@ -113,6 +113,12 @@ if (onStaging && (!PRIVATE.on || !PRIVATE.emails.size)) {
   throw new Error('Die Baustelle benötigt eine eigene gültige private Anmeldeliste.');
 }
 const allowed = (email) => !PRIVATE.on || PRIVATE.emails.has(String(email ?? '').toLowerCase());
+// The private site without one readable address (privat.json broken, empty or lost): the site stays closed, but nobody can be told
+// apart. A session then is never "signed out" (see currentUser): that answer took the cookie, and the sign-in page then took the
+// workshop out of the browser with everything that was not sent yet, on every device, for a comma too many in the file.
+const LIST_AWAY = PRIVATE.on && !PRIVATE.emails.size;
+const LIST_AWAY_LINE = 'Die Seite ist gerade geschlossen. Sag bitte dem Betreiber der Seite Bescheid.';
+if (LIST_AWAY) console.error(`${new Date().toISOString()} note privat.json: keine freigegebene Adresse lesbar (Datei fehlt, ist kaputt oder leer). Die Seite bleibt zu, niemand kommt hinein, bestehende Sitzungen warten.`);
 
 // Whom to ask about one's data: one line of the operator (`contact` in config.php, or WERKBANK_CONTACT), shown on the privacy page.
 // The long name on purpose: the environment is taken over as a whole, and a bare CONTACT set for another reason must not be published.
@@ -226,6 +232,9 @@ async function currentUser(req) {
   // drop its stored pictures, and in private mode the installed app lost its worker and landed on the sign-in page.
   let u; try { u = await one('SELECT u.id, u.email, u.name, u.avatar_url, u.google_sub, (u.password_hash IS NOT NULL) AS has_pw, s.label, (s.seen_at IS NULL OR s.seen_at < NOW() - INTERVAL 1 HOUR) AS unseen FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > NOW()', [sha256(t)]); }
   catch (e) { throw Object.assign(new ApiError(503, DB_AWAY, 'db'), { cause: e }); }
+  // The list of the private site cannot be read: whether this session's address is on it, nobody knows. 503 "ask again" like a database
+  // that is away, for the page, /sw.js, /api/health and every call; without a session it is the sign-in page as ever.
+  if (u && LIST_AWAY) throw Object.assign(new ApiError(503, LIST_AWAY_LINE, 'db'), { list: true });
   // when the device was last here, for the list in the account sheet: written at most once an hour, and nobody waits for it. A session
   // from before the list gets its name now.
   if (u && Number(u.unseen)) {
@@ -372,7 +381,10 @@ async function throttle(req, action, max = 20) {
   await hit(key, max);
 }
 const pwBytes = (pw) => Buffer.byteLength(pw, 'utf8');
-const checkNewPassword = (pw) => { if (pw.length < 8) fail(400, 'Das Passwort braucht mindestens 8 Zeichen.'); if (pwBytes(pw) > MAX_PW_BYTES) fail(400, 'Das Passwort darf höchstens 72 Zeichen lang sein.'); if (tooCommon(pw)) fail(400, 'Dieses Passwort haben zu viele, es ist schnell erraten. Nimm bitte ein anderes.'); };
+// Only where a password is SET (registration, first access, a new one by link), never at a sign-in: whoever has such a password today
+// still gets in. email: the address the password is for; without one (a dead link) only the rules that need none are asked. No text
+// here may hold the word "Link": the sign-in page of the private site reads a 400 with it as a dead link (server/tor.js).
+const checkNewPassword = (pw, email) => { if (pw.length < 8) fail(400, 'Das Passwort braucht mindestens 8 Zeichen.'); if (pwBytes(pw) > MAX_PW_BYTES) fail(400, 'Das Passwort darf höchstens 72 Zeichen lang sein.'); if (tooCommon(pw)) fail(400, 'Dieses Passwort haben zu viele, es ist schnell erraten. Nimm bitte ein anderes.'); if (nearAddress(pw, email)) fail(400, 'Dieses Passwort gleicht deiner E-Mail-Adresse, es ist schnell erraten. Nimm bitte ein anderes.'); };
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), BCRYPT_COST);
 /**
  * Password hashes: one at a time, in a thread of their own, with a line in front (server/passwoerter.js). known: this browser has signed
@@ -658,8 +670,14 @@ api.use((req, res, next) => {
   const origin = req.headers.origin;
   // a browser always sends Origin or Sec-Fetch-Site with a writing request; without either the call is refused
   if (!origin) return req.method === 'GET' || site ? next() : next(new ApiError(403, 'Falsche Herkunft.'));
-  let host = ''; try { host = new URL(origin).hostname.toLowerCase(); } catch { /* invalid origin */ }
-  return host && host === String(req.hostname).toLowerCase() ? next() : next(new ApiError(403, 'Falsche Herkunft.'));
+  // Our own origin: the name this request came to, and on a real site also https on its standard port. A page over http, or another
+  // service on another port of the same name, is a stranger: a browser that sends no Sec-Fetch-Site (Safari before 16.4) had only the
+  // name to tell them apart. "A real site" is every name but localhost and 127.0.0.1 (isLocal): there any scheme and port stay good,
+  // development and the tests come through a port of their own. Read from the Origin header alone, as the browser wrote it: what the
+  // proxy in front says about scheme and port (X-Forwarded-Proto, X-Forwarded-Port) plays no part.
+  let o = null; try { o = new URL(origin); } catch { /* invalid origin */ }
+  const own = !!o && !!o.hostname && o.hostname.toLowerCase() === String(req.hostname).toLowerCase() && (isLocal(req) || (o.protocol === 'https:' && o.port === ''));
+  return own ? next() : next(new ApiError(403, 'Falsche Herkunft.'));
 });
 // small bodies everywhere; the large one only for the entries of a workshop and only after session and role have been checked (see `gate` in workshops.js)
 const smallBody = express.json({ limit: '10kb' });
@@ -721,7 +739,11 @@ api.get('/health', wrap(async (req, res) => {
   if (!(await dbOk())) return away();
   if (!tables) return res.status(503).set('Retry-After', RETRY_S).json({ ok: false, error: starting(), kind: 'db', db: true, ...(PRIVATE.on ? shut : state) });
   // a session that cannot be looked up is "database away", never "signed out" (see currentUser)
-  let u = null; try { u = await currentUser(req); if (u) await refreshSession(req, res); } catch (e) { logError('health', e.cause ?? e, req, 503); dbDoubt(); return away(); }
+  let u = null; try { u = await currentUser(req); if (u) await refreshSession(req, res); }
+  catch (e) {
+    if (e?.list) return res.status(503).set('Retry-After', RETRY_S).json({ ok: false, error: e.message, kind: 'db', db: true, ...shut }); // (the database answers, the list does not: said once at the start, not with every question)
+    logError('health', e.cause ?? e, req, 503); dbDoubt(); return away();
+  }
   res.json(PRIVATE.on && !u ? { ok: true, db: true, ...shut, user: null } : { ok: true, db: true, ...state, user: u ? userOut(u) : null });
 }));
 api.get('/auth/me', wrap(async (req, res) => { const u = await currentUser(req); res.json({ ok: true, user: u ? userOut(u) : null }); }));
@@ -729,13 +751,13 @@ api.get('/auth/me', wrap(async (req, res) => { const u = await currentUser(req);
 const forgetCache = (res) => res.set('Clear-Site-Data', '"cache"');
 api.post('/auth/logout', wrap(async (req, res) => { await clearSession(req, res); forgetCache(res); res.json({ ok: true, private: PRIVATE.on }); }));
 // ends every session of the account on all devices
-api.post('/auth/logout-all', wrap(async (req, res) => { const u = await requireUser(req); endedNow(u.id); await q('DELETE FROM sessions WHERE user_id = ?', [u.id]); await access.dropTickets(u.id); ws.hangUpUser(u.id); forgetCache(res); res.clearCookie(cookieName(req), cookieOpts(req)); res.json({ ok: true, private: PRIVATE.on }); }));
+api.post('/auth/logout-all', wrap(async (req, res) => { const u = await requireUser(req); endedNow(u.id); await q('DELETE FROM sessions WHERE user_id = ?', [u.id]); ws.hangUpUser(u.id); await access.dropTickets(u.id); forgetCache(res); res.clearCookie(cookieName(req), cookieOpts(req)); res.json({ ok: true, private: PRIVATE.on }); }));
 
 api.post('/auth/register', wrap(async (req, res) => {
   const email = str(req.body?.email).trim().toLowerCase(); const pw = str(req.body?.password, 1000);
   await throttle(req, 'reg', 10);
   if (!validEmail(email)) fail(400, 'Bitte eine gültige E-Mail-Adresse angeben.');
-  checkNewPassword(pw);
+  checkNewPassword(pw, email);
   // any: a row the database takes for this address (the unique index refuses a second one); same: the account of exactly this address
   const lookup = async () => { const u = await one('SELECT email FROM users WHERE email = ?', [email]); return { any: !!u, same: !!sameEmail(u, email) }; };
   const hash = await hashPw(req, pw); // always computed, so the response time is the same for known and unknown addresses
@@ -903,8 +925,8 @@ api.post('/auth/reset-who', wrap(async (req, res) => {
 api.post('/auth/reset', wrap(async (req, res) => {
   await throttle(req, 'reset', 20);
   const token = str(req.body?.token, 200); const pw = str(req.body?.password, 1000);
-  checkNewPassword(pw);
   const who = await linkOwner(token);
+  checkNewPassword(pw, who?.email); // behind the link: the address it belongs to counts as well (a dead link brings none, and the password is still answered first)
   if (who?.first) { // the account is made here: its owner reads this mailbox and is on the list. The link counts once, together with the account or not at all.
     const hash = await hashPw(req, pw, true);
     const id = await inTransaction(pool, async (conn) => {
@@ -918,7 +940,8 @@ api.post('/auth/reset', wrap(async (req, res) => {
     return res.json({ ok: true, user: userOut(await userById(id)) });
   }
   const r = /^[a-f0-9]{64}$/.test(token) ? await one('SELECT user_id FROM resets WHERE token_hash = ? AND expires_at > NOW()', [sha256(token)]) : null;
-  if (!r || (PRIVATE.on && !allowed((await one('SELECT email FROM users WHERE id = ?', [r.user_id]))?.email))) fail(400, 'Der Link ist ungültig oder abgelaufen.');
+  const email = r ? (await one('SELECT email FROM users WHERE id = ?', [r.user_id]))?.email : null; // read before anything is changed: the mail below must not wait for the database again
+  if (!r || !email || (PRIVATE.on && !allowed(email))) fail(400, 'Der Link ist ungültig oder abgelaufen.');
   // Together or not at all, and the account's row first: a sign-in with the old password that is under way waits for this transaction and
   // then finds another hash (setSession, signIn). The link counts once, also when it comes twice at the same moment.
   const hash = await hashPw(req, pw, true); // (true: a living link counts like a known browser, nobody can guess one)
@@ -928,8 +951,11 @@ api.post('/auth/reset', wrap(async (req, res) => {
     if (used !== 1) fail(400, 'Der Link ist ungültig oder abgelaufen.'); // (takes the new password back as well)
     for (const table of ['resets', 'sessions', 'second_tickets']) await conn.execute(`DELETE FROM ${table} WHERE user_id = ?`, [r.user_id]);
   });
-  ws.hangUpUser(r.user_id); await access.codesAgain(r.user_id);
-  const user = await userById(r.user_id); notice(req, user.email, 'password');
+  // The password is changed from here on, whatever fails below: the mail about it goes first and waits for nothing (a short fault of the
+  // database after the commit left the owner without a word, and the second try said "Link abgelaufen").
+  ws.hangUpUser(r.user_id); notice(req, email, 'password');
+  await access.codesAgain(r.user_id).catch((e) => logError('codes-again', e, req)); // an extra: without it the wrong codes of the day stay counted
+  const user = await userById(r.user_id);
   await access.signIn(req, res, r.user_id, { quiet: true, proof: hash }); // the mailbox stands for the password only: a second step stays on and is asked for now
   res.json({ ok: true, user: userOut(user) });
 }));
@@ -971,6 +997,7 @@ api.post('/auth/delete', wrap(async (req, res) => {
   const shared = await ws.sharedOwned(u.id);
   if (shared.length) fail(409, `Dir gehört noch eine Werkstatt mit anderen Mitgliedern: „${shared[0]}“${shared.length > 1 ? ` und ${shared.length - 1} weitere` : ''}. Entferne zuerst die Mitglieder oder lösche die Werkstatt.`, 'owner');
   await q('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', [u.id, sha256(cookieOf(req))]); // the other devices first; this session goes with the account, so a failure below can be tried again
+  ws.hangUpUser(u.id); // their live channels now: a step below that fails must not leave them open (this device's own comes back by itself, its session still holds)
   await ws.removeAccount(u.id);
   // exactly this address (the column compares without accents, see sameEmail)
   await q('DELETE FROM invites WHERE email = ? AND BINARY email = ?', [row.email, row.email]);
@@ -1021,7 +1048,9 @@ if (PRIVATE.on) app.use((req, res, next) => {
   if (GATE.open(req, res)) return; // stylesheet, script, sky, island, fonts of the sign-in page: the same for everybody, no session is looked up
   // a page asked for with a cookie whose session is over (ended on another device, run out): this browser was signed in once, so its cache goes too
   const gate = () => { if (cookieOf(req) && req.accepts('html') && !/\.[a-z0-9]+$/i.test(req.path) && (req.method === 'GET')) { forgetCache(res); res.clearCookie(cookieName(req), cookieOpts(req)); } GATE.answer(req, res, next); };
-  if (!configured) return gate();
+  // No configuration (config.php unreadable for a moment after a deploy): nobody is looked up, so nobody was signed out. With a cookie
+  // the calm page for every path, /sw.js included: the sign-in page took the cookie here, and its guard worker the stored app.
+  if (!configured) return cookieOf(req) ? comeBack(req, res, GATE.closed, 'Der Server ist nicht eingerichtet. Sag bitte dem Betreiber der Seite Bescheid.') : gate();
   // The tables are being brought up to this program (a deploy; usually a blink, longer while something holds a table): nobody can be
   // told apart yet. Without a cookie it is the sign-in page all the same, with one a calm page that asks again by itself.
   if (!tables) return cookieOf(req) ? comeBack(req, res, startsLong() ? GATE.stuck : GATE.building, starting()) : gate();
@@ -1029,6 +1058,7 @@ if (PRIVATE.on) app.use((req, res, next) => {
   // guard worker here told the installed app "signed out": it emptied its stores and reloaded into the sign-in page. With 5xx the
   // browser keeps the worker it has, and that worker shows its stored start page.
   const away = (e) => {
+    if (e?.list) return comeBack(req, res, GATE.closed, e.message); // the list of the private site cannot be read (see LIST_AWAY): the same, but no short fault and nothing for the log of every request
     logError('gate', e?.cause ?? e, req, 503); dbDoubt(); comeBack(req, res, GATE.away, 'Kurze Störung. Bitte gleich noch einmal versuchen.');
   };
   currentUser(req).then((u) => (u ? next() : gate())).catch(away);
@@ -1093,11 +1123,27 @@ let closing = false;
 /** Which table (and column) a statement of `migrate` is about, for the log: "users.email". Only names that stand in our own statements. */
 const stepName = (sql) => { const s = sql.replace(/\s+/g, ' '); const m = /^ ?(?:CREATE TABLE IF NOT EXISTS|ALTER TABLE|UPDATE|INSERT INTO|DELETE FROM|SELECT .*? FROM) (\w+(?:\.\w+)?)/i.exec(s); const c = /\b(?:MODIFY|ADD COLUMN IF NOT EXISTS) (\w+)/i.exec(s); return m ? `${m[1]}${c ? `.${c[1]}` : ''}` : 'tables'; };
 const named = (sql, params) => q(sql, params).catch((e) => { throw Object.assign(e, { step: stepName(sql) }); });
+/**
+ * Every limit and every expiry counts with the clock of the database (NOW() in DATETIME columns). A database that does not count in
+ * UTC jumps an hour when summer time changes: in spring the wrong tries of the last quarter of an hour are forgotten at once, in
+ * autumn "signed in a moment ago" lasts an hour longer. Asked once, after the first step of the start that went through: one line
+ * in the log when it is so. It only reads; nothing is changed, and the start neither waits for it nor stops. (A zone that stands at
+ * UTC in winter and not in summer shows only in summer.)
+ */
+const dbClockNote = (minutes, zone = '') => (Number.isFinite(minutes) && minutes !== 0 ? `note datenbank: rechnet nicht in UTC (Abstand ${minutes} Minuten${zone ? `, Zone ${zone}` : ''}). Fristen und Sperren können zur Zeitumstellung um eine Stunde verrutschen.` : '');
+let clockAsked = false;
+function askDbClock() {
+  if (clockAsked) return; clockAsked = true;
+  one("SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW()) AS m, CONCAT(@@session.time_zone, '/', @@system_time_zone) AS z").then((r) => {
+    const line = dbClockNote(r?.m === null || r?.m === undefined ? NaN : Number(r.m), String(r?.z ?? '').replace(/[^\w+:/-]/g, '').slice(0, 40));
+    if (line) console.error(`${new Date().toISOString()} ${line}`);
+  }).catch(() => {});
+}
 async function startUp() {
   const steps = startupSteps(onStaging, { migrate: () => migrate(named), checkSchema: schemaCheck(migrate, q), mayMigrate: werkbankSchema === 'anlegen', ensurePrivateAccounts, files, ws, bambu });
   let i = 0; let wait = 2000;
   while (i < steps.length && !closing) {
-    try { await steps[i][1](); i += 1; wait = 2000; tables = true; }
+    try { await steps[i][1](); i += 1; wait = 2000; tables = true; askDbClock(); }
     catch (e) {
       logError(`start-${steps[i][0]}${e?.step ? ` ${e.step}` : ''}`, e); // the table it waits for, so whoever reads it knows whether to wait
       await new Promise((r) => { setTimeout(r, wait).unref(); }); wait = Math.min(wait * 2, 60_000);

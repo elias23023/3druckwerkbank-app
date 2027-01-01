@@ -83,8 +83,12 @@ const gramsOf = (list: Hand[]) => list.reduce((n, h) => n + (h.grams as number),
 /** Bookings by hand both sides have and `base` has not: the account holds mine already. */
 const shared = (b: Entry, m: Entry, t: Entry) => { const theirs = new Set(hand(t).map((h) => h.id)); return without(hand(m), b).filter((h) => theirs.has(h.id)); };
 
-/** The other way round: bookings by hand both sides have taken back (one of them without hearing that it had arrived). It is one taking back. */
-const undone = (b: Entry, m: Entry, t: Entry) => without(hand(b), m, t);
+/** A spool keeps its last bookings by hand only (`bookConsumption`, src/store.ts): a new one pushes the oldest out of the list. */
+export const HAND_MAX = 200;
+/** How many of the oldest bookings of `b` the new ones of one side pushed out of its list. Nobody took those back. */
+const pushedOut = (b: Entry, x: Entry) => Math.max(0, hand(b).length + without(hand(x), b).length - HAND_MAX);
+/** The other way round: bookings by hand both sides have taken back (one of them without hearing that it had arrived). It is one taking back. (Not what only fell out of a full list on either side: its grams would go off once more.) */
+const undone = (b: Entry, m: Entry, t: Entry) => without(hand(b).slice(Math.max(pushedOut(b, m), pushedOut(b, t))), m, t);
 
 /** One amount both sides moved. `undefined`: it cannot be reckoned (no number was agreed on), the ordinary rule holds. */
 function amount(k: string, how: { set?: string; moved?: string }, b: Entry, m: Entry, t: Entry, ctx: Context): { v: number; from: 'both' | 'mine' | 'theirs' } | undefined {
@@ -383,6 +387,7 @@ export function merge3(base: Entry | null | undefined, mine: Entry | null, their
   }
   const taken = new Set<string>(), kept = new Set<string>();
   const value = fields(base, mine, theirs, (k) => taken.add(k), (k) => kept.add(k), ctx);
+  if (ctx.coll === 'spools' && Array.isArray(value.handBookings) && value.handBookings.length > HAND_MAX) value.handBookings = value.handBookings.slice(-HAND_MAX);   // (both booked into a full list)
   // started by one side only: it prints with what that side had. (A spool the other side DELETED is gone from the print all the same.)
   if (ctx.coll === 'prints' && !began(base) && began(mine) !== began(theirs)) {
     const [on, off] = began(mine) ? [mine, theirs] : [theirs, mine];

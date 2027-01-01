@@ -59,6 +59,16 @@ ok('names every system takes', safeName('../../etc/passwd') === '_.._etc_passwd'
   ok('and the page comes in pieces, one project each', teile.length === 5 && teile[1].includes('<h2>P1</h2>') && !teile[1].includes('P2') && seite.endsWith('</main></body></html>')); }
 { const now = Date.parse('2026-12-30T12:00:00Z'); const f = (at, leer = false) => sicherungStand(at, leer, now, tag);
   ok('when everything was last saved', J(f(null)) === J({ satz: 'Noch keine vollständige Sicherung', faellig: true }) && !f(null, true).faellig && f('2026-12-30T08:00:00Z').satz.endsWith('heute') && f('2026-12-29T08:00:00Z').satz.endsWith('gestern') && !f('2026-11-30T12:00:00Z').faellig && f('2026-11-29T11:00:00Z').faellig && f('2026-11-29T11:00:00Z').satz.endsWith('vor 31 Tagen') && f('2026-01-05T11:00:00Z').satz.endsWith('am 05.01.') && !f('2026-11-01T11:00:00Z', true).faellig); }
+// "heute" and "gestern" are days of the calendar where the user is, not blocks of 24 hours and not days of world time
+{ const g = (at, now) => sicherungStand(new Date(at).toISOString(), false, Date.parse(now), tag), endet = (at, now, wort) => g(at, now).satz === `Zuletzt alles gesichert ${wort}`;
+  ok('saved last evening, read this morning: gestern (over the turn of the year)', endet('2026-12-31T18:00:00+01:00', '2027-01-01T09:00:00+01:00', 'gestern'), g('2026-12-31T18:00:00+01:00', '2027-01-01T09:00:00+01:00').satz);
+  ok('the evening before yesterday, 47 hours ago: vor 2 Tagen', endet('2026-12-30T20:00:00+01:00', '2027-01-01T19:00:00+01:00', 'vor 2 Tagen'));
+  ok('half an hour after midnight is today, though world time still has the old year', endet('2027-01-01T00:30:00+01:00', '2027-01-01T12:00:00+01:00', 'heute') && endet('2026-12-31T23:30:00+01:00', '2027-01-01T00:30:00+01:00', 'gestern'));
+  ok('the day the clocks go forward has 23 hours: the same time the day before is gestern', endet('2027-03-27T23:30:00+01:00', '2027-03-28T23:30:00+02:00', 'gestern'));
+  ok('the day the clocks go back has 25: its first and its last half hour are one day', endet('2027-10-31T00:30:00+02:00', '2027-10-31T23:30:00+01:00', 'heute'));
+  ok('29 February is a day of its own', endet('2028-02-28T12:00:00+01:00', '2028-03-01T12:00:00+01:00', 'vor 2 Tagen') && endet('2028-02-29T23:00:00+01:00', '2028-03-01T01:00:00+01:00', 'gestern'));
+  ok('a new backup is due after 30 days of the calendar', !g('2026-12-01T23:00:00+01:00', '2026-12-31T01:00:00+01:00').faellig && g('2026-11-30T23:00:00+01:00', '2026-12-31T01:00:00+01:00').faellig && g('2026-11-30T23:00:00+01:00', '2026-12-31T01:00:00+01:00').satz.endsWith('vor 31 Tagen'));
+  ok('a stamp from a clock that runs ahead is today, never a negative day', endet('2027-01-03T12:00:00+01:00', '2027-01-01T12:00:00+01:00', 'heute')); }
 // a hand-made archive, entry deflated (packed again by another tool)
 function zip(entries, method) {
   const parts = [], central = []; let off = 0;

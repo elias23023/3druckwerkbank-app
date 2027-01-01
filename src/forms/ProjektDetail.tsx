@@ -30,6 +30,7 @@ export const VSTAT: Record<string, string> = { aktuell: 'pill--on', beste: 'pill
 
 export function MilestonesFull({ p }: { p: Project }) {
   const s = useStore(); const [newMs, setNewMs] = useState('');
+  const add = () => { const t = newMs.trim(); if (!t) return; s.addMilestone(p.id, t); setNewMs(''); };
   const sug = suggestedProgress(p); const ms = [...p.milestones].sort((a, b) => a.order - b.order);
   return (
     <>
@@ -38,17 +39,21 @@ export function MilestonesFull({ p }: { p: Project }) {
       <div className="list">
         {ms.map((m, i) => (
           <div key={m.id} className="item zeile2" style={{ padding: '6px 8px' }}>
-            <Check on={m.done} skip={m.skipped} onClick={() => s.setMilestone(p.id, m.id, { done: !m.done, skipped: false })} />
+            <Check on={m.done} skip={m.skipped} label={`${m.title}: ${m.done ? 'wieder öffnen' : 'als erledigt markieren'}`} onClick={() => s.setMilestone(p.id, m.id, { done: !m.done, skipped: false })} />
             <span className="grow small zeile2__titel" style={{ textDecoration: m.skipped ? 'line-through' : undefined }}>{m.title}</span>
             <span className="zeile2__taten">
-            <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} title="Überspringen" aria-label="Überspringen" onClick={() => s.setMilestone(p.id, m.id, { skipped: !m.skipped, done: false })}><ISkip width={12} height={12} /></button>
-            <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === 0} aria-label="Nach oben" onClick={() => s.moveMilestone(p.id, m.id, -1)}><IUp width={12} height={12} /></button>
-            <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === ms.length - 1} aria-label="Nach unten" onClick={() => s.moveMilestone(p.id, m.id, 1)}><IDown width={12} height={12} /></button>
+            <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} title="Überspringen" aria-label={`„${m.title}“ überspringen`} aria-pressed={!!m.skipped} onClick={() => s.setMilestone(p.id, m.id, { skipped: !m.skipped, done: false })}><ISkip width={12} height={12} /></button>
+            <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === 0} aria-label={`„${m.title}“ nach oben`} onClick={() => s.moveMilestone(p.id, m.id, -1)}><IUp width={12} height={12} /></button>
+            <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === ms.length - 1} aria-label={`„${m.title}“ nach unten`} onClick={() => s.moveMilestone(p.id, m.id, 1)}><IDown width={12} height={12} /></button>
             </span>
           </div>
         ))}
       </div>
-      <input className="input" placeholder="Neuer Meilenstein … (Enter)" value={newMs} onChange={(e) => setNewMs(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && newMs.trim()) { s.addMilestone(p.id, newMs.trim()); setNewMs(''); } }} />
+      {/* (no `data-sofort`: what is typed here and not added yet is asked about before the sheet closes) */}
+      <div className="projektaufgabe">
+        <input className="input" aria-label="Neuer Meilenstein" placeholder="Neuer Meilenstein …" enterKeyHint="done" value={newMs} onChange={(e) => setNewMs(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.repeat) return; e.preventDefault(); add(); }} />
+        <button type="button" className="btn btn--icon" title="Meilenstein hinzufügen" aria-label="Meilenstein hinzufügen" disabled={!newMs.trim()} onClick={add}><IPlus aria-hidden /></button>
+      </div>
     </>
   );
 }
@@ -62,15 +67,15 @@ export function TasksFull({ p }: { p: Project }) {
       <div className="list">
         {tasks.length === 0 ? <p {...leer()} className="muted small">Keine Aufgaben.</p> : tasks.map((t, i) => (
           <div key={t.id} {...weich(t.id)} className="item zeile2" style={{ padding: '6px 8px' }}>
-            <Check on={t.done} skip={t.skipped} onClick={() => s.toggleTask(t.id)} />
+            <Check on={t.done} skip={t.skipped} label={`${t.title}: ${t.done ? 'wieder öffnen' : 'als erledigt markieren'}`} onClick={() => s.toggleTask(t.id)} />
             <span className={`grow small ellipsis zeile2__titel${t.done || t.skipped ? ' muted' : ''}`}
               style={{ textDecoration: t.skipped ? 'line-through' : undefined }}>
               {t.title}{t.kind !== 'allgemein' ? <span className="xs muted"> · {t.kind}</span> : null}
             </span>
             <span className="zeile2__taten">
-            <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} title="Überspringen" aria-label="Überspringen" onClick={() => s.skipTask(t.id)}><ISkip width={12} height={12} /></button>
-            <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === 0} aria-label="Nach oben" onClick={() => s.moveTask(t.id, -1)}><IUp width={12} height={12} /></button>
-            <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === tasks.length - 1} aria-label="Nach unten" onClick={() => s.moveTask(t.id, 1)}><IDown width={12} height={12} /></button>
+            <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} title="Überspringen" aria-label={`„${t.title}“ überspringen`} aria-pressed={!!t.skipped} onClick={() => s.skipTask(t.id)}><ISkip width={12} height={12} /></button>
+            <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === 0} aria-label={`„${t.title}“ nach oben`} onClick={() => s.moveTask(t.id, -1)}><IUp width={12} height={12} /></button>
+            <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} disabled={i === tasks.length - 1} aria-label={`„${t.title}“ nach unten`} onClick={() => s.moveTask(t.id, 1)}><IDown width={12} height={12} /></button>
             <button className="btn btn--icon btn--ghost" style={{ width: 24, height: 24 }} title="Löschen" aria-label={`Aufgabe „${t.title}“ löschen`} onClick={() => s.deleteTask(t.id)}><ITrash width={12} height={12} /></button>
             </span>
           </div>
@@ -224,17 +229,21 @@ function NotesEditor({ p, minHeight }: { p: Project; minHeight?: number }) {
   const save = () => { if (!dirty.current) return; dirty.current = false; const cur = useStore.getState().projects.find((x) => x.id === p.id); if (cur && cur.notes !== ref.current) useStore.getState().setNotes(p.id, ref.current); };
   useEffect(() => save, [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!dirty.current) setNotes(p.notes); }, [p.notes]);   // follow the store while nothing is typed here
-  return <textarea data-sofort className="textarea" value={notes} readOnly={nurLesen} placeholder={nurLesen ? 'Noch keine Notizen' : 'Notizen zum Projekt …'} onChange={(e) => { dirty.current = true; setNotes(e.target.value); }} onBlur={save} style={minHeight ? { minHeight } : undefined} />;
+  return <textarea data-sofort className="textarea" aria-label="Notizen zum Projekt" value={notes} readOnly={nurLesen} placeholder={nurLesen ? 'Noch keine Notizen' : 'Notizen zum Projekt …'} onChange={(e) => { dirty.current = true; setNotes(e.target.value); }} onBlur={save} style={minHeight ? { minHeight } : undefined} />;
 }
 
 export function NotesFull({ p }: { p: Project }) {
   const s = useStore(); const [exp, setExp] = useState('');
+  const add = () => { const t = exp.trim(); if (!t) return; s.addExperience(p.id, t); setExp(''); };
   return (
     <>
       <NotesEditor p={p} key={p.id} minHeight={90} />
       <b className="small">Erfahrungen</b>
       {p.experiences.length === 0 ? <p className="muted small">Noch keine festgehalten.</p> : p.experiences.map((x, i) => <div key={i} className="row small"><ISparkle width={13} height={13} style={{ color: 'var(--wx-sonne, #ffd77a)', flex: 'none' }} /><span>{x}</span></div>)}
-      <input className="input" placeholder="Erfahrung festhalten … (Enter)" value={exp} onChange={(e) => setExp(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && exp.trim()) { s.addExperience(p.id, exp.trim()); setExp(''); } }} />
+      <div className="projektaufgabe">
+        <input className="input" aria-label="Neue Erfahrung" placeholder="Erfahrung festhalten …" enterKeyHint="done" value={exp} onChange={(e) => setExp(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.repeat) return; e.preventDefault(); add(); }} />
+        <button type="button" className="btn btn--icon" title="Erfahrung festhalten" aria-label="Erfahrung festhalten" disabled={!exp.trim()} onClick={add}><IPlus aria-hidden /></button>
+      </div>
     </>
   );
 }

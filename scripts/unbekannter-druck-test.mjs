@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // node scripts/unbekannter-druck-test.mjs   a print the Bambu printer reports and the workshop does not know: when it is asked
 // for, what is entered, which planned print it may be, and how it is known again when it ends (src/lib/unbekannterDruck.ts).
-const { druckname, meldedruck, rolleImFach, druckZumAuftrag, passendePlaene, planwort, fragen, stummMarke, stummLesen, STUMM_HOECHSTENS, istStumm, druckId, auftragId, eintrag, geplantGestartet, satz, angaben } = await import('../src/lib/unbekannterDruck.ts');
+const { druckname, meldedruck, rolleImFach, druckZumAuftrag, passendePlaene, planwort, fragen, stummMarke, stummLesen, STUMM_HOECHSTENS, istStumm, druckId, auftragId, eintrag, geplantGestartet, satz, angaben, druckAusAuftrag } = await import('../src/lib/unbekannterDruck.ts');
 const { auftraegeVon, mitAuftraegen, notizVon } = await import('../src/lib/druckgrund.ts');
 const passenderPlan = (g, l) => passendePlaene(g, l)[0];
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : typeof info === 'string' ? info : JSON.stringify(info)}`); };
@@ -98,4 +98,17 @@ marke = stummMarke(ohne, now);
 ok('without a number: by file and time', istStumm(ohne, [marke], now + 60 * M) && !istStumm(les(ger({ nr: undefined, start: now + M * 0.5 })), [stummMarke(ohne, now - 20 * M)], now) && !istStumm(ganzOhne, [stummMarke(ganzOhne, now - 40 * 60 * M)], now));
 ok('foreign marks: nonsense goes, the newest stay', stummLesen('x') === undefined && stummLesen([1, 'a', null]) === undefined && stummLesen([...Array(30)].map((_, i) => `${i}|a|b`)).length === STUMM_HOECHSTENS && stummLesen([...Array(30)].map((_, i) => `${i}|a|b`))[STUMM_HOECHSTENS - 1] === '29|a|b');
 ok('numbers in front of the note, each once, the note stays', mitAuftraegen({ notes: 'Bambu-Auftrag 1\nBett kalt' }, ['1', '2', 'x y']) === 'Bambu-Auftrag 1\nBambu-Auftrag 2\nBett kalt' && mitAuftraegen({}, []) === undefined);
+// ---- a job of the cloud's list for the inbox: nothing is made up (hard rule 20) ----
+{ const j = (x = {}) => ({ id: '900', title: 'Deckel', start: iso(-300), end: iso(0), status: 2, grams: 41.6, ...x }), ohne = (x, ...weg) => { const o = j(x); for (const k of weg) delete o[k]; return o; }, aus = (x) => druckAusAuftrag(x, 'd');
+  let d = aus(j({ minutes: 240 })).druck;
+  ok('a finished job: its number makes id and note, its times are the cloud\'s, the planned time is the one it names', d?.id === auftragId('900') && d.notes === 'Bambu-Auftrag 900' && d.imported === true && d.status === 'fertig' && d.result === 'erfolg' && d.estimatedMinutes === 240 && d.startedAt === iso(-300) && d.finishedAt === iso(0) && d.gramsPlanned === 42 && d.gramsUsed === 42 && d.printerId === 'd' && d.name === 'Deckel', d);
+  d = aus(j()).druck;
+  ok('without a planned time: from its start to its end, never 60 minutes out of nothing', d?.estimatedMinutes === 300 && d.startedAt === iso(-300) && d.finishedAt === iso(0), d);
+  ok('neither a planned time nor a start: the time is unknown, the job is not taken over', !aus(ohne({}, 'start')).druck && aus(ohne({}, 'start')).fehlt === 'dauer' && aus(j({ start: iso(5) })).fehlt === 'dauer' && aus(j({ start: iso(-31 * 24 * 60) })).fehlt === 'dauer');
+  ok('with a planned time the start may be missing', aus(ohne({ minutes: 90 }, 'start')).druck?.estimatedMinutes === 90 && aus(ohne({ minutes: 90 }, 'start')).druck.startedAt === undefined);
+  ok('without an end no end is made up (not the start, not now): not taken over', !aus(ohne({ minutes: 90 }, 'end')).druck && aus(ohne({ minutes: 90 }, 'end')).fehlt === 'ende' && aus(ohne({}, 'end', 'start')).fehlt === 'ende' && aus(j({ end: 'irgendwann' })).fehlt === 'ende');
+  ok('a result only where the cloud says one: 2 done, 3 not done, anything else none', aus(j({ status: 3 })).druck.result === 'fehldruck' && [1, 5, undefined].every((st) => { const x = aus(j({ status: st })).druck; return x && !('result' in x) && x.status === 'fertig'; }));
+  ok('one that still runs or has no number is nothing for the inbox, and nothing is said about it', JSON.stringify(aus(j({ status: 4 }))) === '{}' && JSON.stringify(aus(ohne({}, 'id'))) === '{}');
+  ok('grams the cloud does not name stay out', (() => { const x = aus(ohne({}, 'grams')).druck; return x.gramsPlanned === 0 && x.gramsUsed === undefined && !x.parts; })());
+  ok('it is known again in the list once it is entered', druckZumAuftrag(j(), 'd', [{ ...aus(j()).druck, queueOrder: 0 }])?.id === auftragId('900')); }
 process.exit(bad ? 1 : 0);

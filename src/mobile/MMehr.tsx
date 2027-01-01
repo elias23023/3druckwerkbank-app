@@ -8,7 +8,7 @@ import { druckKurz } from '../lib/handy';
 import { useBambu } from '../lib/bambu';
 import { useShallow } from 'zustand/react/shallow';
 import { navigate, type Route } from '../router';
-import { Jahresfeld } from '../ui/Jahrbuch';
+import { Jahresfeld } from '../ui/Jahresfeld';
 import { MArchiv } from './MArchiv';
 import { IGear, IPrinter, IArchive, IWrench } from '../ui/Icons';
 import { Card } from './Karte';

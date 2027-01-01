@@ -35,6 +35,12 @@ try {
     F('bei wieviel grad druckt man petg', /^PETG: Düse 230–260 °C, Bett/, 'rat'); F('wieviele projekte sind fertig', /^\d+ Projekte? fertig/, 'welt'); F('wie viele rollen habe ich', /^\d+ Rollen im Bestand/, 'welt'); }
   // a material that is not there is never answered with the spool that happens to dry
   for (const q of ['nylon trocknen', 'wie lange muss ich nylon trocknen', 'pa-cf trocknen']) F(q, /^Für PA kennt die App keine Trockenzeit/, 'welt'); F('was trocknet gerade', /^ASA Weiß trocknet noch/, 'rolle');
+  // how many are finished: the line below tells of this year, and once the year has turned of the one that just ended (fertigWann, src/lib/weltsatz.ts)
+  { const frage = (at) => { const a = antworten({ ...w, appointments: [] }, 'wieviele projekte sind fertig', Date.parse(at))[0]; return `${a?.title} | ${a?.subtitle}`; };
+    ok('finished projects, in November', frage('2026-11-13T12:40:00+01:00') === '2 Projekte fertig | alle in diesem Jahr', frage('2026-11-13T12:40:00+01:00'));
+    ok('finished projects, the last half hour of the year', frage('2026-12-31T23:30:00+01:00') === '2 Projekte fertig | alle in diesem Jahr', frage('2026-12-31T23:30:00+01:00'));
+    ok('finished projects, half an hour into the new year: the year before is told', frage('2027-01-01T00:30:00+01:00') === '2 Projekte fertig | alle im letzten Jahr', frage('2027-01-01T00:30:00+01:00'));
+    ok('finished projects, a year later: nothing is made up', frage('2028-01-01T00:30:00+01:00') === '2 Projekte fertig | in diesem Jahr noch keins', frage('2028-01-01T00:30:00+01:00')); }
   F('wie lange dauert der druck noch', /noch 1 h 40/, 'druck');
   F('was druckt gerade', /Bewässerungsclip/, 'druck');
   F('bewässerungsclip fertig', /fertig 14:20/, 'druck');

@@ -4,7 +4,7 @@ import { useStore, activeProjects, archivedProjects, liveProjects } from '../sto
 import { useShallow } from 'zustand/react/shallow';
 import { fmtDate, fmtNum, mehr } from '../lib/format';
 import { PanelColumn, Panel } from '../ui/Glass';
-import { Jahresfeld } from '../ui/Jahrbuch';
+import { Jahresfeld } from '../ui/Jahresfeld';
 import { Blass, Werkbild, Werkschau } from '../ui/Werkschau';
 import { archiveReports } from '../lib/jahrbuch';
 import { archivHeu, findet, wiederentdeckt } from '../lib/projektreihe';

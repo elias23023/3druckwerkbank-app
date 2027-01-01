@@ -6,6 +6,7 @@
  */
 import crypto from 'node:crypto';
 import { listenToReports } from './bambu-reports.js';
+import { tooManyPoints } from './bildmasse.js';
 import { oneLine } from './text.js';
 
 const API = 'https://api.bambulab.com';
@@ -158,6 +159,19 @@ export function taskOut(t) {
   }
   return o;
 }
+/**
+ * The printers of the account as the cloud lists them (`devices` of `iot-service/api/user/bind`; an answer without that list names no
+ * printer). Only what can report is taken: the number of a printer is part of the topic it is listened to on. Name and model are
+ * foreign text like everything else from there. At most 500, as everything from outside has an end.
+ */
+export function devicesOut(j) {
+  const list = isObj(j) && Array.isArray(j.devices) ? j.devices : [];
+  return list.filter((x) => isObj(x) && typeof x.dev_id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(x.dev_id)).slice(0, 500).map((x) => ({ id: x.dev_id, name: text(x.name, 80) ?? x.dev_id, model: text(x.dev_product_name, 60) ?? text(x.dev_model_name, 60) ?? '', online: !!x.online }));
+}
+/** How long after a failed question for the list of printers the next one follows: 30 s, then twice as long each time, every half hour at most. */
+export const retryIn = (tries) => Math.min(30 * 60_000, 30_000 * 2 ** Math.max(0, tries));
+/** How often the list of printers is read again while the connection stands (a printer added to the Bambu account later). */
+export const LIST_MS = 6 * 3_600_000;
 /** A preview picture is only fetched from Bambu's own stores, over https, by name (never a number as host). */
 export function coverOk(address) {
   let u; try { u = new URL(address); } catch { return false; }
@@ -170,6 +184,14 @@ export function pictureType(buf) {
   if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
   if (buf.length > 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
   return null;
+}
+/**
+ * A preview picture as it is handed to the members, or null: only bytes that are a picture by their head, and never one that unpacks to more
+ * points than any other picture here may have. The preview comes out of the printed file, which can be a model from anywhere.
+ */
+export function coverPicture(buf) {
+  const type = buf?.length ? pictureType(buf) : null;
+  return type && !tooManyPoints(buf) ? { type, buf } : null;
 }
 /** The full picture for looking at it (owner only): the structure stays, everything that could name a person, a place or a file is blanked. */
 export function scrub(v, depth = 0) {
@@ -185,6 +207,7 @@ export function scrub(v, depth = 0) {
 
 export function mountBambu(api, d) {
   const { q, one, fail, wrap, str, validEmail, throttle, hit, keyOf, access, tell, env } = d;
+  const listen = d.listen ?? listenToReports; // (a test listens without a cloud)
   const secret = env.APP_SECRET ? crypto.createHash('sha256').update(String(env.APP_SECRET)).digest() : null;
   const seal = (text) => { const iv = crypto.randomBytes(12); const c = crypto.createCipheriv('aes-256-gcm', secret, iv); const body = Buffer.concat([c.update(text, 'utf8'), c.final()]); return [iv, c.getAuthTag(), body].map((b) => b.toString('base64')).join('.'); };
   const open = (sealed) => { const [iv, tag, body] = String(sealed).split('.').map((s) => Buffer.from(s, 'base64')); const c = crypto.createDecipheriv('aes-256-gcm', secret, iv); c.setAuthTag(tag); return Buffer.concat([c.update(body), c.final()]).toString('utf8'); };
@@ -203,13 +226,18 @@ export function mountBambu(api, d) {
   async function call(path, { token, json } = {}) {
     const r = await fetch(API + path, { method: json ? 'POST' : 'GET', headers: { 'User-Agent': UA, Accept: 'application/json', ...(json ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: json ? JSON.stringify(json) : undefined, signal: AbortSignal.timeout(15_000) });
     let j = null; try { j = JSON.parse((await readUpTo(r, 8_000_000)).toString('utf8')); } catch { j = null; } // (a page of the library with 100 spools: about 60 kB)
-    return { status: r.status, j: j && typeof j === 'object' ? j : {} };
+    return { status: r.status, j: j && typeof j === 'object' ? j : {}, read: isObj(j) };
   }
+  /**
+   * The printers of the account. Only an answer of the cloud itself is a list: a refusal, a fault or a page of something in front of
+   * it (429, 5xx, no JSON) is an error, or the workshop stood there "verbunden" without a printer until the next start. 401 says the
+   * access has ended (`final`); 403 can also come from what stands in front of the cloud, so it is shown as that and asked again.
+   */
   async function listDevices(token) {
     const r = await call('/v1/iot-service/api/user/bind', { token });
-    if (r.status === 401 || r.status === 403) throw Object.assign(new Error('auth'), { auth: true });
-    const list = Array.isArray(r.j.devices) ? r.j.devices : [];
-    return list.filter((x) => x && typeof x.dev_id === 'string').map((x) => ({ id: x.dev_id.slice(0, 40), name: String(x.name ?? x.dev_id).slice(0, 80), model: String(x.dev_product_name ?? x.dev_model_name ?? '').slice(0, 60), online: !!x.online }));
+    if (r.status === 401 || r.status === 403) throw Object.assign(new Error('auth'), { auth: true, final: r.status === 401 });
+    if (r.status >= 400 || !r.read) throw new Error('list');
+    return devicesOut(r.j);
   }
   async function uidOf(token) {
     const r = await call('/v1/design-user-service/my/preference', { token }); const uid = r.j.uid ?? r.j.uidStr;
@@ -219,7 +247,7 @@ export function mountBambu(api, d) {
     throw new Error('uid');
   }
 
-  function stop(wid) { const l = links.get(wid); if (!l) return; clearTimeout(l.timer); for (const dev of l.devices.values()) clearTimeout(dev.jobTimer); try { l.stopReports?.(); } catch { /* closed */ } links.delete(wid); }
+  function stop(wid) { const l = links.get(wid); if (!l) return; clearTimeout(l.timer); clearTimeout(l.retry); clearInterval(l.again); for (const dev of l.devices.values()) clearTimeout(dev.jobTimer); try { l.stopReports?.(); } catch { /* closed */ } links.delete(wid); }
   /** Merge one status message; the printers send partial updates, so earlier values stay. */
   function merge(l, wid, devId, print) {
     const cur = l.devices.get(devId); if (!cur || !print || typeof print !== 'object') return;
@@ -286,14 +314,25 @@ export function mountBambu(api, d) {
     const same = [raw.job_id, raw.task_id].some((v) => (typeof v === 'string' || typeof v === 'number') && String(v) !== '0' && String(t.id) === String(v)) || (typeof t.title === 'string' && t.title && (t.title === raw.subtask_name || t.title === dev.live?.file));
     return same ? first : undefined;
   }
-  async function start(wid, row) {
-    stop(wid); const l = { stopReports: null, status: 'verbindet', devices: new Map(), timer: null, account: row.account, covers: new Map(), pictures: new Map() }; links.set(wid, l);
+  /** `tries`: how often the list of printers could not be read before this try (it keeps the status of the last one until it knows better). */
+  async function start(wid, row, tries = 0) {
+    const was = tries ? links.get(wid)?.status : undefined;
+    stop(wid); const l = { stopReports: null, status: was ?? 'verbindet', devices: new Map(), timer: null, retry: null, again: null, account: row.account, covers: new Map(), pictures: new Map() }; links.set(wid, l);
     let token; try { token = open(row.token_enc); } catch { l.status = 'anmeldung'; return; }
     l.token = token; // in memory only, for the questions about a job (loadJob)
     try { for (const dev of await listDevices(token)) l.devices.set(dev.id, dev); }
-    catch (e) { if (links.get(wid) === l) { l.status = e.auth ? 'anmeldung' : 'fehler'; tell(wid, { printers: true }); } return; }
+    catch (e) {
+      if (links.get(wid) !== l) return;
+      l.status = e.auth ? 'anmeldung' : 'fehler'; if (l.status !== was) tell(wid, { printers: true });
+      // The cloud did not answer, or not as itself: asked again by itself, or one bad minute at the start of the server kept the printers away until the next one.
+      if (!e.final) l.retry = setTimeout(() => { if (links.get(wid) === l) start(wid, row, tries + 1).catch((x) => d.logError?.('bambu-start', x)); }, retryIn(tries)).unref();
+      return;
+    }
     if (links.get(wid) !== l) return; // stopped or replaced while the cloud was asked: a connection opened now could never be ended
-    l.stopReports = listenToReports({
+    // A printer that joined the account since: the topics are named when the connection opens, so it is opened anew. Only for a new one:
+    // a list that is empty for once must not take the printers away. Any failure leaves everything as it is.
+    l.again = setInterval(() => { listDevices(token).then((list) => { if (links.get(wid) === l && list.some((dev) => !l.devices.has(dev.id))) return start(wid, row); }).catch(() => { /* asked again next time */ }); }, LIST_MS).unref();
+    l.stopReports = listen({
       uid: row.uid, token, ids: l.devices.keys(),
       ready() {
         l.status = 'verbunden';
@@ -335,7 +374,7 @@ export function mountBambu(api, d) {
   }));
 
   // the preview picture of a print job, fetched by the server from Bambu's store and handed on (the browser never calls a foreign address;
-  // members only; at most 3 MB, only a real picture; kept in memory for a while because the addresses expire)
+  // members only; at most 3 MB, only a real picture of a size a browser can unpack; kept in memory for a while because the addresses expire)
   api.get('/workshops/:id/bambu/cover/:task', wrap(async (req, res) => {
     const { id } = await access(req); const l = links.get(id); const task = String(req.params.task);
     const address = l && /^[\w-]{1,40}$/.test(task) ? l.covers.get(task) : null; if (!address) fail(404, 'Kein Vorschaubild.');
@@ -345,7 +384,7 @@ export function mountBambu(api, d) {
       try {
         const r = await fetch(address, { redirect: 'error', headers: { 'User-Agent': UA, Accept: 'image/*' }, signal: AbortSignal.timeout(10_000) });
         const len = Number(r.headers.get('content-length') ?? 0);
-        if (r.ok && len <= 3_000_000) { const buf = await readUpTo(r, 3_000_000); const type = buf.length ? pictureType(buf) : null; if (type) pic = { type, buf }; }
+        if (r.ok && len <= 3_000_000) { pic = coverPicture(await readUpTo(r, 3_000_000)); }
       } catch { /* not reachable, or a redirect */ }
       if (!pic) fail(404, 'Kein Vorschaubild.');
       keepPicture(l, task, pic);

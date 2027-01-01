@@ -5,6 +5,7 @@ import { Sheet } from './Sheet';
 import { IUser } from './Icons';
 import { internals, signOut, useAuth } from '../lib/cloud';
 import { einladungAblegen } from './Einladung';
+import { Frage, useFrage } from './Konto';
 
 type Rolle = 'editor' | 'reader';
 /** What the server says about the link before anything is accepted. `unbekannt`: it could not be asked (an older server, no connection). */
@@ -22,6 +23,7 @@ export function EinladungSheet({ token: t, offenId }: { token: string; offenId: 
   const [auskunft, setAuskunft] = useState<Auskunft>(gut ? 'lädt' : 'ungültig');
   const [stand, setStand] = useState<Stand>(gut ? { art: 'frage' } : { art: 'ungültig' });
   const [err, setErr] = useState('');
+  const { frage, fragen } = useFrage();
   useEffect(() => {
     if (!gut) return; let on = true;
     internals.call<{ workshop?: unknown; by?: unknown; role?: unknown }>(`/invite/${t}`).then(
@@ -53,8 +55,9 @@ export function EinladungSheet({ token: t, offenId }: { token: string; offenId: 
       else { setStand({ art: 'frage' }); setErr(x.status === undefined ? 'Keine Verbindung zum Server. Bitte gleich noch einmal versuchen.' : x.message || 'Die Einladung konnte nicht angenommen werden.'); }
     }
   };
-  /** Signs out and leads to the sign-in; the link waits. (On the private site the page loads anew at the gate and comes back here after the sign-in.) */
-  const anders = async () => { setErr(''); try { await signOut(); open({ kind: 'konto' }); } catch (e) { setErr(e instanceof Error && e.message ? e.message : 'Abmelden nicht möglich.'); } };
+  /** Signs out and leads to the sign-in; the link waits. (On the private site the page loads anew at the gate and comes back here after the sign-in.)
+   *  When something would be lost by it, the sheet asks first, and a "no" leaves everything as it is. */
+  const anders = async () => { setErr(''); try { if (await signOut((grund) => fragen({ text: `${grund} Trotzdem abmelden?`, ja: 'Trotzdem abmelden', gefahr: true }))) open({ kind: 'konto' }); } catch (e) { setErr(e instanceof Error && e.message ? e.message : 'Abmelden nicht möglich.'); } };
 
   const worum = typeof auskunft === 'object'
     ? <><p className="small">{auskunft.by ? <><b>{auskunft.by}</b> lädt dich in die Werkstatt <b>„{auskunft.workshop}“</b> ein.</> : <>Du bist in die Werkstatt <b>„{auskunft.workshop}“</b> eingeladen.</>}</p><p className="small">{darf(auskunft.role)}</p></>
@@ -78,6 +81,7 @@ export function EinladungSheet({ token: t, offenId }: { token: string; offenId: 
       <p className="small" role="alert">Diese Einladung gilt für eine andere E-Mail-Adresse. Du bist als <b className="ws-adresse">{user?.email ?? 'ein anderes Konto'}</b> angemeldet.</p>
       <p className="small muted">Die Einladung bleibt gültig. Melde dich mit der Adresse an, an die sie ging.</p>
       {err ? <span className="pill pill--bad xs ws-meldung" role="alert">{err}</span> : null}
+      <Frage f={frage} />
     </Sheet>
   );
   const busy = stand.art === 'läuft';
@@ -91,6 +95,7 @@ export function EinladungSheet({ token: t, offenId }: { token: string; offenId: 
         ? <><p className="small">Du bist als <b className="ws-adresse">{user.email}</b> angemeldet. Annehmen kann nur das Konto mit der Adresse, an die die Einladung ging.</p><p className="small"><button className="link" type="button" disabled={busy} onClick={() => void anders()}>Mit einem anderen Konto anmelden</button></p></>
         : <p className="small">Melde dich mit der eingeladenen Adresse an oder lege damit ein Konto an. Danach fragt dich die App noch einmal, angenommen wird erst dann.</p>}
       {err ? <span className="pill pill--bad xs ws-meldung" role="alert">{err}</span> : null}
+      <Frage f={frage} />
     </Sheet>
   );
 }

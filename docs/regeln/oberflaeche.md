@@ -32,13 +32,14 @@ Lies das, bevor du `src/App.tsx`, `src/router.ts`, `src/ui/**` (Bögen, Kopf, Su
 - Solange ein Bogen offen ist, wechselt die Hülle nicht (`useHeld`): Drehen verliert keine Eingabe.
 - **Keine Browser-Dialoge** (`confirm`): der Hinweis mit „Rückgängig“ oder eine Frage im Bogen (`.import-frage`, `.konto-frage`). `buchung-test` prüft das.
 - Eine neue Bogenart: Eintrag in `SheetKind` (`src/store.ts`), Fall in `src/ui/SheetHost.tsx`, Entscheidung in `src/lib/lesen.ts`.
+- Ein offener Bogen zeichnet immer etwas. Fehlt sein Eintrag („Rückgängig“, ein anderes Gerät), zeigt `SheetHost` einen Bogen mit einem Satz und „Schließen“ (`src/lib/bogenfort.ts`). Ein Bogen, der ohne seinen Eintrag nichts zeichnen könnte, steht dort. „Druck ändern“ an einem Druck, der nicht mehr wartet, sagt das selbst (`nichtMehrZuAendern`) und wird nie zu „Druck planen“.
 - Zeilen mit Bedienteilen im Bogen: `zeile2` mit `zeile2__taten`, im Rollen-Bogen `.rollenzeile`. Eine versteckte Datei-Eingabe trägt `datei-leise` statt `hidden`.
 - Einstellungen haben Abschnitte mit Sprungleiste (`src/ui/Sprungleiste.tsx`).
 
 ## Formulare
-- Zahlen über `Zahlfeld` (`src/ui/Zahlfeld.tsx`, Regeln `src/lib/zahl.ts`): Das Feld hält Text, gespeichert werden Zahlen. Dauer versteht `3h24`, `3:24`, `204`.
+- Zahlen über `Zahlfeld` (`src/ui/Zahlfeld.tsx`, Regeln `src/lib/zahl.ts`): Das Feld hält Text, gespeichert werden Zahlen. Dauer versteht `3h24`, `3:24`, `204`, `45s`. Eine Einstellung schreibt ein geleertes Feld nicht als 0.
 - **Ein gesperrter Hauptknopf nennt seinen Grund.**
-- Die App erfindet nichts: keine Gramm, keine Dauer, keine Temperatur, keine Leistung. Unbekanntes bleibt leer.
+- Die App erfindet nichts: keine Gramm, keine Dauer, keine Temperatur, keine Leistung. Unbekanntes bleibt leer. Ein geleertes „Gewicht neu“ einer Rolle sperrt das Speichern (`gewichtGrund`, `rollengewicht` in `src/lib/rollenform.ts`), es wird nie zu 1000 g.
 - Adressen von Modellen nur mit http(s) (`Project.modelUrl`, `modellAdresse`).
 
 ## Suche und Tasten
@@ -46,11 +47,13 @@ Lies das, bevor du `src/App.tsx`, `src/router.ts`, `src/ui/**` (Bögen, Kopf, Su
 - Neuer Befehl: in `buildIndex` (`src/lib/search.ts`) mit `a(...)`. Neues Feld einer Welt: ein Wort in `INHALT`. Die leere Suche beginnt mit „Jetzt“ (`src/lib/kompass.ts`). Fragen beantworten `src/lib/suchfragen.ts` und `src/lib/zeitsuche.ts`.
 - Wer nach einem Weltwechsel den Fokus setzt, nimmt `fokusNach()`, nie sofort: Der schließende Bogen gibt ihn sonst zurück.
 - Zeilen, die man tippen kann, bekommen `tipp()` (`src/ui/tipp.ts`).
+- Die Suche sagt einem Vorleser, wie viele Treffer es gibt (`src/lib/suchansage.ts`). Ist die Liste abgeschnitten, steht das auch am Handy, als ihre letzte Zeile.
 
 ## Hinweise
 - Löschen und Buchen bringen ihren Hinweis mit „Rückgängig“ selbst mit (`docs/regeln/abgleich.md`): danach keinen eigenen Toast.
 - `Ansage` in `src/ui/Toast.tsx` spricht die Hinweise; `.toast` bekommt keine Rolle. Ein Feld ist ein benannter Bereich mit Überschrift 2.
 - Die Liste am Blitz kommt aus `src/lib/hinweisliste.ts` („Später“ 7 Tage, die Zahl zählt nur Neues). Leise Zeiten unterdrücken nur die Zahl.
+- Geht die Uhr des Geräts um fünf Minuten oder mehr falsch, steht das als Hinweis am Blitz (`uhrSatz`, `src/lib/serverzeit.ts`): gemessen an der Uhr des Servers, erst wenn zwei Antworten im Abstand von 10 Sekunden dasselbe sagen. Steht er, nimmt ihn nur eine Antwort weg, die die Uhr richtig findet oder um mehr als eine Minute anders misst. Er warnt nur, sperrt nichts und speichert nichts. Eine falsche Zeitzone bei richtiger Weltzeit erkennt er nicht.
 
 ## Wer nur liest
 - Allein `src/lib/lesen.ts` sagt, ob jemand nur liest; Hooks in `src/ui/Lesen.tsx`. Am Store sperrt der Wächter (`docs/regeln/abgleich.md`).
@@ -62,7 +65,7 @@ Lies das, bevor du `src/App.tsx`, `src/router.ts`, `src/ui/**` (Bögen, Kopf, Su
 - Kopf: Suche, Hinweise, Menü (Bogen `menue` in `src/ui/Bereich.tsx`).
 - Zurück-Marken gehen über `zurueckZu()` (`src/lib/zurueck.ts`), nie über `navigate()`.
 - Das runde Plus steht neben der Leiste, nie über dem Inhalt. Was es anbietet, steht nur im Bogen `neu` (`src/mobile/NeuBogen.tsx`).
-- Karten: `Card` (`src/mobile/Karte.tsx`) kennt `onMore` (ganzer Kopf tippbar) und `onAdd` mit `addLabel`. `onAdd` schreibt immer, deshalb blendet `Karte.tsx` es für Leser aus.
+- Karten: `Card` (`src/mobile/Karte.tsx`) kennt `onMore` (ganzer Kopf tippbar) und `onAdd` mit `addLabel`. `onAdd` schreibt immer, deshalb blendet `Karte.tsx` es für Leser aus. Eine Karte mit Titel ist ein benannter Bereich mit Überschrift 2; ihr Name ist der Titel allein.
 - Ob ein Wisch zählt und was er tut, entscheiden allein `wischt` und `wischZiel` (`src/lib/handy.ts`). Jede wischbare Zeile behält ihre Knöpfe, der Bildschirmrand gehört der Zurück-Geste.
 - Jetzt-Streifen über der Leiste: `src/lib/jetzt.ts` mit `laeufe()`.
 - Seiteninseln: `SEITENINSEL` in `src/mobile/Inselbilder.tsx` (Material, Archiv, Wetter), „Mehr“ in Kacheln; Heute und Projekte bewusst ohne.
@@ -89,6 +92,7 @@ Lies das, bevor du `src/App.tsx`, `src/router.ts`, `src/ui/**` (Bögen, Kopf, Su
 - Tablet quer (Desktop-Hülle mit Finger): Zeilen, die etwas öffnen, sind 40 px hoch; eine neue gehört in den letzten Block von `runde/handy-breit.css`.
 - Den Namen eines AMS oder Slots schreiben nur `amsWort` und `fachName` samt der ganzen Geräteliste, denn zwei AMS können gleich heißen. Im Text heißt es Slot, nie Fach.
 - Dateien, die über die App gezogen werden, nimmt nur `src/ui/Dateiablage.tsx` an (Regeln: `src/lib/dateiablage.ts`). Keine eigenen `drop`-Zuhörer: Ohne ihr `preventDefault` verlässt der Browser die App. Ein Bogen, der Dateien nimmt, meldet sich mit `nimmtDateien()`.
+- Wo eine Druckdatei schon liegt, merkt sich „Druck planen“ mit dem Projekt (`dateiLiegt` in `src/lib/druckform.ts`): Ein anderes Projekt unter „Wofür?“ bekommt das Ablegen wieder angeboten.
 - Eine Datei kommt nur über `src/forms/dateiAblegen.ts` zu einem Projekt. Gehört sie zu einem Druck, liegt sie dort, bevor er gebucht wird, sonst verweigert „Rückgängig“ den Druck.
 - `src/lib/druckdatei.ts` und `druckdateiform.ts` nur mit `import()` laden, nie fest (`dateiablage-test.mjs` prüft es).
 - Ein Dateifeld auf dem Handy bekommt kein `accept` mit eigenen Endungen (`.3mf`, `.gcode`): iOS macht solche Dateien grau.
@@ -103,8 +107,9 @@ Lies das, bevor du `src/App.tsx`, `src/router.ts`, `src/ui/**` (Bögen, Kopf, Su
 - Lässt sich ein später Teil nicht laden, fragt `standWeg()` (`pwa.ts`), ob die App inzwischen erneuert wurde. Einen Satz über die Verbindung baut man mit `warumNicht()`. Neu geladen wird nur über `neuLaden()` (`src/ui/neuLaden.ts`).
 - Ein Auswahlfeld, das sofort speichert, ist immer `Sofortwahl` (`src/ui/Sofortwahl.tsx`), nie ein bloßes `<select onChange>`: Mit den Pfeiltasten ist jeder Schritt eine Änderung, gespeichert wird erst mit Enter oder beim Verlassen. Bucht oder ordnet die Wahl etwas zu, wählt das Feld nur, und der Knopf daneben führt aus.
 - Die Station eines Projekts setzt nur `waehleStation` (`src/ui/stationWahl.ts`): „Abgeschlossen“ öffnet den Abschluss.
-- Nach dem Schließen eines Bogens durch Enter oder Tippen zählt derselbe Druck kurz nicht (`src/lib/doppeltipp.ts`, hängt an `Sheet.tsx`). Tauscht ein Bogen seinen Fuß, bekommt dieser einen eigenen `key`, sonst wandert der Fokus auf einen anderen Knopf.
+- Nach dem Schließen eines Bogens durch Enter oder Tippen zählt derselbe Druck kurz nicht (`src/lib/doppeltipp.ts`, hängt an `Sheet.tsx`). Tauscht ein Bogen seinen Fuß, bekommt dieser einen eigenen `key`, sonst wandert der Fokus auf einen anderen Knopf. Bei den Designprofilen hat jeder Knopf der Reihe seinen `key`, die Frage stellt die Tastatur auf „Abbrechen“, ihre Antwort zählt erst nach einer halben Sekunde (gemessen mit `performance.now()`, nie mit der Uhr des Geräts), und nach jedem Druck bleibt die Tastatur in der Reihe. Eine neue Reihe, die ihre Knöpfe tauscht, hält es ebenso.
 - Geht eine Zeile (`weich`), wandert der Fokus von selbst zur nächsten (`weiter` in `gehen.ts`). Dafür nichts Eigenes bauen. Der Hinweis nennt, was abgehakt wurde.
-- Wörter: Drucke warten in der „Reihe“, ein Druck ist „abgebrochen“, gewechselt wird die „Werkstatt“ (nie „Bereich“). In Texten keine Gedankenstriche und keine Wörter aus der Entwicklung (Entwurf, Demodaten, JSON, Soll).
+- Wörter: Drucke warten in der „Reihe“, ein Druck ist „abgebrochen“, gewechselt wird die „Werkstatt“ (nie „Bereich“). Es heißt „Abgleich“ (nie „Synchronisation“), „Tagebuch“ im Projekt, „Verlauf“ am Gerät und im Druckplan. Bekommt ein Knopf ein neues Wort, findet die Suche ihn unter dem neuen und weiter unter dem alten (`src/lib/search.ts`). In Texten keine Gedankenstriche und keine Wörter aus der Entwicklung (Entwurf, Demodaten, JSON, Soll).
+- Ein Haken (`Check`) und ein Knopf, der nur ein Zeichen zeigt, nennen ihre Zeile („Gehäuse: als erledigt markieren“). Ein Feld, das mit Enter anlegt, hat daneben einen Knopf (`.projektaufgabe` mit Plus). `namen-test` prüft es.
 - Ein Befehl der Suche öffnet die Stelle selbst. Mit `fokus` geht die Tastatur ins Feld, mit `druecken` wird der Knopf dort auch gedrückt.
 - Jede Welt, jede Seite am Handy, jeder Bogen, jede Karte (`Panel`, `Card`), die Suche und der Kopf liegen in einem eigenen Netz (`src/ui/Netz.tsx`): Wirft ein Teil beim Zeichnen, sagt er einen Satz, der Rest bleibt bedienbar. Was neu neben den Seiten steht oder über alle Einträge rechnet (Streifen, Zeichen), bekommt `<Netz text="">`. Was `App()` selbst rechnet, läuft durch `sicher()` (`src/lib/sicher.ts`), denn dort fiele die ganze App aus.

@@ -27,33 +27,13 @@
 }
 .pflegeplan .seg { padding: 3px; border-radius: 22px; }
 .pflegeplan .seg > button { flex: 1 1 auto; }
-.pflegeplan__termine { padding: 0 0 0 7px; list-style: none; margin: 0; }
-.pflegeplan__termine li {
-  display: grid;
-  position: relative;
-  padding: 1px 0 7px 14px;
-  border-left: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-}
-.pflegeplan__termine li:last-child { padding-bottom: 0; border-left-color: transparent; }
-.pflegeplan__termine li::before {
-  content: "";
-  width: 10px;
-  height: 10px;
-  position: absolute;
-  top: 5px;
-  left: -5.5px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 32% 21%, white, transparent 37%), linear-gradient(#83bfd2, #507e92 65%, #e0f6ff);
-  box-shadow: 0 1px 3px #16263344, inset 0 1px 2px #ffffff90;
-}
-.pflegeplan__termine li[data-faellig="true"]::before {
-  background: radial-gradient(circle at 32% 21%, white, transparent 37%), linear-gradient(#ffc16f, #bd7333 65%, #ffddb3);
-}
-.pflegeplan :is(.pflegeplan__termine span, .pflegeplan__ort, .pflegeplan__name span) {
+.pflegeplan :is(.pflegeplan__ort, .pflegeplan__name span) {
   font-size: var(--g-12);
   color: var(--day-soft, inherit);
 }
-.pflegeplan :is(.pflegeplan__termine li[data-faellig="true"] span, summary, .pflegeplan__teil strong, .link) {
+/* Heavier than it looks on purpose (details, class twice): the inner summary „Liste sichern oder einlesen“ keeps the warm
+   colour against the look's rule for every summary of a panel (src/wasser/fachglas.css). scripts/wartungsbegleiter-test.mjs */
+details.pflegeplan.pflegeplan :is(summary, .pflegeplan__teil strong, .link) {
   color: var(--day-warm, inherit);
 }
 .pflegeplan :is(.pflegeplan__teile, .pflegeplan__schritt, .pflegeplan__name) {

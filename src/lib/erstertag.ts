@@ -23,6 +23,19 @@ export function kontoSatz(a: KontoLage): string {
 }
 
 /**
+ * The line beside „Konto & Abgleich“ in the settings: what the account is for, and only the ways to sign in that this page has
+ * (Google only where it is set up). A page without the service says so. Empty until the server has answered and while it is
+ * away, so nothing is said that the next answer takes back.
+ */
+export function kontoHinweis(a: KontoLage & { google?: boolean; reach?: 'ok' | 'weg' | 'ohne' }): string {
+  if (!a.ready) return '';
+  if (a.user) return `Angemeldet als ${a.user.email}.`;
+  if (a.reach === 'weg') return '';
+  if (!a.configured) return 'Hier gibt es kein Konto. Alles bleibt in diesem Browser.';
+  return `Anmelden mit ${a.google ? 'Google oder E-Mail' : 'E-Mail'}: dieselbe Werkstatt auf jedem Gerät.`;
+}
+
+/**
  * The account in the card „Erste Schritte“: one quiet line that is no duty and counts for nothing. Only where the server
  * answers: `offen` = nobody is signed in, the line leads to the account sheet; `dabei` = signed in, the line only
  * says so. Everywhere else (a static page, a server that is away, the answer not there yet): no line.

@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useBambu } from '../lib/bambu';
 import { useAuth } from '../lib/cloud';
 import { nachgetragen, vorschau, vorschauSaetze, type Ausgang } from '../lib/druckbuchung';
-import { belegt, druckstart, feldzeit, formGrund, freieSpulen, knapp, offenerBedarf, vonFeldzeit, type Teilzeile, type Wann } from '../lib/druckform';
+import { belegt, dateiLiegt, druckstart, feldzeit, formGrund, freieSpulen, knapp, nichtMehrZuAendern, offenerBedarf, vonFeldzeit, type Teilzeile, type Wann } from '../lib/druckform';
 import { grundSatz } from '../lib/druckgrund';
 import { imTrockner } from '../lib/druckplan';
 import { mitTeilen } from '../lib/druckteile';
@@ -42,7 +42,7 @@ export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: 
   const dd = useDruckdatei({ d, setD, selbst, lager, nimmt: !aendern && !laedt && w.devices.some((x) => x.kind === 'drucker') }), angemeldet = !!useAuth().user, konto = angemeldet && !isDemo;   // (the example workshop keeps no files: its tick could only fail)
   // a file that was let go on a project was meant for its folder as well
   const [behalte, setBehalte] = useState(!!datei && !!projectId), offen = useRef(true), [gespeichert, setGespeichert] = useState(0), buche = useRef(() => {}), zuletzt = useRef(0);
-  useEffect(() => { offen.current = true; const f = ablage ? w.projects.find((x) => x.id === projectId)?.files.find((x) => x.id === ablage) : undefined; if (datei) dd.oeffne(datei); else if (f) dd.holeAblage(f); return () => { offen.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { offen.current = true; const f = ablage ? w.projects.find((x) => x.id === projectId)?.files.find((x) => x.id === ablage) : undefined; if (datei) dd.oeffne(datei); else if (f && projectId) dd.holeAblage(f, projectId); return () => { offen.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [weg, setWeg] = useState<Wann>(zuerst ?? 'reihe'), [fehler, setFehler] = useState('');
   const [beginn, setBeginn] = useState<string | null>(null);   // "läuft schon seit": the text of its field, null while it starts now
   const [start] = useState(() => new Date().toISOString()), [ende, setEnde] = useState(() => feldzeit(start));
@@ -56,6 +56,13 @@ export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: 
   );
 
   const alt = aendern ? w.prints.find((x) => x.id === aendern && x.status === 'wartend') : undefined, von = vorlage ? w.prints.find((x) => x.id === vorlage) : undefined, damals = von ? grundSatz(von) : '';
+  // (the print started on another device, left the queue or was taken back: this form never turns into "Druck planen" with its fields)
+  const fort = nichtMehrZuAendern(aendern, w.prints);
+  if (fort) return (
+    <Sheet key="fort" title="Druck ändern" icon={<IPrinter />} onClose={closeSheet} sofort foot={<>{fort.da && aendern ? <button className="btn btn--primary" data-lesen="frei" onClick={() => openSheet({ kind: 'druck', printId: aendern })}>Druck ansehen</button> : null}<button className="btn btn--ghost" data-lesen="frei" onClick={closeSheet}>Schließen</button></>}>
+      <p className="small" role="status">{fort.satz}</p>
+    </Sheet>
+  );
   const p = w.projects.find((x) => x.id === d.projectId), projekte = liveProjects(w.projects).filter((x) => !x.archivedAt || x.id === d.projectId);
   const spools = freieSpulen(w.spools, alt), geraet = drucker.find((x) => x.id === d.printerId), fertig = !alt && weg === 'fertig', art: Wann = alt ? 'reihe' : weg;
   const lauf = laeufe(w, now, meldungen), bis = (pr: PrintJob) => { const l = lauf.find((x) => x.printId === pr.id); return !l ? undefined : l.ende !== undefined ? `bis ${zeitpunkt(new Date(l.ende).toISOString(), now).replace(/^heute /, '')}` : 'Ende offen'; };
@@ -77,7 +84,7 @@ export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: 
   /** Another printer: without a project the proposed spool was the one that hangs on it, so it changes with it. */
   const zuDrucker = (id: string) => { const folgt = !von && !alt && !d.projectId && !selbst.current.has('teile') && !dd.ausDatei('teile'); selbst.current.add('printerId'); setD((x) => ({ ...x, printerId: id, ...(folgt ? { teile: druckstart(lager, { printerId: id }).teile } : {}) })); dd.drucker(id); };
   // the print file: what of it can lie at the project, and is it there already
-  const st = dd.stand, file = st.art === 'da' || st.art === 'satz' ? st.file : undefined, liegt = (st.art === 'da' || st.art === 'satz') && !!st.abgelegt || !!(file && p?.files.some((x) => x.name === file.name && x.size === file.size));
+  const st = dd.stand, file = st.art === 'da' || st.art === 'satz' ? st.file : undefined, liegt = dateiLiegt(st.art === 'da' || st.art === 'satz' ? st.abgelegt : undefined, p, file);
   const zuGross = !!file && file.size > DATEI_HOECHSTENS, ablegbar = !!file && !!p && konto && !liegt && !zuGross, geplant = new Set([...dd.geplant].filter(([, id]) => w.prints.some((x) => x.id === id)).map(([i]) => i));
   /** Saved. A file with another plate goes on with that one, everything else closes. */
   const fertigMit = (id?: string) => {
@@ -98,7 +105,7 @@ export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: 
     if (ablegbar && behalte && file && p) {
       setLaedt(true); setFehler(''); const f = await ladeDateiHoch(file); if (!offen.current) return; setLaedt(false);
       if (typeof f === 'string') { setBehalte(false); setFehler(`${f} Der Druck lässt sich auch ohne sie eintragen.`); return; }
-      schreibeDatei(p.id, f); dd.abgelegt();
+      schreibeDatei(p.id, f); dd.abgelegt(p.id);
     }
     buche.current();
   };

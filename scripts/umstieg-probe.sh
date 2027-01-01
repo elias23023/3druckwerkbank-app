@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# scripts/umstieg-probe.sh [<commit, der heute live läuft>]        (default: e18af30)
+# scripts/umstieg-probe.sh <commit, der heute live läuft>        (what /api/health of the live site names as "stand"; no default:
+#   a default would rehearse the move from a state that is no longer live, and say "all good")
 #   Rehearses the evening on which the live site changes to the state of this folder (docs/Umstieg-Hauptseite.md): the OLD server with
 #   a filled database, the NEW one on top of it, everything compared, then the way back to the old one, then forward again. Folders
 #   and settings are laid out as at Hostinger (config.php, privat.json, werkbank-files). Run it again whenever a table or a column is added.
@@ -10,7 +11,8 @@
 #   UMSTIEG_DB (default wb_umstieg_probe), the port UMSTIEG_PORT (default 3151).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ALT="$(git rev-parse --verify --short "${1:-e18af30}^{commit}")"; export REPO="$PWD" ALT DB="${UMSTIEG_DB:-wb_umstieg_probe}" PORT="${UMSTIEG_PORT:-3151}"
+[ -n "${1:-}" ] || { echo "Abbruch: Der Stand der Hauptseite fehlt (Feld „stand“ in ihrem /api/health), z. B. bash scripts/umstieg-probe.sh 733f952" >&2; exit 1; }
+ALT="$(git rev-parse --verify --short "$1^{commit}")"; export REPO="$PWD" ALT DB="${UMSTIEG_DB:-wb_umstieg_probe}" PORT="${UMSTIEG_PORT:-3151}"
 [[ "$DB" =~ ^[a-z0-9_]{3,30}$ ]] || { echo "Abbruch: UMSTIEG_DB nur aus Kleinbuchstaben, Ziffern und _" >&2; exit 1; }
 mariadb -uroot -e 'select 1' >/dev/null 2>&1 || { echo "Abbruch: Es läuft keine MariaDB mit root-Zugang (bash scripts/ws-lokal.sh startet eine)." >&2; exit 1; }
 export T; T="$(mktemp -d)"; chmod 700 "$T"; DOM="$T/host/domains/3druckwerkbank.com"

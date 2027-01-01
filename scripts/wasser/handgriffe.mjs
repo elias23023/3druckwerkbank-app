@@ -58,7 +58,7 @@ await fall('Status mit Pfeiltasten', false, '#/projekte/p-sensorhalter', '', asy
 });
 for (const handy of [false, true]) await fall('Suche', handy, '#/heute', '', async (a, ja) => {
   const frag = async (t) => { await a.p.keyboard.press('Control+k'); await a.p.locator('.cmd').waitFor(); await a.p.keyboard.type(t); await a.p.waitForTimeout(400); await a.p.keyboard.press('Enter'); await a.p.waitForTimeout(1300); };
-  await frag('druck korrigieren'); ja('„druck korrigieren“ öffnet die Historie', /#\/druck/.test(a.p.url()) && await a.p.locator('.dp-history').count() > 0, a.p.url()); await a.bild('historie');
+  await frag('druck korrigieren'); ja('„druck korrigieren“ öffnet den Verlauf', /#\/druck/.test(a.p.url()) && await a.p.locator('.dp-history').count() > 0, a.p.url()); await a.bild('historie');
   await frag('rolle einlegen'); ja('„rolle einlegen“ öffnet die Slots', /Was liegt in den Slots/.test(await a.p.locator('.sheet').innerText())); await a.bild('slots'); await a.p.keyboard.press('Escape'); await a.p.waitForTimeout(500);
   await frag('person einladen'); ja('„person einladen“ sagt in der Beispiel-Werkstatt, wo es geht', /Gemeinsame Werkstätten/.test(await a.p.locator('.sheet').innerText())); await a.bild('einladen');
 });

@@ -52,10 +52,12 @@ export function sicherungFehler(text: string): string {
 
 /** How the full backup of the account stands, for the settings: the line to show and whether it is time for a new one (older than 30 days, or never made). */
 export const SICHERUNG_TAGE = 30;
+/** The local calendar day of a moment as a running number (as `dayNo` in src/lib/format.ts): "heute" and "gestern" go by midnight, not by blocks of 24 hours. */
+const tagNr = (ts: number) => { const d = new Date(ts); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000; };
 export function sicherungStand(letzte: string | null | undefined, leer: boolean, now: number, tag: (iso: string) => string): { satz: string; faellig: boolean } {
   const at = letzte ? Date.parse(letzte) : NaN;
   if (!Number.isFinite(at)) return leer ? { satz: 'Die Werkstatt ist noch leer.', faellig: false } : { satz: 'Noch keine vollständige Sicherung', faellig: true };
-  const tage = Math.max(0, Math.floor((now - at) / 86_400_000));
+  const tage = Math.max(0, tagNr(now) - tagNr(at));
   return { satz: `Zuletzt alles gesichert ${tage < 1 ? 'heute' : tage === 1 ? 'gestern' : tage <= 99 ? `vor ${tage} Tagen` : `am ${tag(letzte!)}`}`, faellig: !leer && tage > SICHERUNG_TAGE };
 }
 

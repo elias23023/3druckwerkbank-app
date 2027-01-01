@@ -215,6 +215,19 @@ export function druckenergie(rows: readonly { job: PrintJob; result: Ergebnis }[
  */
 export const stromzeile = (kwh: number, gemessen: number, preis: number): string => [kwh > 0 ? `≈ ${fmtNum(kwh, 2)} kWh · ≈ ${fmtEur(kwh * preis)} Strom` : '', gemessen > 0 ? `${fmtNum(gemessen, 2)} kWh am Zähler gemessen` : ''].filter(Boolean).join(' · ');
 
+/**
+ * The sums of the energy log (Einstellungen): what a meter measured and what somebody estimated, each alone and never added up (a
+ * guess beside a reading is no reading). An entry that does not say it was measured counts as an estimate. The euros of an entry
+ * are its own: its kWh at the price it was entered with.
+ */
+export function stromsummen(eintraege: readonly { wh: number; pricePerKwh: number; source?: string }[]): Record<'gemessen' | 'geschaetzt', { kwh: number; eur: number }> {
+  const out = { gemessen: { kwh: 0, eur: 0 }, geschaetzt: { kwh: 0, eur: 0 } };
+  for (const e of eintraege) { const kwh = positive(e.wh) / 1000, zu = e.source === 'messung' ? out.gemessen : out.geschaetzt; zu.kwh += kwh; zu.eur += kwh * positive(e.pricePerKwh); }
+  return out;
+}
+/** … in words, a sum only where something stands: "Gemessen: 0,50 kWh · € 0,15. Geschätzt: 0,30 kWh · € 0,09"; '' while the log is empty. */
+export const stromsummenSatz = (s: ReturnType<typeof stromsummen>): string => [s.gemessen.kwh > 0 ? `Gemessen: ${fmtNum(s.gemessen.kwh, 2)} kWh · ${fmtEur(s.gemessen.eur)}` : '', s.geschaetzt.kwh > 0 ? `Geschätzt: ${fmtNum(s.geschaetzt.kwh, 2)} kWh · ${fmtEur(s.geschaetzt.eur)}` : ''].filter(Boolean).join('. ');
+
 /** What the main panel says about the print it shows. Ring and pill follow the printer where it reports work (`live`), so they
  *  never say „Zeit abgelaufen“ beside a live percent; the CALL always follows the print: a result that is due is booked through
  *  the amber button whatever the printer reports, as the island's sign and the plan row say. */

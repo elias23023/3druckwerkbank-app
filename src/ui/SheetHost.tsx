@@ -1,4 +1,6 @@
-import type { SheetKind } from '../store';
+import { useStore, type SheetKind } from '../store';
+import { bogenFort, FORT_WORT, type Fort } from '../lib/bogenfort';
+import { Sheet } from './Sheet';
 import { ProjektForm } from '../forms/ProjektForm';
 import { SpuleForm } from '../forms/SpuleForm';
 import { FachSheet } from './Fachwahl';
@@ -24,7 +26,16 @@ import { TerminSheet } from '../forms/TerminForm';
 import { NeuSheet } from '../mobile/NeuBogen';
 import { EingangSheet } from '../forms/EingangBogen';
 
+/** The entry of the open sheet is gone (src/lib/bogenfort.ts): a sheet that says so and closes like any other. Drawn as nothing it
+ *  stayed open unseen and held the keys, the search and the way back. */
+function BogenFort({ art }: { art: Fort }) {
+  const { closeSheet } = useStore.getState(), wort = FORT_WORT[art];
+  return <Sheet title={wort.titel} onClose={closeSheet} sofort foot={<button className="btn btn--ghost" data-lesen="frei" onClick={closeSheet}>Schließen</button>}><p className="small" role="status">{wort.satz}</p></Sheet>;
+}
+
 export function SheetHost({ sheet }: { sheet: SheetKind }) {
+  const fort = useStore((s) => bogenFort(sheet, s));
+  if (fort) return <BogenFort art={fort} />;
   switch (sheet.kind) {
     case 'projektForm': return <ProjektForm key={sheet.projectId ?? 'neu'} projectId={sheet.projectId} titel={sheet.titel} />;
     case 'spule': return <SpuleForm key={sheet.spoolId ?? 'neu'} spoolId={sheet.spoolId} fach={sheet.fach} />;

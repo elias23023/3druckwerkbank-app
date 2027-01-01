@@ -279,7 +279,14 @@
 /* --gl-schild: the tint of the name plate of a project. It cannot darken what lies behind it (its parent keeps an animation,
    so the backdrop filter sees nothing), therefore it carries more colour of its own. */
 /* This layer carries !important on every .glass: the materials below it no longer reach a sheet (--wa-clear, --wa-dense,
-   --wa-sheet, --wa-still, --wa-meniscus, --wa-weit-* in kern.css and in parts 1 to 9). Change the glass HERE. */
+   --wa-sheet, --wa-still, --wa-meniscus, --wa-weit-* in kern.css and in parts 1 to 9).
+   What of it still shows: the FILTER behind panels, sheets and the search (--gl-filter with --gl-dunkel; there it outweighs
+   the one of kristall.css, not on the phone). The dock and the chips of the top bar, its search field among them, take
+   --k-filter: kristall.css names them with more weight. The FILL of panels, sheets, the search and the dock is no longer
+   this one: weltglas.css lays --wg-fenster over it (more weight, the same for every time of day). For panels and the dock
+   that is --wg-nebel with --wg-glas; sheets and the search get a --wg-fenster of their own there, denser:
+   max(.81, --k-feld). --gl-tint and --gl-a only reach what is no such pane: the labels over the stage and the buttons
+   that lie free over the scene. */
 [data-wasser="desktop"] { --gl-tint: 32, 60, 106; --gl-a: .38; --gl-schild: 26, 48, 90; --gl-dunkel: .54; --gl-filter: blur(22px) saturate(1.5) brightness(var(--gl-dunkel)); }   /* --gl-dunkel: how much a pane darkens what lies behind it (1 = not at all) */
 /* The light mode never darkens (31.12., the owner more than once: the fields are too dark and too grey). Until then a brightness(.72)
    from the days of white type lay under every field of the worlds, while dock, search and project plate shone. All glass of the light

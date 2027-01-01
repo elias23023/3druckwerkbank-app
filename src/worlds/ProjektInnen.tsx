@@ -51,7 +51,7 @@ function Hauptfeld({ p, now, drucke }: { p: Project; now: Date; drucke: ReturnTy
       </div>
       <div className="innen-haupt__name">
         <div className="col grow" style={{ gap: 4, minWidth: 0 }}>
-          <h1 className={p.name.length > 40 ? 'innen-name innen-name--lang' : 'innen-name'} title={p.name}>{p.name}{p.favorite ? <span className="project-star" aria-label="Favorit"> ★</span> : null}</h1>
+          <h1 className={p.name.length > 40 ? 'innen-name innen-name--lang' : 'innen-name'} title={p.name}>{p.name}{p.favorite ? <span className="project-star" role="img" aria-label="Favorit"> ★</span> : null}</h1>
           {p.description ? <p className="innen-satz" title={p.description}>{p.description}</p> : null}
         </div>
         <Fortschritt p={p} />

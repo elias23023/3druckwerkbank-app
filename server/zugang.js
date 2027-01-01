@@ -219,7 +219,9 @@ export function mountAccess(api, d) {
       return true;
     });
     if (!done) fail(409, 'Der zweite Schritt ist schon eingeschaltet.', 'on');
-    await passedNow(u.id, await markDevice(req, res, u.email)); // this browser has just shown a right code
+    // It is on from here on. The codes are shown once, in this answer: what follows the commit must not keep them back (a second try
+    // answered "schon eingeschaltet", and nobody ever saw them).
+    await (async () => passedNow(u.id, await markDevice(req, res, u.email)))().catch((e) => logError('second-known', e, req)); // this browser has just shown a right code
     res.json({ ok: true, codes: [...codes].map(inFours) });
     notice(req, u.email, 'on');
   }));

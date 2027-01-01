@@ -102,7 +102,7 @@ function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
   // are two quiet links at the foot (as a row and a button they made the list roll inside the card, the tour out of sight).
   if (variant === 'desktop') return (
     <section className="glass panel es" aria-label="Erste Schritte">
-      <div className="panel__head"><IFlag /><h3>Erste Schritte</h3>{away}</div>
+      <div className="panel__head"><IFlag /><h3 aria-level={2}>Erste Schritte</h3>{away}</div>
       {sub}
       <div className="panel__body es-liste">{zeilen}</div>
       <div className="panel__foot es-fuss">
@@ -113,7 +113,7 @@ function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
   );
   return (
     <section className="glass m-card es" aria-label="Erste Schritte">
-      <h3><IFlag />Erste Schritte{away}</h3>
+      <h3 aria-level={2}><IFlag />Erste Schritte{away}</h3>
       {sub}
       <div className="es-liste">
         {zeilen}

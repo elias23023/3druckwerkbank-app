@@ -1,5 +1,5 @@
 import { tipp } from '../ui/tipp';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import type { WeatherDay } from '../types';
 import { useShallow } from 'zustand/react/shallow';
@@ -33,7 +33,8 @@ let mehrGemerkt = false;       // „Mehr Werte“ is open: kept like the view
 let gemerkt: Ansicht = '24';   // the view stays while the app is open (the page is built anew on every change of tab)
 
 function Karte({ title, icon, right, children, id }: { title: string; icon?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; id?: string }) {
-  return <section className="glass m-card" id={id}><h3 aria-level={2}>{icon}{title}{right ? <span className="m-wx-rechts">{right}</span> : null}</h3>{children}</section>;
+  const kopf = useId();   // (the card is a named region; its name is the title alone, not the words at the right)
+  return <section className="glass m-card" id={id} aria-labelledby={kopf}><h3 aria-level={2}>{icon}<span id={kopf}>{title}</span>{right ? <span className="m-wx-rechts">{right}</span> : null}</h3>{children}</section>;
 }
 /** The sign of a hint: a bolt for a warning, an "i" for a note. Colours come from the look (light and dark tone). */
 function HinweisZeichen({ level, size = 18 }: { level: WeatherAlert['level']; size?: number }) {

@@ -116,7 +116,24 @@ async function check(width, height, ton) {
     await page.reload();
     await pruefen();
     await oeffnen();
-    await klick('Löschen');
+    // A double press on „Löschen“ is no answer: the keyboard stands on „Abbrechen“ then, and an answer counts only after half a
+    // second. (The clock above stands still; the row measures with performance.now(), which runs on.)
+    if (mobil) {
+      // the second tap comes down where „Löschen“ stood: on „Abbrechen“, or on „Ja, löschen“, which does not count yet
+      await taste('Löschen').scrollIntoViewIfNeeded();
+      const box = await taste('Löschen').boundingBox();
+      await taste('Löschen').tap();
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await page.waitForTimeout(150);
+      assert.notEqual(await profil(), null, 'Ein Doppeltipp auf „Löschen“ hat das Profil gelöscht');
+      if (!await taste('Ja, löschen').count()) await klick('Löschen');
+    } else {
+      await klick('Löschen');
+      await page.keyboard.press('Enter');
+      assert.notEqual(await profil(), null, 'Doppeltes Enter auf „Löschen“ hat das Profil gelöscht');
+      await klick('Löschen');
+    }
+    await page.waitForTimeout(650);
     await klick('Ja, löschen');
     assert.equal(await profil(), null);
     await schliessen();

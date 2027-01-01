@@ -5,8 +5,8 @@ Anmeldung, Tor, Konten und Passwörter: `docs/regeln/zugang.md`. Abgleich der We
 
 ## Was läuft wo
 - Ein Express-Server (`server/index.js`, ES-Module, mysql2) liefert die gebaute Oberfläche aus `server/public/` und die Schnittstelle unter `/api`. Er läuft als Node.js-Website bei Hostinger. PHP gibt es nicht mehr.
-- **Hauptseite** https://3druckwerkbank.com: Datenbank `u685288958_werkbank`. Zugang aus `werkbank-private/config.php` neben `public_html` der Hauptdomain. An dieser Website stehen **keine** `DB_*`-Variablen, sie hätten Vorrang.
-- **Baustelle** https://antiquewhite-falcon-428175.hostingersite.com: eigene Datenbank `u685288958_wb_test` (Umgebungsvariablen `DB_*` der Website), eigene Konten, eigene Ablage. Sie arbeitet nie auf echten Daten. `server/staging.js` erkennt sie am Ordner und hält beim Start an, wenn Datenbank, private Liste oder Ablage nicht ihre eigenen sind.
+- **Hauptseite** https://3druckwerkbank.com: die Datenbank der Hauptseite (ihr Name steht im hPanel und in `config.php`, nie im Repo). Zugang aus `werkbank-private/config.php` neben `public_html` der Hauptdomain. An dieser Website stehen **keine** `DB_*`-Variablen, sie hätten Vorrang.
+- **Baustelle** https://antiquewhite-falcon-428175.hostingersite.com: eigene Datenbank, ihr Name endet auf `_wb_test` (Umgebungsvariablen `DB_*` der Website), eigene Konten, eigene Ablage. Sie arbeitet nie auf echten Daten. `server/staging.js` erkennt sie am Ordner und hält beim Start an, wenn der Name der Datenbank nicht auf `_wb_test` endet oder private Liste und Ablage nicht ihre eigenen sind.
 - Die alte PHP-App unter https://snow-salmon-793472.hostingersite.com bleibt unberührt.
 - Ihre Sicherung vor dem Umstieg liegt in `reference/backup-vor-node/public_html.zip` (nicht im Git). Die Tabelle `werkstatt` des alten Abgleichs bleibt unverändert stehen; beim ersten Öffnen übernimmt der Server ihren Stand einmal in die persönliche Werkstatt.
 - Konfiguration: Umgebungsvariablen, sonst `config.php`. Vorlage `docs/werkbank-config.example.php`, Schlüssel in `docs/Login-Einrichtung.md`. Die Datei hat PHP-Form, der Server liest nur die Paare daraus. Echte Werte nie ins Git, nie in einen anderen Ordner kopieren.
@@ -34,20 +34,21 @@ Anmeldung, Tor, Konten und Passwörter: `docs/regeln/zugang.md`. Abgleich der We
 - **Auf der Baustelle ändert der Server von selbst keine Tabellen.** Braucht ein Stand neue Tabellen oder Spalten, hält er dort an und nennt die Schritte im Protokoll. Einmal mit `WERKBANK_SCHEMA=anlegen bash scripts/paket.sh <zip>` packen und einspielen, danach wieder ohne.
 - Auf der Baustelle laufen auch das Aufräumen der Dateien und der leeren Zeilen nicht.
 - SQL muss auf MariaDB laufen: `LOCK IN SHARE MODE`, nicht `FOR SHARE`.
+- Alle Fristen und Sperren rechnen mit der Uhr der Datenbank (`NOW()`). Rechnet sie nicht in UTC, steht nach dem Start eine Zeile `note datenbank` im Protokoll: Zur Zeitumstellung können Fristen dann um eine Stunde verrutschen. Der Server fragt nur und stellt nichts um.
 
 ## Bauen und ausliefern
 Eine Kurzfassung steht in `CLAUDE.md`. Der Umstieg der Hauptseite hat ein eigenes Blatt: `docs/Umstieg-Hauptseite.md`.
 1. Committen. Der Build schreibt die Kennung des Stands (kurzer Commit, mit `+` bei offenen Änderungen) als `<meta name="wb-stand">` in die Seite, nie in die Skripte.
 2. `cd server && npm audit`. Zusätzlich bei Hostinger nachsehen (`hosting_nodejs_list-vulnerabilities`): `npm audit` kennt nicht alles.
-3. `bash scripts/paket.sh <ausgabe.zip>`: baut, legt `dist/` nach `server/public/`, lässt das ungenutzte Landschafts-Set weg, prüft die Hintergründe, sperrt PHP, `.env` und Maps, packt alle `server/*.js`. Rund 120 MB. Am Ende steht, zu welcher Seite das Archiv passt.
+3. `bash scripts/paket.sh <ausgabe.zip>`: baut, legt `dist/` nach `server/public/`, lässt das ungenutzte Landschafts-Set weg, prüft die Hintergründe, sperrt PHP, `.env` und Maps, packt alle `server/*.js`. Rund 120 MB. Am Ende steht, zu welcher Seite das Archiv passt. Mit `WERKBANK_NOTAUSGANG=1` davor trägt es den Notausgang statt des Service Workers (`docs/PWA.md`) und sagt das in der letzten Zeile.
 4. Ein Archiv vom Zweig `baustelle` startet nur auf der Baustelle (Name endet auf `-baustelle`). Für die Hauptseite von einem anderen Zweig packen.
 5. Das Archiv als `app.zip` per TUS hochladen, dann `hosting_nodejs_start-build`: express, Node 22, `entry_file: index.js`, `root_directory: "."`, `output_directory: "."`, `build_script: ""` (leer, nicht „none“), Quelle Archiv. Ein fehlgeschlagener Bauversuch verbraucht das Archiv: noch einmal hochladen.
 6. `hosting_cache_clear` (CDN).
-7. `NODE_USE_ENV_PROXY=1 WBUSER=<Testkonto> WBPW=<Passwort> node scripts/baustelle-pruefen.mjs [<adresse>] [--stand <kennung>]`: Kennung, Tag und Nacht ohne Fehler, falsches Passwort, Datei hochladen, lesen, löschen. Gegen die Hauptseite nur mit `https://3druckwerkbank.com --ohne-konto`.
+7. `NODE_USE_ENV_PROXY=1 WBUSER=<Testkonto> WBPW=<Passwort> node scripts/baustelle-pruefen.mjs [<adresse>] [--stand <kennung>]`: Kennung, fremde Herkunft abgelehnt und die eigene nicht, Tag und Nacht ohne Fehler, falsches Passwort, Datei hochladen, lesen, löschen. Eine Antwort der eigenen Schnittstelle ab 500 zählt immer, auch wenn zugleich der Wetterdienst ausfällt. Gegen die Hauptseite nur mit `https://3druckwerkbank.com --ohne-konto --stand <kennung>`: ohne Browser, und eine private Seite muss Seite, Skript und Bild der App ohne Anmeldung mit 401 ablehnen.
 8. `hosting_nodejs_runtime-logs` lesen.
 9. Nur Hauptseite: `bash scripts/paket.sh --live <kennung>` hält das laufende Archiv fest. In `reference/pakete/` bleiben die letzten drei, das laufende (`LIVE`) und jedes `-rueckweg`.
 - Rückweg: das vorige Archiv hochladen, bauen, Cache leeren. Für einen älteren Stand baut `bash scripts/paket.sh --rueckweg <commit>` ein eigenes Archiv.
-- Vor dem Umstieg der Hauptseite und nach jeder neuen Tabelle oder Spalte läuft `bash scripts/umstieg-probe.sh <Stand der Hauptseite>`: füllt den alten Server, stellt um, vergleicht, geht zurück und wieder vor.
+- Vor dem Umstieg der Hauptseite und nach jeder neuen Tabelle oder Spalte läuft `bash scripts/umstieg-probe.sh <Stand der Hauptseite>`: füllt den alten Server, stellt um, vergleicht, geht zurück und wieder vor. Ohne die Kennung bricht sie ab; sie steht als `stand` in `/api/health` der Hauptseite.
 - Die Hostinger-Werkzeuge heißen `search`, `execute-read`, `execute-write` (Operation und Parameter).
 - Testvarianten nie auf die Hauptadresse. `WB_MAX_ENTRIES` und `WB_MAX_ROWS` nur in Tests, nie an einer echten Website.
 - Hostinger sichert täglich um 2 Uhr UTC. Was gesichert ist und wie man zurückspielt: `docs/Sicherung.md`.
@@ -62,6 +63,7 @@ Eine Kurzfassung steht in `CLAUDE.md`. Der Umstieg der Hauptseite hat ein eigene
 - WebSocket, Server-Sent Events und die ausgehende Verbindung zur Bambu-Cloud (MQTT 8883) gehen bei Hostinger.
 
 ## Anfragen
+- Die Schnittstelle nimmt einen Aufruf nur von der eigenen Seite an (`Falsche Herkunft`, 403): Der Kopf `Origin` nennt denselben Namen wie die Anfrage und dazu `https` ohne Port. Nur unter `localhost` und `127.0.0.1` gelten jedes Schema und jeder Port (Entwicklung, Tests). Gelesen wird allein `Origin`, nie `X-Forwarded-Proto`. Test ohne Datenbank, auch für die Schutz-Kopfzeilen: `node scripts/herkunft-test.mjs`.
 - Kleine Grenze für alle Anfragen, eine große nur dort, wo sie nötig ist, und erst nach der Prüfung der Sitzung. Große Körper: `inflate: false`, `oneMoreBody` (sechs je Konto).
 - Wer nach dem Lesen eines großen Körpers schreibt, fragt die Rolle **noch einmal** (`/ops` in der Transaktion, Dateien vor dem Schreiben).
 - Grenzen je Aktion über `throttle`, `hit`, `count`; der Schlüssel kommt aus `keyOf` (passt in die Spalte). Wer über der Grenze weiterklopft, schreibt keine Zeilen mehr (`over`).
@@ -91,9 +93,11 @@ Eine Kurzfassung steht in `CLAUDE.md`. Der Umstieg der Hauptseite hat ein eigene
 - Nur für Eigentümer. Das ZIP entsteht beim Senden (`server/zip.js`). Inhalt: `werkstatt.json`, eine Übersicht ohne App (jeder fremde Text durch `esc`), die Dateien. Tabelle `backups` merkt die letzte vollständig angekommene.
 - SVG-Dateien heißen darin `.svg.bin`. In der Übersicht enden Texte bei 20 000 Zeichen, ganz stehen sie in `werkstatt.json`.
 - Test-ZIPs brauchen eine richtige CRC-32.
+- Eine zugleich je Konto, zwei auf dem Server. Der Platz wird immer frei: Die Einträge liest `entriesOf` als einen Stand über `inTransaction` mit eigener Frist (`SNAPSHOT_MS`, fünf Minuten), und eine Antwort, die im letzten Moment schließt, gilt als abgebrochen. Test: `node scripts/sicherung-platz-test.mjs`.
 
 ## Neu (noch einzuordnen)
 - Eine Transaktion läuft nur über `inTransaction(pool, fn)` aus `server/tx.js` (in `workshops.js`: `inTx`), nie über ein eigenes `beginTransaction`: Eine stumme Verbindung hielte sonst Sperre und Reihe für immer.
+- Die Spalte `invites.email` vergleicht ohne Akzente (`é` wie `e`), anders als `users.email`. Jede Abfrage, die dort nach einer Adresse fragt, zählt oder sortiert, verlangt auch die genauen Buchstaben (`BINARY email`). Tests: `node scripts/einladung-adresse-test.mjs`, mit Datenbank `ws-api.mjs`.
 - Dateien ohne Zeile löscht der tägliche Lauf nur mit einer 30 Tage alten Marke in `file_orphans`. Meldet das Protokoll `left alone`, passt die Datenbank nicht zum Ordner der Dateien.
 - Eine Seite, die von selbst neu laden soll, nutzt nie nur `meta refresh`: Mit `#` in der Adresse fragt das den Server nicht. Die Warteseiten des Tors fragen über `/warten.js`.
 - Die Bytes eines Bildes sagen nichts über seinen Platz im Speicher: `server/bildmasse.js` liest die Maße aus dem Kopf. Über 52 Millionen Punkten ist eine Datei nur zum Herunterladen, und ein eingebettetes Bild lehnt `checkItem` mit seinem Eintrag ab.

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { profilAblegen, profilcode, profilHolen, plaetze, type Designprofil, type Platz } from '../lib/designprofile';
 import { ersteBlattseite, inselbilder, kartenglas, lichtsaum, lieblingsinsel } from '../lib/geraetegrafik';
@@ -17,6 +17,9 @@ const farbe = { natur: 'Natur', rose: 'Rosé', salbei: 'Salbei' };
 const ersteSeite = { auto: 'Nach Tageszeit', spruch: 'Spruch', tagwerk: 'Tagwerk' };
 const glasart = { system: 'Systemglas', fluss: 'Flüssigglas', kontrast: 'Mehr Kontrast' };
 const bildart = { auto: 'Automatische Bildqualität', sparsam: 'Sparsam', fein: 'Fein' };
+
+/** How long a question of the profile row must have stood before an answer counts (ms). */
+const FRISCH = 500;
 
 // Show the current greeting in the preview only. A profile holds only the choices in Designprofil.
 function Glasvorschau({ wahl }: { wahl: Designprofil }) {
@@ -42,6 +45,23 @@ function Profilplatz({ platz, wahl }: { platz: Platz; wahl: Designprofil }) {
   const [profil, setProfil] = useState(() => profilHolen(platz));
   const [frage, setFrage] = useState<'ersetzen' | 'leeren' | null>(null);
   const gleich = profil && profilcode(profil) === profilcode(wahl);
+  // The row changes its buttons with every step. Each is a button of its own (`key`): without it „Ja, löschen“ was the very
+  // button that read „Löschen“ a moment before, it kept the focus, and a second Enter or the second half of a double tap deleted
+  // the profile (there is no „Rückgängig“ for it). `druck`: a press changed the row, when, and which question stood there.
+  // The time is `performance.now()` like in Sheet.tsx: it runs on when the clock of the device is set (or held by a test).
+  const zeile = useRef<HTMLDivElement>(null), druck = useRef<{ at: number; frage: typeof frage; holen: boolean } | null>(null);
+  const merke = () => { druck.current = { at: performance.now(), frage, holen: true }; };
+  /** the second half of a double press does not answer a question that has only just come up (src/lib/doppeltipp.ts: the same for sheets) */
+  const zaehlt = () => !druck.current || performance.now() - druck.current.at >= FRISCH;
+  const frag = (f: typeof frage) => { merke(); setFrage(f); };
+  // The pressed button is gone: the keyboard stays in the row. After „Abbrechen“ on the button that asked, else on the first one.
+  // Once, in the drawing that the press brought (`holen`): a choice made elsewhere in the studio never pulls the keyboard here.
+  useEffect(() => {
+    const d = druck.current, el = zeile.current; if (!d?.holen || !el) return;
+    d.holen = false;
+    if (el.contains(document.activeElement) || performance.now() - d.at > FRISCH) return;   // (a press that drew nothing is forgotten)
+    (el.querySelector<HTMLElement>(d.frage ? `[data-fragt="${d.frage}"]` : 'button') ?? el.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+  });
   const anwenden = (p: Designprofil) => {
     const gespeichert = [
       kartenglas.waehle(p.glas), inselbilder.waehle(p.bilder), lichtsaum.waehle(p.licht),
@@ -51,7 +71,8 @@ function Profilplatz({ platz, wahl }: { platz: Platz; wahl: Designprofil }) {
       'Profil angewendet. Der Browser konnte einige Einstellungen nur für diese Sitzung übernehmen.');
   };
   const ablegen = (p: Designprofil | null) => {
-    setFrage(null);
+    if (!zaehlt()) return;
+    merke(); setFrage(null);
     if (!profilAblegen(platz, p)) {
       toast('Der Browser konnte das Profil nicht ändern.');
       return;
@@ -68,19 +89,17 @@ function Profilplatz({ platz, wahl }: { platz: Platz; wahl: Designprofil }) {
             <span>{[glasart[profil.glas], bildart[profil.bilder], ersteSeite[profil.blatt]].join(' · ')}</span>
           </> : 'Dieser Platz ist frei. Speichere hier deine aktuelle Ansicht.'}
     </span>
-    <div className="designstudio__aktionen">
+    <div className="designstudio__aktionen" ref={zeile}>
       {frage ? <>
-        <button type="button" className="btn btn--sm" onClick={() => setFrage(null)}>Abbrechen</button>
-        <button type="button" className="btn btn--sm" onClick={() => ablegen(frage === 'leeren' ? null : wahl)}>
+        <button key="abbrechen" type="button" className="btn btn--sm" autoFocus onClick={() => frag(null)}>Abbrechen</button>
+        <button key={'ja-' + frage} type="button" className={frage === 'leeren' ? 'btn btn--sm btn--danger' : 'btn btn--sm'} onClick={() => ablegen(frage === 'leeren' ? null : wahl)}>
           {frage === 'leeren' ? 'Ja, löschen' : 'Ja, ersetzen'}
         </button>
       </> : profil ? <>
-        {!gleich && <>
-          <button type="button" className="btn btn--sm btn--primary" onClick={() => anwenden(profil)}>Anwenden</button>
-          <button type="button" className="btn btn--sm" onClick={() => setFrage('ersetzen')}>Ersetzen</button>
-        </>}
-        <button type="button" className="btn btn--sm btn--ghost" onClick={() => setFrage('leeren')}>Löschen</button>
-      </> : <button type="button" className="btn btn--sm btn--primary" onClick={() => ablegen(wahl)}>
+        {!gleich && <button key="anwenden" type="button" className="btn btn--sm btn--primary" onClick={() => { merke(); anwenden(profil); }}>Anwenden</button>}
+        {!gleich && <button key="ersetzen" type="button" className="btn btn--sm" data-fragt="ersetzen" onClick={() => frag('ersetzen')}>Ersetzen</button>}
+        <button key="loeschen" type="button" className="btn btn--sm btn--ghost" data-fragt="leeren" onClick={() => frag('leeren')}>Löschen</button>
+      </> : <button key="speichern" type="button" className="btn btn--sm btn--primary" onClick={() => ablegen(wahl)}>
         Als Profil {platz} speichern
       </button>}
     </div>

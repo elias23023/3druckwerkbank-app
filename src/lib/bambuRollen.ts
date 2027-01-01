@@ -2,7 +2,7 @@
  * Rollen aus dem AMS ins Material übernehmen und aktuell halten (reine Rechnung, ohne Store und ohne React, damit sie sich ohne
  * Browser prüfen lässt: scripts/rollen-test.mjs). Eine Rolle mit Marke (Bambus eigene) trägt eine Kennung (`uid`, vom Server aus der
  * Marke gebildet, nie die Marke selbst): Daran wird sie wiedererkannt, egal in welchem Fach sie steckt, und ihr gemessener Rest
- * übernommen. Rollen ohne Marke werden nur nach Material und Farbe einer vorhandenen Rolle zugeordnet; ihr Rest ist unbekannt.
+ * übernommen. Rollen ohne Marke werden nur nach Material und Farbe einer vorhandenen Rolle zugeordnet; ihr Rest ist unbekannt und wird nicht erfunden.
  */
 import type { Spool } from '../types';
 import type { BambuDevice, BambuFilament, BambuTray } from './bambu';
@@ -41,7 +41,7 @@ export const farbeVon = (code: string | undefined, hex: string | undefined) => (
 const ALTER_NAME = / · (AMS |Rollenhalter außen)/;
 const nummeriert = (basis: string, andere: Spool[]) => { const n = andere.filter((s) => s.label === basis || s.label.startsWith(`${basis} #`)).length; return n ? `${basis} #${n + 1}` : basis; };
 
-export interface RollenAbgleich { /** neue und geänderte Rollen, vollständig */ rollen: Spool[]; neu: number; geaendert: number }
+export interface RollenAbgleich { /** neue und geänderte Rollen, vollständig */ rollen: Spool[]; neu: number; geaendert: number; /** neu angelegte Rollen, deren Rest niemand genannt hat: Sie stehen mit 0 g da, bis jemand sie wiegt */ ohneRest: number }
 const gleich = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** Der Rest einer Rolle in Gramm, wenn der Drucker ihn kennt. */
 export const trayRest = (t: BambuTray) => (t.remain !== undefined && t.grams ? Math.round((t.grams * t.remain) / 100) : undefined);
@@ -60,12 +60,21 @@ const wiederDa = (sp: Spool, rest: number | undefined) => !!sp.emptiedAt && rest
  * Der gemessene Rest ersetzt den im Material erst ab einem Prozentschritt Unterschied, damit ein genauer von Hand gebuchter Wert
  * nicht bei jedem Abgleich auf die Zehnerstufe des Druckers springt. Eine Rolle, die in keinem Fach mehr steckt, verliert ihr Fach
  * (`tray`; sonst stünden zwei Rollen im selben): Dann gilt wieder ihr Lagerort.
+ * `imDruck`: Rollen, von denen ein laufender Druck der Werkstatt nimmt. Ihr Rest bleibt, bis sein Ergebnis gebucht ist: Was der
+ * Drucker mitten im Druck meldet, enthält schon einen Teil davon, und die Buchung zöge ihn ein zweites Mal ab.
+ * Was der Drucker nicht nennt, wird nicht erfunden: Eine neue Rolle ohne gemeldeten Rest steht mit 0 g da (`ohneRest` zählt sie).
  */
-export function rollenAbgleich(devices: BambuDevice[], spools: Spool[], opt: { anlegen: 'alle' | 'marke' | 'keine'; newId: () => string }): RollenAbgleich {
-  const out = new Map<string, Spool>(); let neu = 0; const cur = (id: string) => out.get(id) ?? spools.find((s) => s.id === id);
-  const vergeben = new Set<string>(); const mehrere = devices.filter((d) => d.live?.ams?.length || d.live?.ext).length > 1; let vollstaendig = false;
+export function rollenAbgleich(devices: BambuDevice[], spools: Spool[], opt: { anlegen: 'alle' | 'marke' | 'keine'; newId: () => string; imDruck?: ReadonlySet<string> }): RollenAbgleich {
+  const out = new Map<string, Spool>(); let neu = 0, ohneRest = 0; const cur = (id: string) => out.get(id) ?? spools.find((s) => s.id === id);
+  const vergeben = new Set<string>();
+  // A printer that does not say what is in its AMS this time (it is off, or its report came without it) still has the trays its
+  // spools name: its own spools keep their tray. And while any printer is silent, the names already given stay in the places,
+  // also where the silent one has no spool in the material (its AMS is empty): else they went and came back with its power.
+  const sagt = (d: BambuDevice) => !!d.live?.ams, seine = (d: BambuDevice, tray: string) => !!d.name && tray.endsWith(` · ${d.name}`);
+  const mehrere = devices.filter((d) => d.live?.ams?.length || d.live?.ext).length > 1
+    || (devices.length > 1 && devices.some((d) => !sagt(d)) && spools.some((s) => !!s.tray && devices.some((d) => seine(d, s.tray!))));
   for (const d of devices) {
-    const l = d.live; if (!l) continue; if (l.ams) vollstaendig = true;
+    const l = d.live; if (!l) continue;
     const trays = [...(l.ams ?? []).flatMap((u) => u.trays.map((t) => ({ t, unit: u.id }))), ...(l.ext ? [{ t: l.ext, unit: 0 }] : [])];
     for (const { t, unit } of trays) {
       if (t.empty || !t.type) continue;
@@ -74,19 +83,23 @@ export function rollenAbgleich(devices: BambuDevice[], spools: Spool[], opt: { a
       const sp = (t.uid ? alle.find((s) => s.bambuUid === t.uid) : undefined) ?? alle.find((s) => !s.bambuUid && !s.emptiedAt && !vergeben.has(s.id) && gleich(s.material, t.type!) && (!t.color || gleich(s.colorHex, t.color)));
       if (sp) {
         vergeben.add(sp.id);
-        const next: Spool = { ...sp, tray: ort, ...(t.uid && !sp.bambuUid ? { bambuUid: t.uid } : {}), ...(t.uid && rest !== undefined && Math.abs(rest - sp.remainingGrams) >= Math.max(1, gewicht / 100) ? { remainingGrams: Math.min(rest, Math.max(sp.initialGrams, rest)) } : {}) };
+        const next: Spool = { ...sp, tray: ort, ...(t.uid && !sp.bambuUid ? { bambuUid: t.uid } : {}), ...(t.uid && rest !== undefined && !opt.imDruck?.has(sp.id) && Math.abs(rest - sp.remainingGrams) >= Math.max(1, gewicht / 100) ? { remainingGrams: Math.min(rest, Math.max(sp.initialGrams, rest)) } : {}) };
         if (wiederDa(sp, rest)) delete next.emptiedAt;
         if (next.tray !== sp.tray || next.bambuUid !== sp.bambuUid || next.remainingGrams !== sp.remainingGrams || next.emptiedAt !== sp.emptiedAt) out.set(sp.id, next);
       } else if (opt.anlegen === 'alle' || (opt.anlegen === 'marke' && t.uid)) {
         const farbe = farbeVon(t.code, t.color); const idNeu = t.uid ? `s-b${t.uid}` : opt.newId(); if (cur(idNeu)) continue;
-        out.set(idNeu, { id: idNeu, label: [t.name ?? t.type, farbe].filter(Boolean).join(' '), material: t.type, brand: t.tag ? 'Bambu Lab' : '', colorName: farbe, colorHex: t.color ?? '#cccccc', initialGrams: gewicht, remainingGrams: rest ?? gewicht, reservedGrams: 0, location: '', tray: ort, ...(t.tempMin && t.tempMax ? { profile: `${t.tempMin}–${t.tempMax} °C` } : {}), ...(t.uid ? { bambuUid: t.uid } : {}) });
-        vergeben.add(idNeu); neu += 1;
+        out.set(idNeu, { id: idNeu, label: [t.name ?? t.type, farbe].filter(Boolean).join(' '), material: t.type, brand: t.tag ? 'Bambu Lab' : '', colorName: farbe, colorHex: t.color ?? '#cccccc', initialGrams: gewicht, remainingGrams: rest ?? 0, reservedGrams: 0, location: '', tray: ort, ...(t.tempMin && t.tempMax ? { profile: `${t.tempMin}–${t.tempMax} °C` } : {}), ...(t.uid ? { bambuUid: t.uid } : {}) });
+        vergeben.add(idNeu); neu += 1; if (rest === undefined) ohneRest += 1;
       }
     }
   }
-  // spools that sit in no tray any more (also one without a tag: every tray was reported)
-  if (vollstaendig) for (const s of spools) if (s.tray && !vergeben.has(s.id) && !out.has(s.id)) { const { tray, ...rest } = s; void tray; out.set(s.id, rest); }
-  return { rollen: [...out.values()], neu, geaendert: out.size - neu };
+  // Spools that sit in no tray any more (also one without a tag: every tray of that printer was reported). Only where the printer
+  // the place names said what is in its AMS this time. A place without a printer's name goes as soon as a printer says its AMS
+  // (a second printer that is off and carries no tray holds nothing back); only while several printers carry trays does it wait
+  // until none is off.
+  const frei = (tray: string) => { const wem = devices.filter((d) => seine(d, tray)); return wem.length ? wem.every(sagt) : devices.some(sagt) && (!mehrere || devices.every((d) => !!d.live)); };
+  for (const s of spools) if (s.tray && !vergeben.has(s.id) && !out.has(s.id) && frei(s.tray)) { const { tray, ...rest } = s; void tray; out.set(s.id, rest); }
+  return { rollen: [...out.values()], neu, geaendert: out.size - neu, ohneRest };
 }
 
 /**
@@ -94,9 +107,10 @@ export function rollenAbgleich(devices: BambuDevice[], spools: Spool[], opt: { a
  * wiedergefunden (an ihrer Kennung: Marke oder Nummer in der Bibliothek) oder, mit `anlegen`, angelegt. Rest und Gesamtgewicht kommen
  * in Gramm aus der Cloud. Eine von Hand angelegte Rolle gleichen Materials und gleicher Farbe wird übernommen statt verdoppelt.
  * Aufgebrauchte Rollen der Bibliothek werden nicht neu angelegt. Gleiche Namen bekommen eine Nummer („PETG Basic Schwarz #2“).
+ * `imDruck` und ein fehlender Rest wie bei `rollenAbgleich`.
  */
-export function bibliothekAbgleich(lib: BambuFilament[], drucker: string[], spools: Spool[], opt: { anlegen: boolean }): RollenAbgleich {
-  const out = new Map<string, Spool>(); let neu = 0; const vergeben = new Set<string>();
+export function bibliothekAbgleich(lib: BambuFilament[], drucker: string[], spools: Spool[], opt: { anlegen: boolean; imDruck?: ReadonlySet<string> }): RollenAbgleich {
+  const out = new Map<string, Spool>(); let neu = 0, ohneRest = 0; const vergeben = new Set<string>();
   const mehrere = new Set(lib.filter((f) => f.inPrinter && f.dev !== undefined).map((f) => f.dev)).size > 1;
   const alle = () => [...spools.filter((s) => !out.has(s.id)), ...out.values()];
   // the spools in a printer first: they find the spool made by hand in the same tray before another of the same colour takes it
@@ -111,15 +125,15 @@ export function bibliothekAbgleich(lib: BambuFilament[], drucker: string[], spoo
       vergeben.add(sp.id);
       const next: Spool = { ...sp, bambuUid: sp.bambuUid ?? key,
         ...(!sp.bambuUid && ALTER_NAME.test(sp.label) ? { label: nummeriert(basis, alle().filter((x) => x.id !== sp.id)), colorName: sp.colorName || farbe, ...(f.color ? { colorHex: f.color } : {}), brand: sp.brand || (f.vendor ?? '') } : {}),
-        ...(f.rest !== undefined && Math.abs(f.rest - sp.remainingGrams) >= Math.max(1, gewicht / 100) ? { remainingGrams: f.rest, initialGrams: Math.max(sp.initialGrams, f.rest) } : {}) };
+        ...(f.rest !== undefined && !opt.imDruck?.has(sp.id) && Math.abs(f.rest - sp.remainingGrams) >= Math.max(1, gewicht / 100) ? { remainingGrams: f.rest, initialGrams: Math.max(sp.initialGrams, f.rest) } : {}) };
       if (ort) next.tray = ort; else delete next.tray;
       if (f.inPrinter && wiederDa(sp, f.leer ? 0 : f.rest)) delete next.emptiedAt;
       if (next.tray !== sp.tray || next.bambuUid !== sp.bambuUid || next.remainingGrams !== sp.remainingGrams || next.label !== sp.label || next.emptiedAt !== sp.emptiedAt) out.set(sp.id, next);
     } else if (opt.anlegen && !f.leer) {
       const idNeu = `s-b${key}`; if (alle().some((s) => s.id === idNeu)) continue;
-      out.set(idNeu, { id: idNeu, label: nummeriert(basis, alle()), material: f.type, brand: f.vendor ?? '', colorName: farbe, colorHex: f.color ?? '#cccccc', initialGrams: Math.max(gewicht, f.rest ?? 0), remainingGrams: f.rest ?? gewicht, reservedGrams: 0, location: '', ...(ort ? { tray: ort } : {}), ...(f.note ? { notes: f.note } : {}), bambuUid: key });
-      vergeben.add(idNeu); neu += 1;
+      out.set(idNeu, { id: idNeu, label: nummeriert(basis, alle()), material: f.type, brand: f.vendor ?? '', colorName: farbe, colorHex: f.color ?? '#cccccc', initialGrams: Math.max(gewicht, f.rest ?? 0), remainingGrams: f.rest ?? 0, reservedGrams: 0, location: '', ...(ort ? { tray: ort } : {}), ...(f.note ? { notes: f.note } : {}), bambuUid: key });
+      vergeben.add(idNeu); neu += 1; if (f.rest === undefined) ohneRest += 1;
     }
   }
-  return { rollen: [...out.values()], neu, geaendert: out.size - neu };
+  return { rollen: [...out.values()], neu, geaendert: out.size - neu, ohneRest };
 }

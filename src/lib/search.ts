@@ -28,16 +28,16 @@ export interface Hit { group: string; id: string; title: string; subtitle?: stri
  * (Runde 3) The groups stand in ONE order, whatever is typed (before, they came in the order of their best hit and changed
  * places with each letter): the answer to a question, what leads somewhere first, then the things themselves, their history last.
  */
-export const GRUPPEN = ['Antwort', 'Jetzt', 'Zuletzt', 'Welten', 'Aktionen', 'Projekte', 'Archiv', 'Drucke', 'Aufgaben', 'Rollen', 'Geräte', 'Werkzeuge', 'Versionen', 'Historie'] as const;
+export const GRUPPEN = ['Antwort', 'Jetzt', 'Zuletzt', 'Welten', 'Aktionen', 'Projekte', 'Archiv', 'Drucke', 'Aufgaben', 'Rollen', 'Geräte', 'Werkzeuge', 'Versionen', 'Tagebuch'] as const;
 /** The thing itself counts more than what was written about it: a world or a command 1.3, a project, spool, device, running print 1.2, a version 0.9, a line of the history 0.6. */
 export const GEWICHT = { welt: 1.3, aktion: 1.3, ding: 1.2, aufgabe: 1, version: 0.9, archiv: 0.9, alt: 0.7, historie: 0.6, abgelegt: 0.5 } as const;
 
-/** The button „Historie“ of the print plan (src/ui/Druckplan.tsx, Planwahl). */
+/** The button „Verlauf“ of the print plan (src/ui/Druckplan.tsx, Planwahl). */
 const HISTORIE = '.seg button[data-v="historie"]';
 
 /** What stands in each world, by the names on its panels: "druckplan" or "solar" leads to the world that has it. */
 const INHALT: Record<string, string> = {
-  heute: 'aufgaben termine erinnerungen kalender dein tag tagesband tagesplan druckfenster als nächstes', projekte: 'inseln ideen vorlagen filter termine meilensteine', druck: 'druckerbank druckplan warteschlange eingang statistik wartung historie bambu geräte druckdatei gcode 3mf',
+  heute: 'aufgaben termine erinnerungen kalender dein tag tagesband tagesplan druckfenster als nächstes', projekte: 'inseln ideen vorlagen filter termine meilensteine', druck: 'druckerbank druckplan warteschlange eingang statistik wartung verlauf historie bambu geräte druckdatei gcode 3mf',
   material: 'regal rollen materialbestand einkauf einkaufsliste fehlmengen trocknung trocknen qr-etikett', wetter: 'lüften taupunkt luftfeuchte lackieren kleben werkstattwetter solarplanung solarstrom solarfenster energie vorhersage regen wind tageslicht sonne', archiv: 'jahrbuch werkstattjahrbuch jahresbild zeitreise erfahrungen berichte statistik',
 };
 
@@ -66,7 +66,7 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(),
   // a spool put away as used up is found when asked for, says so, and stands behind the ones on the shelf
   (s.spools ?? []).forEach((roh, i) => { const sp = orte[i], heim = heimatort(roh, s.devices ?? []); out.push({ group: 'Rollen', id: sp.id, title: rollenwahlname(sp), subtitle: [sp.material, sp.brand, sp.emptiedAt ? 'aufgebraucht' : heim ? `${sp.location}, sonst ${heim}` : sp.location].filter(Boolean).join(' · '), keywords: `${sp.label} ${sp.material} ${sp.brand} ${sp.colorName} ${sp.emptiedAt ? 'aufgebraucht abgelegt leer' : `${sp.location} ${heim}`} rolle filament spule`, gewicht: sp.emptiedAt ? GEWICHT.abgelegt : GEWICHT.ding, action: () => { nav('#/material'); s.openSheet({ kind: 'spule', spoolId: sp.id }); } }); });   // (one in the AMS is found by its place on the shelf too: that is where one looks for it)
   for (const d of s.devices) out.push({ group: d.kind === 'werkzeug' ? 'Werkzeuge' : 'Geräte', id: d.id, title: d.name, subtitle: [d.model, d.status].filter(Boolean).join(' · '), keywords: `${d.name} ${d.model} ${d.kind} ${d.kind === 'werkzeug' ? 'werkzeug' : 'drucker gerät'} ${d.location}`, gewicht: GEWICHT.ding, action: () => { if (d.kind === 'werkzeug') s.openSheet({ kind: 'geraetForm', deviceId: d.id, returnTo: 'werkzeuge' }); else { nav('#/druck'); s.openSheet({ kind: 'geraet', deviceId: d.id }); } } });
-  for (const p of projects) for (const h of p.history.slice(0, 20)) out.push({ group: 'Historie', id: h.id, title: zeilentitel(h.title), subtitle: `${p.name} · ${h.detail ?? fmtDate(h.at)}`, keywords: `${h.title} ${h.detail ?? ''} ${h.type} ${p.name}`, gewicht: GEWICHT.historie, action: imProjekt(p.id, 'historie') });
+  for (const p of projects) for (const h of p.history.slice(0, 20)) out.push({ group: 'Tagebuch', id: h.id, title: zeilentitel(h.title), subtitle: `${p.name} · ${h.detail ?? fmtDate(h.at)}`, keywords: `${h.title} ${h.detail ?? ''} ${h.type} ${p.name}`, gewicht: GEWICHT.historie, action: imProjekt(p.id, 'historie') });
   // ---- commands: each one only opens or switches what exists ----
   const a = (id: string, title: string, keywords: string, action: () => void, subtitle?: string) => out.push({ group: 'Aktionen', id, title, subtitle, keywords, gewicht: GEWICHT.aktion, action });
   if (s.ui?.toast?.undo) a('a-undo', 'Rückgängig', 'rückgängig zurücknehmen undo wiederherstellen', () => s.undo(), s.ui.toast.text);
@@ -79,7 +79,7 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(),
   if (s.prints.some((x) => x.imported !== undefined)) a('a-eingang', 'Eingang', 'eingang neue drucke vom drucker zuordnen zugeordnet ignoriert projekt', () => { nav('#/druck'); s.openSheet({ kind: 'eingang' }); }, 'Drucke, die noch zu keinem Projekt gehören');
   a('a-nachtragen', 'Druck nachtragen', 'druck nachtragen eintragen fertig gedruckt schon vergessen', () => s.openSheet({ kind: 'neuerDruck', wann: 'fertig' }), 'Ein Druck, der schon fertig ist');
   // (what is undone as long as the hint stands is corrected at the print later: whoever asks for „rückgängig“ then is led there)
-  if (darfSchreiben() && s.prints.some((x) => x.status === 'fertig' || x.status === 'abgebrochen')) out.push({ group: 'Aktionen', id: 'a-korrigieren', title: 'Druck korrigieren', subtitle: 'Ergebnis, Gramm, Rolle oder Zeit eines gebuchten Drucks', keywords: 'druck korrigieren korrektur ändern berichtigen falsch gebucht ergebnis gramm buchung zurücknehmen rückgängig historie', gewicht: GEWICHT.aktion, fokus: HISTORIE, druecken: true, action: () => nav('#/druck') });
+  if (darfSchreiben() && s.prints.some((x) => x.status === 'fertig' || x.status === 'abgebrochen')) out.push({ group: 'Aktionen', id: 'a-korrigieren', title: 'Druck korrigieren', subtitle: 'Ergebnis, Gramm, Rolle oder Zeit eines gebuchten Drucks', keywords: 'druck korrigieren korrektur ändern berichtigen falsch gebucht ergebnis gramm buchung zurücknehmen rückgängig verlauf historie', gewicht: GEWICHT.aktion, fokus: HISTORIE, druecken: true, action: () => nav('#/druck') });
   if (darfSchreiben()) a('a-druckdatei', 'Druckdatei öffnen', 'druckdatei gcode 3mf .gcode.3mf datei slicer geschnitten platte bambu studio orcaslicer prusaslicer cura druck planen aus datei', () => s.openSheet({ kind: 'neuerDruck', ausDatei: true }), 'Name, Zeit und Gramm stehen darin');
   a('a-termin', 'Termin eintragen', 'neu termin erinnerung kalender eintragen anlegen merken', () => s.openSheet({ kind: 'termin' }), 'Oder eine Erinnerung');
   a('a-spool', 'Neue Rolle anlegen', 'neu rolle filament spule anlegen', () => s.openSheet({ kind: 'spule' }));
@@ -98,7 +98,7 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(),
   out.push({ group: 'Aktionen', id: 'a-einladen', title: 'Jemanden einladen', subtitle: 'In deine Werkstatt, zum Mitarbeiten oder nur zum Lesen', keywords: 'person personen jemanden einladen einladung mitglied mitglieder hinzufügen teilen gemeinsam zusammen freund familie verein', gewicht: GEWICHT.aktion, fokus: 'input[aria-label="E-Mail für die Einladung"]', action: () => s.openSheet({ kind: 'werkstatt' }) });
   a('a-bereich', 'Werkstatt wechseln', 'werkstatt wechseln bereich beispiel meine werkstatt demo', () => s.openSheet({ kind: 'bereich' }));
   a('a-devices', 'Geräte & Werkzeuge verwalten', 'geräte werkzeuge drucker ams trockner verwalten bearbeiten löschen wartung', () => s.openSheet({ kind: 'geraete' }));
-  a('a-konto', 'Konto & Synchronisation', 'konto anmelden login google sync synchronisation abmelden passwort ändern vergessen neues e-mail adresse zweiter schritt zwei-faktor code sicherheit angemeldete geräte konto löschen', () => s.openSheet({ kind: 'konto' }));
+  a('a-konto', 'Konto & Abgleich', 'konto anmelden login google sync synchronisation abmelden passwort ändern vergessen neues e-mail adresse zweiter schritt zwei-faktor code sicherheit angemeldete geräte konto löschen', () => s.openSheet({ kind: 'konto' }));
   a('a-settings', 'Einstellungen öffnen', 'einstellungen ändern thema bewegung strompreis solar leise zeit erscheinungsbild papierkorb schrift schriftgröße größer groß lesen lesbar kontrast flüssigglas glas bildqualität name', () => s.openSheet({ kind: 'einstellungen' }));
   a('a-sicherung', 'Sicherung und Speicher', 'sicherung machen erstellen anlegen sichern backup export exportieren import importieren wiederherstellen daten speicher platz', () => s.openSheet({ kind: 'einstellungen', focus: 'speicher' }), 'Speichern als Datei, wieder einlesen');
   if (s.settings) for (const [theme, wort, mehr] of [['hell', 'Hell', 'heller modus licht tag'], ['dunkel', 'Dunkel', 'dunkler modus nacht dark'], ['auto', 'Automatisch', 'auto system tageszeit']] as const) a(`a-ton-${theme}`, `Erscheinungsbild: ${wort}`, `erscheinungsbild thema ton ${wort} ${mehr}`, () => s.setSettings({ theme }), s.settings.theme === theme ? 'ist eingestellt' : undefined);

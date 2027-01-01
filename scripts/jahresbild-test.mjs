@@ -45,4 +45,14 @@ assert.equal(lehreDesJahres([], new Map()), undefined);
   assert.equal(gegenVorjahr(neu, alt, new Date(2027, 0, 3, 13), n), 'Bis heute 1 Druck, letztes Jahr um diese Zeit noch keiner.');
   assert.equal(gegenVorjahr(alt, { year: 2025, prints: 9, ends: [] }, jetzt, n), '2026: 4 Drucke, 2025: 9.');
   assert.equal(gegenVorjahr(neu, undefined, jetzt, n), undefined); assert.equal(gegenVorjahr(neu, { year: 2025, prints: 9, ends: [] }, jetzt, n), undefined, 'only the year right before'); }
+// 29 February has no day a year before: "um diese Zeit" ends with 28 February, 1 March is not counted
+{ const druck = (id, j, m, t, h = 12) => ({ id, name: id, status: 'fertig', result: 'erfolg', finishedAt: new Date(j, m, t, h).toISOString() }), n = (x) => String(x), schalttag = new Date(2028, 1, 29, 9);
+  const prints = [druck('a', 2027, 1, 28, 23), druck('b', 2027, 2, 1, 0), druck('c', 2027, 2, 1), druck('d', 2028, 1, 29, 8)], [neu, alt] = yearbook({ projects: [], reports: [], prints }, schalttag);
+  assert.equal(gegenVorjahr(neu, alt, schalttag, n), 'Bis heute 1 Druck, letztes Jahr um diese Zeit 1.', '29 February 2028 looks back to 28 February 2027');
+  assert.equal(gegenVorjahr(neu, alt, new Date(2028, 2, 1, 9), n), 'Bis heute 1 Druck, letztes Jahr um diese Zeit 3.', 'and the day after to 1 March');
+  // the turn of the year, half an hour after midnight: the print of 00:30 belongs to the new year, the one of 23:30 to the old
+  // (local times: in Vienna, where `npm test` reckons, 00:30 on 1 January is still 31 December in world time)
+  const um = (j, m, t, h, min) => new Date(j, m, t, h, min), wende = [druck('x', 2026, 0, 1, 0), { ...druck('y', 2026, 11, 31), finishedAt: um(2026, 11, 31, 23, 30).toISOString() }, { ...druck('z', 2027, 0, 1), finishedAt: um(2027, 0, 1, 0, 30).toISOString() }], frueh = um(2027, 0, 1, 0, 40), [j27, j26] = yearbook({ projects: [], reports: [], prints: wende }, frueh);
+  assert.deepEqual([j27.year, j27.prints, j26.year, j26.prints], [2027, 1, 2026, 2], 'a print that ended at 00:30 local time on 1 January counts in the new year');
+  assert.equal(gegenVorjahr(j27, j26, frueh, n), 'Bis heute 1 Druck, letztes Jahr um diese Zeit 1.', '1 January against 1 January'); }
 console.log('jahresbild ok');

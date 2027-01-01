@@ -16,8 +16,8 @@ const FELDER: Feld[] = ['name', 'printerId', 'teile', 'minutes'];
 const JE_PLATTE: Feld[] = ['name', 'teile', 'minutes'];
 export const FELDWORT: Record<Feld, string> = { name: 'Name', printerId: 'Drucker', teile: 'Rollen', minutes: 'Dauer' };
 
-/** `da`: read; `satz`: it cannot be read, and why. `abgelegt`: it lies at the project already. */
-export type Dateistand = { art: 'leer' } | { art: 'liest'; name: string } | { art: 'satz'; name: string; satz: string; file?: File; abgelegt?: boolean } | { art: 'da'; name: string; file: File; x: Druckdatei; index: number; abgelegt?: boolean };
+/** `da`: read; `satz`: it cannot be read, and why. `abgelegt`: the id of the project it lies at (fetched from there, or put there by this form). */
+export type Dateistand = { art: 'leer' } | { art: 'liest'; name: string } | { art: 'satz'; name: string; satz: string; file?: File; abgelegt?: string } | { art: 'da'; name: string; file: File; x: Druckdatei; index: number; abgelegt?: string };
 type Lager = { spools: readonly Spool[]; devices: readonly Device[]; prints: readonly PrintJob[]; defaultPrinterId?: string };
 /** (the reason of a proposal is no difference) */
 const gleich = (a: unknown, b: unknown) => { const t = (v: unknown) => JSON.stringify(v, (k, x) => (k === 'grund' ? undefined : x)); return t(a) === t(b); };
@@ -45,7 +45,7 @@ export function useDruckdatei<F extends Druckstart>({ d, setD, selbst, lager, ni
   };
   /** No file any more, or one that cannot be read: what the one before it filled goes with it, what a person typed stays. */
   const nichts = (s: Dateistand) => { zuletzt.current = ''; const neu = Object.assign({}, ...FELDER.filter((k) => !selbst.current.has(k)).map(ohneAlt)) as Partial<F>; hier.current.clear(); sonst.current.clear(); setGeplant(new Map()); setLadung(zug.current); setStand(s); setD((v) => ({ ...v, ...neu })); };
-  const nimm = async (roh: string, hol: () => Promise<File>, abgelegt?: boolean) => {
+  const nimm = async (roh: string, hol: () => Promise<File>, abgelegt?: string) => {
     const n = ++zug.current, name = klarname(roh) || 'Druckdatei'; setStand({ art: 'liest', name }); setWerte(undefined); setBleibt([]);
     let file: File | undefined, x: Druckdatei | string;
     try { file = await hol(); } catch { const satz = `Die Datei ließ sich nicht laden. ${await warumNicht()}`; if (n === zug.current) nichts({ art: 'satz', name, satz }); return; }
@@ -58,8 +58,8 @@ export function useDruckdatei<F extends Druckstart>({ d, setD, selbst, lager, ni
     const index = (x.plates.find((p) => !schon.has(p.index)) ?? x.plates[0])?.index ?? 1; setStand({ art: 'da', name, file, x, index, abgelegt }); lege(x, index);
   };
   const oeffne = (f: File) => void nimm(f.name, () => Promise.resolve(f));
-  /** A file that lies at the project: fetched from the server, with the session of the person. */
-  const holeAblage = (f: { name: string; url?: string }) => void nimm(f.name, async () => { const r = await fetch(f.url ?? '', { credentials: 'same-origin' }); if (!r.ok) throw new Error(String(r.status)); return new File([await r.blob()], f.name); }, true);
+  /** A file that lies at the project `projektId`: fetched from the server, with the session of the person. */
+  const holeAblage = (f: { name: string; url?: string }, projektId: string) => void nimm(f.name, async () => { const r = await fetch(f.url ?? '', { credentials: 'same-origin' }); if (!r.ok) throw new Error(String(r.status)); return new File([await r.blob()], f.name); }, projektId);
 
   /** To another plate: what was typed for this one waits with it. */
   const zuPlatte = (x: Druckdatei, von: number, index: number, vergiss = false) => {
@@ -85,7 +85,7 @@ export function useDruckdatei<F extends Druckstart>({ d, setD, selbst, lager, ni
   useEffect(() => () => { zug.current += 1; }, []);   // (the form is gone: a file still being read fills nothing)
   return {
     stand, werte, bleibt, geplant, /** a new file or plate: the rows begin anew */ reihe: `${ladung}:${stand.art === 'da' ? stand.index : ''}`, oeffne, holeAblage, waehle, gespeichert,
-    abgelegt: () => setStand((s) => (s.art === 'da' || s.art === 'satz' ? { ...s, abgelegt: true } : s)),
+    /** the file was put to this project */ abgelegt: (projektId: string) => setStand((s) => (s.art === 'da' || s.art === 'satz' ? { ...s, abgelegt: projektId } : s)),
     /** a field was set by hand */ hand: (k: string) => { if (JE_PLATTE.includes(k as Feld)) hier.current.add(k as Feld); setBleibt((l) => (l.includes(k as Feld) ? l.filter((x) => x !== k) : l)); },
     /** it came from the file: another project brings no proposal over it */ ausDatei: (k: string) => vonDatei.current.has(k as Feld),
     /** another printer was chosen */ drucker: (id: string) => { const s = jetzt.current.stand; if (s.art === 'da') lege(s.x, s.index, { printerId: id }); },

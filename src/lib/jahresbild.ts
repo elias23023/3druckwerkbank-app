@@ -66,7 +66,9 @@ export function gegenVorjahr(b: Pick<Chapter, 'year' | 'prints' | 'ends'>, vor: 
   if (!vor || vor.year !== b.year - 1 || !vor.prints) return undefined;
   const drucke = (n: number) => (n === 1 ? '1 Druck' : `${num(n)} Drucke`);
   if (b.year !== now.getFullYear()) return `${b.year}: ${drucke(b.prints)}, ${vor.year}: ${num(vor.prints)}.`;
-  const bis = new Date(vor.year, now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime(), damals = vor.ends.filter((t) => t <= bis).length;
+  // (29 February has no day a year before: the comparison ends with February and does not run on into 1 March)
+  const tag = Math.min(now.getDate(), new Date(vor.year, now.getMonth() + 1, 0).getDate());
+  const bis = new Date(vor.year, now.getMonth(), tag, 23, 59, 59, 999).getTime(), damals = vor.ends.filter((t) => t <= bis).length;
   return `Bis heute ${drucke(b.prints)}, letztes Jahr um diese Zeit ${damals ? num(damals) : 'noch keiner'}.`;
 }
 

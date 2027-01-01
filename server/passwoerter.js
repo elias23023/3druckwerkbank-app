@@ -1,14 +1,18 @@
 /**
- * Passwords: who may have one computed next (the line), the thread that computes them, and the short list of passwords nobody may
- * choose. No request object, no database: server/index.js brings those. Test: scripts/passwoerter-test.mjs
+ * Passwords: who may have one computed next (the line), the thread that computes them, and the passwords nobody may choose (a short
+ * list, a common word with digits around it, the own address). No request object, no database: server/index.js brings those.
+ * Test: scripts/passwoerter-test.mjs
  */
 import { Worker } from 'node:worker_threads';
 import bcrypt from 'bcryptjs';
 
 /**
- * bcrypt in a thread of its own. If the thread cannot start or dies (a host that allows no more threads), the hash is computed on
- * the main thread as before: slower for the others, but nobody is kept from signing in. After three such faults it is not tried again.
- * One that neither answers nor ends within `ms` counts as dead too: the line behind it would stand for ever.
+ * bcrypt in a thread of its own. If the thread cannot start (a host that allows no more threads: it never says `ready`), the hash is
+ * computed on the main thread as before: slower for the others, but nobody is kept from signing in. After three such faults it is
+ * not tried again.
+ * A thread that was ready and then dies, or neither answers nor ends within `ms` (the line behind it would stand for ever), did so
+ * at the input it was computing. That input is refused and never computed here: what stops a thread would stop the whole server.
+ * The next one gets a new thread, and these faults do not count towards the three.
  */
 export function makeHasher(file = new URL('./hash-arbeiter.js', import.meta.url), onFault = () => {}, ms = 30_000) {
   let worker = null; let faults = 0; let n = 0; const open = new Map(); // n -> { what, pw, arg, resolve, reject }
@@ -18,13 +22,16 @@ export function makeHasher(file = new URL('./hash-arbeiter.js', import.meta.url)
   const here = (j) => { (j.what === 'hash' ? bcrypt.hash(j.pw, j.arg) : bcrypt.compare(j.pw, j.arg)).then(j.resolve, j.reject); };
   const fault = (e, w) => {
     if (w && w !== worker) return; // the exit that follows an error is the same fault
-    worker = null; faults += 1; onFault(e); const left = [...open.values()]; open.clear(); left.forEach((j) => { clearTimeout(j.late); here(j); });
+    worker = null; onFault(e); const left = [...open.values()]; open.clear(); left.forEach((j) => clearTimeout(j.late));
+    // the oldest one is the one the thread had in hand (it takes them in the order they were sent); the others were only waiting
+    if (w?.ready) left.shift()?.reject(new Error('hash')); else faults += 1;
+    left.forEach(here);
   };
   const start = () => {
     if (worker || faults >= 3) return worker;
     try {
       const w = new Worker(file); worker = w;
-      w.on('message', ({ n: k, out, bad }) => { const j = open.get(k); if (!j) return; open.delete(k); clearTimeout(j.late); if (!open.size) w.unref(); if (bad) j.reject(new Error('hash')); else j.resolve(out); }); // (what the thread could not compute is not tried again here, where everybody would wait)
+      w.on('message', ({ n: k, out, bad, ready }) => { if (ready) { w.ready = true; return; } const j = open.get(k); if (!j) return; open.delete(k); clearTimeout(j.late); if (!open.size) w.unref(); if (bad) j.reject(new Error('hash')); else j.resolve(out); }); // (what the thread could not compute is not tried again here, where everybody would wait)
       w.on('error', (e) => fault(e, w)); w.on('exit', () => fault(new Error('exit'), w));
       w.unref(); // after the listeners (they take it back): an idle thread never keeps the process alive
     } catch (e) { fault(e, null); }
@@ -73,6 +80,31 @@ qwertyui qwertyuiop qwerty12 qwerty123 qwerty1234 qwerty12345 qwerty123456 qwert
 iloveyou iloveyou1 iloveyou2 ichliebedich ichliebedich1 ichliebedich123 iloveyou123 princess princess1 sunshine sunshine1 football football1 baseball basketball fussball fussball1 fussball123 superman superman1 batman123 starwars starwars1 pokemon1 pokemon123 dragon123 monkey123 michelle michael1 jennifer jessica1 jonathan alexander alexandra christian sebastian stefanie stephanie benjamin maximilian elisabeth katharina charlotte victoria samantha veronica dominik1 daniel123 thomas123 andreas1 patricia
 schatz123 schatzi1 schatzi123 hallo123 hallo1234 hallo12345 hallohallo halloduda hallowelt helloworld hello123 hello1234 sommer123 sommer2024 sommer2025 sommer2026 winter123 winter2024 winter2025 winter2026 frühling herbst123 summer123 welcome1 welcome123 willkommen willkommen1 willkommen123 letmein1 letmein123 trustno1 whatever changeme changeme1 changeme123 administrator admin123 admin1234 admin12345 adminadmin master123 computer computer1 internet internet1 internet123 samsung1 samsung123 test1234 test12345 test123456 testtest testtest1 testpasswort default1 access14 mustang1 corvette mercedes mercedes1 porsche1 porsche911 ferrari1 bayern123 bayernmuenchen fcbayern schalke04 borussia borussia09 deutschland deutschland1 österreich oesterreich schweiz1 hamburg1 berlin123 muenchen marlboro liverpool liverpool1 arsenal1 chelsea1 butterfly chocolate schokolade spiderman nintendo minecraft minecraft1 blink182 metallica slipknot1 lovelove
 werkbank werkbank1 werkbank123 werkstatt werkstatt1 werkstatt123 3druckwerkbank druckwerkbank 3dprinter 3dprinting 3ddrucker 3ddrucker1 3ddruck123 bambulab bambulab1 bambulab123`.split(/\s+/).filter(Boolean));
-/** Capitals do not save it ("Passwort123" is tried right after "passwort123"), nor one sign over and over. */
-export const tooCommon = (pw) => { const p = String(pw).normalize('NFC').toLowerCase(); return COMMON.has(p) || /^(.)\1*$/su.test(p); };
+/**
+ * The words such a list is made of. A password that is one of them with nothing but digits and signs in front of it or behind it
+ * ("Werkbank2027!", "Hallo-99", "#admin123") is tried as early as the list itself. Only the whole word counts, never "holds it":
+ * "passwort-mit-mehr" and "Werkbank im Keller 7" stay free.
+ */
+const WORDS = new Set('passwort password kennwort geheim qwertz qwerty hallo willkommen welcome sommer winter herbst frühling werkbank werkstatt druckwerkbank bambulab admin test'.split(' '));
+const lower = (x) => String(x ?? '').normalize('NFC').toLowerCase();
+/** What is left without the digits and signs at both ends: "werkbank2027!" -> "werkbank", "3druckwerkbank" -> "druckwerkbank". */
+const core = (p) => p.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+/** Capitals do not save it ("Passwort123" is tried right after "passwort123"), nor one sign over and over, nor digits around a common word. */
+export const tooCommon = (pw) => { const p = lower(pw); return COMMON.has(p) || /^(.)\1*$/su.test(p) || WORDS.has(core(p)); };
+/**
+ * The own address as the password: the address itself, a password that holds it, or the part in front of the @ (or one of its names:
+ * "eva" and "muster" of eva.muster@…) with nothing but digits and signs around it. The names written together or with other signs
+ * between them are the same name ("EvaMuster99", "eva_muster-2027"), and a part without letters counts when the password is nothing
+ * else ("49151234567" of 49151234567@…). From three characters on, and as above only the whole name: "Eva-mag-Katzen-7" stays free.
+ * Asked only when a password is SET, with the address it is set for.
+ */
+const squeeze = (x) => x.replace(/[^\p{L}\p{N}]+/gu, '');
+export const nearAddress = (pw, email) => {
+  const p = lower(pw); const e = lower(email).trim(); const at = e.indexOf('@'); if (at < 1 || !p) return false;
+  if (p.includes(e)) return true;
+  const name = e.slice(0, at); const joined = squeeze(name); const all = squeeze(p);
+  if (all.length >= 3 && all === joined) return true; // (the only way a name without letters is met: `core` leaves nothing of it)
+  const c = core(p); const tight = squeeze(c);
+  return c.length >= 3 && ([name, ...name.split(/[^\p{L}\p{N}]+/u)].some((n) => core(n) === c) || (tight.length >= 3 && tight === core(joined)));
+};
 export const COMMON_COUNT = COMMON.size;

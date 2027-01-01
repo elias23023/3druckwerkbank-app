@@ -14,11 +14,14 @@ import { oneLine, asName } from './text.js';
 import { zipWriter, packer, breather } from './zip.js';
 import { overviewParts } from './sicherungsseite.js';
 import { COLLECTIONS, IMAGE_DATA } from './workshops.js';
+import { inTransaction } from './tx.js';
 
 const PER_DAY = 5; const AT_ONCE = 2; const TICKET_MS = 60_000; const STALL_MS = 60_000; const MIN_PACE = 50_000; // bytes a second
 const MAX_FILES = 60_000; // stored files and embedded pictures together (a plain ZIP holds 65 535 entries)
 export const FOLDER = 'Bilder und Dateien';
 const LISTS = COLLECTIONS.filter((c) => c !== 'settings');
+/** How long reading the entries may take. It only reads and holds no lock, so longer than a writing transaction (TX_MS): a large workshop is 40 MB, ten entries at a time. */
+export const SNAPSHOT_MS = 300_000;
 
 export async function migrateBackup(q) {
   await q('CREATE TABLE IF NOT EXISTS backups (workshop_id INT UNSIGNED PRIMARY KEY, at DATETIME NOT NULL, bytes BIGINT UNSIGNED NOT NULL, files INT UNSIGNED NOT NULL, FOREIGN KEY (workshop_id) REFERENCES workshops(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=ascii');
@@ -56,6 +59,38 @@ export function pathMaker() {
   };
 }
 
+/**
+ * The entries as one state (a snapshot of the database), packed; of the projects and spools what the page shows. Pictures inside the
+ * entries stay out of memory. Read through `inTransaction` like every transaction (the snapshot stands from the first read on): a
+ * connection that goes silent is thrown away after `ms`, and the backup gives its place back instead of keeping it until the next start.
+ */
+export function entriesOf(pool, wid, uid, ms = SNAPSHOT_MS) {
+  return inTransaction(pool, async (conn) => {
+    const p = packer(); const projects = []; const spools = [];
+    await p.add('{"version":1,"bereich":"meine-werkstatt"');
+    const [[own]] = await conn.execute("SELECT json FROM items WHERE workshop_id = ? AND coll = 'settings' AND id = ? AND deleted = 0", [wid, `u${uid}`]); if (own?.json) await p.add(`,"settings":${own.json}`);
+    for (const coll of LISTS) {
+      await p.add(`,"${coll}":[`); let after = null, first = true;
+      for (;;) { // ten at a time: an entry can be 3 MB
+        const [rows] = await conn.query(`SELECT id, json FROM items WHERE workshop_id = ? AND coll = ? AND deleted = 0 AND json IS NOT NULL${after === null ? '' : ' AND id > ?'} ORDER BY id LIMIT 10`, [wid, coll, ...(after === null ? [] : [after])]);
+        for (const r of rows) {
+          let v; try { v = JSON.parse(r.json); } catch { continue; } // unreadable: the app could not use it either
+          await p.add(`${first ? '' : ','}${r.json}`); first = false;
+          if (coll === 'projects') projects.push(light(v)); if (coll === 'spools') spools.push(v);
+        }
+        if (rows.length < 10) break; after = rows.at(-1).id;
+      }
+      await p.add(']');
+    }
+    await p.add('}'); return { json: await p.done(), projects, spools };
+  }, ms);
+}
+/** A project without its embedded pictures: each is replaced by a mark and read again when its turn comes. */
+function light(p) {
+  const mark = (v) => (typeof v === 'string' && v.startsWith('data:') ? 'data:' : v); const files = Array.isArray(p.files) ? p.files.filter((f) => f && typeof f === 'object') : [];
+  return { ...p, island: { photoDataUrl: mark(p.island?.photoDataUrl) }, files: files.map((f) => ({ ...f, dataUrl: mark(f.dataUrl) })) };
+}
+
 export function mountBackup(api, d) {
   const { q, one, pool, fail, wrap, access, count, keyOf, tooMany, freeIn, writeLimit, files, sha256, cookieOf } = d;
   const logError = d.logError; const notice = d.notice ?? (() => {}); const running = new Set(); const tickets = new Map(); // ticket -> { uid, wid, session, until }
@@ -89,7 +124,7 @@ export function mountBackup(api, d) {
     try {
       await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key(u.id)]);
       const ws = await one('SELECT name FROM workshops WHERE id = ?', [id]); what = `„${asName(String(ws.name), 'eine Werkstatt')}“`; const at = new Date(); const day = dayOf(at);
-      const { json, projects, spools } = await entriesOf(id, u.id);
+      const { json, projects, spools } = await entriesOf(pool, id, u.id);
       res.set({ 'Content-Type': 'application/zip', 'Cache-Control': 'private, no-store, no-transform', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${safeName(ws.name, 'Werkstatt')} ${day}.zip`)}` });
       res.setTimeout(STALL_MS, () => res.destroy()); // nobody takes anything for a minute: the place is free again
       // The archive can take minutes. Whoever is signed out or no longer the owner meanwhile gets no more of it; and whoever takes less
@@ -100,7 +135,11 @@ export function mountBackup(api, d) {
         access(req, 'owner').catch(() => res.destroy());
       }, 10_000); watch.unref();
       const done = await send(res, { id, name: ws.name, at, json, projects, spools });
-      await new Promise((ok, bad) => { res.once('close', () => (res.writableFinished ? ok() : bad(Object.assign(new Error('closed'), { code: 'ZIP_CLOSED' })))); res.end(); });
+      await new Promise((ok, bad) => {
+        const closed = () => (res.writableFinished ? ok() : bad(Object.assign(new Error('closed'), { code: 'ZIP_CLOSED' })));
+        if (res.destroyed) return closed(); // closed in the last breath of send(): "close" was said before anybody listened and is not said again
+        res.once('close', closed); res.end();
+      });
       await q('INSERT INTO backups (workshop_id, at, bytes, files) VALUES (?, NOW(), ?, ?) ON DUPLICATE KEY UPDATE at = NOW(), bytes = VALUES(bytes), files = VALUES(files)', [id, done.bytes, done.files]);
     } catch (e) {
       if (!res.headersSent) throw e;
@@ -111,34 +150,6 @@ export function mountBackup(api, d) {
       if (what && res.headersSent) notice(req, String(u.email), 'backup', { what }); // also when it was broken off: whoever took it could stop at the last byte
     }
   }));
-
-  /** The entries as one state (a snapshot of the database), packed; of the projects and spools what the page shows. Pictures inside the entries stay out of memory. */
-  async function entriesOf(wid, uid) {
-    const conn = await pool.getConnection(); const p = packer(); const projects = []; const spools = [];
-    try {
-      await conn.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY'); await p.add('{"version":1,"bereich":"meine-werkstatt"');
-      const [[own]] = await conn.execute("SELECT json FROM items WHERE workshop_id = ? AND coll = 'settings' AND id = ? AND deleted = 0", [wid, `u${uid}`]); if (own?.json) await p.add(`,"settings":${own.json}`);
-      for (const coll of LISTS) {
-        await p.add(`,"${coll}":[`); let after = null, first = true;
-        for (;;) { // ten at a time: an entry can be 3 MB
-          const [rows] = await conn.query(`SELECT id, json FROM items WHERE workshop_id = ? AND coll = ? AND deleted = 0 AND json IS NOT NULL${after === null ? '' : ' AND id > ?'} ORDER BY id LIMIT 10`, [wid, coll, ...(after === null ? [] : [after])]);
-          for (const r of rows) {
-            let v; try { v = JSON.parse(r.json); } catch { continue; } // unreadable: the app could not use it either
-            await p.add(`${first ? '' : ','}${r.json}`); first = false;
-            if (coll === 'projects') projects.push(light(v)); if (coll === 'spools') spools.push(v);
-          }
-          if (rows.length < 10) break; after = rows.at(-1).id;
-        }
-        await p.add(']');
-      }
-      await p.add('}'); return { json: await p.done(), projects, spools };
-    } finally { await conn.query('ROLLBACK').catch(() => {}); conn.release(); }
-  }
-  /** A project without its embedded pictures: each is replaced by a mark and read again when its turn comes. */
-  function light(p) {
-    const mark = (v) => (typeof v === 'string' && v.startsWith('data:') ? 'data:' : v); const files = Array.isArray(p.files) ? p.files.filter((f) => f && typeof f === 'object') : [];
-    return { ...p, island: { photoDataUrl: mark(p.island?.photoDataUrl) }, files: files.map((f) => ({ ...f, dataUrl: mark(f.dataUrl) })) };
-  }
 
   async function send(res, { id, name, at, json, projects, spools }) {
     const zip = zipWriter(res, at); const path = pathMaker(); let n = 0; const breathe = breather();

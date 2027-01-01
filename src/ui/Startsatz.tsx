@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore, archivedProjects, currentTasks, liveProjects } from '../store';
 import { useBambu } from '../lib/bambu';
@@ -8,14 +8,19 @@ import { archiveReports, yearbook } from '../lib/jahrbuch';
 import { naechsterSchritt, wieGemeldet } from '../lib/naechsterSchritt';
 import { wiederentdeckt } from '../lib/projektreihe';
 import { gehe } from '../lib/gehe';
-import { rueckblick, startsatz, type Satzziel } from '../lib/startsatz';
+import { merkerGilt, rueckblick, startsatz, type Satzziel } from '../lib/startsatz';
 import { laeufe, tagGeschafft } from '../lib/tagwerk';
 import { navigate } from '../router';
 import { IArrowR } from './Icons';
 import { Netz } from './Netz';
 
-/** The year whose picture was opened on this device (written by the sheet of the year book, src/ui/Jahrbuch.tsx). */
-const bildGesehen = () => { try { return Number(localStorage.getItem('3druckwerkbank:jahresbild')) || undefined; } catch { return undefined; } };
+/** The year whose picture was opened on this device (written by the sheet of the year book, src/ui/Jahrbuch.tsx). A note that
+ *  cannot be true on `now` (merkerGilt) does not count. */
+const BILD_GESEHEN = '3druckwerkbank:jahresbild';
+const merker = () => { try { return Number(localStorage.getItem(BILD_GESEHEN)) || undefined; } catch { return undefined; } };
+const bildGesehen = (now: Date) => { const jahr = merker(); return jahr !== undefined && merkerGilt(jahr, now) ? jahr : undefined; };
+/** Such a note is taken away where the sentence stands, or it would be true by the end of its year and silence the picture. */
+const raeumeMerker = () => { const jahr = merker(); if (jahr !== undefined && !merkerGilt(jahr, new Date())) try { localStorage.removeItem(BILD_GESEHEN); } catch { /* no storage: nothing to tidy */ } };
 
 function geheZu(z: Satzziel) {
   const s = useStore.getState();
@@ -30,6 +35,7 @@ export function Startsatz(p: { now: Date; className: string; ohneDruck?: boolean
 function Satzzeile({ now, className, ohneDruck }: { now: Date; className: string; ohneDruck?: boolean }) {
   const { prints, devices, spools, projects, tasks, reports } = useStore(useShallow((s) => ({ prints: s.prints, devices: s.devices, spools: s.spools, projects: s.projects, tasks: s.tasks, reports: s.reports })));
   const meldungen = useBambu().devices, minute = Math.floor(now.getTime() / 60_000);
+  useEffect(raeumeMerker, []);
   const satz = useMemo(() => {
     const t = new Date(minute * 60_000), offen = currentTasks(tasks, projects), tag = tagesAufgaben(offen, t), blick = rueckblick(t);
     const buch = blick ? yearbook({ projects, prints, reports }, t).find((b) => b.year === blick.year) : undefined;
@@ -40,7 +46,7 @@ function Satzzeile({ now, className, ohneDruck }: { now: Date; className: string
     for (const p of liveProjects(projects)) { const s = naechsterSchritt(p, tasks, wahr), x = s?.art === 'starten' && s.printId ? plan.get(s.printId) : undefined; if (x?.ready) starts.push({ name: x.job.name, projectId: p.id, grund: x.reason }); }
     const bereit = starts.find((x) => !x.grund) ?? starts[0];
     return startsatz({ prints, laeufe: lauf, projects, heute: tag.zeilen.filter((z) => z.lage === 'ueber' || z.lage === 'heute').map((z) => z.t), ueberfaellig: tag.ueber,
-      geschafft: tagGeschafft(offen, t), bereit, bildGesehen: bildGesehen(), jahr: buch, jahrestag: fund && fund.anlass !== 'Wiederentdecken' ? { projectId: fund.project.id, name: fund.project.name, anlass: fund.anlass } : undefined }, t, ohneDruck);
+      geschafft: tagGeschafft(offen, t), bereit, bildGesehen: bildGesehen(t), jahr: buch, jahrestag: fund && fund.anlass !== 'Wiederentdecken' ? { projectId: fund.project.id, name: fund.project.name, anlass: fund.anlass } : undefined }, t, ohneDruck);
   }, [prints, devices, spools, projects, tasks, reports, meldungen, minute, ohneDruck]);
   if (!satz) return null;
   return <button type="button" className={className} onClick={() => geheZu(satz.ziel)}><span>{satz.text}</span><IArrowR width={15} height={15} aria-hidden /></button>;

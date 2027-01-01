@@ -6,10 +6,12 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const server = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server');
-if (!fs.existsSync(path.join(server, 'node_modules', 'express'))) { console.log('übersprungen: server/node_modules fehlt (npm ci in server/)'); process.exit(0); }
+// (not "skipped": the runner counts exit 0 as passed, and then nothing here would have been checked)
+if (!fs.existsSync(path.join(server, 'node_modules', 'express'))) { console.error('server/node_modules fehlt: npm ci in server/'); process.exit(1); }
 const need = createRequire(path.join(server, 'index.js')); const express = need('express');
 const load = (f) => import(pathToFileURL(path.join(server, f)).href);
 const { mountFiles } = await load('files.js'); const { mountWorkshops } = await load('workshops.js'); const { addReport, MAX_PICTURE } = await load('bambu.js'); const { oneLine } = await load('text.js');
@@ -25,9 +27,9 @@ const fail = (status, message) => { throw Object.assign(new Error(message), { st
   mountFiles(api, { q: async () => [], one: async () => ({ id, workshop_id: 1, name: 'a.stl', mime: 'application/octet-stream', size: 20 * 1024 * 1024 }), requireUser: async () => ({ id: 1 }), fail, wrap, env: { FILES_DIR: dir }, here: dir, access: async () => ({ u: { id: 1 }, id: 1, role: 'owner' }), writeLimit() {}, oneMoreBody() {} });
   app.use('/api', api); const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const { port } = srv.address();
   for (let i = 0; i < 12; i++) await new Promise((done) => { const rq = http.get({ port, host: '127.0.0.1', path: `/api/files/${id}`, agent: false }, (res) => { res.once('data', () => { rq.destroy(); done(); }); res.on('error', () => {}); }); rq.on('error', () => {}); });
-  await wait(300); let open = 0;
-  if (fs.existsSync('/proc/self/fd')) for (const f of fs.readdirSync('/proc/self/fd')) { try { if (fs.readlinkSync(`/proc/self/fd/${f}`).startsWith(dir)) open += 1; } catch { /* closed meanwhile */ } }
-  ok('12 downloads broken off leave no file open', open === 0, `${open} open`);
+  await wait(300); let open = 0; const fds = '/proc/self/fd';
+  if (fs.existsSync(fds)) { for (const f of fs.readdirSync(fds)) { try { if (fs.readlinkSync(`${fds}/${f}`).startsWith(dir)) open += 1; } catch { /* closed meanwhile */ } } ok('12 downloads broken off leave no file open', open === 0, `${open} open`); }
+  else console.log('NOTE not checked: 12 downloads broken off leave no file open (no /proc on this system)');
   const whole = await fetch(`http://127.0.0.1:${port}/api/files/${id}`).then((r) => r.arrayBuffer()); ok('a whole download arrives whole', whole.byteLength === 20 * 1024 * 1024);
   srv.closeAllConnections(); srv.close(); fs.rmSync(dir, { recursive: true, force: true });
 }
@@ -75,7 +77,7 @@ ok('the reading direction cannot be turned in a name', oneLine('Rechnung\u202Efd
   const { mountBackup } = await load('sicherung.js'); const { Writable } = await import('node:stream'); const { mock } = await import('node:test');
   const run = async (perSecond, signedOut = false) => { // a reader who takes `perSecond`; how the download stands after 80 s
     const routes = new Map(); let member = true; const api = { get: (p, h) => routes.set(p, h), post: (p, h) => routes.set(p, h) };
-    const conn = { query: async () => [[]], execute: async () => [[]], release() {} };
+    const conn = { query: async () => [[]], execute: async () => [[]], beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release() {} };   // (the entries are read in a transaction: server/tx.js)
     mountBackup(api, { q: async () => [], one: async (sql) => (/COUNT/.test(sql) ? { n: 0, bytes: 0 } : { name: 'W' }), pool: { getConnection: async () => conn }, fail, wrap: (fn) => fn, access: async () => { if (!member) fail(401, 'weg'); return { u: { id: 1 }, id: 1 }; }, count: async () => 0, keyOf: () => 'k', tooMany: fail, freeIn: async () => 1, writeLimit() {}, files: { pathOf: () => null }, sha256: (s) => s, cookieOf: () => 'c', logError() {} });
     mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1_800_000_000_000 });
     try {
@@ -104,5 +106,13 @@ ok('the reading direction cannot be turned in a name', oneLine('Rechnung\u202Efd
   ok('the page shows entries whose fields are no text', page.includes('Ohne Namen') && page.includes('das Bild steht in werkstatt.json'), page.slice(0, 100));
   let turns = 0; const beat = setInterval(() => { turns += 1; }, 5); const zip = zipWriter(new Writable({ highWaterMark: 1e9, write: (_c, _e, done) => done() })); const t0 = Date.now(); while (Date.now() - t0 < 300) await zip.buffer('a.png', Buffer.alloc(70)); clearInterval(beat);
   ok('thousands of small entries let other requests in between', turns >= 5, `${turns} turns in 300 ms`);
+}
+
+// ---- this file never passes without having checked: next to a server folder without packages it fails and says what to do ----
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-ohne-')); fs.mkdirSync(path.join(dir, 'scripts')); fs.mkdirSync(path.join(dir, 'server'));
+  const copy = path.join(dir, 'scripts', 'server-schutz-test.mjs'); fs.copyFileSync(fileURLToPath(import.meta.url), copy);
+  const r = spawnSync(process.execPath, [copy], { encoding: 'utf8' }); fs.rmSync(dir, { recursive: true, force: true });
+  ok('without the packages of the server this test fails instead of passing unchecked', r.status === 1 && /npm ci in server\//.test(r.stderr) && !/^\s*OK\b/mi.test(r.stdout), `${r.status} ${r.stdout}${r.stderr}`);
 }
 console.log(bad ? `${bad} FAIL` : 'alles bestanden'); process.exit(bad ? 1 : 0);

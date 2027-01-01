@@ -80,4 +80,25 @@ for (const abend of [true, false]) {
     assert.equal(ersteSeite(vorgabe, abend, true, { ...wechsel, vorgabe: andere }), erste);
   }
 }
-console.log('OK 486 Profilkombinationen, sechs Inseln, Kartenwechsel, drei getrennte Plätze und Datenschutz');
+
+// ---- the row of a profile (src/ui/Designstudio.tsx): „Löschen“ must never turn into „Ja, löschen“ under the finger or the keyboard ----
+{
+  const { readFileSync } = await import('node:fs');
+  const quelle = readFileSync(new URL('../src/ui/Designstudio.tsx', import.meta.url), 'utf8');
+  const zeile = quelle.slice(quelle.indexOf('className="designstudio__aktionen"'), quelle.indexOf('export function Designstudio'));
+  const knoepfe = zeile.match(/<button\b[^>]*>/g) ?? [];
+  assert.equal(knoepfe.length, 6, 'the row has six buttons');
+  const keys = knoepfe.map(k => /\bkey=(?:"([^"]+)"|\{([^}]+)\})/.exec(k)?.slice(1).find(Boolean));
+  assert(keys.every(Boolean), 'every button of the row has a key of its own, else React keeps the pressed button and only changes its word: ' + JSON.stringify(keys));
+  assert.equal(new Set(keys).size, keys.length, 'no key twice: ' + JSON.stringify(keys));
+  assert(knoepfe.some(k => /key="abbrechen"/.test(k) && /\bautoFocus\b/.test(k)), 'the question puts the keyboard on „Abbrechen“');
+  assert(!knoepfe.some(k => /autoFocus/.test(k) && !/key="abbrechen"/.test(k)), 'no other button takes the focus by itself');
+  assert.match(quelle, /const ablegen = [^\n]*\n\s*if \(!zaehlt\(\)\) return;/, 'saving and deleting do not count in the first half second after the row changed');
+  assert.match(quelle, /btn--danger'[^\n]*\n?[^\n]*Ja, löschen/, '„Ja, löschen“ is marked as the dangerous one');
+  // (scripts/wasser/designprofile.mjs holds the clock still: with Date.now() the half second never passed and „Ja, löschen“ never counted)
+  const platz = quelle.slice(quelle.indexOf('function Profilplatz'), quelle.indexOf('export function Designstudio'));
+  assert(!/Date\.now\(/.test(platz) && /const zaehlt = [^\n]*performance\.now\(\)/.test(platz) && /const merke = [^\n]*performance\.now\(\)/.test(platz),
+    'the half second is measured with performance.now(), never with the clock of the device');
+  assert.match(platz, /key="anwenden"[^\n]*merke\(\)/, '„Anwenden“ goes away with its press too: the keyboard stays in the row');
+}
+console.log('OK 486 Profilkombinationen, sechs Inseln, Kartenwechsel, drei getrennte Plätze und Datenschutz · Profilzeile: eigene Knöpfe, Fokus auf „Abbrechen“');

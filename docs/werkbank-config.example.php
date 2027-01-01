@@ -3,8 +3,8 @@
 // Die Form ist ein PHP-Array, weil die Datei vom alten PHP-Weg stammt. Heute liest sie der Node-Server (server/index.js, loadConfig):
 // Er führt nichts aus, er liest nur die Paare 'schlüssel' => 'wert'. Umgebungsvariablen der Website haben Vorrang. Siehe docs/Login-Einrichtung.md.
 return [
-  'db_name' => 'u685288958_werkbank',
-  'db_user' => 'u685288958_werkbank',
+  'db_name' => 'NAME-DER-DATENBANK', // steht im hPanel unter „Datenbanken“ (Kontoname, Unterstrich, Name); nie ins Git
+  'db_user' => 'NAME-DES-DATENBANKNUTZERS',
   'db_pass' => 'HIER-DAS-DATENBANKPASSWORT',
   'app_secret' => 'ZUFAELLIGE-ZEICHENKETTE',
   'google_client_id' => '', // Web-Client-ID aus der Google Cloud Console, leer = Google-Knopf aus

@@ -46,7 +46,7 @@ const html = `<!DOCTYPE html>
 .marke__bild{width:52px;height:52px;border-radius:15px;flex:none}
 .marke__text{display:flex;flex-direction:column;gap:2px}
 .marke__name{font-family:'Fraunces',Georgia,serif;font-weight:600;font-size:24px;line-height:1.1;letter-spacing:-.01em}
-.marke__zeile{font-size:11px;font-weight:600;letter-spacing:.14em;color:var(--leise)}
+.marke__zeile{font-size:12px;font-weight:600;letter-spacing:.14em;color:var(--leise)}
 .gruss{margin:6px 0 0;font-family:'Caveat','Segoe Script',cursive;font-weight:600;font-size:40px;line-height:1.05;color:var(--tinte)}
 .rahmen--handy .gruss{font-size:34px;margin-top:2px}
 .lead{margin:0;font-size:15px;line-height:1.45;color:var(--leise)}

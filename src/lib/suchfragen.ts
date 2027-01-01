@@ -18,6 +18,7 @@ import { MATERIALWERTE, rat, vonMaterial, type Zweck } from './materialrat';
 import { trockenprofile } from './rollenform';
 import { freiGramm, imRegal } from './rollensuche';
 import { gehtAus, kurzeDauer, laeufe, wartungsTermine, type Meldung } from './tagwerk';
+import { fertigWann } from './weltsatz';
 import { draussenAntwort, luftAntwort } from './werkstattwetter';
 import { jetztWerte, regenAussicht } from './wetterlage';
 import { fastGleich, imStamm, stamm } from './wortnah';
@@ -148,8 +149,8 @@ export function antworten(w: Fragewelt, frage: string, now: number): Suchantwort
   if (mat && !rollen.length && hat(q, / (wieviel|wie viel|habe|hab|noch|wo|rest) /)) return [{ id: 'f-menge', title: `Kein ${name} im Regal`, ziel: { art: 'welt', welt: 'material' } }];
   // ---- how many projects, how many spools ----
   if (hat(q, / (wieviele?|viele?) /) && hat(q, / projekte? /) && nur(/^(wieviele?|projekte?|fertig\w*|abgeschlossen\w*|geschafft|offen\w*|laufen\w*|insgesamt|schon)$/)) {
-    const da = w.projects.filter((p) => !p.deletedAt && !p.isTemplate), zu = da.filter((p) => p.archivedAt), offen = da.length - zu.length, heuer = zu.filter((p) => new Date(p.archivedAt!).getFullYear() === tag.getFullYear()).length;
-    return hat(q, / (fertig\w*|abgeschlossen\w*|geschafft) /) ? [{ id: 'f-projekte', title: zu.length ? `${mehr(zu.length, 'Projekt', 'Projekte')} fertig` : 'Noch ist kein Projekt fertig', subtitle: zu.length ? (heuer ? `${heuer} davon in diesem Jahr` : 'in diesem Jahr noch keins') : undefined, ziel: { art: 'welt', welt: 'archiv' } }]
+    const da = w.projects.filter((p) => !p.deletedAt && !p.isTemplate), zu = da.filter((p) => p.archivedAt), offen = da.length - zu.length;
+    return hat(q, / (fertig\w*|abgeschlossen\w*|geschafft) /) ? [{ id: 'f-projekte', title: zu.length ? `${mehr(zu.length, 'Projekt', 'Projekte')} fertig` : 'Noch ist kein Projekt fertig', subtitle: zu.length ? fertigWann(zu.map((p) => p.archivedAt!), tag, String) : undefined, ziel: { art: 'welt', welt: 'archiv' } }]
       : [{ id: 'f-projekte', title: offen ? `${mehr(offen, 'Projekt', 'Projekte')} auf der Werkbank` : 'Kein Projekt auf der Werkbank', subtitle: zu.length ? `${zu.length} fertig im Archiv` : undefined, ziel: { art: 'welt', welt: 'projekte' } }];
   }
   if (hat(q, / (wieviele?|viele?) /) && hat(q, / (rollen?|spulen?) /) && nur(/^(wieviele?|rollen?|spulen?|filament|regal|insgesamt|material)$/))

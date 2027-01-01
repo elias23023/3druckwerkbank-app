@@ -76,8 +76,10 @@ Whether a start is WISE (spool short, maintenance) is not refused: the reason is
 - `ergebnisVon(pr)` → `'erfolg'|'nacharbeit'|'fehldruck'|'abgebrochen'`; `druckMinuten(pr)` → minutes (0 = nobody knows); grams per spool: `teileVon(pr).map((x) => x.used)`.
 - Before saving: `vorschau(pr, korrigiert(pr, a), { spools, devices })`, for removing `vorschau(pr, undefined, { spools, devices })`, for a past print `vorschau(undefined, nachgetragen(n, 'x'), lager)`;
   then `vorschauSaetze(v, spools, devices, { grams: fmtGrams, dauer: (m) => fmtDuration(m) })` → `string[]` ("PLA Rot: 40 g zurück", "PLA Rot bleibt, wie sie ist: Der Rest wurde nach dem Druck neu eingetragen."). Empty = no spool and no hours move.
+- A job of the Bambu cloud becomes an imported print only through `druckAusAuftrag` (`lib/unbekannterDruck`): end and time as the cloud names them (the time else end minus start), a result only where the cloud says one. Nothing is made up; a job without an end or a time is not taken over.
 - `abgebucht(pr)`: did it take grams and hours? An imported print did not, until somebody ticks "Von der Rolle abziehen" (`correctPrint(id, { abziehen: true })`); until then the life of the spool shows it without counting it (`nichtAbgezogen`), the need of the project counts it (the thing is printed).
 - **When grams left a spool** says `wegAm(pr, part)` (`druckteile`): the change of the spool, else the END of the print, never the moment of the booking. A rest weighed after that contains them already, also when the print is booked the morning after.
+- A rest set WHILE the print runs does not contain it: the booking takes all its grams off that number. So the Bambu sync leaves the rest of a spool alone while a running print takes from it (`imDruck`, `lib/bambuRollen`).
 - **What a print gave its printer** says `gutschrift(pr)`: with `takenAt` end minus start, for a print of the old version its estimate (its `finishedAt` is the moment of the booking). Never subtract `finishedAt − startedAt` by hand.
 - `over` is a debt of the print that found the spool empty: grams that come back to the spool pay it first (`Buchung.andere` holds those prints; `setzeDruck` writes them).
 - A step of the project falls back only if no other print stands for it (`zurueckNach` in `lib/buchung`).
@@ -90,7 +92,7 @@ Whether a start is WISE (spool short, maintenance) is not refused: the reason is
 With reasons given the store leaves no task "Ursache prüfen".
 
 ## 6. Input and words
-- `lib/zahl`: `dauer(text)` → minutes or undefined; understands `3h24`, `3:24`, `204`, `3 h 24 min`, `1,5 h`, `3 24`, `3.24`, `½ h`, `3 h und 24 min`; `1,5` alone is an hour and a half. More than `DAUER_HOECHSTENS` (30 days) is `zuLang(min)`: say it, never store it (the store refuses it, `normalizeState` cuts it). `dauerText(min)` → "3 h 24 min" (into the field on blur).
+- `lib/zahl`: `dauer(text)` → minutes or undefined; understands `3h24`, `3:24`, `204`, `3 h 24 min`, `1,5 h`, `3 24`, `3.24`, `½ h`, `3 h und 24 min`, `45s`; `1,5` alone is an hour and a half. A number without a unit is minutes and stands at the end; seconds alone are seconds (at least one minute), never minutes. More than `DAUER_HOECHSTENS` (30 days) is `zuLang(min)`: say it, never store it (the store refuses it, `normalizeState` cuts it). `dauerText(min)` → "3 h 24 min" (into the field on blur).
 - `lib/format`: `wann(iso, now)` → "heute 14:05", "gestern 22:00", "am 28.12. um 22:00", '–'. For every moment that may not be today ("Start gestern 22:00").
 
 ## 7. Rules

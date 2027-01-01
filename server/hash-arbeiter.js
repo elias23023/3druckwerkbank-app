@@ -9,3 +9,5 @@ parentPort?.on('message', ({ n, what, pw, arg }) => {
   try { parentPort.postMessage({ n, out: what === 'hash' ? bcrypt.hashSync(pw, arg) : bcrypt.compareSync(pw, arg) }); }
   catch { parentPort.postMessage({ n, bad: true }); } // no message text: it could carry the input
 });
+// loaded and listening: from here on a fault of this thread belongs to the input it computes (see makeHasher)
+parentPort?.postMessage({ ready: true });

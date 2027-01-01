@@ -27,6 +27,7 @@ import { heuteErledigt, kindWort, tagesAufgaben, tagessatz, verschiebbar, type A
 import { laufsatz } from '../lib/startsatz';
 import { jetztWerte, regenAussicht, standText } from '../lib/wetterlage';
 import type { Device, PrintJob, Project, Task } from '../types';
+import { jetzigeRolle } from '../lib/druckteile.ts';
 
 /** One open task: the tick, the title (it opens the task list of its project), where it belongs and when it is due, "Auf morgen"
  *  (not for a drying: its hour is the end of the drying on the spool, not a plan). */
@@ -160,7 +161,7 @@ export function Heute() {
             <div className="grow col" style={{ gap: 4 }}>
               <div className="row row--between"><b className="small ellipsis">{name}</b><b className="zahl-gross">{fmtNum(pct)} %</b></div>
               <Progress value={pct} />
-              <span className="xs muted ellipsis">{[stand, devices.find((d) => d.id === printerId)?.name, print ? spools.find((s) => s.id === print.spoolId)?.label ?? pname(print.projectId) : ''].filter((x) => !!x && x !== name).join(' · ')}</span>
+              <span className="xs muted ellipsis">{[stand, devices.find((d) => d.id === printerId)?.name, print ? spools.find((s) => s.id === jetzigeRolle(print))?.label ?? pname(print.projectId) : ''].filter((x) => !!x && x !== name).join(' · ')}</span>
             </div>
           </div>
         ))}

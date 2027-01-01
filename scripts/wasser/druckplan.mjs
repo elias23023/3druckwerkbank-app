@@ -59,7 +59,7 @@ async function check(width, height) {
     });
     await page.goto(origin.origin + '/#/druck');
     await page.waitForFunction(() => !!localStorage.getItem('3druckwerkbank:v1'));
-    const root = page.locator(width === 390 ? '.druckplan' : '.dp-panel');   // (in the world the choice "Plan, Historie" stands in the head of the field)
+    const root = page.locator(width === 390 ? '.druckplan' : '.dp-panel');   // (in the world the choice "Plan, Verlauf" stands in the head of the field)
     const button = name => root.getByRole('button', { name, exact: true });
     const select = name => root.getByRole('combobox', { name, exact: true });
     const row = name => root.locator('.dp-job').filter({ hasText: name });
@@ -101,7 +101,7 @@ async function check(width, height) {
       ['Halter', 'Leuchte']);
     assert.deepEqual(saved.filter(p => p.status === 'läuft').map(p => p.name), ['Sockel']);
 
-    await button('Historie').click();
+    await button('Verlauf').click();
     await size();
     assert.equal(await history.count(), 2);
     assert.match(await root.locator('.dp-summary').innerText(), /50 %/);
