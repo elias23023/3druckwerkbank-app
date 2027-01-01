@@ -1,5 +1,7 @@
 # Der Abend des Umstiegs: vom laufenden auf den neuen Stand
 
+**Zweiter Umstieg am 1. Jänner 2027, 23:46 Uhr Wien, von `733f952` auf `a075b45`.** Davor: Baustelle auf demselben Stand geprüft, Probe `umstieg-probe.sh 733f952` (alles gut). Eine frische Sicherung ließ Hostinger nicht zu (eine von Hand je Tag; es gilt die von 17:25 Uhr). Danach: `bereit`, `private` und `mail` wahr, `baustelle-pruefen.mjs --ohne-konto` bestanden samt der zwei Zeilen zur Herkunft, Protokoll ohne Fehler und ohne „note datenbank“, keine gemeldeten Paketlücken.
+
 **Vollzogen am 1. Jänner 2027, 17:30 Uhr Wien, auf `733f952`.** Davor: Probe mit `umstieg-probe.sh e18af30` (alles gut), Sicherung des ganzen Kontos bei Hostinger um 17:25 Uhr (Dateien und beide Datenbanken), Rückweg-Archiv bei Hostinger neben der Seite abgelegt. Danach: `bereit`, `private` und `mail` wahr, `baustelle-pruefen.mjs --ohne-konto` bestanden, Protokoll ohne Fehler, keine gemeldeten Paketlücken. Nicht geprüft: Anmeldung und echte Daten, das macht der Eigentümer. Das Blatt bleibt als Vorlage für den nächsten Umstieg. Der alte Stand ist dann `733f952`, auch für Probe und Rückweg. Bis dahin bleibt `e18af30-rueckweg.zip` der Rückweg von `733f952`.
 
 Die Zahlen und alles mit (G) stammen vom ersten Umstieg. Geprobt am 31.12. auf dieser Maschine: e18af30 mit eigener Datenbank, privatem Modus und Ordnern wie bei Hostinger, darauf 3645ccb.

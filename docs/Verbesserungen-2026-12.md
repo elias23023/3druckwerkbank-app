@@ -7,6 +7,15 @@ Die Liste darunter ist der Stand vom 13. Dezember. Fast alles davon ist gebaut.
 **Erledigt:** C1 bis C10, D1 bis D7, D9 bis D12, E1 bis E7, E9, E10, F1 bis F7, F9 (Datei-Eingaben), F11, F12, G1 bis G10, H1, H2 (Hauptseite umgestellt am 1. 1. 2027), H7, dazu die Punkte aus Abschnitt 6.
 **Hat sich erledigt:** D8 (es gibt keine Tropfen mehr am Handy), F10 (die App rendert nicht mehr jede Sekunde).
 
+**Gegenprüfung vom 1. Jänner 2027** (ein zweites Modell las die Arbeit der letzten drei Tage): 49 bestätigte Funde, 45 behoben, dazu 21 Verbesserungen aus vier Sichtungen (Sicherheit, Tempo, Bedienung, Datum). Seit 1. 1., 23:46 Uhr auf der Hauptseite (`a075b45`).
+
+**Fragen an den Eigentümer aus der Gegenprüfung:**
+- Inselnamen auf der fließenden Startseite fallen in schmalen Fenstern unter 12 px: Glastafel lassen oder dort das Holzschild nehmen?
+- Ein eingebettetes Bild in einem unbekannten Format (TIFF, JPEG XL) unter dem Namen PNG nimmt der Server an, ohne seine Maße zu kennen: streng ablehnen oder lassen?
+- `.hostinger/site.json` liegt im Git und nennt den Kontonamen bei Hostinger: aus dem Git nehmen?
+- Soll die Szene am Schreibtisch hinter einem offenen Bogen ruhen (eine Regel), oder weiterlaufen wie jetzt?
+- Hauptskript: 197,5 von 200 kB. Der nächste größere Baustein braucht vorher Platz.
+
 **Offen:**
 - F8: ein einziger Lauf des Formatierers, ganz am Ende einer Runde, in einem eigenen Commit.
 - F9, zweiter Teil: strengere Schalter für TypeScript.
