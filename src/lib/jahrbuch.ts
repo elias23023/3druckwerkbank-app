@@ -8,6 +8,12 @@ type Source = {
   stunden?: (print: PrintJob) => number;
 };
 
+/**
+ * What counts as a print of a year, wherever a year is counted (the year book, the search): it has ended and was not called off, it is
+ * not ignored, and its project does not lie in the bin.
+ */
+export const zaehltMit = (print: PrintJob, project: Pick<Project, 'deletedAt'> | undefined): boolean => !print.ignored && (print.status === 'fertig' || print.status === 'fehlgeschlagen') && !project?.deletedAt;
+
 interface Moment {
   at: number;
   title: string;
@@ -125,9 +131,8 @@ export function yearbook(source: Source, now: Date): Chapter[] {
   for (const [year, moment] of firstProjects) chapters.get(year)!.moments.push(moment);
 
   const finished = source.prints.flatMap(print => {
-    if (print.ignored || (print.status !== 'fertig' && print.status !== 'fehlgeschlagen')) return [];
     const project = print.projectId ? projects.get(print.projectId) : undefined;
-    if (project?.deletedAt) return [];
+    if (!zaehltMit(print, project)) return [];
     const at = time(print.finishedAt);
     return at === undefined ? [] : [{ at, print, project }];
   }).sort((a, b) => a.at - b.at);

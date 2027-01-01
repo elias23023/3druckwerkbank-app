@@ -2,6 +2,7 @@ import { fuell } from '../ui/lichtspur';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, availableGrams } from '../store';
 import { Sheet } from '../ui/Sheet';
+import { Sofortwahl } from '../ui/Sofortwahl';
 import { Field, Seg } from '../ui/Glass';
 import { AREAS, PROJECT_TYPES, MILESTONE_TEMPLATES, type LibraryIsland, type Project } from '../types';
 import { id, nowIso, fmtGrams, fmtNum } from '../lib/format';
@@ -242,7 +243,7 @@ export function ProjektForm({ projectId, titel }: { projectId?: string; titel?: 
       ) : null}
 
       {(step === 2 || existing) ? (
-        <Field label="Projektart (genau eine)">
+        <Field label="Projektart">
           <div className="tiles">{(showAll ? PROJECT_TYPES : PROJECT_TYPES.slice(0, 6)).map((t) => <button key={t} type="button" aria-pressed={d.type === t} className={`tile${d.type === t ? ' on' : ''}`} onClick={() => upd({ type: t, customType: undefined })}><b>{t}</b><small>{TYPE_HINT[t]}</small></button>)}</div>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
             {!showAll ? <button className="btn btn--sm btn--ghost" onClick={() => setShowAll(true)}>Weitere Arten</button> : null}
@@ -315,7 +316,7 @@ export function ProjektForm({ projectId, titel }: { projectId?: string; titel?: 
                 <div key={sp.id} className="row small"><span className="swatch" style={{ background: sp.colorHex, width: 14, height: 14 }} /><span className="grow ellipsis">{sp.label}{sp.emptiedAt ? ' (aufgebraucht)' : ''}</span><input className="input pf-bedarf__zahl" type="number" inputMode="numeric" min={0} data-rolle={sp.id} aria-label={`Bedarf ${sp.label} in Gramm`} value={r?.grams ?? ''} placeholder="0" onChange={(e) => { const g = Number(e.target.value); upd({ requiredSpools: g > 0 ? (r ? d.requiredSpools.map((x) => (x.spoolId === sp.id ? { ...x, grams: g } : x)) : [...d.requiredSpools, { spoolId: sp.id, grams: g }]) : d.requiredSpools.filter((x) => x.spoolId !== sp.id) }); }} /><span className="xs muted">g</span></div>
               ); })}
             </div>
-            {bedarfRest.length ? <select className="select" aria-label="Rolle hinzufügen" value="" onChange={(e) => { const sid = e.target.value; if (!sid) return; bedarfNeu.current = sid; setBedarfZeilen((z) => (z.includes(sid) ? z : [...z, sid])); }}><option value="">Rolle hinzufügen …</option>{bedarfRest.map((sp) => <option key={sp.id} value={sp.id}>{sp.label} · {fmtGrams(availableGrams(sp))} frei</option>)}</select> : null}
+            {bedarfRest.length ? <Sofortwahl className="select" aria-label="Rolle hinzufügen" value="" onWahl={(sid) => { if (!sid) return; bedarfNeu.current = sid; setBedarfZeilen((z) => (z.includes(sid) ? z : [...z, sid])); }}><option value="">Rolle hinzufügen …</option>{bedarfRest.map((sp) => <option key={sp.id} value={sp.id}>{sp.label} · {fmtGrams(availableGrams(sp))} frei</option>)}</Sofortwahl> : null}
           </Field>
           <details>
             <summary className="small muted" style={{ cursor: 'pointer' }}>Weitere Details (Priorität, Schwierigkeit, Termine)</summary>

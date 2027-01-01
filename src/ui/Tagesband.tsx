@@ -197,10 +197,10 @@ export function TerminKnopf({ className = '' }: { className?: string }) {
 
 export function Tagesfeld({ now, b }: { now: Date; b: Band }) {
   const [ref, w, f] = useBreite('feld'); const { openSheet, toggleMaintenance, tickTermin } = useStore(useShallow((s) => ({ openSheet: s.openSheet, toggleMaintenance: s.toggleMaintenance, tickTermin: s.tickTermin })));
-  const { prints, devices, spools, projects, appointments } = useStore(useShallow((s) => ({ prints: s.prints, devices: s.devices, spools: s.spools, projects: s.projects, appointments: s.appointments })));
+  const { prints, devices, spools, tasks, projects, appointments } = useStore(useShallow((s) => ({ prints: s.prints, devices: s.devices, spools: s.spools, tasks: s.tasks, projects: s.projects, appointments: s.appointments })));
   const minute = Math.floor(now.getTime() / 60_000);
   // the next print that cannot start because its spool is too short: a warning, so it stands beside the hours, and only then
-  const mangel = useMemo(() => druckplan({ prints, devices, spools }, minute * 60_000).queue.filter((q) => rolleWaehlen(q.reason)), [prints, devices, spools, minute]);
+  const mangel = useMemo(() => druckplan({ prints, devices, spools, tasks }, minute * 60_000).queue.filter((q) => rolleWaehlen(q.reason)), [prints, devices, spools, tasks, minute]);
   const a = useMemo(() => legeAus(b.punkte, w, (i) => wortweite(b.punkte[i], f)), [b, w, f]);
   const platz = new Map(a.plaetze.map((p) => [p.key, p])), ohne = b.punkte.filter((p) => a.ohne.includes(p.key));
   const terminProjekt = (aid: string) => { const pid = appointments.find((x) => x.id === aid)?.projectId; return pid ? projects.find((p) => p.id === pid && !p.deletedAt)?.name : undefined; };

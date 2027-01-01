@@ -1,5 +1,5 @@
 import type { HistoryType, PrintJob, Project, Task } from '../types';
-import { verlaufszeile } from './buchung';
+import { verlaufszeile, zeilentitel } from './buchung';
 import { grundWorte, notizVon } from './druckgrund';
 import { fmtGrams, fold, resultLabel } from './format';
 
@@ -30,9 +30,9 @@ export function projektverlauf(p: Project, tasks: readonly Task[], prints: reado
   const items: Verlaufspunkt[] = [];
   const byTitle = new Map<string, Verlaufspunkt[]>();
   for (const h of p.history) {
-    const print = h.type === 'druck' || (h.type === 'fehler' && text(h.title).startsWith('Druck Fehldruck: '));
+    const titel = zeilentitel(text(h.title)), print = h.type === 'druck' || (h.type === 'fehler' && titel.startsWith('Fehldruck: '));
     const item: Verlaufspunkt = {
-      key: 'h-' + h.id, at: datum(h.at), type: h.type, title: text(h.title), detail: text(h.detail),
+      key: 'h-' + h.id, at: datum(h.at), type: h.type, title: titel, detail: text(h.detail),
       label: Object.hasOwn(label, h.type) ? label[h.type] : 'Projekt',
       filter: print ? 'drucke' : h.type === 'notiz' || h.type === 'erfahrung' ? 'notizen' : undefined,
     };
@@ -82,8 +82,6 @@ export function projektverlauf(p: Project, tasks: readonly Task[], prints: reado
       detail: [status, grundWorte(pr), grams, notizVon(pr)].filter(Boolean).join(' · '),
     });
   }
-  // "Druck Fehldruck: …" is how the line is stored and paired; read, it says it once
-  for (const h of items) if (h.type === 'fehler' && h.title.startsWith('Druck Fehldruck: ')) h.title = h.title.slice(6);
   // the pictures stand on the day they were taken: with them the diary tells how the part came to be
   for (const f of p.files ?? []) if (f.dataUrl) items.push({ key: 'f-' + f.id, at: datum(f.createdAt), type: 'bild', label: f.kind === 'skizze' ? 'Skizze' : 'Foto', title: f.name, bild: f.dataUrl });
   return items.sort((a, b) => zeit(b) - zeit(a));

@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null },
   optimizeDeps: { noDiscovery: true } });
 try {
-  const { druckplan, druckhistorie, fensterText, druckenergie, hauptdruck, hauptstand, startknopf, WARTUNG_UEBER } = await vite.ssrLoadModule('/src/lib/druckplan.ts');
+  const { druckplan, druckhistorie, fensterText, druckenergie, hauptdruck, hauptstand, startknopf, stromzeile, WARTUNG_UEBER } = await vite.ssrLoadModule('/src/lib/druckplan.ts');
   const { makeEmptySeed, makeSeed } = await vite.ssrLoadModule('/src/seed.ts');
   const now = +new Date(2026, 11, 17, 23, 40);
   const at = min => now + min * 60_000;
@@ -132,6 +132,8 @@ try {
     { job: { printerId: 'a', estimatedMinutes: 600, status: 'abgebrochen' }, result: 'abgebrochen' }, { job: { printerId: 'a', estimatedMinutes: NaN }, result: 'erfolg' }];
   assert.equal(druckenergie(rows, [{ id: 'a', wattage: 120 }], 100), 0.17);
   assert.equal(druckenergie([], [], 100), 0);
+  // (ausdauer-7) one meter reading never stands for the prints nobody measured
+  assert.equal(stromzeile(103, 0.7, 0.2).replace(/\u00a0/g, ' '), '≈ 103,00 kWh · ≈ € 20,60 Strom · 0,70 kWh am Zähler gemessen'); assert.equal(stromzeile(0, 0, 0.2), ''); assert.match(stromzeile(1, 0, 0.2), /^≈ 1,00 kWh · ≈ [^·]+ Strom$/); assert.equal(stromzeile(0, 0.7, 0.2), '0,70 kWh am Zähler gemessen');
   assert.equal(druckenergie(rows.slice(0, 1), [{ id: 'a' }], 90), 0.09);
   // (round 3, fix) a print that failed after a quarter of its time, and a cancelled one that ran half an hour, count the hours they ran
   const kurz = [{ job: { printerId: 'a', estimatedMinutes: 240, status: 'fehlgeschlagen', startedAt: iso(-200), finishedAt: iso(-140) }, result: 'fehldruck' },
@@ -154,6 +156,15 @@ try {
   // (round 3, fix) the start button is heavy only for a clean start while no result waits; a start against a warning is plain
   assert.deepEqual(startknopf({ ready: true }), { primary: true, text: 'Start eintragen' });
   assert.deepEqual(startknopf({ ready: true, reason: WARTUNG_UEBER }), { primary: false, text: 'Start trotzdem eintragen' });
+  // a spool in the dryer: said, no heavy button, planned from the end of the drying; over, done or another spool: nothing
+  const nass = [{ id: 't', kind: 'trocknung', spoolId: 'rot', due: iso(60), done: false }], rollen = [{ ...spools[0], label: 'PLA Rot' }, spools[1]];
+  const feucht = plan([a, b], { tasks: nass, spools: rollen }).queue;
+  assert.deepEqual([feucht[0].ready, feucht[0].reason, feucht[0].window], [true, 'PLA Rot trocknet noch bis morgen 00:40', interval(60, 80)]);
+  assert.deepEqual(startknopf(feucht[0]), { primary: false, text: 'Start trotzdem eintragen' });
+  assert.deepEqual([feucht[1].reason, feucht[1].window], [undefined, interval(0, 20)], 'another spool on another printer starts as before');
+  for (const t of [{ ...nass[0], done: true }, { ...nass[0], skipped: true }, { ...nass[0], due: iso(-5) }, { ...nass[0], due: undefined }]) assert.deepEqual(plan([a], { tasks: [t], spools: rollen }).queue[0], plan([a], { spools: rollen }).queue[0]);
+  const hinterher = plan([{ ...run, estimatedMinutes: 100 }, a], { tasks: nass, spools: rollen }).queue[0];
+  assert.deepEqual([hinterher.ready, hinterher.reason, hinterher.window], [false, undefined, interval(90, 110)], 'dry before the printer is free: nothing to say');
   assert.deepEqual(startknopf({ ready: true, reason: 'Keine Rolle zugeordnet' }), { primary: false, text: 'Start eintragen' });
   assert.deepEqual(startknopf({ ready: true }, 1), { primary: false, text: 'Start eintragen' });
   assert.deepEqual(startknopf({ ready: false, reason: 'Drucker offline' }), { primary: false, text: 'Start eintragen' });

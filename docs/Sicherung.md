@@ -121,7 +121,15 @@ Cache leeren). Die Datenbank bleibt dann, wie sie ist.
    die Datei da sein, bevor der Server startet.
 6. Datenbank zurückspielen. Der Dump legt jede Tabelle neu an und ersetzt die vorhandene:
    `gunzip -c <Zuhause>/werkbank-sicherung/db-<Datum>.sql.gz | mysql --defaults-extra-file=<Zuhause>/werkbank-sicherung/datenbank.cnf NAME-DER-DATENBANK`
-7. Server starten.
+7. In derselben Datenbank, vor dem Start:
+   ```sql
+   DELETE FROM sessions; DELETE FROM resets; DELETE FROM pending; DELETE FROM second_tickets;
+   UPDATE workshops SET tidied_rev = rev + 1000000, rev = rev + 1000000;
+   ```
+   Die erste Zeile beendet Anmeldungen und Links, die mit der Sicherung wiederkämen, auch solche, die inzwischen abgemeldet
+   waren. Die zweite sagt jedem offenen Browser, dass er alles neu laden muss. Ein Passwort, das nach der Sicherung geändert
+   wurde, gilt wieder in der alten Fassung: neu setzen.
+8. Server starten.
 
 ## Danach prüfen
 
@@ -131,8 +139,7 @@ Cache leeren). Die Datenbank bleibt dann, wie sie ist.
 - Anmelden. Die Werkstatt ist da, ein Projekt mit Fotos zeigt seine Fotos.
 - Die Bambu-Anbindung im Konto-Bogen zeigt wieder die Drucker. Verlangt sie eine neue Anmeldung, passt `app_secret` nicht zur
   Datenbank, oder der Zugang bei Bambu ist inzwischen abgelaufen.
-- Auf jedem Gerät, das die Werkstatt offen hatte: abmelden und wieder anmelden. Ob das in jedem Fall genügt, ist nicht geprüft
-  (siehe „Noch offen“).
+- Auf jedem Gerät neu anmelden.
 
 ## Noch offen
 

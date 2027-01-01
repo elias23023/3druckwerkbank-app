@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { Sheet } from '../ui/Sheet';
+import { Sofortwahl } from '../ui/Sofortwahl';
 import { Filamentrolle, Rollendetail, Rollenfront, Rollenqr } from '../ui/Filamentrolle';
 import { Fachreihe, type Fachziel } from '../ui/Fachwahl';
 import { druckwort } from '../ui/Rollenleben';
 import { Field } from '../ui/Glass';
 import { COLOR_REFS, DRYING_PROFILES, type Spool } from '../types';
-import { id, nowIso, fmtDate, fmtDuration, fmtGrams, fmtNum, fmtTime, mehr, resultLabel } from '../lib/format';
+import { id, nowIso, fmtDate, fmtDuration, fmtEur, fmtGrams, fmtNum, fmtTime, mehr, resultLabel } from '../lib/format';
 import { ISpool, ITrash } from '../ui/Icons';
 import { Zahlfeld } from '../ui/Zahlfeld';
 import { zahl } from '../lib/zahl';
@@ -56,7 +57,7 @@ function Mehrangaben({ d, upd, name }: { d: Spool; upd: Aendern; /** what the sp
   return <>
     <Field label="Bezeichnung"><input className="input" value={d.label} maxLength={120} onChange={(e) => upd({ label: e.target.value })} placeholder={name} />{!d.label.trim() ? <span className="xs muted">Leer heißt die Rolle „{name}“.</span> : null}</Field>
     <div className="grid2">
-      <Field label="Farbe von Bambu Lab"><select className="select" value="" onChange={(e) => { const c = COLOR_REFS.find((x) => x.name === e.target.value); if (c) upd({ colorHex: c.hex.toLowerCase(), colorName: c.name, material: c.material }); }}><option value="">wählen …</option>{COLOR_REFS.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}</select></Field>
+      <Field label="Farbe von Bambu Lab"><Sofortwahl className="select" value="" onWahl={(wert) => { const c = COLOR_REFS.find((x) => x.name === wert); if (c) upd({ colorHex: c.hex.toLowerCase(), colorName: c.name, material: c.material }); }}><option value="">wählen …</option>{COLOR_REFS.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}</Sofortwahl></Field>
       <Field label="Geöffnet am"><input className="input" type="date" value={d.openedAt ? d.openedAt.slice(0, 10) : ''} onChange={(e) => upd({ openedAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })} /></Field>
     </div>
     <Field label="Druckprofil"><input className="input" value={d.profile ?? ''} onChange={(e) => upd({ profile: e.target.value })} placeholder="z. B. PETG 0,2 mm, 240 °C" /></Field>
@@ -65,12 +66,12 @@ function Mehrangaben({ d, upd, name }: { d: Spool; upd: Aendern; /** what the sp
   </>;
 }
 
-/** Maker, price, weight and rest. The makers of the workshop are offered while typing. */
-function Kaufangaben({ d, upd }: { d: Spool; upd: Aendern }) {
+/** Maker, price, weight and rest. The makers of the workshop are offered while typing. `wieZuletzt`: nobody typed this one, it comes from the spool before. */
+function Kaufangaben({ d, upd, wieZuletzt }: { d: Spool; upd: Aendern; wieZuletzt?: (feld: 'brand' | 'price') => boolean }) {
   const spools = useStore((s) => s.spools); const vorschlaege = useMemo(() => [...new Set([...marken(spools), ...MARKEN])], [spools]);
   return <div className="grid2">
-    <Field label="Marke"><input className="input" list="rolle-marken" value={d.brand} maxLength={80} onChange={(e) => upd({ brand: e.target.value })} /><datalist id="rolle-marken">{vorschlaege.map((m) => <option key={m} value={m} />)}</datalist></Field>
-    <Field label="Preis (€)"><Zahlfeld step="0.1" min={0} value={d.price} onChange={(n) => upd({ price: n })} /></Field>
+    <Field label="Marke" neben={d.brand && wieZuletzt?.('brand') ? 'wie zuletzt' : undefined}><input className="input" list="rolle-marken" value={d.brand} maxLength={80} onChange={(e) => upd({ brand: e.target.value })} /><datalist id="rolle-marken">{vorschlaege.map((m) => <option key={m} value={m} />)}</datalist></Field>
+    <Field label="Preis (€)" neben={d.price !== undefined && wieZuletzt?.('price') ? 'wie zuletzt' : undefined}><Zahlfeld step="0.1" min={0} value={d.price} onChange={(n) => upd({ price: n })} /></Field>
     <Field label="Gewicht neu (g)"><Zahlfeld min={1} value={d.initialGrams} leer={0} onChange={(n) => upd({ initialGrams: n ?? 0 })} /></Field>
     <Field label="Noch drauf (g)"><Zahlfeld min={0} value={d.remainingGrams} leer={0} onChange={(n) => upd({ remainingGrams: n ?? 0 })} /></Field>
   </div>;
@@ -96,7 +97,13 @@ function NeueRolle({ fach: zuerst }: { fach?: Fachziel }) {
   const [fach, setFach] = useState<Fachziel | undefined>(zuerst);
   const [neu, setNeu] = useState<Spool[]>([]);            // entered since the form opened, shown in its head
   const restHand = useRef(false), oben = useRef<HTMLDivElement>(null);
-  const upd: Aendern = (p) => { if ('remainingGrams' in p) restHand.current = true; setD((x) => ({ ...x, ...p, ...('initialGrams' in p && !restHand.current ? { remainingGrams: p.initialGrams } : {}) })); };
+  const hand = useRef(new Set<string>());                 // maker, price, weight: what was typed stays when another material is chosen, what came from the spool before changes with it
+  const upd: Aendern = (p) => {
+    if ('remainingGrams' in p) restHand.current = true; for (const k of Object.keys(p)) hand.current.add(k);
+    const v = p.material !== undefined && p.material !== d.material ? rollenvorschlag(spools, p.material) : undefined;
+    const mit: Partial<Spool> = v ? { ...Object.fromEntries((['brand', 'price', 'initialGrams'] as const).filter((k) => !hand.current.has(k)).map((k) => [k, v[k]])), ...p } : p;
+    setD((x) => ({ ...x, ...mit, ...('initialGrams' in mit && !restHand.current ? { remainingGrams: mit.initialGrams } : {}) }));
+  };
   const name = eigenerName(rollenname(d.material, d.colorName, d.colorHex), spools), label = d.label.trim() || name;
   const farbig = !!d.colorHex, fehlt = !d.material.trim() ? 'Welches Material?' : !farbig && !d.colorName.trim() && !d.label.trim() ? 'Tippe eine Farbe an.' : '';
   const save = (noch: boolean) => {
@@ -114,7 +121,7 @@ function NeueRolle({ fach: zuerst }: { fach?: Fachziel }) {
     // the next one: same material, maker, price, weight and place, its colour is asked again. Only a form opened FOR a slot goes on with the next empty one: a spool never lands in the AMS unasked
     const st = useStore.getState(), ams = fach && st.devices.find((x) => x.id === fach.deviceId)?.slots, frei = ams?.find((x) => x.index > (fach?.index ?? 0) && !x.spoolId) ?? ams?.find((x) => !x.spoolId);
     setFach(zuerst && fach && frei ? { deviceId: fach.deviceId, index: frei.index } : undefined);
-    restHand.current = false; setNeu((n) => [...n, rolle]); setD(leereRolle([...spools, rolle], rolle.location));
+    restHand.current = false; hand.current.clear(); setNeu((n) => [...n, rolle]); setD(leereRolle([...spools, rolle], rolle.location));
     oben.current?.closest('.sheet__body')?.scrollTo({ top: 0 }); oben.current?.parentElement?.querySelector<HTMLElement>('.farbkachel')?.focus({ preventScroll: true });
   };
   const bild = { ...d, colorHex: d.colorHex || OHNE_FARBE, remainingGrams: farbig ? d.remainingGrams : 0 };
@@ -124,14 +131,14 @@ function NeueRolle({ fach: zuerst }: { fach?: Fachziel }) {
       foot={<>{fehlt && neu.length ? <button className="btn btn--primary" onClick={closeSheet}>Fertig</button> : <button className="btn btn--primary" disabled={!!fehlt} aria-describedby={fehlt ? 'rolle-fehlt' : undefined} onClick={() => save(false)}>Speichern</button>}<button className="btn" disabled={!!fehlt} aria-describedby={fehlt ? 'rolle-fehlt' : undefined} onClick={() => save(true)}>Speichern und noch eine</button>{neu.length ? null : <button className="btn btn--ghost rolle-ende" onClick={closeSheet}>Abbrechen</button>}</>}>
       <div className="rolle-kopf" ref={oben}>
         <Filamentrolle spool={bild} />
-        <div className="rolle-kopf__text"><b>{fehlt && !d.label.trim() ? d.material || 'Neue Rolle' : label}</b><span className="muted">{[d.brand, `${fmtNum((Number(d.initialGrams) || 0) / 1000, 2)} kg`, d.price !== undefined ? `${fmtNum(d.price, d.price % 1 ? 2 : 0)} €` : ''].filter(Boolean).join(' · ')}</span>
+        <div className="rolle-kopf__text"><b>{fehlt && !d.label.trim() ? d.material || 'Neue Rolle' : label}</b><span className="muted">{[d.brand, `${fmtNum((Number(d.initialGrams) || 0) / 1000, 2)} kg`, d.price !== undefined ? fmtEur(d.price) : ''].filter(Boolean).join(' · ')}</span>
           {/* (what is missing stands here, beside the spool that has no colour yet, instead of a second line in the foot) */}
           {fehlt ? <span className="grund rolle-kopf__fehlt" id="rolle-fehlt" role="status">{fehlt}</span> : ziel && fach ? <span className="muted">kommt in {fachName(ziel, fach.index, devices)}</span> : null}
           {neu.length ? <span className="rolle-kopf__neu"><span className="rolle-kopf__reihe" aria-hidden="true">{neu.slice(-8).map((x) => <Rollenfront key={x.id} spool={x} />)}</span>{mehr(neu.length, 'Rolle', 'Rollen')} eingetragen</span> : null}</div>
       </div>
       <Materialwahl key={`m${neu.length}`} d={d} upd={upd} />
       <Farbwahl key={`f${neu.length}`} d={d} upd={upd} gewaehlt={farbig} />
-      <Kaufangaben d={d} upd={upd} />
+      <Kaufangaben d={d} upd={upd} wieZuletzt={(k) => !hand.current.has(k)} />
       <Field label="Lagerort"><input className="input" value={d.location} maxLength={120} onChange={(e) => upd({ location: e.target.value })} placeholder="z. B. Regal A1" /></Field>
       {devices.some((x) => x.slots?.length) ? <Field label="Liegt sie schon im AMS?"><Fachreihe spool={bild} value={fach} onChange={setFach} /></Field> : null}
       <details className="rollenetikett rolle-mehr"><summary>Mehr Angaben</summary><div className="rolle-mehr__innen"><Mehrangaben d={d} upd={upd} name={name} /></div></details>
@@ -205,7 +212,7 @@ function RolleBogen({ spoolId }: { spoolId: string }) {
           </details> : null}
           {existing.emptiedAt ? <div className="rollenfrage" role="status"><p>Aufgebraucht seit {fmtDate(existing.emptiedAt)}. Die Rolle zählt nicht mehr zum Bestand, ihre Drucke behalten sie.</p><button className="btn btn--sm tippziel" onClick={() => s.retireSpool(existing.id, false)}>Wieder in den Bestand</button></div> : null}
           {!existing.emptiedAt && rest <= 0 ? <div className="rollenfrage" role="status"><p>Die Rolle ist leer. Als aufgebraucht verschwindet sie aus Listen und Auswahlfeldern; ihre Drucke und Zahlen bleiben.</p><button className="btn btn--sm btn--primary tippziel" onClick={ablegen}>Als aufgebraucht ablegen</button></div> : null}
-          {frage === 'loeschen' ? <div className="rollenfrage" role="alertdialog" aria-label="Rolle löschen"><p>{mehr(drucke, 'Druck nennt', 'Drucke nennen')} diese Rolle. Gelöscht fehlt dort das Filament, und die Materialkosten rechnen mit einem Schätzwert.{existing.emptiedAt ? '' : ' Als aufgebraucht bleibt alles erhalten.'}</p>{existing.emptiedAt ? null : <button className="btn btn--sm btn--primary tippziel" onClick={ablegen}>Als aufgebraucht ablegen</button>}<button className="btn btn--sm btn--danger tippziel" onClick={loeschen}>Trotzdem löschen</button><button className="btn btn--sm btn--ghost tippziel" onClick={() => setFrage('')}>Abbrechen</button></div> : null}
+          {frage === 'loeschen' ? <div className="rollenfrage" role="alertdialog" aria-label="Rolle löschen"><p>{mehr(drucke, 'Druck nennt', 'Drucke nennen')} diese Rolle. Gelöscht stehen dort nur noch Material und Preis, nicht mehr welche Rolle es war.{existing.emptiedAt ? '' : ' Als aufgebraucht bleibt alles erhalten.'}</p>{existing.emptiedAt ? null : <button className="btn btn--sm btn--primary tippziel" onClick={ablegen}>Als aufgebraucht ablegen</button>}<button className="btn btn--sm btn--danger tippziel" onClick={loeschen}>Trotzdem löschen</button><button className="btn btn--sm btn--ghost tippziel" onClick={() => setFrage('')}>Abbrechen</button></div> : null}
           {rest > 0 && !existing.emptiedAt ? <div className="row rollenzeile" style={{ gap: 6, flexWrap: 'wrap' }}>
             <input className="input" type="number" min={1} max={rest} style={{ width: 90 }} placeholder="Gramm" aria-label="Verbrauch in Gramm" aria-describedby={zuViel ? 'rolle-zuviel' : undefined} aria-invalid={zuViel || undefined} value={book} onChange={(e) => setBook(e.target.value)} />
             <input className="input grow" placeholder="Wofür? (optional)" aria-label="Wofür? (optional)" value={note} onChange={(e) => setNote(e.target.value)} />

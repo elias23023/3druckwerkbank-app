@@ -36,7 +36,7 @@ export function DatenschutzSheet() {
       <Field label="Auf diesem Gerät">
         <ul className="konto-liste small">
           <li>Deine Werkstatt liegt im Speicher dieses Browsers: Projekte, Rollen, Geräte, Drucke, Aufgaben, Termine, Einkaufsliste, Entwürfe und die Einstellungen samt dem gewählten Ort. Die Beispiel-Werkstatt liegt getrennt daneben.</li>
-          <li>Dazu kommen die letzte Wettervorhersage, ein paar Schalter für das Aussehen, nach manchen Schritten eine Sicherungskopie des vorigen Stands und beim Einlesen einer Sicherung die Nummern der Dateien, die schon hochgeladen sind.</li>
+          <li>Dazu kommen die letzte Wettervorhersage, ein paar Schalter für das Aussehen, nach manchen Schritten eine Sicherungskopie des vorigen Stands (du kannst sie im Konto entfernen), nach einem Wechsel des Kontos die Änderungen, die das vorige Konto noch nicht hatte, und beim Einlesen einer Sicherung die Nummern der Dateien, die schon hochgeladen sind.</li>
           <li>Mit Konto merkt sich dieser Browser deine E-Mail-Adresse und deinen Namen, damit die App auch ohne Verbindung weiß, wer angemeldet ist. Beim Abmelden wird das gelöscht.</li>
           <li>Der Browser hält die Dateien der App und ihre Bilder vor, damit sie ohne Netz startet. Mit Konto kommen bis zu 120 deiner Fotos dazu. Sie werden von diesem Gerät gelöscht, sobald du dich abmeldest.</li>
         </ul>
@@ -63,7 +63,7 @@ export function DatenschutzSheet() {
           <li>Wetter: Dein Browser fragt Open-Meteo direkt, mit den Koordinaten des gewählten Orts, bei der Ortssuche mit dem getippten Namen. Open-Meteo sieht dabei deine Internetadresse (IP). Ohne Ort wird kein Wetter geholt.</li>
           <li>Bambu-Cloud: nur, wenn der Eigentümer einer Werkstatt sie verbindet. Dann spricht der Server mit Bambu, nicht dein Browser; auch die Vorschaubilder holt der Server.</li>
           {auth.google ? <li>Anmeldung mit Google: Das Anmeldefeld lädt dafür ein Skript von Google. Meldest du dich so an, kommt auch dein Profilbild von dort.</li> : null}
-          <li>{auth.mail === false ? 'Dieser Server verschickt keine E-Mails: Es gibt keine Bestätigung per E-Mail und keinen Link für ein neues Passwort.' : 'E-Mails zur Bestätigung, zum Passwort, zu Einladungen und zur Sicherheit deines Kontos (etwa bei einer Anmeldung mit einem neuen Gerät, wenn jemand deine Einladung annimmt, eine Werkstatt gelöscht oder eine vollständige Sicherung heruntergeladen wird) verschickt der Server über das Postfach dieser Seite.'}</li>
+          <li>{auth.mail === false ? 'Dieser Server verschickt keine E-Mails: Es gibt keine Bestätigung per E-Mail und keinen Link für ein neues Passwort.' : 'E-Mails zur Bestätigung, zum Passwort, zu Einladungen und zur Sicherheit deines Kontos (etwa bei einer Anmeldung mit einem neuen Gerät, wenn jemand deine Einladung annimmt, eine Werkstatt oder dein Konto gelöscht oder eine vollständige Sicherung heruntergeladen wird) verschickt der Server über das Postfach dieser Seite.'}</li>
           <li>Schriften, Bilder und Skripte kommen von dieser Seite selbst. Es gibt keine Werbung, keine Statistik und keine Tracker. Links zu Herstellern und Händlern öffnen sich erst, wenn du sie antippst.</li>
         </ul>
       </Field>
@@ -80,7 +80,7 @@ export function DatenschutzSheet() {
       <Field label="Daten löschen">
         <ul className="konto-liste small">
           <li>Auf diesem Gerät: Alles entfernst du, indem du im Browser die Websitedaten dieser Seite löschst. In den Einstellungen kannst du die Werkstatt leeren (Projekte, Rollen, Drucke und Termine). Bist du angemeldet, wird sie auch im Konto geleert.{isPrivateSite() ? ' Diese Seite ist privat: Beim Abmelden verschwindet auch die Kopie in diesem Browser.' : ' Beim Abmelden bleibt deine eigene Werkstatt in diesem Browser; die Kopie einer fremden Werkstatt wird entfernt.'}</li>
-          <li>Auf dem Server: „Konto löschen“ entfernt das Konto und deine Werkstätten mit allen Einträgen und Dateien. Vorher steht dort, was geht und was bleibt.</li>
+          <li>Auf dem Server: „Konto löschen“ entfernt das Konto und deine Werkstätten mit allen Einträgen und Dateien. Vorher steht dort, was geht und was bleibt.{auth.mail === false ? '' : ' Danach geht eine letzte E-Mail darüber an deine Adresse.'}</li>
           <li>Ein Foto oder eine Datei, die du aus einem Eintrag entfernst, bleibt noch mindestens 30 Tage auf dem Server, damit „Rückgängig“ geht. Danach wird sie aufgeräumt.</li>
         </ul>
         {auth.user ? <button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={kontoLoeschenOeffnen}>Konto löschen …</button> : <span className="xs muted">Zum Löschen des Kontos musst du angemeldet sein.</span>}

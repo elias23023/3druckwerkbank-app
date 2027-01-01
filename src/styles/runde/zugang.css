@@ -71,7 +71,8 @@
 .konto-seiten > .konto-side { min-width: 0; align-items: stretch; line-height: 1.4; }
 .konto-seiten > .konto-side > .btn { margin-top: auto; height: auto; min-height: 32px; padding-block: 6px; white-space: normal; text-align: center; line-height: 1.25; justify-content: center; }
 .m-shell .konto-seiten > .konto-side > .btn { min-height: 40px; }
-.konto-sicherung { display: flex; flex-direction: column; gap: 2px; line-height: 1.45; }
+.konto-eng { gap: 8px; line-height: 1.45; }
+.konto-sicherung { margin: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.45; }
 .konto-sicherung > .konto-leise { margin-top: 0; }
 /* the quiet row of links at the end: a finger needs 40 px */
 .m-shell .konto-leise .link { display: inline-flex; align-items: center; min-height: 40px; }

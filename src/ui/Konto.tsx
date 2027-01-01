@@ -3,12 +3,13 @@ import { useStore } from '../store';
 import { Sheet } from './Sheet';
 import { Field, Seg } from './Glass';
 import { IUser, IRefresh, IChevR } from './Icons';
-import { useAuth, useSyncState, signInWithEmail, signUpWithEmail, signInWithGoogleCredential, sendPasswordReset, resetPassword, resetWho, confirmEmail, confirmWho, signInWithCode, signOut, signOutEverywhere, syncNow, takeRemote, renderGoogleButton, readBackup, restoreBackup, backupFits, conflictSides, askHealth, forgetAccount, internals, type SyncCounts, type AuthState, type SyncState } from '../lib/cloud';
+import { useAuth, useSyncState, signInWithEmail, signUpWithEmail, signInWithGoogleCredential, sendPasswordReset, resetPassword, resetWho, confirmEmail, confirmWho, signInWithCode, signOut, signOutEverywhere, syncNow, takeRemote, renderGoogleButton, readBackups, restoreBackup, backupFits, dropBackup, remoteStand, goOn, workshopAway, conflictSides, askHealth, forgetAccount, internals, type Backup, type SyncCounts, type AuthState, type SyncState } from '../lib/cloud';
 import { fmtTime, fmtDate, mehr } from '../lib/format';
 import { isDemo, switchWorkspace } from '../lib/workspace';
 import { sicherungName } from '../lib/sicherung';
 import { tagText } from '../lib/termin';
 import { useLive } from '../lib/live';
+import { waitingForOthers } from '../lib/abgleichNotiz';
 import { deleteAccount, clearDeviceCopy, deviceCopy, isPrivateSite, ladeZugang, signOutNote, type CloudUser } from '../lib/cloud';
 import { loeschSatz, kannLoeschen, type LoeschSatz } from '../lib/kontoLoeschen';
 import { fehlerSatz, abgleichSatz, zeichen, vergleich, unterschiedSatz, folgeSatz, zahlenSatz, eintraege, type Fehler, type Vergleich } from '../lib/verbindung';
@@ -275,7 +276,7 @@ export function KontoSheet({ resetToken, neu, bestaetigen }: { resetToken?: stri
       <Sheet title="Konto" icon={<IUser />} onClose={close} sofort foot={<button className="btn btn--primary konto-haupt" disabled={fragt} aria-busy={fragt || undefined} onClick={() => { void verbinden(); }}>{fragt ? 'Verbinde …' : auth.last ? 'Jetzt verbinden' : 'Noch einmal versuchen'}</button>}>
         {auth.last ? <Wer name={auth.last.name} email={auth.last.email} /> : null}
         <p className="small konto-stand" role="status"><KontoZeichenBild art="getrennt" ruhig /><span>{auth.last
-          ? (isDemo ? 'Keine Verbindung zum Konto. Du siehst die Beispiel-Werkstatt; sie liegt nur in diesem Browser.' : 'Keine Verbindung zum Konto. Du arbeitest in diesem Browser weiter. Deine Änderungen werden gesendet, sobald die Verbindung wieder da ist.')
+          ? (isDemo ? 'Keine Verbindung zum Konto. Du siehst die Beispiel-Werkstatt; sie liegt nur in diesem Browser.' : workshopAway() ? 'Deine Werkstatt liegt im Konto und ist gerade nicht erreichbar. Für eine Kopie war in diesem Browser kein Platz, deshalb ist sie hier leer. Was du jetzt einträgst, kommt dazu, sobald die Verbindung wieder da ist.' : 'Keine Verbindung zum Konto. Du arbeitest in diesem Browser weiter. Deine Änderungen werden gesendet, sobald die Verbindung wieder da ist.')
           : 'Der Server ist gerade nicht erreichbar. Deine Werkstatt ist auf diesem Gerät da. Anmelden kannst du dich, sobald die Verbindung wieder steht.'}</span></p>
         <Meldung text={nochNicht && !fragt ? 'Noch keine Verbindung. Die App fragt von selbst wieder nach.' : ''} />
         <div className="row xs konto-leise">{datenschutz}</div>
@@ -373,7 +374,7 @@ function Angemeldet({ auth, sync, fragen, melde, zeile: sicherheit }: { auth: Au
   return (
     <>
       <div className="konto-stand" role="status"><KontoZeichenBild art={laeuft ? 'speichert' : z.art} ruhig /><span className="small">{laeuft ? 'Gleiche ab …' : zeile}</span></div>
-      {status === 'konflikt' ? <Konflikt sync={sync} fragen={fragen} melde={melde} /> : (
+      {status === 'konflikt' ? (sync.platz ? <Fremdstand fragen={fragen} melde={melde} /> : <Konflikt sync={sync} fragen={fragen} melde={melde} />) : (
         <div className="konto-taten">
           <button className="btn btn--sm" disabled={laeuft || status === 'lädt'} onClick={() => { void abgleichen(); }}><IRefresh width={13} height={13} /> {stockt ? 'Noch einmal versuchen' : 'Jetzt abgleichen'}</button>
           {ziel ? <button className="btn btn--sm" onClick={ansehen}>Eintrag ansehen</button> : null}
@@ -381,7 +382,7 @@ function Angemeldet({ auth, sync, fragen, melde, zeile: sicherheit }: { auth: Au
       )}
       {werkstatt ? <button className="item konto-zeile" type="button" onClick={() => open({ kind: 'werkstatt' })}><span className="grow">Werkstatt: <b>{werkstattName(werkstatt)}</b> <span className="muted">· verwalten</span></span><IChevR className="muted" aria-hidden /></button> : null}
       {sicherheit}
-      {status === 'konflikt' ? null : <Sicherung fragen={fragen} melde={melde} />}
+      {status === 'konflikt' && !sync.platz ? null : <Sicherungen fragen={fragen} melde={melde} />}
       <span className="xs muted">Jede Änderung wird sofort gespeichert und erscheint bei allen Mitgliedern der Werkstatt. Auf einem anderen Gerät genügt die Anmeldung.</span>
     </>
   );
@@ -389,28 +390,33 @@ function Angemeldet({ auth, sync, fragen, melde, zeile: sicherheit }: { auth: Au
 
 /**
  * Two stands of the workshop, one on this device and one in the account, and the user chooses. Nothing is overwritten before
- * that, and no choice destroys a stand: the side that loses is kept as the backup copy on this device (the account's side is
- * fetched and stored first; if that fails, nothing is replaced). The cards say what each side holds and how they differ.
+ * that, and no choice destroys a stand: the side that loses is kept as a backup copy on this device (the account's side is
+ * fetched and stored first; if that fails, nothing is replaced, and the sheet offers the file instead: `Eng`). The cards say what each side holds and how they differ.
  */
 function Konflikt({ sync, fragen, melde }: { sync: SyncState; fragen: Fragen; melde: (text: string) => void }) {
   const toast = useStore((s) => s.toast);
   const [v, setV] = useState<Vergleich | null>(null);
   const [tut, setTut] = useState<'' | 'hier' | 'konto'>('');
   useEffect(() => { let da = true; conflictSides().then((s) => { if (da && s) setV(vergleich(s.local, s.remote)); }).catch(() => { /* without the numbers the counts of the sync stand in the cards */ }); return () => { da = false; }; }, []);
-  const alt = readBackup();
+  const [eng, setEng] = useState<{ wo: 'hier' | 'konto'; text: string } | null>(null); // the copy of the losing side does not fit into this browser
+  const fehlt = (wo: 'hier' | 'konto', e: unknown) => { if ((e as { platz?: boolean }).platz) setEng({ wo, text: (e as Error).message }); else melde(fehlerSatz(e as Fehler)); };
   const hier = async () => {
-    melde('');
+    melde(''); setEng(null);
     const folge = v ? folgeSatz(v, 'hier') : 'Der Stand im Konto wird ersetzt, auch auf deinen anderen Geräten.';
     if (!(await fragen({ text: `${folge} Vorher wird der Stand aus dem Konto auf diesem Gerät gesichert.`, ja: 'Konto-Stand ersetzen', gefahr: true }))) return;
     setTut('hier');
     try { await syncNow(true); if (internals.getSync().status === 'bereit') toast('Der Stand dieses Geräts liegt jetzt im Konto. Der vorige Stand aus dem Konto ist auf diesem Gerät gesichert.'); }
-    catch (e) { melde(fehlerSatz(e as Fehler)); }
+    catch (e) { fehlt('hier', e); }
     finally { setTut(''); }
   };
   const konto = async () => {
-    melde(''); setTut('konto');
-    try { await takeRemote(); } catch (e) { melde(fehlerSatz(e as Fehler)); } finally { setTut(''); }
+    melde(''); setEng(null); setTut('konto');
+    try { await takeRemote(); } catch (e) { fehlt('konto', e); } finally { setTut(''); }
   };
+  const engHier = eng?.wo === 'hier' ? <Eng text={eng.text} melde={melde} fragen={fragen} datei={async () => { const r = await remoteStand(); if (r) standAlsDatei(r, new Date(), 'konto'); }} ja="Ohne Sicherung ersetzen"
+    frage="Den Stand im Konto ohne Sicherung in diesem Browser ersetzen?" weiter={() => syncNow(true, true)} /> : null;
+  const engKonto = eng?.wo === 'konto' ? <Eng text={eng.text} melde={melde} fragen={fragen} datei={exportDatei} ja="Ohne Sicherung übernehmen"
+    frage="Den Stand dieses Geräts ohne Sicherung in diesem Browser ersetzen?" weiter={() => takeRemote(true)} /> : null;
   const datum = (iso?: string) => (iso ? <span className="xs muted">Letzte Änderung an einem Projekt: {fmtDate(iso)} {fmtTime(iso)}</span> : null);
   return (
     <div className="col konto-konflikt">
@@ -419,17 +425,47 @@ function Konflikt({ sync, fragen, melde }: { sync: SyncState; fragen: Fragen; me
           <b className="small">Auf diesem Gerät</b>
           <span className="xs">{v ? v.hier.zahlen : describe(sync.local)}</span>{datum(v?.hier.geaendert)}
           {v ? <span className="xs muted">Wählst du diesen Stand: {folgeSatz(v, 'hier')}</span> : null}
-          <button className="btn btn--sm" disabled={!!tut} onClick={() => { void hier(); }}>{tut === 'hier' ? 'Ersetze …' : 'Konto durch diesen Stand ersetzen'}</button>
+          <button className="btn btn--sm" disabled={!!tut} onClick={() => { void hier(); }}>{tut === 'hier' ? 'Ersetze …' : 'Konto durch diesen Stand ersetzen'}</button>{engHier}
         </div>
         <div className="konto-side">
           <b className="small">Im Konto</b>
           <span className="xs">{v ? v.konto.zahlen : describe(sync.remote)}</span>{datum(v?.konto.geaendert)}
           {v ? <span className="xs muted">Wählst du diesen Stand: {folgeSatz(v, 'konto')}</span> : null}
-          <button className="btn btn--sm" disabled={!!tut} onClick={() => { void konto(); }}>{tut === 'konto' ? 'Übernehme …' : 'Stand aus dem Konto übernehmen'}</button>
+          <button className="btn btn--sm" disabled={!!tut} onClick={() => { void konto(); }}>{tut === 'konto' ? 'Übernehme …' : 'Stand aus dem Konto übernehmen'}</button>{engKonto}
         </div>
       </div>
       {v && unterschiedSatz(v) ? <p className="xs">{unterschiedSatz(v)}</p> : null}
-      <span className="xs muted">Solange du nicht gewählt hast, wird nichts überschrieben. Der Stand, den du nicht wählst, bleibt als Sicherung auf diesem Gerät. Du findest sie danach hier im Konto.{alt ? ` Die bisherige Sicherung vom ${fmtDate(alt.at)} ${fmtTime(alt.at)} wird dabei ersetzt.` : ''} <button className="link" type="button" onClick={exportDatei}>Stand dieses Geräts als Datei speichern</button></span>
+      <span className="xs muted">Solange du nicht gewählt hast, wird nichts überschrieben. Der Stand, den du nicht wählst, bleibt als Sicherung auf diesem Gerät. Du findest sie danach hier im Konto. <button className="link" type="button" onClick={exportDatei}>Stand dieses Geräts als Datei speichern</button></span>
+    </div>
+  );
+}
+
+/**
+ * The copy of a stand that is about to be replaced does not fit into this browser. Nothing was replaced; here is the way on that
+ * does not end at the same sentence again: the stand as a file, and then without the copy.
+ */
+function Eng({ text, datei, frage, ja, weiter, fragen, melde }: { text: string; datei: () => unknown; frage: string; ja: string; weiter: () => Promise<unknown>; fragen: Fragen; melde: (text: string) => void }) {
+  const [tut, setTut] = useState(false); const [datiert, setDatiert] = useState(false); // (the question may only speak of a file that was saved)
+  const tu = async (fn: () => unknown) => { melde(''); setTut(true); try { await fn(); if (fn === datei) setDatiert(true); } catch (e) { melde(fehlerSatz(e as Fehler)); } finally { setTut(false); } };
+  const box = useRef<HTMLDivElement>(null); useEffect(() => { box.current?.scrollIntoView({ block: 'nearest' }); }, []);
+  return (
+    <div className="konto-eng col" ref={box}>
+      <span className="xs" role="alert">{text} Speichere ihn als Datei, dann geht es ohne diese Sicherung weiter.</span>
+      <div className="konto-taten">
+        <button className="btn btn--sm" type="button" disabled={tut} onClick={() => { void tu(datei); }}>Als Datei speichern</button>
+        <button className="btn btn--sm" type="button" disabled={tut} onClick={() => { void (async () => { if (await fragen({ text: `${frage} ${datiert ? 'Dieser Stand ist dann nur noch in der Datei, die du gespeichert hast.' : 'Dieser Stand ist danach weg, du hast ihn noch nicht als Datei gespeichert.'}`, ja, gefahr: true })) await tu(weiter); })(); }}>{ja}</button>
+      </div>
+    </div>
+  );
+}
+/** Signed in, and what lies in this browser belongs to somebody else, is in no account and has no room beside the one of this account. */
+function Fremdstand({ fragen, melde }: { fragen: Fragen; melde: (text: string) => void }) {
+  const keys = Object.keys(eintraege(useStore.getState() as unknown as Record<string, unknown>));
+  return (
+    <div className="konto-konflikt col">
+      <p className="small">In diesem Browser liegt noch ein Stand, der nicht zu deinem Konto gehört: {zahlenSatz(keys)}. Im Konto fehlt davon etwas oder alles.</p>
+      <Eng text="Er passt nicht als Sicherung neben deine Werkstatt. Deshalb ist noch nichts ersetzt." melde={melde} fragen={fragen} datei={exportDatei} ja="Meine Werkstatt laden"
+        frage="Deine Werkstatt aus dem Konto laden? Sie ersetzt den Stand in diesem Browser." weiter={goOn} />
     </div>
   );
 }
@@ -441,31 +477,42 @@ const GRUND: Record<string, string> = {
   'vor dem Wiederherstellen': 'Stand vor dem Zurückholen der vorigen Sicherung',
   Kontowechsel: 'Stand dieses Browsers vor dem Wechsel des Kontos',
   'Werkstatt gewechselt': 'Stand dieses Browsers vor dem Wechsel der Werkstatt',
+  'Ein Tab der alten Version': 'Stand eines Tabs, der noch die alte Fassung der App zeigte',
 };
-/** The one backup copy on this device: what it is, where it lies, the way back and the way out as a file. */
-function Sicherung({ fragen, melde }: { fragen: Fragen; melde: (text: string) => void }) {
-  const toast = useStore((s) => s.toast);
-  const b = readBackup(); if (!b) return null;
-  const keys = Object.keys(eintraege(b.state as unknown as Record<string, unknown>));
-  const zurueck = async () => {
-    melde('');
-    const text = 'Die Sicherung zurückholen? Sie ersetzt den Stand im Konto, auch auf deinen anderen Geräten. Der jetzige Stand wird vorher gesichert.';
-    if (!(await fragen({ text, ja: 'Sicherung zurückholen', gefahr: true }))) return;
-    if (restoreBackup()) toast('Sicherung zurückgeholt. Der Stand von eben ist jetzt die Sicherung.');
-  };
-  const datei = () => {
-    const blob = new Blob([JSON.stringify(b.state, null, 2)], { type: 'application/json' }); const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-sicherung-${tagText(new Date(b.at))}.json`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000); toast(`Gespeichert: ${a.download}`);
+/** A stand as a file, the way „Sicherung einlesen“ takes it back. */
+function standAlsDatei(state: unknown, am: Date, wort: string) {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }); const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `3druckwerkbank-${wort}-${tagText(am)}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000); useStore.getState().toast(`Gespeichert: ${a.download}`);
+}
+/** The backup copies on this device, each until it is removed: what it is, the way back, the way out as a file. And what waits here for another account. */
+function Sicherungen({ fragen, melde }: { fragen: Fragen; melde: (text: string) => void }) {
+  const [, neu] = useState(0); const uid = useAuth().user?.id ?? 0, andere = waitingForOthers(uid);
+  const zeile = (b: Backup) => {
+    const zurueck = async () => {
+      melde('');
+      const text = 'Die Sicherung zurückholen? Sie ersetzt den Stand im Konto, auch auf deinen anderen Geräten. Der jetzige Stand wird vorher gesichert.';
+      if (!(await fragen({ text, ja: 'Sicherung zurückholen', gefahr: true }))) return;
+      if (restoreBackup(b)) useStore.getState().toast('Sicherung zurückgeholt. Der Stand von eben ist jetzt die Sicherung.');
+    };
+    const weg = async () => { melde(''); if (await fragen({ text: 'Diese Sicherung aus dem Browser entfernen? Was nur in ihr steht, ist danach weg.', ja: 'Sicherung entfernen', gefahr: true })) { dropBackup(b.key); neu((n) => n + 1); } };
+    return (
+      <div className="konto-sicherung xs" key={b.key}>
+        <span><b>Sicherung</b> vom {fmtDate(b.at)} {fmtTime(b.at)}: {zahlenSatz(Object.keys(eintraege(b.state as unknown as Record<string, unknown>)))}. {GRUND[b.reason] ?? b.reason}. Sie liegt in diesem Browser.</span>
+        {backupFits(b) ? null : <span className="muted">Sie gehört nicht zur geöffneten Werkstatt und lässt sich hier nicht zurückholen.</span>}
+        <div className="row konto-leise">
+          {backupFits(b) ? <button className="link" type="button" onClick={() => { void zurueck(); }}>Zurückholen</button> : null}
+          <button className="link" type="button" onClick={() => standAlsDatei(b.state, new Date(b.at), 'sicherung')}>Als Datei speichern</button>
+          <button className="link" type="button" onClick={() => { void weg(); }}>Entfernen</button>
+        </div>
+      </div>
+    );
   };
   return (
-    <div className="konto-sicherung xs">
-      <span><b>Sicherung</b> vom {fmtDate(b.at)} {fmtTime(b.at)}: {zahlenSatz(keys)}. {GRUND[b.reason] ?? b.reason}. Sie liegt in diesem Browser.</span>
-      <div className="row konto-leise">
-        {backupFits() ? <button className="link" type="button" onClick={() => { void zurueck(); }}>Zurückholen</button> : <span className="muted">Sie gehört nicht zur geöffneten Werkstatt und lässt sich hier nicht zurückholen.</span>}
-        <button className="link" type="button" onClick={datei}>Als Datei speichern</button>
-      </div>
-    </div>
+    <>
+      {andere ? <p className="xs konto-sicherung">{andere === 1 ? 'Eine Änderung eines anderen Kontos wartet' : `${andere} Änderungen eines anderen Kontos warten`} in diesem Browser. {andere === 1 ? 'Sie geht' : 'Sie gehen'} dorthin, sobald es sich hier wieder anmeldet.</p> : null}
+      {readBackups().map(zeile)}
+    </>
   );
 }
 

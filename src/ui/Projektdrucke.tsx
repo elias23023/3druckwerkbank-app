@@ -39,9 +39,9 @@ export function Bedarfsbalken({ need, printed, own }: { need: number; printed: n
 }
 
 /** One need of the project: how much of it is printed, what is planned, and whether the spool holds the rest. */
-function Bedarfsreihe({ sp, need, printed, own, missing, open, free }: { sp: Spool; need: number; printed: number; own: number; missing: number; open: number; free: number }) {
+function Bedarfsreihe({ sp, need, printed, own, missing, open }: { sp: Spool; need: number; printed: number; own: number; missing: number; open: number }) {
   const openSheet = useStore((s) => s.openSheet);
-  const satz = missing > 0 ? `Es fehlen ${fmtGrams(missing)}` : open <= 0 ? 'Alles gedruckt' : `Rolle reicht, ${fmtGrams(free)} frei`;
+  const satz = missing > 0 ? `Es fehlen ${fmtGrams(missing)}` : open <= 0 ? 'Alles gedruckt' : 'Rolle reicht';   // (no grams: what the spool holds for this project, its own prints among it, is another number than the „frei“ of the spool)
   return (
     <div className="pbedarf" {...tipp(() => openSheet({ kind: 'spule', spoolId: sp.id }))}>
       <span className="swatch pbedarf__farbe" style={{ background: sp.colorHex }} />

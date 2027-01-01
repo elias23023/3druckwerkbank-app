@@ -38,6 +38,13 @@ try {
   assert.deepEqual(projektverlauf({ ...p, archivedAt: job.startedAt }, tasks, prints), items);
   assert.deepEqual(projektverlauf({ id: 'a', history: [], notes: '' }, [], []), []);
   assert.deepEqual([p, tasks, prints], before);
+  // the line of a failed print says it once, as stored today and as stored until 12/2026 ("Druck Fehldruck: …"); both find their print
+  const fehl = { ...job, result: 'fehldruck', gramsUsed: 4, booked: true, notes: undefined };
+  for (const title of ['Fehldruck: Klemme', 'Druck Fehldruck: Klemme']) {
+    const z = projektverlauf({ id: 'a', notes: '', history: [{ id: 'f', type: 'fehler', title, detail: '4 g verbraucht', at: fehl.finishedAt }] }, [], [fehl]);
+    assert.deepEqual(z.map(i => [i.title, i.filter]), [['Fehldruck: Klemme', 'drucke']]);
+  }
+  assert.equal((await vite.ssrLoadModule('/src/lib/buchung.ts')).verlaufszeile(fehl).title, 'Fehldruck: Klemme');
   console.log('OK Tagebuch · echte Zeitpunkte, undatierte Notizen, Suche, Filter und Projektgrenzen');
 
   globalThis.fetch = () => { throw new Error('Unzulässige Netzabfrage'); };

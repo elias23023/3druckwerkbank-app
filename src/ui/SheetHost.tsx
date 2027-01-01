@@ -29,7 +29,7 @@ export function SheetHost({ sheet }: { sheet: SheetKind }) {
     case 'projektForm': return <ProjektForm key={sheet.projectId ?? 'neu'} projectId={sheet.projectId} titel={sheet.titel} />;
     case 'spule': return <SpuleForm key={sheet.spoolId ?? 'neu'} spoolId={sheet.spoolId} fach={sheet.fach} />;
     case 'fach': return <FachSheet key={`${sheet.deviceId}:${sheet.index}`} deviceId={sheet.deviceId} index={sheet.index} />;
-    case 'geraet': return <GeraetSheet key={sheet.deviceId} deviceId={sheet.deviceId} />;
+    case 'geraet': return <GeraetSheet key={sheet.deviceId} deviceId={sheet.deviceId} reiter={sheet.reiter} />;
     case 'geraetForm': return <GeraetForm key={(sheet.deviceId ?? 'neu') + (sheet.deviceKind ?? '')} deviceId={sheet.deviceId} deviceKind={sheet.deviceKind} projectId={sheet.projectId} returnTo={sheet.returnTo} />;
     case 'geraete': return <GeraeteSheet key={sheet.tab ?? 'geraete'} tab={sheet.tab} />;
     case 'neu': return <NeuSheet />;

@@ -26,15 +26,15 @@ function solarZeit(start: number, end: number, now: number) {
 
 /** One calculation for the recommendation, the graph and both layouts. Nothing writes to the queue. */
 export function useSolarplan(clock: Date, hours: WeatherHour[]) {
-  const { settings, devices, prints, spools, energy, weather } = useStore(useShallow(s => ({
-    settings: s.settings, devices: s.devices, prints: s.prints, spools: s.spools, energy: s.energy, weather: s.weather,
+  const { settings, devices, prints, spools, tasks, energy, weather } = useStore(useShallow(s => ({
+    settings: s.settings, devices: s.devices, prints: s.prints, spools: s.spools, tasks: s.tasks, energy: s.energy, weather: s.weather,
   })));
   const [custom, change] = useState<{ minutes: string; watts: string } | null>(null);
   const bambu = useBambu();
   const now = Math.ceil(clock.getTime() / 60_000) * 60_000;
   const enabled = Number.isFinite(settings.pvKwp) && settings.pvKwp > 0;
-  const preset = useMemo(() => enabled ? solarVorgabe({ settings, devices, prints, spools, laeufe: laeufe({ devices, prints }, now, bambu.linked ? bambu.devices : []) }, now) : null,
-    [enabled, settings, devices, prints, spools, now, bambu.linked, bambu.devices]);
+  const preset = useMemo(() => enabled ? solarVorgabe({ settings, devices, prints, spools, tasks, laeufe: laeufe({ devices, prints }, now, bambu.linked ? bambu.devices : []) }, now) : null,
+    [enabled, settings, devices, prints, spools, tasks, now, bambu.linked, bambu.devices]);
   const inputs = custom ?? { minutes: String(preset?.minutes ?? ''), watts: String(preset?.watts ?? '').replace('.', ',') };
   const minutes = numeric(inputs.minutes), watts = numeric(inputs.watts);
   const earliest = custom ? now : preset?.earliest;

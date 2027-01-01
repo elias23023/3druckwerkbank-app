@@ -103,9 +103,11 @@ export function farbeAusWort(text: string): string {
 }
 
 interface Vorbild { material: string; brand: string; price?: number; initialGrams: number }
-/** What the next spool probably is like: material, maker, weight and price of the one entered last. An empty workshop: PLA, 1 kg. */
-export function rollenvorschlag(spools: readonly Vorbild[]): Vorbild {
-  const l = spools[spools.length - 1];
+/** What the next spool probably is like: material, maker, weight and price of the one entered last. An empty workshop: PLA, 1 kg.
+ *  `material`: the one that was chosen now; only a spool of the same material says what it costs, else maker and price stay empty. */
+export function rollenvorschlag(spools: readonly Vorbild[], material?: string): Vorbild {
+  const wort = material?.trim().toLowerCase(), l = wort === undefined ? spools[spools.length - 1] : [...spools].reverse().find((s) => s.material.trim().toLowerCase() === wort);
+  if (wort !== undefined && !l) return { material: material as string, brand: '', price: undefined, initialGrams: 1000 };
   return l ? { material: l.material || 'PLA', brand: l.brand ?? '', price: l.price, initialGrams: l.initialGrams > 0 ? l.initialGrams : 1000 } : { material: 'PLA', brand: '', price: undefined, initialGrams: 1000 };
 }
 /** The makers in the workshop, the most used first: the suggestions of the field "Marke". */

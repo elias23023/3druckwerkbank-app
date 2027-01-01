@@ -97,7 +97,7 @@ function loadPrivate(must) {
   for (const file of (staging ? [staging.access] : [process.env.WERKBANK_PRIVAT, own].filter(Boolean))) {
     try {
       if (!fs.existsSync(file)) continue;
-      const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const j = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); // (some editors put an invisible mark in front)
       const emails = new Set((Array.isArray(j.emails) ? j.emails : []).filter((e) => typeof e === 'string').map((e) => e.trim().toLowerCase()).filter(Boolean));
       const accounts = (Array.isArray(j.accounts) ? j.accounts : []).filter((a) => a && typeof a.email === 'string' && /^\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}$/.test(a.password_hash ?? '')).map((a) => ({ email: a.email.trim().toLowerCase(), hash: a.password_hash }));
       // a file that is there but unreadable or empty still closes the site: never open by accident
@@ -461,6 +461,20 @@ async function mailWithin(email, purpose, { subject, text, daily = false, before
   try { await before?.(); await sendMail(email, subject, text); return true; }
   catch (e) { await mailBack(email, purpose); throw e; }
 }
+/**
+ * Invitations: one in 5 minutes per workshop and address, three in an hour per inviting account and address, twelve in an hour per
+ * address whoever asks. Counted per address alone, any account could keep the invitations of everybody else away from a person by
+ * inviting that person again and again. Written first and counted afterwards, all taken back when one is full (see mayMail).
+ */
+const inviteKeys = (uid, wid, email) => [[keyOf('einlw', `${wid} ${email}`), 'INTERVAL 5 MINUTE', 1], [keyOf('einlk', `${uid} ${email}`), 'INTERVAL 1 HOUR', 3], [keyOf('einla', email), 'INTERVAL 1 HOUR', 12]];
+const inviteBack = async (uid, wid, email) => { for (const [key] of inviteKeys(uid, wid, email)) await q('DELETE FROM attempts WHERE ip = ? ORDER BY at DESC LIMIT 1', [key]).catch(() => {}); };
+async function mayInvite(uid, wid, email) {
+  const keys = inviteKeys(uid, wid, email); let room = true;
+  for (const [key] of keys) await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key]);
+  for (const [key, window, max] of keys) if (await count(key, window) > max) room = false;
+  if (!room) await inviteBack(uid, wid, email);
+  return room;
+}
 const mailBack = (email, purpose = 'mail') => q('DELETE FROM attempts WHERE ip = ? ORDER BY at DESC LIMIT 1', [keyOf(purpose, email)]).catch(() => {});
 /**
  * Something important changed on an account: a line to its own address, after the answer has gone out; nobody waits for it and a
@@ -469,31 +483,39 @@ const mailBack = (email, purpose = 'mail') => q('DELETE FROM attempts WHERE ip =
  * allowance (see mayMail), so an unimportant one sent first can never keep back an important one.
  */
 const NOT_ME = 'Wenn du das nicht warst: Öffne die Seite selbst im Browser und setze über „Passwort vergessen“ ein neues Passwort. Damit sind alle Geräte abgemeldet.';
+/** How long ago: a note that had to wait must not say "just now". No time of day: nobody knows in which time zone the mail is read. */
+const ago = (at) => { const min = Math.round((Date.now() - at) / 60_000); return min < 2 ? 'gerade eben' : min < 55 ? `vor etwa ${min} Minuten` : min < 90 ? 'vor etwa einer Stunde' : `vor etwa ${Math.round(min / 60)} Stunden`; };
+/** For the notes that name each time on its own line: [{ at, device, ... }] -> "vor etwa 5 Minuten mit: Chrome auf Windows". One that goes out at once (`fresh`) keeps its plain sentence. */
+const fresh = (list) => list.length === 1 && Date.now() - list[0].at < 90_000;
+const lines = (list) => list.map((x) => `- ${ago(x.at)} mit: ${x.device}`).join('\n');
 /** "Chrome auf Windows (3-mal), Firefox auf Linux" */
 const countNames = (names) => [...new Set(names)].map((x) => { const n = names.filter((y) => y === x).length; return n > 1 ? `${x} (${n}-mal)` : x; }).join(', ');
+const codesLeft = (n) => (n === 1 ? 'Ein Code ist' : `${n} Codes sind`);
 const NOTICES = {
-  password: { key: 'mailpw', subject: 'Dein Passwort wurde geändert', text: ({ device }) => `für dein Konto gilt seit gerade eben ein neues Passwort (gesetzt mit: ${device}). Alle anderen Geräte sind abgemeldet.\n\nWarst du das, ist nichts zu tun.` },
+  password: { key: 'mailpw', subject: 'Dein Passwort wurde geändert', text: ({ list }) => `${fresh(list) ? `für dein Konto gilt seit gerade eben ein neues Passwort (gesetzt mit: ${list[0].device}). ` : `für dein Konto wurde ein neues Passwort gesetzt:\n${lines(list)}\n\n`}Alle anderen Geräte sind abgemeldet.\n\nWarst du das, ist nichts zu tun.` },
   // its own last paragraph: a new password alone does not get the owner back in when a stranger switched it on (that is the point of it)
-  on: { key: 'mail2an', notMe: `Wenn du das nicht warst, kennt jemand dein Passwort. Tu bitte beides:\n1. Öffne die Seite selbst im Browser und setze über „Passwort vergessen“ ein neues Passwort. Damit sind alle Geräte abgemeldet, auch deine.\n2. Schreib dem Betreiber der Seite${CONTACT ? ` (${CONTACT})` : ''}. Die Seite fragt auch nach dem neuen Passwort nach einem Code, den du nicht hast. Nur der Betreiber kann den zweiten Schritt dann ausschalten.`, subject: 'Zweiter Schritt eingeschaltet', text: ({ device }) => `beim Anmelden fragt dein Konto jetzt zusätzlich nach einem Code aus deiner Authenticator-App (eingeschaltet mit: ${device}).\n\nBewahre die Wiederherstellungscodes gut auf. Mit ihnen kommst du hinein, wenn das Handy fehlt.` },
-  off: { key: 'mail2aus', subject: 'Zweiter Schritt ausgeschaltet', text: ({ device }) => `beim Anmelden genügt ab jetzt wieder das Passwort. Der Code aus der Authenticator-App wird nicht mehr verlangt (ausgeschaltet mit: ${device}).\n\nWarst du das, ist nichts zu tun.` },
+  on: { key: 'mail2an', notMe: `Wenn du das nicht warst, kennt jemand dein Passwort. Tu bitte beides:\n1. Öffne die Seite selbst im Browser und setze über „Passwort vergessen“ ein neues Passwort. Damit sind alle Geräte abgemeldet, auch deine.\n2. Schreib dem Betreiber der Seite${CONTACT ? ` (${CONTACT})` : ''}. Die Seite fragt auch nach dem neuen Passwort nach einem Code, den du nicht hast. Nur der Betreiber kann den zweiten Schritt dann ausschalten.`, subject: 'Zweiter Schritt eingeschaltet', text: ({ list }) => `${fresh(list) ? `beim Anmelden fragt dein Konto jetzt zusätzlich nach einem Code aus deiner Authenticator-App (eingeschaltet mit: ${list[0].device}).` : `für dein Konto wurde der zweite Schritt eingeschaltet. Das Anmelden fragt dann zusätzlich nach einem Code aus deiner Authenticator-App:\n${lines(list)}`}\n\nBewahre die Wiederherstellungscodes gut auf. Mit ihnen kommst du hinein, wenn das Handy fehlt.` },
+  off: { key: 'mail2aus', subject: 'Zweiter Schritt ausgeschaltet', text: ({ list }) => `${fresh(list) ? `beim Anmelden genügt ab jetzt wieder das Passwort. Der Code aus der Authenticator-App wird nicht mehr verlangt (ausgeschaltet mit: ${list[0].device}).` : `für dein Konto wurde der zweite Schritt ausgeschaltet. Zum Anmelden genügt dann das Passwort:\n${lines(list)}`}\n\nWarst du das, ist nichts zu tun.` },
   newdevice: { key: 'mailneu', subject: 'Anmeldung mit einem neuen Gerät', text: ({ devices }) => `${devices.length === 1 ? `mit deinem Konto hat sich ein Browser angemeldet, den wir dafür nicht wiedererkennen: ${devices[0]}.` : `mit deinem Konto haben sich ${devices.length} Browser angemeldet, die wir dafür nicht wiedererkennen: ${countNames(devices)}.`}\n\nWarst du das, ist nichts zu tun. Auch dein eigener Browser zählt als neu, wenn seine Cookies gelöscht wurden oder du inzwischen ein neues Passwort hast. Alle angemeldeten Geräte siehst du im Konto unter „Sicherheit“.` },
-  recovery: { key: 'mailrec', subject: 'Wiederherstellungscode benutzt', text: ({ device, left }) => `gerade hat sich jemand mit einem Wiederherstellungscode angemeldet: ${device}. ${left === 1 ? 'Ein Code ist' : `${left} Codes sind`} noch übrig.\n\nWarst du das, ist nichts zu tun. Neue Codes bekommst du, wenn du den zweiten Schritt aus- und wieder einschaltest.` },
+  recovery: { key: 'mailrec', subject: 'Wiederherstellungscode benutzt', text: ({ list }) => `${fresh(list) ? `gerade hat sich jemand mit einem Wiederherstellungscode angemeldet: ${list[0].device}. ${codesLeft(list[0].left)} noch übrig.` : `jemand hat sich mit einem Wiederherstellungscode angemeldet:\n${lines(list)}\n\n${codesLeft(Math.min(...list.map((x) => x.left)))} noch übrig.`}\n\nWarst du das, ist nichts zu tun. Neue Codes bekommst du, wenn du den zweiten Schritt aus- und wieder einschaltest.` },
   // the three things a stolen session could do for good without the password, or that outlive "Überall abmelden". Names of workshops only through `asName`.
   member: { key: 'mailmit', notMe: 'Hast du diese Person nicht eingeladen: Öffne die Seite selbst im Browser und setze über „Passwort vergessen“ ein neues Passwort. Entferne die Person danach in deiner Werkstatt unter „Mitglieder“. Das neue Passwort allein nimmt sie nicht heraus.', subject: 'Einladung angenommen', text: ({ list }) => `${list.length === 1 ? `deine Einladung wurde angenommen: ${list[0]}.` : `deine Einladungen wurden angenommen:\n${list.map((x) => `- ${x}`).join('\n')}`}\n\nHast du eingeladen, ist nichts zu tun.` },
   gone: { key: 'mailweg', subject: 'Werkstatt gelöscht', text: ({ list }) => `${list.length === 1 ? `eine deiner Werkstätten wurde gerade gelöscht, mit allen Einträgen, Bildern und Dateien: ${list[0]}.` : `${list.length} deiner Werkstätten wurden gerade gelöscht, mit allen Einträgen, Bildern und Dateien:\n${list.map((x) => `- ${x}`).join('\n')}`}\n\nWarst du das, ist nichts zu tun.` },
   backup: { key: 'mailsich', subject: 'Sicherung heruntergeladen', text: ({ list }) => `gerade wurde eine vollständige Sicherung heruntergeladen, mit allen Einträgen, Bildern und Dateien: ${[...new Set(list)].join(', ')}.\n\nWarst du das, ist nichts zu tun.` },
-  wrongcodes: { key: 'mailfalsch', daily: true, subject: 'Falsche Codes beim Anmelden', text: ({ device, n }) => `seit gestern um diese Zeit wurden für dein Konto mindestens ${n} falsche Codes für den zweiten Schritt eingegeben (zuletzt: ${device}). Dafür muss man dein Passwort kennen. Hineingekommen ist damit niemand.\n\nHast du dich selbst vertippt, ist nichts zu tun.` },
+  // the account is gone when this goes out: a new password helps no more, so it has a last paragraph of its own
+  deleted: { key: 'mailkonto', notMe: `Wenn du das nicht warst, kennt jemand dein Passwort. Schreib dem Betreiber der Seite${CONTACT ? ` (${CONTACT})` : ''}. Nutzt du dieses Passwort auch woanders, ändere es dort.`, subject: 'Dein Konto wurde gelöscht', text: ({ list }) => `${fresh(list) ? `dein Konto wurde gerade gelöscht, mit deinen Werkstätten und allem, was darin war (mit: ${list[0].device}).` : `dein Konto wurde gelöscht, mit deinen Werkstätten und allem, was darin war:\n${lines(list)}`}\n\nWarst du das, ist nichts zu tun. Weitere Nachrichten kommen nicht.` },
+  wrongcodes: { key: 'mailfalsch', daily: true, subject: 'Falsche Codes beim Anmelden', text: ({ list }) => `seit gestern um diese Zeit wurden für dein Konto mindestens ${Math.max(...list.map((x) => x.n))} falsche Codes für den zweiten Schritt eingegeben (zuletzt: ${list.at(-1).device}). Dafür muss man dein Passwort kennen. Hineingekommen ist damit niemand.\n\nHast du dich selbst vertippt, ist nichts zu tun.` },
 };
 const LOCAL_MAIL = /^(127\.|localhost$|::1$)/.test(env.SMTP_HOST ?? '');
 // One after the other: of two notes of one kind asked for in the same moment each would count the other's row, and neither would go out.
 let noticeLine = Promise.resolve();
 const inTurn = (fn) => { const p = noticeLine.then(fn); noticeLine = p.catch(() => {}); return p; };
 function notice(req, email, kind, more = {}) {
-  if (!(GATHERED.has(kind) ? mailer : mailReady) || !validEmail(email)) return; // (the gathered ones wait for the mailbox as well)
+  if (!mailer || !validEmail(email)) return;
   if (!LOCAL_MAIL && /@example\.(com|org|net)$/i.test(email)) return; // made-up test accounts
   if (onStaging && PRIVATE.accounts.some((a) => a.email === email.toLowerCase())) return; // the test accounts of the staging site have no mailbox
-  if (GATHERED.has(kind)) { const device = access.label(req); gather(kind, email, [kind === 'newdevice' ? device : kind === 'member' ? more.what : `${more.what} (mit: ${device})`]); return tellGathered(); }
-  void sendNotice(email, kind, { device: access.label(req), ...more });
+  const device = access.label(req);
+  gather(kind, email, [kind === 'newdevice' ? device : kind === 'member' ? more.what : kind === 'gone' || kind === 'backup' ? `${more.what} (mit: ${device})` : { ...more, device, at: Date.now() }]); tellGathered();
 }
 /** true: it went out; false: the allowance holds it back; null: the mailbox refused it. */
 async function sendNotice(email, kind, more) {
@@ -507,9 +529,9 @@ async function sendNotice(email, kind, more) {
  * wait here and go out together in the next mail, asked for again every quarter of a minute. Dropped, the stranger who signs in right
  * after the owner's new phone was never mentioned. The same for a mailbox that is away or refuses for now ("451, try again later" is an
  * ordinary answer): asked again after one, five, fifteen and thirty minutes, given up after an hour. In memory: a restart within that
- * time loses them (the list of devices in the account still shows the browsers).
+ * time loses them (the list of devices in the account still shows the browsers). Every kind waits here; those about the password and the
+ * second step used to be sent once and forgotten, and they are the ones that tell somebody the account is being taken over.
  */
-const GATHERED = new Set(['newdevice', 'member', 'gone', 'backup']);
 const NOTICE_AGAIN = [60, 300, 900, 1800].map((s) => s * 1000); const NOTICE_MS = 60 * 60_000;
 const gathered = new Map(); let gatherTimer = null; // "kind address" -> { kind, email, list, tries: refused so often, after: not before, until: given up then }
 function gather(kind, email, more, back = null) {
@@ -522,8 +544,9 @@ function tellGathered() {
     if (now > g.until) { gathered.delete(k); logError('notice-lost', { code: g.kind }); continue; }
     if (!mailReady || g.after > now) { again(); continue; }
     const { kind, email, list } = g; gathered.delete(k); // taken out while it is tried; one that arrives meanwhile starts a list of its own
-    void one('SELECT 1 AS x FROM users WHERE email = ?', [email]).then((there) => !there || sendNotice(email, kind, { devices: list, list }), () => false).then((done) => {
-      if (done) return;
+    // an account deleted meanwhile hears nothing more, except that it was deleted
+    void (kind === 'deleted' ? Promise.resolve(true) : one('SELECT 1 AS x FROM users WHERE email = ?', [email])).then((there) => !there || sendNotice(email, kind, { devices: list, list }), () => false).then((done) => {
+      if (done || (done === false && NOTICES[kind].daily)) return; // (one a day is enough of those, a second one is not kept for later)
       const no = done === null; // held back by the allowance it costs nothing, that one is sure to open again
       gather(kind, email, list, no ? { tries: g.tries + 1, after: Date.now() + (NOTICE_AGAIN[g.tries] ?? NOTICE_MS), until: g.until } : { ...g, until: Date.now() + NOTICE_MS });
       again();
@@ -742,7 +765,7 @@ api.post('/auth/register', wrap(async (req, res) => {
       await q('INSERT INTO pending (token_hash, email, password_hash, expires_at) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [sha256(token), email, hash]);
     }
     if (have.same) { await mailWithin(email, 'mailreg', { subject: '3Druckwerkbank: Du hast schon ein Konto', text: `Hallo,\n\nfür diese Adresse gibt es bereits ein Konto bei 3Druckwerkbank. Melde dich einfach an:\n${BASE_URL}/\n\nPasswort vergessen? Im Konto-Panel gibt es dafür einen Link.\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n` }); return; }
-    await mailWithin(email, 'mailreg', { subject: '3Druckwerkbank: Konto bestätigen', text: `Hallo,\n\nöffne diesen Link und gib dort das Passwort ein, das du gerade gewählt hast. Dann ist dein Konto angelegt (gültig eine Stunde):\n${BASE_URL}/#/konto/bestaetigen/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail. Ohne das Passwort entsteht kein Konto.\n` });
+    await mailWithin(email, 'mailreg', { subject: '3Druckwerkbank: Konto bestätigen', text: `Hallo,\n\nöffne diesen Link und gib dort das Passwort ein, das du gerade gewählt hast. Dann ist dein Konto angelegt (gültig eine Stunde):\n${BASE_URL}/#/konto/bestaetigen/${token}\n\n${(await invited(email)).line}Wenn du das nicht warst, ignoriere diese E-Mail. Ohne das Passwort entsteht kein Konto.\n` });
   } catch (e) { logError('register-mail', e); }
 }));
 
@@ -829,6 +852,17 @@ api.post('/auth/google', wrap(async (req, res) => {
   res.json({ ok: true, user: userOut(await userById(id)) });
 }));
 
+/**
+ * Somebody with an invitation but without an account (or password) goes through a second mail, and the link in it opens in a window that
+ * knows nothing of the invitation. `link`: the gate sent the link of the invitation along, so the new link leads back to it; only when
+ * it is an open invitation to exactly this address, and it goes to no other mailbox than the one that has it already. `line`: otherwise
+ * the mail says what to do next, if an invitation to the address is open. The answer of the page is the same in every case.
+ */
+async function invited(email, token = '') {
+  const open = "FROM invites WHERE email = ? AND BINARY email = ? AND expires_at > NOW()";
+  if (PRIVATE.on && /^[a-f0-9]{64}$/.test(token) && await one(`SELECT 1 AS x ${open} AND token_hash = ?`, [email, email, sha256(token)])) return { link: `/einladung/${token}`, line: 'Danach kommst du zu deiner Einladung.\n\n' };
+  return { link: '', line: await one(`SELECT 1 AS x ${open} LIMIT 1`, [email, email]) ? 'Du bist in eine Werkstatt eingeladen: Öffne danach noch einmal den Link aus der Einladung.\n\n' : '' };
+}
 api.post('/auth/reset-request', wrap(async (req, res) => {
   const email = str(req.body?.email).trim().toLowerCase();
   await throttle(req, 'resetreq', 10);
@@ -838,17 +872,17 @@ api.post('/auth/reset-request', wrap(async (req, res) => {
     if (!mailReady || !allowed(email)) return;
     const u = sameEmail(await one('SELECT id, email FROM users WHERE email = ?', [email]), email); // exactly this address, see sameEmail
     if (!u && !PRIVATE.on) return;
-    const token = crypto.randomBytes(32).toString('hex');
+    const token = crypto.randomBytes(32).toString('hex'); const inv = await invited(email, str(req.body?.invite, 200));
     // Private site, a listed address without an account ("Erstes Mal hier?" at the gate): the same link makes the account, with the
     // password its owner chooses behind it (/auth/reset). It waits beside the registrations, with no password of its own.
     if (!u) {
       const before = async () => { await q('DELETE FROM pending WHERE expires_at < NOW()'); await q("INSERT INTO pending (token_hash, email, password_hash, expires_at) VALUES (?, ?, '', DATE_ADD(NOW(), INTERVAL 1 HOUR))", [sha256(token), email]); };
-      await mailWithin(email, 'mailerst', { before, subject: '3Druckwerkbank: Dein Zugang', text: `Hallo,\n\ndeine Adresse ist für diese private Werkstatt freigegeben. Über diesen Link wählst du in der nächsten Stunde dein Passwort, dann bist du angemeldet:\n${BASE_URL}/#/konto/reset/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail. Ohne den Link entsteht kein Konto.\n` });
+      await mailWithin(email, 'mailerst', { before, subject: '3Druckwerkbank: Dein Zugang', text: `Hallo,\n\ndeine Adresse ist für diese private Werkstatt freigegeben. Über diesen Link wählst du in der nächsten Stunde dein Passwort, dann bist du angemeldet:\n${BASE_URL}/#/konto/reset/${token}${inv.link}\n\n${inv.line}Wenn du das nicht warst, ignoriere diese E-Mail. Ohne den Link entsteht kein Konto.\n` });
       return;
     }
     // earlier links stay good for their hour: a stranger who asks again must not kill the one just being opened
     const before = async () => { await q('DELETE FROM resets WHERE expires_at < NOW()'); await q('INSERT INTO resets (token_hash, user_id, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [sha256(token), u.id]); };
-    await mailWithin(email, 'mailreset', { before, subject: '3Druckwerkbank: Passwort zurücksetzen', text: `Hallo,\n\nüber diesen Link kannst du in der nächsten Stunde ein neues Passwort setzen:\n${BASE_URL}/#/konto/reset/${token}\n\nWenn du das nicht warst, ignoriere diese E-Mail.\n` });
+    await mailWithin(email, 'mailreset', { before, subject: '3Druckwerkbank: Passwort zurücksetzen', text: `Hallo,\n\nüber diesen Link kannst du in der nächsten Stunde ein neues Passwort setzen:\n${BASE_URL}/#/konto/reset/${token}${inv.link}\n\n${inv.line}Wenn du das nicht warst, ignoriere diese E-Mail.\n` });
   } catch (e) { logError('reset-mail', e); }
 }));
 
@@ -901,7 +935,7 @@ api.post('/auth/reset', wrap(async (req, res) => {
 }));
 
 const gone = []; // called with the id when a workshop is deleted
-const ws = mountWorkshops(api, { blockLegacyImport: onStaging, q, one, pool, requireUser, fail, wrap, sha256, cookieOf, str, validEmail, throttle, reauth, notice, mayMail: (email) => inTurn(() => mayMail(email)), mailBack, sendMail, mailReady: () => mailReady, BASE_URL, bigBody, oneMoreBody, writeLimit, gone, logError });
+const ws = mountWorkshops(api, { blockLegacyImport: onStaging, q, one, pool, requireUser, fail, wrap, sha256, cookieOf, str, validEmail, throttle, reauth, notice, mayInvite: (...of) => inTurn(() => mayInvite(...of)), inviteBack, allowed, sendMail, mailReady: () => mailReady, BASE_URL, bigBody, oneMoreBody, writeLimit, gone, logError });
 const access = mountAccess(api, { q, one, pool, wrap, fail, ApiError, str, sha256, throttle, guess, count, keyOf, tooMany, freeIn, requireUser, reauth, setSession, knownDevice, markDevice, cookieOf, userOut, userById, allowed, hangUpSession: ws.hangUpSession, shared: ws.sharedCount, endedSince, notice, logError, env });
 const files = mountFiles(api, { stagingFiles: staging?.files, q, one, requireUser, fail, wrap, env, here: path.dirname(fileURLToPath(import.meta.url)), access: ws.access, writeLimit, oneMoreBody, logError });
 const bambu = mountBambu(api, { q, one, fail, wrap, str, validEmail, throttle, hit, keyOf, access: ws.access, tell: ws.tell, env, logError });
@@ -943,7 +977,7 @@ api.post('/auth/delete', wrap(async (req, res) => {
   await q('DELETE FROM pending WHERE email = ? AND BINARY email = ?', [row.email, row.email]);
   for (const a of PRIVATE.accounts) if (a.email === row.email.toLowerCase()) await q('INSERT IGNORE INTO dropped (hash) VALUES (?)', [listedHash(a)]); // an account of privat.json: not made again at the next start
   await q('DELETE FROM users WHERE id = ?', [u.id]); // sessions, password links and the old single-document state go with the row
-  ws.hangUpUser(u.id); forgetCache(res);
+  ws.hangUpUser(u.id); forgetCache(res); notice(req, String(row.email), 'deleted');
   res.clearCookie(cookieName(req), cookieOpts(req)); setMarks(req, res, env.APP_SECRET ? marksOf(req).filter((x) => !isMark(row.email, x)) : []); // the marks of other accounts in this browser stay
   res.json({ ok: true, private: PRIVATE.on });
 }));
@@ -960,6 +994,8 @@ api.use((err, req, res, _next) => {
   if (err?.type === 'entity.too.large') return res.status(413).json({ ok: false, error: req.path.endsWith('/files') ? 'Die Datei ist zu groß (über 25 MB).' : req.path.endsWith('/ops') ? 'Die Änderung ist zu groß (über 12 MB). Bitte große Fotos verkleinern.' : 'Die Anfrage ist zu groß.', kind: 'error' });
   if (err?.type === 'encoding.unsupported') return res.status(415).json({ ok: false, error: 'Gepackte Anfragen nimmt der Server nicht an.', kind: 'error' });
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ ok: false, error: 'Ungültige Anfrage.', kind: 'error' });
+  // broken off by the sender, packed wrongly, a name that cannot be read: the request's own fault. Not logged, or anybody fills the log.
+  if (err?.status >= 400 && err.status < 500) return res.headersSent ? res.destroy() : res.status(err.status).json({ ok: false, error: 'Ungültige Anfrage.', kind: 'error' });
   const db = dbDown(err);
   logError('api', err, req, db ? 503 : 500); // no message text: it can contain data
   if (res.headersSent) return res.destroy(); // an answer already on its way (live channel, file): nothing more can be said
@@ -1095,4 +1131,4 @@ process.on('SIGTERM', () => shutDown('SIGTERM')); process.on('SIGINT', () => shu
 process.on('uncaughtException', (e) => { logError('uncaught', e); process.exit(1); });
 process.on('unhandledRejection', (e) => { logError('unhandled-rejection', e); process.exit(1); });
 
-server.listen(Number(env.PORT) || 3000, () => console.log(`${new Date().toISOString()} 3druckwerkbank server on ${Number(env.PORT) || 3000}, configured=${configured}, private=${PRIVATE.on}${PRIVATE.lost ? ' (privat.json fehlt, config.php sagt privat: niemand kommt hinein)' : ''}, stand=${STAND ?? '-'}`));
+server.listen(Number(env.PORT) || 3000, () => console.log(`${new Date().toISOString()} 3druckwerkbank server on ${Number(env.PORT) || 3000}, configured=${configured}, private=${PRIVATE.on}${PRIVATE.lost ? ' (privat.json fehlt, config.php sagt privat: niemand kommt hinein)' : ''}, stand=${STAND ?? '-'}${PRIVATE.on ? `, freigegeben=${PRIVATE.emails.size}` : ''}`));

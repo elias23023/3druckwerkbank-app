@@ -171,9 +171,15 @@ export type Schritt = 'anmelden' | 'sichern';
  */
 export const speicherSchritt = (w: { demo: boolean; angemeldet: boolean; server: boolean }): Schritt => (!w.demo && !w.angemeldet && w.server ? 'anmelden' : 'sichern');
 export const SCHRITT_WORT: Record<Schritt, string> = { anmelden: 'Anmelden', sichern: 'Sichern' };
-/** The words of the hint. `voll`: a write failed, changes live only until the page is closed. */
-export function speicherHinweis(b: Belegung, voll: boolean, s: Schritt, mb: (chars: number) => string): { title: string; detail: string; /** without the figures: beside a line that shows them */ warum: string } | null {
+/** Would this backup, read in place of the open workshop, fit into the browser? Without an account it would be gone with the page. `hier`: the key of the open workshop. */
+export function einlesenPasst(keys: Iterable<[string, number]>, hier: string, text: string): boolean {
+  let other = hier.length; for (const [k, n] of keys) if (k !== hier) other += k.length + n;
+  let fest = text.length; try { fest = JSON.stringify(JSON.parse(text)).length; } catch { /* the reader says what is wrong with it */ } return other + fest < GRENZE;
+}
+/** The words of the hint. `voll`: a write failed, changes live only until the page is closed; `konto`: unless the sync keeps them in the account, then only the copy in this browser is missing. */
+export function speicherHinweis(b: Belegung, voll: boolean, s: Schritt, mb: (chars: number) => string, konto = false): { title: string; detail: string; /** without the figures: beside a line that shows them */ warum: string } | null {
   if (!voll && b.anteil < FAST_VOLL) return null;
+  if (voll && konto) { const warum = 'Deine Werkstatt liegt im Konto. Nur ohne Verbindung ist sie in diesem Browser nicht vollständig da.'; return { title: 'Kein Platz für die Kopie ohne Netz', detail: warum, warum }; }
   const warum = s === 'anmelden' ? 'Mit Konto liegt deine Werkstatt auch auf dem Server.' : b.fotos > 500_000 ? `Fotos belegen ${mb(b.fotos)}.` : 'Sichere eine Datei und entferne, was du nicht mehr brauchst.';
   return voll ? { title: 'Speicher voll: Neues wird nicht gesichert', detail: `Lass die Seite offen. ${warum}`, warum: `Lass die Seite offen. ${warum}` } : { title: 'Speicher des Browsers fast voll', detail: `${mb(b.total)} von ${mb(GRENZE)} belegt. ${warum}`, warum };
 }

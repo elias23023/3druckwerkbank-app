@@ -31,7 +31,7 @@ export const stationen: readonly Station[] = [
   },
   {
     ziel: 'druck', titel: '3D-Druck',
-    text: 'Im Druckplan siehst du die Warteschlange und die bisherigen Ergebnisse. Die Zeiten sind Schätzungen.',
+    text: 'Im Druckplan siehst du, was in der Reihe wartet, und die bisherigen Ergebnisse. Die Zeiten sind Schätzungen.',
     tipp: 'Öffne ein Gerät für die Wartung. Die Reise selbst gibt deinem Drucker keine Befehle.',
   },
   {

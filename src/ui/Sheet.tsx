@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { IX } from './Icons';
 import { gehtBogen } from './gehen';
+import { nachDemBogen, schlucktTaste, schlucktTipp, type Druck, type Sperre } from '../lib/doppeltipp';
 import { setSheetLeave, clearSheetLeave } from '../lib/verlauf';
 import { useStore } from '../store';
 import { bogenBearbeitet, LESE_ZEILE, LESE_GRUND } from '../lib/lesen';
@@ -33,6 +34,20 @@ function giveBack(trail: Trail) {
 }
 /** Does the on-screen keyboard write into this element? */
 const writes = (a: Element | null) => a instanceof HTMLTextAreaElement || (a instanceof HTMLInputElement && !/^(checkbox|radio|range|file|button|submit|reset|color|hidden)$/.test(a.type)) || (a instanceof HTMLElement && a.isContentEditable);
+
+// ---- the second half of a double press (src/lib/doppeltipp.ts) ----
+let letzter: Druck | undefined, sperre: Sperre | undefined;
+if (typeof document !== 'undefined') {
+  const halt = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') { letzter = undefined; return; }
+    if (schlucktTaste(sperre, performance.now(), e.repeat) && !writes(document.activeElement)) { halt(e); return; }
+    letzter = { at: performance.now() };
+  }, true);
+  document.addEventListener('keyup', () => { if (sperre?.haelt) sperre = { ...sperre, haelt: false }; if (letzter && letzter.x === undefined) letzter = { at: performance.now() }; }, true);   // (the space bar presses when it comes up)
+  // (`detail` 0: the click a key or a script made)
+  document.addEventListener('click', (e) => { if (!e.detail) return; if (schlucktTipp(sperre, performance.now(), e.clientX, e.clientY)) halt(e); else letzter = { at: performance.now(), x: e.clientX, y: e.clientY }; }, true);
+}
 
 /** Words on a button that already closes the sheet or leads out of it: beside one of these the phone needs no "Fertig" of its own. */
 const SCHLIESST = /^(Fertig|Schließen|Abbrechen|Zurück|Nicht jetzt|Noch nicht|Später|Speichern)/;
@@ -176,7 +191,7 @@ export function Sheet({ title, onClose, children, foot, icon, sofort, haelt, sta
     document.addEventListener('scroll', hold, true);
     setSheetLeave(leave);   // the browser's back button leaves the sheet the same way (src/lib/verlauf.ts)
     // (the focus goes back first: an opener that stands half out of the stage would roll it, and that is put back as well)
-    return () => { window.removeEventListener('beforeunload', warn); window.removeEventListener('keydown', on); clearSheetLeave(leave); if (openTrail === before) openTrail = null; giveBack(before); hold(); cancelAnimationFrame(frame); for (const name of ['focusin', 'keydown', 'input']) document.removeEventListener(name, soon, true); document.removeEventListener('scroll', hold, true); };
+    return () => { window.removeEventListener('beforeunload', warn); window.removeEventListener('keydown', on); clearSheetLeave(leave); if (openTrail === before) openTrail = null; sperre = nachDemBogen(letzter, performance.now()); giveBack(before); hold(); cancelAnimationFrame(frame); for (const name of ['focusin', 'keydown', 'input']) document.removeEventListener(name, soon, true); document.removeEventListener('scroll', hold, true); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // (before the first picture, and again whenever the form adds a part or unlocks one of its buttons)
   useLayoutEffect(() => {

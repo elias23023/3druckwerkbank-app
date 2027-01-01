@@ -178,7 +178,7 @@ export function WerkstattChip({ children }: { children?: ReactNode }) {
   useLayoutEffect(() => { setLeser(liestName === undefined ? null : { name: liestName, von: liestVon ?? '' }); }, [liestName, liestVon]);
   useLayoutEffect(() => () => setLeser(null), []);   // (layout, not passive: when the shell changes, the chip that goes must be done before the new one says who reads)
   // (whether the connection stands is said by the sign at the account, src/ui/KontoZeichen.tsx: one sign for it in the head, not two)
-  const sagt = offen ? `Werkstatt: ${name}${leser ? ', nur lesen' : offen.members > 1 ? `, ${offen.members} Mitglieder` : ''}. Wechseln` : gemerkt ? `Werkstatt: ${gemerkt.name}, nur lesen. Wechseln` : `Bereich: ${area.label}. Wechseln`;
+  const sagt = offen ? `Werkstatt: ${name}${leser ? ', nur lesen' : offen.members > 1 ? `, ${offen.members} Mitglieder` : ''}. Wechseln` : gemerkt ? `Werkstatt: ${gemerkt.name}, nur lesen. Wechseln` : `Werkstatt: ${area.label}. Wechseln`;
   return (
     <>
       <button type="button" className={`ws-chip ws-chip--${workspace}${offen ? ' ws-chip--werkstatt' : ''}`}

@@ -42,7 +42,7 @@ Lies das, bevor du `src/store.ts`, `src/types.ts`, `src/lib/live.ts`, `src/lib/s
 - Die Basis je Eintrag steht im Protokoll (`bases`, bis 150 kB je Eintrag) und wird auch ohne laufenden Abgleich gemerkt (`src/lib/abgleichBasis.ts`).
 - Eine Löschung legt am Server nie eine Zeile an. Leere Zeilen gelöschter Einträge gehen nach 180 Tagen; `/items?since=` antwortet dann 404 mit `kind: "reload"`, der Browser lädt neu.
 - Grenzen je Werkstatt: 50 000 Einträge, 200 000 Zeilen, 40 MB.
-- Beim ersten Abgleich mit Daten auf beiden Seiten entscheidet der Nutzer. Die unterlegene Seite wird zuerst als Sicherung geschrieben und zurückgelesen, dann erst ersetzt.
+- Beim ersten Abgleich mit Daten auf beiden Seiten entscheidet der Nutzer. Die unterlegene Seite wird zuerst als Sicherung geschrieben und zurückgelesen, dann erst ersetzt. Passt sie nicht in den Browser, ist nichts ersetzt, und der Bogen bietet die Datei an (`keinPlatz`, `Eng` in `src/ui/Konto.tsx`).
 
 ## Drucke buchen
 - **Drucke buchen sich nie selbst.** Ist die Zeit um, setzt `tickPrints` nur `resultDue`; das Ergebnis bestätigt der Nutzer.
@@ -83,3 +83,9 @@ Lies das, bevor du `src/store.ts`, `src/types.ts`, `src/lib/live.ts`, `src/lib/s
 - Ein neues optionales Feld an Rolle, Druck, Projekt, Aufgabe, Einkauf oder Strom gehört mit seinem Typ in `FELDER` (`src/store.ts`), sonst kommt ein falscher Wert aus einer Sicherung bis in die Bögen.
 - `ortLesen` läuft bei jedem Laden und löscht nur den genauen Text eines vorhandenen Slots: Getippte Lagerorte bleiben stehen. Ein getippter Slotname wird erst im Formular über `fachAusText` zum Slot.
 - Reserviert und der Zustand eines Druckers folgen aus den Drucken: `heal` (`src/lib/live.ts`) rechnet beides nach jedem Laden neu. Ein von Hand gesetzter Wert hält dort nicht.
+- Ein Datum aus fremden Daten liest nur `datumLesen` (`src/lib/format.ts`): vier Stellen für das Jahr, und es gibt den Tag. Ein Datumsfeld steht in `FELDER` unter `zeit`, nie unter `text`. Sagt es mehr als wann (archiviert, gelöscht, aufgebraucht), nimmt `seit` ein Ersatzdatum, damit der Zustand bleibt. Ein einziger Druck am Ende des Kalenders hat allen Mitgliedern jede Seite genommen.
+- Teile eines Projekts ohne Kennung (Verlauf, Version, Schritt, Datei) bekommen sie aus Projekt und Platz (`teilId`), nie eine zufällige: Jeder Browser muss dieselbe bilden.
+- Einstellungen werden nach Typ geprüft wie jeder Eintrag (`FELDER.einstellung`). Prüfen: `node scripts/boese-werte-test.mjs`.
+- Wechselt das Konto im selben Browser, bleibt das nicht Gesendete des vorigen als Notiz liegen (`keepUnsent`, `src/lib/live.ts`) und geht bei dessen nächster Anmeldung ins Konto. Kennt niemand den Stand, wird die ganze Kopie gesichert. Passt beides nicht, steht der Abgleich (`platz`), bis der Nutzer weitergeht (`goOn`). Nie still ersetzen. Prüfen: `node scripts/kontowechsel-test.mjs`.
+- Eine Sicherung im Browser überschreibt nie eine andere (`keepBackup`): Die erste heißt `3druckwerkbank:echt:sicherung`, weitere tragen ihre Zeit. Lesen nur mit `readBackups()`, zurückholen nur, wenn `backupFits` sagt, dass sie zur offenen Werkstatt gehört.
+- Passt die Werkstatt nicht in den Browser, steht `3druckwerkbank:nur-im-konto`: Ohne Server ist sie dort leer und die App sagt es (`workshopAway`). Was darin geschrieben wird, kommt zum Konto dazu (`writtenAway`), ohne Frage nach zwei Ständen. Nur setzen, wenn im Browser keine ältere Kopie steht, sonst kommt Gelöschtes zurück.

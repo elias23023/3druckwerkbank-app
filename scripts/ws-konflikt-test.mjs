@@ -80,7 +80,7 @@ ok('the row of the workshop is locked before any entry is read', at('FROM worksh
 ok('the entries are read FOR UPDATE, only those newer than base', /FROM items WHERE workshop_id = \? AND coll = \? AND rev > \? AND id IN \([^)]*\)[^`]*\) FOR UPDATE`/.test(route) || /rev > \? AND id IN \(\$\{[^`]*\) FOR UPDATE`/.test(route), 'query');
 ok('booked stays booked comes first, and what it put in place is marked', at('keepBooked(clean, booked, base)') > 0 && at('keepBooked(clean, booked, base)') < at('sift(list, stored, base)'));
 ok('left out as equal: the answer says kept, so the sender loads what it has not seen', /if \(out\.same\) \{ kept = true; left = \[\.\.\.left, \.\.\.out\.left\]; \}/.test(route));
-ok('without base nothing is looked at', /if \(base !== null\) \{[\s\S]*sift\(list, stored, base\)/.test(route) && /const base = req\.body\?\.base \?\? null;/.test(route));
+ok('without base nothing is looked at', /if \(base !== null\) \{[\s\S]*sift\(list, stored, base\)/.test(route) && /let base = req\.body\?\.base \?\? null;/.test(route));
 ok('a base that is no whole number >= 0 is refused', /base !== null && !\(Number\.isSafeInteger\(base\) && base >= 0\)\) fail\(400/.test(route));
 ok('nothing to store: no new revision and no message on the live channel', /if \(!list\.length\) return \{ rev: Number\(ws\.rev\), kept, conflicts, left, wrote: false \}/.test(route) && /if \(wrote\) tell\(id, /.test(route));
 ok('the answer names conflicts only when there are some', /res\.json\(\{ ok: true, rev, kept, \.\.\.\(kept \? \{ left \} : \{\}\), \.\.\.\(conflicts\.length \? \{ conflicts \} : \{\}\) \}\)/.test(route));

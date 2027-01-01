@@ -9,6 +9,8 @@ import type { Appointment } from '../types';
 const zwei = (n: number) => String(n).padStart(2, '0');
 /** "2026-12-31" of the local day, the value of a date field. */
 export const tagText = (d: Date): string => `${String(d.getFullYear()).padStart(4, '0')}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
+/** The same hour `n` days later, by the calendar: over the change of the clocks a day is 23 or 25 hours long, and 7 times 24 hours can end on the 8th day. */
+export const inTagen = (n: number, ab: Date = new Date()): string => { const d = new Date(ab); d.setDate(d.getDate() + n); return d.toISOString(); };
 const zeitText = (d: Date): string => `${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
 
 export interface Terminfelder { tag: string; /** '' = the whole day */ zeit: string }

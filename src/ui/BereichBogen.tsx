@@ -24,9 +24,9 @@ function BereichCard({ w, counts, hint, children }: { w: Workspace; counts: { pr
   const m = WORKSPACE_META[w]; const active = w === workspace;
   return (
     <div className={`bereich-card${active ? ' bereich-card--on' : ''}`} style={{ ['--c' as string]: m.color }}>
-      <div className="row" style={{ gap: 10, alignItems: 'center' }}>{w === 'demo' ? <ISparkle /> : <IFlag />}<b>{m.label}</b>{active ? <span className="pill xs" style={{ marginLeft: 'auto' }}>aktiv</span> : null}</div>
+      <div className="row" style={{ gap: 10, alignItems: 'center' }}>{w === 'demo' ? <ISparkle /> : <IFlag />}<b>{m.label}</b>{active ? <span className="pill xs" style={{ marginLeft: 'auto' }}>offen</span> : null}</div>
       <span className="small muted">{hint ?? m.hint}</span>
-      {children ?? <span className="xs faint">{counts ? `${mehr(counts.projects, 'Projekt', 'Projekte')} · ${mehr(counts.spools, 'Rolle', 'Rollen')}` : w === 'echt' ? 'Noch leer, startet mit deinen Druckern und Werkzeugen.' : 'Demodaten'}</span>}
+      {children ?? <span className="xs faint">{counts ? `${mehr(counts.projects, 'Projekt', 'Projekte')} · ${mehr(counts.spools, 'Rolle', 'Rollen')}` : w === 'echt' ? 'Noch leer. Vier kurze Schritte bringen dich hinein.' : 'Beispieldaten'}</span>}
       {active ? null : <button className="btn btn--primary btn--sm" onClick={() => switchWorkspace(w)}>Zu „{m.short}“ wechseln</button>}
     </div>
   );
@@ -74,8 +74,8 @@ export function BereichSheet() {
   const peek = peekWorkspace(other);
   const ws = useWerkstaetten(); const offen = ws ? offeneWerkstatt(ws.live) : undefined;
   return (
-    <Sheet title={ws ? 'Werkstatt wählen' : 'Bereich wählen'} icon={workspace === 'demo' ? <ISparkle /> : <IFlag />} onClose={close}>
-      <p className="small">{ws ? 'Deine Werkstätten liegen in deinem Konto. Die Beispiel-Werkstatt ist ein eigener Bereich zum Ausprobieren, nichts geht verloren.' : 'Die App hat zwei getrennte Bereiche mit eigenem Speicher. Du kannst jederzeit wechseln, nichts geht verloren.'}</p>
+    <Sheet title="Werkstatt wählen" icon={workspace === 'demo' ? <ISparkle /> : <IFlag />} onClose={close}>
+      <p className="small">{ws ? 'Deine Werkstätten liegen in deinem Konto. Die Beispiel-Werkstatt ist zum Ausprobieren da und liegt getrennt davon, nichts geht verloren.' : 'Die App hat zwei Werkstätten, jede mit eigenem Speicher. Du kannst jederzeit wechseln, nichts geht verloren.'}</p>
       <BereichCard w="echt" counts={workspace === 'echt' ? here : peek} hint={ws ? 'Deine echten Projekte, Rollen und Drucke. Sie liegen in deinem Konto; ein Tipp öffnet eine andere Werkstatt.' : undefined}>
         {ws ? (
           <>
@@ -87,7 +87,7 @@ export function BereichSheet() {
         ) : undefined}
       </BereichCard>
       <BereichCard w="demo" counts={workspace === 'demo' ? here : peek} />
-      <span className="xs faint" style={{ display: 'block', marginTop: 10 }}>Der Wechsel {ws ? 'in die Beispiel-Werkstatt ' : ''}lädt die Seite neu. Export und Import in den Einstellungen gelten immer für den gerade aktiven Bereich; so kannst du auch Daten vom Beispiel in deine Werkstatt übernehmen.</span>
+      <span className="xs faint" style={{ display: 'block', marginTop: 10 }}>Der Wechsel {ws ? 'in die Beispiel-Werkstatt ' : ''}lädt die Seite neu. Export und Import in den Einstellungen gelten immer für die gerade offene Werkstatt, so kannst du auch Daten vom Beispiel in deine Werkstatt übernehmen.</span>
     </Sheet>
   );
 }
@@ -109,9 +109,9 @@ export function MenueSheet() {
         <MenueRow icon={<IUser />} title="Konto" hint={ws ? 'Abgleich, Abmelden, Datenschutz' : 'Anmelden, Abgleich, gemeinsame Werkstatt'} onClick={() => open({ kind: 'konto' })} />
         {ws ? <MenueRow icon={<IHome />} title="Werkstatt" hint={offen ? `${werkstattName(offen)} · Mitglieder, Einladungen, Speicher` : 'Mitglieder, Einladungen, Speicher'} onClick={() => open({ kind: 'werkstatt' })} /> : null}
         <MenueRow icon={<IGear />} title="Einstellungen" hint="Ort, Erscheinungsbild, Export und Import" onClick={() => open({ kind: 'einstellungen' })} />
-        <MenueRow icon={workspace === 'demo' ? <ISparkle /> : <IFlag />} title={ws ? 'Werkstatt wechseln' : 'Bereich'} hint={ws ? 'Deine Werkstätten und die Beispiel-Werkstatt' : `Aktiv: ${m.label}`} onClick={() => open({ kind: 'bereich' })} />
+        <MenueRow icon={workspace === 'demo' ? <ISparkle /> : <IFlag />} title="Werkstatt wechseln" hint={ws ? 'Deine Werkstätten und die Beispiel-Werkstatt' : `Offen: ${m.label}`} onClick={() => open({ kind: 'bereich' })} />
         <MenueRow icon={<ISparkle />} title="Entdeckungsreise" hint="Karten und sechs Inseln erkunden" onClick={reiseStarten} />
-        <MenueRow icon={<IInfo />} title="Über diesen Entwurf" hint="Funktionen und Hilfe" onClick={() => open({ kind: 'ueber' })} />
+        <MenueRow icon={<IInfo />} title="Über die App" hint="Funktionen und Hilfe" onClick={() => open({ kind: 'ueber' })} />
       </div>
     </Sheet>
   );

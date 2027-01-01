@@ -8,6 +8,6 @@ await page.getByText('Neu', { exact: false }).last().click(); await page.waitFor
 await page.screenshot({ path: out.replace('.png', '-form.png') });
 await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.keyboard.type('petg'); await page.waitForTimeout(300);
 await page.screenshot({ path: out.replace('.png', '-cmd.png') });
-await page.keyboard.press('Escape'); await page.locator('.topbar button[aria-label="Einstellungen"]').click(); await page.waitForTimeout(300); await page.getByText('Über diesen Entwurf').click(); await page.waitForTimeout(400);
+await page.keyboard.press('Escape'); await page.locator('.topbar button[aria-label="Einstellungen"]').click(); await page.waitForTimeout(300); await page.getByText('Über die App').click(); await page.waitForTimeout(400);
 await page.screenshot({ path: out.replace('.png', '-about.png') });
 await browser.close();

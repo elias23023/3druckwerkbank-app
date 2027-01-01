@@ -9,7 +9,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '../store';
 import { useNow } from '../lib/time';
 import { fmtDate, relTime } from '../lib/format';
-import { tagText } from '../lib/termin';
+import { inTagen, tagText } from '../lib/termin';
 import { wartungsseite, wartungspunkte, ABSTAND, abstandText } from '../lib/wartung';
 import { seitText, seitWartung } from '../lib/wartungsplan';
 import { Check, Field } from './Glass';
@@ -17,7 +17,6 @@ import { Wartungsbegleiter } from './Wartungsbegleiter';
 import { ITrash } from './Icons';
 import type { Device, MaintenanceItem } from '../types';
 
-const inDays = (n: number) => new Date(Date.now() + n * 86400_000).toISOString();
 /** The day a week from now as the calendar on the wall has it (its UTC day was yesterday's until one o'clock at night). */
 const inEinerWoche = () => { const d = new Date(); return tagText(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7)); };
 
@@ -51,7 +50,7 @@ export function WartungFeld({ d }: { d: Device }) {
       {seite ? <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><a className="btn btn--sm" href={seite.url} target="_blank" rel="noreferrer noopener">Wartungsseite des Herstellers ↗</a><span className="xs muted ellipsis" style={{ minWidth: 0 }}>{seite.seite}{seite.eigen ? '' : ' (englisch)'}</span></div>
         : <span className="xs muted">Zu diesem Modell ist keine Wartungsseite hinterlegt. Unter „Bearbeiten“ kannst du den Link des Herstellers eintragen.</span>}
       {offen.length === 0 ? <span className="xs muted">{fertig.length ? 'Alles erledigt.' : 'Noch keine Punkte auf der Liste.'}</span> : offen.map(punkt)}
-      {vorlage.length && seite && !seite.eigen ? <div className="col" style={{ gap: 4 }}><button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => { for (const p of vorlage) a.add(d.id, p.title, inDays(p.days), { everyDays: p.days, url: p.url ?? seite.url }); a.toast(`${vorlage.length} Punkte angelegt`); }}>Liste des Herstellers übernehmen ({vorlage.length} Punkte)</button><span className="xs muted">Nur die Punkte und ihr Abstand. Wie es geht und womit, steht auf der Seite des Herstellers; dort bitte auch die Abstände gegenlesen.</span></div> : null}
+      {vorlage.length && seite && !seite.eigen ? <div className="col" style={{ gap: 4 }}><button className="btn btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => { for (const p of vorlage) a.add(d.id, p.title, inTagen(p.days), { everyDays: p.days, url: p.url ?? seite.url }); a.toast(`${vorlage.length} Punkte angelegt`); }}>Liste des Herstellers übernehmen ({vorlage.length} Punkte)</button><span className="xs muted">Nur die Punkte und ihr Abstand. Wie es geht und womit, steht auf der Seite des Herstellers; dort bitte auch die Abstände gegenlesen.</span></div> : null}
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
         <input className="input grow" style={{ minWidth: 160 }} placeholder="Eigener Punkt, z. B. Düse prüfen" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} />
         <input className="input" type="date" style={{ width: 140 }} value={due} aria-label="Fällig am" onChange={(e) => setDue(e.target.value)} />

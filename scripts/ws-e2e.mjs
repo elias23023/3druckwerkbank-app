@@ -237,6 +237,14 @@ await frage.locator('input').first().fill(wname); await yes.click(); const leer 
 await frage.locator('input[type="password"]').fill('falsch-falsch'); await yes.click(); const falsch = await waitFor(async () => (await A.p.locator('.sheet .ws-meldung', { hasText: 'Das Passwort stimmt nicht.' }).count()) === 1) && await still();
 await frage.locator('input[type="password"]').fill(pw); await yes.click();
 ok('deleting a workshop is asked in the sheet and wants its name and the password', kept && leer && falsch && await waitFor(async () => !(await still())) && A.dialogs.length === dialogsBefore, JSON.stringify([kept, leer, falsch, A.dialogs.slice(dialogsBefore)]));
+// An invitation whose mail never came: the sheet "Werkstatt" shows what waits for the signed-in address, and taking it opens the workshop.
+{
+  const zwei = `Zweite ${tag}`; const Z = (await api(A.p, '/workshops', { name: zwei })).j?.id; await api(A.p, `/workshops/${Z}/invites`, { email: mailB, role: 'reader' });
+  await closeSheet(B.p); await openWs(B.p); const feld = B.p.locator('.sheet .field', { hasText: 'Einladung an dich' }); const da = await waitFor(async () => (await feld.count()) === 1); const text = (await feld.textContent({ timeout: 1000 }).catch(() => '')) ?? '';
+  await feld.locator('button', { hasText: /^Annehmen$/ }).click({ timeout: 3000 }).catch(() => {}); const drin = await waitFor(async () => (await openName(B.p)) === zwei && (await feld.count()) === 0);
+  ok('an invitation waits in the sheet "Werkstatt" as well: who invites, as what, and accepting opens the workshop', da && text.includes(zwei) && text.includes('von werkbank-test2') && text.includes('als Leser') && drin, JSON.stringify([da, text, await openName(B.p)]));
+  await api(A.p, `/workshops/${Z}/delete`, { name: zwei, password: pw });
+}
 // cleanup (should the sheet not have done it)
 await api(A.p, `/workshops/${W}/delete`, { name: wname, password: pw });
 ok('no page errors', A.errs.length + B.errs.length === 0, [...A.errs, ...B.errs].join(' | ').slice(0, 300));

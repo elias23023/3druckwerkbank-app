@@ -2,12 +2,13 @@ import { fuell } from './lichtspur';
 import { useCallback, useState } from 'react';
 import { useStore } from '../store';
 import { Sheet } from './Sheet';
+import { Sofortwahl } from './Sofortwahl';
 import { NurLesen } from './Lesen';
 import { Field, Seg } from './Glass';
 import { kartenglas, inselbilder, schriftgrad } from '../lib/geraetegrafik';
 import { IGear, IInfo, IRefresh, ITrash, IUser, IPrinter, IWrench, IChevR, IFlag } from './Icons';
 import { weich } from './gehen';
-import { fmtDate, fmtNum, sourceLabel } from '../lib/format';
+import { fmtDate, fmtEur, fmtNum, sourceLabel } from '../lib/format';
 import { OrtSuche } from './OrtBogen';
 import { Sprungleiste } from './Sprungleiste';
 import { Sicherung } from './Sicherung';
@@ -89,7 +90,7 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
       </Field>
       <Hinweiszeiten />
       <div className="grid2">
-        <Field label="Standarddrucker"><select className="select" value={st.defaultPrinterId ?? ''} onChange={(e) => s.setSettings({ defaultPrinterId: e.target.value || undefined })}><option value="">{s.devices.some((d) => d.kind === 'drucker') ? '–' : 'noch kein Drucker'}</option>{s.devices.filter((d) => d.kind === 'drucker').map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
+        <Field label="Standarddrucker"><Sofortwahl className="select" value={st.defaultPrinterId ?? ''} onWahl={(wert) => s.setSettings({ defaultPrinterId: wert || undefined })}><option value="">{s.devices.some((d) => d.kind === 'drucker') ? '–' : 'noch kein Drucker'}</option>{s.devices.filter((d) => d.kind === 'drucker').map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Sofortwahl></Field>
         <Field label="Bevorzugte Materialien">{mats.length === 0 ? <span className="xs muted" style={{ padding: '4px 0' }}>Noch keine Rollen</span> : <div className="pills pills--frei">{mats.map((m) => <button key={m} type="button" aria-pressed={!!st.preferredMaterials?.includes(m)} className={`pill${st.preferredMaterials?.includes(m) ? ' pill--on' : ''}`} onClick={() => s.setSettings({ preferredMaterials: st.preferredMaterials?.includes(m) ? st.preferredMaterials.filter((x) => x !== m) : [...(st.preferredMaterials ?? []), m] })}>{m}</button>)}</div>}</Field>
       </div>
       <Field label="Geräte & Werkzeuge">
@@ -120,13 +121,13 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
           <NurLesen />
         </div>
         {energy.length ? <button type="button" className="btn btn--sm ein-falt__kopf" aria-expanded={logOpen} aria-controls={logOpen ? 'ein-protokoll' : undefined} onClick={() => setLogOpen(!logOpen)}><IChevR className="ein-falt__pfeil" width={13} height={13} aria-hidden="true" /> Verbrauchsprotokoll ({energy.length})</button> : null}
-        {logOpen && energy.length ? <div className="ein-protokoll" id="ein-protokoll">{energy.slice(0, 12).map((e) => <div key={e.id} data-lesen="zu" {...weich(e.id, () => !(useStore.getState().energy ?? []).some((x) => x.id === e.id))} className="row small ein-wert"><span className="muted ein-wert__tag">{fmtDate(e.at)}</span><b>{fmtNum(e.wh)} Wh</b><span className={`pill xs ${e.source === 'messung' ? 'pill--ok' : 'pill--warn'}`}>{sourceLabel(e.source)}</span><span className="muted grow ellipsis ein-wert__was">{s.projects.find((p) => p.id === e.projectId)?.name ?? '–'}{e.note ? ` · ${e.note}` : ''}</span><span>{fmtNum((e.wh / 1000) * e.pricePerKwh, 2)} €</span><button className="btn btn--icon btn--ghost ein-wert__weg" aria-label="Eintrag löschen" title="Löschen" onClick={() => s.deleteEnergy(e.id)}><ITrash width={11} height={11} /></button></div>)}{energy.length > 12 ? <span className="xs muted">Die 12 neuesten von {energy.length} Einträgen.</span> : null}</div> : null}
-        <span className="xs muted">Gesamt: {fmtNum(energy.reduce((a, e) => a + e.wh, 0) / 1000, 2)} kWh · {fmtNum(energy.reduce((a, e) => a + (e.wh / 1000) * e.pricePerKwh, 0), 2)} € (Verbrauch × Preis). Messung und Schätzung bleiben getrennt; fehlende Werte sind keine Nullkosten.</span>
+        {logOpen && energy.length ? <div className="ein-protokoll" id="ein-protokoll">{energy.slice(0, 12).map((e) => <div key={e.id} data-lesen="zu" {...weich(e.id, () => !(useStore.getState().energy ?? []).some((x) => x.id === e.id))} className="row small ein-wert"><span className="muted ein-wert__tag">{fmtDate(e.at)}</span><b>{fmtNum(e.wh)} Wh</b><span className={`pill xs ${e.source === 'messung' ? 'pill--ok' : 'pill--warn'}`}>{sourceLabel(e.source)}</span><span className="muted grow ellipsis ein-wert__was">{s.projects.find((p) => p.id === e.projectId)?.name ?? '–'}{e.note ? ` · ${e.note}` : ''}</span><span>{fmtEur((e.wh / 1000) * e.pricePerKwh)}</span><button className="btn btn--icon btn--ghost ein-wert__weg" aria-label="Eintrag löschen" title="Löschen" onClick={() => s.deleteEnergy(e.id)}><ITrash width={11} height={11} /></button></div>)}{energy.length > 12 ? <span className="xs muted">Die 12 neuesten von {energy.length} Einträgen.</span> : null}</div> : null}
+        <span className="xs muted">Gesamt: {fmtNum(energy.reduce((a, e) => a + e.wh, 0) / 1000, 2)} kWh · {fmtEur(energy.reduce((a, e) => a + (e.wh / 1000) * e.pricePerKwh, 0))} (Verbrauch × Preis). Gemessenes und Geschätztes bleiben getrennt. Was du nicht einträgst, fehlt in der Summe.</span>
       </Field>
       <div className="hr" />
       <h3 className="ein-titel" id="ein-daten">Daten &amp; Konto</h3>
-      <Field label="Bereich">
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><span className={`ws-chip ws-chip--${workspace}`}><i className="dot" />{WORKSPACE_META[workspace].label}</span><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'bereich' })}>Bereich wechseln</button><span className="xs muted">{WORKSPACE_META[workspace].hint}</span></div>
+      <Field label="Werkstatt">
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><span className={`ws-chip ws-chip--${workspace}`}><i className="dot" />{WORKSPACE_META[workspace].label}</span><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'bereich' })}>Werkstatt wechseln</button><span className="xs muted">{WORKSPACE_META[workspace].hint}</span></div>
       </Field>
       <Field label="Konto">
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'konto' })}><IUser width={13} height={13} /> Konto &amp; Synchronisation</button><button className="btn btn--sm" onClick={() => s.openSheet({ kind: 'datenschutz' })}>Datenschutz und Konto löschen</button><span className="xs muted">Anmelden mit Google oder E-Mail, Daten auf allen Geräten.</span></div>
@@ -136,12 +137,12 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
         <Speicherstand takt={`${s.prints.length}|${s.tasks.length}|${s.projects.length}`} sichern={exportJson} zeig={focus === 'speicher' ? zeigMitte : undefined} />
         {/* (data-lesen: emptying changes the workshop, a member who only reads gets it locked with the reason. src/lib/lesen.ts) */}
         <div className="row" data-lesen="zu" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <button className="btn btn--sm btn--ghost btn--danger" aria-expanded={frage?.art === 'leeren'} onClick={() => { setFrage(frage?.art === 'leeren' ? null : { art: 'leeren' }); }}><IRefresh width={13} height={13} /> {isDemo ? 'Demodaten zurücksetzen' : 'Werkstatt leeren'}</button>
+          <button className="btn btn--sm btn--ghost btn--danger" aria-expanded={frage?.art === 'leeren'} onClick={() => { setFrage(frage?.art === 'leeren' ? null : { art: 'leeren' }); }}><IRefresh width={13} height={13} /> {isDemo ? 'Beispieldaten zurücksetzen' : 'Werkstatt leeren'}</button>
           <NurLesen />
         </div>
         {frage?.art === 'leeren' ? (
           <div className="import-frage" ref={zeig} role="group" aria-label={isDemo ? 'Zurücksetzen bestätigen' : 'Leeren bestätigen'}>
-            <b className="small">{isDemo ? 'Alle Daten durch die Demodaten ersetzen?' : 'Wirklich alle Projekte, Rollen, Drucke und Termine in „Meine Werkstatt“ löschen?'}</b>
+            <b className="small">{isDemo ? 'Alle Änderungen verwerfen und mit den Beispieldaten neu beginnen?' : 'Wirklich alle Projekte, Rollen, Drucke und Termine in „Meine Werkstatt“ löschen?'}</b>
             {isDemo ? null : <span className="small">Deine Geräte, Werkzeuge und Einstellungen bleiben. Bist du angemeldet, wird der leere Stand auch in dein Konto übernommen.</span>}
             <span className="xs muted">Danach kannst du es einige Sekunden lang rückgängig machen.</span>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--sm btn--danger" onClick={() => { setFrage(null); s.resetDemo(); }}>{isDemo ? 'Zurücksetzen' : 'Leeren'}</button><button className="btn btn--sm btn--ghost" onClick={() => setFrage(null)}>Abbrechen</button></div>
@@ -159,7 +160,7 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
         ))}
       </Field>
       <div className="hr" />
-      <button className="btn ein-ueber" onClick={() => s.openSheet({ kind: 'ueber' })}><IInfo width={14} height={14} /> Über diesen Entwurf</button>
+      <button className="btn ein-ueber" onClick={() => s.openSheet({ kind: 'ueber' })}><IInfo width={14} height={14} /> Über die App</button>
     </Sheet>
   );
 }
@@ -174,7 +175,7 @@ export function UeberSheet() {
   const closeSheet = useStore(s => s.closeSheet);
   const openSheet = useStore(s => s.openSheet);
   return (
-    <Sheet title="Über diesen Entwurf" icon={<IInfo />} onClose={closeSheet}
+    <Sheet title="Über die App" icon={<IInfo />} onClose={closeSheet}
       foot={<button className="btn" onClick={() => openSheet({ kind: 'einstellungen' })}>Zurück zu den Einstellungen</button>}>
       <p className="small">3Druckwerkbank, Stand {standMeta('wb-stand-datum') || 'unbekannt'} (
         <span title="Kennung dieses Stands">{standMeta('wb-stand') || 'unbekannt'}</span>).
@@ -195,9 +196,9 @@ export function UeberSheet() {
       </Field>}
       <Field label="Beispiel und eigene Werkstatt">
         <p className="small">Die Beispiel-Werkstatt enthält erfundene Daten. Sie liegt getrennt von deiner
-          eigenen Werkstatt im Browser. Über „Bereich“ kannst du wechseln.</p>
+          eigenen Werkstatt im Browser. Über den Namen der Werkstatt ganz oben wechselst du.</p>
         <p className="small">Unter „Konto“ siehst du den Abgleich deiner eigenen Werkstatt.
-          In den Einstellungen kannst du für den aktiven Bereich eine JSON-Sicherung herunterladen.</p>
+          In den Einstellungen kannst du für die offene Werkstatt eine Sicherungsdatei herunterladen.</p>
       </Field>
       <Field label="Messwerte und Schätzungen">
         <p className="small">Druckzeiten und Solarfenster sind Planungshilfen. Wetterdaten stammen von Open-Meteo.

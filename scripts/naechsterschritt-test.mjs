@@ -27,12 +27,15 @@ ok('prints of other projects, cancelled and ignored prints count as not there', 
 ok('every step has a title and a hint', !!s.titel && !!s.hinweis);
 
 // ---- a print waits ----
+s = naechsterSchritt(projekt(), [], [druck('a')], undefined, () => 'ASA Weiß trocknet noch bis 08:40');
+ok('the spool is still in the dryer: it can start, and the step names what speaks against it', art(s) === 'starten' && !s.gesperrt && s.warnung === 'ASA Weiß trocknet noch bis 08:40', J(s));
+s = naechsterSchritt(projekt(), [], [druck('a')], undefined, () => undefined); ok('nothing against it: no warning', art(s) === 'starten' && !('warnung' in s), J(s));
 s = naechsterSchritt(projekt(), [aufgabe('t1', 0)], [druck('a')]);
 ok('a print waits in front: "Start eintragen" with its id, before the task', art(s) === 'starten' && s.titel === 'Start eintragen' && s.printId === 'a', J(s));
 s = naechsterSchritt(projekt(), [aufgabe('t1', 0)], [druck('x', { projectId: 'p2', queueOrder: 0 }), druck('a', { queueOrder: 1 })]);
 ok('another project waits in front of the same printer: the task is the step', art(s) === 'aufgabe' && s.taskId === 't1', J(s));
 s = naechsterSchritt(projekt(), [], [druck('x', { projectId: 'p2', queueOrder: 0 }), druck('a', { queueOrder: 1 })]);
-ok('waiting behind another project, no task: no step, and the reason is said', s === undefined && /wartet in der Warteschlange/.test(ohneSchritt(projekt(), [], [druck('x', { projectId: 'p2', queueOrder: 0 }), druck('a', { queueOrder: 1 })]) ?? ''), J(s));
+ok('waiting behind another project, no task: no step, and the reason is said', s === undefined && /wartet in der Reihe/.test(ohneSchritt(projekt(), [], [druck('x', { projectId: 'p2', queueOrder: 0 }), druck('a', { queueOrder: 1 })]) ?? ''), J(s));
 s = naechsterSchritt(projekt(), [], [laeuft('x', { projectId: 'p2' }), druck('a')]);
 ok('the printer is busy with another print: nothing to start', s === undefined, J(s));
 s = naechsterSchritt(projekt(), [], [laeuft('x', { projectId: 'p2', printerId: 'd2' }), druck('a')]);

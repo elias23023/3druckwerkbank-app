@@ -114,7 +114,7 @@ ok('a drying whose spool is gone is ticked like a plain task', (() => { const r 
 ok('no such task: the same list', (() => { const l = [frei]; return hake({ tasks: l, spools: [] }, 'fehlt', T1).tasks === l; })());
 // the words of the hints
 ok('the hint after ticking a drying names the spool', hakenHinweis(trocknung, [rolle('s1')]) === 'ASA Weiß ist getrocknet', hakenHinweis(trocknung, [rolle('s1')]));
-ok('every other task, and a drying whose spool is gone: "Aufgabe erledigt"', hakenHinweis(frei, [rolle('s1')]) === 'Aufgabe erledigt' && hakenHinweis(trocknung, []) === 'Aufgabe erledigt' && hakenHinweis(undefined, []) === 'Aufgabe erledigt');
+ok('every other task, and a drying whose spool is gone, by its title', hakenHinweis({ ...frei, title: 'Werkbank aufräumen' }, [rolle('s1')]) === '„Werkbank aufräumen“ erledigt' && hakenHinweis({ ...trocknung, title: 'Holen' }, []) === '„Holen“ erledigt' && hakenHinweis({ ...frei, title: ' ' }, []) === 'Aufgabe erledigt' && hakenHinweis(undefined, []) === 'Aufgabe erledigt');
 ok('the hint after a maintenance point names the point', wartungHinweis('Druckbett reinigen') === '„Druckbett reinigen“ erledigt' && wartungHinweis('  ') === 'Wartung abgehakt' && wartungHinweis() === 'Wartung abgehakt');
 // words of the surface
 k = ansteht({ appointments: [], projects: [projekt('Regal', { plannedEnd: tag(2026, 11, 17) }), projekt('Box', { plannedEnd: tag(2026, 11, 19) })], wartung: [] }, NOW);

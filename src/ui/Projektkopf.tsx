@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { projektbilanz } from '../lib/buchung';
+import { kostenWort, projektbilanz } from '../lib/buchung';
 import { fmtDuration, fmtEur, fmtGrams, fmtNum, mehr } from '../lib/format';
 import { archiveReports } from '../lib/jahrbuch';
 import { projekttaten, type Tatart } from '../lib/projekttaten';
@@ -37,10 +37,10 @@ export function Projektzahlen({ p }: { p: Project }) {
   const w = r ? { n: r.printsTotal, fehl: r.printsFailed, aus: r.printsCancelled ?? b.cancelled, g: r.gramsUsed, h: r.hours, kwh: r.printsTotal === b.prints ? b.kwh : 0, eur: r.costEur } : { n: b.prints, fehl: b.failed, aus: b.cancelled, g: b.grams, h: b.hours, kwh: b.kwh, eur: b.costEur };
   if (!w.n && !w.aus) return null;
   const teile: [string, ReactNode, string][] = [
-    ['drucke', <IPrinter aria-hidden />, [w.n ? mehr(w.n, 'Druck', 'Drucke') : '', w.fehl ? mehr(w.fehl, 'Fehldruck', 'Fehldrucke') : '', w.aus ? mehr(w.aus, 'Abbruch', 'Abbrüche') : ''].filter(Boolean).join(', ')],
+    ['drucke', <IPrinter aria-hidden />, [w.n ? mehr(w.n, 'Druck', 'Drucke') : '', w.fehl ? mehr(w.fehl, 'Fehldruck', 'Fehldrucke') : '', w.aus ? `${w.aus} abgebrochen` : ''].filter(Boolean).join(', ')],
     ['material', <ISpool aria-hidden />, fmtGrams(w.g)], ['zeit', <IClock aria-hidden />, fmtDuration(w.h * 60)],
     ...(w.kwh > 0 ? [['strom', <IBolt aria-hidden />, `${fmtNum(w.kwh, w.kwh < 1 ? 2 : 1)} kWh`] as [string, ReactNode, string]] : []),
-    ['kosten', null, `≈ ${fmtEur(w.eur)}`],
+    ['kosten', null, kostenWort({ costEur: w.eur, ohnePreis: b.ohnePreis }, { grams: fmtGrams, eur: fmtEur })],
   ];
   return <p className="pzahlen" title="Gebuchte Drucke. Material nach dem Preis der Rolle, Strom nach Druckzeit und Leistung des Druckers (Schätzung).">{teile.map(([k, z, t]) => <span key={k} data-zahl={k}>{z}{t}</span>)}</p>;
 }

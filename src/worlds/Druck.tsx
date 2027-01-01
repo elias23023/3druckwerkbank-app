@@ -37,7 +37,7 @@ export function Druck() {
   const bambu = useBambu(), gemeldet = useMemo(() => (bambu.linked ? bambu.devices : []), [bambu.linked, bambu.devices]);
   // ONE moment for the whole world: with a clock of its own the plan said „bis 22:59“ beside „bis 23:00“ on the bench. What was just booked counts at once.
   const jetzt = useMemo(() => Math.max(now.getTime(), Date.now()), [now, prints, devices, spools]); // eslint-disable-line react-hooks/exhaustive-deps
-  const plan = useMemo(() => druckplan({ devices, prints, spools, laeufe: laeufe({ devices, prints }, jetzt, gemeldet) }, jetzt), [devices, prints, spools, jetzt, gemeldet]);
+  const plan = useMemo(() => druckplan({ devices, prints, spools, tasks, laeufe: laeufe({ devices, prints }, jetzt, gemeldet) }, jetzt), [devices, prints, spools, tasks, jetzt, gemeldet]);
   const printers = devices.filter((d) => d.kind === 'drucker'), running = prints.filter((p) => p.status === 'läuft');
   const dueCount = running.filter((p) => p.resultDue).length;
   const alle = useMemo(() => werkbank({ devices, prints }, plan.queue, jetzt, gemeldet), [devices, prints, plan.queue, jetzt, gemeldet]);

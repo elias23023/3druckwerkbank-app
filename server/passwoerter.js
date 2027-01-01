@@ -12,6 +12,9 @@ import bcrypt from 'bcryptjs';
  */
 export function makeHasher(file = new URL('./hash-arbeiter.js', import.meta.url), onFault = () => {}, ms = 30_000) {
   let worker = null; let faults = 0; let n = 0; const open = new Map(); // n -> { what, pw, arg, resolve, reject }
+  // A half character (a lone surrogate, "\ud800" in JSON) sends bcryptjs into an endless array: seconds of standstill and gigabytes for one
+  // request without an account. Every password passes here, so here it becomes the replacement character, the same when set and when asked.
+  const whole = (pw) => String(pw).toWellFormed();
   const here = (j) => { (j.what === 'hash' ? bcrypt.hash(j.pw, j.arg) : bcrypt.compare(j.pw, j.arg)).then(j.resolve, j.reject); };
   const fault = (e, w) => {
     if (w && w !== worker) return; // the exit that follows an error is the same fault
@@ -21,15 +24,15 @@ export function makeHasher(file = new URL('./hash-arbeiter.js', import.meta.url)
     if (worker || faults >= 3) return worker;
     try {
       const w = new Worker(file); worker = w;
-      w.on('message', ({ n: k, out, bad }) => { const j = open.get(k); if (!j) return; open.delete(k); clearTimeout(j.late); if (!open.size) w.unref(); if (bad) here(j); else j.resolve(out); });
+      w.on('message', ({ n: k, out, bad }) => { const j = open.get(k); if (!j) return; open.delete(k); clearTimeout(j.late); if (!open.size) w.unref(); if (bad) j.reject(new Error('hash')); else j.resolve(out); }); // (what the thread could not compute is not tried again here, where everybody would wait)
       w.on('error', (e) => fault(e, w)); w.on('exit', () => fault(new Error('exit'), w));
       w.unref(); // after the listeners (they take it back): an idle thread never keeps the process alive
     } catch (e) { fault(e, null); }
     return worker;
   };
   const run = (what, pw, arg) => new Promise((resolve, reject) => {
-    const j = { what, pw, arg, resolve, reject }; const w = start(); if (!w) return here(j);
-    n += 1; open.set(n, j); w.ref(); w.postMessage({ n, what, pw, arg });
+    const j = { what, pw: whole(pw), arg, resolve, reject }; const w = start(); if (!w) return here(j);
+    n += 1; open.set(n, j); w.ref(); w.postMessage({ n, what, pw: j.pw, arg });
     j.late = setTimeout(() => { void w.terminate(); fault(new Error('silent'), w); }, ms);
   });
   return { hash: (pw, cost) => run('hash', pw, cost), compare: (pw, hash) => run('compare', pw, hash), threaded: () => !!worker };

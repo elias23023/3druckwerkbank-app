@@ -107,7 +107,7 @@ Deutsche Oberfläche, englischer Code. Vite + React + TypeScript, Zustand-Store 
 - Wirkung: Nur die Adressen aus `emails` können sich anmelden; eine Sitzung einer anderen Adresse zählt als abgemeldet, neue Konten gibt es nur für gelistete Adressen. Ohne Sitzung einer gelisteten Adresse liefert der Server nur die Anmeldeseite (eigenes kleines HTML mit `/privat.css`, `/privat.js` und vier Symbolen); alles andere mit Dateiendung (Bilder, `/assets`, Manifest) antwortet 401, `/sw.js` ist dann ein Wächter, der alte Zwischenspeicher der installierten App leert. Mit Sitzung tragen die Dateien `Cache-Control: private`, damit das CDN sie nicht für Fremde vorhält.
 - `accounts` sind Testkonten ohne Postfach: Sie werden beim Start des Servers angelegt, wenn es sie noch nicht gibt (nur Adressen, die auch in `emails` stehen; Passwort als bcrypt-Hash, nie im Klartext).
 - Öffnen: Datei löschen und neu einspielen (der Server liest sie nur beim Start).
-- **Live und Baustelle sind zurzeit privat.** Prüfkonto der Baustelle: `pruefung@3druckwerkbank.com` (Passwort nicht im Repo). `scripts/verify.mjs` und die Wasser-Werkzeuge laufen deshalb nur noch lokal (`npm run preview` oder `sollist.mjs` mit `git:`/`baum`), nicht gegen Live oder Baustelle.
+- **Live und Baustelle sind zurzeit privat.** Prüfkonto der Baustelle: ein eigenes Konto unter unserer Adresse (Passwort nicht im Repo). `scripts/verify.mjs` und die Wasser-Werkzeuge laufen deshalb nur noch lokal (`npm run preview` oder `sollist.mjs` mit `git:`/`baum`), nicht gegen Live oder Baustelle.
 - Lokal testen: Server mit `WERKBANK_PRIVAT=<datei>` starten. Keine Passwörter und keine echten privaten Adressen ins Repo, in Skripte oder in diese Datei schreiben.
 
 ## Prüfen

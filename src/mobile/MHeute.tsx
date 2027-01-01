@@ -7,7 +7,7 @@ import { navigate } from '../router';
 import { useBambu } from '../lib/bambu';
 import { druckplan, WARTUNG_UEBER } from '../lib/druckplan';
 import { werkbank, type Platz } from '../lib/werkbank';
-import { useStartSperre } from '../lib/startsperre';
+import { useStartSperre, useStartWarnung } from '../lib/startsperre';
 import { druckzeilen, laeufe, tagwerk, wartungsTermine } from '../lib/tagwerk';
 import { naechsterSchritt, ruhelage, wieGemeldet } from '../lib/naechsterSchritt';
 import { schrittreihe, type Vorhaben } from '../lib/naechste';
@@ -59,11 +59,11 @@ function Schrittzeile({ v: { p, s, ruhe }, haupt }: { v: Vorhaben<Project>; haup
     else if (s.art === 'starten' && s.printId && !s.gesperrt) starteDruck(s.printId);
     else if (s.printId) a.openSheet({ kind: 'druck', printId: s.printId });
   };
-  const satz = !s ? ruhe?.satz : s.art === 'aufgabe' ? s.titel : s.hinweis, knopf = !s ? 'Öffnen' : s.art === 'aufgabe' ? 'Abhaken' : s.art === 'abschliessen' ? 'Abschließen' : s.titel, zu = nurLesen && !!s && (!s.printId || (s.art === 'starten' && !s.gesperrt));
+  const satz = !s ? ruhe?.satz : s.art === 'aufgabe' ? s.titel : s.warnung ? `${s.hinweis} ${s.warnung}.` : s.hinweis, knopf = !s ? 'Öffnen' : s.art === 'aufgabe' ? 'Abhaken' : s.art === 'abschliessen' ? 'Abschließen' : s.titel, zu = nurLesen && !!s && (!s.printId || (s.art === 'starten' && !s.gesperrt));
   return (
     <div className="m-row m-naechst">
       <button className="m-row__ziel grow" onClick={auf} aria-label={`Projekt ${p.name} öffnen`}><span className="col grow" style={{ gap: 1 }}><b className="small m-zwei">{p.name}</b><span className="xs muted">{satz}</span></span></button>
-      <button className={`btn btn--sm${haupt ? ' btn--primary' : ''}`} disabled={zu} {...leseGrund(zu)} aria-label={`${knopf}: ${s?.art === 'aufgabe' ? s.titel : p.name}`} onClick={geh}>{knopf}</button>
+      <button className={`btn btn--sm${haupt && !s?.warnung ? ' btn--primary' : ''}`} disabled={zu} {...leseGrund(zu)} aria-label={`${knopf}: ${s?.art === 'aufgabe' ? s.titel : p.name}`} onClick={geh}>{knopf}</button>
     </div>
   );
 }
@@ -83,7 +83,7 @@ function Ruhezeile({ p, dot }: { p: Platz; dot: string }) {
 export function MHeute({ now }: { now: Date }) {
   const { tasks, appointments, devices, projects, prints, spools } = useStore(useShallow((st) => ({ tasks: st.tasks, appointments: st.appointments, devices: st.devices, projects: st.projects, prints: st.prints, spools: st.spools })));
   const a = useStore(useShallow((st) => ({ toggleTask: st.toggleTask, toggleMaintenance: st.toggleMaintenance, tickTermin: st.tickTermin, openSheet: st.openSheet })));
-  const minute = Math.floor(now.getTime() / 60_000), gemeldet = useBambu().devices, sperre = useStartSperre(), nurLesen = useNurLesen();
+  const minute = Math.floor(now.getTime() / 60_000), gemeldet = useBambu().devices, sperre = useStartSperre(), warnung = useStartWarnung(), nurLesen = useNurLesen();
   const mine = useMemo(() => currentTasks(tasks, projects), [tasks, projects]);   // tasks of archived or deleted projects rest with their project
   const [alle, setAlle] = useState(false), [zeigErledigt, setZeigErledigt] = useState(false), [alleTermine, setAlleTermine] = useState(false);
   const plan = tagesAufgaben(mine, now), sicht = aufgabenSicht(plan.zeilen, alle), erledigt = heuteErledigt(mine, now);
@@ -94,10 +94,10 @@ export function MHeute({ now }: { now: Date }) {
   const drucker = devices.filter((d) => d.kind === 'drucker'), laufend = activeProjects(projects).filter((p) => !p.isTemplate), wahre = wieGemeldet(prints, lauf);
   // nothing prints: what each running project waits for, the most pressing first, three at most (a task the card above shows is not said twice)
   const oben = new Set(sicht.zeigen.map((z) => z.t.id));
-  const reihe = zeilen.length ? { reihe: [], ideen: [] } : schrittreihe(laufend.map((p) => { const s = naechsterSchritt(p, mine, wahre, sperre), ruhe = s ? undefined : ruhelage(p, mine, wahre); return { p, s, ruhe: ruhe?.milestoneId ? ruhe : undefined }; }).filter((v) => !(v.s?.taskId && oben.has(v.s.taskId))), tasks, prints);
+  const reihe = zeilen.length ? { reihe: [], ideen: [] } : schrittreihe(laufend.map((p) => { const s = naechsterSchritt(p, mine, wahre, sperre, warnung), ruhe = s ? undefined : ruhelage(p, mine, wahre); return { p, s, ruhe: ruhe?.milestoneId ? ruhe : undefined }; }).filter((v) => !(v.s?.taskId && oben.has(v.s.taskId))), tasks, prints);
   const schritte = reihe.reihe.length ? reihe.reihe.slice(0, 3) : reihe.ideen.length === 1 ? reihe.ideen : [], ideen = reihe.reihe.length || reihe.ideen.length < 2 ? [] : reihe.ideen;
   // printers beside it: all of them while something prints; else only one whose waiting print no step above names already
-  const plaetze = werkbank({ devices, prints }, druckplan({ devices, prints, spools, laeufe: lauf }, now.getTime()).queue, now.getTime(), gemeldet);
+  const plaetze = werkbank({ devices, prints }, druckplan({ devices, prints, spools, tasks, laeufe: lauf }, now.getTime()).queue, now.getTime(), gemeldet);
   const ruhend = plaetze.filter((p) => !zeilen.some((z) => z.printerId === p.id) && (zeilen.length > 0 || !!p.printId && !schritte.some((x) => x.s?.printId === p.printId)));
   const termine = ansteht({ appointments, projects, wartung: wartungsTermine(devices, now, 72) }, now), neuerTermin = () => a.openSheet({ kind: 'termin' });
   const band = useTagesband(now);   // (wave C) the day as one line; the solar window stands on it

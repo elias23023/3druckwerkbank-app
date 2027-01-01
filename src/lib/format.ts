@@ -4,6 +4,12 @@ export function id(prefix = 'x'): string {
   return `${prefix}-${Date.now().toString(36)}${counter.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 export const nowIso = () => new Date().toISOString();
+/**
+ * A day or a moment from foreign data, as the app writes them down itself: a year of four digits first, and a real date. Anything else is
+ * none. The years outside are not harmless: "+275760-09-13" is the last day a browser can reckon with, and a print that starts then and
+ * takes an hour ends on no day at all. That one print took every page from every member of its workshop.
+ */
+export const datumLesen = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}-\d\d-\d\d/.test(v) && Number.isFinite(Date.parse(v)) ? v : undefined);
 /** Control characters, invisible ones and those that turn the direction of writing: a name from a file or a printer must not be able to disguise itself. */
 export const UNSICHTBAR = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\uffff]/g;
 /** A foreign name as it may be shown. (not the joiner of an emoji: in a name that is shown it does no harm) */
@@ -23,8 +29,10 @@ export const fmtTagKurz = (d: Date) => kopfFmt.format(d).replace('.,', ',');
 export const fmtDate = (iso?: string) => { if (!iso) return '–'; const d = new Date(iso); return Number.isFinite(d.getTime()) ? shortDate.format(d) : '–'; };
 /** "31.12.", and with its year once it is not this one ("31.12.25"): a short date in a list that may reach over the turn of the year. */
 export const kurzTag = (iso: string | undefined, now = new Date()): string => { const s = fmtDate(iso), y = new Date(iso ?? NaN).getFullYear(); return s.length < 8 ? s : s.slice(0, 6) + (y === now.getFullYear() ? '' : s.slice(-2)); };
-export const fmtTime = (iso: string | Date) => timeFmt.format(typeof iso === 'string' ? new Date(iso) : iso);
-export const fmtDayShort = (iso: string) => dayShort.format(new Date(iso));
+/** (a moment that is none reads "–", as in fmtDate: a page never stops because of a time it cannot write) */
+const oder = (f: Intl.DateTimeFormat, iso: string | Date) => { const d = new Date(iso); return Number.isFinite(d.getTime()) ? f.format(d) : '–'; };
+export const fmtTime = (iso: string | Date) => oder(timeFmt, iso);
+export const fmtDayShort = (iso: string) => oder(dayShort, iso);
 /** (what rounds to nothing is 0: -0,3 degrees read "-0 °C"; a minus is the real sign, not a hyphen that a line can break at) */
 export const fmtNum = (n: number, digits = 0) => new Intl.NumberFormat('de-AT', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(Math.abs(n) < 0.5 / 10 ** digits ? 0 : n).replace('-', '−');
 export const fmtEur = (n: number) => new Intl.NumberFormat('de-AT', { style: 'currency', currency: 'EUR' }).format(n);

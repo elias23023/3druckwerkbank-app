@@ -12,9 +12,10 @@
  *     the three fields above; where they do not, the older app wrote later, and its fields are the truth.
  */
 import type { PrintJob, PrintPart } from '../types';
+import { datumLesen } from './format.ts';
 
 type Kern = Partial<Pick<PrintJob, 'gramsPlanned' | 'spoolId' | 'gramsUsed' | 'parts' | 'material' | 'eurPerKg'>>;
-const pos = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0);
+const pos = (n: unknown) => (typeof n === 'number' && n > 0 && n <= 1e15 /* beyond every real amount: none */ ? n : 0);
 const rund = (n: number) => Math.round(n * 1000) / 1000;
 const summe = (l: readonly PrintPart[], f: 'grams' | 'used') => l.reduce((n, x) => n + pos(x[f]), 0);
 /** Never more: an AMS chain has 16 slots, a few changes come on top. */
@@ -147,7 +148,7 @@ export function teileLesen(v: unknown): PrintPart[] | undefined {
   const wort = (x: unknown, n: number) => (typeof x === 'string' && x ? x.slice(0, n) : undefined), l: PrintPart[] = [];
   for (const x of v as (Record<string, unknown> | null)[]) {
     if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
-    const p: PrintPart = { spoolId: wort(x.spoolId, 80), grams: pos(x.grams), used: x.used === undefined ? undefined : pos(x.used), over: pos(x.over) || undefined, since: wort(x.since, 40), until: wort(x.until, 40), material: wort(x.material, 60), colorHex: typeof x.colorHex === 'string' && /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(x.colorHex) ? x.colorHex : undefined, eurPerKg: typeof x.eurPerKg === 'number' && Number.isFinite(x.eurPerKg) && x.eurPerKg >= 0 ? x.eurPerKg : undefined };
+    const p: PrintPart = { spoolId: wort(x.spoolId, 80), grams: pos(x.grams), used: x.used === undefined ? undefined : pos(x.used), over: pos(x.over) || undefined, since: datumLesen(x.since), until: datumLesen(x.until), material: wort(x.material, 60), colorHex: typeof x.colorHex === 'string' && /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(x.colorHex) ? x.colorHex : undefined, eurPerKg: typeof x.eurPerKg === 'number' && x.eurPerKg >= 0 && x.eurPerKg <= 1e15 ? x.eurPerKg : undefined };
     // (the fields in the order they came: the sync compares texts, and another order would be a change that never ends)
     const w = p as unknown as Record<string, unknown>; l.push(Object.fromEntries(Object.keys('grams' in x ? x : { ...x, grams: 0 }).filter((k) => w[k] !== undefined).map((k) => [k, w[k]])) as unknown as PrintPart);
   }

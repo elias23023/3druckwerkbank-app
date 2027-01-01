@@ -20,6 +20,8 @@ import { Fortschritt, Projektzahlen, useProjekttaten } from '../ui/Projektkopf';
 import { Leerreihe, Mappenzeilen } from '../ui/Projektmappe';
 import { useProjektschritt } from '../ui/Projektschritt';
 import { Projektweg } from '../ui/Projektweg';
+import { Sofortwahl } from '../ui/Sofortwahl';
+import { waehleStation } from '../ui/stationWahl';
 import { weich, leer } from '../ui/gehen';
 
 /** open tasks that stand in the field; one more is shown instead of "1 weitere" */
@@ -36,13 +38,13 @@ function Alle({ was, pid, tab }: { was: string; pid: string; tab: DetailTab }) {
 /** The main field: what is this, how far is it, what do I do next, what has it cost so far. */
 function Hauptfeld({ p, now, drucke }: { p: Project; now: Date; drucke: ReturnType<typeof useProjektdrucke> }) {
   const nurLesen = useNurLesen();
-  const setStage = useStore((s) => s.setStage), openSheet = useStore((s) => s.openSheet);
+  const openSheet = useStore((s) => s.openSheet);
   const schritt = useProjektschritt(p, drucke, now), ende = endMarke(p, now), taten = useProjekttaten(p, schritt?.knopf?.text === 'Projekt abschließen');
   return (
     <section className="glass panel glass--strong panel--haupt innen-haupt">
       <div className="innen-haupt__kopf">
         <span className="innen-station" style={{ '--etikett-punkt': STAGE_COLOR[p.stage] ?? '#8a8f96' } as CSSProperties}>
-          {p.archivedAt ? <b>Archiv</b> : <select value={p.stage} disabled={nurLesen} onChange={(e) => setStage(p.id, e.target.value as Project['stage'])} aria-label="Entwicklungsstation" title="Station ändern" {...leseGrund(nurLesen)}>{STAGES.map((st) => <option key={st}>{st}</option>)}</select>}
+          {p.archivedAt ? <b>Archiv</b> : <Sofortwahl value={p.stage} disabled={nurLesen} onWahl={(v) => waehleStation(p.id, v)} aria-label="Entwicklungsstation" title="Station ändern" {...leseGrund(nurLesen)}>{STAGES.map((st) => <option key={st}>{st}</option>)}</Sofortwahl>}
         </span>
         <span className="innen-art ellipsis" title={[p.type, ...p.areas].join(' · ')}>{[p.type, ...p.areas].join(' · ')}</span>
         <span className="innen-taten"><button className="btn btn--sm" onClick={() => openSheet({ kind: 'projektForm', projectId: p.id })}><IEdit aria-hidden /> Bearbeiten</button><Mehrmenue punkte={taten} /></span>

@@ -9,7 +9,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { bringeDateien, merk, raeumeAuf, verwendet } from '../lib/dateienZurueck';
 import { aktuelleWerkstatt, entferneDatei, ladeSicherungStand, legeDateiAb, starteSicherung, useAuth, useAuthUser as konto, useSyncState, vorhandeneDateien, type SicherungStand } from '../lib/cloud';
-import { isDemo } from '../lib/workspace';
+import { isDemo, storageName } from '../lib/workspace';
+import { einlesenPasst, GRENZE } from '../lib/speicher';
+import { mb, schluessel } from './speicherlage';
 import { fmtDate, fmtNum, kurzTag, mehr } from '../lib/format';
 import { gebrauchteDateien, genannteDateien, inhalt, inhaltSatz, leer, mitNeuenAdressen, oeffneSicherung, sicherungFehler, sicherungStand, warnung, type Inhalt, type Sicherungsdatei } from '../lib/sicherung';
 import { offeneWerkstatt, useWerkstaetten } from './Bereich';
@@ -58,6 +60,7 @@ export function Sicherung({ exportJson, leise, halt }: { /** the JSON export of 
   const einlesen = (w: Wahl, art: Art, ohne = false) => arbeite(async (signal) => {
     const wer = konto()?.id; const wo = wer && !isDemo ? aktuelleWerkstatt(wer) : null; let text = w.text; let neu = new Map<string, string>();
     if (laedtNoch && dabei) throw new Error(NICHT_DA);
+    if (art === 'ersetzen' && (!wer || isDemo) && !einlesenPasst(schluessel(), storageName, text)) throw new Error(`Diese Sicherung passt nicht in den Speicher dieses Browsers (rund ${mb(GRENZE)}) und wäre nach dem Schließen wieder weg. Es wurde nichts ersetzt.${isDemo ? '' : ' Melde dich zuerst an, dann liegt sie in deinem Konto.'}`);
     if (ort !== null && wo !== null && dabei) {
       const gleich = () => { const jetzt = konto()?.id === wer ? aktuelleWerkstatt(wer!) : 0; if (jetzt === null) throw new Error('Die Verbindung zur Werkstatt ist abgerissen. Bitte gleich noch einmal, es geht dann dort weiter.'); if (jetzt !== wo) throw new Error('Die Werkstatt wurde gewechselt. Es wurde nichts eingelesen.'); };
       setLauf('Dateien werden geprüft …'); const da = await vorhandeneDateien(wo);
@@ -84,9 +87,9 @@ export function Sicherung({ exportJson, leise, halt }: { /** the JSON export of 
       </div> : null}
       <div className="row sicherung__reihe">
         <button type="button" className="btn btn--sm" data-lesen="frei" onClick={exportJson}><IDownload width={13} height={13} aria-hidden /> Sicherung speichern</button>
-        <label className="btn btn--sm" title="Ein ZIP oder eine JSON-Datei der Werkbank. Du siehst zuerst, was darin ist."><IUpload width={13} height={13} aria-hidden /> Sicherung einlesen<input type="file" accept="application/json,.json,application/zip,.zip" className="datei-leise" aria-label="Sicherung einlesen" disabled={!!lauf} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void waehle(f); e.currentTarget.value = ''; }} /></label>
+        <label className="btn btn--sm" title="Eine Sicherungsdatei der Werkbank (JSON oder ZIP). Du siehst zuerst, was darin ist."><IUpload width={13} height={13} aria-hidden /> Sicherung einlesen<input type="file" accept="application/json,.json,application/zip,.zip" className="datei-leise" aria-label="Sicherung einlesen" disabled={!!lauf} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void waehle(f); e.currentTarget.value = ''; }} /></label>
       </div>
-      {wid === null ? <span className="xs muted">{isDemo || !auth.user ? 'Die JSON-Datei enthält alle Einträge und die Bilder aus diesem Browser.' : 'Die JSON-Datei enthält alle Einträge. Alles samt Bildern und Dateien kann der Eigentümer der Werkstatt herunterladen.'}</span> : null}
+      {wid === null ? <span className="xs muted">{isDemo || !auth.user ? 'Die Sicherungsdatei enthält alle Einträge und die Bilder aus diesem Browser.' : 'Die Sicherungsdatei enthält alle Einträge. Alles samt Bildern und Dateien kann der Eigentümer der Werkstatt herunterladen.'}</span> : null}
       {err ? <span className="pill pill--bad xs hinweis-lang" role="alert">{err}</span> : null}
       {wahl ? (
         <div className="import-frage" role="group" aria-label="Import bestätigen">

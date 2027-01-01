@@ -16,9 +16,9 @@ import { Kachelinsel } from './Inselbilder';
 
 /** The tile of the print page: how far the running print is, or what a printer waits for. */
 function Druckkachel({ now, night }: { now: Date; night: boolean }) {
-  const { devices, prints, spools } = useStore(useShallow((s) => ({ devices: s.devices, prints: s.prints, spools: s.spools }))), b = useBambu();
+  const { devices, prints, spools, tasks } = useStore(useShallow((s) => ({ devices: s.devices, prints: s.prints, spools: s.spools, tasks: s.tasks }))), b = useBambu();
   const at = now.getTime(), gemeldet = b.linked ? b.devices : [], lauf = laeufe({ devices, prints }, at, gemeldet);
-  const plaetze = werkbank({ devices, prints }, druckplan({ devices, prints, spools, laeufe: lauf }, at).queue, at, gemeldet), k = druckKurz(plaetze);
+  const plaetze = werkbank({ devices, prints }, druckplan({ devices, prints, spools, tasks, laeufe: lauf }, at).queue, at, gemeldet), k = druckKurz(plaetze);
   const pct = plaetze.find((p) => p.ton === 'lauf')?.pct;
   return (
     <button className="glass m-kachel m-kachel--druck m-row--click" onClick={() => navigate({ world: 'druck' })}><Kachelinsel w="druck" night={night} /><b>3D-Druck</b><span data-warn={k.warn || undefined}>{k.text}</span>
@@ -46,7 +46,7 @@ export function MMehr({ now, world, night }: { now: Date; world: Route['world'];
         <button className="glass m-kachel" onClick={() => openSheet({ kind: 'geraete', tab: 'werkzeuge' })}><IWrench /><b>Werkzeuge</b><span>{werkzeuge ? `${werkzeuge} angelegt` : 'Noch keines'}</span></button>
         <button className="glass m-kachel m-kachel--breit" onClick={() => openSheet({ kind: 'einstellungen' })}><IGear /><b>Einstellungen</b><span>Ort und Ansicht</span></button>
       </nav>
-      <button className="m-leise" onClick={() => openSheet({ kind: 'ueber' })}>Über diesen Entwurf</button>
+      <button className="m-leise" onClick={() => openSheet({ kind: 'ueber' })}>Über die App</button>
     </>
   );
 }

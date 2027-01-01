@@ -71,6 +71,7 @@ export interface Bilanz {
   /** booked prints (came out, needed rework or failed) */ prints: number; failed: number; /** cancelled prints that used filament or the printer's time */ cancelled: number;
   grams: number; /** of it lost to failed and cancelled prints */ gramsLost: number;
   hours: number; materialEur: number; kwh: number; energyEur: number; costEur: number;
+  /** grams of spools without a price: they are in `grams` and not in the money */ ohnePreis: number;
 }
 type BPrint = Pick<PrintJob, 'projectId' | 'printerId' | 'spoolId' | 'status' | 'result' | 'estimatedMinutes' | 'startedAt' | 'finishedAt' | 'gramsUsed'> & Partial<Pick<PrintJob, 'eurPerKg' | 'watts' | 'gramsPlanned' | 'parts'>>;
 /** The hours a booked print took: from start to end where both are known (never more than the estimate), else the estimate. */
@@ -79,9 +80,11 @@ export function druckStunden(pr: Pick<PrintJob, 'estimatedMinutes' | 'startedAt'
   if (a !== undefined && b !== undefined && b >= a) return Math.min(est, (b - a) / 3_600_000);
   return pr.status === 'abgebrochen' ? 0 : est;
 }
-/** Material cost of some grams from a spool (without a price: 25 € per spool, as the report always reckoned). */
-export const materialEur = (g: number, sp?: Pick<Spool, 'initialGrams' | 'price'>) => (pos(g) / (pos(sp?.initialGrams) || 1000)) * (sp?.price ?? 25);
-/** The same for a print: by its spool; the spool was deleted: by the price per kg the print kept of it (PrintJob.eurPerKg), else the estimate. */
+/** Material cost of some grams from a spool. Without a price there is none: the app names no sum it does not know (`ohnePreis` says how much is missing). */
+export const materialEur = (g: number, sp?: Pick<Spool, 'initialGrams' | 'price'>) => (pos(g) / (pos(sp?.initialGrams) || 1000)) * pos(sp?.price);
+/** Is there a price for this filament: at its spool, or (the spool was deleted) kept by the print? */
+export const hatPreis = (pr: Pick<PrintJob, 'eurPerKg'>, sp?: Pick<Spool, 'price'>): boolean => (sp ? sp.price : pr.eurPerKg) !== undefined;
+/** The same for a print: by its spool; the spool was deleted: by the price per kg the print kept of it (PrintJob.eurPerKg). */
 export const druckMaterialEur = (g: number, pr: Pick<PrintJob, 'eurPerKg'>, sp?: Pick<Spool, 'initialGrams' | 'price'>) => (sp || pr.eurPerKg === undefined ? materialEur(g, sp) : (pos(g) / 1000) * pos(pr.eurPerKg));
 /** What the filament of a whole print cost, every spool by its own price. */
 export const materialVonDruck = (pr: Partial<Pick<PrintJob, 'gramsUsed' | 'gramsPlanned' | 'spoolId' | 'parts' | 'material' | 'eurPerKg'>>, spools: readonly Pick<Spool, 'id' | 'initialGrams' | 'price'>[]): number => jeTeil(pr).reduce((n, x) => n + druckMaterialEur(pos(x.gramsUsed), x, spools.find((s) => s.id === x.spoolId)), 0);
@@ -91,7 +94,7 @@ export const druckerVon = (pr: Pick<PrintJob, 'printerId' | 'watts'>, devices: r
 export const druckKwh = (hours: number, dev: Pick<Device, 'wattage'> | undefined, settings: Pick<Settings, 'printerWatts'>) => (pos(hours) * (pos(dev?.wattage) || pos(settings.printerWatts))) / 1000;
 
 export function bilanz(prints: readonly BPrint[], spools: readonly Pick<Spool, 'id' | 'initialGrams' | 'price'>[], devices: readonly Pick<Device, 'id' | 'wattage'>[], settings: Pick<Settings, 'printerWatts' | 'pricePerKwh'>): Bilanz {
-  const b: Bilanz = { prints: 0, failed: 0, cancelled: 0, grams: 0, gramsLost: 0, hours: 0, materialEur: 0, kwh: 0, energyEur: 0, costEur: 0 };
+  const b: Bilanz = { prints: 0, failed: 0, cancelled: 0, grams: 0, gramsLost: 0, hours: 0, materialEur: 0, kwh: 0, energyEur: 0, costEur: 0, ohnePreis: 0 };
   for (const pr of prints) {
     const g = pos(pr.gramsUsed), h = druckStunden(pr);
     // (cancelled after two hours with „0 g“ typed in: the printer ran all the same, its hours and its power count; only a print that never started counts nothing)
@@ -100,7 +103,7 @@ export function bilanz(prints: readonly BPrint[], spools: readonly Pick<Spool, '
     if (done) { b.prints += 1; if (pr.result === 'fehldruck') b.failed += 1; } else b.cancelled += 1;
     b.grams += g; if (gone || pr.result === 'fehldruck') b.gramsLost += g;
     b.hours += h;
-    b.materialEur += materialVonDruck(pr, spools);
+    b.materialEur += materialVonDruck(pr, spools); b.ohnePreis += jeTeil(pr).reduce((n, x) => n + (hatPreis(x, spools.find((s) => s.id === x.spoolId)) ? 0 : pos(x.gramsUsed)), 0);
     b.kwh += druckKwh(h, druckerVon(pr, devices), settings);
   }
   b.energyEur = b.kwh * pos(settings.pricePerKwh);
@@ -111,11 +114,13 @@ export function bilanz(prints: readonly BPrint[], spools: readonly Pick<Spool, '
 export function projektbilanz(pid: string, prints: readonly BPrint[], spools: readonly Pick<Spool, 'id' | 'initialGrams' | 'price'>[], devices: readonly Pick<Device, 'id' | 'wattage'>[], settings: Pick<Settings, 'printerWatts' | 'pricePerKwh'>): Bilanz {
   return bilanz(prints.filter((pr) => pr.projectId === pid), spools, devices, settings);
 }
+/** "≈ € 11,51", and what is not in it: "≈ € 11,51, dazu 50 g ohne Preis". Says what the sum leaves out instead of guessing a price. */
+export const kostenWort = (b: Pick<Bilanz, 'costEur' | 'ohnePreis'>, f: { grams: (n: number) => string; eur: (n: number) => string }): string => `≈ ${f.eur(b.costEur)}${b.ohnePreis >= 0.5 ? `, dazu ${f.grams(b.ohnePreis)} ohne Preis` : ''}`;
 /** "3 Drucke · 543 g · 12 h · ≈ 11,51 € · 1 Fehldruck (260 g)"; undefined while nothing is booked. The formatters are handed in (src/lib/format.ts). */
 export function bilanzZeile(b: Bilanz, f: { grams: (n: number) => string; eur: (n: number) => string; hours: (n: number) => string }): string | undefined {
   if (b.prints + b.cancelled === 0) return undefined;
-  const parts = [b.prints === 1 ? '1 Druck' : `${b.prints} Drucke`, f.grams(b.grams), f.hours(b.hours), `≈ ${f.eur(b.costEur)}`];
-  const lost = [b.failed ? (b.failed === 1 ? '1 Fehldruck' : `${b.failed} Fehldrucke`) : '', b.cancelled ? (b.cancelled === 1 ? '1 Abbruch' : `${b.cancelled} Abbrüche`) : ''].filter(Boolean).join(', ');
+  const parts = [b.prints === 1 ? '1 Druck' : `${b.prints} Drucke`, f.grams(b.grams), f.hours(b.hours), kostenWort(b, f)];
+  const lost = [b.failed ? (b.failed === 1 ? '1 Fehldruck' : `${b.failed} Fehldrucke`) : '', b.cancelled ? `${b.cancelled} abgebrochen` : ''].filter(Boolean).join(', ');
   if (lost) parts.push(b.gramsLost > 0 ? `${lost} (${f.grams(b.gramsLost)})` : lost);
   return parts.join(' · ');
 }
@@ -170,9 +175,11 @@ export function zurueckNach(pr: PrintJob, prints: readonly PrintJob[]): { zuruec
 
 // ---- the line of a print in the history of its project ----
 /** `finishPrint`, `cancelPrint` and the correction write it, the diary (src/lib/projekttagebuch.ts) finds the print by it: title, grams and the end of the print. */
+/** Lines stored until 12/2026 say "Druck Fehldruck: …": read and compared, they are the line of today. */
+export const zeilentitel = (title: string): string => (title.startsWith('Druck Fehldruck: ') ? title.slice(6) : title);
 export function verlaufszeile(p: Pick<PrintJob, 'name' | 'status' | 'result' | 'gramsUsed'>): { type: 'druck' | 'fehler'; title: string; detail: string } {
   if (p.status === 'abgebrochen') return { type: 'druck', title: `Druck abgebrochen: ${p.name}`, detail: pos(p.gramsUsed) ? `${p.gramsUsed} g verbraucht` : 'kein Material gebucht' };
-  return { type: p.result === 'fehldruck' ? 'fehler' : 'druck', title: `Druck ${p.result === 'fehldruck' ? 'Fehldruck' : p.result === 'nacharbeit' ? 'mit Nacharbeit' : 'erfolgreich'}: ${p.name}`, detail: `${p.gramsUsed} g verbraucht` };
+  return { type: p.result === 'fehldruck' ? 'fehler' : 'druck', title: `${p.result === 'fehldruck' ? 'Fehldruck' : p.result === 'nacharbeit' ? 'Druck mit Nacharbeit' : 'Druck erfolgreich'}: ${p.name}`, detail: `${p.gramsUsed} g verbraucht` };
 }
 /** The task a result leaves behind; undefined: none. A failed print whose reason was named needs no "Ursache prüfen". */
 export function aufgabeNachDruck(p: Pick<PrintJob, 'name' | 'status' | 'result'> & Partial<Pick<PrintJob, 'reasons'>>): { title: string; kind: 'nacharbeit' | 'allgemein' } | undefined {

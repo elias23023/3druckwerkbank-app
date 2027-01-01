@@ -335,7 +335,7 @@ async function liesGcode(file: Blob, datei: string): Promise<Druckdatei> {
   const kurz = file.size <= 2 * STUECK, roh = new Uint8Array(await file.slice(0, kurz ? file.size : STUECK).arrayBuffer()); if (roh.subarray(0, 4096).includes(0)) nein(KEIN_GCODE);
   const kopf = text(roh).replace(/^\ufeff/, '').replace(/\r/g, '\n'), hinten = kurz ? '' : text(new Uint8Array(await file.slice(file.size - STUECK).arrayBuffer())).replace(/\r/g, '\n'), schluss = hinten.slice(hinten.indexOf('\n') + 1);
   const x = gcode(kopf, schluss); const { printerModel, nozzle, slicer, ...p } = x;
-  if (p.minutes === undefined && p.grams === undefined && !p.parts.length) nein(slicer || /^\s*[GM]\d{1,4}\b/m.test(kopf) ? OHNE_ANGABEN : KEIN_GCODE);
+  if (p.minutes === undefined && p.grams === undefined && !p.parts.length) nein(slicer || /^[ \t]*[GM]\d{1,4}\b/m.test(kopf) ? OHNE_ANGABEN : KEIN_GCODE);
   return ohneLuecken<Druckdatei>({ kind: 'gcode', name: ersterName(nameAusDatei(datei)), plates: [ohneLuecken<Platte>({ index: 1, ...p, picture: gcodeBild(kopf) })], printerModel, nozzle, slicer });
 }
 

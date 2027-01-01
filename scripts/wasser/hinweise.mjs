@@ -64,7 +64,7 @@ async function check(width, height, ton) {
     await klick(blitz);
     await eintraege.first().waitFor();
     const wichtig = await page.locator('.sheet .hinweis:is([data-stufe="warn"],[data-stufe="bad"])').count();
-    assert(wichtig > 0 && wichtig < alle, 'Demodaten brauchen wichtige und einfache Hinweise');
+    assert(wichtig > 0 && wichtig < alle, 'Beispieldaten brauchen wichtige und einfache Hinweise');
     assert.equal(await eintraege.count(), alle);
     assert(await page.locator('.sheet__body').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     const satz = await page.locator('.hinweis-tagwerk .col > span.small').textContent();

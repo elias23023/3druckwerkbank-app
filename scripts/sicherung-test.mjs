@@ -20,9 +20,9 @@ ok('nothing is lost only in a workshop without anything', ['spools', 'prints', '
 ok('one of each', inhaltSatz(inhalt({ projects: [{}], spools: [{}], prints: [], devices: [{}] }), tag) === '1 Projekt, 1 Rolle, 1 Gerät');
 ok('an older file names no workshop', inhalt({ projects: [] }).bereich === undefined && inhalt({ bereich: 'meine-werkstatt' }).bereich === 'echt' && inhalt({ bereich: 'x' }).bereich === undefined);
 ok('the example into the own workshop: a warning', /Beispiel-Werkstatt/.test(warnung('demo', 'echt') ?? '') && /ersetzen/.test(warnung('demo', 'echt') ?? ''));
-ok('the own workshop into the example: a warning that names the way', /Bereich/.test(warnung('echt', 'demo') ?? ''));
+ok('the own workshop into the example: a warning that names the way', /Wechsle zuerst die Werkstatt/.test(warnung('echt', 'demo') ?? ''));
 ok('the same workshop or an unnamed file: no warning', warnung('echt', 'echt') === undefined && warnung('demo', 'demo') === undefined && warnung(undefined, 'echt') === undefined);
-ok('what is no backup', sicherungFehler('{') === 'Die Datei ist kein gültiges JSON.' && sicherungFehler('{"version":2,"projects":[]}') === 'Das ist keine Sicherung der 3Druckwerkbank.' && sicherungFehler('null') === 'Das ist keine Sicherung der 3Druckwerkbank.' && sicherungFehler(J(datei)) === '');
+ok('what is no backup', sicherungFehler('{') === 'Die Datei lässt sich nicht lesen. Ist es eine Sicherung der 3Druckwerkbank?' && sicherungFehler('{"version":2,"projects":[]}') === 'Das ist keine Sicherung der 3Druckwerkbank.' && sicherungFehler('null') === 'Das ist keine Sicherung der 3Druckwerkbank.' && sicherungFehler(J(datei)) === '');
 
 // ---- the ZIP ----
 const enc = new TextEncoder();

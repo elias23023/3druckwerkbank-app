@@ -8,8 +8,9 @@
  * chosen at build time with VITE_API. The variable switches nothing any more; the git history has the old way.)
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { abgleichBeleg, setAnderesFenster, storeWriteFailed, useStore } from '../store';
+import { abgleichBeleg, flushStore, setAnderesFenster, storeWriteFailed, useStore } from '../store';
 import { dropNotes, followed } from './abgleichNotiz';
+import { dropNotice, offer } from './notice';
 import { heardServer } from './serverzeit';
 import { gehoert, ohneMarke } from './speicher';
 import type { PersistedState } from '../types';
@@ -103,6 +104,38 @@ const setAuth = (patch: Partial<AuthState>) => {
 export function useAuth(): AuthState { return useSyncExternalStore((l) => { authListeners.add(l); return () => authListeners.delete(l); }, () => auth); }
 let privateSite = false; // private mode of the server: without a session there is only the sign-in page
 
+// ---- a workshop too large for this browser: nothing of it lies here, all of it in the account ----
+const TOO_BIG = '3druckwerkbank:nur-im-konto';
+type OnlyThere = Place & { /** what stands here and has reached the account: entry -> fingerprint */ da?: Record<string, string> };
+const onlyInAccount = (): OnlyThere | null => { try { return JSON.parse(localStorage.getItem(TOO_BIG) ?? 'null') as OnlyThere | null; } catch { return null; } };
+const standsHere = (): PersistedState | null => { try { return (JSON.parse(localStorage.getItem(ECHT_KEY) ?? 'null') as { state?: PersistedState } | null)?.state ?? null; } catch { return null; } };
+const marks = (s: PersistedState | null) => Object.entries(eintraege(s as unknown as Record<string, unknown>)).map(([k, v]) => [k, hash(JSON.stringify(v))] as const);
+/**
+ * The live sync could not write its workshop here, or it can again (null). Marked only when what stands here holds nothing of it: an
+ * older copy of the workshop would count as new and bring back what was deleted since. `has`: is this entry in the account?
+ */
+function setOnlyInAccount(p: Place | null, has: (key: string) => boolean = () => false) {
+  try {
+    if (!p) { if (localStorage.getItem(TOO_BIG) !== null) localStorage.removeItem(TOO_BIG); return; }
+    const was = onlyInAccount(), same = was?.userId === p.userId && was.wid === p.wid, s = standsHere();
+    if (s && hasData(s) && !same) return;
+    const da: Record<string, string> = {}; for (const [k, h] of marks(s)) if (has(k) || was?.da?.[k] === h) da[k] = h;
+    const t = JSON.stringify({ ...p, ...(Object.keys(da).length ? { da } : {}) }); if (t !== localStorage.getItem(TOO_BIG)) localStorage.setItem(TOO_BIG, t);
+  } catch { /* not even room for this */ }
+}
+/** The entries written into the empty workshop that stood here in place of this one, each with the fingerprint the account had of it; null: no such workshop. */
+function writtenAway(p: Place): Map<string, string | undefined> | null {
+  const was = onlyInAccount(); if (!was || was.userId !== p.userId || was.wid !== p.wid) return null;
+  flushStore(true); return new Map(marks(standsHere()).filter(([k, h]) => was.da?.[k] !== h).map(([k]) => [k, was.da?.[k]]));
+}
+/** The account's workshop never fitted in here and the server is away: what stands on the screen is an empty workshop, not the one of this account. */
+export const workshopAway = (): boolean => { if (isDemo || auth.reach !== 'weg' || place) return false; const p = onlyInAccount(); return !!p && p.userId === (auth.user ?? auth.last)?.id; };
+let awaySaid = false;
+function sayAway() {
+  if (awaySaid || !workshopAway()) return; awaySaid = true;
+  const n = offer('Deine Werkstatt liegt im Konto und ist gerade nicht erreichbar. Was du jetzt einträgst, kommt später dazu.', 'Jetzt verbinden', () => { dropNotice(n); void askHealth(); });
+}
+
 // ---- can the server be reached ----
 // A server that does not answer is asked again after 3, 10, then every 30 s, at once when the browser comes back online and when
 // the tab is looked at again. Until it answers nobody counts as signed out: `user` stays what it was (null at the start), `last`
@@ -164,13 +197,15 @@ export function askHealth(): Promise<void> {
     // No answer, a 5xx (the CDN's 502/503, the server restarting while a new build goes in, 503 "db"): not final, and nobody is
     // signed out by it. Only a server that says "not configured" and, before the server has answered once, an answer that is not
     // its own (a 200 without JSON: the static site) mean: no account service here. (`serverWeg` in src/lib/verbindung.ts)
-    if (serverWeg(e, auth.configured)) { setAuth({ ready: true, reach: 'weg' }); askAgainLater(); }
+    if (serverWeg(e, auth.configured)) { setAuth({ ready: true, reach: 'weg' }); askAgainLater(); sayAway(); }
     else setAuth({ ready: true, reach: 'ohne', configured: false, google: false, user: null });
   }).finally(() => { asking = null; if (stale) void askHealth(); });
   return asking;
 }
 export function loadHealth(): Promise<void> { return asked ? asking ?? Promise.resolve() : askHealth(); }
 if (typeof window !== 'undefined') {
+  // The storage is full and what was written since is in no account: closing the page would lose it. The browser asks (its own words).
+  window.addEventListener('beforeunload', (e) => { if (emptied || !storeWriteFailed || allInAccount()) return; flushStore(true); if (storeWriteFailed) e.preventDefault(); });
   window.addEventListener('online', () => { if (asked && auth.reach === 'weg') void askHealth(); });
   window.addEventListener('offline', () => { if (asked) void askHealth(); }); // the browser says so before any call of the sync fails: ask, so the sign shows it at once (a server on this very machine still answers)
   // (a test that loads this file without a browser has a window of its own making, but no document)
@@ -222,7 +257,9 @@ export async function resetPassword(token: string, password: string) { const r =
  * Private site: takes the workshop out of this browser's storage. True when it is gone; writing is then switched off, so nothing
  * that still runs until the page is gone can store the workshop again. The caller reloads the page.
  */
+let emptied = false; // leaving the private site: nothing is meant to stay
 function wipePrivate(): boolean {
+  emptied = true;
   try {
     // Keep only the demo, device switches and validated non-personal graphics choices.
     for (const k of Object.keys(localStorage)) {
@@ -257,11 +294,14 @@ const KEEP_AFTER_ENDED = false;
  * in, the copy goes first (`setAuth`). The mark "#sitzung" tells the gate that nobody signed out here.
  */
 function backToGate() {
+  emptied = true;
   void forgetFiles().finally(() => { try { history.replaceState(null, '', '/#sitzung'); } catch { /* no history: a plain reload */ } location.reload(); });
 }
+/** The running sync has sent everything: the copy in this browser may be missing (no room for it), nothing gets lost. */
+export const allInAccount = (): boolean => !isDemo && !!auth.user && currentUser === auth.user.id && syncState.status === 'bereit' && !!livePending && !livePending();
 /** Check again just before reloading. A controller change may arrive seconds after the button was pressed. */
 export function saveWarning(): string | null {
-  if (storeWriteFailed) return 'Der Browserspeicher ist voll. Bitte sichere deine Daten zuerst.';
+  if (storeWriteFailed && !allInAccount()) return 'Der Browserspeicher ist voll. Bitte sichere deine Daten zuerst.';
   if (isDemo || !auth.user) return null;
   if (syncState.status === 'konflikt') return 'Bitte wähle im Konto zuerst den richtigen Stand.';
   if (syncState.status === 'fehler') return syncState.error || 'Der Abgleich ist noch offen.';
@@ -277,7 +317,7 @@ const ECHT_KEY = '3druckwerkbank:echt:v1';
 const MERK_KEY = '3druckwerkbank:einlesen'; // the same key as in src/lib/dateienZurueck.ts: which files of a backup are stored already
 /** The copy in this browser belongs to no account any more: the record of the sync goes, the mark in the stored workshop, and what closed windows had left to send (src/lib/abgleichNotiz.ts). */
 function dropSyncMarks() {
-  dropNotes(); abgleichBeleg.setze(null);
+  dropNotes(); abgleichBeleg.setze(null); shown = null; setOnlyInAccount(null);
   if (!isDemo) return;
   try { localStorage.removeItem(LIVE_META); const t = localStorage.getItem(ECHT_KEY); if (t && gehoert(t)) localStorage.setItem(ECHT_KEY, ohneMarke(t)); } catch { /* no storage */ }
 }
@@ -308,7 +348,7 @@ async function foreignCopy(): Promise<boolean> {
 export async function clearDeviceCopy(all = true): Promise<boolean> {
   if (auth.user) return false;
   if (liveLoaded) { try { (await liveMod()).stop(); } catch { /* nothing runs */ } }
-  dropSyncMarks(); try { if (all) for (const k of [META_KEY, BACKUP_KEY, KONTO_KEY, MERK_KEY]) localStorage.removeItem(k); } catch { /* no storage */ }
+  dropSyncMarks(); try { if (all) for (const k of [META_KEY, ...backupKeys(), KONTO_KEY, MERK_KEY]) localStorage.removeItem(k); } catch { /* no storage */ }
   if (all && auth.last) setAuth({ last: null });
   if (isDemo) { try { localStorage.removeItem(ECHT_KEY); } catch { /* no storage */ } return true; } // the example is open: the other workspace is only a stored text
   const s = useStore.getState(); const empty = makeEmptySeed();
@@ -423,10 +463,10 @@ export function renderGoogleButton(el: HTMLElement, clientId: string, onCredenti
 // ---- Sync ----
 export type SyncStatus = 'aus' | 'bereit' | 'lädt' | 'speichert' | 'fehler' | 'konflikt';
 export interface SyncCounts { projects: number; spools: number; devices: number; updatedAt?: string }
-export interface SyncState { status: SyncStatus; lastSyncAt?: string; error?: string; local?: SyncCounts; remote?: SyncCounts }
+export interface SyncState { status: SyncStatus; lastSyncAt?: string; error?: string; local?: SyncCounts; remote?: SyncCounts; /** 'konflikt' because the state in this browser is nowhere else and does not fit beside the one of the account (`goOn`) */ platz?: true }
 let syncState: SyncState = { status: 'aus' };
 const listeners = new Set<() => void>();
-const setSync = (patch: Partial<SyncState>) => { syncState = { ...syncState, ...patch }; listeners.forEach((l) => l()); };
+const setSync = (patch: Partial<SyncState>) => { syncState = { ...syncState, platz: undefined, ...patch }; listeners.forEach((l) => l()); };
 export function useSyncState(): SyncState { return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => syncState); }
 
 const META_KEY = '3druckwerkbank:cloud'; // the record of the old PHP sync (one stored state per account): never written any more, only removed where the copy on this device goes
@@ -439,23 +479,36 @@ function snapshot(): PersistedState {
 }
 const hasData = (s: PersistedState | null | undefined) => !!s && [s.projects, s.spools, s.prints, s.tasks, s.devices, s.reports, s.appointments, s.shopping].some((a) => Array.isArray(a) && a.length > 0);
 const counts = (s: PersistedState, updatedAt?: string | null): SyncCounts => ({ projects: (s.projects ?? []).filter((p) => !p.deletedAt).length, spools: (s.spools ?? []).length, devices: (s.devices ?? []).length, updatedAt: updatedAt ?? undefined });
-/** Kopie des lokalen Standes, bevor er durch den Stand aus dem Konto ersetzt wird (eine Kopie, wird überschrieben). */
 type Place = { userId: number; wid: number };
 let place: Place | null = null; // account and workshop that src/lib/live.ts has opened
+let shown: Place | null = null; // the last one that was open on this page: a workshop too large for the browser's storage leaves no mark there, and the next account must not take it for its own
 // Read the verified workshop only. A remembered selection may belong to another account.
 export function aktuelleWerkstatt(userId: number) {
   return place?.userId === userId ? place.wid : null;
 }
+/**
+ * The copies of a stand that was replaced, newest first. Each holds something that is nowhere else, so none replaces another: the next
+ * one gets a key of its own ("3druckwerkbank:echt:sicherung:<time>") until the person removes it. (What the account has already is not
+ * copied at all: `keepUnsent` in src/lib/live.ts.)
+ */
+export interface Backup { at: string; reason: string; state: PersistedState; place?: Place; /** where it lies */ key: string }
+const backupKeys = (): string[] => { try { return Object.keys(localStorage).filter((k) => k === BACKUP_KEY || k.startsWith(`${BACKUP_KEY}:`)); } catch { return []; } };
+export function readBackups(): Backup[] {
+  return backupKeys().flatMap((key) => { try { const b = JSON.parse(localStorage.getItem(key) ?? 'null') as Backup | null; return b?.state ? [{ ...b, key }] : []; } catch { return []; } }).sort((a, b) => (a.at < b.at ? 1 : -1));
+}
+export const dropBackup = (key: string) => { if (backupKeys().includes(key)) try { localStorage.removeItem(key); } catch { /* no storage */ } };
+/** Keeps this state. `over`: the one copy it may take the place of (that one is the open workshop from now on). Answers whether it is there now. */
+function keepBackup(reason: string, state: unknown, where?: Place, over?: string): boolean {
+  const same = JSON.stringify(state), b = { at: new Date().toISOString(), reason, state, place: where };
+  if (!over && readBackups().some((x) => JSON.stringify(x.state) === same)) return true;
+  const text = JSON.stringify(b), key = over ?? (backupKeys().includes(BACKUP_KEY) ? `${BACKUP_KEY}:${Date.now().toString(36)}` : BACKUP_KEY);
+  try { localStorage.setItem(key, text); return localStorage.getItem(key) === text; } catch { return false; /* Speicher voll */ }
+}
 /** `where`: the workshop this state belongs to. Without it the copy belongs to no workshop of the account and can only be looked at.
  *  Answers whether the copy is there now (true also when there was nothing to copy): whoever replaces a stand the user did not ask to lose checks it. */
-function backupLocal(reason: string, where?: Place): boolean {
-  const state = snapshot(); if (!hasData(state)) return true;
-  const text = JSON.stringify({ at: new Date().toISOString(), reason, state, place: where });
-  try { localStorage.setItem(BACKUP_KEY, text); return localStorage.getItem(BACKUP_KEY) === text; } catch { return false; /* Speicher voll */ }
-}
-export function readBackup(): { at: string; reason: string; state: PersistedState; place?: Place } | null { try { const b = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? 'null'); return b && b.state ? b : null; } catch { return null; } }
+function backupLocal(reason: string, where?: Place): boolean { const state = snapshot(); return !hasData(state) || keepBackup(reason, state, where); }
 /** Can the backup copy come back into what is open now? Only a copy taken from exactly this workshop (see `restoreBackup`). */
-export function backupFits(): boolean { const b = readBackup(); return !!b && !!b.place && !!place && b.place.userId === place.userId && b.place.wid === place.wid; }
+export function backupFits(b: Backup): boolean { return !!b.place && !!place && b.place.userId === place.userId && b.place.wid === place.wid; }
 
 // ---- the stand in the account, while the user has not chosen between it and the stand of this device ----
 type RemoteItem = { coll: string; id: string; value: Record<string, unknown> | null };
@@ -472,20 +525,24 @@ export async function conflictSides(): Promise<{ local: Eintraege; remote: Eintr
   const r = await remoteEntries(); if (!r) return null;
   return { local: eintraege(snapshot() as unknown as Record<string, unknown>), remote: r.entries };
 }
-/**
- * Before the stand of this device replaces the one in the account: the account's stand becomes the backup copy on this device
- * (the same single copy as before every other replacement; `restoreBackup` brings it back). Throws when the copy could not be
- * made: then nothing may be replaced.
- */
-async function backupRemote(): Promise<void> {
+/** The account's stand as a workshop of its own: for the copy on this device, and for a file. null: it holds nothing that could get lost. */
+export async function remoteStand(): Promise<PersistedState | null> {
   const r = await remoteEntries();
   if (!r) throw Object.assign(new Error('Der Stand im Konto ließ sich nicht lesen. Es wurde nichts ersetzt.'), { kind: 'speicher' });
-  if (!Object.keys(r.entries).length) return; // the account holds nothing that could get lost
+  if (!Object.keys(r.entries).length) return null;
   const state: Record<string, unknown> = { version: 1, settings: r.settings ?? snapshot().settings };
   for (const [key, value] of Object.entries(r.entries)) { const coll = key.slice(0, key.indexOf('/')); ((state[coll] ??= []) as unknown[]).push(value); }
-  const text = JSON.stringify({ at: new Date().toISOString(), reason: 'Stand aus dem Konto, bevor er ersetzt wurde', state, place: place ?? undefined });
-  let kept = false; try { localStorage.setItem(BACKUP_KEY, text); kept = localStorage.getItem(BACKUP_KEY) === text; } catch { kept = false; }
-  if (!kept) throw Object.assign(new Error('Der Stand aus dem Konto passt nicht in den Speicher dieses Browsers und lässt sich hier nicht sichern. Es wurde nichts ersetzt.'), { kind: 'speicher' });
+  return state as unknown as PersistedState;
+}
+/** No room for the copy: nothing was replaced. `platz`: the sheet offers the file and the way on without a copy. */
+const keinPlatz = (text: string) => Object.assign(new Error(text), { kind: 'speicher', platz: true });
+/**
+ * Before the stand of this device replaces the one in the account: the account's stand becomes a backup copy on this device
+ * (`restoreBackup` brings it back). Throws when the copy could not be made: then nothing may be replaced.
+ */
+async function backupRemote(): Promise<void> {
+  const state = await remoteStand(); if (!state) return;
+  if (!keepBackup('Stand aus dem Konto, bevor er ersetzt wurde', state, place ?? undefined)) throw keinPlatz('Der Stand aus dem Konto passt nicht als Sicherung in diesen Browser. Es wurde nichts ersetzt.');
 }
 
 let currentUser: number | null = null; // the account whose workshop the live sync holds open (null: no sync runs)
@@ -497,30 +554,28 @@ export async function startSync(userId: number) {
   currentUser = userId; liveLoaded = true; const m = await liveMod(); if (currentUser === userId) { livePending = m.hasUnsavedChanges; await m.start(userId); }
 }
 
-/** Jetzt speichern. Im Konfliktfall entscheidet der Nutzer: `force` schreibt diesen Stand ins Konto (the account's stand is kept as the backup copy on this device first; without that copy nothing is replaced). */
-export async function syncNow(force = false) {
-  if (force && syncState.status === 'konflikt') await backupRemote();
+/** Jetzt speichern. Im Konfliktfall entscheidet der Nutzer: `force` schreibt diesen Stand ins Konto (the account's stand is kept as a backup copy on this device first; without that copy nothing is replaced, unless the person says so: `ohne`). */
+export async function syncNow(force = false, ohne = false) {
+  if (force && !ohne && syncState.status === 'konflikt') await backupRemote();
   const m = await liveMod(); if (force) await m.keepLocal(); else await m.syncNow();
 }
-/** Konflikt: den Stand aus dem Konto übernehmen. Der lokale Stand wird vorher gesichert. */
-export async function takeRemote() {
-  // The user chose the account's stand: the stand of this device must be kept as the backup copy first. If the copy cannot be
-  // written (the browser's storage is full), nothing is replaced. (live.ts takes the same copy again right before it replaces.)
-  const keep = () => { if (!backupLocal('Stand aus dem Konto übernommen', place ?? undefined)) throw Object.assign(new Error('Der Stand dieses Geräts lässt sich nicht sichern: Der Speicher dieses Browsers ist voll. Es wurde nichts ersetzt. Speichere ihn zuerst als Datei.'), { kind: 'speicher' }); };
-  if (syncState.status === 'konflikt') keep();
-  (await liveMod()).takeRemote();
+/** Konflikt: den Stand aus dem Konto übernehmen. Der lokale Stand wird vorher gesichert (`ohne`: the person goes on without that copy). */
+export async function takeRemote(ohne = false) {
+  // The user chose the account's stand: the stand of this device must be kept as a backup copy first. If the copy cannot be
+  // written (the browser's storage is full), nothing is replaced. (live.ts asks for the same copy again right before it replaces.)
+  if (!ohne && syncState.status === 'konflikt' && !backupLocal('Stand aus dem Konto übernommen', place ?? undefined)) throw keinPlatz('Der Stand dieses Geräts passt nicht als Sicherung in diesen Browser. Es wurde nichts ersetzt.');
+  (await liveMod()).takeRemote(!ohne);
 }
+/** The state of this browser belongs to somebody else, is not in an account and does not fit beside the one of this account: go on without it. */
+export async function goOn() { (await liveMod()).goOn(); }
 /** Die Sicherung zurückholen (ersetzt den aktuellen Stand; im Konto landet er beim nächsten Speichern). */
-export function restoreBackup(): boolean {
-  const b = readBackup(); if (!b) return false;
+export function restoreBackup(b: Backup): boolean {
   // The live sync would send the copy into the opened workshop and delete there what the copy lacks. Only a copy taken from
-  // exactly this workshop may come back ("Kontowechsel" and "Werkstatt gewechselt" were taken because the state did NOT belong here).
-  if (!b.place || !place || b.place.userId !== place.userId || b.place.wid !== place.wid) { useStore.getState().toast('Nicht wiederhergestellt: Diese Sicherung gehört nicht zur geöffneten Werkstatt.'); return false; }
+  // exactly this workshop may come back.
+  if (!backupFits(b)) { useStore.getState().toast('Nicht wiederhergestellt: Diese Sicherung gehört nicht zur geöffneten Werkstatt.'); return false; }
   // The stand of now becomes the backup copy first, and only a copy that is really there lets the old one in: the question
-  // promises it, and the sync deletes in the account what the old copy lacks. (`b` is in memory already.)
-  const text = JSON.stringify({ at: new Date().toISOString(), reason: 'vor dem Wiederherstellen', state: snapshot(), place: b.place });
-  let kept = false; try { localStorage.setItem(BACKUP_KEY, text); kept = localStorage.getItem(BACKUP_KEY) === text; } catch { kept = false; /* storage full */ }
-  if (!kept) { useStore.getState().toast('Nicht zurückgeholt: Der jetzige Stand lässt sich nicht sichern. Der Speicher dieses Browsers ist voll.'); return false; }
+  // promises it, and the sync deletes in the account what the old copy lacks. (`b` is in memory already, and is the open stand afterwards: its place is free.)
+  if (!keepBackup('vor dem Wiederherstellen', snapshot(), b.place, b.key)) { useStore.getState().toast('Nicht zurückgeholt: Der jetzige Stand lässt sich nicht sichern. Der Speicher dieses Browsers ist voll.'); return false; }
   useStore.getState().applyCloudState(b.state);
   return true;
 }
@@ -578,4 +633,4 @@ export function stopSync() {
 let liveLoaded = false;
 let livePending: (() => boolean) | undefined;
 const liveMod = () => import('./live');
-export const internals = { setWaitingAgain: (fn: () => () => void) => { waitingAgain = fn; }, call, hash, hasData, snapshot, backupLocal, setPlace: (p: Place | null) => { place = p; }, setSync, getSync: () => syncState, leaving: () => leaving, signedOut: sessionEnded }; // a session that ended elsewhere ("Überall abmelden", expired): said once; on a private site the workshop must not stay on the screen
+export const internals = { setWaitingAgain: (fn: () => () => void) => { waitingAgain = fn; }, call, hash, hasData, snapshot, backupLocal, setPlace: (p: Place | null) => { place = p; }, show: (p: Place) => { shown = p; }, setOnlyInAccount, writtenAway, shown: () => (shown ? { u: shown.userId, w: shown.wid } : undefined), setSync, getSync: () => syncState, leaving: () => leaving, signedOut: sessionEnded }; // a session that ended elsewhere ("Überall abmelden", expired): said once; on a private site the workshop must not stay on the screen

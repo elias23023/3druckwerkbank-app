@@ -9,7 +9,7 @@ Einrichten der Anmeldung (Google, Mail, Schlüssel): `docs/Login-Einrichtung.md`
 - Öffnen: Datei löschen, die Zeile `'privat' => true` entfernen, neu einspielen. Nur auf das Wort des Eigentümers.
 - Nur gelistete Adressen können sich anmelden; eine Sitzung einer anderen Adresse zählt als abgemeldet.
 - `accounts` sind Testkonten ohne Postfach. Der Server legt sie beim Start an, wenn es sie nicht gibt. Löscht der Besitzer ein solches Konto, kommt es nicht zurück (Tabelle `dropped`), erst ein neuer Hash in der Datei legt es neu an.
-- Testkonten der Baustelle: `pruefung@3druckwerkbank.com`, `werkbank-test2@example.com`. Passwörter stehen nicht im Repo.
+- Testkonten der Baustelle: ein eigenes Konto unter unserer Adresse, `werkbank-test2@example.com`. Passwörter stehen nicht im Repo.
 - Lokal testen: Server mit `WERKBANK_PRIVAT=<datei>` starten. **Keine Passwörter und keine echten privaten Adressen ins Repo, in Skripte oder in diese Dateien.**
 
 ## Tor (`server/tor.js`, `makeGate`)
@@ -76,3 +76,12 @@ Einrichten der Anmeldung (Google, Mail, Schlüssel): `docs/Login-Einrichtung.md`
 ## Neu (noch einzuordnen)
 - Eine Marke im Cookie `__Host-wb_geraet` entsteht nur bei einer Anmeldung und endet mit einem neuen Passwort. Wer `password_hash` ändert, ohne dass sich das Passwort ändert, erneuert sie mit `markDevice`. `knownDevice` und `markDevice` immer mit `await`.
 - Das Passwort einer Anmeldung prüft `checkSignIn`, nicht `checkPw`: Eine Ablehnung kostet dort immer dieselbe Rechenarbeit, sonst verrät die Dauer, ob es das Konto gibt.
+- Wer nach dem Lesen eines großen Körpers schreibt, fragt nicht nur die Rolle, sondern auch die **Sitzung** noch einmal, gesperrt in derselben Transaktion (`/ops`). Sonst schließt ein abgemeldetes Gerät eine offen gehaltene Änderung noch ab.
+- Einladungen ändern (verschicken, annehmen) sperrt zuerst die Zeile der Werkstatt. Angenommen ist nur, wer die Einladung dabei selbst verbraucht hat. Grenzen (zehn Werkstätten, zwanzig Plätze) zählen innerhalb dieser Sperre.
+- „Erneut senden“ beendet die frühere Einladung erst, wenn die neue E-Mail hinaus ist.
+- Auf der privaten Seite lehnt der Server eine Einladung an eine nicht gelistete Adresse ab (403 `private`). Das verrät Angemeldeten, ob eine Adresse auf der Liste steht; das ist in Kauf genommen, am Tor bleibt jede Antwort gleich.
+- Das Kontingent der Einladungen zählt je Werkstatt, je einladendem Konto und je Adresse (`mayInvite`), nie nur je Adresse: Sonst hält ein fremdes Konto die Einladungen anderer auf.
+- Jede Nachricht aus `NOTICES` wartet in `gather`, bis sie hinaus ist, auch die zu Passwort und zweitem Schritt. Ihr Text bekommt eine Liste mit Zeitpunkten (`fresh`, `lines`): „gerade eben“ steht nur in einer, die sofort hinausging. „Konto gelöscht“ (`deleted`) geht als Einzige auch ohne Konto hinaus.
+- Wer über eine Einladung ans Tor kommt und erst einen Link für ein Passwort braucht, findet danach zurück: Das Tor schickt die Einladung mit, der Link aus der E-Mail heißt dann `#/konto/reset/<token>/einladung/<token>`. Der Server hängt sie nur an, wenn sie genau dieser Adresse gilt; sonst sagt die E-Mail, dass der erste Link noch einmal zu öffnen ist.
+- Was auf eine angemeldete Person wartet, sagt `GET /invites/mine`, angenommen wird es mit `{ workshop }` statt des Links. Beides gilt nur für eine bestätigte Adresse (`email_verified`), und der Schlüssel des Links wird nie genannt.
+- Jedes Passwort geht durch `makeHasher` und dort durch `toWellFormed()`: Ein halbes Zeichen (`\ud800`) ließ `bcryptjs` Sekunden rechnen und Gigabyte belegen. Was der Thread nicht rechnen konnte, rechnet der Hauptthread nie nach.

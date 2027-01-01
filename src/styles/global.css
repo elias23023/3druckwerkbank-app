@@ -200,9 +200,11 @@ p { margin: 0; }
 /* ---- Die Szene ruht mit dem Wasser ---- the look sets --wa-lauf to paused after about 30 s without input: clouds, falling leaves or
    snow, the floating islands and the scroll hint then stand still like everything else, and go on where they stopped with the next touch */
 .stage :is(.island__body, .cloudbank, .season-fx i, .scroll-hint) { animation-play-state: var(--wa-lauf, running) !important; }
-/* a part of the app that could not be fetched or drawn (src/ui/Lazy.tsx): a small notice above everything else, which stays usable */
-.teil-fehler { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 400; display: flex; align-items: center; gap: 12px; max-width: min(92vw, 520px); padding: 12px 16px; border-radius: 16px; background: #141b29; color: #fff; font-size: 14px; line-height: 1.35; box-shadow: 0 0 0 1px rgba(255,255,255,.16), 0 18px 40px rgba(0,0,0,.45); }
-.teil-fehler .btn { flex: none; }
+/* a part of the app that could not be fetched or drawn (src/ui/Netz.tsx): a small notice above everything else, which stays usable */
+.teil-fehler { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 400; display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(92vw, 520px); padding: 12px 16px; border-radius: 16px; background: #141b29; color: #fff; font-size: 14px; line-height: 1.35; box-shadow: 0 0 0 1px rgba(255,255,255,.16), 0 18px 40px rgba(0,0,0,.45); }
+/* (not a .btn: the notice is dark in both tones, and the glass of the look gave its button dark letters on grey in the light one) */
+.teil-fehler button { flex: none; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.45); background: #2c3a52; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.teil-fehler button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* the three results of a print stand apart (a slip of the finger books material) */
 .ergebnis { display: inline-flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 900px), (orientation: portrait) and (max-width: 1100px), (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) { .ergebnis { gap: 16px; } }   /* (the five veils kept drifting endlessly; 4.12.) */

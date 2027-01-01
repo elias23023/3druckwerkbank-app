@@ -82,4 +82,11 @@ if (pool) {
   const codes = [...new Set([...pool.matchAll(/code\s*=\s*'([A-Z_]+)'/g)].map((m) => m[1]))]; const down = /const DB_DOWN = new Set\(\[([\s\S]*?)\]\)/.exec(src)?.[1] ?? '';
   ok('every refusal of the installed database driver counts as "ask again"', codes.length > 0 && codes.every((c) => down.includes(`'${c}'`)), codes.join());
 } else console.log('NOTE server/node_modules fehlt: die Codes des Datenbanktreibers sind nicht verglichen');
+// ---- half a character: bcryptjs computes on it for seconds and takes gigabytes ----
+{
+  const h = makeHasher(); const t = Date.now(); const half = 'abc\ud800defgh';
+  const hash = await h.hash(half, 4); const same = await h.compare(half, hash); const other = await h.compare('\udc00', hash);
+  ok('a lone surrogate costs no time and the same password still fits', same === true && other === false && Date.now() - t < 2000, `${same} ${other} ${Date.now() - t} ms`);
+  const line = fs.readFileSync(new URL('../server/passwoerter.js', import.meta.url), 'utf8'); ok('what the thread could not compute is not repeated on the main thread', !/if \(bad\) here/.test(line));
+}
 console.log(bad ? `\n${bad} FAILED` : '\nall passed'); process.exit(bad ? 1 : 0);

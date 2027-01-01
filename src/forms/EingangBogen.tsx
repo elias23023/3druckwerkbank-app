@@ -11,18 +11,19 @@ import { Sheet } from '../ui/Sheet';
 
 type Fach = 'neu' | 'zugeordnet' | 'ignoriert';
 
-/** Where a print from outside belongs: ONE select (the likely projects first) and two buttons. Used in the inbox and in the sheet of the print itself (src/forms/DruckSheet.tsx). */
+/** Where a print from outside belongs: ONE select (the likely projects first), which only chooses, and two buttons, the first one named after the choice. Used in the inbox and in the sheet of the print itself (src/forms/DruckSheet.tsx). */
 export function Eingangstaten({ p }: { p: PrintJob }) {
   const a = useStore(useShallow((s) => ({ projects: s.projects, prints: s.prints, assignPrint: s.assignPrint, ignorePrint: s.ignorePrint, projectFromPrint: s.projectFromPrint })));
   const projects = liveProjects(a.projects).filter((x) => !x.archivedAt), passt = passendeProjekte(p, projects, a.prints), rest = projects.filter((x) => !passt.includes(x));
+  const [wahl, setWahl] = useState(''), ziel = projects.some((x) => x.id === wahl) ? wahl : '';
   return (
     <div className="row eingang__taten">
-      {projects.length ? <select className="select" data-sofort value="" aria-label={`„${p.name}“ einem Projekt zuordnen`} onChange={(e) => { if (e.target.value) a.assignPrint(p.id, e.target.value); }}>
+      {projects.length ? <select className="select" data-sofort value={ziel} aria-label={`„${p.name}“ einem Projekt zuordnen`} onChange={(e) => setWahl(e.target.value)}>
         <option value="">Projekt wählen …</option>
         {passt.length ? <optgroup label="Passt wohl zu">{passt.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup> : null}
         {rest.length ? <optgroup label={passt.length ? 'Andere Projekte' : 'Projekte'}>{rest.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup> : null}
       </select> : null}
-      <button className="btn btn--sm" onClick={() => a.projectFromPrint(p.id)}>Neues Projekt</button>
+      <button className={`btn btn--sm${ziel ? ' btn--primary' : ''}`} onClick={() => (ziel ? a.assignPrint(p.id, ziel) : a.projectFromPrint(p.id))}>{ziel ? 'Zuordnen' : 'Neues Projekt'}</button>
       <button className="btn btn--sm btn--ghost" onClick={() => a.ignorePrint(p.id, !p.ignored)}>{p.ignored ? 'Zurückholen' : 'Ignorieren'}</button>
     </div>
   );

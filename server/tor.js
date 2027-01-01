@@ -207,7 +207,7 @@ function page() {
   const f = $('f'), m = $('m'), b = $('b'), e = $('e'), p = $('p'), v = $('v'), first = $('n'), t = $('t'), g = $('g'), a = $('a'), h = $('h'), w = $('w'), lpt = $('lpt'), live = $('l'), c = $('c');
   const late = $('s'); if (late) late.remove();
   f.noValidate = true; // the browser's own bubbles speak the browser's language and cannot say what the server wants
-  const MAIL = '3druckwerkbank:tor-mail', PRE = '#/konto/reset/';
+  const MAIL = '3druckwerkbank:tor-mail', PRE = '#/konto/reset/', INV = '#/einladung/';
   const T = {
     an: { g: 'Willkommen zurück', t: 'Diese Werkstatt ist privat. Melde dich mit deinem Konto an.', b: 'Anmelden', busy: 'Wird angemeldet …', v: 'Passwort vergessen?', title: 'Anmelden' },
     weg: { g: 'Passwort vergessen', t: 'Gib deine E-Mail-Adresse an. Gibt es dazu ein Konto, bekommst du einen Link für ein neues Passwort.', b: 'Link schicken', busy: 'Wird gesendet …', v: 'Zurück zum Anmelden', title: 'Passwort vergessen' },
@@ -224,7 +224,9 @@ function page() {
   const LINK_CUT = 'Der Link ist unvollständig.';
   // "gerade", not "nicht eingerichtet": the server also says so for a moment after each start and for half an hour after one failed check
   const NO_MAIL = 'Dieser Server kann gerade keine E-Mails senden. Bitte wende dich an den Betreiber.';
-  let mode = 'an', tok = '', busy = false, done = false, wem = '', pause = 0, noMail = false, link = '', mailAsk = 0, ticket = '', read = 0;
+  let mode = 'an', tok = '', busy = false, done = false, wem = '', pause = 0, noMail = false, link = '', mailAsk = 0, ticket = '', read = 0, invite = '';
+  /** The link of the invitation the person came with: from the address, or carried along by the link for a password. */
+  const invited = () => invite || (location.hash.indexOf(INV) === 0 ? location.hash.slice(INV.length) : '');
   const fine = () => { try { return matchMedia('(pointer:fine)').matches; } catch (_) { return false; } };
   const say = (kind, text) => { m.className = 'meldung meldung--' + kind; m.textContent = text; w.classList.add('wort--hat'); };
   const hush = () => { link = ''; m.textContent = ''; m.className = 'meldung'; w.classList.remove('wort--hat'); };
@@ -238,7 +240,7 @@ function page() {
     const x = T[mode];
     document.body.className = 'modus-' + (mode === 'erst' ? 'weg' : mode);
     g.textContent = x.g; b.textContent = x.b; v.textContent = x.v;
-    t.textContent = mode === 'an' && location.hash.indexOf('#/einladung/') === 0 ? 'Du wurdest in eine Werkstatt eingeladen. Melde dich an, dann geht es weiter.' : x.t;
+    t.textContent = mode === 'an' && invited() ? 'Du wurdest in eine Werkstatt eingeladen. Melde dich an, dann geht es weiter.' : x.t;
     document.title = '3Druckwerkbank – ' + x.title;
     lpt.textContent = mode === 'neu' ? (wem || 'Neues Passwort') : 'Passwort';
     p.setAttribute('aria-label', mode === 'neu' ? 'Neues Passwort' : 'Passwort');
@@ -295,6 +297,7 @@ function page() {
   /** The first files of the app are fetched while the sentence still stands, so the reload paints from the browser's store and not onto an empty page. At most four seconds. */
   function enter() {
     done = true; busy = false; lock(true); b.textContent = OPENING; live.textContent = OPENING;
+    if (invite) try { history.replaceState(null, '', location.pathname + location.search + INV + invite); } catch (_) { /* the mail still has it */ }
     try { localStorage.setItem('3druckwerkbank:bereich', 'echt'); } catch (_) { /* private window */ }
     try { sessionStorage.removeItem(MAIL); } catch (_) { /* nothing kept */ }
     let left = false; const leave = () => { if (left) return; left = true; location.reload(); };
@@ -328,7 +331,7 @@ function page() {
     const bad = check(); if (bad) { say('fehler', bad[1]); bad[0].focus(); return; }
     const was = mode; hush(); peek(false); busy = true; lock(true); b.textContent = T[was].busy;
     const mail = e.value.trim();
-    (was === 'code' ? send('/api/auth/second', { ticket: ticket, code: c.value }) : was === 'an' ? send('/api/auth/login', { email: mail, password: p.value }) : was === 'weg' || was === 'erst' ? send('/api/auth/reset-request', { email: mail }) : send('/api/auth/reset', { token: tok, password: p.value })).then((r) => {
+    (was === 'code' ? send('/api/auth/second', { ticket: ticket, code: c.value }) : was === 'an' ? send('/api/auth/login', { email: mail, password: p.value }) : was === 'weg' || was === 'erst' ? send('/api/auth/reset-request', invited() ? { email: mail, invite: invited() } : { email: mail }) : send('/api/auth/reset', { token: tok, password: p.value })).then((r) => {
       busy = false;
       // the answer about mail may have come while this request was on its way: then the server sent nothing, and the page must not say it did
       if (r.ok && (was === 'weg' || was === 'erst')) { b.textContent = T[was].b; if (!mailLock()) { lock(false); say('gut', (was === 'weg' ? 'Gibt es das Konto' : 'Ist die Adresse freigegeben') + ', ist eine E-Mail unterwegs. Der Link gilt eine Stunde.'); } return; }
@@ -358,7 +361,7 @@ function page() {
   let mark = '';
   if (location.hash === '#abgemeldet' || location.hash === '#sitzung') { mark = location.hash.slice(1); cleanHash(); }
   const hash = location.hash;
-  if (hash.indexOf(PRE) === 0) { tok = hash.slice(PRE.length); if (/^[a-f0-9]{64}$/.test(tok)) mode = 'neu'; else { tok = ''; mode = 'weg'; cleanHash(); } }
+  if (hash.indexOf(PRE) === 0) { const way = hash.slice(PRE.length).split('/einladung/'); tok = way[0]; if (/^[a-f0-9]{64}$/.test(way[1] || '')) invite = way[1]; if (/^[a-f0-9]{64}$/.test(tok)) mode = 'neu'; else { tok = ''; mode = 'weg'; cleanHash(); } }
   try { const kept = sessionStorage.getItem(MAIL); sessionStorage.removeItem(MAIL); if (kept && !e.value) e.value = kept; } catch (_) { /* no storage */ }
   b.disabled = false; show(fine());
   if (mode === 'weg') { linkSay(LINK_CUT); askMail(); }

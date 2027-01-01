@@ -416,7 +416,7 @@ const OHNE_FUSS = {
   'Menü': mehr,
   'Projekt-Bogen': (s) => reiter(s, 'Dateien'),
   'Konto': (s) => menue(s, 'Konto'),
-  'Bereich': (s) => menue(s, 'Bereich'),
+  'Werkstatt wechseln': (s) => menue(s, 'Werkstatt wechseln'),
 };
 async function fertig(t) {
   const s = await auf({ w: HANDY[0], h: HANDY[1] }); const page = s.page;

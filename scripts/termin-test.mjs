@@ -1,7 +1,7 @@
 /** Appointments: the fields of the sheet and what is stored, the calendar file, and where an appointment stands on the day (src/lib/termin.ts, kalender.ts, heuteplan.ts). Run in Europe/Vienna: `node scripts/termin-test.mjs` */
 process.env.TZ = 'Europe/Vienna';
 import assert from 'node:assert/strict';
-const { terminZeit, terminFelder, terminStart, vorbei, tagwahl, andereZeit } = await import('../src/lib/termin.ts');
+const { terminZeit, terminFelder, terminStart, vorbei, tagwahl, andereZeit, inTagen } = await import('../src/lib/termin.ts');
 const { endEintrag, kalenderdatei, kalendername } = await import('../src/lib/kalender.ts');
 const { ansteht, alsNaechstes, tagessatz, terminLage, ERINNERT_TAGE } = await import('../src/lib/heuteplan.ts');
 const { tagesband, bandzeit } = await import('../src/lib/tagesband.ts');
@@ -11,6 +11,8 @@ const lokal = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).toISOSt
 const T = (at, x = {}) => ({ id: 'a', title: 'Paket', at, kind: 'termin', ...x });
 const E = (at, x = {}) => T(at, { kind: 'erinnerung', ...x });
 
+// (ausdauer-11) a date n days on keeps the hour of the clock, over both changes of the clocks
+for (const [ab, n, bis] of [[[2027, 2, 27, 23, 30], 7, [2027, 3, 3, 23, 30]], [[2026, 9, 20, 0, 20], 14, [2026, 10, 3, 0, 20]], [[2026, 11, 31, 12, 0], 60, [2027, 2, 1, 12, 0]]]) ok(`${n} days after ${new Date(...ab).toDateString()}`, inTagen(n, new Date(...ab)), new Date(...bis).toISOString());
 // what is stored
 ok('winter: 9:00 in Vienna is 8:00 UTC', terminZeit({ tag: '2026-12-31', zeit: '09:00' }), { at: '2026-12-31T08:00:00.000Z', allDay: undefined });
 ok('summer: 9:00 in Vienna is 7:00 UTC', terminZeit({ tag: '2026-07-01', zeit: '09:00' }), { at: '2026-07-01T07:00:00.000Z', allDay: undefined });

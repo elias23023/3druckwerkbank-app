@@ -90,7 +90,7 @@ export function MDruck({ now }: { now: Date }) {
   const [auf, setAuf] = useState<string[]>(readLive); const toggle = (k: string) => { const n = auf.includes(k) ? auf.filter((x) => x !== k) : [...auf, k]; setAuf(n); try { sessionStorage.setItem(LIVE_KEY, JSON.stringify(n)); } catch { /* private mode: remembered until the page is left */ } };
   const minute = Math.floor(now.getTime() / 60_000), gemeldet = b.linked ? b.devices : [];
   const at = useMemo(() => Date.now(), [minute, prints, devices, spools]); // eslint-disable-line react-hooks/exhaustive-deps
-  const plan = useMemo(() => druckplan({ devices, prints, spools, laeufe: laeufe({ devices, prints }, at, gemeldet) }, at), [devices, prints, spools, at, gemeldet]);
+  const plan = useMemo(() => druckplan({ devices, prints, spools, tasks, laeufe: laeufe({ devices, prints }, at, gemeldet) }, at), [devices, prints, spools, tasks, at, gemeldet]);
   const plaetze = werkbank({ devices, prints }, plan.queue, now.getTime(), gemeldet);
   const neu = eingang(prints).neu, leer = !plaetze.length && !gemeldet.length;
   const amsVon = (id: string) => devices.find((d) => d.kind === 'ams' && d.parentId === id) ?? (plaetze.length === 1 ? devices.find((d) => d.kind === 'ams' && !d.parentId) : undefined);

@@ -1,9 +1,11 @@
+import { inTagen } from '../lib/termin';
 import { wartungspunkte, wartungsseite } from '../lib/wartung';
 import { geraetename, MODELLE, neuesAms, type Bauart } from '../lib/geraeteform';
 import { useRef, useState } from 'react';
 import { useBambu } from '../lib/bambu';
 import { useStore } from '../store';
 import { Sheet } from '../ui/Sheet';
+import { Sofortwahl } from '../ui/Sofortwahl';
 import { Field, Seg } from '../ui/Glass';
 import type { Device, DeviceKind } from '../types';
 import { id, mehr } from '../lib/format';
@@ -68,7 +70,7 @@ export function GeraetForm({ deviceId, deviceKind, projectId, returnTo }: { devi
     if (d.kind === 'drucker') { if (isDefault) s.setSettings({ defaultPrinterId: d.id }); else if (s.settings.defaultPrinterId === d.id) s.setSettings({ defaultPrinterId: undefined }); }
     if (!existing && projectId && d.kind === 'werkzeug') { const pr = useStore.getState().projects.find((x) => x.id === projectId); if (pr) s.setProjectTools(projectId, [...(pr.toolIds ?? []), d.id]); }
     if (!existing && d.kind === 'drucker') {
-      if (mitListe) { const seite = wartungsseite(d); for (const p of punkte) s.addMaintenance(d.id, p.title, new Date(Date.now() + p.days * 86400_000).toISOString(), { everyDays: p.days, url: p.url ?? seite?.url }); }
+      if (mitListe) { const seite = wartungsseite(d); for (const p of punkte) s.addMaintenance(d.id, p.title, inTagen(p.days), { everyDays: p.days, url: p.url ?? seite?.url }); }
       if (mitAms) s.upsertDevice(neuesAms(id('d'), useStore.getState().devices, d.id));
     }
     s.toast(existing ? `„${name}“ gespeichert` : `${KIND_LABEL[d.kind].split(' ')[0]} „${name}“${mitAms && d.kind === 'drucker' ? ' mit AMS' : ''} angelegt`);
@@ -155,13 +157,13 @@ export function GeraeteSheet({ tab: initial }: { tab?: 'geraete' | 'werkzeuge' }
               <button className="grow col dev-row" style={{ gap: 0 }} onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: t.id, returnTo: 'werkzeuge' })}>
                 <b className="small">{t.name}</b><span className="xs muted ellipsis">{[t.model, t.location, t.notes].filter((x) => x && x !== '–').join(' · ') || 'ohne Angaben'}</span>
               </button>
-              <span className="zeile2__taten"><select className="select wahl-klein" style={{ width: 'auto' }} value={t.status} aria-label={`Status ${t.name}`} onChange={(e) => s.setToolStatus(t.id, e.target.value as Device['status'])}>{STATUS_BY_KIND.werkzeug.map((x) => <option key={x} value={x}>{x}</option>)}</select>
+              <span className="zeile2__taten"><Sofortwahl className="select wahl-klein" style={{ width: 'auto' }} value={t.status} aria-label={`Status ${t.name}`} onWahl={(x) => s.setToolStatus(t.id, x as Device['status'])}>{STATUS_BY_KIND.werkzeug.map((x) => <option key={x} value={x}>{x}</option>)}</Sofortwahl>
               <button className="btn btn--sm btn--ghost" onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: t.id, returnTo: 'werkzeuge' })}>Bearbeiten</button></span>
             </div>
           ))}
         </div>
       )}
-      <span className="xs faint">Eigene Geräte und Werkzeuge gehören zu diesem Bereich und werden mit deinem Konto synchronisiert.</span>
+      <span className="xs faint">Geräte und Werkzeuge gehören zu dieser Werkstatt. Bist du angemeldet, stehen sie auf allen deinen Geräten.</span>
     </Sheet>
   );
 }

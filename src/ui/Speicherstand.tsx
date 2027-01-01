@@ -16,10 +16,10 @@ import { IChevR, IDownload, ITrash, IUser } from './Icons';
 
 export function Speicherstand({ takt, sichern, zeig }: { takt: unknown; /** the export of the settings */ sichern: () => void; /** rolled into view when it opens (the way from a hint) */ zeig?: (el: HTMLElement | null) => void }) {
   const [weg, setWeg] = useState(0);
-  const { b, voll, schritt, fotos, kopie } = useSpeicherlage(`${String(takt)}|${weg}`);
+  const { b, voll, konto, schritt, fotos, kopie } = useSpeicherlage(`${String(takt)}|${weg}`);
   const papierkorb = useStore((s) => s.projects.some((p) => p.deletedAt)); const openSheet = useStore((s) => s.openSheet); const closeSheet = useStore((s) => s.closeSheet);
   const auth = useAuth(); const siebenTage = !isDemo && !auth.user && !auth.last && istSafariTab();   // (an account that is known here has the entries on the server)
-  const satz = speicherHinweis(b, voll, schritt, mb); const eng = voll || b.anteil >= FAST_VOLL;
+  const satz = speicherHinweis(b, voll, schritt, mb, konto); const eng = voll || b.anteil >= FAST_VOLL;
   const kopieWeg = () => { try { localStorage.removeItem(KOPIE); } catch { /* no storage */ } flushStore(true); setWeg(weg + 1); };
   return (
     <div className="speicher" ref={zeig} data-eng={eng || undefined}>

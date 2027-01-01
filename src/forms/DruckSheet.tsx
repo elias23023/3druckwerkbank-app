@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBambu } from '../lib/bambu';
-import { druckEnde, druckerVon, druckKwh, druckMaterialEur, druckzeitFrage, rolleLeerSatz, verbrauchTeile } from '../lib/buchung';
+import { druckEnde, druckerVon, druckKwh, druckMaterialEur, druckzeitFrage, hatPreis, rolleLeerSatz, verbrauchTeile } from '../lib/buchung';
 import { abgebucht, druckMinuten, ergebnisVon, korrigiert, vorschau, vorschauSaetze, wechselVorschlag, type Ausgang } from '../lib/druckbuchung';
 import { feldzeit, teileGrund, teilzeile, vonFeldzeit, type Teilzeile } from '../lib/druckform';
 import { grundSatz, notizVon } from '../lib/druckgrund';
@@ -36,7 +36,7 @@ export function DruckSheet({ printId, wahl }: { printId: string; wahl?: 'abgebro
 }
 
 function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
-  const w = useStore(useShallow((s) => ({ projects: s.projects, prints: s.prints, spools: s.spools, devices: s.devices, settings: s.settings }))), a = useStore.getState(), { closeSheet, openSheet } = a;
+  const w = useStore(useShallow((s) => ({ projects: s.projects, prints: s.prints, spools: s.spools, devices: s.devices, settings: s.settings, tasks: s.tasks }))), a = useStore.getState(), { closeSheet, openSheet } = a;
   const now = Math.max(useNow(10_000).getTime(), Date.now()), meldungen = useBambu().devices;
   const [gewaehlt, setModus] = useState<Modus>(zuerst ? 'buchen' : 'lesen'), [f, setF] = useState(() => felder(p, zuerst ?? null)), [stand, setStand] = useState(0), [fehler, setFehler] = useState('');
   const setze = (x: Partial<Felder>) => { setFehler(''); setF((y) => ({ ...y, ...x })); };
@@ -106,10 +106,10 @@ function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
   const uhr = laeuft ? { pct: zeile?.pct ?? 100, ton: lauf ? 'lauf' as const : 'faellig' as const } : wartet ? { pct: 0, ton: 'ruhe' as const, wort: 'wartet' } : aus === 'erfolg' || aus === 'nacharbeit' ? { pct: 100, ton: aus === 'erfolg' ? 'fertig' as const : 'faellig' as const, wort: 'fertig' } : { pct: 0, ton: 'ruhe' as const, wort: aus === 'fehldruck' ? 'misslungen' : 'Abbruch' };
   const klein = !(modus === 'lesen' || (modus === 'buchen' && !lauf));   // (a form about the print: the dial steps back)
 
-  const kwh = druckKwh(minuten / 60, druckerVon(p, w.devices), w.settings), eur = parts.reduce((n, x) => n + druckMaterialEur(vorbei ? x.used ?? 0 : x.grams, x, spool(x.spoolId)), 0), preis = (vorbei || mitGramm) && parts.some((x) => x.spoolId || x.eurPerKg !== undefined), warum = vorbei && !/^Vom Drucker importiert/.test(notizVon(p)) ? grundSatz(p) : '';   // (the note of the example's import: no reason, and untrue once the print has its project)
+  const kwh = druckKwh(minuten / 60, druckerVon(p, w.devices), w.settings), eur = parts.reduce((n, x) => n + druckMaterialEur(vorbei ? x.used ?? 0 : x.grams, x, spool(x.spoolId)), 0), preis = (vorbei || mitGramm) && parts.some((x) => hatPreis(x, spool(x.spoolId))), teuer = vorbei || mitGramm ? parts.map((x) => spool(x.spoolId)).find((sp) => sp && !hatPreis({}, sp)) : undefined, ungebucht = vorbei && p.imported !== undefined && !abgebucht(p), warum = vorbei && !/^Vom Drucker importiert/.test(notizVon(p)) ? grundSatz(p) : '';   // (the note of the example's import: no reason, and untrue once the print has its project)
   const bisher = laeuft ? verbrauchTeile(p, 'abgebrochen', now) : [], zeigen = vorbei ? parts.filter((x, i) => i === 0 || x.used) : parts;
   return (
-    <Sheet title={p.name} icon={<IPrinter />} onClose={closeSheet} sofort={modus === 'lesen'} stand={stand} foot={fuss}>
+    <Sheet title={p.name} icon={<IPrinter />} onClose={closeSheet} sofort={modus === 'lesen'} stand={stand} foot={<Fragment key={modus}>{fuss}</Fragment>}>
       <div className={`druckkopf${klein ? ' druckkopf--klein' : ''}`}>
         <span className="druckkopf__uhr"><Druckuhr {...uhr} label={laeuft && lauf ? `${Math.round(uhr.pct)} Prozent gedruckt` : undefined} /></span>
         <div className="druckkopf__text">
@@ -120,7 +120,7 @@ function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
         </div>
       </div>
 
-      {eingang && modus === 'lesen' ? <Field label={p.ignored ? 'Ignoriert' : 'Wohin gehört er?'} className="druck-eingang"><p className="small muted">Der Druck kam von außen. Von deinen Rollen wurde nichts abgezogen.</p><Eingangstaten p={p} /></Field> : null}
+      {eingang && modus === 'lesen' ? <Field label={p.ignored ? 'Ignoriert' : 'Wohin gehört er?'} className="druck-eingang"><p className="small muted">{abgebucht(p) ? 'Der Druck gehört noch zu keinem Projekt.' : 'Der Druck kam von außen. Von deinen Rollen wurde nichts abgezogen.'}</p><Eingangstaten p={p} /></Field> : null}
 
       {modus === 'buchen' ? <>
         <Ausgangswahl wahl={f.wahl} onWahl={(r) => setze({ wahl: r, am: Date.now() })} label="Wie ist er geworden?" />
@@ -157,13 +157,13 @@ function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
 
       {modus === 'lesen' ? <>
         <Field label={zeigen.length > 1 ? 'Rollen' : 'Rolle'}><div className="druckrollen">
-          {zeigen.map((x, i) => { const sp = spool(x.spoolId), menge = vorbei ? fmtGrams(x.used ?? 0) : laeuft && !mitGramm ? 'Gramm unbekannt' : laeuft && !x.until ? `etwa ${fmtNum(bisher[parts.indexOf(x)] ?? 0)} von ${fmtGrams(x.grams)}` : fmtGrams(x.grams), inhalt = <><Rollenbild spool={sp} colorHex={x.colorHex} ohne={!x.spoolId && !x.material} /><span className="druckrolle__text"><b>{teilName(x, w.spools)}</b><span>{menge}{x.until ? ', dann gewechselt' : ''}</span></span></>;
+          {zeigen.map((x, i) => { const sp = spool(x.spoolId), menge = vorbei ? fmtGrams(x.used ?? 0) : laeuft && !mitGramm ? 'Gramm unbekannt' : laeuft && !x.until ? `etwa ${fmtNum(bisher[parts.indexOf(x)] ?? 0)} von ${fmtGrams(x.grams)}` : fmtGrams(x.grams), inhalt = <><Rollenbild spool={sp} colorHex={x.colorHex} ohne={!x.spoolId && !x.material} /><span className="druckrolle__text"><b>{teilName(x, w.spools)}</b><span>{menge}{x.until ? ', dann gewechselt' : ungebucht && sp ? ', nicht abgezogen' : ''}</span></span></>;
             return <div key={i} className="druckrolle">{sp ? <button type="button" className="druckrolle__rolle druckrolle__rolle--wahl" data-lesen="frei" onClick={() => openSheet({ kind: 'spule', spoolId: sp.id })} aria-label={`${sp.label} öffnen`}>{inhalt}</button> : <span className="druckrolle__rolle">{inhalt}</span>}</div>; })}
           {laeuft ? <div className="row druckrollen__fuss"><button type="button" className="btn btn--sm tippziel" onClick={() => geh('wechsel')}>Rolle gewechselt</button></div> : null}
         </div></Field>
         <dl className="druckliste">
           {projekt ? <><dt>Projekt</dt><dd><button type="button" className="link" data-lesen="frei" onClick={() => { closeSheet(); navigate({ world: 'projekte', projectId: projekt.id }); }}>{projekt.name}</button>{[projekt.versions.find((v) => v.id === p.versionId)?.label, p.kind === 'test' ? 'Testdruck' : 'Finaldruck'].filter(Boolean).map((x) => ` · ${x}`)}</dd></> : null}
-          {nieGestartet ? null : <><dt>Kosten</dt><dd>{[preis ? `${fmtEur(eur)} Material` : '', `${fmtEur(kwh * w.settings.pricePerKwh)} Strom`].filter(Boolean).join(' · ')} <span className="muted">geschätzt</span></dd></>}
+          {nieGestartet ? null : <><dt>Kosten</dt><dd>{[preis ? `${fmtEur(eur)} Material` : '', `${fmtEur(kwh * w.settings.pricePerKwh)} Strom`].filter(Boolean).join(' · ')} <span className="muted">geschätzt</span>{teuer ? <> · <button type="button" className="link" data-lesen="frei" onClick={() => openSheet({ kind: 'spule', spoolId: teuer.id })}>Preis der Rolle fehlt</button></> : null}</dd></>}
           {!vorbei && notizVon(p) ? <><dt>Notiz</dt><dd>{notizVon(p)}</dd></> : null}
                   </dl>
         {laeuft ? null : <div className="row druck-taten">

@@ -18,6 +18,9 @@ const falte = (s: string) => String(s ?? '').toLowerCase().replace(/ä/g, 'ae').
 /** Grams nobody has reserved. */
 export const freiGramm = (s: Pick<Rolle, 'remainingGrams' | 'reservedGrams'>) => Math.max(0, s.remainingGrams - s.reservedGrams);
 
+/** What a spool says about itself in one short word, on the shelf as in the AMS: what is on it, and as soon as prints hold some of it back what is still free ("250 g frei"). */
+export const restWort = (s: Pick<Rolle, 'remainingGrams' | 'reservedGrams'>, gramm: (g: number) => string): string => (s.reservedGrams >= 0.5 && s.remainingGrams >= 0.5 ? `${gramm(freiGramm(s))} frei` : gramm(Math.max(0, s.remainingGrams)));
+
 /** Spools that still stand in the shelf: everything that was not put away as used up. */
 export const imRegal = <T extends { emptiedAt?: string }>(spools: readonly T[]): T[] => spools.filter((s) => !s.emptiedAt);
 export const aufgebraucht = <T extends { emptiedAt?: string }>(spools: readonly T[]): T[] => spools.filter((s) => !!s.emptiedAt);

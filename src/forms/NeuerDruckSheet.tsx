@@ -5,8 +5,9 @@ import { useAuth } from '../lib/cloud';
 import { nachgetragen, vorschau, vorschauSaetze, type Ausgang } from '../lib/druckbuchung';
 import { belegt, druckstart, feldzeit, formGrund, freieSpulen, knapp, offenerBedarf, vonFeldzeit, type Teilzeile, type Wann } from '../lib/druckform';
 import { grundSatz } from '../lib/druckgrund';
+import { imTrockner } from '../lib/druckplan';
 import { mitTeilen } from '../lib/druckteile';
-import { fmtDuration, fmtGrams, wann as zeitpunkt } from '../lib/format';
+import { fmtDuration, fmtGrams, tagUhr, wann as zeitpunkt } from '../lib/format';
 import { laeufe } from '../lib/tagwerk';
 import { useNow } from '../lib/time';
 import { isDemo } from '../lib/workspace';
@@ -30,7 +31,7 @@ const WEGE: { v: Wann; l: string; knopf: string }[] = [{ v: 'reihe', l: 'In die 
  * in src/lib/druckform.ts, what the buttons do is the store's. A print file fills it (`datei`, `ablage`: useDruckdatei.ts).
  */
 export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: zuerst, titel, datei, ablage, ausDatei }: { datei?: File; ablage?: string; ausDatei?: boolean; titel?: string; projectId?: string; printerId?: string; vorlage?: string; aendern?: string; wann?: Wann }) {
-  const w = useStore(useShallow((s) => ({ projects: s.projects, prints: s.prints, spools: s.spools, devices: s.devices, settings: s.settings })));
+  const w = useStore(useShallow((s) => ({ projects: s.projects, prints: s.prints, spools: s.spools, devices: s.devices, settings: s.settings, tasks: s.tasks })));
   const { closeSheet, openSheet, enqueuePrint, updatePrint, planAndStart, enterPastPrint } = useStore.getState();
   const now = Math.max(useNow('minute').getTime(), Date.now()), meldungen = useBambu().devices;
   const lager = { ...w, defaultPrinterId: w.settings.defaultPrinterId };
@@ -102,7 +103,8 @@ export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: 
     buche.current();
   };
   const we = dd.werte, dateihinweise = [...(we?.datei ?? []), ...(dd.bleibt.length ? [<>Von dir und deshalb nicht geändert: {dd.bleibt.map((k) => FELDWORT[k]).join(', ')}. <button type="button" className="link" onClick={dd.uebernimm}>Aus der Datei nehmen</button></>] : [])];
-  const unter = (x: Teilzeile, sp?: Spool) => { const s = spools.find((y) => y.id === sp?.id); return !s ? (x.ohne ? 'nichts wird abgezogen' : undefined) : s.emptiedAt ? 'aufgebraucht, wähle eine andere' : `${fmtGrams(fertig ? s.remainingGrams : availableGrams(s))} ${fertig ? 'auf der Rolle' : 'frei'}`; };
+  const trocken = fertig ? undefined : imTrockner(w.tasks, now), nass = (sp?: Spool) => { const t = sp && trocken?.get(sp.id); return t ? `, trocknet noch bis ${tagUhr(t, now)}` : ''; };
+  const unter = (x: Teilzeile, sp?: Spool) => { const s = spools.find((y) => y.id === sp?.id); return !s ? (x.ohne ? 'nichts wird abgezogen' : undefined) : s.emptiedAt ? 'aufgebraucht, wähle eine andere' : `${fmtGrams(fertig ? s.remainingGrams : availableGrams(s))} ${fertig ? 'auf der Rolle' : 'frei'}${nass(s)}`; };
   return (
     <Sheet stand={gespeichert} ruht={laedt} title={alt ? 'Druck ändern' : fertig ? 'Druck nachtragen' : von ? 'Nochmal drucken' : 'Druck planen'} icon={<IPrinter />} onClose={closeSheet}
       foot={<><button className="btn btn--primary" disabled={!!grund || laedt} onClick={() => void speichern()}>{laedt ? 'Datei wird abgelegt …' : alt ? 'Speichern' : WEGE.find((x) => x.v === art)?.knopf}</button><button className="btn btn--ghost" onClick={closeSheet}>{geplant.size ? 'Fertig' : 'Abbrechen'}</button>{grund || fehler ? <span className="xs muted grund" role="status">{grund || fehler}</span> : null}</>}>
@@ -118,7 +120,7 @@ export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: 
         {p.versions.length ? <Field label="Version"><select className="select" value={d.versionId ?? ''} onChange={(e) => setze('versionId', e.target.value || undefined)}><option value="">keine</option>{p.versions.map((v) => <option key={v.id} value={v.id}>{v.label} ({v.status})</option>)}</select></Field> : null}</div> : null}
       <Field label={d.teile.length > 1 ? 'Rollen' : 'Rolle'}>
         {hinweis ? <p className="small druck-hinweis">{hinweis}</p> : null}
-        <Rollenteile key={dd.reihe} teile={d.teile} onTeile={(t) => setze('teile', t)} printerId={d.printerId} spools={spools} unter={unter} warnt={(sp) => !!sp.emptiedAt || mangel.some((m) => m.spool.id === sp.id)} neu={() => offenerBedarf(d.projectId, w, d.teile)} mehrText="weitere Farbe" />
+        <Rollenteile key={dd.reihe} teile={d.teile} onTeile={(t) => setze('teile', t)} printerId={d.printerId} spools={spools} unter={unter} warnt={(sp) => !!sp.emptiedAt || !!trocken?.has(sp.id) || mangel.some((m) => m.spool.id === sp.id)} neu={() => offenerBedarf(d.projectId, w, d.teile)} mehrText="weitere Farbe" />
         {mangel.filter((m) => m.ersatz || !(hinweis?.includes(m.spool.label) || d.teile.some((x) => x.spoolId === m.spool.id && x.grund?.includes('gebraucht werden')))).map((m) => <p key={m.spool.id} className="small druck-hinweis">{m.spool.label} hat {fmtGrams(m.frei)} frei, gebraucht werden {fmtGrams(m.braucht)}.{m.ersatz ? <> <button type="button" className="link" onClick={() => setze('teile', d.teile.map((x) => (x.spoolId === m.spool.id ? { ...x, spoolId: m.ersatz?.id, grund: undefined } : x)))}>„{m.ersatz.label}“ nehmen</button></> : null}</p>)}
         {p ? <Materialfalte projekt={p} material={w.spools.find((x) => x.id === d.teile[0]?.spoolId)?.material} onRolle={(id) => setze('teile', d.teile.map((x, i) => (i ? x : { ...x, spoolId: id, ohne: undefined, grund: undefined })))} /> : null}
         {we?.rollen && d.teile.some((x) => x.grams === undefined) ? <p className="small druck-hinweis">{we.rollen}</p> : null}

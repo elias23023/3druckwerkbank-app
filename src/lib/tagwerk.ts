@@ -16,8 +16,8 @@
  * (rest minus reserved), maintenance is "überfällig" when it is not done and its date has passed. Keep them the same there.
  */
 import type { Device, MaintenanceItem, PrintJob, Project, Spool, Task } from '../types';
-import type { Bilanz } from './buchung';
-import { ohneEndung } from './format.ts';
+import { druckStunden, type Bilanz } from './buchung.ts';
+import { fmtEur, ohneEndung } from './format.ts';
 
 /** What a Bambu printer reports, as far as this file needs it (a `BambuDevice` of src/lib/bambu.ts fits). */
 export interface Meldung { id: string; live?: { /** when the printer said it (ms) */ at?: number; state?: string; percent?: number; remainingMin?: number; /** the file it prints */ file?: string; ams?: { dryMin?: number }[] } | null }
@@ -90,7 +90,7 @@ export function laeufe(w: Pick<Werkstatt, 'prints' | 'devices'>, now: number, me
     const zustand: Lauf['zustand'] = l.state === 'RUNNING' ? 'druckt' : l.state === 'PAUSE' ? 'pause' : 'beginnt';
     // The end is counted from when it was said, not from the caller's clock: pages that look every ten seconds and pages that
     // look at the full minute named two ends for one print, a minute apart. The rest follows from the end.
-    const ende = zustand === 'druckt' && typeof l.remainingMin === 'number' && l.remainingMin >= 0 ? Math.max(now, (l.at ?? now) + l.remainingMin * 60_000) : undefined, rest = ende === undefined ? undefined : (ende - now) / 60_000;
+    const ende = zustand === 'druckt' && typeof l.remainingMin === 'number' && l.remainingMin >= 0 && l.remainingMin < 1e6 /* (two years: a number out of the calendar has no end to draw) */ ? Math.max(now, (l.at ?? now) + l.remainingMin * 60_000) : undefined, rest = ende === undefined ? undefined : (ende - now) / 60_000;
     const anteil = typeof l.percent === 'number' ? Math.min(1, Math.max(0, l.percent / 100)) : undefined;
     const i = dev ? out.findIndex((x) => x.printerId === dev.id) : -1; const alt = i >= 0 ? out[i] : undefined;
     const druck: Pick<Lauf, 'name' | 'printId'> | undefined = alt ?? (dev && zustand !== 'beginnt' ? w.prints.filter((p) => p.status === 'läuft' && p.resultDue && p.printerId === dev.id).map((p) => ({ name: p.name, printId: p.id }))[0] : undefined);
@@ -196,7 +196,7 @@ export function tagBeginn(now: Date, vorAufgang = false): Date { const d = new D
 
 /**
  * What was done since `seit` (default: midnight before `now`) and what still runs. Finished prints count unless they were a
- * misprint; their print time is the real one where both times are known, the estimate otherwise. Tasks are left out: a task
+ * misprint; their print time is the one of every other place (druckStunden, src/lib/buchung.ts). Tasks are left out: a task
  * carries no date of its completion (src/types.ts, Task).
  */
 export function tagwerk(w: Pick<Werkstatt, 'prints' | 'devices'>, now: Date, o: { seit?: Date; meldungen?: Meldung[] } = {}): Tagwerk {
@@ -204,7 +204,7 @@ export function tagwerk(w: Pick<Werkstatt, 'prints' | 'devices'>, now: Date, o: 
   const heute = (iso?: string) => { const x = ms(iso); return x !== undefined && x >= ab && x <= t; };
   const fertig = w.prints.filter((p) => p.status === 'fertig' && p.result !== 'fehldruck' && heute(p.finishedAt));
   const g = fertig.reduce((n, p) => n + Math.max(0, p.gramsUsed ?? p.gramsPlanned ?? 0), 0);
-  const min = fertig.reduce((n, p) => { const a = ms(p.startedAt), b = ms(p.finishedAt); const echt = a !== undefined && b !== undefined && b > a && b - a < 7 * 86400_000 ? (b - a) / 60_000 : undefined; return n + (echt ?? Math.max(0, p.estimatedMinutes)); }, 0);
+  const min = fertig.reduce((n, p) => n + druckStunden(p) * 60, 0);
   const wartung = w.devices.reduce((n, d) => n + d.maintenance.filter((m) => m.done && heute(m.doneAt)).length, 0);
   const lauf = laeufe(w, t, o.meldungen);
   const enden = lauf.map((l) => l.ende).filter((x): x is number => x !== undefined); const bis = enden.length === lauf.length && enden.length ? Math.max(...enden) : undefined;
@@ -226,7 +226,7 @@ export function tagwerk(w: Pick<Werkstatt, 'prints' | 'devices'>, now: Date, o: 
 export interface Woche {
   /** "Drei Drucke, 543 g, 12 h." */
   satz: string;
-  /** "Ein Fehldruck · etwa 11,50 €" */
+  /** "Ein Fehldruck · etwa € 11,50" */
   fakten: string[];
   /** what was closed: "Fertig: Regal", "Fertig: Regal und 2 weitere" */
   abgeschlossen?: string;
@@ -242,15 +242,16 @@ export function erzaehlteWoche(now: Date): { von: number; bis: number } | undefi
  * src/lib/buchung.ts with the spools, devices and prices of the workshop). A week in which no print ended has none: the
  * sheet stays as on any other evening.
  */
-export function wochenblatt(w: { prints: readonly PrintJob[]; projects: readonly Pick<Project, 'name' | 'archivedAt' | 'deletedAt'>[] }, now: Date, rechne: (prints: PrintJob[]) => Pick<Bilanz, 'prints' | 'failed' | 'cancelled' | 'grams' | 'hours' | 'costEur'>): Woche | undefined {
+export function wochenblatt(w: { prints: readonly PrintJob[]; projects: readonly Pick<Project, 'name' | 'archivedAt' | 'deletedAt'>[] }, now: Date, rechne: (prints: PrintJob[]) => Pick<Bilanz, 'prints' | 'failed' | 'cancelled' | 'grams' | 'hours' | 'costEur'> & Partial<Pick<Bilanz, 'ohnePreis'>>): Woche | undefined {
   const z = erzaehlteWoche(now); if (!z) return undefined;
   const darin = (iso?: string) => { const x = ms(iso); return x !== undefined && x >= z.von && x < z.bis && x <= now.getTime(); };
   const b = rechne(w.prints.filter((p) => darin(p.finishedAt))); if (!b.prints) return undefined;
   const h = b.hours >= 10 ? `${zahl.format(b.hours)} h` : dauer(b.hours * 60);
   const satz = [`${wort(b.prints)} ${b.prints === 1 ? 'Druck' : 'Drucke'}`, b.grams > 0 ? gramm(b.grams) : '', b.hours * 60 >= 1 ? h : ''].filter(Boolean).join(', ');
-  const fakten = [b.failed ? `${b.failed === 1 ? 'ein Fehldruck' : `${klein(wort(b.failed))} Fehldrucke`}` : '', b.cancelled ? `${b.cancelled === 1 ? 'ein Abbruch' : `${klein(wort(b.cancelled))} Abbrüche`}` : ''].filter(Boolean);
+  const fakten = [b.failed ? `${b.failed === 1 ? 'ein Fehldruck' : `${klein(wort(b.failed))} Fehldrucke`}` : '', b.cancelled ? `${b.cancelled === 1 ? 'ein abgebrochener Druck' : `${klein(wort(b.cancelled))} abgebrochene Drucke`}` : ''].filter(Boolean);
   // ("etwa": the sum rests on prices per spool and on the wattage; ten cents are as exact as it gets)
-  if (b.costEur >= 0.1) fakten.push(`etwa ${zahl2.format(Math.round(b.costEur * 10) / 10)} €`);
+  // (a spool without a price is not in the sum: then it is the least it was)
+  if (b.costEur >= 0.1) fakten.push(`${(b.ohnePreis ?? 0) >= 0.5 ? 'mindestens' : 'etwa'} ${fmtEur(Math.round(b.costEur * 10) / 10)}`);
   const zu = w.projects.filter((p) => !p.deletedAt && darin(p.archivedAt)).sort((x, y) => (ms(y.archivedAt) ?? 0) - (ms(x.archivedAt) ?? 0));
   return { satz: `${satz}.`, fakten: fakten.map((x, i) => (i ? x : x.charAt(0).toUpperCase() + x.slice(1))), abgeschlossen: zu.length ? `Fertig: ${zu[0].name}${zu.length > 1 ? ` und ${zahl.format(zu.length - 1)} ${zu.length === 2 ? 'weiteres' : 'weitere'}` : ''}` : undefined };
 }

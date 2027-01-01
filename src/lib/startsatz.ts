@@ -84,7 +84,7 @@ export function startsatz(w: Startlage, now: Date, ohneDruck = false): Startsatz
   if (w.heute.length === 1) return { text: w.ueberfaellig ? `Eine Aufgabe wartet noch: ${kurz(w.heute[0].title)}.` : `Heute steht nur eins an: ${kurz(w.heute[0].title)}.`, ziel: { art: 'welt', welt: 'heute' } };
   if (w.heute.length > 1) return { text: `${wort(w.heute.length)} Aufgaben ${w.ueberfaellig === w.heute.length ? 'warten auf dich' : 'für heute'}, zuerst ${kurz(w.heute[0].title, 28)}.`, ziel: { art: 'welt', welt: 'heute' } };
   if (jahr) return jahresbild();   // (after the tasks: eleven days long it must not hide what is due)
-  if (w.bereit) return { text: w.bereit.grund ? `${kurz(w.bereit.name)} wartet auf den Start.${VORHER[w.bereit.grund] ?? ''}` : `${kurz(w.bereit.name)} kann in den Druck. Rolle und Drucker sind bereit.`, ziel: { art: 'projekt', projectId: w.bereit.projectId } };
+  if (w.bereit) return { text: w.bereit.grund ? `${kurz(w.bereit.name)} wartet auf den Start.${VORHER[w.bereit.grund] ?? (w.bereit.grund.includes(' trocknet noch ') ? ` ${w.bereit.grund}.` : '')}` : `${kurz(w.bereit.name)} kann in den Druck. Rolle und Drucker sind bereit.`, ziel: { art: 'projekt', projectId: w.bereit.projectId } };
   const offen = w.projects.filter((p) => !p.deletedAt && !p.archivedAt && !p.isTemplate), amDruck = new Set(w.prints.flatMap((p) => (p.status === 'läuft' && p.projectId ? [p.projectId] : []))),
     vorn = offen.filter((p) => p.progress < 100 && !amDruck.has(p.id)).sort((a, b) => b.progress - a.progress)[0], fertig = offen.find((p) => p.progress >= 100);
   if (vorn && vorn.progress >= 50) return { text: `${kurz(vorn.name)} ist bei ${Math.round(vorn.progress)} %. Zeit zum Weiterbauen.`, ziel: { art: 'projekt', projectId: vorn.id } };

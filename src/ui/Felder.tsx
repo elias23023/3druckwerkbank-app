@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Netz } from './Netz';
 import { useStore } from '../store';
 import { useNow } from '../lib/time';
 import { PanelColumn } from './Glass';
@@ -36,7 +37,8 @@ export function Weltkopf({ title, sub, children, width = '17.5%', className, bef
  * From the blue hour until the morning the sheet shows the Tagwerk instead (what was done today, src/ui/Tagwerk.tsx); on a day
  * without any event the quote stays. A click on the sheet turns it.
  */
-export function Spruchfeld({ start = false }: { start?: boolean }) {
+export function Spruchfeld({ start }: { start?: boolean }) { return <Netz text=""><Spruchblatt start={start} /></Netz>; }   // (it reckons over every print and stands in six worlds: without it each of them is still whole)
+function Spruchblatt({ start = false }: { start?: boolean }) {
   const show = useStore((s) => s.settings.showQuote);
   const now = useNow(10_000);   // (the sheet turns within seconds of the blue hour, after the lanterns have gone on)
   const blatt = useBlatt(now);

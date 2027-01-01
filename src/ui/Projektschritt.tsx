@@ -6,7 +6,7 @@ import { tagesAufgaben } from '../lib/heuteplan';
 import { archiveReports } from '../lib/jahrbuch';
 import { naechsterSchritt, ruhelage, wieGemeldet, type Schritt } from '../lib/naechsterSchritt';
 import type { Projektdruck } from '../lib/projektdrucke';
-import { useStartSperre } from '../lib/startsperre';
+import { useStartSperre, useStartWarnung } from '../lib/startsperre';
 import { laeufe } from '../lib/tagwerk';
 import { useStore } from '../store';
 import { starteDruck } from './druckStarten';
@@ -31,8 +31,8 @@ export function useProjektschritt(p: Project, drucke: readonly Projektdruck[], n
   const { tasks, prints: gebucht, devices, reports, openSheet, toggleTask, setMilestone, reopenProject } = useStore(useShallow((s) => ({ tasks: s.tasks, prints: s.prints, devices: s.devices, reports: s.reports, openSheet: s.openSheet, toggleTask: s.toggleTask, setMilestone: s.setMilestone, reopenProject: s.reopenProject })));
   // (a print whose estimate is over while its printer still works on it runs: no result to book yet)
   const gemeldet = useBambu().devices, prints = wieGemeldet(gebucht, laeufe({ prints: gebucht, devices }, now.getTime(), gemeldet)), nurLesen = useNurLesen();
-  const sperre = useStartSperre();   // (the plan of the print world: a locked start is named with its reason)
-  const x = naechsterSchritt(p, tasks, prints, sperre), ruhe = x || p.archivedAt ? undefined : ruhelage(p, tasks, prints);
+  const sperre = useStartSperre(), warnung = useStartWarnung();   // (the plan of the print world: a locked start is named with its reason)
+  const x = naechsterSchritt(p, tasks, prints, sperre, warnung), ruhe = x || p.archivedAt ? undefined : ruhelage(p, tasks, prints);
   // A ticked task or milestone makes room for the next one under the same button: a double tap must not tick both.
   const steht = x?.taskId ?? ruhe?.milestoneId ?? '', seit = useRef({ steht, at: 0 });
   useEffect(() => { if (seit.current.steht !== steht) seit.current = { steht, at: Date.now() }; }, [steht]);
@@ -59,6 +59,7 @@ export function useProjektschritt(p: Project, drucke: readonly Projektdruck[], n
   if (x.art === 'abschliessen') return zeile(x.hinweis, undefined, x.titel, () => openSheet({ kind: 'abschliessen', projectId: p.id }));
   const druck = prints.find((y) => y.id === x.printId);
   if (x.gesperrt) return zeile(druck?.name ?? x.hinweis, `Kann nicht starten: ${x.gesperrt}`, x.titel, () => openSheet(x.rolle ? { kind: 'neuerDruck', projectId: p.id, aendern: x.printId } : { kind: 'druck', printId: x.printId as string }), true);
+  if (x.warnung) { const z = zeile(x.hinweis, x.warnung, 'Start trotzdem eintragen', einmal(() => { starteDruck(x.printId as string, true); }), true); if (z.knopf) z.knopf.haupt = false; return z; }   // (said beside the button, as in the print world)
   if (x.art === 'starten') return zeile(x.hinweis, undefined, x.titel, einmal(() => { starteDruck(x.printId as string); }));   // (nothing is in the way: one tap, as in the print world)
   return zeile(x.hinweis, undefined, x.titel, () => openSheet({ kind: 'druck', printId: x.printId as string }));
 }

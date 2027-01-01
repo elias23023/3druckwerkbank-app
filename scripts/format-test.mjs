@@ -31,6 +31,8 @@ ok('short date: nothing, empty or broken gives a dash, never "Invalid Date"', fm
 ok('time: 24 hours with two digits, from a text and from a Date', fmtTime('2026-11-13T11:40:00.000Z') === '12:40' && fmtTime(new Date(2026, 5, 1, 7, 5)) === '07:05', J([fmtTime('2026-11-13T11:40:00.000Z'), fmtTime(new Date(2026, 5, 1, 7, 5))]));
 ok('time: summer time is two hours ahead of UTC, midnight is 00', fmtTime('2026-07-01T22:05:00.000Z') === '00:05', fmtTime('2026-07-01T22:05:00.000Z'));
 ok('time: the night the clocks go back (25.10.2026): 00:30 UTC is 02:30 summer time, 01:30 UTC is 02:30 winter time', fmtTime('2026-10-25T00:30:00.000Z') === '02:30' && fmtTime('2026-10-25T01:30:00.000Z') === '02:30', J([fmtTime('2026-10-25T00:30:00.000Z'), fmtTime('2026-10-25T01:30:00.000Z')]));
+{ const gut = ['2026-11-13', '2026-11-13T11:40:00.000Z', '9999-12-31'], nein = ['', 'foo', 'foo 5', '12/30/2026', '2026-13-45', '+275760-09-13T00:00:00.000Z', '-271821-04-20', 7, null, undefined, {}]; ok('datumLesen: a day or a moment as the app writes it, unchanged; anything else is none', J(gut.map(f.datumLesen)) === J(gut) && nein.every((x) => f.datumLesen(x) === undefined)); }
+ok('time and weekday: a moment that is none reads „–“', fmtTime('foo') === '–' && fmtDayShort('') === '–');
 ok('weekday in short: two letters, the local day', fmtDayShort('2026-11-13T11:40:00.000Z') === 'Fr' && fmtDayShort('2026-11-15T23:30:00.000Z') === 'Mo', J([fmtDayShort('2026-11-13T11:40:00.000Z'), fmtDayShort('2026-11-15T23:30:00.000Z')]));
 ok('weekday in short: all seven', J(['09', '10', '11', '12', '13', '14', '15'].map((d) => fmtDayShort(`2026-11-${d}T11:00:00.000Z`))) === J(['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']), J(['09', '10', '11', '12', '13', '14', '15'].map((d) => fmtDayShort(`2026-11-${d}T11:00:00.000Z`))));
 
@@ -110,7 +112,7 @@ ok('klarname: one plain line, no character that turns the reading direction', f.
 ok('ohneEndung: what a slicer hangs on a name goes, anything else stays', J(['Vase.gcode.3mf', 'Vase.3mf', 'Vase.gcode', 'Vase.STL', 'Vase v0.2', 'Brief.pdf', ''].map(f.ohneEndung)) === J(['Vase', 'Vase', 'Vase', 'Vase', 'Vase v0.2', 'Brief.pdf', '']), J(['Vase.gcode.3mf', 'Vase.STL'].map(f.ohneEndung)));
 
 // ---- nothing exported is left out ----
-const tested = ['id', 'nowIso', 'fmtLongDate', 'fmtDate', 'fmtTime', 'fmtDayShort', 'fmtNum', 'fmtEur', 'fmtGrams', 'fmtDuration', 'relTime', 'mehr', 'resultLabel', 'sourceLabel', 'clamp', 'fold', 'kurzTag', 'wann', 'tagUhr', 'fmtTagKurz', 'UNSICHTBAR', 'klarname', 'ohneEndung'];
+const tested = ['id', 'nowIso', 'fmtLongDate', 'fmtDate', 'fmtTime', 'fmtDayShort', 'fmtNum', 'fmtEur', 'fmtGrams', 'fmtDuration', 'relTime', 'mehr', 'resultLabel', 'sourceLabel', 'clamp', 'fold', 'kurzTag', 'wann', 'tagUhr', 'fmtTagKurz', 'UNSICHTBAR', 'klarname', 'ohneEndung', 'datumLesen'];
 const fresh = Object.keys(f).filter((k) => !tested.includes(k));
 ok('every export of format.ts has a test here', fresh.length === 0, `without a test: ${fresh.join(', ')}`);
 

@@ -95,9 +95,11 @@ ok('a day without an event: empty, the quote stays', t.leer && t.satz === '' && 
 t = tagwerk({ devices: [drucker()], prints: [fertig('k', at(3, 0), at(3, 22)), druck('a', { estimatedMinutes: 146 })] }, NOW);   // 16:26 + 146 min = 18:52
 ok('"Ein Druck fertig, einer läuft noch bis 18:52."', t.satz === 'Ein Druck fertig, einer läuft noch bis 18:52.' && !t.leer && t.fertig === 1 && t.laeuft === 1, J(t));
 ok('the small facts: grams and print time', J(t.fakten) === J(['9 g Filament', '22 min Druckzeit']), J(t.fakten));
-t = tagwerk({ devices: [], prints: [fertig('k', at(3, 0), at(3, 22)), fertig('l', at(8, 0), at(9, 40), { gramsUsed: 1250 }), fertig('alt', at(10, 0, 12), at(11, 0, 12)), fertig('f', at(12), at(13), { result: 'fehldruck' }), druck('due', { resultDue: true })] }, NOW);
+t = tagwerk({ devices: [], prints: [fertig('k', at(3, 0), at(3, 22)), fertig('l', at(8, 0), at(9, 40), { gramsUsed: 1250, estimatedMinutes: 100 }), fertig('alt', at(10, 0, 12), at(11, 0, 12)), fertig('f', at(12), at(13), { result: 'fehldruck' }), druck('due', { resultDue: true })] }, NOW);
 ok('two prints of today; yesterday, a misprint and a due result do not count', t.satz === 'Zwei Drucke fertig.' && t.fertig === 2 && t.laeuft === 0, J(t));
 ok('kilograms and hours', J(t.fakten) === J(['1,26 kg Filament', '2 h 02 min Druckzeit']), J(t.fakten));
+t = tagwerk({ devices: [], prints: [fertig('k', at(3, 0), at(3, 52))] }, NOW);
+ok('booked half an hour late: the same print time as in the sheet of the print and in the project (druckStunden)', J(t.fakten) === J(['9 g Filament', '22 min Druckzeit']), J(t.fakten));
 t = tagwerk({ devices: [], prints: [fertig('k', at(3, 0), at(3, 22), { startedAt: undefined })] }, NOW);
 ok('without a start time the estimate counts', t.minuten === 22, J(t));
 t = tagwerk({ devices: [], prints: [druck('a', { estimatedMinutes: 146 }), druck('b', { printerId: 'd2', estimatedMinutes: 600 })] }, NOW);   // 16:26 + 10 h = 02:26
@@ -154,15 +156,17 @@ ok('ticked, skipped, without a spool, without an end, or no tasks handed in: no 
 // the week, from Sunday evening to Monday noon (13 Dec 2026 is a Sunday)
 {
   const { bilanz } = await import('../src/lib/buchung.ts'); const setz = { printerWatts: 100, pricePerKwh: 0.3 };
-  const zu = (id, ende, o = {}) => druck(id, { status: 'fertig', result: 'erfolg', startedAt: iso(new Date(ende.getTime() - 4 * 3600_000)), finishedAt: iso(ende), estimatedMinutes: 240, gramsUsed: 181, ...o });
+  const zu = (id, ende, o = {}) => druck(id, { status: 'fertig', result: 'erfolg', startedAt: iso(new Date(ende.getTime() - 4 * 3600_000)), finishedAt: iso(ende), estimatedMinutes: 240, gramsUsed: 181, eurPerKg: 25, ...o });
   const woche = (prints, projects, d) => wochenblatt({ prints, projects }, d, (p) => bilanz(p, [], [], setz)), so = at(19, 0), drei = [zu('a', at(12, 0, 7)), zu('b', at(9, 0, 10)), zu('c', at(17, 0, 13), { result: 'fehldruck' })];
   let w = woche(drei, [], so);
-  ok('three prints: number, grams, hours; the misprint and the costs below', w?.satz === 'Drei Drucke, 543 g, 12 h.' && w.fakten.length === 2 && w.fakten[0] === 'Ein Fehldruck' && /^etwa 1\d,\d0 €$/.test(w.fakten[1]) && !w.abgeschlossen, J(w));
+  ok('three prints: number, grams, hours; the misprint and the costs below', w?.satz === 'Drei Drucke, 543 g, 12 h.' && w.fakten.length === 2 && w.fakten[0] === 'Ein Fehldruck' && /^etwa €\s1\d,\d0$/.test(w.fakten[1]) && !w.abgeschlossen, J(w));
+  w = woche([...drei.slice(0, 2), zu('d', at(17, 0, 13), { eurPerKg: undefined })], [], so);
+  ok('a spool without a price is in the grams and not in the money, and the sentence says so', w?.satz === 'Drei Drucke, 543 g, 12 h.' && /^Mindestens €\s9,\d0$/.test(w.fakten[0]), J(w)); w = woche(drei, [], so);
   ok('it is told from Sunday 18:00 to Monday noon', !woche(drei, [], at(17, 59)) && !!woche(drei, [], at(18, 0)) && !!woche(drei, [], at(0, 5, 14)) && !!woche(drei, [], at(11, 59, 14)) && !woche(drei, [], at(12, 0, 14)) && !woche(drei, [], at(19, 0, 15)));
   ok('Monday to Sunday: what ended the Sunday before or on this Monday is not in it', !woche([zu('v', at(23, 59, 6)), zu('n', at(8, 0, 14))], [], at(9, 0, 14)) && woche([zu('v', at(23, 59, 6)), zu('m', at(0, 0, 7))], [], so)?.satz === 'Ein Druck, 181 g, 4 h.');
   ok('a week without a print, or with a cancelled one alone: the sheet stays as it is', !woche([], [{ name: 'Regal', archivedAt: iso(at(9, 0, 9)) }], so) && !woche([zu('x', at(9, 0, 9), { status: 'abgebrochen', result: undefined })], [], so));
   w = woche([...drei, zu('x', at(9, 0, 9), { status: 'abgebrochen', result: undefined })], [{ name: 'Alt', archivedAt: iso(at(9, 0, 2)) }, { name: 'Regal', archivedAt: iso(at(9, 0, 9)) }, { name: 'Weg', archivedAt: iso(at(9, 0, 9)), deletedAt: iso(at(9, 0, 9)) }], so);
-  ok('it names the project that was closed, and a cancelled print', w?.abgeschlossen === 'Fertig: Regal' && w.fakten[0] === 'Ein Fehldruck' && w.fakten[1] === 'ein Abbruch', J(w));
+  ok('it names the project that was closed, and a cancelled print', w?.abgeschlossen === 'Fertig: Regal' && w.fakten[0] === 'Ein Fehldruck' && w.fakten[1] === 'ein abgebrochener Druck', J(w));
   ok('two closed: the last one by name', woche(drei, [{ name: 'Regal', archivedAt: iso(at(9, 0, 9)) }, { name: 'Box', archivedAt: iso(at(9, 0, 11)) }], so)?.abgeschlossen === 'Fertig: Box und 1 weiteres');
   ok('the week of the change to summer time is one hour shorter, not cut', (() => { const z = erzaehlteWoche(new Date(2026, 2, 29, 19)); return z.von === new Date(2026, 2, 23).getTime() && z.bis === new Date(2026, 2, 30).getTime(); })());
 }

@@ -94,3 +94,15 @@ Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/l
 - `FileRef.geschnitten` sagt, dass eine `.3mf` am Projekt geschnitten ist. Es wird nur beim Ablegen festgestellt; ob „Druck daraus planen“ erscheint, sagt nur `planbar()`.
 - Heute: Der nächste Druck steht als Zeile unter den laufenden, mit Grund und „Starten“. Erst ab drei Zeilen zieht der Knopf in den Kopf.
 - Den Namen eines Drucks, den nur der Drucker kennt, kürzt `ohneEndung()` (`src/lib/format.ts`), damit derselbe Druck überall gleich heißt.
+- Liegt die Rolle noch im Trockner, sagt der Druckplan „… trocknet noch bis …“ und rechnet den Beginn danach. Es warnt und sperrt nicht („Start trotzdem eintragen“). Wer `druckplan()` oder `startSperre()` ruft, gibt deshalb `tasks` mit. Die Zeiten kommen nur aus `imTrockner()`.
+- Der Druckplan steht nach der Uhr. „Nach vorne“ stellt vor den nächsten Druck, der denselben Drucker oder dieselbe Rolle braucht (`tauschpartner`, `src/lib/reihe.ts`), an allen anderen dazwischen vorbei.
+- Eine Rolle ohne Preis kostet nichts: Die App setzt keinen Schätzwert ein. Summen sagen dazu, wie viel Gramm ohne Preis sind (`ohnePreis`, `kostenWort`), der Druck führt zur Rolle. Eurobeträge schreibt nur `fmtEur`.
+- Wie lange ein Druck gedauert hat, sagt überall `druckStunden()`.
+- Was auf einer Rolle ist, schreibt nur `restWort()` (`src/lib/rollensuche.ts`): das Gewicht, und sobald Drucke etwas reservieren „… frei“. So steht im Regal, am AMS und in jeder Auswahl dieselbe Zahl.
+- Spricht etwas gegen einen Start, sagt es auch der nächste Schritt eines Projekts (`warnung` in `src/lib/naechsterSchritt.ts`), und sein Knopf ist dann nicht der betonte.
+- Eine neue Rolle übernimmt Marke und Preis nur von der letzten Rolle desselben Materials, sichtbar als „wie zuletzt“.
+- Die Zeile eines Drucks im Tagebuch schreibt `verlaufszeile`. Wer gespeicherte Zeilen vergleicht oder zeigt, liest sie durch `zeilentitel`, denn ältere heißen „Druck Fehldruck: …“.
+- Ob ein Druck in einer Jahreszahl zählt, sagt nur `zaehltMit()` (`src/lib/jahrbuch.ts`), für Jahrbuch und Suche gleich. Abgebrochene nennt die Suche getrennt.
+- Die Zeile über den Strom schreibt nur `stromzeile()` (`src/lib/druckplan.ts`): Geschätztes und am Zähler Gemessenes stehen getrennt, nie in einer Summe als „gemessen“.
+- „In n Tagen“ rechnet nur `inTagen()` (`src/lib/termin.ts`): Kalendertage, damit die Uhrzeit über die Zeitumstellung gleich bleibt.
+- Die Drucke oder Aufgaben eines Projekts in einer Schleife über Projekte holt `jeProjekt()` (`src/lib/jeProjekt.ts`), sonst läuft jede Liste je Projekt einmal durch.

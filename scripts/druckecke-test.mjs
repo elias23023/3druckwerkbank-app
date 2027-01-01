@@ -28,6 +28,7 @@ try {
   const sp = [{ id: 's1', label: 'ASA Weiß' }, { id: 's2', label: 'PETG Rot' }], tr = { id: 't', name: 'Trockner', status: 'bereit' }, auf = (spoolId, von, bis, deviceId) => ({ spoolId, createdAt: iso(von), due: bis === undefined ? undefined : iso(bis), deviceId });
   assert.deepEqual((({ was, ton, wort, spoolId }) => [was, ton, wort, spoolId])(trocknerplatz(tr, [], sp, true, T)), ['Nichts drin', 'ruhe', 'frei', undefined]);
   let p = trocknerplatz(tr, [auf('s1', -3, 1)], sp, true, T); assert.deepEqual([p.was, p.stand, p.pct, p.ton, p.warn], ['ASA Weiß', 'trocknet bis 12:20', 75, 'lauf', false]);
+  for (const createdAt of [undefined, '', 'foo']) { p = trocknerplatz(tr, [{ ...auf('s1', -3, 1), createdAt }], sp, true, T); assert.deepEqual([p.stand, p.pct, p.wort], ['trocknet bis 12:20', undefined, 'läuft']); }
   p = trocknerplatz(tr, [auf('s2', -1, 5), auf('s1', -6, -1)], sp, true, T); assert.deepEqual([p.was, p.ton, p.warn, p.pct, p.spoolId], ['ASA Weiß + 1', 'faellig', true, 100, 's1']);
   assert.equal(trocknerplatz(tr, [auf('s1', -3, 1)], sp, false, T).was, 'Nichts drin'); assert.equal(trocknerplatz(tr, [auf('s1', -3, 1, 't')], sp, false, T).was, 'ASA Weiß'); assert.equal(trocknerplatz(tr, [auf('s1', -1)], sp, true, T).stand, 'trocknet'); ok('the dryer: empty, running, ready first, and a drying without a device belongs to the first one only');
 
@@ -37,7 +38,7 @@ try {
   ok('the inbox asks only about prints from outside, and is silent when there is none');
   const pj = (id, name) => ({ id, name, tags: [], description: '' }); assert.deepEqual(passendeProjekte(pr('Bewässerungsclip_v2.gcode'), [pj('1', 'Vogelhaus'), pj('2', 'Bewässerungsclip'), pj('3', 'Lampe')], []).map((x) => x.id), ['2']); ok('a project with the words of the file name is offered');
 
-  const f = faecherVonHand({ id: 'ams', slots: [{ index: 1, spoolId: 'r' }, { index: 2 }, { index: 3, spoolId: 'weg' }] }, [{ id: 'r', label: 'PLA Rot', initialGrams: 1000, remainingGrams: 60, colorHex: '#f00' }], 'r');
-  assert.deepEqual(f.map((x) => [x.nr, x.leer, x.name, x.rest, !!x.warm, x.aktiv]), [['1', false, 'PLA Rot', '60 g', true, true], ['2', true, 'leer', '', false, false], ['3', true, 'leer', '', false, false]]); assert.deepEqual(faecherVonHand({ id: 'ams' }, []), []); ok('the slots: fill, little left, the one that prints, and a spool that is gone leaves an empty place');
+  const f = faecherVonHand({ id: 'ams', slots: [{ index: 1, spoolId: 'r' }, { index: 2 }, { index: 3, spoolId: 'weg' }] }, [{ id: 'r', label: 'PLA Rot', initialGrams: 1000, remainingGrams: 60, reservedGrams: 0, colorHex: '#f00' }], 'r');
+  assert.deepEqual(f.map((x) => [x.nr, x.leer, x.name, x.rest, !!x.warm, x.aktiv]), [['1', false, 'PLA Rot', '60 g', true, true], ['2', true, 'leer', '', false, false], ['3', true, 'leer', '', false, false]]); assert.deepEqual(faecherVonHand({ id: 'ams' }, []), []); assert.deepEqual(faecherVonHand({ id: 'ams', slots: [{ index: 1, spoolId: 'i' }] }, [{ id: 'i', label: 'PLA Indigo', initialGrams: 1000, remainingGrams: 310, reservedGrams: 250, colorHex: '#22f' }]).map((x) => [x.rest, x.warm, x.stand.remainingGrams]), [['60 g frei', true, 310]], 'held back by a print: the same word and the same warning as on the shelf, drawn as full as it is'); ok('the slots: fill, little left, the one that prints, and a spool that is gone leaves an empty place');
   console.log(`${n} OK`);
 } finally { await vite.close(); }

@@ -3,7 +3,7 @@
 // or phone size - with the look it has built in, or with a copy of the template in its place -, goes where you say, takes
 // ONE picture and prints what a selector matches there - how many elements, inside which shell, and what the look made of the first three.
 //
-//   node scripts/wasser/stelle.mjs <out.png> [--mobil] [--welt heute] [--bogen einstellungen] [--klick 'Über diesen Entwurf']
+//   node scripts/wasser/stelle.mjs <out.png> [--mobil] [--welt heute] [--bogen einstellungen] [--klick 'Über die App']
 //        [--css '.sheet .field'] [--wert transform,water-under] [--nah] [--look auto|eingebaut|vorlage|<folder>|ohne] [--ton klar]
 //        [--format 1920] [--zeit tag] [--engine webkit]
 //
@@ -13,7 +13,7 @@
 //             geraet geraetForm geraete rolle druck. Phone: konto einstellungen hinweise suche projekt rolle neuerolle geraet
 //   --klick   then click: the text of a button or link, or the label of an icon button (its aria-label) - a part of it is
 //             enough, the last one in the page that carries it is taken; or a CSS selector that starts with . # or [ (the
-//             first match). Several, one after the other: 'Einstellungen >> Über diesen Entwurf'
+//             first match). Several, one after the other: 'Einstellungen >> Über die App'
 //   --css     what to read. Per element: tag, classes and data attributes, the shell it lies in (data-wasser), box, background, border (its
 //             top edge), shadow, backdrop-filter, radius, padding, position, colour, and whether a live drop is drawn on it.
 //             (Chromium does not know -webkit-backdrop-filter: the blur the app's own .glass asks for in the BUILT app shows

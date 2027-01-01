@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { Field } from './Glass';
+import { Sofortwahl } from './Sofortwahl';
 import { internals, useAuth, useSyncState } from '../lib/cloud';
 import { zeichen } from '../lib/verbindung';
 import { fmtNum, fmtTime } from '../lib/format';
@@ -153,6 +154,7 @@ export function WerkstattInhalt({ userId }: { userId: number }) {
   return (
     <>
       <WegHinweis userId={userId} />
+      <OffeneEinladungen t={t} />
       <Field label="Werkstätten">
         {ws ? <WerkstattWahl ws={ws} /> : null}
         <form className="ws-reihe" noValidate onSubmit={anlegen}>
@@ -196,7 +198,7 @@ export function WerkstattInhalt({ userId }: { userId: number }) {
                 <div className="col grow zeile2__titel ws-wer"><b>{wer}{ich ? ' (du)' : ''}</b><span className="xs muted">{m.email}</span></div>
                 <div className="zeile2__taten">
                   {owner && m.role !== 'owner'
-                    ? <select className="select ws-rolle" value={m.role} disabled={!!busy} aria-label={`Rolle von ${wer}`} onChange={(e) => { const r = e.target.value as Role; void tun(`rolle:${m.id}`, async () => { await setRole(m.id, r); toast(`${wer} ist jetzt ${ROLE_LABEL[r]}.`); }); }}><option value="editor">Bearbeiter</option><option value="reader">Leser</option></select>
+                    ? <Sofortwahl className="select ws-rolle" value={m.role} disabled={!!busy} aria-label={`Rolle von ${wer}`} onWahl={(v) => { const r = v as Role; void tun(`rolle:${m.id}`, async () => { await setRole(m.id, r); toast(`${wer} ist jetzt ${ROLE_LABEL[r]}.`); }); }}><option value="editor">Bearbeiter</option><option value="reader">Leser</option></Sofortwahl>
                     : <span className="pill xs">{ROLE_LABEL[m.role]}</span>}
                   {owner && m.role !== 'owner' ? <button className="btn btn--icon btn--ghost" type="button" title="Entfernen" aria-label={`${wer} entfernen`} disabled={!!busy} onClick={() => { t.still(); setFrage({ art: 'entfernen', id: m.id }); }}><ITrash width={14} height={14} /></button> : null}
                   {!owner && ich ? <button className="btn btn--sm btn--ghost" type="button" disabled={!!busy} onClick={() => { t.still(); setFrage({ art: 'verlassen' }); }}>Verlassen</button> : null}
@@ -222,7 +224,7 @@ export function WerkstattInhalt({ userId }: { userId: number }) {
           </div>
         ))}
         {owner ? <Einladen t={t} /> : null}
-        {owner ? <span className="xs muted">Die Person bekommt einen Link per E-Mail, gültig sieben Tage. Bearbeiter dürfen alles ändern, Leser nur ansehen.</span>
+        {owner ? <span className="xs muted">Die Person bekommt einen Link per E-Mail, gültig sieben Tage. Kommt nichts an, hilft ein Blick in den Spam-Ordner. Bearbeiter dürfen alles ändern, Leser nur ansehen.</span>
           : <span className="xs muted">Einladen und Rollen vergeben kann {live.members.find((m) => m.role === 'owner')?.name || live.members.find((m) => m.role === 'owner')?.email || 'die Eigentümerin oder der Eigentümer'}.</span>}
       </Field>
 
@@ -238,6 +240,40 @@ export function WerkstattInhalt({ userId }: { userId: number }) {
       ) : null}
       <div className="row xs konto-leise"><button className="link" type="button" onClick={() => open({ kind: 'bereich' })}>Zur Beispiel-Werkstatt</button><button className="link" type="button" onClick={() => open({ kind: 'konto' })}>Konto</button></div>
     </>
+  );
+}
+
+type Wartend = { id: number; workshop: string; by: string | null; role: Role };
+/** As the list names it afterwards (werkstattName): the personal one of somebody else is called after its owner, or two stood there as „Meine Werkstatt“. */
+const alsGast = (e: Wartend): Wartend => (e.workshop === 'Meine Werkstatt' && e.by ? { ...e, workshop: `Werkstatt von ${e.by}`, by: null } : e);
+/** An invitation that waits for the signed-in address. The mail can have ended up among the spam, or was deleted: here it is taken all the same.
+ *  Asked each time the sheet opens; without an answer (an older server, no connection) nothing stands here. */
+function OffeneEinladungen({ t }: { t: Tun }) {
+  const toast = useStore((s) => s.toast); const [liste, setListe] = useState<Wartend[]>([]);
+  useEffect(() => {
+    let da = true;
+    internals.call<{ invites?: Wartend[] }>('/invites/mine').then((r) => { if (da && Array.isArray(r.invites)) setListe(r.invites.map(alsGast)); }).catch(() => { /* see above */ });
+    return () => { da = false; };
+  }, []);
+  const annehmen = (e: Wartend) => void t.tun(`an:${e.id}`, async () => {
+    await internals.call('/invites/accept', { json: { workshop: e.id } });
+    setListe((l) => l.filter((x) => x.id !== e.id));
+    try { const live = await import('../lib/live'); await live.loadWorkshops(); await live.switchWorkshop(e.id); toast(`Du bist jetzt in „${e.workshop}“.`); }
+    catch { toast(`Du bist jetzt in „${e.workshop}“. Die Werkstatt steht in der Liste.`); }   // (accepted all the same)
+  });
+  if (!liste.length) return null;
+  return (
+    <Field label={liste.length === 1 ? 'Einladung an dich' : 'Einladungen an dich'}>
+      {liste.map((e) => (
+        <div key={e.id} className="ws-block">
+          <div className="row small zeile2 ws-mitglied ws-mitglied--ruhig">
+            <div className="col grow zeile2__titel ws-wer"><b>{e.workshop}</b><span className="xs muted">{e.by ? `von ${e.by}, ` : ''}als {ROLE_LABEL[e.role]}</span></div>
+            <div className="zeile2__taten"><button className="btn btn--sm btn--primary" type="button" disabled={!!t.busy} onClick={() => annehmen(e)}>Annehmen</button></div>
+          </div>
+          <Meldung f={t.fehler} wo={`an:${e.id}`} />
+        </div>
+      ))}
+    </Field>
   );
 }
 
@@ -308,7 +344,7 @@ function BambuFeld() {
           {trennen ? <Frage ja="Trennen" busy={busy} onNein={() => setTrennen(false)} onJa={() => void run(async () => { await bambuLogout(); setTrennen(false); })}>Das Bambu-Konto von dieser Werkstatt trennen? Der Stand der Drucker erscheint dann nicht mehr. Einträge der Werkstatt bleiben.</Frage> : null}
           {b.devices.map((d) => <div key={d.id} className="row small" style={{ gap: 8 }}><span className="dot" style={{ background: d.online ? 'var(--sym-ok, #4ccf7a)' : '#8a8f98' }} /><b className="ellipsis">{d.name}</b><span className="xs muted grow ellipsis">{[d.model, bambuLine(d)].filter(Boolean).join(' · ')}</span></div>)}
           {b.status === 'verbunden' && b.devices.length === 0 ? <span className="xs muted">In diesem Bambu-Konto ist kein Drucker angemeldet.</span> : null}
-          {b.devices.length ? <span className="xs muted">Live-Stand, Rollen im AMS und die letzten Aufträge stehen in der Druckwelt und am Gerät.{b.canManage ? <> Fehlt dort etwas? <button className="link" type="button" onClick={() => void kopiereSpaeter(bambuDiagnose()).then(() => toast('Diagnose kopiert (ohne Namen und Seriennummern). Du kannst sie in den Chat einfügen.'), () => toast('Die Diagnose ließ sich nicht kopieren.'))}>Diagnose kopieren</button></> : null}</span> : null}
+          {b.devices.length ? <span className="xs muted">Live-Stand, Rollen im AMS und die letzten Aufträge stehen in der Druckwelt und am Gerät.{b.canManage ? <> Fehlt dort etwas? <button className="link" type="button" onClick={() => void kopiereSpaeter(bambuDiagnose()).then(() => toast('Diagnose kopiert, ohne Namen und Seriennummern. Du kannst sie in eine Nachricht an den Betreiber einfügen.'), () => toast('Die Diagnose ließ sich nicht kopieren.'))}>Diagnose kopieren</button></> : null}</span> : null}
         </>
       ) : !b.canManage ? <span className="xs muted">Noch nicht verbunden. Das Bambu-Konto verbindet die Eigentümerin oder der Eigentümer der Werkstatt.</span> : null}
       {b.canManage && (!b.linked || b.status === 'anmeldung') ? (

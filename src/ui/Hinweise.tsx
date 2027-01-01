@@ -68,8 +68,8 @@ export function useHints(clock: Date): Hint[] {
       const name = devices.find((x) => x.bambuId === d.id || `demo:${x.id}` === d.id)?.name ?? (d.name || d.model || 'Drucker');
       out.unshift({ id: `bambu-${d.id}`, level: end === 'fertig' ? 'info' : 'warn', title: `${end === 'fertig' ? 'Druck fertig' : 'Druck abgebrochen'}: ${name}`, detail: d.live?.file ?? d.job?.title ?? 'Meldung des Druckers', wohin: '3D-Druck', go: () => navigate({ world: 'druck' }), dismiss: () => setEnde({ ...ende, [mark(d.id)]: endeMark(d) }) });
     });
-    const eng = speicherHinweis(speicher.b, speicher.voll, speicher.schritt, mb);
-    if (eng) out.unshift({ id: 'speicher', level: speicher.voll ? 'bad' : 'warn', title: eng.title, detail: eng.detail, wohin: SCHRITT_WORT[speicher.schritt], fest: speicher.voll, go: () => geheZumSpeicher(speicher.schritt) });
+    const eng = speicherHinweis(speicher.b, speicher.voll, speicher.schritt, mb, speicher.konto);
+    if (eng) out.unshift({ id: 'speicher', level: speicher.voll && !speicher.konto ? 'bad' : 'warn', title: eng.title, detail: eng.detail, wohin: SCHRITT_WORT[speicher.schritt], fest: speicher.voll && !speicher.konto, go: () => geheZumSpeicher(speicher.schritt) });
     return sortiert(out);
   }, [minute, speicher, devices, spools, projects, prints, tasks, openSheet, addTask, toast, bambu.devices, weg]);
 }

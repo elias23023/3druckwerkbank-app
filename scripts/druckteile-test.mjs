@@ -42,7 +42,7 @@ gleich('a job that says nothing about filaments adds nothing', teileAusAuftrag(u
 gleich('nonsense is no list', [teileLesen('x'), teileLesen([]), teileLesen([null, 3])], [undefined, undefined, undefined]);
 gleich('numbers and words only where they belong', teileLesen([{ spoolId: 7, grams: -3, used: 'x', colorHex: 'url(x)', material: 'PLA', evil: 1 }]), [{ grams: 0, used: 0, material: 'PLA' }]);
 ok('never more than the limit', teileLesen(Array.from({ length: 90 }, () => ({ grams: 1 }))).length === TEILE_HOECHSTENS);
-{ const x = [{ since: 's', grams: 6, spoolId: 'a', used: 1, until: 'u' }]; gleich('the order of the fields stays: the sync compares texts', teileLesen(x), x); }
+{ const x = [{ since: '2026-12-30T10:00:00.000Z', grams: 6, spoolId: 'a', used: 1, until: '2026-12-30T11:00:00.000Z' }]; gleich('the order of the fields stays: the sync compares texts', teileLesen(x), x); gleich('a moment that is none goes', teileLesen([{ spoolId: 'a', grams: 6, since: 's', until: '+275760-09-13' }]), [{ spoolId: 'a', grams: 6 }]); }
 
 // ---- two versions of one list ----
 const b0 = { gramsPlanned: 42, spoolId: 'a', parts: bunt.parts };

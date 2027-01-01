@@ -52,6 +52,11 @@ ok('what failed is asked for as such', zeitfrage('fehldrucke dezember', jetzt, W
 // the turn of the year: a year ago is not the day before yesterday
 { const t = new Date(2027, 0, 2, 9).getTime(), n = new Date(2027, 0, 1, 0, 2).getTime(), bis = (q, x) => zeitfrage(q, x, W).zeit.bis;
   ok('on 2 January "vor einem Jahr" ends in winter 2026', bis('vor einem jahr', t) < new Date(2026, 1, 5).getTime(), f('vor einem jahr', t)); ok('on 1 January "vor einem Monat" does not hold yesterday', bis('vor einem monat', n) < new Date(2026, 11, 10).getTime(), f('vor einem monat', n)); }
+// (ausdauer-9) one ending more or less, and the year after the season
+for (const q of ['letzten winter', 'letzter winter', 'winter letztes jahr', 'voriger winter']) ok(`„${q}“`, /^1\.12\.202[56]-28\.2\.202[67]$/.test(f(q)?.[0] ?? ''), f(q));
+for (const q of ['letzter sommer', 'sommer letztes jahr', 'sommer 2026', 'im sommer 2026']) ok(`„${q}“ is the summer of 2026`, f(q)?.[0] === '1.6.2026-31.8.2026', f(q));
+ok('„winter 2025“ names its year', f('winter 2025')?.[0] === '1.12.2025-28.2.2026', f('winter 2025')); ok('a season inside a name stays a name', f('wann habe ich die sommer vase gedruckt')?.[0] === 'zuletzt', f('wann habe ich die sommer vase gedruckt'));
+{ const m = (q) => zeitfrage(q, jetzt, W)?.menge; ok('„wieviel filament letztes jahr“ asks for the grams', m('wieviel filament letztes jahr') && m('wie viel material 2026') && !m('wieviel filament 2026 gekauft') && !m('was habe ich letztes jahr gedruckt'), m('wieviel filament letztes jahr')); }
 ok('Easter by the calendar', J([2024, 2025, 2026, 2027, 2038].map(ostersonntag)) === J([[2, 31], [3, 20], [3, 5], [2, 28], [3, 25]]));
 for (const q of ['12.5', '1.5 mm', '1.12 mm', 'v1.12', 'version 1.12', '0.4', 'montag', 'am montag müll', 'winterdeko', 'mein winter projekt', 'wann ist der clip fertig gedruckt', 'was wird gerade gedruckt', 'verbrauch']) ok(`„${q}“ is no time either`, f(q) === undefined, f(q));
 ok('29.2. is the one of the last leap year', f('29.2.')?.[0] === '29.2.2024-29.2.2024' && f('29.2.2025') === undefined, f('29.2.'));

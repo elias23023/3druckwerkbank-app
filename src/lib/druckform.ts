@@ -102,7 +102,7 @@ export function belegt(printerId: string, prints: readonly PrintJob[], name: str
 export interface Druckeingabe { name: string; printerId: string; teile: readonly Teilzeile[]; minutes?: number; ende?: string; ergebnis?: Ausgang | null }
 /** The one thing that is missing before the button works; '' when nothing is. In the order of the form. */
 export function formGrund(d: Druckeingabe, wann: Wann, spools: readonly Pick<Spool, 'id' | 'emptiedAt'>[], now: number, besetzt?: string): string {
-  if (!d.name.trim()) return 'Bezeichnung fehlt';
+  if (!d.name.trim()) return 'Schreib, was du druckst';
   const t = teileGrund(d.teile, spools); if (t) return t;
   if (d.minutes === undefined || !(d.minutes > 0)) return 'Dauer fehlt';
   if (zuLang(d.minutes)) return 'Dauer zu lang';

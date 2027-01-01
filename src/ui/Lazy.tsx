@@ -6,24 +6,15 @@
 //   app -> look); a stylesheet in a late file would be appended AFTER the look and win against it.
 // - Parts are made here, at module level, never inside a component.
 // - The service worker precaches every script of the build (pwaBuild in vite.config.ts), so parts also work offline.
-import { Component, useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentType, type ReactElement } from 'react';
 import { standWeg } from '../lib/pwa';
 import { amSchreibtisch, type Route } from '../router';
 import { neuLaden } from './neuLaden';
+import { Netz, TeilFehler, type Netzwort } from './Netz';
+import { useStore, type SheetKind } from '../store';
 
 type Shell = 'handy' | 'desktop';
 
-/** What a part shows when it cannot be fetched or throws while drawing: a small notice above the rest of the app, which stays. */
-function TeilFehler({ text, again, knopf = 'Noch einmal' }: { text: string; again: () => void; knopf?: string }) {
-  return <div className="teil-fehler" role="alert"><span>{text}</span><button className="btn btn--sm" onClick={again}>{knopf}</button></div>;
-}
-/** One boundary per part: an error in one world or sheet takes only that part away, header, dock and the other worlds stay. */
-class TeilGrenze extends Component<{ children: ReactNode }, { error: boolean }> {
-  state = { error: false };
-  static getDerivedStateFromError() { return { error: true }; }
-  componentDidCatch(error: Error) { console.error('3Druckwerkbank (Teil):', error); }
-  render() { return this.state.error ? <TeilFehler text="Dieser Bereich konnte nicht dargestellt werden." again={() => this.setState({ error: false })} /> : this.props.children; }
-}
 type Loader = { load: () => Promise<unknown>; shell?: Shell };
 const loaders: Loader[] = [];
 
@@ -31,8 +22,9 @@ const loaders: Loader[] = [];
  * A component that lives in its own file. Already loaded (idle preload, or used before): it renders in the same pass, nothing
  * flickers. Not loaded yet: nothing is shown until the file is there (no placeholder that could push anything), then the part
  * comes in with its own entrance. `shell`: only this shell needs the part; the other one does not fetch it in advance.
+ * Every part lies in its own net (src/ui/Netz.tsx); `netz` gives it another sentence, or says what is open in it.
  */
-function part<P extends object>(load: () => Promise<ComponentType<P>>, shell?: Shell) {
+function part<P extends object>(load: () => Promise<ComponentType<P>>, shell?: Shell, netz?: (props: P) => Netzwort) {
   let ready: ComponentType<P> | undefined;
   let job: Promise<ComponentType<P>> | undefined;
   // a failed fetch (no connection) is forgotten, so the idle preload or the next start can try again
@@ -53,7 +45,7 @@ function part<P extends object>(load: () => Promise<ComponentType<P>>, shell?: S
       go();
       return () => { live = false; window.clearTimeout(timer); };
     }, [C, round]);
-    if (C) return <TeilGrenze><C {...props} /></TeilGrenze>;
+    if (C) return <Netz {...netz?.(props)}><C {...props} /></Netz>;
     // (a sheet may be typed in while another part is missing; only the missing sheet itself has nothing to lose)
     if (alt) return <TeilFehler text="Die App wurde inzwischen erneuert. Lade sie neu, dann ist dieser Teil da." knopf="Neu laden" again={() => void neuLaden(!document.querySelector('.sheet'))} />;
     return failed >= 2 ? <TeilFehler text="Ein Teil der App konnte nicht geladen werden. Besteht eine Verbindung?" again={() => setRound((n) => n + 1)} /> : null;
@@ -77,13 +69,15 @@ export const wasserskript = modul(() => import('../wasser/wasser-skript.js'));
 export const suchwerk = modul(() => import('../lib/search'));
 
 // Sheets and forms (both shells)
-export const SheetHost = part(() => import('./SheetHost').then((m) => m.SheetHost));
+/** A sheet that cannot be drawn is closed: left open it would hold the keys of the page and the way back. */
+const bogen = ({ sheet }: { sheet: SheetKind }): Netzwort => ({ wo: JSON.stringify(Object.values(sheet).filter((v) => typeof v !== 'object')), text: 'Dieser Bogen konnte nicht dargestellt werden.', zu: () => useStore.getState().closeSheet() });
+export const SheetHost = part<{ sheet: SheetKind }>(() => import('./SheetHost').then((m) => m.SheetHost), undefined, bogen);
 
 // Worlds of the desktop
 export const Start = part(() => import('../worlds/Start').then((m) => m.Start), 'desktop');
 export const Heute = part(() => import('../worlds/Heute').then((m) => m.Heute), 'desktop');
 export const Projekte = part(() => import('../worlds/Projekte').then((m) => m.Projekte), 'desktop');
-export const ProjektInnen = part(() => import('../worlds/ProjektInnen').then((m) => m.ProjektInnen), 'desktop');
+export const ProjektInnen = part(() => import('../worlds/ProjektInnen').then((m) => m.ProjektInnen), 'desktop', ({ project }) => ({ wo: project.id }));
 export const Druck = part(() => import('../worlds/Druck').then((m) => m.Druck), 'desktop');
 export const Material = part(() => import('../worlds/Material').then((m) => m.Material), 'desktop');
 export const Wetter = part(() => import('../worlds/Wetter').then((m) => m.Wetter), 'desktop');

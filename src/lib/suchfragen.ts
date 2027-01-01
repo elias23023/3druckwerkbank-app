@@ -13,6 +13,7 @@ import { druckhistorie } from './druckplan';
 import { teileVon } from './druckteile';
 import { fmtGrams, fmtTime, fold, kurzTag, mehr, resultLabel } from './format';
 import { ansteht, tagesAufgaben } from './heuteplan';
+import { zaehltMit } from './jahrbuch';
 import { MATERIALWERTE, rat, vonMaterial, type Zweck } from './materialrat';
 import { trockenprofile } from './rollenform';
 import { freiGramm, imRegal } from './rollensuche';
@@ -58,16 +59,18 @@ function heisst(rest: readonly string[], text: string, frei: boolean): boolean {
 function damals(w: Fragewelt, frage: string, now: number, sicher = false): Suchantwort[] | undefined {
   const z = zeitfrage(frage, now, FRAGEWOERTER, sicher); if (!z) return undefined;
   const drin = (at: number) => Number.isFinite(at) && (!z.zeit || (at >= z.zeit.von && at < z.zeit.bis));
-  const projekt = new Map(w.projects.filter((p) => !p.deletedAt).map((p) => [p.id, p])), rollen = new Map(w.spools.map((s) => [s.id, s]));
+  const projekt = new Map(w.projects.filter((p) => !p.deletedAt).map((p) => [p.id, p])), jedes = new Map(w.projects.map((p) => [p.id, p])), rollen = new Map(w.spools.map((s) => [s.id, s]));
   /** what a part of a print was made of, in words: the spool, or what the print kept of it */
   const stoff = (t: PrintPart) => { const s = t.spoolId ? rollen.get(t.spoolId) : undefined; return s ? `${s.label} ${s.material} ${s.colorName}` : t.material ?? ''; };
-  const alt = z.nach === 'projekt' ? [] : druckhistorie(w.prints, now).rows.filter((x) => !x.job.ignored && drin(x.at) && (!z.nur || x.result === z.nur));
+  const alt = z.nach === 'projekt' ? [] : druckhistorie(w.prints, now).rows.filter((x) => !x.job.ignored && !jedes.get(x.job.projectId ?? '')?.deletedAt && drin(x.at) && (!z.nur || x.result === z.nur));
   const zu = z.nach === 'druck' ? [] : [...projekt.values()].filter((p) => p.archivedAt && drin(Date.parse(p.archivedAt)));
   // ---- the grams: "wie viel PLA habe ich im Dezember verbraucht" ----
   if (z.menge && z.zeit) {
-    const teile = alt.flatMap(({ job }) => teileVon(job).filter((t) => heisst(z.rest, stoff(t), true)).map((t) => ({ id: job.id, g: t.used ?? 0 }))), g = teile.reduce((n, t) => n + t.g, 0);
+    const von = (zu: typeof alt) => { const teile = zu.flatMap(({ job }) => teileVon(job).filter((t) => heisst(z.rest, stoff(t), true)).map((t) => ({ id: job.id, g: t.used ?? 0 }))); return { g: teile.reduce((n, t) => n + t.g, 0), n: new Set(teile.filter((t) => t.g).map((t) => t.id)).size }; };
+    // (the numbers of the year book; what was called off half-way is said beside them)
+    const { g, n } = von(alt.filter((x) => zaehltMit(x.job, undefined))), ab = von(alt.filter((x) => !zaehltMit(x.job, undefined))).g;
     const wort = z.rest.map((x) => (x.length < 5 ? x.toUpperCase() : x.charAt(0).toUpperCase() + x.slice(1))).join(' ');
-    return [{ id: 'f-damals', title: `${z.zeit.wort}: ${g ? `${fmtGrams(g)}${wort ? ` ${wort}` : ''} verbraucht` : `kein ${wort || 'Filament'} verbraucht`}`, subtitle: g ? `in ${mehr(new Set(teile.filter((t) => t.g).map((t) => t.id)).size, 'Druck', 'Drucken')}` : undefined, ziel: { art: 'welt', welt: 'druck' } }];
+    return [{ id: 'f-damals', title: `${z.zeit.wort}: ${g ? `${fmtGrams(g)}${wort ? ` ${wort}` : ''} verbraucht` : `kein ${wort || 'Filament'} verbraucht`}`, subtitle: [g ? `in ${mehr(n, 'Druck', 'Drucken')}` : '', ab ? `dazu ${fmtGrams(ab)} bei abgebrochenen` : ''].filter(Boolean).join(', ') || undefined, ziel: { art: 'welt', welt: 'druck' } }];
   }
   // as typed; only when nothing carries the words that way, by their stems
   const druckText = (j: PrintJob) => [j.name, projekt.get(j.projectId ?? '')?.name, w.devices.find((d) => d.id === j.printerId)?.name, ...teileVon(j).map(stoff)].filter(Boolean).join(' ');
@@ -85,7 +88,8 @@ function damals(w: Fragewelt, frage: string, now: number, sicher = false): Sucha
   }
   if (!alle.length) return [{ id: 'f-damals', title: z.zeit ? `${z.zeit.wort}: ${z.nach === 'druck' ? sorte : z.nach === 'projekt' ? 'kein Projekt fertig' : 'kein Druck, kein Projekt fertig'}` : z.nach === 'projekt' ? 'Noch ist kein Projekt fertig' : z.nur === 'fehldruck' ? 'Noch ist nichts misslungen' : 'Noch ist nichts gedruckt', ziel: { art: 'welt', welt: z.nach === 'projekt' ? 'archiv' : 'druck' } }];
   if (!z.zeit) return alle.slice(0, 3);
-  const zahl = [drucke.length ? (z.nur === 'fehldruck' ? mehr(drucke.length, 'Fehldruck', 'Fehldrucke') : mehr(drucke.length, 'Druck', 'Drucke')) : '', fertig.length ? `${mehr(fertig.length, 'Projekt', 'Projekte')} fertig` : ''].filter(Boolean).join(', ');
+  const gut = drucke.filter((x) => zaehltMit(x.job, undefined)).length, ab = drucke.length - gut;   // (as the year book counts)
+  const zahl = [gut ? (z.nur === 'fehldruck' ? mehr(gut, 'Fehldruck', 'Fehldrucke') : mehr(gut, 'Druck', 'Drucke')) : '', ab ? `${ab} abgebrochen` : '', fertig.length ? `${mehr(fertig.length, 'Projekt', 'Projekte')} fertig` : ''].filter(Boolean).join(', ');
   return alle.length === 1 ? alle : [{ id: 'f-damals', title: `${z.zeit.wort}: ${zahl}`, subtitle: alle.length > NENNT ? `Die letzten ${NENNT} stehen darunter` : undefined, ziel: { art: 'welt', welt: drucke.length ? 'druck' : 'archiv' } }, ...alle.slice(0, NENNT)];
 }
 

@@ -36,6 +36,7 @@ r = await B(`/workshops/${W}/items?since=0`); ok('B reads the entries, but not A
 r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'tasks', id: 't-1', value: { id: 't-1', title: 'Von B' } }, { coll: 'projects', id: 'p-1', value: { ...proj, name: 'Umbenannt von B' } }] } }); ok('B (editor) writes', r.s === 200 && r.j.rev === 2, JSON.stringify(r.j));
 r = await A(`/workshops/${W}/items?since=1`); ok('A gets only what changed since rev 1', r.s === 200 && r.j.rev === 2 && r.j.items.length === 2 && r.j.items.find((i) => i.id === 'p-1').value.name === 'Umbenannt von B', JSON.stringify(r.j).slice(0, 200));
 r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'tasks', id: 't-1', value: null }] } }); ok('delete an entry', r.s === 200);
+r = await A(`/workshops/${W}/items?since=999999`); ok('a browser ahead of the database (put back from a backup) is told to load anew', r.s === 404 && r.j.kind === 'reload', `${r.s} ${JSON.stringify(r.j).slice(0, 120)}`);
 r = await A(`/workshops/${W}/items?since=2`); ok('deletion arrives as null', r.j.items.length === 1 && r.j.items[0].value === null, JSON.stringify(r.j));
 r = await A(`/workshops/${W}/items?since=0`); ok('full load leaves deleted entries out', r.j.items.every((i) => i.value !== null) && !r.j.items.some((i) => i.id === 't-1'));
 r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'projects', id: 'p-2', value: { id: 'p-2', files: [{ id: 'f', dataUrl: 'https://example.org/x.png' }] } }] } }); ok('foreign picture address refused', r.s === 400, String(r.s));
@@ -46,6 +47,8 @@ r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'users', id: 'x', val
 const fat = { id: 'p-fat', files: [{ id: 'f', dataUrl: 'data:image/png;base64,' + 'A'.repeat(3.2 * 1024 * 1024) }] };
 r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'tasks', id: 't-gut', value: { id: 't-gut', title: 'gut' } }, { coll: 'projects', id: 'p-fat', value: fat }, { coll: 'users', id: 'y', value: { id: 'y' } }] } });
 ok('an entry that is too large is refused and named (the first refused one)', r.s === 413 && r.j.coll === 'projects' && r.j.id === 'p-fat' && /3 MB/.test(r.j.error ?? ''), `${r.s} ${JSON.stringify(r.j)}`);
+{ const p1 = (await A(`/workshops/${W}/items?since=0`)).j.items.find((i) => i.id === 'p-1').value; r = await A(`/workshops/${W}/ops`, { json: { base: 999999, ops: [{ coll: 'projects', id: 'p-1', value: { ...p1, name: 'von vor dem Zurückspielen' } }] } }); ok('and its change does not replace what is stored', r.s === 200 && r.j.conflicts?.length === 1, JSON.stringify(r.j).slice(0, 200)); }
+{ const t = Date.now(); const x = await fetch(`${H}/api/auth/login`, { method: 'POST', headers: { Origin: H, 'Content-Type': 'application/json' }, body: '{"email":"niemand@example.com","password":"abcdefg\\ud800h"}' }); ok('half a character as password: refused like any other, at once', x.status === 401 && Date.now() - t < 3000, `${x.status} ${Date.now() - t} ms`); }
 r = await A(`/workshops/${W}/items?since=0`); ok('nothing of a refused change is stored', r.s === 200 && !r.j.items.some((i) => i.id === 't-gut' || i.id === 'p-fat'), JSON.stringify(r.j).slice(0, 200));
 r = await B(`/workshops/${W}/ops`, { json: { ops: ['kaputt'] } }); ok('a change that is no entry at all names nothing', r.s === 400 && r.j.coll === undefined && r.j.id === undefined, `${r.s} ${JSON.stringify(r.j)}`);
 // the old sync of the whole state is gone
@@ -222,7 +225,12 @@ r = await A('/workshops'); const personal = r.j.workshops.find((w) => w.personal
 // deleting an account: B owns a workshop C works in; C has a file in the own personal workshop and settings in B's (C's address has had no mail yet: one mail per address in five minutes)
 r = await mk()('/auth/delete', { json: { password: pw } }); ok('no deletion without a session', r.s === 401, String(r.s));
 r = await B('/workshops', { json: { name: 'Von B ' + tag } }); const WB = r.j.id;
-r = await B(`/workshops/${WB}/invites`, { json: { email: mailC, role: 'editor' } }); r = await C('/invites/accept', { json: { token: r.j.testToken } }); ok('C joins a workshop of B', r.s === 200 && r.j.id === WB, JSON.stringify(r.j));
+r = await B(`/workshops/${WB}/invites`, { json: { email: mailC, role: 'editor' } }); const tokC = r.j.testToken;
+// the mail never came: the sheet "Werkstatt" asks what waits for the signed-in address, and takes it by the workshop
+{ const [vonC, vonA, ohne] = [await C('/invites/mine'), await A('/invites/mine'), await mk()('/invites/mine')]; ok('what waits is told to the invited address alone: workshop, inviter, role, no token', vonC.s === 200 && vonC.j.invites.length === 1 && vonC.j.invites[0].id === WB && vonC.j.invites[0].workshop === 'Von B ' + tag && Object.keys(vonC.j.invites[0]).sort().join() === 'by,id,role,workshop' && vonA.j.invites.length === 0 && ohne.s === 401, JSON.stringify([vonC.j, vonA.j, ohne.s]));
+  const fremd = await A('/invites/accept', { json: { workshop: WB } }), unsinn = await C('/invites/accept', { json: { workshop: 'x' } }); ok('nobody else can take it, and nonsense is refused', fremd.s === 400 && unsinn.s === 400, `${fremd.s} ${unsinn.s}`); }
+r = await C('/invites/accept', { json: { workshop: WB } }); ok('C joins a workshop of B without the link', r.s === 200 && r.j.id === WB, JSON.stringify(r.j));
+{ const rest = await C('/invites/mine'), noch = await C('/invites/accept', { json: { workshop: WB } }), link = await C('/invites/accept', { json: { token: tokC } }); ok('it is used up, the link with it', rest.j.invites.length === 0 && noch.s === 400 && link.s === 400, JSON.stringify([rest.j, noch.s, link.s])); }
 r = await C(`/workshops/${WB}/ops`, { json: { ops: [{ coll: 'settings', id: `u${idC}`, value: { theme: 'hell' } }] } }); ok('C keeps personal settings there', r.s === 200, JSON.stringify(r.j));
 r = await C('/workshops'); const PC = r.j.workshops.find((w) => w.personal).id;
 const fC = await fetch(`${H}/api/workshops/${PC}/files`, { method: 'POST', headers: { Origin: H, Cookie: cookieC, 'Content-Type': 'application/octet-stream', 'X-File-Name': 'mein.png' }, body: png }).then((x) => x.json());
@@ -272,7 +280,7 @@ if (reihen && reihen <= 4000 && voll) {
 // eight answers with a whole workshop at once per account: each can be 40 MB and waits in memory until it is taken
 {
   const cookie = (await A('/auth/me')).cookie(); const P = (await A('/workshops')).j.workshops[0].id; const open = await Promise.all(Array.from({ length: 30 }, () => fetch(`${H}/api/workshops/${P}/items?since=0`, { headers: { Cookie: cookie } }).then(async (x) => { await x.arrayBuffer(); return x.status; })));
-  const klein = await Promise.all(Array.from({ length: 24 }, () => A(`/workshops/${P}/items?since=1`))); ok('asking for what is new is not held up: every open window asks at once after a save', klein.every((x) => x.s === 200), klein.map((x) => x.s).join());
+  const bis = (await A(`/workshops/${P}/ops`, { json: { ops: [{ coll: 'tasks', id: 't-viele-fenster', value: { id: 't-viele-fenster', title: 'x' } }] } })).j.rev; const klein = await Promise.all(Array.from({ length: 24 }, () => A(`/workshops/${P}/items?since=${bis}`))); ok('asking for what is new is not held up: every open window asks at once after a save', klein.every((x) => x.s === 200), klein.map((x) => x.s).join());
   ok('loads at the same time: answered or told to wait, nothing else', open.every((s) => s === 200 || s === 429) && open.filter((s) => s === 200).length >= 8, open.join());
 }
 // Everything of a workshop as one ZIP (server/sicherung.js). B owns WB; A comes in as an editor.
@@ -280,7 +288,7 @@ if (reihen && reihen <= 4000 && voll) {
   const { oeffneSicherung } = await import('../src/lib/sicherung.ts'); const cookie = (await B('/auth/me')).cookie(); const nimm = async (url, c = cookie) => { const x = await fetch(H + url, { headers: c ? { Cookie: c } : {} }); return { s: x.status, h: x.headers, b: Buffer.from(await x.arrayBuffer()) }; };
   const ein = await fetch(`${H}/api/workshops/${WB}/files`, { method: 'POST', headers: { Origin: H, Cookie: cookie, 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent('Größe.png') }, body: png }).then((x) => x.json()); const nr = ein.url.split('/').pop();
   await B(`/workshops/${WB}/ops`, { json: { client: 'z', ops: [{ coll: 'projects', id: 'zip', value: { id: 'zip', name: '../Hütte: <b>', files: [{ id: 'f', name: 'Größe.png', kind: 'foto', createdAt: '2026-12-30', dataUrl: ein.url }] } }] } });
-  r = await B(`/workshops/${WB}/invites`, { json: { email: 'werkbank-test2@example.com', role: 'editor' } }); await A('/invites/accept', { json: { token: r.j.testToken } });
+  r = await B(`/workshops/${WB}/invites`, { json: { email: 'werkbank-test2@example.com', role: 'editor' } }); { const mine = await A('/invites/mine'), nimm = await A('/invites/accept', { json: { workshop: WB } }); ok('an address that was never confirmed is not told, and needs the link', mine.s === 200 && mine.j.invites.length === 0 && nimm.s === 400, `${JSON.stringify(mine.j)} ${nimm.s}`); } await A('/invites/accept', { json: { token: r.j.testToken } });
   const vor = await B(`/workshops/${WB}/backup`), andere = [await A(`/workshops/${WB}/backup`), await A(`/workshops/${WB}/backup`, { json: {} }), await mk()(`/workshops/${WB}/backup`, { json: {} })];
   ok('only the owner may take everything along', vor.s === 200 && vor.j.last === null && vor.j.files >= 1 && andere.map((x) => x.s).join() === '403,403,401', `${vor.s} ${andere.map((x) => x.s)}`);
   const liste = [await A(`/workshops/${WB}/files/list`), await B(`/workshops/${PC}/files/list`)]; ok('the list of stored files: members who may write', liste[0].s === 200 && liste[0].j.ids.includes(nr) && liste[1].s === 404, liste.map((x) => x.s).join());

@@ -12,6 +12,7 @@ import { rueckblick, startsatz, type Satzziel } from '../lib/startsatz';
 import { laeufe, tagGeschafft } from '../lib/tagwerk';
 import { navigate } from '../router';
 import { IArrowR } from './Icons';
+import { Netz } from './Netz';
 
 /** The year whose picture was opened on this device (written by the sheet of the year book, src/ui/Jahrbuch.tsx). */
 const bildGesehen = () => { try { return Number(localStorage.getItem('3druckwerkbank:jahresbild')) || undefined; } catch { return undefined; } };
@@ -25,7 +26,8 @@ function geheZu(z: Satzziel) {
 }
 
 /** The sentence of the start page (src/lib/startsatz.ts), a button to the thing it speaks of. `ohneDruck`: the running print stands right below. */
-export function Startsatz({ now, className, ohneDruck }: { now: Date; className: string; ohneDruck?: boolean }) {
+export function Startsatz(p: { now: Date; className: string; ohneDruck?: boolean }) { return <Netz text=""><Satzzeile {...p} /></Netz>; }
+function Satzzeile({ now, className, ohneDruck }: { now: Date; className: string; ohneDruck?: boolean }) {
   const { prints, devices, spools, projects, tasks, reports } = useStore(useShallow((s) => ({ prints: s.prints, devices: s.devices, spools: s.spools, projects: s.projects, tasks: s.tasks, reports: s.reports })));
   const meldungen = useBambu().devices, minute = Math.floor(now.getTime() / 60_000);
   const satz = useMemo(() => {
@@ -34,7 +36,7 @@ export function Startsatz({ now, className, ohneDruck }: { now: Date; className:
     const fund = wiederentdeckt(archivedProjects(projects), t);
     const lauf = laeufe({ prints, devices }, t.getTime(), meldungen), wahr = wieGemeldet(prints, lauf);
     // a print that could start: one without a remark in the plan of the print world comes first
-    const plan = new Map(druckplan({ devices, prints, spools }, t.getTime()).queue.map((x) => [x.job.id, x])); const starts: { name: string; projectId: string; grund?: string }[] = [];
+    const plan = new Map(druckplan({ devices, prints, spools, tasks }, t.getTime()).queue.map((x) => [x.job.id, x])); const starts: { name: string; projectId: string; grund?: string }[] = [];
     for (const p of liveProjects(projects)) { const s = naechsterSchritt(p, tasks, wahr), x = s?.art === 'starten' && s.printId ? plan.get(s.printId) : undefined; if (x?.ready) starts.push({ name: x.job.name, projectId: p.id, grund: x.reason }); }
     const bereit = starts.find((x) => !x.grund) ?? starts[0];
     return startsatz({ prints, laeufe: lauf, projects, heute: tag.zeilen.filter((z) => z.lage === 'ueber' || z.lage === 'heute').map((z) => z.t), ueberfaellig: tag.ueber,

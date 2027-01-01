@@ -61,7 +61,7 @@ test('too little on a spool: two lines of it count together, and an equal spool 
 
 const voll = { name: 'Haken', printerId: 'x', teile: [{ spoolId: 'weiss', grams: 20 }], minutes: 30 }, sp = [rolle('weiss'), rolle('leer', { emptiedAt: vor(1) })], g = (x, wann = 'reihe', besetzt) => formGrund({ ...voll, ...x }, wann, sp, NOW, besetzt);
 test('the button says the one thing that is missing', () => {
-  assert.equal(g({}), ''); assert.equal(g({ name: ' ' }), 'Bezeichnung fehlt'); assert.equal(g({ teile: [{ grams: 5 }] }), 'Rolle wählen'); assert.equal(g({ teile: [{ ohne: true, grams: 0 }] }), ''); assert.equal(g({ teile: [{ spoolId: 'leer', grams: 5 }] }), 'Rolle wählen');
+  assert.equal(g({}), ''); assert.equal(g({ name: ' ' }), 'Schreib, was du druckst'); assert.equal(g({ teile: [{ grams: 5 }] }), 'Rolle wählen'); assert.equal(g({ teile: [{ ohne: true, grams: 0 }] }), ''); assert.equal(g({ teile: [{ spoolId: 'leer', grams: 5 }] }), 'Rolle wählen');
   assert.equal(g({ teile: [{ spoolId: 'weiss' }] }), 'Gramm fehlen'); assert.equal(g({ minutes: undefined }), 'Dauer fehlt'); assert.equal(g({ minutes: 0 }), 'Dauer fehlt'); assert.equal(g({ printerId: '' }), 'Drucker fehlt');
 });
 test('a busy printer only stands in the way of "Gleich starten"', () => { assert.equal(g({}, 'jetzt', 'besetzt'), 'besetzt'); assert.equal(g({}, 'reihe', 'besetzt'), ''); assert.equal(g({ ende: vor(1), ergebnis: 'erfolg' }, 'fertig', 'besetzt'), ''); });

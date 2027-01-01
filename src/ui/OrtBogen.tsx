@@ -46,7 +46,7 @@ export function OrtSuche({ focus, onPick, className }: { focus?: boolean; onPick
       </div>
       {hits && hits.length ? <div className="list">{hits.map((h, i) => <button key={`${h.lat}-${h.lon}-${i}`} className="item place-hit" onClick={() => pick([h.name, h.detail.split(', ')[0]].filter(Boolean).join(', '), h.lat, h.lon, h.tz)}><b className="small">{h.name}</b><span className="xs muted grow ellipsis">{h.detail}</span></button>)}</div> : null}
       {err ? <span className="pill pill--warn xs" role="status" style={{ alignSelf: 'flex-start', whiteSpace: 'normal' }}>{err}</span> : null}
-      <span className="xs muted">Quelle: Open-Meteo. Der Ort gilt für diesen Bereich und wird mit dem Konto synchronisiert.</span>
+      <span className="xs muted">Quelle: Open-Meteo. Der Ort gilt für diese Werkstatt. Bist du angemeldet, gilt er auf allen deinen Geräten.</span>
     </Field>
   );
 }

@@ -36,10 +36,12 @@
  *     the app) and over "Druck neu planen".
  *   - While a print runs or waits behind others, an open task is the step; without one there is nothing to do.
  */
+import { jeProjekt } from './jeProjekt.ts';
 import type { PrintJob, Project, Task } from '../types';
 
 export type Schritt = { art: 'planen' | 'starten' | 'buchen' | 'aufgabe' | 'abschliessen'; titel: string; hinweis: string; printId?: string; taskId?: string;
-  /** art "starten" only: the plan locks the start, this is its reason */ gesperrt?: string; /** … and the reason is the spool: the step is taken in the form that changes the print */ rolle?: boolean };
+  /** art "starten" only: the plan locks the start, this is its reason */ gesperrt?: string; /** … and the reason is the spool: the step is taken in the form that changes the print */ rolle?: boolean;
+  /** art "starten" only: it can start, but the plan says something against it (maintenance overdue, the spool is in the dryer). Said beside the button, which is then a plain one */ warnung?: string };
 /** Why the start of a waiting print is locked (undefined: it can start). */
 export type Sperre = (pr: PrintJob) => string | undefined;
 type Kern = Pick<Project, 'id' | 'stage' | 'progress' | 'milestones' | 'archivedAt'>;
@@ -55,7 +57,7 @@ const misslungen = (p: PrintJob) => p.status === 'fehlgeschlagen' || p.result ==
 
 /** what the reckoning needs to know about the project, worked out once */
 function lage(p: Kern, tasks: readonly Task[], prints: readonly PrintJob[]) {
-  const mine = prints.filter((x) => x.projectId === p.id && x.status !== 'abgebrochen' && !x.ignored);
+  const mine = jeProjekt(prints, p.id).filter((x) => x.status !== 'abgebrochen' && !x.ignored);
   const faellig = mine.filter((x) => x.status === 'läuft' && x.resultDue)
     .map((x, i) => ({ x, i, t: zeit(x.startedAt) ?? Infinity })).sort((a, b) => a.t - b.t || a.i - b.i).map((e) => e.x);
   const vorn = mine.filter((x) => x.status === 'wartend'
@@ -64,7 +66,7 @@ function lage(p: Kern, tasks: readonly Task[], prints: readonly PrintJob[]) {
     .sort((a, b) => a.queueOrder - b.queueOrder);
   const laeuft = mine.filter((x) => x.status === 'läuft' && !x.resultDue);
   const wartet = mine.filter((x) => x.status === 'wartend' || x.status === 'geplant');
-  const offen = tasks.filter((t) => t.projectId === p.id && !t.done && !t.skipped)
+  const offen = jeProjekt(tasks, p.id).filter((t) => !t.done && !t.skipped)
     .map((t, i) => ({ t, i })).sort((a, b) => a.t.order - b.t.order || a.i - b.i).map((e) => e.t);
   // the last booked print: the latest end, without a date the later one in the list
   const gebucht = mine.filter((x) => x.status === 'fertig' || x.status === 'fehlgeschlagen')
@@ -76,14 +78,15 @@ function lage(p: Kern, tasks: readonly Task[], prints: readonly PrintJob[]) {
   return { mine, faellig, vorn, laeuft, wartet, offen, letzter, meilenstein, gelungen, fertig, aktiv: faellig.length + laeuft.length + wartet.length > 0 };
 }
 
-export function naechsterSchritt(p: Kern, tasks: readonly Task[], prints: readonly PrintJob[], sperre?: Sperre): Schritt | undefined {
+export function naechsterSchritt(p: Kern, tasks: readonly Task[], prints: readonly PrintJob[], sperre?: Sperre, warnung?: Sperre): Schritt | undefined {
   if (p.archivedAt) return undefined;
   const l = lage(p, tasks, prints);
   if (l.faellig.length) return { art: 'buchen', titel: 'Ergebnis buchen', hinweis: `Die Druckzeit von „${l.faellig[0].name}“ ist um.`, printId: l.faellig[0].id };
   if (l.vorn.length) {
     const v = l.vorn[0], grund = sperre?.(v);
     if (grund) { const rolle = /Rolle/.test(grund); return { art: 'starten', titel: rolle ? 'Rolle wechseln' : 'Druck ansehen', hinweis: `„${v.name}“ kann nicht starten: ${grund}.`, printId: v.id, gesperrt: grund, rolle }; }
-    return { art: 'starten', titel: 'Start eintragen', hinweis: `„${v.name}“ wartet auf den Start.`, printId: v.id };
+    const gegen = warnung?.(v);
+    return { art: 'starten', titel: 'Start eintragen', hinweis: `„${v.name}“ wartet auf den Start.`, printId: v.id, ...(gegen ? { warnung: gegen } : {}) };
   }
   if (l.mine.length === 0 && !l.fertig && !(l.offen.length && VOR_DEM_DRUCK.has(p.stage))) return { art: 'planen', titel: 'Druck planen', hinweis: 'Noch ist kein Druck geplant.' };
   if (l.offen.length) return { art: 'aufgabe', titel: l.offen[0].title, hinweis: l.offen.length === 1 ? 'Eine Aufgabe ist offen.' : `Die erste von ${l.offen.length} offenen Aufgaben.`, taskId: l.offen[0].id };
@@ -99,7 +102,7 @@ export function ruhelage(p: Kern, tasks: readonly Task[], prints: readonly Print
   if (p.archivedAt || naechsterSchritt(p, tasks, prints)) return undefined;
   const l = lage(p, tasks, prints);
   if (l.laeuft.length) return { printId: l.laeuft[0].id, satz: l.laeuft.length === 1 ? `Der Druck „${l.laeuft[0].name}“ läuft.` : `${l.laeuft.length} Drucke laufen.` };
-  if (l.wartet.length) return { printId: l.wartet[0].id, satz: l.wartet.length === 1 ? `„${l.wartet[0].name}“ wartet in der Warteschlange.` : `${l.wartet.length} Drucke warten in der Warteschlange.` };
+  if (l.wartet.length) return { printId: l.wartet[0].id, satz: l.wartet.length === 1 ? `„${l.wartet[0].name}“ wartet in der Reihe.` : `${l.wartet.length} Drucke warten in der Reihe.` };
   if (l.meilenstein) return { milestoneId: l.meilenstein.id, satz: `Meilenstein „${l.meilenstein.title}“ ist offen.` };
   return undefined;
 }

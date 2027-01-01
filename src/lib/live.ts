@@ -15,7 +15,7 @@ import type { PersistedState, PrintJob, Project } from '../types';
 import { rollenVon } from './druckteile.ts';
 import { basesOff, keepRecord } from './abgleichBasis';
 import { NETZ } from './verbindung';
-import { asStates, dropNotes, followed, holdWindow, isFollowing, isGone, NOTE, noteOwners, notesFor, whenGone, writeNote, type Line } from './abgleichNotiz';
+import { asStates, dropNotes, followed, holdWindow, isFollowing, isGone, keepNote, NOTE, noteOwners, notesFor, whenGone, writeNote, type Line } from './abgleichNotiz';
 import { drueber } from './speicher';
 import { internals as c } from './cloud';
 import { batches, Calm, connectionSentence, HintQueue, MERGE_GIVEN_UP, Refusals, refusalNotice, retryDelay, retrySentence, Rounds, unsentKeys, withRole, type Op, type Rejected } from './syncBatch';
@@ -88,6 +88,7 @@ let noticeId = 0, noticeKey = ''; // the hint about a refused entry that is up, 
 const synced = new Map<string, string>();   // Eintrag -> zuletzt abgeglichener Inhalt (als Text), so wie er lokal aussieht
 let lastObj = new Map<string, unknown>();    // Eintrag -> Objekt, das zuletzt geprüft wurde (erspart das Vergleichen unveränderter Einträge)
 let pendingRemote: Values | null = null;     // Stand aus dem Konto, solange der Nutzer beim ersten Abgleich noch nicht gewählt hat
+let heldBack: (() => void) | null = null;    // the account's state waits: what lies here is nowhere else and could not be kept (`keepsNothing` in `open`)
 
 /** Alle Einträge des Stores als flache Liste: „liste/kennung“ -> Eintrag; die Einstellungen als eigener Eintrag je Mitglied. */
 function items(uid = userId): Values {
@@ -133,7 +134,8 @@ function saveMeta() {
   // instead of sending the old stored copy as own changes and deletions
   // (the room the record took may be what the workshop needed: tried once more). The same when the workshop is no longer there (another window took
   // it out): a record beside nothing says "all of it was deleted here", and the next start would delete it in the account.
-  if (storeWriteFailed || !storeStands()) { abgleichBeleg.setze(null); basesFor = ''; if (!storeWriteFailed) return; flushStore(true); if (storeWriteFailed || !storeStands()) return; }
+  if (storeWriteFailed || !storeStands()) { abgleichBeleg.setze(null); basesFor = ''; if (!storeWriteFailed) return; flushStore(true); if (storeWriteFailed || !storeStands()) { if (storeWriteFailed) c.setOnlyInAccount({ userId, wid }, (k) => { const t = synced.get(k); return !!t && t !== '\u0000'; }); return; } }
+  c.setOnlyInAccount(null);
   if (sums.size > synced.size + 500) sums.clear(); // (entries of a workshop that was open before)
   const hashes: Record<string, string> = {}; for (const [k, v] of synced) hashes[k] = sumOf(k, v);
   const bases = basesNow(); basesFor = bases ? Object.keys(bases).join('\n') : '';
@@ -191,6 +193,16 @@ c.setWaitingAgain(() => {
   const was = armed ? diff() : [];
   return () => { const cur = items(); layIn(was.filter((o) => (cur.has(o.key) ? JSON.stringify(cur.get(o.key)) : undefined) === synced.get(o.key)).map((o) => ({ k: o.key, v: o.value, b: synced.get(o.key) ?? '' }))); };
 });
+/**
+ * The workshop in this browser is about to be replaced by the one of another account (or another one of this account). What its
+ * record knows to be unsent stays as a note for its return. Answers how many entries that are, or -1 when there is no room for them.
+ */
+function keepUnsent(meta: Meta): number {
+  const cur = items(meta.userId), sk = `settings/u${meta.userId}`, has = (k: string) => Object.hasOwn(meta.hashes ?? {}, k);
+  const keys = unsentKeys(meta.hashes ?? {}, cur, c.hash).filter((k) => k !== sk || (!meta.shut && has(k))); if (!keys.length) return 0;
+  const l = keys.map((k): Line => ({ k, v: cur.get(k) ?? null, ...(has(k) ? { b: meta.bases?.[k] ?? '' } : {}) }));
+  return keepNote(localStorage, `konto-${meta.userId}-${meta.wid}-${Date.now().toString(36)}`, { userId: meta.userId, wid: meta.wid, rev: meta.rev, at: new Date().toISOString(), given: true, l }) ? keys.filter((k) => k !== sk).length : -1;
+}
 let noteLater = false; // (a note knows more of the account than this window: after the next fetch)
 /** Takes over what other windows of this browser left behind. Answers what they had sent without an answer (`open` asks the account about it). */
 function takeNotes(): Map<string, string[]> {
@@ -695,7 +707,7 @@ function listenWake(on: boolean) {
 }
 
 function arm(g: number) {
-  armed = true;
+  armed = true; c.show({ userId, wid });
   if (!unsub) {
     let refs = COLLS.map((k) => (useStore.getState() as unknown as Record<string, unknown>)[k]).concat(useStore.getState().settings);
     unsub = useStore.subscribe(() => {
@@ -755,7 +767,7 @@ async function moveNext(g: number, moved: number, waits: number) {
 
 /** Eine Werkstatt öffnen: vollständig laden, mit der lokalen Kopie abgleichen, Live-Kanal starten. */
 async function open(id: number, g: number) {
-  if (es) { es.close(); es = null; } armed = false; flying = []; behind = false; pendingRemote = null; refused.clear(); rounds.clear(); heldPrints.clear(); hush(); synced.clear(); lastObj = new Map(); shut = false;
+  if (es) { es.close(); es = null; } armed = false; flying = []; behind = false; pendingRemote = null; heldBack = null; refused.clear(); rounds.clear(); heldPrints.clear(); hush(); synced.clear(); lastObj = new Map(); shut = false;
   wid = id; acked = 0; c.setPlace(null); setLive({ activeId: id, members: [], invites: [], online: false, rejected: [] }); void loadBambu(id);
   try { localStorage.setItem(activeKey(userId), String(id)); } catch { /* ignore */ }
   c.setSync({ status: 'lädt', error: undefined, local: undefined, remote: undefined });
@@ -853,28 +865,45 @@ async function open(id: number, g: number) {
   // (the stored workshop says itself whose copy it is, also when the record beside it is gone or was another window's)
   // (`old`: a tab of an older build wrote its workshop over the one of this account. What it had sent is in the account; its state is
   // not asked about, one wrong tap would put it over everything since)
-  const old = abgleichBeleg.verdeckt(), copy = meta ? { u: meta.userId, w: meta.wid } : old ?? abgleichBeleg.kopie();
+  const old = abgleichBeleg.verdeckt(), copy = meta ? { u: meta.userId, w: meta.wid } : old ?? abgleichBeleg.kopie() ?? c.shown();
   const foreign = !!meta || !!old?.w || (!!copy?.w && (copy.w !== id || copy.u !== userId));
   const over = !!old && old.w === id && old.u === userId && c.hasData(c.snapshot()) && [...local].some(([k, v]) => k !== own() && !sameValue(v, remote.get(k)));
   // (which workshop that tab had open is not known: the copy can come back here only when it has entries of this one)
   const kept = over && c.backupLocal('Ein Tab der alten Version', [...local.keys()].some((k) => k !== own() && remote.has(k)) ? { userId, wid: id } : undefined);
-  if (!over && foreign && (!meta || copy!.u !== userId) && c.hasData(c.snapshot())) c.backupLocal('Kontowechsel');
-  if (foreign && copy!.u !== userId) dropNotes((n) => n.userId === userId);
+  // What the other account has already is not kept a second time. What it has not (written here after the sign-out, or without a
+  // network) waits as a note for its return; without a record nobody knows, then the whole state is kept.
+  let waits = 0, full = over && !kept;
+  if (!over && foreign && c.hasData(c.snapshot())) { if (meta) { waits = keepUnsent(meta); full = waits < 0; } else if (copy!.u !== userId || copy!.w !== id) full = !c.backupLocal(copy?.u === userId ? 'Werkstatt gewechselt' : 'Kontowechsel', copy?.u && copy.w ? { userId: copy.u, wid: copy.w } : undefined); }
   const localHas = !foreign && c.hasData(c.snapshot()); const remoteHas = hasContent(remote);
+  // This workshop never had room in this browser, so without a network an empty one stood here: what was written into that is new, every
+  // entry of it, and goes in beside the rest (what had arrived before and was changed here since as well, if the account still has it as it was). No choice between "two stands" (one of them would have emptied the account).
+  const away = localHas && remoteHas ? c.writtenAway({ userId, wid: id }) : null;
+  if (away && [...away].every(([k, was]) => local.has(k) && (!remote.has(k) || c.hash(JSON.stringify(remote.get(k))) === was))) {
+    const fresh = [...local].filter(([k]) => away.has(k));
+    apply(new Map([...remote, ...fresh]), new Set(fresh.map(([k]) => k)), true); arm(g); saveMeta(); sayElsewhere(); c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString() }); void push(); return;
+  }
   if (ws?.personal && localHas && remoteHas) {
     const same = remote.size === local.size && [...remote].every(([k, v]) => local.has(k) && JSON.stringify(local.get(k)) === JSON.stringify(v));
     if (!same) { pendingRemote = remote; c.setSync({ status: 'konflikt', error: 'In deinem Konto und in diesem Browser liegen unterschiedliche Stände.', local: count(local), remote: count(remote) }); publish(); return; }
   }
   // (not over the account sheet: right after the sign-in it says the same in its "Geschafft" view, and the hint lay on its links)
   if (ws?.personal && localHas && !remoteHas) { arm(g); await push(); if (g === gen && c.getSync().status === 'bereit' && useStore.getState().ui.sheet?.kind !== 'konto') toast('Deine Werkstatt ist jetzt in deinem Konto gespeichert'); return; }
-  if (localHas && !ws?.personal) c.backupLocal('Werkstatt gewechselt');
-  const sk = `settings/u${userId}`; const carried = !remote.has(sk);
-  if (carried) remote.set(sk, useStore.getState().settings); // eigene Einstellungen in eine neue Werkstatt mitnehmen
-  apply(remote, undefined, true); if (carried) synced.delete(sk); // not on the server yet: the push below sends them (a reader's too, see above)
-  arm(g); saveMeta(); sayElsewhere(); if (over) toast(`Ein alter Tab hat die Werkstatt in diesem Browser überschrieben. Es gilt der Stand aus dem Konto${kept ? ', der andere ist gesichert' : ''}.`);
-  c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString() });
-  if (diff().length) void push(); else publish();
+  if (localHas && !ws?.personal) full = !c.backupLocal('Werkstatt gewechselt');
+  const replace = () => {
+    const sk = `settings/u${userId}`; const carried = !remote.has(sk);
+    if (carried) remote.set(sk, useStore.getState().settings); // eigene Einstellungen in eine neue Werkstatt mitnehmen
+    apply(remote, undefined, true); if (carried) synced.delete(sk); // not on the server yet: the push below sends them (a reader's too, see above)
+    arm(g); saveMeta(); sayElsewhere(); if (over) toast(`Ein alter Tab hat die Werkstatt in diesem Browser überschrieben. Es gilt der Stand aus dem Konto${kept ? ', der andere ist gesichert' : ''}.`);
+    c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString() });
+    if (waits > 0 && copy!.u !== userId) toast(`${waits === 1 ? 'Eine Änderung des vorigen Kontos wartet' : `${waits} Änderungen des vorigen Kontos warten`} in diesem Browser. ${waits === 1 ? 'Sie geht' : 'Sie gehen'} ins Konto, sobald es sich hier wieder anmeldet.`);
+    if (diff().length) void push(); else publish();
+  };
+  // No room for what would be lost here: nothing is replaced. The account sheet says so, with the file and the way on (`goOn`).
+  if (full) { heldBack = () => { if (g === gen) replace(); }; c.setSync({ status: 'konflikt', platz: true, error: 'In diesem Browser liegt ein anderer Stand, der nicht im Konto ist.' }); publish(); return; }
+  replace();
 }
+/** The state of this browser may go without a copy in it: the person has the file, or wants it gone (`heldBack`). */
+export function goOn() { const go = heldBack; heldBack = null; if (go) { c.setSync({ platz: undefined }); go(); } }
 
 export async function loadWorkshops() {
   const n = ++listAsked; const r = await c.call<{ workshops: Workshop[] }>('/workshops');
@@ -927,7 +956,7 @@ export function stop(keepUser = false) {
   for (const t of [timer, retry, pullTimer, moveTimer]) if (t) clearTimeout(t); timer = retry = pullTimer = moveTimer = null; retryFn = null;
   if (!keepUser) tries = 0; // a new try of `start` comes through here as well: its pauses go on growing
   if (noticeId) { dropNotice(noticeId); noticeId = 0; }
-  if (!keepUser) unsure.clear(); behind = false; flying = []; pushing = null; armed = false; again = false; pendingRemote = null; refused.clear(); rounds.clear(); heldPrints.clear(); hush(); synced.clear(); lastObj = new Map(); shut = false; wid = 0; rev = 0; acked = 0; handed.clear(); c.setPlace(null); if (!keepUser) userId = 0;
+  if (!keepUser) unsure.clear(); behind = false; flying = []; pushing = null; armed = false; again = false; pendingRemote = null; heldBack = null; refused.clear(); rounds.clear(); heldPrints.clear(); hush(); synced.clear(); lastObj = new Map(); shut = false; wid = 0; rev = 0; acked = 0; handed.clear(); c.setPlace(null); if (!keepUser) userId = 0;
   setLive({ on: false, workshops: [], activeId: null, role: null, members: [], invites: [], online: false, rejected: [], waiting }); void loadBambu(null);
   if (!keepUser) {
     listenWake(false);
@@ -947,13 +976,13 @@ export async function keepLocal() {
   arm(g); await push();
 }
 /** Konflikt beim ersten Abgleich: den Stand aus dem Konto übernehmen (der Stand des Browsers wird vorher gesichert). */
-export function takeRemote() {
+export function takeRemote(kept = true) {
   if (!pendingRemote) return; const g = gen; const remote = pendingRemote; pendingRemote = null;
   // an account without settings of this member (as in `open`): the ones of this browser stay instead of the defaults, and are sent
   const sk = own(); const carried = !remote.has(sk); if (carried) remote.set(sk, useStore.getState().settings);
-  c.backupLocal('Stand aus dem Konto übernommen', { userId, wid }); refused.clear(); synced.clear(); apply(remote, undefined, true); if (carried) synced.delete(sk); arm(g); saveMeta();
+  if (kept) c.backupLocal('Stand aus dem Konto übernommen', { userId, wid }); refused.clear(); synced.clear(); apply(remote, undefined, true); if (carried) synced.delete(sk); arm(g); saveMeta();
   c.setSync({ status: 'bereit', lastSyncAt: new Date().toISOString(), error: undefined, local: undefined, remote: undefined });
-  toast('Stand aus dem Konto übernommen. Der vorige Stand dieses Browsers ist gesichert.');
+  toast(`Stand aus dem Konto übernommen.${kept ? ' Der vorige Stand dieses Browsers ist gesichert.' : ''}`);
   if (diff().length) void push(); else publish();
 }
 

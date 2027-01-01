@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import { FILE_URL } from './files.js'; // a file stored by files.js
 import { oneLine, asName } from './text.js';
+import { tooManyPoints } from './bildmasse.js';
 import { inTransaction } from './tx.js';
 
 export const COLLECTIONS = ['projects', 'devices', 'spools', 'tasks', 'prints', 'reports', 'appointments', 'shopping', 'energy', 'settings'];
@@ -59,7 +60,7 @@ export function checkItem(coll, id, value, fail) {
   if (value === null) return;
   if (!value || typeof value !== 'object' || Array.isArray(value)) bad('Aufbau');
   if (coll !== 'settings' && value.id !== id) bad('Kennung');
-  const image = (v) => v === undefined || v === null || (typeof v === 'string' && (IMAGE_DATA.test(v) || FILE_URL.test(v)));
+  const image = (v) => v === undefined || v === null || (typeof v === 'string' && (FILE_URL.test(v) || (IMAGE_DATA.test(v) && (!tooManyPoints(v) || bad('Bild mit zu vielen Bildpunkten')))));
   const link = (v) => v === undefined || v === null || (typeof v === 'string' && FILE_URL.test(v));
   if (coll === 'projects') {
     if (!image(value.island?.photoDataUrl)) bad('Bild');
@@ -135,7 +136,7 @@ export function overLimit(have, ops, sizes, max = LIMITS) {
 }
 
 export function mountWorkshops(api, d) {
-  const { q, one, pool, requireUser, fail, wrap, sha256, cookieOf, str, validEmail, throttle, reauth, notice = () => {}, mayMail, mailBack = async () => {}, sendMail, mailReady, BASE_URL, bigBody, oneMoreBody, writeLimit } = d;
+  const { q, one, pool, requireUser, fail, wrap, sha256, cookieOf, str, validEmail, throttle, reauth, notice = () => {}, mayInvite, inviteBack = async () => {}, allowed = () => true, sendMail, mailReady, BASE_URL, bigBody, oneMoreBody, writeLimit } = d;
   const logError = d.logError ?? ((what, e) => console.error(what, e?.code ?? e?.name ?? 'error'));
   const listeners = new Map(); // workshop id -> Set of open event streams
   /**
@@ -307,8 +308,12 @@ export function mountWorkshops(api, d) {
   api.post('/workshops', wrap(async (req, res) => {
     const u = await requireUser(req); await throttle(req, 'wsnew', 10);
     const name = oneLine(str(req.body?.name, 80)); if (!name) fail(400, 'Bitte einen Namen angeben.');
-    if (Number((await one('SELECT COUNT(*) AS n FROM workshops WHERE owner_id = ?', [u.id])).n) >= 10) fail(400, 'Mehr als zehn Werkstätten sind nicht möglich.');
-    const id = await inTx(async (conn) => { const [r] = await conn.execute('INSERT INTO workshops (owner_id, name) VALUES (?, ?)', [u.id, name]); await conn.execute("INSERT INTO members (workshop_id, user_id, role) VALUES (?, ?, 'owner')", [r.insertId, u.id]); return r.insertId; });
+    const id = await inTx(async (conn) => {
+      // counted with the account's row locked: requests sent at the same moment wait for each other and cannot all pass the limit
+      await conn.execute('SELECT id FROM users WHERE id = ? FOR UPDATE', [u.id]);
+      const [[have]] = await conn.execute('SELECT COUNT(*) AS n FROM workshops WHERE owner_id = ?', [u.id]); if (Number(have.n) >= 10) fail(400, 'Mehr als zehn Werkstätten sind nicht möglich.');
+      const [r] = await conn.execute('INSERT INTO workshops (owner_id, name) VALUES (?, ?)', [u.id, name]); await conn.execute("INSERT INTO members (workshop_id, user_id, role) VALUES (?, ?, 'owner')", [r.insertId, u.id]); return r.insertId;
+    });
     res.json({ ok: true, id: Number(id) });
   }));
 
@@ -340,7 +345,9 @@ export function mountWorkshops(api, d) {
     const { rev, tidied } = await one('SELECT rev, tidied_rev AS tidied FROM workshops WHERE id = ?', [id]).then((r) => ({ rev: Number(r.rev), tidied: Number(r.tidied) }));
     // Deletions after `since` whose rows are gone (see dropEmpty): this browser has to load everything. 404 because that is the answer
     // every version of the app takes as "start over": it asks for its workshops again and loads with since=0.
-    if (since > 0 && since < tidied) fail(404, 'Dieser Stand ist zu alt. Die Werkstatt wird neu geladen.', 'reload');
+    // The same when the browser is ahead of the database: it was put back from a backup, and counting on from here the browser would
+    // never hear of what the others write.
+    if (since > 0 && (since < tidied || since > rev)) fail(404, 'Dieser Stand ist zu alt. Die Werkstatt wird neu geladen.', 'reload');
     const rows = await q(`SELECT coll, id, json, rev, deleted, updated_by FROM items WHERE workshop_id = ? AND rev > ? ${since === 0 ? 'AND deleted = 0' : ''} ORDER BY rev`, [id, since]);
     // settings are personal: every member only sees and writes the own entry
     // `by`: the account that wrote the entry last (null if unknown), so the app can say who changed something
@@ -391,7 +398,7 @@ export function mountWorkshops(api, d) {
     // `base`: the revision of the workshop the sender has loaded up to. With it, a change to an entry somebody else wrote after that
     // revision is not stored but named in the answer (`conflicts`, see `sift`), so the later of two people no longer replaces the
     // work of the earlier one without a word. Without it (older browsers) every change is stored as sent, as before.
-    const base = req.body?.base ?? null;
+    let base = req.body?.base ?? null;
     if (base !== null && !(Number.isSafeInteger(base) && base >= 0)) fail(400, 'Ungültige Änderung.');
     // A booked print stays booked: a device that slept through the booking (closed, offline) would otherwise send its old "still running"
     // copy and the material could be booked a second time. Its copy is replaced by the stored one, which every device then loads again.
@@ -400,7 +407,13 @@ export function mountWorkshops(api, d) {
       // The row of the workshop first, locked: the saves of one workshop go one after the other from here on, so two requests at the
       // same moment cannot both look at the entries before either has written (and both pass).
       const [[ws]] = await conn.execute('SELECT rev, tidied_rev AS tidied FROM workshops WHERE id = ? FOR UPDATE', [id]);
+      // The session once more: it was looked at before the change was read, and a change can be held open for minutes. A device that was
+      // signed out meanwhile ("Überall abmelden", a new password) must not finish it. Locked, so the two wait for each other: once the
+      // signing out has answered, nothing of that device is stored any more.
+      const [[alive]] = await conn.execute('SELECT 1 AS x FROM sessions WHERE token_hash = ? AND user_id = ? AND expires_at > NOW() LOCK IN SHARE MODE', [sha256(cookieOf(req)), u.id]);
+      if (!alive) fail(401, 'Nicht angemeldet.', 'auth');
       if (!ws) fail(404, 'Werkstatt nicht gefunden.'); // deleted since the role was read
+      if (base > Number(ws.rev)) base = 0; // from before the database was put back: what it has seen says nothing about these entries
       // the role once more: it was read before the change arrived, and a change can be under way for minutes. A member removed or made a
       // reader in the meantime must not finish it.
       const [[now]] = await conn.execute('SELECT role FROM members WHERE workshop_id = ? AND user_id = ? LOCK IN SHARE MODE', [id, u.id]);
@@ -473,32 +486,50 @@ export function mountWorkshops(api, d) {
   api.get('/workshops/:id/members', wrap(async (req, res) => {
     const { id, role } = await access(req);
     const members = await q('SELECT u.id, u.email, u.name, u.avatar_url, m.role FROM members m JOIN users u ON u.id = m.user_id WHERE m.workshop_id = ? ORDER BY FIELD(m.role, \'owner\', \'editor\', \'reader\'), u.name', [id]);
-    const invites = role === 'owner' ? await q('SELECT email, role, expires_at FROM invites WHERE workshop_id = ? AND expires_at > NOW() ORDER BY email', [id]) : [];
-    res.json({ ok: true, role, members: members.map((m) => ({ id: Number(m.id), email: m.email, name: m.name, avatar: m.avatar_url, role: m.role })), invites: invites.map((i) => ({ email: i.email, role: i.role })) });
+    const invites = role === 'owner' ? await q('SELECT email, role, expires_at FROM invites WHERE workshop_id = ? AND expires_at > NOW() ORDER BY email, expires_at', [id]) : [];
+    res.json({ ok: true, role, members: members.map((m) => ({ id: Number(m.id), email: m.email, name: m.name, avatar: m.avatar_url, role: m.role })), invites: invites.filter((i, n) => i.email !== invites[n + 1]?.email).map((i) => ({ email: i.email, role: i.role })) }); // (while a second mail is on its way an address has two rows: the newer one counts)
   }));
 
   api.post('/workshops/:id/invites', wrap(async (req, res) => {
     const { u, id } = await access(req, 'owner'); await throttle(req, 'invite', 20);
     const email = str(req.body?.email).trim().toLowerCase(); const role = req.body?.role === 'reader' ? 'reader' : 'editor';
     if (!validEmail(email)) fail(400, 'Bitte eine gültige E-Mail-Adresse angeben.');
+    // Private site: an address that is not on the list gets no account and no link, so its invitation would lead nowhere while the page
+    // said it was sent. This tells a signed-in owner whether an address is listed; those are themselves on the list, and have to guess it whole.
+    if (!allowed(email)) fail(403, 'Diese Seite ist privat, und diese Adresse ist nicht freigegeben. Der Betreiber muss sie zuerst freigeben, dann kannst du sie einladen.', 'private');
     if (!mailReady()) fail(503, 'Einladungen brauchen den Mailversand, der gerade nicht erreichbar ist.', 'no_mail');
     if (await one('SELECT 1 AS x FROM members m JOIN users u ON u.id = m.user_id WHERE m.workshop_id = ? AND u.email = ?', [id, email])) fail(409, 'Diese Person ist schon Mitglied.', 'exists');
-    if (Number((await one('SELECT (SELECT COUNT(*) FROM members WHERE workshop_id = ?) + (SELECT COUNT(*) FROM invites WHERE workshop_id = ? AND expires_at > NOW()) AS n', [id, id])).n) >= 20) fail(400, 'Mehr als 20 Mitglieder und Einladungen sind nicht möglich.');
-    if (!(await mayMail(email))) fail(429, 'An diese Adresse ging gerade erst eine E-Mail. Bitte in ein paar Minuten noch einmal.', 'rate');
-    const token = crypto.randomBytes(32).toString('hex');
-    await q('DELETE FROM invites WHERE (workshop_id = ? AND email = ?) OR expires_at < NOW()', [id, email]);
-    await q('INSERT INTO invites (token_hash, workshop_id, email, role, invited_by, expires_at) VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 7 DAY))', [sha256(token), id, email, role, u.id]);
+    if (!(await mayInvite(u.id, id, email))) fail(429, 'An diese Adresse ging gerade erst eine E-Mail. Bitte in ein paar Minuten noch einmal.', 'rate');
+    const token = crypto.randomBytes(32).toString('hex'); let earlier = [];
+    try {
+      await q('DELETE FROM invites WHERE expires_at < NOW()');
+      earlier = await inTx(async (conn) => {
+        // counted with the workshop's row locked, so invitations sent at the same moment cannot all pass; the address itself is left out: sending again needs no place of its own
+        const [[ws]] = await conn.execute('SELECT id FROM workshops WHERE id = ? FOR UPDATE', [id]); if (!ws) fail(404, 'Werkstatt nicht gefunden.');
+        const [[have]] = await conn.execute('SELECT (SELECT COUNT(*) FROM members WHERE workshop_id = ?) + (SELECT COUNT(DISTINCT email) FROM invites WHERE workshop_id = ? AND email <> ? AND expires_at > NOW()) AS n', [id, id, email]);
+        if (Number(have.n) >= 20) fail(400, 'Mehr als 20 Mitglieder und Einladungen sind nicht möglich.');
+        const [old] = await conn.execute('SELECT token_hash FROM invites WHERE workshop_id = ? AND email = ?', [id, email]);
+        await conn.execute('INSERT INTO invites (token_hash, workshop_id, email, role, invited_by, expires_at) VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 7 DAY))', [sha256(token), id, email, role, u.id]);
+        return old.map((x) => x.token_hash);
+      });
+    } catch (e) { await inviteBack(u.id, id, email); throw e; }
     const ws = await one('SELECT name FROM workshops WHERE id = ?', [id]);
     // what somebody else typed goes into a mail of ours only as a name
-    const who = asName(u.name || u.email, u.email); const wsName = asName(ws.name, 'Gemeinsame Werkstatt');
+    const who = asName(u.name || u.email, u.email); const wsName = asName(ws?.name ?? '', 'Gemeinsame Werkstatt');
     try { await sendMail(email, `3Druckwerkbank: Einladung in die Werkstatt „${wsName}“`, `Hallo,\n\n${who} lädt dich in die Werkstatt „${wsName}“ ein (${role === 'reader' ? 'nur lesen' : 'mitarbeiten'}).\n\nMit diesem Link nimmst du die Einladung an (gültig sieben Tage). Melde dich dafür mit dieser E-Mail-Adresse an oder lege damit ein Konto an:\n${BASE_URL}/#/einladung/${token}\n\nWenn du die Person nicht kennst, ignoriere diese E-Mail.\n`); }
-    catch (e) { await q('DELETE FROM invites WHERE token_hash = ?', [sha256(token)]); await mailBack(email); logError('invite-mail', e); // (the allowance goes back, or the second try would be refused for five minutes)
-      fail(502, 'Die Einladung konnte nicht verschickt werden.', 'no_mail'); }
+    catch (e) { await q('DELETE FROM invites WHERE token_hash = ?', [sha256(token)]); await inviteBack(u.id, id, email); logError('invite-mail', e); // (the allowance goes back, or the second try would be refused for five minutes)
+      fail(502, `Die Einladung konnte nicht verschickt werden.${earlier.length ? ' Die frühere gilt weiter.' : ''}`, 'no_mail'); }
+    // The link from before ends only now that the new one is on its way: ended first, one refusal of the mailbox left the person with a dead link and nothing else.
+    if (earlier.length) await q(`DELETE FROM invites WHERE token_hash IN (${earlier.map(() => '?').join(',')})`, earlier);
     tell(id, { members: true }); res.json({ ok: true });
   }));
 
   api.post('/workshops/:id/invites/revoke', wrap(async (req, res) => {
-    const { id } = await access(req, 'owner'); await q('DELETE FROM invites WHERE workshop_id = ? AND email = ?', [id, str(req.body?.email).trim().toLowerCase()]); res.json({ ok: true });
+    const { id } = await access(req, 'owner'); const email = str(req.body?.email).trim().toLowerCase();
+    const r = await q('DELETE FROM invites WHERE workshop_id = ? AND email = ?', [id, email]);
+    // accepted in this very moment: "withdrawn" would be wrong, the person is in
+    if (!r.affectedRows && await one('SELECT 1 AS x FROM members m JOIN users u ON u.id = m.user_id WHERE m.workshop_id = ? AND u.email = ?', [id, email])) { tell(id, { members: true }); fail(409, 'Die Einladung wurde gerade schon angenommen. Die Person steht jetzt bei den Mitgliedern.', 'exists'); }
+    res.json({ ok: true });
   }));
 
   // What the link from the invitation leads to, for the page that asks "accept?": the name of the workshop, who invites, and as what.
@@ -512,16 +543,34 @@ export function mountWorkshops(api, d) {
     res.json({ ok: true, workshop: String(inv.workshop), by: inv.inviter == null ? null : String(inv.inviter), role: inv.role === 'reader' ? 'reader' : 'editor' });
   }));
 
-  // the link from the invitation: only the account with the invited address can accept
+  /** An open invitation to the address of this account, if that address was confirmed: then being signed in proves the same as the link from the mail. */
+  const openFor = async (u, id) => await one('SELECT i.token_hash, i.workshop_id, i.email, i.role FROM invites i JOIN users u ON u.email = i.email WHERE u.id = ? AND u.email_verified = 1 AND i.workshop_id = ? AND i.expires_at > NOW() ORDER BY i.expires_at DESC LIMIT 1', [u.id, id]);
+  // What waits for the signed-in person, for the sheet "Werkstatt": a mail can end up among the spam, and nobody saw that one was sent.
+  api.get('/invites/mine', wrap(async (req, res) => {
+    const u = await requireUser(req);
+    const rows = await q('SELECT i.workshop_id AS id, w.name AS workshop, COALESCE(NULLIF(f.name, \'\'), f.email) AS inviter, i.role FROM invites i JOIN users u ON u.email = i.email JOIN workshops w ON w.id = i.workshop_id LEFT JOIN users f ON f.id = i.invited_by WHERE u.id = ? AND u.email_verified = 1 AND i.expires_at > NOW() AND NOT EXISTS (SELECT 1 FROM members m WHERE m.workshop_id = i.workshop_id AND m.user_id = u.id) ORDER BY i.expires_at DESC LIMIT 50', [u.id]);
+    res.json({ ok: true, invites: rows.filter((r, n) => rows.findIndex((x) => Number(x.id) === Number(r.id)) === n).map((r) => ({ id: Number(r.id), workshop: String(r.workshop), by: r.inviter == null ? null : String(r.inviter), role: r.role === 'reader' ? 'reader' : 'editor' })) });
+  }));
+
+  // the link from the invitation, or `workshop` for one of /invites/mine: only the account with the invited address can accept
   api.post('/invites/accept', wrap(async (req, res) => {
     const u = await requireUser(req); await throttle(req, 'accept', 20);
-    const token = str(req.body?.token, 200);
-    const inv = /^[a-f0-9]{64}$/.test(token) ? await one('SELECT workshop_id, email, role FROM invites WHERE token_hash = ? AND expires_at > NOW()', [sha256(token)]) : null;
+    const token = str(req.body?.token, 200), from = Number(req.body?.workshop);
+    const inv = /^[a-f0-9]{64}$/.test(token) ? await one('SELECT token_hash, workshop_id, email, role FROM invites WHERE token_hash = ? AND expires_at > NOW()', [sha256(token)]) : !token && Number.isSafeInteger(from) && from > 0 ? await openFor(u, from) : null;
     if (!inv) fail(400, 'Die Einladung ist ungültig oder abgelaufen.');
     if (inv.email !== String(u.email).toLowerCase()) fail(403, 'Diese Einladung gilt für eine andere E-Mail-Adresse. Melde dich mit der eingeladenen Adresse an.', 'forbidden');
-    const there = await roleOf(u.id, inv.workshop_id);
-    await q('INSERT INTO members (workshop_id, user_id, role) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE role = role', [inv.workshop_id, u.id, inv.role === 'reader' ? 'reader' : 'editor']);
-    await q('DELETE FROM invites WHERE token_hash = ?', [sha256(token)]);
+    // The invitation is used up first, and only whoever used it up becomes a member: one withdrawn since it was read above lets nobody in.
+    // The workshop's row before both, as in the invitation itself: accepting behind a long save waits without holding anything.
+    const there = await inTx(async (conn) => {
+      const [[ws]] = await conn.execute('SELECT id FROM workshops WHERE id = ? FOR UPDATE', [inv.workshop_id]);
+      const [[me]] = await conn.execute('SELECT role FROM members WHERE workshop_id = ? AND user_id = ?', [inv.workshop_id, u.id]);
+      const [{ affectedRows: used }] = await conn.execute('DELETE FROM invites WHERE token_hash = ? AND expires_at > NOW()', [inv.token_hash]);
+      if (me) return true; // in already, also by the same link a moment ago (a double click)
+      if (!ws || used !== 1) fail(400, 'Die Einladung ist ungültig oder abgelaufen.');
+      await conn.execute('INSERT INTO members (workshop_id, user_id, role) VALUES (?, ?, ?)', [inv.workshop_id, u.id, inv.role === 'reader' ? 'reader' : 'editor']);
+      await conn.execute('DELETE FROM invites WHERE workshop_id = ? AND email = ?', [inv.workshop_id, inv.email]); // a second mail to the same person: nothing is open any more
+      return false;
+    });
     tell(Number(inv.workshop_id), { members: true });
     res.json({ ok: true, id: Number(inv.workshop_id) });
     // Its owner gets a line: an invitation sent with a stolen session made a member who stays when all devices are signed out. By the

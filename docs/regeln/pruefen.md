@@ -68,3 +68,6 @@ Vor dem Zusammenführen laufen `npm test`, `npm run build`, `verify.mjs`, `pruef
 - `npm run build` wiegt am Ende die App, wie sie verschickt wird (`scripts/check-gewicht.mjs`), und bricht über der Grenze ab. Zuerst den neuen festen Import suchen und nach `src/ui/Lazy.tsx` verlegen; die Grenze nur heben, wenn es beim Start wirklich gebraucht wird.
 - Nach Änderungen an `Lazy.tsx`, Suche oder am Start des Looks: `WASSER_APP=<build> node scripts/wasser/nachladen.mjs` (Tippen und Enter, bevor die Suche da ist, abgerissene Dateien, ein einziges Stylesheet), dann `offline.mjs`.
 - Den Ordner eines Builds nicht neu bauen, solange eine Messung daraus liest: Fehlende Dateien sehen aus wie ein Fehler der App.
+- Nach Änderungen an Bögen, Auswahlfeldern, Druckplan oder Suche: `handgriffe.mjs` (doppeltes Enter, doppeltes Tippen, Pfeiltasten, Fokus nach dem Abhaken, Reihe verschieben, Befehle der Suche).
+- `npm ci` nie in einem Ordner, dessen `node_modules` ein Verweis auf das Repo ist: Es leert das Ziel, und alle Prüfungen im Repo brechen ab.
+- Nach Änderungen an `App.tsx`, `Mobile.tsx`, `Lazy.tsx` oder `Netz.tsx`: `node scripts/wasser/netz.mjs` (ein Eintrag, der nicht darstellbar ist, nimmt nur seinen Teil mit).

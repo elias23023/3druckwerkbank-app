@@ -1,4 +1,4 @@
-import type { Device, EnergyEntry, PrintJob, Settings, Spool, WeatherHour } from '../types';
+import type { Device, EnergyEntry, PrintJob, Settings, Spool, Task, WeatherHour } from '../types';
 import { druckplan } from './druckplan';
 import type { Lauf } from './tagwerk';
 import { fmtTime } from './format';
@@ -12,6 +12,8 @@ const ceilMinute = (ms: number) => Math.ceil(ms / minute) * minute;
 
 type Werkstatt = {
   devices: Device[]; prints: PrintJob[]; spools: Spool[];
+  /** the open dryings: a spool in the dryer starts no print before it is dry */
+  tasks?: readonly Task[];
   /** what runs now, with the end the printer reports (laeufe, src/lib/tagwerk.ts) */
   laeufe?: readonly Lauf[];
   settings: Pick<Settings, 'defaultPrinterId' | 'printerWatts'>;

@@ -43,11 +43,11 @@ export function inhaltSatz(i: Inhalt, tag: (iso: string) => string): string {
 export function warnung(datei: Bereich | undefined, hier: Bereich): string | undefined {
   if (!datei || datei === hier) return undefined;
   return datei === 'demo' ? 'Die Datei stammt aus der Beispiel-Werkstatt. Sie würde deine eigene Werkstatt durch die Beispieldaten ersetzen.'
-    : 'Die Datei stammt aus „Meine Werkstatt“. Hier ist die Beispiel-Werkstatt geöffnet: Wechsle zuerst den Bereich, wenn du deine Werkstatt zurückholen willst.';
+    : 'Die Datei stammt aus „Meine Werkstatt“. Hier ist die Beispiel-Werkstatt geöffnet: Wechsle zuerst die Werkstatt, wenn du deine Werkstatt zurückholen willst.';
 }
 /** Why a text is no backup (empty: it is one). The same two sentences importJson answers. */
 export function sicherungFehler(text: string): string {
-  try { const j = JSON.parse(text); return j && j.version === 1 && Array.isArray(j.projects) ? '' : 'Das ist keine Sicherung der 3Druckwerkbank.'; } catch { return 'Die Datei ist kein gültiges JSON.'; }
+  try { const j = JSON.parse(text); return j && j.version === 1 && Array.isArray(j.projects) ? '' : 'Das ist keine Sicherung der 3Druckwerkbank.'; } catch { return 'Die Datei lässt sich nicht lesen. Ist es eine Sicherung der 3Druckwerkbank?'; }
 }
 
 /** How the full backup of the account stands, for the settings: the line to show and whether it is time for a new one (older than 30 days, or never made). */

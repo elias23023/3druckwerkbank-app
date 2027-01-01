@@ -17,6 +17,8 @@ export interface Lage {
   user: boolean;
   /** an account was signed in here and never signed out by hand (shown while the server is away, and after the session ended) */
   known: boolean;
+  /** the account's workshop has no room in this browser: an empty one stands here */
+  leer?: boolean;
   /** the example workshop is open: nothing of it goes to the account */
   demo: boolean;
   /** SyncStatus of src/lib/cloud.ts */
@@ -50,7 +52,7 @@ export function zeichen(l: Lage): Zeichen {
   const z = (art: ZeichenArt, satz: string, laut = false): Zeichen => ({ art, satz, laut });
   if (!l.ready || l.reach === 'ohne') return z('kein', '');
   if (!l.user) {
-    if (l.reach === 'weg') return l.known ? z('getrennt', 'Keine Verbindung zum Konto. Du arbeitest in diesem Browser weiter.', true) : z('kein', 'Der Server ist gerade nicht erreichbar.');
+    if (l.reach === 'weg') return l.known ? z('getrennt', l.leer && !l.demo ? 'Deine Werkstatt liegt im Konto und ist gerade nicht erreichbar.' : 'Keine Verbindung zum Konto. Du arbeitest in diesem Browser weiter.', true) : z('kein', 'Der Server ist gerade nicht erreichbar.');
     // the server answers and knows no session, but nobody signed out here: the session ended elsewhere or ran out
     if (l.known) return z('braucht', 'Du bist nicht mehr angemeldet. Melde dich wieder an, dann werden deine Änderungen gespeichert.', true);
     return z('kein', 'Nicht angemeldet.');

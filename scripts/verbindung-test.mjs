@@ -25,6 +25,7 @@ ok('the example workshop: no sign, it says that nothing goes to the account', z.
 z = zeichen(lage({ status: 'aus' }));
 ok('signed in, the sync has not begun: no sign yet', z.art === 'kein' && z.satz === '', J(z));
 // no connection: never "signed out"
+ok('the account\'s workshop never fitted in here and the server is away: it says where the workshop is', /liegt im Konto und ist gerade nicht erreichbar/.test(zeichen(lage({ reach: 'weg', user: false, known: true, status: 'aus', leer: true })).satz));
 z = zeichen(lage({ reach: 'weg', user: false, known: true, status: 'aus' }));
 ok('server away at the start, an account is known here: "no connection", announced, never "Nicht angemeldet"', z.art === 'getrennt' && /^Keine Verbindung zum Konto\./.test(z.satz) && z.laut && !/angemeldet/.test(z.satz), J(z));
 z = zeichen(lage({ reach: 'weg', user: false, known: false, status: 'aus' }));
@@ -124,8 +125,10 @@ ok('the account forgotten in another tab: this tab asks the server, on the priva
 const tor = teil('function backToGate()', 'export function saveWarning()');
 ok('the two marks for the gate: "#abgemeldet" after a sign-out by hand, "#sitzung" after a session that ended; keeping the copy removes nothing', /'\/#sitzung'/.test(tor) && !/removeItem|wipePrivate/.test(tor) && /function leavePrivate\(mark: 'abgemeldet' \| 'sitzung' = 'abgemeldet'\)/.test(cloud) && /'\/#' \+ mark/.test(teil('function leavePrivate(', 'function backToGate()')));
 ok('the account is compared by its id, never by the object (every answer of /health brings a new one)', !/account !== auth\.user/.test(cloud) && (cloud.match(/account\?\.id !== auth\.user\?\.id/g) ?? []).length === 2 && /account\.id !== auth\.user\?\.id/.test(cloud));
-const zurueck = teil('export function restoreBackup()', 'export async function flushSync()');
-ok('restoreBackup: the stand of now is stored and read back before the old copy replaces it', zurueck.indexOf('localStorage.getItem(BACKUP_KEY) === text') > 0 && zurueck.indexOf('localStorage.getItem(BACKUP_KEY) === text') < zurueck.indexOf('applyCloudState(b.state)') && /if \(!kept\) \{[^}]*return false; \}/.test(zurueck), zurueck.slice(-500));
+const zurueck = teil('export function restoreBackup(', 'export async function flushSync()');
+ok('restoreBackup: the stand of now is stored and read back before the old copy replaces it', /if \(!keepBackup\('vor dem Wiederherstellen', snapshot\(\), b\.place, b\.key\)\) \{[^}]*return false; \}/.test(zurueck) && zurueck.indexOf('keepBackup(') < zurueck.indexOf('applyCloudState(b.state)') && /return localStorage\.getItem\(key\) === text; \} catch \{ return false;/.test(teil('function keepBackup(', 'function backupLocal(')), zurueck.slice(-500));
+// (ausdauer-5) the browser asks before a page goes that could not write, unless the account has it all
+ok('a full storage: the browser asks before the page goes, not where the account has it all', /addEventListener\('beforeunload', \(e\) => \{ if \(emptied \|\| !storeWriteFailed \|\| allInAccount\(\)\) return; flushStore\(true\); if \(storeWriteFailed\) e\.preventDefault\(\); \}\)/.test(cloud) && /if \(storeWriteFailed && !allInAccount\(\)\) return/.test(cloud));
 const aus = teil('async function endSession(', 'export const signOutNote');
 ok('"Überall abmelden" with a session that was gone: the end of a session, never "auf allen Geräten abgemeldet"', /status === 401\) \{[^\n]*sessionEnded\(\); \}\s*throw e;/.test(aus), aus.slice(-900));
 

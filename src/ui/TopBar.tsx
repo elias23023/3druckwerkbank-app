@@ -10,6 +10,7 @@ import { jetztWerte, standText } from '../lib/wetterlage';
 import logoUrl from '../assets/logo-96.webp';
 import { navigate, useRoute } from '../router';
 import { HinweisKnopf } from './Hinweise';
+import { Netz } from './Netz';
 import { useId } from 'react';
 import { KontoAnsage, KontoZeichenBild, useKontoZeichen } from './KontoZeichen';
 
@@ -25,7 +26,7 @@ export function WorkshopMark({ mobile = false }: { mobile?: boolean }) {
   return (
     <div className="workshop-mark">
       <button className="workshop-home" type="button" onClick={() => navigate({ world: 'start' })}
-        aria-label="3Druckwerkbank – Zur Startwelt" title="Zur Startwelt">
+        aria-label="3Druckwerkbank, zur Startwelt" title="Zur Startwelt">
         <span className="workshop-seal"><Logo size={44} /></span>
         {!mobile && <span>{name}<span className="brand__motto">Ideen. Machen. Erleben.</span></span>}
       </button>
@@ -50,7 +51,8 @@ export function HeaderTools({ now, mobile = false }: { now: Date; mobile?: boole
   return (
     <div className="head-tools" role="group" aria-label="Werkstattmenü">
       {mobile && <button className="glass m-ico" onClick={() => setCommand(true)} aria-label="Suche"><ISearch /></button>}
-      <HinweisKnopf now={now} mobil={mobile} />
+      {/* (the bell reckons over every entry: without it search, settings and account still stand) */}
+      <Netz text=""><HinweisKnopf now={now} mobil={mobile} /></Netz>
       {!mobile && (
         <button className="glass chip btn--icon" onClick={() => openSheet({ kind: 'einstellungen' })}
           aria-label="Einstellungen" title="Einstellungen"><IGear /></button>

@@ -149,6 +149,21 @@ const SAETZE = {
     { id: 'handy-material', titel: 'Material am Handy', format: 'h390', was: 'Dasselbe Regal, ein Brett je Material.', tun: (s) => s.geh('#/material', 1200) },
     { id: 'handy-archiv', titel: 'Archiv am Handy', format: 'h390', was: 'Dein Jahr in vier Zahlen, darunter die fertigen Teile groß.', tun: (s) => s.geh('#/archiv', 1200) },
   ],
+  // round 7 (round 5 of the work, waves E1 to E3): the lighter glass, the print sheets, the phone
+  runde7: [
+    { id: 'heute', titel: 'Heute', format: 'd2000', was: 'Das Glas ist heller. Der nächste Druck hat seine eigene Zeile, und sein Name steht ganz da.', tun: (s) => s.geh('#/heute', 1600) },
+    { id: 'start', titel: 'Start', format: 'd2000', was: 'Die Tageskarte und die Namen der Inseln sind größer und besser zu lesen.', tun: (s) => s.geh('#/start', 1600) },
+    { id: 'druck', titel: '3D-Druck', format: 'd2000', was: 'Drei Felder auf einem Raster: AMS, Druckerbank und Plan. Die grauen Flecken hinter Druckern und Rollen sind weg.', tun: (s) => s.geh('#/druck', 1600) },
+    { id: 'wetter', titel: 'Wetter', format: 'd2000', was: 'Helles Glas, und überall gilt dasselbe Sonnenfenster.', tun: (s) => s.geh('#/wetter', 1600) },
+    { id: 'projekte', titel: 'Projekte', format: 'd2000', was: 'Die Berge stehen nicht mehr scharf hinter der Schrift.', tun: (s) => s.geh('#/projekte', 1600) },
+    { id: 'archiv', titel: 'Archiv', format: 'd2000', was: 'Die Namen stehen auf einer Linie, das Jahr hat ein eigenes Feld.', tun: (s) => s.geh('#/archiv', 1600) },
+    { id: 'druck-planen', titel: 'Druck planen', format: 'd2000', was: 'Eine Druckdatei füllt den Bogen selbst aus. Ein Druck kann mehrere Rollen haben.', tun: async (s) => { await s.geh('#/projekte/p-sensorhalter', 1200); await s.klick('.stage .ui button', { hasText: /^\s*Mehr\s*$/ }); await s.page.waitForTimeout(500); await s.klick('.mehrmenue__liste button, [role="menuitem"]', { hasText: /Druck/ }); await s.kommt('the print form'); await s.page.waitForTimeout(700); } },
+    { id: 'heute-nacht', titel: 'Heute, nachts', format: 'd1920', zeit: 'nacht', ton: 'dunkel', was: 'Die dunkle Ansicht bleibt dunkel und bekommt dieselbe Ordnung.', tun: (s) => s.geh('#/heute', 1600) },
+    { id: 'laptop', titel: '3D-Druck am kleinen Laptop', format: 'd1366', was: 'Die Suche steht in der Mitte, die Schilder passen auf ihre Inseln.', tun: (s) => s.geh('#/druck', 1400) },
+    { id: 'handy-start', titel: 'Start am Handy', format: 'h390', was: 'Unten steht ein rundes Plus: Aufgabe, Druck, Rolle und mehr, von jeder Seite.', tun: (s) => s.geh('#/start', 1200) },
+    { id: 'handy-heute', titel: 'Heute am Handy', format: 'h390', was: 'Aufgaben lassen sich mit einem Wisch abhaken.', tun: (s) => s.geh('#/heute', 1200) },
+    { id: 'handy-druck', titel: '3D-Druck am Handy', format: 'h390', was: 'Eine Karte je Drucker, höchstens ein Knopf darin.', tun: (s) => s.geh('#/druck', 1200) },
+  ],
   // round 2 ("the way in"): the sign-in page of a private site, the welcome, the account sheet, the workshops, the connection.
   // Needs two servers and an account on each (see the head).
   runde2: [

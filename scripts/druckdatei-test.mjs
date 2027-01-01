@@ -154,4 +154,6 @@ const wahl = (parts, spools, printerId = 'p', prints = []) => rollenVorschlag(pa
   const v = druckwerte({ kind: 'geschnitten', name: 'n'.repeat(80), plates: [{ index: 1, parts: Array.from({ length: 40 }, () => teil('PLA', '#ffffff', 0.3)) }, { index: 2, parts: [] }] }, lager); ok('40 filaments: as many as a print takes, no line of 0 g, a name that fits', v.felder.teile.length === 24 && v.felder.teile.every((x) => x.grams === 1) && v.felder.name.length === 80 && v.felder.name.endsWith(' · Platte 1'), J(v.felder.name));
   gleich('"X1C" and "Bambu Lab X1 Carbon" are one printer', druckerFuer({ printerModel: 'Bambu Lab X1 Carbon' }, [{ ...dev[1], model: 'X1C' }]).length, 1);
 }
+// a file of nothing but line breaks (looking for the first command ran over all of them from every one: 131 072 took ten seconds)
+{ const ab = Date.now(), x = await liesDruckdatei(new Blob(['\n'.repeat(131_072) + 'x']), 'leer.gcode'), dauer = Date.now() - ab; ok('131 072 empty lines are read at once', typeof x === 'string' && dauer < 2000, `${dauer} ms ${J(x)}`); const g = await gc('\n\n \tG28\nG1 X1\n'); ok('a command behind blanks and empty lines is still one', typeof g === 'string' && g !== x, J(g)); }
 console.log(bad ? `\n${bad} failed` : '\nall good'); process.exit(bad ? 1 : 0);

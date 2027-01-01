@@ -9,6 +9,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import express from 'express';
 import { oneLine } from './text.js';
+import { tooManyPoints } from './bildmasse.js';
 
 const MAX_FILE = 25 * 1024 * 1024;
 const QUOTA = 500 * 1024 * 1024; // per workshop
@@ -99,6 +100,8 @@ export function mountFiles(api, d) {
   const logError = d.logError ?? ((what, e) => console.error(what, e?.code ?? e?.name ?? 'error'));
   // The staging directory was validated at startup. Never fall back to another site's folder.
   const dir = d.stagingFiles ?? pickDir(env, here);
+  // which folder it is belongs into the log: if the usual one cannot be written the next is taken, and the backup would not know it
+  console.log(`${new Date().toISOString()} files in ${dir ? path.relative(os.homedir(), dir) || '.' : 'no folder'}`);
   const fileOf = (wid, id) => path.join(dir, String(wid), id);
   const raw = express.raw({ type: () => true, limit: MAX_FILE, inflate: false }); // a packed body would unpack to the limit in memory (see bigBody in index.js)
 
@@ -121,7 +124,9 @@ export function mountFiles(api, d) {
     await access(req, 'editor'); // once more: the role was read before the file arrived, and that can take minutes
     let name = 'Datei'; try { name = decodeURIComponent(String(req.headers['x-file-name'] ?? 'Datei')); } catch { /* keep */ }
     name = oneLine(name).replace(/[\\/:*?"<>|]/g, '_').slice(0, 190) || 'Datei';
-    const id = crypto.randomBytes(16).toString('hex'); const mime = sniff(body);
+    const id = crypto.randomBytes(16).toString('hex'); let mime = sniff(body);
+    // a picture that would take a gigabyte to show is kept as what it is, a file to download: nobody's page tries to draw it (bildmasse.js)
+    if (mime.startsWith('image/') && tooManyPoints(body)) mime = 'application/octet-stream';
     try {
       await fs.promises.mkdir(path.join(dir, String(wid)), { recursive: true, mode: 0o700 });
       await fs.promises.writeFile(fileOf(wid, id), body, { mode: 0o600 });
@@ -157,6 +162,9 @@ export function mountFiles(api, d) {
     const f = /^[a-f0-9]{32}$/.test(fid) ? await one('SELECT f.id, f.workshop_id, f.name, f.mime, f.size FROM files f JOIN members m ON m.workshop_id = f.workshop_id AND m.user_id = ? WHERE f.id = ?', [u.id, fid]) : null;
     if (!f || !dir || !fs.existsSync(fileOf(f.workshop_id, f.id))) fail(404, 'Datei nicht gefunden.');
     const image = String(f.mime).startsWith('image/');
+    // An <img> draws any bytes that are a picture, whatever type stands beside them. What is no picture for us is not handed to one: an entry can name any file.
+    // (the `accept` of an <img> as well: our service worker asks on its behalf, and older Safari does not name the purpose)
+    if (!image && (req.headers['sec-fetch-dest'] === 'image' || /^image\//.test(String(req.headers.accept ?? '')))) fail(415, 'Diese Datei lässt sich nur herunterladen.');
     res.set({ 'Content-Type': f.mime, 'Content-Length': String(f.size), 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox", 'X-Content-Type-Options': 'nosniff',
       'Content-Disposition': `${image ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}` });
     // pipeline, not pipe: a download that is broken off has to close the file as well. With pipe every one of them left the file open,

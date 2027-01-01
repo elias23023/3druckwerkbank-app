@@ -27,14 +27,14 @@ const FREI = "s.prints = s.prints.filter((x) => x.status !== 'läuft' && x.statu
 
 for (const handy of [false, true]) {
   await fall('planen', handy, FREI, async (a, ja) => {
-    await a.suche('Druck planen'); await a.bild('planen'); ja('der Knopf nennt, was fehlt', await a.sieht('Bezeichnung fehlt') && await a.T('In die Reihe legen').isDisabled());
+    await a.suche('Druck planen'); await a.bild('planen'); ja('der Knopf nennt, was fehlt', await a.sieht('Schreib, was du druckst') && await a.T('In die Reihe legen').isDisabled());
     await a.feld('z. B. Haken für die Küche', 'Vase'); ja('keine Gramm und keine Dauer erfunden', await a.p.locator('.sheet .druckrolle__menge input').first().inputValue() === '' && await a.p.getByPlaceholder('z. B. 3 h 24').inputValue() === '');
     await a.tipp(/PLA Mat Bronze/); await a.gramm(0, 30); await a.feld('z. B. 3 h 24', '1:20'); await a.tipp('weitere Farbe'); await a.tipp(/PLA Weiß/); await a.gramm(1, 12); await a.bild('zwei-farben'); await a.tipp('In die Reihe legen');
     const s = await a.stand(), x = s.prints.find((y) => y.name === 'Vase'); ja('steht mit zwei Rollen ohne Projekt in der Reihe', x?.status === 'wartend' && !x.projectId && x.gramsPlanned === 42 && x.parts?.length === 2 && x.estimatedMinutes === 80, JSON.stringify(x)); ja('beide Rollen sind vorgemerkt', x && rolle(s, x.parts[0].spoolId).reservedGrams >= 30 && rolle(s, x.parts[1].spoolId).reservedGrams >= 12);
     await a.suche('Vase'); await a.tipp('Start eintragen'); ja('„Start eintragen“ startet mit einem Tipp', (await a.stand()).prints.find((y) => y.name === 'Vase').status === 'läuft' && await a.zu());
   });
   await fall('gleich starten', handy, FREI, async (a, ja) => {
-    await a.suche('Druck planen'); await a.p.locator('.sheet select').first().selectOption({ index: 1 }); await a.p.waitForTimeout(300); ja('ein Projekt bringt Name und Rolle mit', (await a.p.locator('.sheet input.input').first().inputValue()) !== '' && !(await a.sieht('Bezeichnung fehlt')));
+    await a.suche('Druck planen'); await a.p.locator('.sheet select').first().selectOption({ index: 1 }); await a.p.waitForTimeout(300); ja('ein Projekt bringt Name und Rolle mit', (await a.p.locator('.sheet input.input').first().inputValue()) !== '' && !(await a.sieht('Schreib, was du druckst')));
     await a.p.locator('.sheet select').first().selectOption(''); await a.feld('z. B. Haken für die Küche', 'Haken'); if (!(await a.T('ohne Rolle').count())) await a.p.locator('.sheet .druckrolle__rolle--wahl').first().click(); await a.tipp('ohne Rolle'); await a.gramm(0, 5); await a.feld('z. B. 3 h 24', '45'); await a.tipp('Gleich starten'); await a.p.locator('.sheet__foot .btn--primary').click();
     const x = (await a.stand()).prints.find((y) => y.name === 'Haken'); ja('läuft sofort, ohne Rolle', x?.status === 'läuft' && !x.spoolId && x.estimatedMinutes === 45, JSON.stringify(x));
   });
@@ -64,7 +64,7 @@ for (const handy of [false, true]) {
     await a.p.locator('.toast button', { hasText: 'Rückgängig' }).click(); ja('„Rückgängig“ holt ihn zurück', !!druck(await a.stand(), 'pr-4'));
   });
   await fall('Eingang', handy, '', async (a, ja) => {
-    await a.suche('Kabelclip_v2'); await a.bild('eingang'); ja('fragt, wohin er gehört', await a.sieht('Wohin gehört er?') && await a.T('Neues Projekt').count() === 1 && await a.T('Ignorieren').count() === 1); await a.p.locator('.sheet .druck-eingang select').selectOption({ index: 1 }); const x = druck(await a.stand(), 'pr-7'); ja('ist zugeordnet, die Frage ist weg', !!x.projectId && !x.imported && !(await a.sieht('Wohin gehört er?')));
+    await a.suche('Kabelclip_v2'); await a.bild('eingang'); ja('fragt, wohin er gehört', await a.sieht('Wohin gehört er?') && await a.T('Neues Projekt').count() === 1 && await a.T('Ignorieren').count() === 1); await a.p.locator('.sheet .druck-eingang select').selectOption({ index: 1 }); ja('die Wahl allein ordnet nichts zu', !druck(await a.stand(), 'pr-7').projectId); await a.tipp('Zuordnen'); const x = druck(await a.stand(), 'pr-7'); ja('ist zugeordnet, die Frage ist weg', !!x.projectId && !x.imported && !(await a.sieht('Wohin gehört er?')));
   });
   await fall('Start im Projekt', handy, "s.prints = s.prints.filter((x) => x.status !== 'läuft'); s.devices.forEach((d) => { if (d.kind === 'drucker') { d.status = 'bereit'; d.maintenance = []; } }); s.tasks = [];", async (a, ja) => {
     await a.p.evaluate(() => { location.hash = '#/projekte/p-sensorhalter'; }); await a.p.waitForTimeout(1500); await a.p.locator('button', { hasText: 'Start eintragen' }).filter({ visible: true }).first().click(); const s = await a.stand();

@@ -63,14 +63,14 @@ function Schrittzeile({ v: { p, s, ruhe }, haupt }: { v: Vorhaben<Project>; haup
     else if (s.art === 'starten' && s.printId && !s.gesperrt) starteDruck(s.printId);   // (nothing is in the way: it runs with this tap)
     else if (s.printId) openSheet({ kind: 'druck', printId: s.printId });
   };
-  const satz = !s ? ruhe?.satz : s.art === 'aufgabe' ? s.titel : s.hinweis;
+  const satz = !s ? ruhe?.satz : s.art === 'aufgabe' ? s.titel : s.warnung ? `${s.hinweis} ${s.warnung}.` : s.hinweis;
   const knopf = !s ? 'Öffnen' : s.art === 'aufgabe' ? 'Abhaken' : s.art === 'abschliessen' ? 'Abschließen' : s.titel;
   return (
     <div className="heute-schritt">
       <button type="button" className="heute-schritt__text" title={`${p.name} öffnen`} onClick={() => navigate({ world: 'projekte', projectId: p.id })}>
         <b className="small ellipsis">{p.name}</b><span className="xs muted heute-schritt__satz">{satz}</span>
       </button>
-      <button type="button" className={`btn btn--sm${haupt ? ' btn--primary' : ''}`} aria-label={`${knopf}: ${s?.art === 'aufgabe' ? s.titel : p.name}`} onClick={geh}>{knopf}</button>
+      <button type="button" className={`btn btn--sm${haupt && !s?.warnung ? ' btn--primary' : ''}`} aria-label={`${knopf}: ${s?.art === 'aufgabe' ? s.titel : p.name}`} onClick={geh}>{knopf}</button>
     </div>
   );
 }
@@ -106,9 +106,9 @@ export function Heute() {
   // nothing prints: what the running projects wait for, three at most, the one somebody last worked on before the rest (src/lib/naechste.ts)
   const { schritte, ideen } = useMemo(() => {
     if (zeilen.length) return { schritte: [], ideen: [] };
-    const { reihe, ideen } = schrittreihe(laufend.map((p) => { const s = naechsterSchritt(p, mine, prints, sperre), ruhe = s ? undefined : ruhelage(p, mine, prints); return { p, s, ruhe: ruhe?.milestoneId ? ruhe : undefined }; }), tasks, prints);
+    const { reihe, ideen } = schrittreihe(laufend.map((p) => { const s = naechsterSchritt(p, mine, prints, sperre, warnung), ruhe = s ? undefined : ruhelage(p, mine, prints); return { p, s, ruhe: ruhe?.milestoneId ? ruhe : undefined }; }), tasks, prints);
     return reihe.length ? { schritte: reihe.slice(0, 3), ideen: [] } : ideen.length === 1 ? { schritte: ideen, ideen: [] } : { schritte: [], ideen };
-  }, [zeilen.length, laufend, mine, tasks, prints, sperre]);
+  }, [zeilen.length, laufend, mine, tasks, prints, sperre, warnung]);
   // a printer that is free while its next print waits: one tap enters the start (the label names the print, not only the printer)
   const startbar = printers.filter((d) => d.status === 'bereit' && !prints.some((p) => p.printerId === d.id && p.status === 'läuft') && !druckfragen.some((f) => f.g.printerId === d.id)).map((d) => ({ d, p: queued.find((p) => p.printerId === d.id) })).filter((x) => !!x.p && !sperre(x.p) && !schritte.some((z) => z.s?.art === 'starten' && z.s.printId === x.p?.id)).slice(0, 1);   // (not twice: a row of "Als Nächstes" may offer this start already)
 

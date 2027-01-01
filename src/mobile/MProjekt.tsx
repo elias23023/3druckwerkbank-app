@@ -17,6 +17,8 @@ import { Mehrmenue } from '../ui/Mehrmenue';
 import { Fortschritt, Projektzahlen, useProjekttaten } from '../ui/Projektkopf';
 import { useProjektschritt } from '../ui/Projektschritt';
 import { Projektweg } from '../ui/Projektweg';
+import { Sofortwahl } from '../ui/Sofortwahl';
+import { waehleStation } from '../ui/stationWahl';
 import { Check } from '../ui/Glass';
 import { weich } from '../ui/gehen';
 import { STAGES, type Project } from '../types';
@@ -29,7 +31,7 @@ const PROJEKT_ZEILEN = 5;
 /** The opened project: the island, ONE card that says what it is, how far it is and what comes next, then what is to be done, what
  *  was printed from which spool, the pictures and the folder. The same parts as on the desktop (src/ui/Projekt*.tsx). */
 export function MProjekt({ p, now }: { p: Project; now: Date }) {
-  const st = useStore(useShallow((s) => ({ tasks: s.tasks, openSheet: s.openSheet, setStage: s.setStage, toggleTask: s.toggleTask })));
+  const st = useStore(useShallow((s) => ({ tasks: s.tasks, openSheet: s.openSheet, toggleTask: s.toggleTask })));
   const drucke = useProjektdrucke(p.id, now), schritt = useProjektschritt(p, drucke, now), ende = endMarke(p, now);
   const taten = useProjekttaten(p, schritt?.knopf?.text === 'Projekt abschließen'), bilder = bilderVon(p).length, nurLesen = useNurLesen();
   const offen = st.tasks.filter((t) => t.projectId === p.id && !t.done && !t.skipped).sort((a, b) => a.order - b.order);
@@ -51,7 +53,7 @@ export function MProjekt({ p, now }: { p: Project; now: Date }) {
         </div>
         <div className="m-projekt__lage">
           <span className="innen-station" style={{ '--etikett-punkt': STAGE_COLOR[p.stage] ?? '#8a8f96' } as CSSProperties}>
-            {p.archivedAt ? <b>Archiv</b> : <select value={p.stage} disabled={nurLesen} {...leseGrund(nurLesen)} aria-label="Entwicklungsstation" onChange={(e) => st.setStage(p.id, e.target.value as Project['stage'])}>{STAGES.map((x) => <option key={x}>{x}</option>)}</select>}
+            {p.archivedAt ? <b>Archiv</b> : <Sofortwahl value={p.stage} disabled={nurLesen} {...leseGrund(nurLesen)} aria-label="Entwicklungsstation" onWahl={(v) => waehleStation(p.id, v)}>{STAGES.map((x) => <option key={x}>{x}</option>)}</Sofortwahl>}
           </span>
           {ende ? <span className={`innen-ziel${ende.late ? ' innen-ziel--spaet' : ''}`} title={`Endtermin: ${fmtDate(p.plannedEnd)}`}><IFlag aria-hidden />{ende.text}</span> : null}
         </div>

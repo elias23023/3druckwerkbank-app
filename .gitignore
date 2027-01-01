@@ -13,3 +13,5 @@ server/public/
 !.env.example
 werkbank-private/
 werkbank-files/
+
+*.tsbuildinfo

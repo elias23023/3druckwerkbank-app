@@ -22,6 +22,11 @@ export async function zugangHaerte({ A, PORT, sql, ok, wait, frei, box, zettel, 
   // a note about a new browser that the mailbox refuses once ("451, later"): it goes out a minute later all the same (looked at at the end)
   const zettelNein = await (async () => { const e = 'wilma@example.com', p = await neu(e); await an(e, p, von(1)); await wait(200); const k = zettel.length; stoer.nein = true; await an(e, p, von(2, '', UA.iphone)); await wait(900); stoer.nein = false; return { e, k, at: Date.now() }; })();
 
+  // the same for the notes that tell of a takeover: a new password (twice within five minutes), and an account deleted
+  const ernstNein = await (async () => { const e = 'anton@example.com', d = 'berta@example.com', p = await neu(e), pd = await neu(d); await an(e, p, von(1)); const cd = (await an(d, pd, von(1))).cookie; frei(); let b = box.length; await A('/api/auth/reset-request', { email: e }); const l1 = link(await post(b), 'konto/reset');
+    frei(); b = box.length; await A('/api/auth/reset-request', { email: e }); const l2 = link(await post(b), 'konto/reset'); await wait(300); const k = zettel.length, kb = box.length; stoer.nein = true; const r1 = await A('/api/auth/reset', { token: l1, password: pw() }, von(5)); const r2 = await A('/api/auth/delete', { password: pd }, { cookie: cd }); await wait(900); stoer.nein = false;
+    return { e, d, k, kb, gut: r1.s === 200 && r2.s === 200 && !!l2, at: Date.now() }; })();
+
   // ---- passwords everybody has ----
   { const r = await A('/api/auth/register', { email: 'hilde@example.com', password: 'passwort1234' }); ok('one of the most common passwords is refused when it is set', r.s === 400 && /haben zu viele/.test(r.j.error), `${r.s} ${r.t}`);
     const e = 'ida2@example.com', p = await neu(e); const c = createRequire(path.join(MODULES, 'x.js'))('bcryptjs'); sql(`UPDATE users SET password_hash='${c.hashSync('passwort1234', 12)}' WHERE email='${e}'`); ok('whoever has one already still gets in', (await an(e, 'passwort1234', von(1))).s === 200);
@@ -71,6 +76,9 @@ export async function zugangHaerte({ A, PORT, sql, ok, wait, frei, box, zettel, 
 
   // ---- the note the mailbox refused once ----
   { const da = () => an_(zettelNein.k, zettelNein.e); const kam = await geht(() => da().length > 0, Math.max(1000, 90_000 - (Date.now() - zettelNein.at))); ok('a note the mailbox refused once goes out all the same, exactly once', kam && da().length === 1 && /Safari auf dem iPhone/.test(da()[0].text), da().length); }
+
+  { const da = () => an_(ernstNein.k, ernstNein.e), weg = () => box.slice(ernstNein.kb).filter((x) => x.rcpt[0] === ernstNein.d).map(lies); const kam = await geht(() => da().length > 0 && weg().length > 0, Math.max(1000, 90_000 - (Date.now() - ernstNein.at)));
+    ok('so does the note about a new password, and the one about a deleted account', ernstNein.gut && kam && da().length === 1 && /neues Passwort/.test(da()[0].text) && /Alle anderen Geräte sind abgemeldet/.test(da()[0].text) && weg().length === 1 && /dein Konto wurde/.test(weg()[0].text), JSON.stringify([ernstNein.gut, da().map((x) => x.text), weg().map((x) => x.text)])); }
 
   // ---- the mailbox that was not there at the start ----
   { const da = await geht(async () => (await gesund()).mail === true, Math.max(1000, 45_000 - (Date.now() - seit))); ok('a mailbox that was away at the start is found again within the minute, not after half an hour', zuerst?.mail === false && zuerst?.bereit === true && da, JSON.stringify(zuerst)); spaet.kill(); }

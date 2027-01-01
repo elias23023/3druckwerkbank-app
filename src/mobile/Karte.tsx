@@ -1,5 +1,6 @@
 import { IChevR, IPlus } from '../ui/Icons';
 import { useNurLesen } from '../ui/Lesen';
+import { Netz } from '../ui/Netz';
 
 /** A card of the phone. `onMore`: the whole head opens everything (the button at its end reaches over the head: runde/handy.css,
  *  .m-kopf; sign, title and count stay direct children of the h3, the look draws them there).
@@ -11,5 +12,5 @@ export function Card({ title, icon, count, children, onMore, onAdd, addLabel }: 
     {icon}<span className="m-kopf__titel">{title}</span>{count !== undefined ? <span className="cnt pill xs">{count}</span> : null}
     {onAdd && !nurLesen ? <button className="btn btn--icon btn--ghost m-plus" onClick={onAdd} title={addLabel}><IPlus aria-hidden /><span className="m-nur-sr">{addLabel}</span></button> : null}
     {onMore ? <button className="m-kopf" onClick={onMore} aria-label={`${title}: alles anzeigen`}><IChevR aria-hidden /></button> : null}
-  </h3> : null}{children}</section>;
+  </h3> : null}<Netz hier>{children}</Netz></section>;
 }

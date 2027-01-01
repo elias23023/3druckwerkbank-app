@@ -80,7 +80,7 @@ await page.locator('.sheet__foot button', { hasText: 'Projekt erstellen' }).clic
 check('New project focused in carousel with template milestones', (await page.locator('.project-hero h2').textContent()) === 'Playwright-Projekt');
 // reset & persistence gone (the question stands in the sheet, not in a browser dialog)
 await page.locator('.topbar button[aria-label="Einstellungen"]').click(); await page.waitForTimeout(300);
-await page.getByText('Demodaten zurücksetzen').click(); await page.waitForTimeout(300); await page.locator('.sheet .import-frage button', { hasText: 'Zurücksetzen' }).click(); await page.waitForTimeout(500); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+await page.getByText('Beispieldaten zurücksetzen').click(); await page.waitForTimeout(300); await page.locator('.sheet .import-frage button', { hasText: 'Zurücksetzen' }).click(); await page.waitForTimeout(500); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
 await page.goto(`${base}/#/projekte/p-sensorhalter`); await page.waitForTimeout(400);
 check('Task gone after reset', (await page.getByText('Playwright-Testaufgabe').count()) === 0);
 await page.keyboard.press('Control+k'); await page.waitForTimeout(300);

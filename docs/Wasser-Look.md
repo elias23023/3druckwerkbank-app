@@ -437,7 +437,7 @@ Die Regel muss unter `[data-wasser]` stehen, sonst gibt es die Werte nicht.
 Für alles, was die anderen Werkzeuge nicht kennen (ein Bogen, der nicht in ihren Listen steht; ein neues Element), und für jeden ohne Browserfenster. Die Vorschau der App muss laufen.
 
 ```
-node scripts/wasser/stelle.mjs screenshots/wasser/ueber.png --welt heute --bogen einstellungen --klick 'Über diesen Entwurf' --css '.sheet .field'
+node scripts/wasser/stelle.mjs screenshots/wasser/ueber.png --welt heute --bogen einstellungen --klick 'Über die App' --css '.sheet .field'
 ```
 
 Das öffnet die gebaute App mit dem Look, den sie eingebaut hat, geht zur Welt, öffnet den Bogen, klickt den Knopf mit diesem Text, macht **ein** Bild und druckt, was der Selektor dort trifft: wie viele Elemente, in welcher Hülle, und von den ersten drei Klassen und `data-`Attribute, Hintergrund, Rand, Schatten, Weichzeichner, Radius, Innenabstand, Position, Schriftfarbe und ob ein lebender Tropfen darauf liegt.
@@ -445,7 +445,7 @@ Das öffnet die gebaute App mit dem Look, den sie eingebaut hat, geht zur Welt, 
 - `--mobil` – dasselbe am Handy (390 × 844). Sonst Desktop, 2000 × 993.
 - `--ton klar`, `--zeit tag`, `--format 1920`, `--look <Kopie>` (die Kopie an der Stelle des eingebauten Looks) oder `--look ohne` – wie bei den anderen Werkzeugen. `--ton auto`: was Einstellung und Uhrzeit wählen.
 - `--nah` – nur das erste getroffene Element im Bild. `--wert transform,water-under` – weitere Werte (eine eigene Eigenschaft ohne ihre zwei Striche).
-- `--klick` nimmt den Text eines Knopfs oder das Etikett eines Zeichenknopfs (`aria-label`); ein Teil genügt. Mehrere nacheinander: `--klick 'Einstellungen >> Über diesen Entwurf'`. Ein Selektor statt eines Texts beginnt mit `.`, `#` oder `[`.
+- `--klick` nimmt den Text eines Knopfs oder das Etikett eines Zeichenknopfs (`aria-label`); ein Teil genügt. Mehrere nacheinander: `--klick 'Einstellungen >> Über die App'`. Ein Selektor statt eines Texts beginnt mit `.`, `#` oder `[`.
 - Welche Bögen `--bogen` beim Namen kennt, steht im Kopf der Datei. Jeder andere ist ein Klick mehr.
 
 ### 4.8 Ein Element in einen anderen Baustein setzen, oder herausnehmen

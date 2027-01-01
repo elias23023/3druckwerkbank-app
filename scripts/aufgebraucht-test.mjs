@@ -40,7 +40,7 @@ const druck = { projectId: 'p', printerId: 'a1', spoolId: 's', status: 'fertig',
 const vorher = bilanz([druck], [spule], [], { printerWatts: 100, pricePerKwh: 0.3 }).materialEur;
 const nachher = bilanz([{ ...druck, spoolId: undefined, ...druckFilament({ material: 'PLA', ...spule }) }], [], [], { printerWatts: 100, pricePerKwh: 0.3 }).materialEur;
 ok('the material cost of a print is the same number after its spool was deleted', vorher === 3 && Math.abs(nachher - vorher) < 1e-9, J([vorher, nachher]));
-ok('without a kept price the estimate stays (25 € a kilogram), with a spool the spool counts', druckMaterialEur(100, {}, undefined) === materialEur(100, undefined) && druckMaterialEur(100, { eurPerKg: 99 }, spule) === materialEur(100, spule));
+ok('without a kept price there is no cost (none is guessed), with a spool the spool counts', druckMaterialEur(100, {}, undefined) === 0 && materialEur(100, undefined) === 0 && druckMaterialEur(100, { eurPerKg: 99 }, spule) === materialEur(100, spule));
 
 // ---- the store ----
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true }, logLevel: 'silent' });

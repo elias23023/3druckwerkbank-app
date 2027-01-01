@@ -101,6 +101,7 @@ try {
     console.log('OK',width,'Suche, Pfeiltasten, Fokus, Escape, leere Trefferliste und Navigation');
   }
   // A new search over a dirty form cannot discard the typed name.
+  await page.waitForSelector('.cmd',{state:'detached'});   // the key opens AND closes: under load the search of the step before was still there
   await page.keyboard.press('Control+k');
   const box = page.getByRole('combobox', { name:'Werkstatt durchsuchen' });
   await box.fill('Neue Rolle anlegen');

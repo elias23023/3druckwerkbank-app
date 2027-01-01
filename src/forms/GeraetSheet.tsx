@@ -1,3 +1,4 @@
+import { inTagen } from '../lib/termin';
 import { useState } from 'react';
 import { AmsFaecher } from '../ui/Fachwahl';
 import { WartungFeld } from '../ui/Wartung';
@@ -23,11 +24,11 @@ const GERAET_TABS: { v: GeraetTab; l: string }[] = [{ v: 'stand', l: 'Stand' }, 
 
 /** (round 3) The sheet of a device in three parts instead of two screens of everything: what it does now, its maintenance, what it did.
  *  It opens on „Wartung“ when a point is overdue or due today. The running print stands once: in the live card where the printer reports, else as one block. */
-export function GeraetSheet({ deviceId }: { deviceId: string }) {
+export function GeraetSheet({ deviceId, reiter }: { deviceId: string; reiter?: 'stand' }) {
   const s = useStore(); const now = useNow(10_000); const bambu = useBambu();
   const [pick, setPick] = useState<GeraetTab | undefined>();
   // (fix) the opening tab is decided ONCE: ticking the last due point (or midnight) must not flip the open sheet to another tab
-  const [auto] = useState<GeraetTab>(() => geraetReiter(useStore.getState().devices.find((x) => x.id === deviceId), Date.now()));
+  const [auto] = useState<GeraetTab>(() => reiter ?? geraetReiter(useStore.getState().devices.find((x) => x.id === deviceId), Date.now()));
   const [kal, setKal] = useState(false);
   const d = s.devices.find((x) => x.id === deviceId); if (!d) return null;
   const t = Math.max(now.getTime(), Date.now());   // (the clock ticks every ten seconds: what was booked or ticked since then counts too)
@@ -35,7 +36,7 @@ export function GeraetSheet({ deviceId }: { deviceId: string }) {
   const verlauf = druckhistorie(s.prints, t, { printerId: d.id });
   const parent = d.parentId ? s.devices.find((x) => x.id === d.parentId) : undefined;
   const bd = d.kind === 'drucker' && bambu.linked ? bambuFor(bambu, d) : undefined;
-  const inWeek = () => new Date(Date.now() + 7 * 86400_000).toISOString();
+  const inWeek = () => inTagen(7);
   const offen = d.maintenance.filter((m) => !m.done);
   const tabs = d.kind === 'werkzeug' ? [] : GERAET_TABS.filter((x) => x.v !== 'verlauf' || d.kind === 'drucker');
   const tab: GeraetTab = pick && tabs.some((x) => x.v === pick) ? pick : tabs.length ? auto : 'stand';
@@ -71,10 +72,10 @@ export function GeraetSheet({ deviceId }: { deviceId: string }) {
       </> : null}
       {tab === 'verlauf' ? <>
         {verlauf.rows.length === 0 ? <p className="small muted">Noch kein Druck auf diesem Drucker gebucht. Sobald du ein Ergebnis buchst, steht er hier.</p> : <>
-          <div className="grid3"><Stat value={gedruckt} label={gedruckt === 1 ? 'Druck' : 'Drucke'} /><Stat value={fmtDuration(verlauf.minutes)} label="Druckzeit (Soll)" /><Stat value={verlauf.success !== undefined ? `${verlauf.success} %` : '–'} label="gelungen" /></div>
+          <div className="grid3"><Stat value={gedruckt} label={gedruckt === 1 ? 'Druck' : 'Drucke'} /><Stat value={fmtDuration(verlauf.minutes)} label="Druckzeit laut Plan" /><Stat value={verlauf.success !== undefined ? `${verlauf.success} %` : '–'} label="gelungen" /></div>
           {zuletzt ? <p className="small muted">Seit der letzten Wartung am {fmtDate(new Date(zuletzt).toISOString())}: {seit.length ? `${fmtDuration(seit.reduce((n, r) => n + druckStunden(r.job) * 60, 0))} · ${fmtGrams(seit.reduce((n, r) => n + Math.max(0, r.job.gramsUsed ?? (r.result === 'abgebrochen' ? 0 : r.job.gramsPlanned) ?? 0), 0))} · ${seitGut} von ${fmtNum(seit.length)} gelungen` : 'noch nichts gedruckt'}</p> : null}
           <Druckertagebuch d={d} prints={s.prints} now={t} />
-          <Field label="Letzte Drucke">{verlauf.rows.slice(0, 8).map(({ job: p, result }) => <div key={p.id} className="row small"><span className={`pill xs ${result === 'erfolg' ? 'pill--ok' : result === 'fehldruck' ? 'pill--bad' : 'pill--warn'}`}>{result === 'abgebrochen' ? 'Abbruch' : result === 'offen' ? 'ohne Ergebnis' : resultLabel(result)}</span><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.finishedAt)}</span></div>)}{verlauf.rows.length > 8 ? <span className="xs muted">Alle {fmtNum(verlauf.rows.length)} stehen im Druckplan unter „Historie“.</span> : null}</Field>
+          <Field label="Letzte Drucke">{verlauf.rows.slice(0, 8).map(({ job: p, result }) => <div key={p.id} className="row small"><span className={`pill xs ${result === 'erfolg' ? 'pill--ok' : result === 'fehldruck' ? 'pill--bad' : 'pill--warn'}`}>{result === 'abgebrochen' ? 'abgebrochen' : result === 'offen' ? 'ohne Ergebnis' : resultLabel(result)}</span><span className="grow ellipsis">{p.name}</span><span className="xs muted">{fmtDate(p.finishedAt)}</span></div>)}{verlauf.rows.length > 8 ? <span className="xs muted">Alle {fmtNum(verlauf.rows.length)} stehen im Druckplan unter „Historie“.</span> : null}</Field>
         </>}
         {bd?.recent?.length ? <Field label="Letzte Aufträge (Bambu-Cloud)"><BambuAuftraege b={bambu} d={bd} printerId={d.id} /></Field> : null}
       </> : null}

@@ -7,6 +7,7 @@ import { CHECKLISTS, type Project } from '../types';
 import { useStore, suggestedProgress, availableGrams } from '../store';
 import { weich, leer } from '../ui/gehen';
 import { Sheet } from '../ui/Sheet';
+import { Sofortwahl } from '../ui/Sofortwahl';
 import { Check, Progress } from '../ui/Glass';
 import { IPlus, IUp, IDown, IFlag, ICheck, IGit, IPrinter, IFile, ILayers, IHistory, ISkip, ISparkle, IImage, IWrench, ITrash } from '../ui/Icons';
 import { fmtDate, fmtDuration, fmtGrams, fmtNum, relTime, resultLabel } from '../lib/format';
@@ -94,7 +95,7 @@ export function VersionsFull({ p }: { p: Project }) {
               <div className="row"><b className="small">{v.label}</b><span className="xs faint" style={{ marginLeft: 'auto' }}>{fmtDate(v.createdAt)}</span></div>
               <span className="xs muted">{v.changes.join(' · ')}{v.dims ? ` · ${v.dims}` : ''}{v.material ? ` · ${v.material}` : ''}</span>
             </div>
-            <span className="zeile2__taten"><select data-sofort className="select wahl-klein" style={{ width: 'auto' }} value={v.status} onClick={(e) => e.stopPropagation()} onChange={(e) => s.setVersionStatus(p.id, v.id, e.target.value as typeof v.status)} aria-label={`Status von ${v.label}`}><option value="aktuell">aktuell</option><option value="beste">beste</option><option value="final">final</option><option value="verworfen">verworfen</option></select>
+            <span className="zeile2__taten"><Sofortwahl data-sofort className="select wahl-klein" style={{ width: 'auto' }} value={v.status} onClick={(e) => e.stopPropagation()} onWahl={(x) => s.setVersionStatus(p.id, v.id, x as typeof v.status)} aria-label={`Status von ${v.label}`}><option value="aktuell">aktuell</option><option value="beste">beste</option><option value="final">final</option><option value="verworfen">verworfen</option></Sofortwahl>
             <button className="btn btn--sm btn--ghost" onClick={(e) => { e.stopPropagation(); s.openSheet({ kind: 'version', projectId: p.id, versionId: v.id }); }}>Bearbeiten</button></span>
           </div>
         ))}
@@ -203,7 +204,7 @@ function ToolsFull({ p }: { p: Project }) {
                 <input data-sofort type="checkbox" checked={ids.includes(t.id)} onChange={(e) => s.setProjectTools(p.id, e.target.checked ? [...ids, t.id] : ids.filter((x) => x !== t.id))} />
                 <div className="grow col" style={{ gap: 0, minWidth: 0 }}><b className="small">{t.name}</b><span className="xs muted ellipsis">{[t.model, t.location, t.notes].filter((x) => x && x !== '–').join(' · ') || 'ohne Angaben'}</span></div>
               </label>
-              <span className="zeile2__taten"><select data-sofort className={`select wahl-klein pill ${col[t.status] ?? ''}`} style={{ width: 'auto' }} value={t.status} aria-label={`Status ${t.name}`} onChange={(e) => s.setToolStatus(t.id, e.target.value as typeof t.status)}><option value="verfügbar">verfügbar</option><option value="im Einsatz">im Einsatz</option><option value="fehlt">fehlt</option></select>
+              <span className="zeile2__taten"><Sofortwahl data-sofort className={`select wahl-klein pill ${col[t.status] ?? ''}`} style={{ width: 'auto' }} value={t.status} aria-label={`Status ${t.name}`} onWahl={(x) => s.setToolStatus(t.id, x as typeof t.status)}><option value="verfügbar">verfügbar</option><option value="im Einsatz">im Einsatz</option><option value="fehlt">fehlt</option></Sofortwahl>
               <button className="btn btn--sm btn--ghost" onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: t.id, projectId: p.id })}>Bearbeiten</button></span>
             </div>
           ))}

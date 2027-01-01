@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { fmtGrams } from '../lib/format';
 import { farbwort } from '../lib/rollenform';
 import { amsWort, fachName } from '../lib/rollenort';
-import { rollensuche, waehlbar } from '../lib/rollensuche';
+import { restWort, rollensuche, waehlbar } from '../lib/rollensuche';
 import { FAST_LEER_G } from '../lib/tagwerk';
 import { availableGrams, useStore } from '../store';
 import type { Device, Spool } from '../types';
@@ -48,9 +48,9 @@ export function AmsFaecher({ device: d }: { device: Device }) {
   const weiter = (i: number) => { const jetzt = useStore.getState().devices.find((x) => x.id === d.id)?.slots ?? [], frei = (x: { index: number; spoolId?: string }) => !x.spoolId && x.index !== i; setOffen(jetzt.find((x) => x.index === i)?.spoolId ? (jetzt.find((x) => x.index > i && frei(x)) ?? jetzt.find(frei))?.index ?? null : null); };
   return <div className="amsfaecher">
     <div className="amsfaecher__reihe" role="group" aria-label={`Slots von ${d.name}`}>
-      {slots.map((sl) => { const sp = spools.find((x) => x.id === sl.spoolId); return <button key={sl.index} type="button" className="amsfach" aria-pressed={offen === sl.index} aria-label={`Slot ${sl.index}: ${sp ? `${sp.label}, ${fmtGrams(availableGrams(sp))} frei` : 'leer'}. Rolle wählen`} onClick={() => setOffen(offen === sl.index ? null : sl.index)}>
+      {slots.map((sl) => { const sp = spools.find((x) => x.id === sl.spoolId); return <button key={sl.index} type="button" className="amsfach" aria-pressed={offen === sl.index} aria-label={`Slot ${sl.index}: ${sp ? `${sp.label}, ${restWort(sp, fmtGrams)}` : 'leer'}. Rolle wählen`} onClick={() => setOffen(offen === sl.index ? null : sl.index)}>
         {sp ? <Rollenfront spool={sp} /> : <i className="amsfach__leer" aria-hidden="true"><IPlus width={16} height={16} /></i>}
-        <b>{sp?.label ?? 'leer'}</b><span>{sp ? fmtGrams(availableGrams(sp)) : `Slot ${sl.index}`}</span>
+        <b>{sp?.label ?? 'leer'}</b><span>{sp ? restWort(sp, fmtGrams) : `Slot ${sl.index}`}</span>
       </button>; })}
     </div>
     {offen !== null ? <><b className="small">Welche Rolle liegt in Slot {offen}?</b><Fachwahl key={offen} deviceId={d.id} index={offen} onFertig={() => weiter(offen)} /></> : null}

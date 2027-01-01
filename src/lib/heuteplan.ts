@@ -19,6 +19,7 @@
  * What has an hour stands on the band of the day (src/lib/tagesband.ts).
  */
 import type { Appointment, PrintJob, Project, Spool, Task, TaskKind } from '../types';
+import { genannt } from './rueckgaengig.ts';
 import type { wartungsTermine } from './tagwerk';   // (type only: the callers hand the list in, so this file runs without a bundler)
 
 /** maintenance that is due: what `wartungsTermine(devices, now, hours)` of src/lib/tagwerk.ts answers */
@@ -188,10 +189,10 @@ export function hake(w: { tasks: Task[]; spools: Spool[] }, tid: string, at: str
   const zurueck = !!sp && t.driedBefore !== undefined && !!t.doneAt && sp.lastDriedAt === t.doneAt;
   return zurueck ? { tasks, spools: w.spools.map((x) => (x.id === sp.id ? { ...x, lastDriedAt: t.driedBefore || undefined } : x)) } : { tasks };
 }
-/** The hint after a tick: a drying names its spool ("ASA Weiß ist getrocknet"), every other task says "Aufgabe erledigt". */
-export function hakenHinweis(t: Pick<Task, 'kind' | 'spoolId'> | undefined, spools: readonly Pick<Spool, 'id' | 'label'>[]): string {
+/** The hint after a tick: a drying names its spool ("ASA Weiß ist getrocknet"), every other task its title („Werkbank aufräumen“ erledigt), so several ticks in a row are told apart. */
+export function hakenHinweis(t: Pick<Task, 'kind' | 'spoolId' | 'title'> | undefined, spools: readonly Pick<Spool, 'id' | 'label'>[]): string {
   const name = t && istTrocknung(t) ? spools.find((x) => x.id === t.spoolId)?.label?.trim() : undefined;
-  return name ? `${name} ist getrocknet` : 'Aufgabe erledigt';
+  return name ? `${name} ist getrocknet` : `${genannt(t?.title, 'Aufgabe')} erledigt`;
 }
 /** The hint after a maintenance point was ticked: it names the point. */
 export const wartungHinweis = (title?: string): string => (title?.trim() ? `„${title.trim()}“ erledigt` : 'Wartung abgehakt');

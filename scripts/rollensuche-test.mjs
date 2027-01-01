@@ -1,6 +1,6 @@
 // node scripts/rollensuche-test.mjs   finding a spool among many (src/lib/rollensuche.ts): search, marks, colours, order,
 // the groups of the wall, the short list of low spools, the state of a drying. Without a browser.
-const { rollensuche, suchtext, rollenzustand, nachMarken, farbtoepfe, rollenordnung, wandgruppen, knappe, trockenstand, materialfarbe, imRegal, aufgebraucht, freiGramm, waehlbar, rollenwahlname } = await import('../src/lib/rollensuche.ts');
+const { rollensuche, suchtext, rollenzustand, nachMarken, farbtoepfe, rollenordnung, wandgruppen, knappe, trockenstand, materialfarbe, imRegal, aufgebraucht, freiGramm, restWort, waehlbar, rollenwahlname } = await import('../src/lib/rollensuche.ts');
 const { farbwort } = await import('../src/lib/rollenform.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
@@ -17,6 +17,7 @@ const R = { grenze: 100, farbwort, trocknet: new Set(['a']) };
 const ids = (l) => l.map((x) => x.id).join('');
 const find = (q) => ids(rollensuche(S, q, R));
 
+{ const g = (n) => `${Math.round(n)} g`; ok('one word for what is left: the weight, and „frei“ as soon as prints hold some of it', restWort({ remainingGrams: 880, reservedGrams: 0 }, g) === '880 g' && restWort({ remainingGrams: 310, reservedGrams: 60 }, g) === '250 g frei' && restWort({ remainingGrams: 40, reservedGrams: 60 }, g) === '0 g frei' && restWort({ remainingGrams: 0, reservedGrams: 60 }, g) === '0 g'); }
 ok('no question: everything, in the given order', find('') === 'abcdef' && find('   ') === 'abcdef');
 ok('"PA" is the material PA, not the "pa" in Transparent', find('PA') === 'cd', find('PA'));
 ok('"pa-cf" names one spool', find('pa-cf') === 'd', find('pa-cf'));

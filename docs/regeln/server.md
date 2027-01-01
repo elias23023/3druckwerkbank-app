@@ -96,3 +96,7 @@ Eine Kurzfassung steht in `CLAUDE.md`. Der Umstieg der Hauptseite hat ein eigene
 - Eine Transaktion läuft nur über `inTransaction(pool, fn)` aus `server/tx.js` (in `workshops.js`: `inTx`), nie über ein eigenes `beginTransaction`: Eine stumme Verbindung hielte sonst Sperre und Reihe für immer.
 - Dateien ohne Zeile löscht der tägliche Lauf nur mit einer 30 Tage alten Marke in `file_orphans`. Meldet das Protokoll `left alone`, passt die Datenbank nicht zum Ordner der Dateien.
 - Eine Seite, die von selbst neu laden soll, nutzt nie nur `meta refresh`: Mit `#` in der Adresse fragt das den Server nicht. Die Warteseiten des Tors fragen über `/warten.js`.
+- Die Bytes eines Bildes sagen nichts über seinen Platz im Speicher: `server/bildmasse.js` liest die Maße aus dem Kopf. Über 52 Millionen Punkten ist eine Datei nur zum Herunterladen, und ein eingebettetes Bild lehnt `checkItem` mit seinem Eintrag ab.
+- Was keine eigene Fehlerart ist, aber ein Fehler der Anfrage (abgebrochen, falsch gepackt, unlesbarer Name), antwortet mit 400 bis 499 und steht nicht im Protokoll. Sonst füllt es jeder Fremde.
+- Der Server nennt beim Start den Ordner der Dateien und die Zahl der freigegebenen Adressen. Steht dort ein anderer Ordner als `werkbank-files` bei der Domain, fehlt er in der Sicherung.
+- Nach dem Zurückspielen einer Datenbank gehören die zwei SQL-Zeilen aus `docs/Sicherung.md` dazu. Ein Browser, der weiter ist als die Datenbank, bekommt 404 `reload`.

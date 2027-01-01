@@ -25,9 +25,9 @@ const FESTE: Record<string, [(j: number) => [number, number], number, string]> =
 const WOCHENTAG = ['sonntag', 'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag'], WOCHENTAGE = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 /** The month a season begins (by the calendar months, as one says it) and its name. */
 const JAHRESZEIT: Record<string, [number, string]> = { fruehling: [2, 'Frühling'], fruehjahr: [2, 'Frühling'], sommer: [5, 'Sommer'], herbst: [8, 'Herbst'], winter: [11, 'Winter'] };
-const LETZT = '(?:letzte[nms]?|vorige[nms]?|vergangene[nms]?)';
+const LETZT = '(?:letzte[rnms]?|vorige[rnms]?|vergangene[rnms]?)';
 /** Words that say what is asked for, or nothing at all: they are not looked for in the names. */
-const FUELL = /^(?:druck\w*|gedruckt\w*|projekte?|fertig\w*|gemacht|gebaut\w*|abgeschlossen\w*|entstanden|passiert|geschafft|zuletzt|letzte[rnms]?|juengste[rnms]?|diese[rnms]?|vorige[rnms]?|vergangene[rnms]?|um|rund|herum|etwa|ungefaehr|seit|wurden?|worden|geworden|hatte|zeit|tag|verbrauch\w*|fehldruck\w*|misslungen\w*|fehlgeschlagen\w*|schiefgegangen|gelungen\w*|erfolgreich\w*|filament|material|insgesamt|alles|denn|schon|mal)$/;
+const FUELL = /^(?:druck\w*|gedruckt\w*|projekte?|fertig\w*|gemacht|gebaut\w*|abgeschlossen\w*|entstanden|passiert|geschafft|zuletzt|letzte[rnms]?|juengste[rnms]?|diese[rnms]?|vorige[rnms]?|vergangene[rnms]?|um|rund|herum|etwa|ungefaehr|seit|wurden?|worden|geworden|hatte|zeit|tag|verbrauch\w*|fehldruck\w*|misslungen\w*|fehlgeschlagen\w*|schiefgegangen|gelungen\w*|erfolgreich\w*|filament|material|gramm|kilo|kg|insgesamt|alles|denn|schon|mal)$/;
 const klein = (s: string) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
 
 /** Easter Sunday as [month, day] (the Gregorian rule of Gauss, in the form of Meeus). */
@@ -43,7 +43,7 @@ export function zeitfrage(frage: string, jetzt: number, fragewoerter: ReadonlySe
   const hat = (r: RegExp) => r.test(q);
 
   // ---- what is asked for ----
-  const nur = hat(/ (?:fehldruck\w*|misslungen\w*|fehlgeschlagen\w*|schiefgegangen) /) ? 'fehldruck' as const : hat(/ (?:gelungen\w*|erfolgreich\w*) /) ? 'erfolg' as const : undefined, menge = hat(/ verbrauch\w* /);
+  const nur = hat(/ (?:fehldruck\w*|misslungen\w*|fehlgeschlagen\w*|schiefgegangen) /) ? 'fehldruck' as const : hat(/ (?:gelungen\w*|erfolgreich\w*) /) ? 'erfolg' as const : undefined, menge = hat(/ verbrauch\w* /) || (hat(/ (?:wie ?viel|wieviel) (?:\S+ )?(?:filament|material|gramm|kilo|kg) /) && !hat(/ (?:gekauft|bestellt|uebrig|noch|gekostet) /));
   const druck = nur === 'fehldruck' || menge || hat(/ (?:drucke?s?|gedruckte?[rsn]?) /), projekt = hat(/ (?:projekte?|gebaut\w*|abgeschlossen\w*) /);
   // "habe ich … gedruckt", "wurde … fertig", "zuletzt gedruckt"; and "Kürbislicht wann gedruckt", but not "wird gerade gedruckt" nor "wann ist der Clip fertig gedruckt"
   const partizip = hat(/ (?:gedruckt|gebaut|gemacht|geschafft|abgeschlossen|entstanden|verbraucht|misslungen|fehlgeschlagen|schiefgegangen|gelungen) /);
@@ -77,7 +77,8 @@ export function zeitfrage(frage: string, jetzt: number, fragewoerter: ReadonlySe
     nimm(new RegExp(` (?:im )?(?:${LETZT} )?(${namen})\\.?(?: (${y}))?(?= )`), (m) => monatDa(MONAT[m[1]], jahrVon(m[2])));
   }
   nimm(new RegExp(` (?:zu |an |um |ueber )?(?:${LETZT} )?(${feste})(?: (\\d{4}))?(?= )`), (m) => { const [wann, n, w] = FESTE[m[1]], da = (j: number) => tag(j, ...wann(j)), j = jahrVon(m[2]) ?? (da(J) > jetzt ? J - 1 : J), [mo, t] = wann(j); return { von: da(j), bis: tag(j, mo, t + n), wort: `${w}${j === J ? '' : ` ${j}`}` }; });
-  nimm(new RegExp(` (?:im |(${LETZT}) )(${zeiten})(?: (\\d{4}))?(?= )`), (m) => {
+  nimm(new RegExp(` (im |${LETZT} )?(${zeiten})(?: (\\d{4}))?(?= )`), (m) => {
+    if (m[1] === 'im ') m[1] = ''; else if (!m[1] && !m[3] && nimmJahr === undefined) return undefined;   // ("die Sommer Vase": no time)
     if (!m[1] && !m[3] && nimmJahr === undefined && !klingt) return undefined;
     const [mo, w] = JAHRESZEIT[m[2]], da = (j: number) => tag(j, mo, 1), ende = (j: number) => tag(j, mo + 3, 1); let j = jahrVon(m[3]) ?? J; while (da(j) > jetzt || (m[1] && !m[3] && ende(j) > jetzt)) j -= 1;
     return { von: da(j), bis: ende(j), wort: `${w} ${mo === 11 ? `${j}/${String(j + 1).slice(2)}` : j}` };

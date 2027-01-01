@@ -7,7 +7,7 @@ process.env.TZ = 'Europe/Vienna';
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
-const { druckEnde, verbrauchTeile, rolleLeerSatz, bleibendeEntwuerfe, entwuerfeZurueck, bilanz, projektbilanz, bilanzZeile, druckStunden, meilensteinNachDruck, bewegungBeimStart, bewegungNachDruck, nochmal } = await import('../src/lib/buchung.ts');
+const { druckEnde, verbrauchTeile, rolleLeerSatz, bleibendeEntwuerfe, entwuerfeZurueck, bilanz, projektbilanz, bilanzZeile, hatPreis, druckStunden, meilensteinNachDruck, bewegungBeimStart, bewegungNachDruck, nochmal } = await import('../src/lib/buchung.ts');
 const H = 3_600_000, T0 = Date.parse('2026-12-28T09:02:00Z');
 const iso = (t) => new Date(t).toISOString();
 const g = (n) => `${Math.round(n)} g`;
@@ -33,7 +33,7 @@ ok('a start in the future (clock was changed): no negative hours', e.hours === 0
   const tag = tagwerk({ prints: [druck], devices: [] }, gebucht, { seit: tagBeginn(new Date(start)) });
   ok('Tagwerk since the day of the print: one print, 120 min (the survey read "22 h 02 min Druckzeit")', tag.fertig === 1 && tag.minuten === 120 && tag.fakten.some((f) => /2 h Druckzeit/.test(f)), J(tag));
   const alt = tagwerk({ prints: [{ ...druck, finishedAt: gebucht.toISOString() }], devices: [] }, gebucht);
-  ok('(the old stamp: the booking time as the end gave 1322 min)', alt.minuten === 1322, J(alt.minuten));
+  ok('the old stamp, the booking time as the end (1322 min by the clock), counts as the 120 min of the print too: one reckoning everywhere', alt.minuten === 120, J(alt.minuten));
   ok('Tagwerk of the booking morning: the print ended the day before and is not today\'s work', tagwerk({ prints: [druck], devices: [] }, gebucht).fertig === 0);
 }
 
@@ -66,11 +66,13 @@ ok('cost: material by the price of the spool plus energy', near(B.materialEur, 8
 B = bilanz([fertig('d', { status: 'abgebrochen', result: undefined, gramsUsed: 0 })], S, D, E);
 ok('cancelled after 2 h with 0 g: no material, but the hours and the power of the printer', B.cancelled === 1 && B.grams === 0 && near(B.hours, 2) && near(B.kwh, 0.3) && B.costEur === 0.09, J(B));
 B = bilanz([fertig('a', { printerId: 'ohne', spoolId: 'petg', startedAt: undefined, finishedAt: undefined })], S, D, E);
-ok('no wattage at the printer: the one of the settings; no price: 25 € per spool; no times: the estimate', near(B.kwh, 0.24) && near(B.materialEur, 2.5) && near(B.hours, 2), J(B));
+ok('no wattage at the printer: the one of the settings; no times: the estimate', near(B.kwh, 0.24) && near(B.hours, 2), J(B));
+ok('a spool without a price costs nothing the app would have to guess: the grams are named apart', B.materialEur === 0 && B.ohnePreis === 100 && B.costEur === 0.07 && !hatPreis({}, S[1]) && hatPreis({}, { price: 0 }) && hatPreis({ eurPerKg: 20 }, undefined) && !hatPreis({}, undefined), J(B));
 ok('an old booking stamped the next morning (22 h for a 2 h print) counts as 2 h', near(druckStunden({ estimatedMinutes: 120, startedAt: iso(T0), finishedAt: iso(T0 + 22 * H), status: 'fertig' }), 2));
 ok('only the prints of the project', projektbilanz('p', [fertig('a'), fertig('x', { projectId: 'q' })], S, D, E).prints === 1);
 const F = { grams: g, eur: (n) => `${n.toFixed(2).replace('.', ',')} €`, hours: (h) => `${Math.round(h)} h` };
 ok('the line', bilanzZeile(bilanz([fertig('a'), fertig('b', { result: 'fehldruck', gramsUsed: 260 })], S, D, E), F) === '2 Drucke · 360 g · 4 h · ≈ 7,38 € · 1 Fehldruck (260 g)', bilanzZeile(bilanz([fertig('a'), fertig('b', { result: 'fehldruck', gramsUsed: 260 })], S, D, E), F));
+ok('the line says what the sum leaves out', bilanzZeile(bilanz([fertig('a'), fertig('b', { spoolId: 'petg', gramsUsed: 50 })], S, D, E), F).includes('≈ 2,18 €, dazu 50 g ohne Preis'), bilanzZeile(bilanz([fertig('a'), fertig('b', { spoolId: 'petg', gramsUsed: 50 })], S, D, E), F));
 ok('nothing booked: no line', bilanzZeile(bilanz([], S, D, E), F) === undefined && bilanzZeile(bilanz([fertig('e', { status: 'läuft' })], S, D, E), F) === undefined);
 
 // ---- the project moves with its prints (runde 5, alltag-04): inside the start and the booking ----

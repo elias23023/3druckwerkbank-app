@@ -99,7 +99,7 @@ export async function openDesktop({ look = 'auto', format = '2000', ton = '', ze
     const tools = page.locator('.panel .dp-job [aria-label^="Reihenfolge und Wartegrund"]').first();
     if (await tools.getAttribute('aria-expanded') !== 'true') await click(tools);
     page.once('dialog', (d) => d.accept());
-    await click(page.locator('.panel .dp-tools [aria-label="Aus Warteschlange entfernen"]'), 500);
+    await click(page.locator('.panel .dp-tools [aria-label="Aus der Reihe nehmen"]'), 500);
     await page.waitForSelector('.toast .toast__undo', { timeout: 20000 });
   };
   // the other workspace ('echt' = Meine Werkstatt, starts completely empty); the page reloads, look and tone are set again

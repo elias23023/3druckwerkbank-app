@@ -26,7 +26,7 @@ export const firstStart: boolean = (() => {
 export const markWelcomed = () => { try { localStorage.setItem(WELCOME, '1'); } catch { /* then it is asked again after a reload */ } };
 
 export const WORKSPACE_META: Record<Workspace, { label: string; short: string; hint: string; color: string }> = {
-  demo: { label: 'Beispiel-Werkstatt', short: 'Beispiel', hint: 'Demodaten zum Ausprobieren und Weiterentwickeln. Änderungen hier sind nur Spielwiese.', color: '#ffb547' },
+  demo: { label: 'Beispiel-Werkstatt', short: 'Beispiel', hint: 'Beispieldaten zum Ausprobieren. Hier kannst du nichts kaputt machen.', color: '#ffb547' },
   echt: { label: 'Meine Werkstatt', short: 'Meine Werkstatt', hint: 'Deine echten Projekte, Rollen und Drucke. Wird mit deinem Konto synchronisiert, sobald du angemeldet bist.', color: '#4ccf7a' },
 };
 

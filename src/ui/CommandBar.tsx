@@ -88,7 +88,7 @@ export function CommandBar({ mobile = false }: { mobile?: boolean }) {
     if (!leaveSheetForCommand()) return;
     if (hit.group !== 'Jetzt' && hit.group !== 'Neu' && hit.group !== 'Antwort') s.touchRecent(hit.id);
     hit.action();
-    if (hit.fokus) fokusNach(hit.fokus);
+    if (hit.fokus) fokusNach(hit.fokus, hit.druecken);
   };
   useEffect(() => { if (!werk || eilig.current === undefined) return; const gleich = eilig.current === q; eilig.current = undefined; if (gleich && active >= 0) run(active); }, [werk]); // eslint-disable-line react-hooks/exhaustive-deps
   return (

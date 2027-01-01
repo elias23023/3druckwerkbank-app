@@ -1,15 +1,17 @@
+import { inTagen } from './lib/termin';
 import { create } from 'zustand';
 import { persist, type PersistStorage } from 'zustand/middleware';
 import { STAGES } from './types';
 import type { Appointment, ArchiveReport, Device, DeviceKind, EnergyEntry, HistoryEvent, HistoryType, Milestone, PersistedState, PrintJob, PrintPart, Project, Settings, ShoppingItem, Spool, Task, Version, VersionStatus, WeatherCache, MaintenanceItem } from './types';
 import { makeSeed, makeEmptySeed, DEFAULT_SETTINGS, NO_PLACE } from './seed';
 import { isDemo, storageName } from './lib/workspace';
-import { id, nowIso, clamp, fmtGrams, mehr, resultLabel } from './lib/format';
+import { id, nowIso, clamp, datumLesen, fmtGrams, mehr, resultLabel } from './lib/format';
 import { davonHier, flicken } from './lib/dateiadressen';
 import { projektBedarf } from './lib/bedarf';
 import { aufMorgen, hake, hakenHinweis, wartungHinweis } from './lib/heuteplan';
-import { aufgabeNachDruck, bewegungBeimStart, bewegungNachDruck, druckEnde, bleibendeEntwuerfe, entwuerfeZurueck, projektbilanz, verlaufszeile, zurueckNach, type Bewegung } from './lib/buchung';
+import { aufgabeNachDruck, bewegungBeimStart, bewegungNachDruck, druckEnde, bleibendeEntwuerfe, entwuerfeZurueck, projektbilanz, verlaufszeile, zeilentitel, zurueckNach, type Bewegung } from './lib/buchung';
 import { abgebucht, beendet, buche, korrigiert, mitWechsel, nachgetragen, wechselVorschlag, type Buchungszusatz, type Druckangaben, type Nachtrag, type Verbrauch } from './lib/druckbuchung.ts';
+import { verschoben } from './lib/reihe';
 import { jetzigeTeile, mitTeilen, nutztRolle, rollenVon, teileLesen, teileVon } from './lib/druckteile.ts';
 import { gruendeLesen } from './lib/druckgrund.ts';
 import { geplantGestartet, stummLesen, type Meldedruck } from './lib/unbekannterDruck.ts';
@@ -32,7 +34,7 @@ export type SheetKind =
   | { kind: 'projektForm'; projectId?: string; /** words already typed in „Neu“: the name of a new one */ titel?: string }
   | { kind: 'spule'; spoolId?: string; /** a new spool for this slot of an AMS */ fach?: { deviceId: string; index: number } }
   | { kind: 'fach'; deviceId: string; index: number }   // choose the spool of one slot from coloured tiles (src/ui/Fachwahl.tsx)
-  | { kind: 'geraet'; deviceId: string }
+  | { kind: 'geraet'; deviceId: string; /** opens there, not on the part it would choose itself (src/forms/GeraetSheet.tsx) */ reiter?: 'stand' }
   | { kind: 'eingang' }   // the prints that came from outside and belong to no project yet (src/forms/EingangBogen.tsx)
   | { kind: 'geraetForm'; deviceId?: string; deviceKind?: DeviceKind; projectId?: string; returnTo?: 'geraete' | 'werkzeuge' }
   | { kind: 'geraete'; tab?: 'geraete' | 'werkzeuge' }
@@ -143,31 +145,36 @@ const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback
  *  every object nobody knows (one such value from another member stopped the page of that project in everybody's browser). */
 const teil = <T extends object>(o: T, texte: string[], behalte: string[] = []): T => (Object.entries(o).some(([k, v]) => (texte.includes(k) ? v !== undefined && typeof v !== 'string' : v !== null && typeof v === 'object' && !behalte.includes(k)))
   ? Object.fromEntries(Object.entries(o).filter(([k, v]) => (texte.includes(k) ? typeof v === 'string' : v === null || typeof v !== 'object' || behalte.includes(k)))) as T : o);
+/** A number one can reckon with. Beyond every real amount (also of milliseconds) it is none: one print with 1e308 g made „€ ∞“ of every sum it stands in. */
+const istZahl = (v: unknown): v is number => typeof v === 'number' && Math.abs(v) <= 1e15;
 /** The optional fields of an entry by their type: one of the wrong type goes (an object as `openedAt` broke the sheet of that spool, one as `price` made NaN of the costs). An entry without a fault stays the same object. */
-const passend = <T extends object>(o: T, f: { text?: readonly string[]; zahl?: readonly string[]; wahr?: readonly string[] }): T => {
+const passend = <T extends object>(o: T, f: { text?: readonly string[]; zahl?: readonly string[]; wahr?: readonly string[]; /** a day or a moment ('' is none) */ zeit?: readonly string[] }): T => {
   let neu: Record<string, unknown> | undefined; const alt = o as Record<string, unknown>;
   const pruefe = (keys: readonly string[] | undefined, gut: (v: unknown) => boolean) => { for (const k of keys ?? []) if (alt[k] !== undefined && !gut(alt[k])) delete (neu ??= { ...alt })[k]; };
-  pruefe(f.text, (v) => typeof v === 'string'); pruefe(f.zahl, (v) => typeof v === 'number' && Number.isFinite(v)); pruefe(f.wahr, (v) => typeof v === 'boolean');
+  pruefe(f.text, (v) => typeof v === 'string'); pruefe(f.zahl, istZahl); pruefe(f.wahr, (v) => typeof v === 'boolean'); pruefe(f.zeit, (v) => v === '' || !!datumLesen(v));
   return (neu ?? o) as T;
 };
 const FELDER = {
-  print: { text: ['projectId', 'versionId', 'printerId', 'spoolId', 'kind', 'status', 'startedAt', 'finishedAt', 'waitReason', 'bookedAt', 'takenAt'], zahl: ['gramsUsed'], wahr: ['booked', 'resultDue', 'imported', 'ignored'] },
-  projekt: { text: ['plannedStart', 'plannedEnd', 'archivedAt', 'deletedAt', 'templateOf', 'difficultyReason'], zahl: ['priority', 'difficulty', 'plannedHours'], wahr: ['isTemplate', 'progressManual'] },
-  aufgabe: { text: ['projectId', 'deviceId', 'kind', 'createdAt', 'due', 'doneAt', 'driedBefore'], wahr: ['done', 'skipped'] },
-  rolle: { text: ['openedAt', 'lastDriedAt', 'emptiedAt', 'profile', 'notes', 'bambuUid', 'weighedAt', 'drawnAt', 'heldAt'], zahl: ['price'] },
+  print: { text: ['projectId', 'versionId', 'printerId', 'spoolId', 'kind', 'status', 'waitReason'], zeit: ['startedAt', 'finishedAt', 'bookedAt', 'takenAt'], zahl: ['gramsUsed'], wahr: ['booked', 'resultDue', 'imported', 'ignored'] },
+  projekt: { text: ['archivedAt', 'deletedAt', 'templateOf', 'difficultyReason'], zeit: ['plannedStart', 'plannedEnd'], zahl: ['priority', 'difficulty', 'plannedHours'], wahr: ['isTemplate', 'progressManual'] },
+  aufgabe: { text: ['projectId', 'deviceId', 'kind'], zeit: ['createdAt', 'due', 'doneAt', 'driedBefore'], wahr: ['done', 'skipped'] },
+  rolle: { text: ['emptiedAt', 'profile', 'notes', 'bambuUid'], zeit: ['openedAt', 'lastDriedAt', 'weighedAt', 'drawnAt', 'heldAt'], zahl: ['price'] },
   einkauf: { text: ['projectId'], zahl: ['price'], wahr: ['done', 'auto'] },
   strom: { text: ['at', 'projectId', 'source', 'note'], zahl: ['wh', 'pricePerKwh'] },
+  einstellung: { text: ['userName', 'defaultPrinterId'], zahl: ['pvKwp', 'pricePerKwh', 'printerWatts', 'parallax'], wahr: ['showQuote', 'bambuSpoolSync'] },
 } as const;
 const worte = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const opt = (v: unknown) => (typeof v === 'string' ? v : undefined);
 const oneOf = <T extends string>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
 const DEVICE_STATES = ['bereit', 'druckt', 'wartung', 'offline', 'trocknet', 'verfügbar', 'im Einsatz', 'fehlt'];
 const DRUCKSTAENDE: readonly string[] = ['geplant', 'wartend', 'läuft', 'fertig', 'fehlgeschlagen', 'abgebrochen'];
-/** A moment a page can write down: anything else goes (a date out of the calendar stopped every page that drew it). */
-const zeitpunkt = (v: string | undefined) => (v !== undefined && Number.isFinite(Date.parse(v)) ? v : undefined);
+/** A date that says more than when: with one, a project lies in the archive or in the bin, a spool is put away. That stays true when the date itself is none that can be drawn. */
+const seit = (v: string | undefined, sonst: string | undefined) => (v ? datumLesen(v) ?? sonst : v);
+/** The date of an entry that is shown with one: '' (read "–") where there is none to draw. A missing one stays missing, or every old entry would count as changed here. */
+const am = (v: unknown) => (v === undefined ? undefined : datumLesen(v) ?? '') as string;
 /** More hours than any printer has: 100 years. */
 const STUNDEN_HOECHSTENS = 876_000;
-const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+const num = (v: unknown, fallback = 0) => (istZahl(v) ? v : fallback);
 /** Bilder nur als eingebettete Bilddaten: eine fremde Adresse würde beim Anzeigen von jedem Browser abgerufen. */
 const IMAGE_DATA = /^data:image\/(jpeg|png|webp|gif|avif);base64,/;
 const FILE_URL = /^\/api\/files\/[a-f0-9]{32}$/; // Datei auf dem eigenen Server
@@ -189,6 +196,8 @@ const hexColor = (v: unknown, fallback: string) => (typeof v === 'string' && HEX
 // filters drop it, the four others are the user's own notes and get a new id instead.
 const okId = (v: unknown): v is string => typeof v === 'string' && v.length >= 1 && v.length <= 80;
 const withId = <T extends { id: string }>(list: T[], prefix: string): T[] => list.map((x) => (okId(x.id) ? x : { ...x, id: id(prefix) }));
+/** The parts of a project (a line of its history, a version …) without an id get one from their project and place, so every browser of the workshop gives the same: a made-up one would be another entry for each of them when two people's changes are merged. */
+const teilId = <T extends { id: string }>(list: T[], prefix: string): T[] => list.map((x, i) => (typeof x.id === 'string' && x.id ? x : { ...x, id: `${prefix}${i}` }));
 // The place of the weather: a full one (name and both coordinates) stays as it is, anything else is "no place chosen" - never a name with made-up coordinates.
 const place = (v: unknown): Settings['location'] => { const l = (v && typeof v === 'object' ? v : {}) as Partial<Settings['location']>; return typeof l.name === 'string' && l.name.trim() !== '' && typeof l.lat === 'number' && Number.isFinite(l.lat) && typeof l.lon === 'number' && Number.isFinite(l.lon) ? { name: l.name, lat: l.lat, lon: l.lon, tz: str(l.tz) } : NO_PLACE; };
 const DEFAULT_ISLAND: Project['island'] = { kind: 'bibliothek', libraryId: 'werkstatt', frame: { ratio: 'quer', offsetX: 0, offsetY: 0, zoom: 1, style: 'holz' } };
@@ -199,23 +208,23 @@ export function normalizeState(j: Partial<PersistedState> | null | undefined, /*
   const alleGeraete = arr<Device>(geraete ?? o.devices), altorte = slottexte(alleGeraete.map((d) => ({ name: str(d.name, 'Gerät'), slots: slotsLesen(d.slots) }))), wolke = alleGeraete.some((d) => !!opt(d.bambuId));
   const projects = arr<Project>(o.projects).filter((p) => okId(p.id)).map((p) => passend(p, FELDER.projekt)).map((p) => ({
     ...p, priority: p.priority ?? 2, difficulty: p.difficulty ?? 2, name: str(p.name, 'Ohne Namen'), description: str(p.description), type: str(p.type, 'Sonstiges / Universal'), areas: arr<string>(undefined).concat(Array.isArray(p.areas) ? p.areas.filter((x) => typeof x === 'string') : []), tags: Array.isArray(p.tags) ? p.tags.filter((x) => typeof x === 'string') : [],
-    stage: (STAGES.includes(p.stage) ? p.stage : 'Idee') as Project['stage'], progress: clamp(num(p.progress), 0, 100), favorite: !!p.favorite, createdAt: str(p.createdAt, nowIso()), updatedAt: str(p.updatedAt, nowIso()),
+    stage: (STAGES.includes(p.stage) ? p.stage : 'Idee') as Project['stage'], progress: clamp(num(p.progress), 0, 100), favorite: !!p.favorite, createdAt: datumLesen(p.createdAt) ?? datumLesen(p.updatedAt) ?? nowIso(), updatedAt: datumLesen(p.updatedAt) ?? datumLesen(p.createdAt) ?? nowIso(), archivedAt: seit(p.archivedAt, datumLesen(p.updatedAt) ?? datumLesen(p.createdAt) ?? nowIso()), deletedAt: seit(p.deletedAt, datumLesen(p.updatedAt) ?? datumLesen(p.createdAt) ?? nowIso()),
     island: p.island && typeof p.island === 'object' && typeof p.island.libraryId === 'string' ? { ...DEFAULT_ISLAND, ...p.island, photoDataUrl: imageData(p.island.photoDataUrl), kind: (p.island.kind === 'eigenes' && imageData(p.island.photoDataUrl) ? 'eigenes' : 'bibliothek') as Project['island']['kind'], frame: { ...DEFAULT_ISLAND.frame, ...(p.island.frame ?? {}) } } : DEFAULT_ISLAND,
-    milestones: arr<Milestone>(p.milestones).map((m) => ({ ...teil(m, []), title: str(m.title, 'Meilenstein') })), versions: arr<Version>(p.versions).map((v) => ({ ...teil(v, ['notes', 'dims', 'material', 'settings', 'status', 'createdAt'], ['changes']), label: str(v.label, 'Version'), changes: worte(v.changes) })), files: arr<Project['files'][number]>(p.files).map((f) => ({ ...teil(f, ['kind', 'createdAt']), name: str(f.name, 'Datei'), dataUrl: imageData(f.dataUrl), url: fileUrl(f.url), geschnitten: (f.geschnitten as unknown) === true || undefined })), notes: str(p.notes), experiences: Array.isArray(p.experiences) ? p.experiences.filter((x) => typeof x === 'string') : [],
-    history: arr<HistoryEvent>(p.history).map((h) => ({ ...teil(h, ['at', 'type', 'detail']), title: str(h.title, 'Eintrag') })), requiredSpools: arr<{ spoolId: string; grams: number }>(p.requiredSpools).map((r) => teil(r, ['spoolId'])), toolIds: Array.isArray(p.toolIds) ? p.toolIds.filter((x) => typeof x === 'string') : undefined,
+    milestones: teilId(arr<Milestone>(p.milestones), `${p.id}-ms`).map((m) => ({ ...teil(m, []), title: str(m.title, 'Meilenstein') })), versions: teilId(arr<Version>(p.versions), `${p.id}-v`).map((v) => ({ ...teil(v, ['notes', 'dims', 'material', 'settings', 'status', 'createdAt'], ['changes']), createdAt: am(v.createdAt), label: str(v.label, 'Version'), changes: worte(v.changes) })), files: teilId(arr<Project['files'][number]>(p.files), `${p.id}-f`).map((f) => ({ ...teil(f, ['kind', 'createdAt']), createdAt: am(f.createdAt), name: str(f.name, 'Datei'), dataUrl: imageData(f.dataUrl), url: fileUrl(f.url), size: num(f.size, -1) >= 0 ? f.size : undefined, geschnitten: (f.geschnitten as unknown) === true || undefined })), notes: str(p.notes), experiences: Array.isArray(p.experiences) ? p.experiences.filter((x) => typeof x === 'string') : [],
+    history: teilId(arr<HistoryEvent>(p.history), `${p.id}-h`).map((h) => ({ ...teil(h, ['at', 'type', 'detail']), at: am(h.at), title: str(h.title, 'Eintrag') })), requiredSpools: arr<{ spoolId: string; grams: number }>(p.requiredSpools).map((r) => ({ ...teil(r, ['spoolId']), grams: Math.max(0, num(r.grams)) })), toolIds: Array.isArray(p.toolIds) ? p.toolIds.filter((x) => typeof x === 'string') : undefined,
     modelUrl: httpUrl(p.modelUrl), modelLicence: typeof p.modelLicence === 'string' && p.modelLicence.trim() ? p.modelLicence.slice(0, 200) : undefined,
     beforeArchive: p.beforeArchive && typeof p.beforeArchive === 'object' && STAGES.includes(p.beforeArchive.stage) && p.beforeArchive.stage !== 'Abgeschlossen' ? { stage: p.beforeArchive.stage, progress: clamp(num(p.beforeArchive.progress), 0, 100) } : undefined,
   }));
-  const devices = arr<Device>(o.devices).filter((d) => okId(d.id)).map((d) => ({ ...passend(d, { text: ['hoursSetAt'] }), name: str(d.name, 'Gerät'), model: str(d.model), location: str(d.location), kind: (['drucker', 'ams', 'trockner', 'werkzeug'].includes(d.kind) ? d.kind : 'werkzeug') as DeviceKind, status: (DEVICE_STATES.includes(d.status) ? d.status : ['drucker', 'ams', 'trockner'].includes(d.kind) ? 'bereit' : 'verfügbar') as Device['status'], nozzle: opt(d.nozzle), notes: opt(d.notes), parentId: opt(d.parentId), bambuId: opt(d.bambuId), wattage: typeof d.wattage === 'number' && Number.isFinite(d.wattage) && d.wattage >= 0 ? d.wattage : undefined, hoursTotal: clamp(num(d.hoursTotal), 0, STUNDEN_HOECHSTENS), maintenance: arr<Device['maintenance'][number]>(d.maintenance).filter((m) => typeof m.id === 'string').map((m) => ({ ...m, title: str(m.title, 'Wartung'), due: typeof m.due === 'string' ? m.due : new Date().toISOString(), done: !!m.done, note: typeof m.note === 'string' ? m.note.slice(0, 200) : undefined, url: httpUrl(m.url), everyDays: typeof m.everyDays === 'number' && m.everyDays > 0 && m.everyDays < 3660 ? Math.round(m.everyDays) : undefined })), maintenanceUrl: httpUrl(d.maintenanceUrl), slots: slotsLesen(d.slots) }));
-  const spools = arr<Spool>(o.spools).filter((x) => okId(x.id)).map((x) => passend(x, FELDER.rolle)).map((x) => ({ ...x, label: str(x.label, 'Rolle'), material: str(x.material, 'PLA'), brand: str(x.brand), colorName: str(x.colorName), colorHex: hexColor(x.colorHex, '#888888'), tray: undefined, ...ortLesen(str(x.location), opt(x.tray)?.slice(0, 80) || undefined, { slots: altorte, bambu: wolke || !!opt(x.bambuUid) }), reorderUrl: linktext(x.reorderUrl), price: x.price !== undefined && x.price >= 0 ? x.price : undefined, initialGrams: Math.max(1, num(x.initialGrams, 1000)), remainingGrams: Math.max(0, num(x.remainingGrams)), reservedGrams: Math.max(0, num(x.reservedGrams)),
-    ...(x.handBookings === undefined ? {} : { handBookings: arr<NonNullable<Spool['handBookings']>[number]>(x.handBookings).filter((b) => b && okId(b.id) && typeof b.at === 'string' && num(b.grams) > 0).map((b) => ({ id: b.id, at: b.at, grams: b.grams, ...(typeof b.note === 'string' && b.note ? { note: b.note } : {}) })) }) }));
-  const prints = arr<PrintJob>(o.prints).filter((x) => okId(x.id)).map((x) => passend(x, FELDER.print)).map((x) => ({ ...x, printerId: x.printerId ?? '', kind: x.kind ?? 'final', status: DRUCKSTAENDE.includes(x.status) ? x.status : x.finishedAt ? 'fertig' as const : 'wartend' as const, name: str(x.name, 'Druck'), estimatedMinutes: clamp(num(x.estimatedMinutes, 60), 1, DAUER_HOECHSTENS), startedAt: zeitpunkt(x.startedAt), finishedAt: zeitpunkt(x.finishedAt), gramsPlanned: Math.max(0, num(x.gramsPlanned)), queueOrder: num(x.queueOrder), result: x.result && ['erfolg', 'fehldruck', 'nacharbeit'].includes(x.result) ? x.result : undefined, material: typeof x.material === 'string' && x.material ? x.material.slice(0, 60) : undefined, eurPerKg: typeof x.eurPerKg === 'number' && Number.isFinite(x.eurPerKg) && x.eurPerKg >= 0 ? x.eurPerKg : undefined, watts: typeof x.watts === 'number' && Number.isFinite(x.watts) && x.watts > 0 ? x.watts : undefined, notes: opt(x.notes), parts: teileLesen(x.parts), reasons: gruendeLesen(x.reasons), moved: bewegt(x.moved) }));
+  const devices = arr<Device>(o.devices).filter((d) => okId(d.id)).map((d) => ({ ...passend(d, { zeit: ['hoursSetAt'] }), name: str(d.name, 'Gerät'), model: str(d.model), location: str(d.location), kind: (['drucker', 'ams', 'trockner', 'werkzeug'].includes(d.kind) ? d.kind : 'werkzeug') as DeviceKind, status: (DEVICE_STATES.includes(d.status) ? d.status : ['drucker', 'ams', 'trockner'].includes(d.kind) ? 'bereit' : 'verfügbar') as Device['status'], nozzle: opt(d.nozzle), notes: opt(d.notes), parentId: opt(d.parentId), bambuId: opt(d.bambuId), wattage: typeof d.wattage === 'number' && d.wattage >= 0 && d.wattage <= 100_000 ? d.wattage : undefined, hoursTotal: clamp(num(d.hoursTotal), 0, STUNDEN_HOECHSTENS), maintenance: arr<Device['maintenance'][number]>(d.maintenance).filter((m) => typeof m.id === 'string').map((m) => ({ ...m, title: str(m.title, 'Wartung'), due: datumLesen(m.due) ?? nowIso(), done: !!m.done, doneAt: datumLesen(m.doneAt), note: typeof m.note === 'string' ? m.note.slice(0, 200) : undefined, url: httpUrl(m.url), everyDays: typeof m.everyDays === 'number' && m.everyDays > 0 && m.everyDays < 3660 ? Math.round(m.everyDays) : undefined })), maintenanceUrl: httpUrl(d.maintenanceUrl), slots: slotsLesen(d.slots) }));
+  const spools = arr<Spool>(o.spools).filter((x) => okId(x.id)).map((x) => passend(x, FELDER.rolle)).map((x) => ({ ...x, label: str(x.label, 'Rolle'), material: str(x.material, 'PLA'), brand: str(x.brand), colorName: str(x.colorName), colorHex: hexColor(x.colorHex, '#888888'), emptiedAt: seit(x.emptiedAt, x.drawnAt || x.weighedAt || x.openedAt || nowIso()), tray: undefined, ...ortLesen(str(x.location), opt(x.tray)?.slice(0, 80) || undefined, { slots: altorte, bambu: wolke || !!opt(x.bambuUid) }), reorderUrl: linktext(x.reorderUrl), price: x.price !== undefined && x.price >= 0 ? x.price : undefined, initialGrams: Math.max(1, num(x.initialGrams, 1000)), remainingGrams: Math.max(0, num(x.remainingGrams)), reservedGrams: Math.max(0, num(x.reservedGrams)),
+    ...(x.handBookings === undefined ? {} : { handBookings: arr<NonNullable<Spool['handBookings']>[number]>(x.handBookings).filter((b) => b && okId(b.id) && typeof b.at === 'string' && num(b.grams) > 0).map((b) => ({ id: b.id, at: am(b.at), grams: b.grams, ...(typeof b.note === 'string' && b.note ? { note: b.note } : {}) })) }) }));
+  const prints = arr<PrintJob>(o.prints).filter((x) => okId(x.id)).map((x) => passend(x, FELDER.print)).map((x) => ({ ...x, printerId: x.printerId ?? '', kind: x.kind ?? 'final', status: DRUCKSTAENDE.includes(x.status) ? x.status : x.finishedAt ? 'fertig' as const : 'wartend' as const, name: str(x.name, 'Druck'), estimatedMinutes: clamp(num(x.estimatedMinutes, 60), 1, DAUER_HOECHSTENS), gramsPlanned: Math.max(0, num(x.gramsPlanned)), queueOrder: num(x.queueOrder), result: x.result && ['erfolg', 'fehldruck', 'nacharbeit'].includes(x.result) ? x.result : undefined, material: typeof x.material === 'string' && x.material ? x.material.slice(0, 60) : undefined, eurPerKg: istZahl(x.eurPerKg) && x.eurPerKg >= 0 ? x.eurPerKg : undefined, watts: istZahl(x.watts) && x.watts > 0 ? x.watts : undefined, notes: opt(x.notes), parts: teileLesen(x.parts), reasons: gruendeLesen(x.reasons), moved: bewegt(x.moved) }));
   return {
     version: 1, seededAt: typeof o.seededAt === 'string' ? o.seededAt : undefined, projects, devices, spools, prints,
     tasks: arr<Task>(o.tasks).filter((t) => okId(t.id)).map((t) => passend(t, FELDER.aufgabe)).map((t) => ({ ...t, done: !!t.done, title: str(t.title, 'Aufgabe'), order: num(t.order), kind: t.kind ?? 'allgemein', spoolId: typeof t.spoolId === 'string' ? t.spoolId : undefined })),
-    reports: withId(arr<ArchiveReport>(o.reports), 'r').map((r) => ({ ...teil(r, ['result', 'completedAt', 'projectId'], ['lessons', 'versionsUsed']), result: str(r.result), printsTotal: num(r.printsTotal), printsFailed: num(r.printsFailed), gramsUsed: num(r.gramsUsed), hours: num(r.hours), costEur: num(r.costEur), lessons: worte(r.lessons), versionsUsed: worte(r.versionsUsed) })),
-    appointments: withId(arr<PersistedState['appointments'][number]>(o.appointments).filter((a) => typeof a.at === 'string'), 'a').map((a) => ({ ...a, title: str(a.title, 'Termin'), kind: a.kind === 'erinnerung' ? 'erinnerung' as const : 'termin' as const, allDay: a.allDay === true ? true : undefined, projectId: opt(a.projectId), doneAt: opt(a.doneAt) })), shopping: withId(arr<ShoppingItem>(o.shopping), 'sh').map((x) => passend(x, FELDER.einkauf)).map((x) => ({ ...x, done: !!x.done, doneAt: opt(x.doneAt), title: str(x.title, 'Eintrag'), qty: str(x.qty, '1'), url: httpUrl(x.url), spoolId: typeof x.spoolId === 'string' ? x.spoolId : undefined })),
-    settings: { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? o.settings : {}), location: place(o.settings?.location), theme: oneOf(o.settings?.theme, ['auto', 'hell', 'dunkel'], DEFAULT_SETTINGS.theme), motion: oneOf(o.settings?.motion, ['auto', 'reduziert', 'voll'], DEFAULT_SETTINGS.motion), season: oneOf<NonNullable<Settings['season']>>(o.settings?.season, ['auto', 'fruehling', 'sommer', 'herbst', 'winter'], 'auto'), firstStepsHidden: o.settings?.firstStepsHidden === true ? true : undefined, bambuStumm: stummLesen(o.settings?.bambuStumm) }, energy: withId(arr<EnergyEntry>(o.energy), 'e').map((x) => passend(x, FELDER.strom)).filter((x) => x.at !== undefined && x.wh !== undefined).map((x) => (x.pricePerKwh === undefined || !x.source ? { ...x, pricePerKwh: x.pricePerKwh ?? DEFAULT_SETTINGS.pricePerKwh, source: x.source ?? 'messung' } : x)),
+    reports: withId(arr<ArchiveReport>(o.reports), 'r').map((r) => ({ ...teil(r, ['result', 'completedAt', 'projectId'], ['lessons', 'versionsUsed']), completedAt: am(r.completedAt), result: str(r.result), printsTotal: num(r.printsTotal), printsFailed: num(r.printsFailed), gramsUsed: num(r.gramsUsed), hours: num(r.hours), costEur: num(r.costEur), lessons: worte(r.lessons), versionsUsed: worte(r.versionsUsed) })),
+    appointments: withId(arr<PersistedState['appointments'][number]>(o.appointments).filter((a) => typeof a.at === 'string'), 'a').map((a) => ({ ...a, at: am(a.at), title: str(a.title, 'Termin'), kind: a.kind === 'erinnerung' ? 'erinnerung' as const : 'termin' as const, allDay: a.allDay === true ? true : undefined, projectId: opt(a.projectId), doneAt: datumLesen(a.doneAt) })), shopping: withId(arr<ShoppingItem>(o.shopping), 'sh').map((x) => passend(x, FELDER.einkauf)).map((x) => ({ ...x, done: !!x.done, doneAt: datumLesen(x.doneAt), title: str(x.title, 'Eintrag'), qty: str(x.qty, '1'), url: httpUrl(x.url), spoolId: typeof x.spoolId === 'string' ? x.spoolId : undefined })),
+    settings: { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? passend(o.settings, FELDER.einstellung) : {}), preferredMaterials: worte(o.settings?.preferredMaterials), parallax: clamp(num(o.settings?.parallax, 1), 0, 1.5), notifications: oneOf<NonNullable<Settings['notifications']>>(o.settings?.notifications, ['alle', 'wichtig', 'aus'], 'alle'), location: place(o.settings?.location), theme: oneOf(o.settings?.theme, ['auto', 'hell', 'dunkel'], DEFAULT_SETTINGS.theme), motion: oneOf(o.settings?.motion, ['auto', 'reduziert', 'voll'], DEFAULT_SETTINGS.motion), season: oneOf<NonNullable<Settings['season']>>(o.settings?.season, ['auto', 'fruehling', 'sommer', 'herbst', 'winter'], 'auto'), firstStepsHidden: o.settings?.firstStepsHidden === true ? true : undefined, bambuStumm: stummLesen(o.settings?.bambuStumm) }, energy: withId(arr<EnergyEntry>(o.energy), 'e').map((x) => passend(x, FELDER.strom)).filter((x) => x.at !== undefined && x.wh !== undefined).map((x) => (datumLesen(x.at) ? x : { ...x, at: '' })).map((x) => (x.pricePerKwh === undefined || !x.source ? { ...x, pricePerKwh: x.pricePerKwh ?? DEFAULT_SETTINGS.pricePerKwh, source: x.source ?? 'messung' } : x)),
   };
 }
 
@@ -265,7 +274,7 @@ const speicher = werkstattSpeicher({
   // a full storage never stops the action that runs: it is said, with the way to what helps (Einstellungen, „Speicher“)
   result: (ok) => {
     storeWriteFailed = !ok; if (ok || Date.now() - quotaWarned <= 60_000) return; quotaWarned = Date.now();
-    setTimeout(() => { const n = offer('Speicher des Browsers ist voll: Neues geht beim Schließen verloren.', 'Was tun?', () => { dropNotice(n); useStore.getState().openSheet({ kind: 'einstellungen', focus: 'speicher' }); }); }, 0);
+    setTimeout(() => { const n = offer(ohneAbgleich() ? 'Speicher des Browsers ist voll: Neues geht beim Schließen verloren.' : 'Deine Werkstatt liegt im Konto. Für die Kopie ohne Netz ist in diesem Browser kein Platz.', 'Was tun?', () => { dropNotice(n); useStore.getState().openSheet({ kind: 'einstellungen', focus: 'speicher' }); }); }, 0);
   },
   ...fensterRegeln,
   fremd: (text) => anderesFenster(text),
@@ -320,7 +329,7 @@ export const useStore = create<Store>()(
           const zeilen = [...(zurueckAuf ? [`Station: ${m.to}`] : []), ...p.milestones.filter((x) => ids.has(x.id)).map((x) => `Meilenstein erreicht: ${x.title}`)];
           const history = p.history.filter((h) => { const i = zeilen.indexOf(h.title); if (i >= 0) zeilen.splice(i, 1); return i < 0; });
           return { ...np, history, progress: p.progressManual || !ids.size ? p.progress : suggestedProgress(np) }; }); };
-      const druckZeile = (p: PrintJob) => (h: HistoryEvent) => h.title === verlaufszeile(p).title && Math.abs(Date.parse(h.at) - Date.parse(p.finishedAt ?? '')) < 5000;
+      const druckZeile = (p: PrintJob) => (h: HistoryEvent) => zeilentitel(h.title) === verlaufszeile(p).title && Math.abs(Date.parse(h.at) - Date.parse(p.finishedAt ?? '')) < 5000;
       const offeneAufgabe = (p: PrintJob) => { const a = aufgabeNachDruck(p) ?? aufgabeNachDruck({ ...p, reasons: undefined }); return (t: Task) => !!a && t.projectId === p.projectId && !t.done && !t.skipped && t.title === a.title; };
       /** What a result leaves in the project of the print: the line with the END of the print, not of the booking (the diary pairs the two by that time), the task, the step forward. */
       const nachErgebnis = (pr: PrintJob) => {
@@ -438,7 +447,7 @@ export const useStore = create<Store>()(
             }
             set((s) => ({ ...normalizeState(j), ui: { ...s.ui, sheet: undefined, drafts: bleibendeEntwuerfe(s.ui.drafts) } }));
             return { ok: true };
-          } catch (e) { return { ok: false, error: e instanceof SyntaxError ? 'Die Datei ist kein gültiges JSON.' : (e as Error).message }; }
+          } catch (e) { return { ok: false, error: e instanceof SyntaxError ? 'Die Datei lässt sich nicht lesen. Ist es eine Sicherung der 3Druckwerkbank?' : (e as Error).message }; }
         },
 
         upsertProject: (p) => set((s) => {
@@ -483,7 +492,7 @@ export const useStore = create<Store>()(
         toggleFavorite: (pid) => updProject(pid, (p) => ({ ...p, favorite: !p.favorite })),
         setProgress: (pid, progress, manual = true) => updProject(pid, (p) => ({ ...p, progress: clamp(Math.round(progress), 0, 100), progressManual: manual })),
         // (an archived project keeps „Abgeschlossen“ until it is opened again: reopenProject)
-        setStage: (pid, stage) => { if (get().projects.some((p) => p.id === pid && p.archivedAt)) return; updProject(pid, (p) => ({ ...p, stage, history: [ev('entscheidung', `Station: ${stage}`), ...p.history] })); },
+        setStage: (pid, stage) => { if (get().projects.some((p) => p.id === pid && (p.archivedAt || p.stage === stage))) return; updProject(pid, (p) => ({ ...p, stage, history: [ev('entscheidung', `Station: ${stage}`), ...p.history] })); },
         addHistory: (pid, type, title, detail, draftKey) => set((s) => {
           const project = s.projects.find(p => p.id === pid);
           if (!project) return s;
@@ -554,7 +563,7 @@ export const useStore = create<Store>()(
         },
         projectFromTemplate: (pid) => {
           const src = get().projects.find((p) => p.id === pid); if (!src) return ''; const nid = id('p');
-          const copy: Project = { ...src, id: nid, name: `${src.name} – neu`, favorite: false, isTemplate: false, deletedAt: undefined, plannedStart: undefined, plannedEnd: undefined, createdAt: nowIso(), updatedAt: nowIso(), archivedAt: undefined, beforeArchive: undefined, stage: 'Idee', progress: 0, progressManual: false, templateOf: src.id,
+          const copy: Project = { ...src, id: nid, name: `${src.name} (neu)`, favorite: false, isTemplate: false, deletedAt: undefined, plannedStart: undefined, plannedEnd: undefined, createdAt: nowIso(), updatedAt: nowIso(), archivedAt: undefined, beforeArchive: undefined, stage: 'Idee', progress: 0, progressManual: false, templateOf: src.id,
             milestones: src.milestones.map((m) => ({ ...m, id: id('ms'), done: false, skipped: false })), versions: [], files: [], notes: src.notes, experiences: [], history: [ev('angelegt', `Aus Vorlage „${src.name}“ angelegt`)], requiredSpools: [] };
           set((s) => ({ projects: [copy, ...s.projects] })); get().toast('Neues Projekt aus Vorlage angelegt'); return nid;
         },
@@ -656,9 +665,7 @@ export const useStore = create<Store>()(
           setzeDruck(p, mitWechsel(p, von, to, genutzt, now)); return { ok: true, id: prid };
         },
         movePrint: (prid, dir) => set((s) => {
-          const q = s.prints.filter((p) => p.status === 'wartend').sort((a, b) => a.queueOrder - b.queueOrder); const i = q.findIndex((p) => p.id === prid); const j = i + dir;
-          if (i < 0 || j < 0 || j >= q.length) return {}; [q[i], q[j]] = [q[j], q[i]];
-          const orders = new Map(q.map((p, k) => [p.id, k]));
+          const orders = verschoben(s.prints, prid, dir); if (!orders) return {};   // (past the next one on its printer or its spool, src/lib/reihe.ts)
           return { prints: s.prints.map((p) => (orders.has(p.id) ? { ...p, queueOrder: orders.get(p.id)! } : p)) };
         }),
         // A running print that is cancelled has used filament and printer time: the grams the user confirms leave the spool, the
@@ -763,7 +770,7 @@ export const useStore = create<Store>()(
         toggleMaintenance: (deviceId, mid) => updDevice(deviceId, (d) => {
           const m = d.maintenance.find((x) => x.id === mid); if (!m) return d; const now = new Date();
           if (!m.done) {
-            const next: MaintenanceItem[] = m.everyDays && m.everyDays > 0 && !d.maintenance.some((x) => x.from === m.id) ? [{ id: id('m'), title: m.title, due: new Date(now.getTime() + m.everyDays * 86400_000).toISOString(), done: false, url: m.url, everyDays: m.everyDays, note: m.note, from: m.id }] : [];
+            const next: MaintenanceItem[] = m.everyDays && m.everyDays > 0 && !d.maintenance.some((x) => x.from === m.id) ? [{ id: id('m'), title: m.title, due: inTagen(m.everyDays, now), done: false, url: m.url, everyDays: m.everyDays, note: m.note, from: m.id }] : [];
             return { ...d, maintenance: [...d.maintenance.map((x) => (x.id === mid ? { ...x, done: true, doneAt: now.toISOString() } : x)), ...next] };
           }
           return { ...d, maintenance: d.maintenance.filter((x) => !(x.from === mid && !x.done)).map((x) => (x.id === mid ? { ...x, done: false, doneAt: undefined } : x)) };
@@ -780,6 +787,7 @@ export const useStore = create<Store>()(
       wrap('purgeProject', () => 'Projekt endgültig gelöscht');
       wrap('archiveProject', () => 'Projekt abgeschlossen und archiviert');
       wrap('reopenProject', () => 'Projekt wieder geöffnet');
+      wrap('setStage', (_pid: string, stage: string) => `Station: ${stage}`);
       wrap('duplicateProject', () => 'Kopie angelegt');   // (Runde 3) one click made a copy without a word: now the hint with „Rückgängig“
       wrap('deleteSpool', () => 'Rolle gelöscht');
       // (Runde 3, Material) a booking by hand, the start of a drying and „aufgebraucht“ can be taken back like a deletion
@@ -792,9 +800,9 @@ export const useStore = create<Store>()(
       wrap('deleteDevice', (did: string) => `„${get().devices.find((d) => d.id === did)?.name ?? 'Gerät'}“ gelöscht`);
       wrap('deleteTask', (tid: string) => `${genannt(get().tasks.find((t) => t.id === tid)?.title, 'Aufgabe')} gelöscht`);
       { const summe = (v: Verbrauch, sonst: number) => (Array.isArray(v) ? v.reduce((n: number, x: { grams: number }) => n + Math.max(0, x.grams || 0), 0) : Number.isFinite(v) && (v as number) >= 0 ? (v as number) : sonst), der = (prid: string) => get().prints.find((x) => x.id === prid);
-        wrap('cancelPrint', (prid: string, grams?: Verbrauch) => (der(prid)?.status === 'läuft' ? (summe(grams, 0) > 0 ? `Druck abgebrochen, ${fmtGrams(summe(grams, 0))} gebucht` : 'Druck abgebrochen') : 'Aus der Warteschlange entfernt'));
+        wrap('cancelPrint', (prid: string, grams?: Verbrauch) => (der(prid)?.status === 'läuft' ? (summe(grams, 0) > 0 ? `Druck abgebrochen, ${fmtGrams(summe(grams, 0))} gebucht` : 'Druck abgebrochen') : 'Aus der Reihe genommen'));
         wrap('finishPrint', (prid: string, result: string, grams?: Verbrauch) => `Gebucht: ${resultLabel(result)}, ${fmtGrams(summe(grams, der(prid)?.gramsPlanned ?? 0))}`);
-        wrap('enqueuePrint', () => 'Druck in die Warteschlange gelegt'); wrap('updatePrint', () => 'Druck geändert'); wrap('assignPrint', () => 'Druck dem Projekt zugeordnet');
+        wrap('enqueuePrint', () => 'Druck in die Reihe gelegt'); wrap('updatePrint', () => 'Druck geändert'); wrap('assignPrint', () => 'Druck dem Projekt zugeordnet');
         wrap('planAndStart', (p: Druckplan) => `Start eingetragen: ${p.name}`); wrap('correctStart', () => 'Druck geändert');
         wrap('startReported', (prid: string) => `Start eingetragen: ${der(prid)?.name ?? 'Druck'}`); wrap('muteReported', () => 'Für diesen Druck wird nicht mehr gefragt');
         wrap('switchSpool', (_prid: string, c: { to?: string }) => { const r = get().spools.find((x) => x.id === c.to); return r ? `Rolle gewechselt: ${r.label}` : 'Rolle gewechselt'; });
@@ -804,9 +812,9 @@ export const useStore = create<Store>()(
       // Only the direction that makes something leave gets the hint; taking a tick or a skip back is its own undo.
       { const tick = api.toggleTask, skip = api.skipTask, care = api.toggleMaintenance;
         api.toggleTask = (tid) => { const t = get().tasks.find((x) => x.id === tid && !x.done); return t ? undoable(hakenHinweis(t, get().spools), () => tick(tid)) : tick(tid); };
-        api.skipTask = (tid) => (get().tasks.some((t) => t.id === tid && !t.skipped) ? undoable('Aufgabe übersprungen', () => skip(tid)) : skip(tid));
+        api.skipTask = (tid) => (get().tasks.some((t) => t.id === tid && !t.skipped) ? undoable(`${genannt(get().tasks.find((t) => t.id === tid)?.title, 'Aufgabe')} übersprungen`, () => skip(tid)) : skip(tid));
         api.toggleMaintenance = (did, mid) => { const m = get().devices.find((d) => d.id === did)?.maintenance.find((x) => x.id === mid && !x.done); return m ? undoable(wartungHinweis(m.title), () => care(did, mid)) : care(did, mid); }; }
-      wrap('postponeTask', () => 'Auf morgen verschoben');
+      wrap('postponeTask', (tid: string) => `${genannt(get().tasks.find((t) => t.id === tid)?.title, 'Aufgabe')} auf morgen verschoben`);
       { const wort = (a?: Appointment) => (a?.kind === 'erinnerung' ? 'Erinnerung' : 'Termin'), der = (aid: string) => get().appointments.find((x) => x.id === aid);
         wrap('upsertTermin', (a: Appointment) => `${wort(a)} ${der(a.id) ? 'geändert' : 'eingetragen'}`);
         wrap('deleteTermin', (aid: string) => `${genannt(der(aid)?.title, 'Termin')} gelöscht`);
@@ -837,7 +845,7 @@ export const useStore = create<Store>()(
       { const tick = api.toggleShopping; api.toggleShopping = (sid) => { const it = get().shopping.find((x) => x.id === sid && !x.done); return it ? undoable(`${genannt(it.title, 'Eintrag')} besorgt`, () => tick(sid)) : tick(sid); }; }
       wrap('deleteShopping', (sid: string) => `${genannt(get().shopping.find((x) => x.id === sid)?.title, 'Eintrag')} von der Einkaufsliste entfernt`);
       wrap('deleteEnergy', () => 'Eintrag gelöscht');
-      wrap('resetDemo', () => (isDemo ? 'Demodaten zurückgesetzt' : 'Werkstatt geleert'));
+      wrap('resetDemo', () => (isDemo ? 'Beispieldaten zurückgesetzt' : 'Werkstatt geleert'));
       wrap('importJson', (_t: string, mode?: string, neu?: Map<string, string>) => { const n = mode === 'hinzufuegen' && neu ? davonHier(get(), neu) : 0; return n ? `Aus der Datei ergänzt: ${mehr(n, 'fehlende Datei', 'fehlende Dateien')}` : mode === 'hinzufuegen' ? 'Einträge aus der Datei hinzugefügt' : 'Daten importiert'; });
       return api;
     },

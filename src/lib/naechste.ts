@@ -6,6 +6,7 @@
  */
 import type { PrintJob, Project, Task } from '../types';
 import type { Ruhe, Schritt } from './naechsterSchritt';
+import { jeProjekt } from './jeProjekt.ts';
 
 type Kern = Pick<Project, 'id' | 'stage' | 'favorite' | 'createdAt' | 'milestones' | 'versions' | 'history'>;
 /** A project with its step; `ruhe` instead of `s`: no step, only the milestone that is open. */
@@ -17,12 +18,12 @@ const ms = (iso?: string) => { const t = iso ? Date.parse(iso) : NaN; return Num
 /** When something was last done for the project: a print, a ticked or written task, a version, a line of its history, at least its beginning. */
 export function letzteTat(p: Kern, tasks: readonly Task[], prints: readonly PrintJob[]): number {
   return Math.max(ms(p.createdAt), ...p.history.map((h) => ms(h.at)), ...p.versions.map((v) => ms(v.createdAt)),
-    ...prints.flatMap((x) => (x.projectId === p.id && !x.ignored ? [ms(x.startedAt), ms(x.finishedAt), ms(x.takenAt)] : [])),
-    ...tasks.flatMap((t) => (t.projectId === p.id ? [ms(t.createdAt), ms(t.doneAt)] : [])));
+    ...jeProjekt(prints, p.id).flatMap((x) => (!x.ignored ? [ms(x.startedAt), ms(x.finishedAt), ms(x.takenAt)] : [])),
+    ...jeProjekt(tasks, p.id).flatMap((t) => [ms(t.createdAt), ms(t.doneAt)]));
 }
 /** Written down and nothing more: no print, no task, no version, no milestone reached, its station still before the printing. */
 export const unberuehrt = (p: Kern, tasks: readonly Task[], prints: readonly PrintJob[]): boolean => VOR_DEM_DRUCK.has(p.stage) && !p.versions.length && !p.milestones.some((m) => m.done)
-  && !tasks.some((t) => t.projectId === p.id) && !prints.some((x) => x.projectId === p.id && !x.ignored) && !p.history.some((h) => h.type !== 'angelegt');
+  && !jeProjekt(tasks, p.id).length && !jeProjekt(prints, p.id).some((x) => !x.ignored) && !p.history.some((h) => h.type !== 'angelegt');
 
 /** `reihe`: what to say, in its order; `ideen`: the untouched ones, the newest first (say them only when `reihe` is empty). */
 export function schrittreihe<P extends Kern>(alle: readonly Vorhaben<P>[], tasks: readonly Task[], prints: readonly PrintJob[]): { reihe: Vorhaben<P>[]; ideen: Vorhaben<P>[] } {

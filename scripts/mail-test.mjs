@@ -10,7 +10,7 @@
 //     --browser   also open the reset link in Chromium, on the open site and at the gate (needs a surface built from this stand, in server/public or where --public says)
 // Needs: a running MariaDB with root access (see scripts/ws-lokal.sh). Makes and drops the database wb_mail.
 import net from 'node:net'; import http from 'node:http'; import zlib from 'node:zlib'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto';
-import { zugangFaelle } from './zugang-faelle.mjs'; import { zugangAngriffe } from './zugang-angriff.mjs'; import { zugangHaerte } from './zugang-haerte.mjs';
+import { zugangFaelle } from './zugang-faelle.mjs'; import { zugangAngriffe } from './zugang-angriff.mjs'; import { zugangHaerte } from './zugang-haerte.mjs'; import { zugangEinladung } from './zugang-einladung.mjs';
 import { spawn, execFileSync } from 'node:child_process'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -62,7 +62,7 @@ const dbPass = crypto.randomBytes(18).toString('hex'), appSecret = crypto.random
 sql(`DROP DATABASE IF EXISTS ${DB}; CREATE DATABASE ${DB} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; ` + ['127.0.0.1', 'localhost'].map((h) => `CREATE USER IF NOT EXISTS '${DB}'@'${h}' IDENTIFIED BY '${dbPass}'; ALTER USER '${DB}'@'${h}' IDENTIFIED BY '${dbPass}'; GRANT ALL ON ${DB}.* TO '${DB}'@'${h}';`).join(' '));
 fs.mkdirSync(path.join(T, 'app')); for (const f of fs.readdirSync(path.join(REPO, 'server'))) if (/\.(js|json)$/.test(f)) fs.copyFileSync(path.join(REPO, 'server', f), path.join(T, 'app', f));
 fs.symlinkSync(MODULES, path.join(T, 'app/node_modules')); const PUBLIC = path.resolve(arg('public', path.join(REPO, 'server/public'))); if (fs.existsSync(PUBLIC)) fs.symlinkSync(PUBLIC, path.join(T, 'app/public'));
-fs.writeFileSync(path.join(T, 'privat.json'), JSON.stringify({ emails: ['mara@example.com', 'gast@example.com', 'zweite@example.com'], accounts: [] }), { mode: 0o600 });
+fs.writeFileSync(path.join(T, 'privat.json'), JSON.stringify({ emails: ['mara@example.com', 'gast@example.com', 'zweite@example.com', 'neuling@example.com', 'wirtin@example.com'], accounts: [] }), { mode: 0o600 });
 const kids = [];
 function start(port, extra = {}) {
   const log = fs.openSync(path.join(T, `server-${port}.log`), 'w');
@@ -248,6 +248,7 @@ ok('nothing of Google is allowed while Google is not set up', /script-src 'self'
 // ---- devices, the second step, notes by mail, a stranger's registration (server/zugang.js) ----
 await zugangFaelle({ A, P, PORT, T, sql, ok, wait, frei, box, zettel, lies, post, link, strom, zu, SITE, appSecret, spawnServer: start, bereit, ruf, MODULES, BROWSER });
 await zugangAngriffe({ A, sql, ok, wait, frei, box, zettel, lies, post, link, MODULES }); // what somebody with the password must not be able to do
+await zugangEinladung({ A, P, PORT, DB, sql, ok, wait, frei, box, lies, post, link, stoer, SITE }); // invitations, limits, a change held open
 await zugangHaerte({ A, PORT, sql, ok, wait, frei, box, zettel, lies, post, link, MODULES, PUBLIC, stoer, spawnServer: start, spaeterPost }); // a bad day
 
 // ---- the mail server is away; a listed account that was deleted ----
@@ -256,11 +257,11 @@ start(PORT + 2, zugeklappt); start(PORT + 3, { ...zugeklappt, WERKBANK_PRIVAT: p
 const reg = async (port, email) => { const x = await ruf(port, '/api/auth/register', { email, password: PW }); return x.s + (x.j.kind ?? ''); };
 ok('mail server away: no account without a confirmed address, the same answer for known and unknown', (await reg(PORT + 2, E)) === '503no_mail' && (await reg(PORT + 2, 'neu@example.com')) === '503no_mail' && sql("SELECT COUNT(*) FROM users WHERE email='neu@example.com'") === '0');
 ok('the same on the private site: a listed address is not told apart', (await reg(PORT + 3, 'mara@example.com')) === (await reg(PORT + 3, 'fremd@example.com')));
-const bcrypt = createRequire(path.join(T, 'app/index.js'))('bcryptjs'); const LISTE = path.join(T, 'privat2.json'); fs.writeFileSync(LISTE, JSON.stringify({ emails: ['gast@example.com'], accounts: [{ email: 'gast@example.com', password_hash: bcrypt.hashSync(PW, 12) }] }));
-const gastAn = (pw) => ruf(PORT + 4, '/api/auth/login', { email: 'gast@example.com', password: pw }); const warte = async (pw) => { for (let i = 0; i < 40; i++) { const x = await gastAn(pw).catch(() => ({ s: 0 })); if (x.s === 200 || x.s === 401) return x; await wait(200); } return { s: -1 }; };
+const bcrypt = createRequire(path.join(T, 'app/index.js'))('bcryptjs'); const LISTE = path.join(T, 'privat2.json'); fs.writeFileSync(LISTE, JSON.stringify({ emails: ['kellnerin@example.com'], accounts: [{ email: 'kellnerin@example.com', password_hash: bcrypt.hashSync(PW, 12) }] }));
+const gastAn = (pw) => ruf(PORT + 4, '/api/auth/login', { email: 'kellnerin@example.com', password: pw }); const warte = async (pw) => { for (let i = 0; i < 40; i++) { const x = await gastAn(pw).catch(() => ({ s: 0 })); if (x.s === 200 || x.s === 401) return x; await wait(200); } return { s: -1 }; };
 let kid = start(PORT + 4, { WERKBANK_PRIVAT: LISTE }); await da(PORT + 4); await wait(400); frei(); r = await warte(PW); ok('an account listed in privat.json is there after the start', r.s === 200, r.s);
 r = await ruf(PORT + 4, '/api/auth/delete', { password: PW }, { cookie: r.cookie }); ok('its owner deletes it', r.s === 200, r.t); kid.kill(); await wait(500);
-kid = start(PORT + 4, { WERKBANK_PRIVAT: LISTE }); await da(PORT + 4); await wait(800); frei(); r = await gastAn(PW); ok('and it does not come back with the next start', r.s === 401 && sql("SELECT COUNT(*) FROM users WHERE email='gast@example.com'") === '0', r.s);
+kid = start(PORT + 4, { WERKBANK_PRIVAT: LISTE }); await da(PORT + 4); await wait(800); frei(); r = await gastAn(PW); ok('and it does not come back with the next start', r.s === 401 && sql("SELECT COUNT(*) FROM users WHERE email='kellnerin@example.com'") === '0', r.s);
 const logs = [PORT, PORT + 1, PORT + 2, PORT + 3, PORT + 4, PORT + 6].map((p) => fs.readFileSync(path.join(T, `server-${p}.log`), 'utf8')).join('\n');
 ok('no address, link or password in the log', !/@example\.com|[a-f0-9]{64}/.test(logs) && ![PW, PW2, PW3].some((x) => logs.includes(x)), logs.split('\n').find((l) => /@example\.com|[a-f0-9]{64}/.test(l)));
 console.log(`${n - bad}/${n} passed`); ende(bad ? 1 : 0);

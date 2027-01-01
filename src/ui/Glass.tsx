@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import { LESE_TITEL } from '../lib/lesen';
 import { HAKEN_SVG } from './haken';
+import { Netz } from './Netz';
 
 export function Panel({ title, icon, children, style, foot, className, delay = 0, strong, right }: { title?: string; icon?: ReactNode; children: ReactNode; style?: CSSProperties; foot?: ReactNode; className?: string; delay?: number; strong?: boolean; right?: ReactNode }) {
   const id = useId();   // (a titled panel is a named region with a heading right under the page's own: a screen reader jumps from field to field)
   return (
     <section className={`glass panel${strong ? ' glass--strong' : ''}${className ? ' ' + className : ''}`} style={{ ...style, ['--delay' as string]: `${delay}ms` }} aria-labelledby={title ? id : undefined}>
       {title ? <div className="panel__head">{icon}<h3 id={id} aria-level={2}>{title}</h3>{right}</div> : null}
-      <div className="panel__body">{children}</div>
+      <div className="panel__body"><Netz hier>{children}</Netz></div>
       {foot ? <div className="panel__foot">{foot}</div> : null}
     </section>
   );
@@ -54,7 +55,7 @@ export function Field({ label, neben, children, className }: { label: string; /*
 }
 
 export function Seg<T extends string>({ value, options, onChange }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void }) {
-  return <div className="seg">{options.map((o) => <button key={o.v} type="button" aria-pressed={o.v === value} className={o.v === value ? 'on' : ''} onClick={() => onChange(o.v)}>{o.l}</button>)}</div>;
+  return <div className="seg">{options.map((o) => <button key={o.v} type="button" data-v={o.v} aria-pressed={o.v === value} className={o.v === value ? 'on' : ''} onClick={() => onChange(o.v)}>{o.l}</button>)}</div>;
 }
 
 export function Stat({ value, label }: { value: ReactNode; label: string }) {

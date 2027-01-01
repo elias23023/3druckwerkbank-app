@@ -13,6 +13,7 @@ import { jetztCode } from '../lib/wetterlage';
 import { NIGHT_LOOKS, sceneLook, type Look } from '../scene/looks';
 import { HeaderTools, WorkshopMark } from '../ui/TopBar';
 import { SheetHost, MWetter } from '../ui/Lazy';
+import { Netz, SUCHNETZ } from '../ui/Netz';
 import { CommandBar } from '../ui/CommandBar';
 import { Toast } from '../ui/Toast';
 import { Dateiablage } from '../ui/Dateiablage';
@@ -70,27 +71,28 @@ export function Mobile() {
     <div className="m-shell" data-plus={nurLesen ? undefined : ''} data-wasser="mobil" data-look={look} data-nacht={look === 'blau' || look === 'daemmerung' ? 'daemmer' : undefined}>
       <SceneBg src={sceneSrc(scene, night)} srcSet={sceneSrcSet(scene, night)} />
       <header className="m-head">
-        <WorkshopMark mobile />
-        <HeaderTools now={now} mobile />
+        <Netz text=""><WorkshopMark mobile /></Netz>
+        <Netz text="Die Kopfzeile konnte nicht dargestellt werden." wo={hash}><HeaderTools now={now} mobile /></Netz>
       </header>
       {/* the name of the page as its first heading (seen it stands in the bar of tabs) */}
       <h1 className="m-nur-sr">{project ? 'Projekt' : hinten ?? TABS.find((t) => t.id === tab)?.label}</h1>
       <main className="m-main" ref={main} data-seite={scene} key={(tab === 'mehr' ? route.world : scene) + (project?.id ?? '')} onScroll={(e) => merkeRollstand(hash, e.currentTarget.scrollTop)}>
-        {scene === 'wetter' && !(hasPlace(s.settings.location) && s.weather?.data?.hourly.length) ? null : <Seiteninsel key={`${scene}${NIGHT_LOOKS.has(look)}`} scene={scene} night={NIGHT_LOOKS.has(look)} />}
+        {scene === 'wetter' && !(hasPlace(s.settings.location) && s.weather?.data?.hourly.length) ? null : <Netz text=""><Seiteninsel key={`${scene}${NIGHT_LOOKS.has(look)}`} scene={scene} night={NIGHT_LOOKS.has(look)} /></Netz>}
         {hinten ? <button className="m-back" onClick={() => zurueckZu(routeHash({ world: 'mehr' }))}><IArrowL width={16} height={16} aria-hidden /> Mehr</button> : null}
-        {tab === 'start' ? <MStart now={now} look={look} /> : tab === 'heute' ? <MHeute now={now} /> : tab === 'projekte' ? (project ? <MProjekt p={project} now={now} /> : <MProjekte />) : tab === 'wetter' ? <MWetter now={now} /> : route.world === 'material' ? <MMaterial /> : route.world === 'druck' ? <MDruck now={now} /> : <MMehr now={now} world={route.world} night={NIGHT_LOOKS.has(look)} />}
+        {/* (each page in its net: on the phone a page that cannot be drawn took head, tabs and account with it) */}
+        <Netz wo={hash}>{tab === 'start' ? <MStart now={now} look={look} /> : tab === 'heute' ? <MHeute now={now} /> : tab === 'projekte' ? (project ? <MProjekt p={project} now={now} /> : <MProjekte />) : tab === 'wetter' ? <MWetter now={now} /> : route.world === 'material' ? <MMaterial /> : route.world === 'druck' ? <MDruck now={now} /> : <MMehr now={now} world={route.world} night={NIGHT_LOOKS.has(look)} />}</Netz>
       </main>
       {/* the running print above the bar of tabs (JetztStreifen.tsx); on Start the card „Läuft gerade“ says it, on Mehr and 3D-Druck their own tiles */}
-      {scene === 'druck' ? null : <JetztStreifen start={tab === 'start'} />}
+      {scene === 'druck' ? null : <Netz text=""><JetztStreifen start={tab === 'start'} /></Netz>}
       <nav className="glass glass--strong m-tabs" aria-label="Bereiche">
         {TABS.map((t) => <button key={t.id} className={t.id === tab ? 'on' : ''} onClick={() => go(t.id)} aria-current={t.id === tab ? 'page' : undefined}>{t.icon}<span>{t.label}</span></button>)}
       </nav>
       {/* what one enters while standing in the workshop, from every page; beside the bar, so it covers nothing. Nobody who only reads can use it. */}
       {nurLesen ? null : <button className="glass glass--strong m-neu-knopf" onClick={() => openSheet({ kind: 'neu' })} aria-label="Neu anlegen"><IPlus aria-hidden /></button>}
       {s.sheet ? <SheetHost sheet={s.sheet} /> : null}
-      {s.commandOpen ? <CommandBar mobile /> : null}
-      <Toast />
-      <Dateiablage />
+      {s.commandOpen ? <Netz {...SUCHNETZ}><CommandBar mobile /></Netz> : null}
+      <Netz text=""><Toast /></Netz>
+      <Netz text=""><Dateiablage /></Netz>
     </div>
   );
 }

@@ -166,6 +166,22 @@ function leave(el: HTMLElement, kind: Kind) {
   });
 }
 
+// ---- the keyboard goes on ----
+const ZIEL = 'button:not(:disabled), select:not(:disabled)';
+/** The focus is in a row that goes: it would fall to the top of the page. It goes on with the next row of the same list (its tick, if
+ *  a tick took this one away), else with the one before, else with the field the list stands in. Only if nothing else took it. */
+function weiter(el: HTMLElement) {
+  const a = document.activeElement; if (!a || !el.contains(a)) return;
+  const was = a.closest(TICK) ? `${TICK}:not(:disabled)` : ZIEL, feld = el.closest<HTMLElement>('.panel, .m-card, .sheet') ?? el.parentElement, alle = Array.from(feld?.querySelectorAll<HTMLElement>('[data-gehen]') ?? []), i = alle.indexOf(el);
+  const reihe = [...alle.slice(i + 1), ...alle.slice(0, i).reverse()];
+  window.setTimeout(() => {
+    const jetzt = document.activeElement; if (jetzt && jetzt !== document.body && !jetzt.matches('.sheet')) return;
+    const da = (x?: Element | null) => !!x && x.isConnected && !x.closest('[inert]'), finde = (x: HTMLElement | null, s: string) => (x && da(x) ? Array.from(x.querySelectorAll<HTMLElement>(s)).find(da) : undefined);
+    let ziel: HTMLElement | undefined; for (const r of reihe) { ziel = finde(r, was); if (ziel) break; }
+    (ziel ?? finde(feld, ZIEL))?.focus({ preventScroll: true });
+  }, 0);
+}
+
 function attach(kind: Kind) {
   return (el: HTMLElement | null) => {
     if (!el) return;
@@ -177,6 +193,7 @@ function attach(kind: Kind) {
     const parts = new Set<Element>(); const heard = (e: Event) => { if (e.target instanceof Element) parts.add(e.target); };
     if (kind === 'bogen') { rolled.set(el, parts); el.addEventListener('scroll', heard, { capture: true, passive: true }); }
     return () => {
+      if (kind === 'zeile') weiter(el);
       leave(el, kind); el.removeEventListener('scroll', heard, true);
       if (!id) return;
       // the last row of this id is gone: its test goes too (it holds the render's closure). After this commit, so a row that

@@ -22,10 +22,12 @@ import { Dateiablage } from './ui/Dateiablage';
 import { leaving } from './ui/gehen';
 // the worlds, the sheets and the phone shell come as their own files (src/ui/Lazy.tsx)
 import { Start, Heute, Projekte, ProjektInnen, Druck, Material, Wetter, Archiv, Mobile, SheetHost, MOBILE_QUERY } from './ui/Lazy';
+import { Netz, SUCHNETZ } from './ui/Netz';
+import { sicher } from './lib/sicher';
 import { useWasser } from './wasser/wasser'; // brings every stylesheet in the order app -> look (the parts above carry none)
 import { Inseluhr } from './ui/Inseluhr';
 import { LATERNEN } from './scene/Lebenszeichen';
-import { lebenszeichen, type Zeicheninsel, laeufe, laufWort } from './lib/tagwerk';
+import { lebenszeichen, type Lebenszeichen, type Zeicheninsel, laeufe, laufWort } from './lib/tagwerk';
 import { ersterDruckFrisch } from './lib/erstertag';
 import { inselschild, inselstand } from './lib/inselstand';
 import { hauptdruck } from './lib/druckplan';
@@ -38,6 +40,8 @@ import { einladungZeigen } from './ui/Einladung';
 import { WORLDS, type LibraryIsland, type WorldId } from './types';
 
 const WORLD_IMAGE: Record<WorldId, LibraryIsland> = { heute: 'heute', projekte: 'projekte', druck: 'druck', material: 'material', wetter: 'wetter', archiv: 'archiv' };
+/** No island says anything, and no light is on (when its reckoning throws). */
+const KEIN_ZEICHEN: Lebenszeichen = { schilder: [], schild: {}, licht: { druck: false, material: false, heute: false }, luft: false };
 
 function useMedia(q: string) {
   const [m, setM] = useState(() => window.matchMedia(q).matches);
@@ -169,7 +173,7 @@ export function App() {
   }, [settings.location.name, settings.location.lat, settings.location.lon, weather?.fetchedAt, weather?.triedAt, weatherTick]);
 
   // the estimated end of a print is looked for every second, without rendering anything: the store changes only when one is due
-  useEffect(() => { tickPrints(Date.now()); return onClock('second', tickPrints); }, [tickPrints]);
+  useEffect(() => { const tick = (t: number) => sicher('Druckuhr', () => tickPrints(t), undefined); tick(Date.now()); return onClock('second', tick); }, [tickPrints]);
   // the light on a new project's island lasts 2.6 s (store): its own timer ends it, the stage's clock is too coarse for that
   const [, endSpot] = useState(0);
   useEffect(() => { if (!spot) return; const t = window.setTimeout(() => endSpot(spot.until), Math.max(0, spot.until - Date.now()) + 20); return () => window.clearTimeout(t); }, [spot]);
@@ -212,13 +216,13 @@ export function App() {
   // which has its lights on, whether warm air rises. Percent and rest of a print move slowly: every ten seconds is enough.
   const bambu = useBambu();
   const zehntel = Math.floor(now.getTime() / 10_000);
-  const lauf = useMemo(() => laeufe({ prints, devices }, zehntel * 10_000, bambu.devices), [prints, devices, bambu.devices, zehntel]);   // (what the printers report counts on the project signs, too)
-  const lz = useMemo(() => lebenszeichen({ prints, devices, spools, tasks: currentTasks(tasks, projects) }, zehntel * 10_000, bambu.devices), [prints, devices, spools, tasks, projects, bambu.devices, zehntel]);   // (tasks: a running dryer speaks on the Material island)
+  const lauf = useMemo(() => sicher('Läufe', () => laeufe({ prints, devices }, zehntel * 10_000, bambu.devices), []), [prints, devices, bambu.devices, zehntel]);   // (what the printers report counts on the project signs, too)
+  const lz = useMemo(() => sicher('Inselzeichen', () => lebenszeichen({ prints, devices, spools, tasks: currentTasks(tasks, projects) }, zehntel * 10_000, bambu.devices), KEIN_ZEICHEN), [prints, devices, spools, tasks, projects, bambu.devices, zehntel]);   // (tasks: a running dryer speaks on the Material island)
   // Every main island carries a small sign (13.12., owner: on all islands, not only where something is going on). Druck and
   // Material say what is going on when something is; otherwise, and on the other four, a quiet sentence about their stand.
   // An island with nothing to say (the empty workshop) carries no sign.
   // (Runde 3) the reckoning is shared with the row of islands on the phone: src/lib/inselstand.ts
-  const stand = useMemo(() => inselstand({ tasks, projects, devices, prints, spools, location: settings.location, wetter: weather?.data }, new Date(zehntel * 10_000)), [devices, prints, spools, weather, settings.location, zehntel, tasks, projects]);
+  const stand = useMemo(() => sicher('Inselstand', () => inselstand({ tasks, projects, devices, prints, spools, location: settings.location, wetter: weather?.data }, new Date(zehntel * 10_000)), {}), [devices, prints, spools, weather, settings.location, zehntel, tasks, projects]);
   const current = route.projectId ? projects.find((p) => p.id === route.projectId && !p.deletedAt) : undefined;
   useEffect(() => { if (route.world === 'projekte' && route.projectId && !current) navigate({ world: 'projekte' }); }, [route, current]);
   useEffect(() => { if (carousel >= active.length) setCarousel(0); }, [active.length, carousel]);
@@ -227,7 +231,7 @@ export function App() {
   useEffect(() => { if (!ziel) return; const i = active.findIndex((p) => p.id === ziel); if (i >= 0) setCarousel(i); useProjektFilter.getState().zeige(undefined); }, [ziel, active]);
   // (Runde 3) the filter of the Projekte world decides which islands float: the ids that pass, or undefined without a filter
   const pf = useProjektFilter((s) => s.filter);
-  const shown = useMemo(() => (filterAn(pf) ? new Set(active.filter((p) => passt(p, pf, (x) => isProjectBlocked(x, { spools, prints, devices }, zehntel * 10_000))).map((p) => p.id)) : undefined), [pf, active, spools, prints, devices, zehntel]);
+  const shown = useMemo(() => (filterAn(pf) ? sicher('Filter', () => new Set(active.filter((p) => passt(p, pf, (x) => isProjectBlocked(x, { spools, prints, devices }, zehntel * 10_000))).map((p) => p.id)), undefined) : undefined), [pf, active, spools, prints, devices, zehntel]);
 
   // (Runde 3) a running project opened by any way (search, a note, a link) becomes the middle of the row: "← Projekte" leads back
   // to it. A filter that would hide it is lifted: the owner asked for this project.
@@ -244,7 +248,7 @@ export function App() {
   }, [route.world, current, active, carousel, mobile, shown]);
 
   const blocked = (pid: string) => { const p = projects.find((x) => x.id === pid); return !!p && isProjectBlocked(p, { spools, prints, devices }, now.getTime()); };
-  const islands = placements.map((pl) => {
+  const insel = (pl: Placement) => {
     if (pl.key === 'd-p1s') {
       const d = devices.find((x) => x.kind === 'drucker' && x.id !== settings.defaultPrinterId) ?? devices.find((x) => x.kind === 'drucker');
       const job = d ? prints.find((x) => x.printerId === d.id && x.status === 'läuft') : undefined;
@@ -274,14 +278,16 @@ export function App() {
         {p.island.kind === 'eigenes' && p.island.photoDataUrl ? <PhotoFrame cfg={p.island} bare={p.island.libraryId === 'staffelei'} /> : null}
       </Island>
     );
-  });
+  };
+  // (an island that cannot be drawn is missing, the others and the page stay: src/ui/Netz.tsx)
+  const islands = placements.map((pl) => <Netz key={pl.key} text="">{sicher('Insel', () => insel(pl), null)}</Netz>);
 
   if (mobile) return <Mobile />;
 
   return (
     <Stage phase={phase} look={look} world={route.world} still={motionReduced} parallax={!motionReduced && !coarse && !sheet && !mobile && (settings.parallax ?? 1) > 0} parallaxStrength={settings.parallax ?? 1} season={season} weatherCode={jetztCode(weather?.data, now)} islands={islands}>
       <div className="ui">
-        <TopBar />
+        <Netz text="Die Kopfzeile konnte nicht dargestellt werden." wo={route.world}><TopBar /></Netz>
         {/* (Runde 3) right behind the head: the ways to the worlds come before their content, not as the last stops of the Tab key */}
         <Dock active={current?.archivedAt ? 'archiv' : route.world} />
         {route.world === 'start' ? <><h1 className="m-nur-sr">Start</h1><Start /></> : null}
@@ -293,9 +299,9 @@ export function App() {
         {route.world === 'wetter' ? <Wetter /> : null}
         {route.world === 'archiv' ? <Archiv /> : null}
         {sheet ? <SheetHost sheet={sheet} /> : null}
-        {commandOpen ? <CommandBar /> : null}
-        <Toast />
-        <Dateiablage />
+        {commandOpen ? <Netz {...SUCHNETZ}><CommandBar /></Netz> : null}
+        <Netz text=""><Toast /></Netz>
+        <Netz text=""><Dateiablage /></Netz>
       </div>
     </Stage>
   );

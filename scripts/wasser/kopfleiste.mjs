@@ -80,7 +80,7 @@ try {
         if (world !== 'start' || workspace !== 'Beispiel' || ![390, 2000].includes(width)) continue;
         await area.focus();
         await page.keyboard.press('Enter');
-        await page.getByRole('dialog', { name: 'Bereich wählen' }).waitFor();
+        await page.getByRole('dialog', { name: 'Werkstatt wählen' }).waitFor();
         await close();
         for (const [selector, title] of [
           ['[aria-label^="Hinweise"]', 'Hinweise'],

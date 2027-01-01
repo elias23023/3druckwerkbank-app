@@ -29,6 +29,20 @@ export function writeNote(store: Keys, me: string, note: Note | null) {
 const noteKeys = () => { try { return Object.keys(localStorage).filter((k) => k.startsWith(NOTE)); } catch { return []; } };
 const read = (k: string): Note | null => { try { const n = JSON.parse(localStorage.getItem(k) ?? 'null') as Note | null; return n && typeof n.userId === 'number' && typeof n.wid === 'number' && Array.isArray(n.l) ? n : null; } catch { return null; } };
 /**
+ * Another account opens its workshop here while this one holds changes its own account never got: they stay as a note of the old
+ * account (`given`: no window stands behind it) and are laid in when it signs in again. What a closed window noted already is not
+ * noted twice: laid in twice, its grams would go off twice. Answers whether all of it is kept now; nothing is replaced before that.
+ */
+export function keepNote(store: Keys, name: string, note: Note): boolean {
+  const had = new Set(noteKeys().flatMap((k) => { const n = read(k); return n?.userId === note.userId && n.wid === note.wid ? n.l.filter((x) => !x.in).map((x) => `${x.k} ${JSON.stringify(x.v ?? null)}`) : []; }));
+  const l = note.l.filter((x) => !had.has(`${x.k} ${JSON.stringify(x.v ?? null)}`)); if (!l.length) return true;
+  const text = JSON.stringify({ ...note, l });
+  try { store.setItem(NOTE + name, text); if (store.getItem(NOTE + name) === text) return true; } catch { /* full */ }
+  try { store.removeItem(NOTE + name); } catch { /* no storage */ } return false;
+}
+/** How many changes of OTHER accounts wait in this browser for their sign-in. */
+export const waitingForOthers = (userId: number): number => noteKeys().reduce((s, k) => { const n = read(k); return s + (n && n.userId !== userId ? n.l.filter((x) => !x.in && !x.k.startsWith('settings/')).length : 0); }, 0);
+/**
  * Is the window that left a note really gone? A tab that is only hidden leaves one too (a phone kills it without another word), but
  * it holds its changes itself and may go on from them: taken over by another tab meanwhile, the older word came back over the newer
  * one. So each window holds a lock of its own name as long as it lives; the browser lets it go when the page is gone, however it went.

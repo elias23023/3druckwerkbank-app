@@ -1,5 +1,5 @@
-import type { Device, PrintJob, Spool } from '../types';
-import { fmtGrams, fmtTime, tagUhr } from './format';
+import type { Device, PrintJob, Spool, Task } from '../types';
+import { fmtEur, fmtGrams, fmtNum, fmtTime, tagUhr } from './format';
 import { druckStunden } from './buchung';
 import { reserviert, rollenImDruck, teileVon } from './druckteile.ts';
 import { ueberfaellig, type Lauf } from './tagwerk';
@@ -17,6 +17,8 @@ interface Werkstatt {
   spools: readonly Spool[];
   /** what runs now (laeufe, src/lib/tagwerk.ts): the end a printer reports counts before the estimate */
   laeufe?: readonly Lauf[];
+  /** the open dryings (kind 'trocknung') say which spool is in the dryer and until when: every caller hands them in */
+  tasks?: readonly Task[];
 }
 interface Window { start: number; end: number }
 export interface Druckfenster {
@@ -54,12 +56,21 @@ function gemeinsam(lists: Window[][]): Window[] {
 export const WARTUNG_UEBER = 'Wartung überfällig';
 /** A spool that was put away as used up feeds no print any more: the print waits until another one is chosen (it keeps its place in the queue). */
 export const ROLLE_WEG = 'Rolle aufgebraucht';
+const TROCKNET = ' trocknet noch bis ';
+/** Is the spool still in the dryer? It warns, it does not lock: someone may have taken it out early. */
+export const trocknetNoch = (reason?: string): boolean => !!reason?.includes(TROCKNET);
+/** When a spool comes out of the dryer; a time that is over or unknown holds nothing up. */
+export function imTrockner(tasks: readonly Pick<Task, 'kind' | 'spoolId' | 'done' | 'skipped' | 'due'>[], now: number): Map<string, number> {
+  const bis = new Map<string, number>();
+  for (const t of tasks) if (t.kind === 'trocknung' && t.spoolId && !t.done && !t.skipped && millis(t.due) > now) bis.set(t.spoolId, Math.max(bis.get(t.spoolId) ?? 0, millis(t.due)));
+  return bis;
+}
 /** Is this a reason another spool solves? The surface then offers "Andere Rolle wählen" instead of a locked start. */
 export const rolleWaehlen = (reason?: string): boolean => !!reason && (reason === ROLLE_WEG || reason === 'Rolle fehlt' || reason.endsWith(' auf der Rolle'));
 
 /** Project the stored queue, in its existing priority order. Never move a job or book material here.
  *  A printer has one lane and each physical spool can feed just one lane at a time. */
-export function druckplan({ devices, prints, spools, laeufe }: Werkstatt, now: number): Druckfolge {
+export function druckplan({ devices, prints, spools, laeufe, tasks = [] }: Werkstatt, now: number): Druckfolge {
   const printers = new Map(devices.filter(d => d.kind === 'drucker').map(d => [d.id, d]));
   const active = prints.filter(p => p.status === 'läuft');
   const waiting = prints.filter(p => p.status === 'wartend').sort((a, b) => a.queueOrder - b.queueOrder);
@@ -67,6 +78,7 @@ export function druckplan({ devices, prints, spools, laeufe }: Werkstatt, now: n
   const held = new Set<string>();
   const blockedSpools = new Set<string>(); const weg = new Set(spools.filter(s => s.emptiedAt).map(s => s.id));
   const slots = new Map<string, Window[]>();
+  const trocken = imTrockner(tasks, now);
 
   // enqueuePrint already reserved these grams. Count them once, in queue order. Keep other reservations intact.
   const reserved = new Map<string, number>();
@@ -127,16 +139,21 @@ export function druckplan({ devices, prints, spools, laeufe }: Werkstatt, now: n
     }
 
     const earliest = printerEnd.get(printerId) ?? now;
-    const window = freeSlot(gemeinsam(rollen.map(x => slots.get(x.id) ?? [])), earliest, duration(job));
-    if (!window) return block('Dauer prüfen');
+    const belegt = gemeinsam(rollen.map(x => slots.get(x.id) ?? []));
+    const frei = freeSlot([...belegt], earliest, duration(job));   // (when printer and spools are free, the dryer left aside)
+    const nass = rollen.reduce<{ id: string; bis: number } | undefined>((a, x) => { const bis = trocken.get(x.id) ?? 0; return bis > (a?.bis ?? 0) ? { id: x.id, bis } : a; }, undefined);
+    const wartet = frei && nass && nass.bis > frei.start ? nass : undefined;
+    const window = wartet ? freeSlot(belegt, Math.max(earliest, wartet.bis), duration(job)) : frei;
+    if (!frei || !window) return block('Dauer prüfen');
     for (const x of rollen) slots.set(x.id, gemeinsam([slots.get(x.id) ?? [], [window]]));
     printerEnd.set(printerId, window.end);
-    const reason = window.start > earliest ? 'Verschoben · Rolle zuerst anderweitig belegt'
+    const reason = wartet ? `${spools.find(s => s.id === wartet.id)?.label || 'Die Rolle'}${TROCKNET}${tagUhr(wartet.bis, now)}`
+      : window.start > earliest ? 'Verschoben · Rolle zuerst anderweitig belegt'
       : ohne ? 'Keine Rolle zugeordnet'
       // (round 3) overdue maintenance warns, it does not block: a start entered here only records what happened at the printer
       : printer.maintenance.some(m => ueberfaellig(m, now)) ? WARTUNG_UEBER
       : printer.maintenance.some(m => ueberfaellig(m, window.end)) ? 'Wartung vor Druckende fällig' : undefined;
-    return { job, window, ready: window.start === now, reason };
+    return { job, window, ready: frei.start === now, reason };
   });
   return { running, queue };
 }
@@ -192,6 +209,12 @@ export function druckenergie(rows: readonly { job: PrintJob; result: Ergebnis }[
   return wh / 1000;
 }
 
+/**
+ * The line about the power under a history: what all these prints took by their hours, and beside it what a meter measured. One reading
+ * is one reading: it never stands for the prints nobody measured. (`gemessen`, `kwh` in kWh)
+ */
+export const stromzeile = (kwh: number, gemessen: number, preis: number): string => [kwh > 0 ? `≈ ${fmtNum(kwh, 2)} kWh · ≈ ${fmtEur(kwh * preis)} Strom` : '', gemessen > 0 ? `${fmtNum(gemessen, 2)} kWh am Zähler gemessen` : ''].filter(Boolean).join(' · ');
+
 /** What the main panel says about the print it shows. Ring and pill follow the printer where it reports work (`live`), so they
  *  never say „Zeit abgelaufen“ beside a live percent; the CALL always follows the print: a result that is due is booked through
  *  the amber button whatever the printer reports, as the island's sign and the plan row say. */
@@ -200,9 +223,9 @@ export function hauptstand(due: boolean, live: boolean) {
 }
 
 /** The start button of an idle printer. Heavy only for a clean start while no result waits: a start against a warning
- *  (overdue maintenance, no spool) is plain glass and the warning stands beside it. */
+ *  (overdue maintenance, a spool in the dryer, no spool) is plain glass and the warning stands beside it. */
 export function startknopf(slot: Pick<Druckfenster, 'ready' | 'reason'>, due = 0) {
-  return { primary: slot.ready && !slot.reason && !due, text: slot.ready && slot.reason === WARTUNG_UEBER ? 'Start trotzdem eintragen' : 'Start eintragen' };
+  return { primary: slot.ready && !slot.reason && !due, text: slot.ready && (slot.reason === WARTUNG_UEBER || trocknetNoch(slot.reason)) ? 'Start trotzdem eintragen' : 'Start eintragen' };
 }
 
 /** Which running print the print world shows when the person picked none: the one that needs them first.

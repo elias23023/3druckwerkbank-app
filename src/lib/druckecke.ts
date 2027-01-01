@@ -2,6 +2,7 @@ import type { Device, MaintenanceItem, PrintJob, Project, Spool, Task } from '..
 import { WARTUNG_UEBER } from './druckplan';
 import { fmtGrams, fmtTime, fold, mehr, relTime } from './format';
 import { FAST_LEER_G, kurzeDauer, ueberfaellig, type Lauf } from './tagwerk';
+import { freiGramm, restWort } from './rollensuche';
 import type { Platz } from './werkbank';
 
 /**
@@ -61,7 +62,8 @@ export function trocknerplatz(d: Pick<Device, 'id' | 'name' | 'status'>, laeuft:
   const e = ende(t), von = Date.parse(t.createdAt);
   if (!Number.isFinite(e)) return { ...kopf, was, stand: 'trocknet', warn: false, ton: 'ruhe', wort: 'läuft', spoolId: t.spoolId };
   if (e <= now) return { ...kopf, was, stand: 'trocken, herausnehmen', warn: true, ton: 'faellig', pct: 100, wort: 'fertig', spoolId: t.spoolId };
-  return { ...kopf, was, stand: `trocknet bis ${tagUhr(e, now)}`, warn: false, ton: 'lauf', pct: Math.round(Math.min(1, Math.max(0, (now - von) / Math.max(1, e - von))) * 100), spoolId: t.spoolId };
+  // (a drying without a day it began, from a damaged backup: how far it is nobody knows, "NaN %" says nothing)
+  return { ...kopf, was, stand: `trocknet bis ${tagUhr(e, now)}`, warn: false, ton: 'lauf', ...(Number.isFinite(von) ? {} : { wort: 'läuft' }), pct: !Number.isFinite(von) ? undefined : Math.round(Math.min(1, Math.max(0, (now - von) / Math.max(1, e - von))) * 100), spoolId: t.spoolId };
 }
 
 /** The inbox: prints that came from outside (a file, the list of the Bambu cloud) and belong to no project yet. A print the person
@@ -83,15 +85,15 @@ export function passendeProjekte(p: Pick<PrintJob, 'name' | 'printerId'>, projec
 /** One slot of an AMS as the field draws it (src/ui/AmsFeld.tsx): the spool that sits in it, with its colour and its fill. */
 export interface Fachbild {
   key: string; /** "1" on the edge of the housing, "A1" where several units stand together, "außen" */ nr: string;
-  leer: boolean; name: string; /** "640 g", "64 %" where the weight is unknown */ rest: string; warm?: boolean;
+  leer: boolean; name: string; /** "640 g", "250 g frei" where prints hold some of it back, "64 %" where the weight is unknown */ rest: string; warm?: boolean;
   /** how the spool is drawn */ stand: { initialGrams: number; remainingGrams: number; colorHex: string };
   /** the running print takes its filament from here */ aktiv: boolean; spoolId?: string; index: number;
 }
 /** The slots of an AMS the person fills by hand (Device.slots). `druckt`: the spool (or the several ones) of the print that runs on its printer. */
-export function faecherVonHand(ams: Pick<Device, 'id' | 'slots'>, spools: readonly Pick<Spool, 'id' | 'label' | 'initialGrams' | 'remainingGrams' | 'colorHex'>[], druckt?: string | readonly string[]): Fachbild[] {
+export function faecherVonHand(ams: Pick<Device, 'id' | 'slots'>, spools: readonly Pick<Spool, 'id' | 'label' | 'initialGrams' | 'remainingGrams' | 'reservedGrams' | 'colorHex'>[], druckt?: string | readonly string[]): Fachbild[] {
   return (ams.slots ?? []).map((sl): Fachbild => {
     const sp = spools.find((x) => x.id === sl.spoolId), g = sp ? Math.max(0, sp.remainingGrams) : 0;
-    return { key: `${ams.id}-${sl.index}`, nr: String(sl.index), index: sl.index, leer: !sp, name: sp?.label ?? 'leer', rest: sp ? fmtGrams(g) : '', warm: !!sp && g < FAST_LEER_G, aktiv: !!sp && (typeof druckt === 'string' ? sp.id === druckt : !!druckt?.includes(sp.id)), spoolId: sp?.id,
+    return { key: `${ams.id}-${sl.index}`, nr: String(sl.index), index: sl.index, leer: !sp, name: sp?.label ?? 'leer', rest: sp ? restWort(sp, fmtGrams) : '', warm: !!sp && freiGramm(sp) < FAST_LEER_G, aktiv: !!sp && (typeof druckt === 'string' ? sp.id === druckt : !!druckt?.includes(sp.id)), spoolId: sp?.id,
       stand: { initialGrams: sp?.initialGrams ?? 1000, remainingGrams: g, colorHex: sp?.colorHex ?? '' } };
   });
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { fmtDuration, fmtGrams } from '../lib/format';
 import { bretter, brettzahl, regalstufe, type Regalgruppe } from '../lib/regal';
-import { rollenzustand, type Rollenzustand } from '../lib/rollensuche';
+import { restWort, rollenzustand, type Rollenzustand } from '../lib/rollensuche';
 import { FAST_LEER_G } from '../lib/tagwerk';
 import { availableGrams } from '../store';
 import type { Spool } from '../types';
@@ -28,7 +28,7 @@ function Regalrolle({ s, zeile, flaeche, trocknet, onOpen, zeige, karte }: { s: 
     onClick={(e) => { if (karte === false && (e.nativeEvent as PointerEvent).pointerType === 'touch') hin(e.currentTarget); else onOpen(s.id); }}   /* (a finger has no pointer that rests: the first tap shows the card, the second opens the spool) */
     onPointerEnter={(e) => { if (e.pointerType === 'mouse') hin(e.currentTarget); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') zeige(null, s.id); }} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) hin(e.currentTarget); }} onBlur={() => zeige(null, s.id)}>
     {flaeche ? <Rollenfront spool={s} /> : <>
-      <span className="regal__text"><b>{s.label}</b><span className="regal__rest">{z === 'leer' ? 'leer' : fmtGrams(availableGrams(s))}</span>{l.text ? <span className={`regal__lage${l.warm ? ' regal__lage--warm' : ''}`}>{l.text}</span> : zeile ? <span className="regal__lage" aria-hidden="true">{'\u00a0'}</span> : null}</span>
+      <span className="regal__text"><b>{s.label}</b><span className="regal__rest">{z === 'leer' ? 'leer' : restWort(s, fmtGrams)}</span>{l.text ? <span className={`regal__lage${l.warm ? ' regal__lage--warm' : ''}`}>{l.text}</span> : zeile ? <span className="regal__lage" aria-hidden="true">{'\u00a0'}</span> : null}</span>
       <Filamentrolle spool={s} />
     </>}
   </button>;

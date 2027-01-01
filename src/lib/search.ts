@@ -3,6 +3,7 @@ import { fold, fmtDate, resultLabel } from './format';
 import { WORLDS } from '../types';
 import { jetzt } from './kompass';
 import { gehe } from './gehe';
+import { zeilentitel } from './buchung';
 import { rollenwahlname } from './rollensuche';
 import { heimatort, mitOrt } from './rollenort';
 import { startSperre } from './startsperre';
@@ -18,7 +19,7 @@ export { fastGleich };
 
 export interface Hit { group: string; id: string; title: string; subtitle?: string; keywords: string; action: () => void;
   /** how much its kind counts (see GEWICHT); without it 1 */ gewicht?: number; /** the key that does the same without the search (worlds) */ taste?: string;
-  /** after the action the keyboard goes to this field (a selector) */ fokus?: string;
+  /** after the action the keyboard goes to this field (a selector) */ fokus?: string; /** … and this button is pressed: it opens a part of the world */ druecken?: boolean;
   /** longer text about the thing (a description): found only as a weak hit, never above the thing that carries the word in its name */ text?: string;
   /** the texts as they are compared, kept from the first question on (`punkte`) */ gelesen?: Gelesen;
   /** a row of "Jetzt" that only points at a thing: with a question the thing itself is found, the row stays out */ zeiger?: boolean }
@@ -30,6 +31,9 @@ export interface Hit { group: string; id: string; title: string; subtitle?: stri
 export const GRUPPEN = ['Antwort', 'Jetzt', 'Zuletzt', 'Welten', 'Aktionen', 'Projekte', 'Archiv', 'Drucke', 'Aufgaben', 'Rollen', 'Geräte', 'Werkzeuge', 'Versionen', 'Historie'] as const;
 /** The thing itself counts more than what was written about it: a world or a command 1.3, a project, spool, device, running print 1.2, a version 0.9, a line of the history 0.6. */
 export const GEWICHT = { welt: 1.3, aktion: 1.3, ding: 1.2, aufgabe: 1, version: 0.9, archiv: 0.9, alt: 0.7, historie: 0.6, abgelegt: 0.5 } as const;
+
+/** The button „Historie“ of the print plan (src/ui/Druckplan.tsx, Planwahl). */
+const HISTORIE = '.seg button[data-v="historie"]';
 
 /** What stands in each world, by the names on its panels: "druckplan" or "solar" leads to the world that has it. */
 const INHALT: Record<string, string> = {
@@ -47,7 +51,7 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(),
   // (Runde 3) a hit inside a project opens the project AND the sheet that shows it (before: the top of the project, nothing marked)
   const imProjekt = (pid: string, tab: 'aufgaben' | 'versionen' | 'historie') => () => { nav(page(pid)); s.openSheet({ kind: 'projektDetail', projectId: pid, tab }); };
   // "Jetzt": the compass (src/lib/kompass.ts). Shown without a question; with one, its rows are found like any other.
-  for (const j of jetzt({ projects: s.projects ?? [], tasks: s.tasks ?? [], prints: s.prints ?? [], devices: s.devices ?? [], spools: orte, sperre: startSperre({ devices: s.devices ?? [], prints: s.prints ?? [], spools: s.spools ?? [] }, now), amWerk }, now)) out.push({ group: 'Jetzt', id: j.id, title: j.title, subtitle: j.subtitle, keywords: '', gewicht: GEWICHT.aufgabe, zeiger: !j.befehl, action: () => gehe(s, nav, j.ziel) });
+  for (const j of jetzt({ projects: s.projects ?? [], tasks: s.tasks ?? [], prints: s.prints ?? [], devices: s.devices ?? [], spools: orte, sperre: startSperre({ devices: s.devices ?? [], prints: s.prints ?? [], spools: s.spools ?? [], tasks: s.tasks ?? [] }, now), amWerk }, now)) out.push({ group: 'Jetzt', id: j.id, title: j.title, subtitle: j.subtitle, keywords: '', gewicht: GEWICHT.aufgabe, zeiger: !j.befehl, action: () => gehe(s, nav, j.ziel) });
   out.push({ group: 'Welten', id: 'w-start', title: 'Gehe zu Start', subtitle: 'Alle Inseln der Werkstatt', keywords: 'start startseite übersicht anfang home welt inseln', gewicht: GEWICHT.welt, taste: '0', action: () => nav('#/start') });
   for (const w of WORLDS) out.push({ group: 'Welten', id: `w-${w.id}`, title: `Gehe zu ${w.label}`, subtitle: w.sub, keywords: `${w.label} welt ${w.sub} ${INHALT[w.id] ?? ''}`, gewicht: GEWICHT.welt, taste: w.key, action: () => nav(`#/${w.id}`) });
   if (handy) out.push({ group: 'Welten', id: 'w-mehr', title: 'Gehe zu Mehr', subtitle: '3D-Druck, Material, Archiv, Geräte', keywords: 'mehr menü weitere seiten welt', gewicht: GEWICHT.welt, action: () => nav('#/mehr') });
@@ -62,7 +66,7 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(),
   // a spool put away as used up is found when asked for, says so, and stands behind the ones on the shelf
   (s.spools ?? []).forEach((roh, i) => { const sp = orte[i], heim = heimatort(roh, s.devices ?? []); out.push({ group: 'Rollen', id: sp.id, title: rollenwahlname(sp), subtitle: [sp.material, sp.brand, sp.emptiedAt ? 'aufgebraucht' : heim ? `${sp.location}, sonst ${heim}` : sp.location].filter(Boolean).join(' · '), keywords: `${sp.label} ${sp.material} ${sp.brand} ${sp.colorName} ${sp.emptiedAt ? 'aufgebraucht abgelegt leer' : `${sp.location} ${heim}`} rolle filament spule`, gewicht: sp.emptiedAt ? GEWICHT.abgelegt : GEWICHT.ding, action: () => { nav('#/material'); s.openSheet({ kind: 'spule', spoolId: sp.id }); } }); });   // (one in the AMS is found by its place on the shelf too: that is where one looks for it)
   for (const d of s.devices) out.push({ group: d.kind === 'werkzeug' ? 'Werkzeuge' : 'Geräte', id: d.id, title: d.name, subtitle: [d.model, d.status].filter(Boolean).join(' · '), keywords: `${d.name} ${d.model} ${d.kind} ${d.kind === 'werkzeug' ? 'werkzeug' : 'drucker gerät'} ${d.location}`, gewicht: GEWICHT.ding, action: () => { if (d.kind === 'werkzeug') s.openSheet({ kind: 'geraetForm', deviceId: d.id, returnTo: 'werkzeuge' }); else { nav('#/druck'); s.openSheet({ kind: 'geraet', deviceId: d.id }); } } });
-  for (const p of projects) for (const h of p.history.slice(0, 20)) out.push({ group: 'Historie', id: h.id, title: h.title, subtitle: `${p.name} · ${h.detail ?? fmtDate(h.at)}`, keywords: `${h.title} ${h.detail ?? ''} ${h.type} ${p.name}`, gewicht: GEWICHT.historie, action: imProjekt(p.id, 'historie') });
+  for (const p of projects) for (const h of p.history.slice(0, 20)) out.push({ group: 'Historie', id: h.id, title: zeilentitel(h.title), subtitle: `${p.name} · ${h.detail ?? fmtDate(h.at)}`, keywords: `${h.title} ${h.detail ?? ''} ${h.type} ${p.name}`, gewicht: GEWICHT.historie, action: imProjekt(p.id, 'historie') });
   // ---- commands: each one only opens or switches what exists ----
   const a = (id: string, title: string, keywords: string, action: () => void, subtitle?: string) => out.push({ group: 'Aktionen', id, title, subtitle, keywords, gewicht: GEWICHT.aktion, action });
   if (s.ui?.toast?.undo) a('a-undo', 'Rückgängig', 'rückgängig zurücknehmen undo wiederherstellen', () => s.undo(), s.ui.toast.text);
@@ -71,30 +75,35 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(),
   a('a-new', 'Neues Projekt anlegen', 'neu projekt anlegen erstellen idee festhalten', () => s.openSheet({ kind: 'projektForm' }));
   out.push({ group: 'Aktionen', id: 'a-task', title: 'Neue Aufgabe', subtitle: 'Auf Heute eintragen', keywords: 'neu aufgabe anlegen hinzufügen todo erledigen', gewicht: GEWICHT.aktion, fokus: 'input[aria-label="Neue Aufgabe"]', action: () => nav('#/heute') });
   // (one sheet for both: it asks whether the print is still to come or done already)
-  a('a-druck', 'Druck planen', 'neu druck planen drucken warteschlange einreihen', () => s.openSheet({ kind: 'neuerDruck' }), 'Mit oder ohne Projekt');
+  a('a-druck', 'Druck planen', 'neu druck planen drucken reihe warteschlange einreihen', () => s.openSheet({ kind: 'neuerDruck' }), 'Mit oder ohne Projekt');
   if (s.prints.some((x) => x.imported !== undefined)) a('a-eingang', 'Eingang', 'eingang neue drucke vom drucker zuordnen zugeordnet ignoriert projekt', () => { nav('#/druck'); s.openSheet({ kind: 'eingang' }); }, 'Drucke, die noch zu keinem Projekt gehören');
   a('a-nachtragen', 'Druck nachtragen', 'druck nachtragen eintragen fertig gedruckt schon vergessen', () => s.openSheet({ kind: 'neuerDruck', wann: 'fertig' }), 'Ein Druck, der schon fertig ist');
+  // (what is undone as long as the hint stands is corrected at the print later: whoever asks for „rückgängig“ then is led there)
+  if (darfSchreiben() && s.prints.some((x) => x.status === 'fertig' || x.status === 'abgebrochen')) out.push({ group: 'Aktionen', id: 'a-korrigieren', title: 'Druck korrigieren', subtitle: 'Ergebnis, Gramm, Rolle oder Zeit eines gebuchten Drucks', keywords: 'druck korrigieren korrektur ändern berichtigen falsch gebucht ergebnis gramm buchung zurücknehmen rückgängig historie', gewicht: GEWICHT.aktion, fokus: HISTORIE, druecken: true, action: () => nav('#/druck') });
   if (darfSchreiben()) a('a-druckdatei', 'Druckdatei öffnen', 'druckdatei gcode 3mf .gcode.3mf datei slicer geschnitten platte bambu studio orcaslicer prusaslicer cura druck planen aus datei', () => s.openSheet({ kind: 'neuerDruck', ausDatei: true }), 'Name, Zeit und Gramm stehen darin');
   a('a-termin', 'Termin eintragen', 'neu termin erinnerung kalender eintragen anlegen merken', () => s.openSheet({ kind: 'termin' }), 'Oder eine Erinnerung');
   a('a-spool', 'Neue Rolle anlegen', 'neu rolle filament spule anlegen', () => s.openSheet({ kind: 'spule' }));
+  const ams = s.devices.find((d) => d.kind === 'ams' && d.slots?.length);
+  if (ams && darfSchreiben()) a('a-einlegen', 'Rolle ins AMS legen', 'rolle einlegen ins ams legen slot fach belegen wechseln spule filament', () => { nav('#/druck'); s.openSheet({ kind: 'geraet', deviceId: ams.id, reiter: 'stand' }); }, 'Welche Rolle liegt in welchem Slot?');
   a('a-printer', 'Drucker anlegen', 'neu drucker gerät anlegen hinzufügen', () => s.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' }));
   a('a-tool', 'Werkzeug anlegen', 'neu werkzeug anlegen hinzufügen', () => s.openSheet({ kind: 'geraetForm', deviceKind: 'werkzeug', returnTo: 'werkzeuge' }));
   a('a-inseln', 'Alle Inseln', 'alle inseln projekte übersicht raster', () => { nav('#/projekte'); s.openSheet({ kind: 'inseln' }); }, 'Jedes Projekt auf einen Blick');
   if (projects.some((p) => p.archivedAt)) a('a-archiv', 'Ganzes Archiv', 'ganzes archiv alle abgeschlossenen projekte übersicht', () => { nav('#/archiv'); s.openSheet({ kind: 'inseln', archiv: true }); }, 'Alle abgeschlossenen Projekte');
   // the book of each year that has one ("jahrbuch 2026"), the newest first
   for (const j of [...new Set([...s.prints.map((x) => (x.booked || x.result ? archiveYear(x.finishedAt) : '')), ...projects.map((p) => archiveYear(p.archivedAt))])].filter(Boolean).sort().reverse().slice(0, 6)) a(`a-jahrbuch-${j}`, `Jahrbuch ${j}`, `jahrbuch werkstattjahrbuch jahresbild jahresrückblick rückblick mein jahr ${j}`, () => { nav('#/archiv'); s.openSheet({ kind: 'jahrbuch', year: Number(j) }); });
-  if (out.some((h) => h.id.startsWith('a-jahrbuch-'))) a('a-statistik', 'Statistik', 'statistik auswertung zahlen druckstunden verbrauch erfolgsquote jahrbuch', () => { nav('#/archiv'); s.openSheet({ kind: 'jahrbuch', seite: 'statistik' }); }, 'Im Jahrbuch: Stunden, Material, Ergebnisse');
+  if (out.some((h) => `${h.id}`.startsWith('a-jahrbuch-'))) a('a-statistik', 'Statistik', 'statistik auswertung zahlen druckstunden verbrauch erfolgsquote jahrbuch', () => { nav('#/archiv'); s.openSheet({ kind: 'jahrbuch', seite: 'statistik' }); }, 'Im Jahrbuch: Stunden, Material, Ergebnisse');
   a('a-hinweise', 'Hinweise ansehen', 'hinweise meldungen warnungen konflikte blitz', () => s.openSheet({ kind: 'hinweise' }));
   a('a-materialrat', 'Welches Material wofür?', 'material filament welches wofür rat vergleich eigenschaften draußen wetterfest biegsam flexibel hitze stabil lebensmittel düse bett temperatur', () => s.openSheet({ kind: 'materialrat' }), 'Nach Zweck, mit deinen Rollen');
   a('a-ort', 'Ort wählen', `ort wählen ändern standort wetter stadt position ${s.settings?.location?.name ?? ''}`, () => s.openSheet({ kind: 'ort' }));
-  a('a-bereich', 'Werkstatt wechseln', 'werkstatt wechseln bereich beispiel meine werkstatt demo mitglieder einladung', () => s.openSheet({ kind: 'bereich' }));
+  out.push({ group: 'Aktionen', id: 'a-einladen', title: 'Jemanden einladen', subtitle: 'In deine Werkstatt, zum Mitarbeiten oder nur zum Lesen', keywords: 'person personen jemanden einladen einladung mitglied mitglieder hinzufügen teilen gemeinsam zusammen freund familie verein', gewicht: GEWICHT.aktion, fokus: 'input[aria-label="E-Mail für die Einladung"]', action: () => s.openSheet({ kind: 'werkstatt' }) });
+  a('a-bereich', 'Werkstatt wechseln', 'werkstatt wechseln bereich beispiel meine werkstatt demo', () => s.openSheet({ kind: 'bereich' }));
   a('a-devices', 'Geräte & Werkzeuge verwalten', 'geräte werkzeuge drucker ams trockner verwalten bearbeiten löschen wartung', () => s.openSheet({ kind: 'geraete' }));
   a('a-konto', 'Konto & Synchronisation', 'konto anmelden login google sync synchronisation abmelden passwort ändern vergessen neues e-mail adresse zweiter schritt zwei-faktor code sicherheit angemeldete geräte konto löschen', () => s.openSheet({ kind: 'konto' }));
   a('a-settings', 'Einstellungen öffnen', 'einstellungen ändern thema bewegung strompreis solar leise zeit erscheinungsbild papierkorb schrift schriftgröße größer groß lesen lesbar kontrast flüssigglas glas bildqualität name', () => s.openSheet({ kind: 'einstellungen' }));
   a('a-sicherung', 'Sicherung und Speicher', 'sicherung machen erstellen anlegen sichern backup export exportieren import importieren wiederherstellen daten speicher platz', () => s.openSheet({ kind: 'einstellungen', focus: 'speicher' }), 'Speichern als Datei, wieder einlesen');
   if (s.settings) for (const [theme, wort, mehr] of [['hell', 'Hell', 'heller modus licht tag'], ['dunkel', 'Dunkel', 'dunkler modus nacht dark'], ['auto', 'Automatisch', 'auto system tageszeit']] as const) a(`a-ton-${theme}`, `Erscheinungsbild: ${wort}`, `erscheinungsbild thema ton ${wort} ${mehr}`, () => s.setSettings({ theme }), s.settings.theme === theme ? 'ist eingestellt' : undefined);
   a('a-datenschutz', 'Datenschutz', 'datenschutz daten privat speicher löschen', () => s.openSheet({ kind: 'datenschutz' }));
-  a('a-about', 'Über diesen Entwurf', 'über info entwurf funktioniert demo später hilfe tastatur tour rundgang entdeckungsreise einführung', () => s.openSheet({ kind: 'ueber' }));
+  a('a-about', 'Über die App', 'über info app funktioniert demo später hilfe tastatur tour rundgang entdeckungsreise einführung', () => s.openSheet({ kind: 'ueber' }));
   return out;
 }
 
@@ -206,7 +215,7 @@ export function liste(index: readonly Hit[], q: string, recent: readonly string[
   if (!ranked.length && anders) ranked = reihe(kern, false);
   if (!ranked.length) ranked = reihe(words, true);
   if (!ranked.length && anders) ranked = reihe(kern, true);
-  // „über“ is the beginning of „Über diesen Entwurf“ and, only by chance, of the keyword „übersicht“ of a world. The worlds stand
+  // „über“ is the beginning of „Über die App“ and, only by chance, of the keyword „übersicht“ of a world. The worlds stand
   // above the commands, so such a world would take Enter away from the command that was asked for: it stays out.
   const satz = words.join(' '), gemeint = ranked.some(({ h }) => h.group === 'Aktionen' && `${gelesen(h).t} `.startsWith(`${satz} `));
   if (gemeint) ranked = ranked.filter(({ h }) => h.group !== 'Welten' || words.every((w) => wortAnfang(gelesen(h).t, w, nurWort(w)) || ` ${gelesen(h).k} `.includes(` ${w} `)));
