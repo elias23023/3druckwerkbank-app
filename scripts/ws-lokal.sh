@@ -67,6 +67,7 @@ FEHLER=0
 if [ "$WAS" = api ] || [ "$WAS" = beide ]; then echo "--- ws-api (Schnittstelle)"; WBHOST="$H" node scripts/ws-api.mjs | grep -E '^FAIL|passed' || FEHLER=1; [ "${PIPESTATUS[0]}" = 0 ] || FEHLER=1; fi
 if [ "$WAS" = e2e ] || [ "$WAS" = beide ]; then
   mariadb -uroot "$DB" -e "DELETE FROM attempts"   # (the first suite has used part of the registrations allowed per quarter of an hour)
+  [ "$WAS" = e2e ] || sleep 61   # (... and all saves a minute allows the same account: the first ones here were refused with 429)
   echo "--- ws-e2e (zwei Browser)"; WBHOST="$H" node scripts/ws-e2e.mjs | grep -E '^FAIL|passed' || FEHLER=1; [ "${PIPESTATUS[0]}" = 0 ] || FEHLER=1
 fi
 [ "$FEHLER" = 0 ] && echo "alle Server-Tests bestanden (Stand der Oberfläche: $(grep -o 'name="wb-stand" content="[^"]*"' "$OBEN/index.html" | cut -d'"' -f4 || true))" || { echo "Server-Tests: Fehler, siehe oben und $T/server.log" >&2; exit 1; }
