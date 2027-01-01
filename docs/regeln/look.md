@@ -16,7 +16,9 @@ Bausteine im Einzelnen: `docs/Wasser-Look.md` (lang; Kopf und Abschnitt 4 und 9 
 - Anzeigen und Tun sind getrennt: Ein Zustand (`span.pill--ok`, `--warn`, `--bad`, `--acc`, `.chip`) ist ein flaches Etikett mit Punkt. Nur Knöpfe sind Pillen.
 
 ## Glas
-- **Heller Ton: Alle Flächen nehmen einen einzigen Filter** (`--k-filter`, über `--gl-filter`). Er dunkelt nie ab, also kein `brightness` unter 1. Heller oder klarer wird es nur über `--k-filter` und `--wg-glas` (Block „Runde 5: glas“ am Ende von `bogenglas.css`). `helles-glas-test` wacht.
+- **Das Glas geht vor.** Eine Fläche ist eine Scheibe: Die Landschaft scheint durch, die Kante fängt Licht. Nie eine Fläche mit Weiß oder Dunkel zudecken, um Kontrast zu holen.
+- **Heller Ton: Alle Flächen nehmen einen einzigen Filter** (`--k-filter`, über `--gl-filter`). Er dunkelt nie ab, also kein `brightness` unter 1. Die Füllung ist dünn (`--wg-glas` etwa ein Drittel, nachts knapp die Hälfte); den hellen Grund holt der Filter (`contrast` unter 1 hebt das Dunkle, `brightness` über 1). Werte: Block „glass again“ am Ende von `bogenglas.css`. Kante und Glanz: `--wg-schale` und `--wg-spiegelung` im hellen Block von `weltglas.css`. `helles-glas-test` wacht.
+- Wird eine Schrift auf dem hellen Glas zu schwach, wird ihre Farbe dunkler oder der Filter heller, nie die Füllung dichter.
 - Dunkler Ton: `--gl-tint`, `--gl-a`, `--gl-dunkel` und der Filter in `kristall.css`. Die Tönung folgt der Tageszeit. Das Namensschild eines Projekts hat eine eigene (`--gl-schild`), weil es den Hintergrund nicht abdunkeln kann.
 - Wer eine Tönung ändert, misst danach die kleine Schrift: `WASSER_APP=<build> node scripts/wasser/lesbar.mjs`. Ziel im Mittel 6 zu 1, nichts Sichtbares unter 4,5.
 - „Automatisch“ ist nur bei den Looks `blau` und `nacht` dunkel.

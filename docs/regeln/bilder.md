@@ -12,7 +12,7 @@ Lies das, bevor du `assets-src/**`, `public/img/**`, `public/icons/**`, `src/sce
 ## Was es heute gibt
 - 6 Hauptinseln und 38 Bibliotheksinseln, jede bei Tag und Nacht. Dazu das Wolkenmeer (4 Jahreszeiten, je 7 Bilder), 8 Handy-Hintergründe bei Tag und Nacht, 9 Himmel-Filme.
 - Nachtbilder sind hell beleuchtet und in natürlichen Farben: kein Blau- oder Lilastich, warme Lichter, der Arbeitsplatz ist gut zu sehen (Vorgabe des Eigentümers). Tag- und Nachtbild einer Insel liegen deckungsgleich.
-- Kräftigung per Filter: Tagbilder `--kraft`, Nachtbilder `.island__img--nacht` (`src/styles/global.css`). Der Winter nimmt keine Farbe weg. Nachts blendet `src/scene/nacht.ts` um (Looks `blau` und `nacht`).
+- Kräftigung per Filter: Tagbilder `--kraft`, Nachtbilder `.island__img--nacht` (`src/styles/global.css`). Am Tag sind Inseln und Landschaft heller und farbiger als ihre Dateien (`--kraft` der neuen Inseln, `.land img`; am Handy `--insel-kraft` und `.m-bg img` in `src/mobile/mobile.css`). Der Filter sitzt auf dem Bild, nie auf `.stage`. Die Nacht bleibt, wie sie ist. Der Winter nimmt keine Farbe weg. Nachts blendet `src/scene/nacht.ts` um (Looks `blau` und `nacht`).
 - Die Bilder des Alpensees bleiben im Repo und unter `/img` (`LANDSCHAFT` in `src/scene/looks.ts` schaltet um; Eingang: `scripts/prepare-alpensee.mjs`).
 - Einige Bilder zeigt die App heute nicht mehr (Ideeninsel, Tageslicht, Sonnenuhr samt Quellen). Vor dem Löschen im Code suchen und den Eigentümer fragen.
 

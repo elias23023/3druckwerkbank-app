@@ -75,7 +75,7 @@
    With 26 % the medians are 7.8, 6.4, 7.3 and 7.9, and one sign (the star, 24 px) stays under 4.5. Only the stage,
    only the night, only the light tone; the setting "Karten-Kontrast" keeps its own value. The phone is not touched
    (its night is a veil over its own picture and was not measured). */
-:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"][data-night="true"] { --wg-glas: .74; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"][data-night="true"] { --wg-glas: .45; --k-filter: blur(12px) saturate(1.6) contrast(.55) brightness(1.9); }
 
 /* ---- Runde 3: wetter ---- */
 /* The ground of a weather hint (the line in "Aktuell", the rows in the phone's first card): amber for a warning, blue for
@@ -102,7 +102,7 @@
    them by name, with the dark value as fallback): the sign and the bar of a running print, amber when the time is up
    and the result waits, the track under the bar. Dark tone = the app's blue and amber; light tone = their dark inks. */
 :root [data-wasser="mobil"] { --jz-lauf: var(--sym-druck, #7cc6ff); --jz-faellig: #ffb547; --jz-bahn: rgba(255, 255, 255, .14); }
-:root[data-wa-ton="klar"] [data-wasser="mobil"] { --jz-lauf: #175a92; --jz-faellig: #8f4600; --jz-bahn: rgba(10, 30, 50, .14); }
+:root[data-wa-ton="klar"] [data-wasser="mobil"] { --jz-lauf: #175a92; --jz-faellig: #7a3a00; --jz-bahn: rgba(10, 30, 50, .14); }
 /* The strip itself is the glass of the cards (kristall.css: base, seam and filter of the tone), but denser: the page rolls
    under it, as under the bar of tabs. Its ink is the ink of a card. */
 :root [data-wasser="mobil"] .glass.m-jetzt {
@@ -259,8 +259,19 @@
 :root [data-wasser="mobil"] .m-kacheln .m-kachel > span[data-warn] { color: var(--jz-faellig); }
 [data-wasser="mobil"] .m-main > .m-leise { background: rgba(var(--day-base), .72); color: var(--day-ink); }
 
+/* ---- glass again (1 Jan 2027) ---- The owner: "die Glasoptik ist irgendwie verloren gegangen". The panes of the light tone were
+   three quarters white, so nothing showed through. Now the fill is thin (--wg-glas about a third) and the ONE filter does the work:
+   contrast() below 1 lifts what is dark behind a pane, brightness() brings the light back, saturate() keeps the colour of sky
+   and rock. Measured: the darkest place behind a pane still gives small text 4.8 to 1 (lesbar.mjs). Edges and sheen: --wg-schale
+   and --wg-spiegelung of the light tone in weltglas.css. By night the scene is dark, so pane and filter are stronger there. */
 /* ---- Runde 5: glas ---- light glass on the phone. Its pictures lie close behind the cards (dark water, wood, rock): a little more
    mist in the pane and less colour, else the brown of the shore shone green through the shelf. ("Mehr Kontrast" keeps its closed panes.) */
-:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"] { --wg-glas: .76; --k-filter: blur(14px) saturate(1.5) contrast(.55) brightness(1.5); }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"] { --wg-glas: .36; --k-filter: blur(12px) saturate(1.9) contrast(.58) brightness(1.55); }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:is([data-look="nacht"], [data-look="blau"]) { --wg-glas: .48; --k-filter: blur(12px) saturate(1.6) contrast(.55) brightness(1.9); }
 /* on the desktop by day the same for the fields that hang over the mountains (Wetter, Für die Werkstatt, Dein Jahr), so they are as light as the ones over the clouds */
-:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) { --wg-glas: .75; --k-filter: blur(14px) saturate(1.7) contrast(.55) brightness(1.47); }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) { --wg-glas: .3; --k-filter: blur(11px) saturate(1.9) contrast(.6) brightness(1.48); }
+/* sheets and the search are glass too, a little closer than the fields (forms are read long); the sign of a project likewise.
+   Only by day: by night they keep their closed ground. */
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) :is(.glass.sheet, .glass.cmd),
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) :is(.glass.sheet, .glass.cmd) { --wg-fenster: var(--wg-spiegelung), rgba(var(--wg-nebel), .6); }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .project-hero .project-hero__schild.feld-etikett { background-color: rgba(var(--wg-nebel), .4) !important; box-shadow: var(--wg-schale) !important; }

@@ -33,6 +33,18 @@
   --wg-innen: inset 0 1.5px 1px #fffe, inset 0 0 0 1px #62819f38,
     inset 0 -4px 9px -6px #75aabb8f,0 3px 7px -5px #0d30445c;
   --wa-focus-sitz: rgba(242,251,255,.82);
+  /* the pane as a piece of glass (owner, 1 Jan 2027: "die Glasoptik ist verloren gegangen"): a bright line where the light
+     enters (top, left), a cool line where it leaves (bottom right), a hairline all round and a soft glow along the lower
+     edge. The fill itself stays thin (--wg-glas at the end of bogenglas.css), so the scene shows through. */
+  --wg-schale: inset 0 1.5px 1px #fff, inset 1.5px 0 1px #ffffffc4,
+    inset -1.5px -1.5px 2px #5fa9bcb3, inset 0 -14px 18px -13px #bdefffd9,
+    inset 0 10px 14px -11px #ffffffd9, inset 0 0 0 1px #ffffff80,
+    0 1px 2px #0f23332e, 0 20px 38px -16px #0d1d368c;
+  --wg-spiegelung:
+    linear-gradient(180deg,#ffffff3d 0%,#ffffff0f 38%,#c4ecf81f 100%),
+    linear-gradient(118deg,#ffffff38 0%,#ffffff0d 22%,transparent 40%),
+    radial-gradient(ellipse 52% 12px at 30% -3px,#fff9,transparent),
+    radial-gradient(ellipse 40% 13px at 71% 104%,var(--wg-flanke),transparent);
 }
 :root[data-karten-kontrast] [data-wasser] { --wg-glas: .98; }
 
