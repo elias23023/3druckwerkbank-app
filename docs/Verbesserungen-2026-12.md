@@ -1,6 +1,6 @@
 # Verbesserungen: Durchsicht vom 12. und 13. Dezember 2026
 
-## Erledigt und offen (Stand 31. Dezember 2026)
+## Erledigt und offen (Stand 1. Jänner 2027)
 
 Die Liste darunter ist der Stand vom 13. Dezember. Fast alles davon ist gebaut.
 
@@ -13,6 +13,8 @@ Die Liste darunter ist der Stand vom 13. Dezember. Fast alles davon ist gebaut.
 - F9, zweiter Teil: strengere Schalter für TypeScript.
 - H3: alte Zweige auf GitHub löschen. H6: Das Repository wiegt mit seiner Bildgeschichte über 1 GB. Beides nur auf das Wort des Eigentümers.
 - Eine regelmäßige Sicherung außerhalb von Hostinger (`docs/Sicherung.md`). Von Hand geht „Alles herunterladen“.
+- Aus der Sicherheitsrunde: Datenbank- und Benutzernamen des Hostings stehen in einigen Unterlagen; die Aktionen im GitHub-Lauf sind nicht auf eine feste Fassung gesetzt; sehr tief verschachtelte Daten eines Mitglieds antworten mit 500 statt 400; weicht der Server auf einen anderen Dateiordner aus, steht es nur im Protokoll.
+- Ohne Netz in einer Werkstatt, die nicht in den Browser passt: Ein dort gelöschter Eintrag kommt zurück, wenn er schon im Konto war.
 - Echte Geräte: Handy, iPhone, ein schwächerer Rechner, der Bambu-Drucker im neuen Aufbau, Mails hinter dem echten Postfach.
 
 ---

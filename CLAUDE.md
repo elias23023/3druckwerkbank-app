@@ -89,14 +89,13 @@ Nur der Hauptchat. Genau: `docs/regeln/server.md`. Umstieg der Hauptseite: `docs
 4. Die Hauptseite erst, wenn der Eigentümer es sagt; geprüft wird sie nur mit `--ohne-konto`.
 5. Rückweg: das vorige Archiv aus `reference/pakete/` hochladen, bauen, Cache leeren.
 
-## Stand (31. Dezember 2026)
+## Stand (1. Jänner 2027)
 - Arbeitsbranch: `werkstatt/grosse-runde-claude`.
-- Baustelle: `3645ccb`, seit 31. 12., 18:08 Uhr Wien.
-- Hauptseite: `e18af30`, privat. Der neue Stand wartet auf das Wort des Eigentümers.
-- Runde 5 ist gebaut (Hauptseite sicher umstellen, Druckmodell mit mehreren Rollen, Abgleich, helles Glas, Handy, Zugang) und noch nicht eingespielt; Reparaturen laufen.
-- Offen beim Eigentümer: Hauptseite umstellen; ob ein verlorenes Gerät seine Kopie sofort verliert (`KEEP_AFTER_ENDED`, `zugang.md`); Kamerafahrt beim Weltwechsel; ein Ort für Sicherungen außerhalb von Hostinger.
+- Baustelle: `733f952`, seit 1. 1., 16:59 Uhr Wien: Runde 5 samt Sicherheitsrunde.
+- Hauptseite: `e18af30`, privat, „noch warten“.
+- Offen beim Eigentümer: Hauptseite umstellen; stündliche Sicherung der Baustelle; ob ein verlorenes Gerät seine Kopie sofort verliert (`KEEP_AFTER_ENDED`, `zugang.md`); Kamerafahrt beim Weltwechsel; ein Ort für Sicherungen außerhalb von Hostinger.
 - Offen in der Arbeit: `docs/Verbesserungen-2026-12.md`, oben „Erledigt und offen“.
-- Nie geprüft: echte Handys, Safari auf dem iPhone, ein echter Bambu-Drucker im neuen Aufbau, Mails hinter dem echten Postfach.
+- Nie geprüft: echte Handys, Safari auf dem iPhone, ein echter Bambu-Drucker und eine echte `.gcode.3mf` im neuen Aufbau, Mails hinter dem echten Postfach.
 - Was die App kann, für den Eigentümer: `docs/Was-die-App-kann.md`. Alte Unterlagen: `docs/archiv/`.
 - Der Hauptchat hält diesen Abschnitt nach jedem Einspielen aktuell, höchstens zehn Zeilen.
 
