@@ -2,22 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { useRoute } from '../router';
 import { WORLDS } from '../types';
-import { flushSync, saveWarning } from '../lib/cloud';
-import { applyUpdate, useUpdateReady } from '../lib/pwa';
+import { useUpdateReady } from '../lib/pwa';
 import { dropNotice, spend, turnOf, useNotice } from '../lib/notice';
 import { IRefresh } from './Icons';
-
-function canReload() {
-  const state = useStore.getState();
-  const reason = state.ui.sheet || state.ui.commandOpen ? 'Bitte schließe zuerst das offene Fenster.' : saveWarning();
-  if (reason) state.toast('Update wartet. ' + reason);
-  return !reason;
-}
-async function requestUpdate() {
-  if (useStore.getState().ui.sheet || useStore.getState().ui.commandOpen) { canReload(); return; }
-  await flushSync();
-  applyUpdate(canReload);
-}
+import { neuLaden } from './neuLaden';
 
 /** A hint with a button stays while it is looked at: under the pointer, with the focus inside, in a hidden tab. `hold` hears each change (and once at the start). */
 function watchHeld(el: HTMLElement, hold: (paused: boolean) => void) {
@@ -104,7 +92,7 @@ export function Toast() {
       {step ? (
         <button className="btn btn--sm toast__undo" onClick={step.run}><span>{step.label}</span></button>
       ) : !toast ? (
-        <button className="btn btn--sm toast__undo" onClick={requestUpdate}>
+        <button className="btn btn--sm toast__undo" onClick={() => void neuLaden()}>
           <IRefresh width={15} height={15} aria-hidden /> <span>Neu laden</span>
         </button>
       ) : toast.undo ? (

@@ -53,7 +53,7 @@
    or three fields. Now it ends with its content. It never gets lower while it is open (--bogen-hoch, the greatest height it
    had: src/ui/Sheet.tsx), so nothing moves under the hand when a search takes tiles away. A sheet that changes its content
    by tabs, steps or a row of choices keeps ONE height for all of them: the row and the foot stay in their place. */
-.stage .sheet { bottom: auto; max-height: calc(100% - 28px); min-height: min(max(320px, var(--bogen-hoch, 0px)), calc(100% - 28px)); }
+.stage .sheet { bottom: auto; max-height: calc(100% - 28px); min-height: min(max(230px, var(--bogen-hoch, 0px)), calc(100% - 28px)); }
 .stage .sheet:has(.sheet__body > :is(.tabs, .steps, .feld-wechsel)) { height: min(calc(100% - 28px), var(--bogen-fest, 640px)); }
 /* the last button of a foot that had no way to end the sheet (phone only) */
 .sheet__foot > .bogen-fertig { margin-left: auto; }

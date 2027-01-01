@@ -7,8 +7,9 @@ import { Rollenfront } from '../ui/Filamentrolle';
 import { imRegal, rollenordnung } from '../lib/rollensuche';
 import { fachVon } from '../lib/rollenort';
 import { fmtGrams } from '../lib/format';
-import { IPlus, IFlag, IPrinter, ICal, ISpool, IArrowL } from '../ui/Icons';
+import { IPlus, IFile, IFlag, IPrinter, ICal, ISpool, IArrowL } from '../ui/Icons';
 import { nutztRolle } from '../lib/druckteile.ts';
+import { Dateiwahl } from '../ui/Druckdatei';
 
 let liegt = '';   // words typed before „Verbrauch“ was tapped: a spool has no name to give them to, so they wait here for the next „Neu“
 export function NeuSheet() {
@@ -30,6 +31,7 @@ export function NeuSheet() {
         <button type="button" className="glass m-kachel" onClick={() => s.openSheet({ kind: 'termin', titel })}><ICal /><b>Termin</b><span>oder Erinnerung</span></button>
         <button type="button" className="glass m-kachel" disabled={!spools.length} onClick={() => setRollen(true)}><ISpool /><b>Verbrauch</b><span>{spools.length ? 'von einer Rolle' : 'noch keine Rolle'}</span></button>
       </div>
+      <label className="druckdatei druckdatei--leer m-neu-datei"><IFile aria-hidden /><span className="druckdatei__text"><b>Druckdatei öffnen</b><span>Füllt einen Druck von selbst aus.</span></span><Dateiwahl onDatei={(datei) => s.openSheet({ kind: 'neuerDruck', titel, datei })} /></label>
     </Sheet>
   );
 }

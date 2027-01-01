@@ -67,11 +67,12 @@ export function Rollenteile({ teile, onTeile, printerId, spools, fest = 0, unter
       return <div key={i} className="druckrolle" data-offen={auf || undefined}>
         <div className="druckrolle__zeile">
           {i < fest ? <span className="druckrolle__rolle">{bild}</span> : <button id={`${uid}-r${i}`} type="button" className="druckrolle__rolle druckrolle__rolle--wahl" aria-expanded={auf} aria-label={`${name}${sp || x.ohne ? ': andere Rolle wählen' : ''}`} onClick={() => setOffen(auf ? null : i, x)}>{bild}<IChevR className="druckrolle__pfeil" width={15} height={15} aria-hidden /></button>}
-          <span className="druckrolle__menge"><Zahlfeld id={`${uid}-g${i}`} min={0} inputMode="decimal" aria-label={sp || x.ohne ? `Gramm, ${name}` : 'Gramm'} value={x.grams} onChange={(n) => setze(i, { grams: n })} /><span aria-hidden="true">g</span></span>
+          <span className="druckrolle__menge"><Zahlfeld id={`${uid}-g${i}`} min={0} inputMode="decimal" aria-label={sp || x.ohne ? `Gramm, ${name}` : 'Gramm'} value={x.grams} onChange={(n) => setze(i, { grams: n, ...(x.grund?.includes('gebraucht werden') ? { grund: undefined } : {}) })} /><span aria-hidden="true">g</span></span>
           {teile.length > 1 && i >= fest ? <button type="button" className="btn btn--icon btn--ghost druckrolle__weg" title="Zeile entfernen" aria-label={`${name} entfernen`} onClick={() => { onTeile(teile.filter((_, k) => k !== i)); setOffen(null); }}><IX width={14} height={14} /></button> : null}
         </div>
+        {x.grund ? <p className="druckrolle__grund">{x.grund}</p> : null}
         {auf ? <Rollenkacheln printerId={printerId} gewaehlt={x.spoolId} ohne={x.ohne && !x.weg} ohneText="ohne Rolle" nicht={teile.filter((_, k) => k !== i).map((t) => t.spoolId).filter((t): t is string => !!t)}
-          onWahl={(id) => { setze(i, { spoolId: id, ohne: id ? undefined : true, weg: undefined }); setOffen(null); weiter(i, x.grams === undefined); }} /> : null}
+          onWahl={(id) => { setze(i, { spoolId: id, ohne: id ? undefined : true, weg: undefined, grund: undefined }); setOffen(null); weiter(i, x.grams === undefined); }} /> : null}
       </div>;
     })}
     <div className="row druckrollen__fuss">

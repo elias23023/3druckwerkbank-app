@@ -4,7 +4,6 @@
  */
 import { useMemo, useSyncExternalStore } from 'react';
 import { internals } from './cloud';
-import { fmtDuration } from './format';
 import { jetzigeRolle } from './druckteile';
 import { isDemo } from './workspace';
 import { useNow } from './time';
@@ -21,7 +20,7 @@ export interface BambuAms { id: number; humidity?: number; humidityPct?: number;
 /** Ein Druckauftrag aus der Liste der Bambu-Cloud. `cover`: der Server hat ein Vorschaubild dazu. */
 export interface BambuJob { id?: string; title?: string; grams?: number; minutes?: number; start?: string; end?: string; status?: number; cover?: boolean; filaments?: { type?: string; color?: string; grams?: number; slot?: number }[] }
 export interface BambuLive {
-  at: number; state?: string; percent?: number; remainingMin?: number; file?: string; nozzle?: number; nozzleTarget?: number; bed?: number; bedTarget?: number; chamber?: number; layer?: number; layers?: number;
+  at: number; state?: string; /** the numbers of the job, as the printer names them (none for a print from the memory card) */ nr?: string[]; /** when the print began (ms), where the printer says it */ start?: number; percent?: number; remainingMin?: number; file?: string; nozzle?: number; nozzleTarget?: number; bed?: number; bedTarget?: number; chamber?: number; layer?: number; layers?: number;
   speed?: number; stage?: number; wifi?: number; fan?: number; nozzleSize?: string; error?: number; hms?: number; /** Meldungen des Druckers als Codes in Bambus Schreibweise (HMS_0300_0100_0001_0004), höchstens 8; ohne Deutung */ hmsCodes?: string[]; light?: boolean; ams?: BambuAms[]; trayNow?: number; ext?: BambuTray;
   /** Drucker mit zwei Werkzeugköpfen: je Düse Temperatur und Ziel, eine davon arbeitet (0 = rechts, 1 = links, wie bei Bambus H2D) */
   nozzles?: { id: number; temp: number; target: number; active?: boolean }[];
@@ -108,34 +107,4 @@ export async function bambuLogin(account: string, password: string, code: string
 export const bambuSendCode = (account: string) => post('code', { account });
 export async function bambuLogout() { await post('logout', {}); await loadBambu(); }
 
-export const STATE: Record<string, string> = { RUNNING: 'druckt', PREPARE: 'bereitet vor', SLICING: 'bereitet vor', PAUSE: 'pausiert', FINISH: 'fertig', FAILED: 'Fehler', IDLE: 'bereit', INIT: 'startet', OFFLINE: 'offline' };
-export const isBusy = (l: BambuLive | null | undefined) => !!l && (l.state === 'RUNNING' || l.state === 'PAUSE' || l.state === 'PREPARE' || l.state === 'SLICING');
-/** Ob der letzte Druck zu Ende ist und wie: der Zustand bleibt stehen, bis der Drucker etwas Neues beginnt. Nur gelesen, nichts wird gebucht. */
-export const bambuEnde = (d: BambuDevice): 'fertig' | 'abgebrochen' | null => (d.live?.state === 'FINISH' ? 'fertig' : d.live?.state === 'FAILED' ? 'abgebrochen' : null);
-/** Was der Drucker gerade tut (Feld `stg_cur` der Meldung; Liste nach den bekannten Werten, unbekannte bleiben ohne Text). */
-const STAGE: Record<number, string> = { 0: 'druckt', 1: 'vermisst das Druckbett', 2: 'heizt das Druckbett', 3: 'prüft die Mechanik', 4: 'wechselt das Filament', 5: 'pausiert', 6: 'Pause: Filament ist aus', 7: 'heizt die Düse', 8: 'kalibriert den Materialfluss', 9: 'prüft die Druckplatte', 10: 'prüft die erste Schicht', 11: 'erkennt die Druckplatte', 12: 'kalibriert den Sensor', 13: 'fährt in die Grundstellung', 14: 'reinigt die Düse', 15: 'prüft die Düsentemperatur', 16: 'von dir pausiert', 17: 'Pause: Frontklappe', 18: 'kalibriert den Sensor', 19: 'kalibriert den Materialfluss', 20: 'Pause: Düsentemperatur', 21: 'Pause: Betttemperatur', 22: 'zieht das Filament zurück', 23: 'pausiert', 24: 'lädt das Filament', 25: 'kalibriert die Motoren', 26: 'Pause: AMS nicht erreichbar', 27: 'Pause: Lüfter der Düse', 28: 'Pause: Kammertemperatur', 29: 'kühlt die Kammer ab', 30: 'pausiert (im Druck vorgesehen)', 31: 'prüft die Motoren', 32: 'Pause: Düse verklebt', 33: 'Pause: Schneidemesser', 34: 'Pause: erste Schicht', 35: 'Pause: Düse verstopft' };
-/** Der Zustand in Worten: beim Drucken die genaue Phase, sonst der Zustand. */
-export function bambuPhase(l: BambuLive | null | undefined, online = true): string {
-  if (!l || !l.state) return online ? 'online, noch kein Stand' : 'offline';
-  if ((l.state === 'RUNNING' || l.state === 'PREPARE' || l.state === 'PAUSE') && l.stage !== undefined && l.stage > 0 && STAGE[l.stage]) return STAGE[l.stage];
-  return STATE[l.state] ?? l.state.toLowerCase();
-}
-export const SPEED: Record<number, string> = { 1: 'leise', 2: 'Standard', 3: 'Sport', 4: 'Ludicrous' };
-export const wifiText = (dbm: number) => (dbm >= -55 ? 'sehr gut' : dbm >= -67 ? 'gut' : dbm >= -75 ? 'mittel' : 'schwach');
-/** „fertig um 14:32“, an einem anderen Tag mit Wochentag. */
-export function bambuEta(l: BambuLive | null | undefined, now: number): string | null {
-  if (!l || !isBusy(l) || !l.remainingMin) return null; const t = new Date(Math.max(now, l.at + l.remainingMin * 60_000));   // (the same end as laeufe, src/lib/tagwerk.ts)
-  const same = t.toDateString() === new Date(now).toDateString();
-  return `fertig ${same ? 'um' : `${t.toLocaleDateString('de-AT', { weekday: 'short' })} um`} ${t.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })}`;
-}
-/** Ob ein Fach gerade das aktive ist (`tray_now`: Einheit × 4 + Fach; beim AMS HT die Kennung der Einheit; außen 254/255). */
-export const trayActive = (l: BambuLive, unit: number, slot: number) => l.trayNow !== undefined && l.trayNow === (slot >= 254 ? slot : unit >= 128 ? unit : unit * 4 + slot);
-export const STATUS_TEXT: Record<BambuState['status'], string> = { aus: 'nicht verbunden', verbindet: 'verbindet …', verbunden: 'verbunden', getrennt: 'getrennt, neuer Versuch läuft', anmeldung: 'Anmeldung abgelaufen', fehler: 'Bambu-Cloud nicht erreichbar' };
-/** Eine Zeile für die Anzeige, z. B. „druckt 42 % · noch 1 h 10 min · Halter.3mf“. */
-export function bambuLine(d: BambuDevice | undefined): string | null {
-  if (!d) return null; const l = d.live;
-  if (!l || !l.state) return d.online ? 'online, noch kein Stand' : 'offline';
-  const busy = l.state === 'RUNNING' || l.state === 'PAUSE' || l.state === 'PREPARE';
-  return [STATE[l.state] ?? l.state.toLowerCase(), busy && l.percent !== undefined ? `${Math.round(l.percent)} %` : null, busy && l.remainingMin ? `noch ${fmtDuration(l.remainingMin)}` : null, busy && l.file ? l.file : null,
-    l.nozzle !== undefined && (busy || l.nozzle > 45) ? `Düse ${l.nozzle} °C` : null].filter(Boolean).join(' · ');
-}
+export { STATE, SPEED, STATUS_TEXT, bambuEnde, bambuEta, bambuLine, bambuPhase, isBusy, trayActive, wifiText } from './bambuStand';

@@ -61,3 +61,10 @@ Bausteine im Einzelnen: `docs/Wasser-Look.md` (lang; Kopf und Abschnitt 4 und 9 
 - Nach jeder Änderung an Oberfläche oder Look, nacheinander, immer gegen einen frischen Build: `pruefen.mjs --app`, `desktop.mjs pruefen`, `blase.mjs`, `lesbar.mjs`. Welche Prüfung wofür da ist: `docs/regeln/pruefen.md`.
 - Zwei Stände vergleichen: `sollist.mjs`. Bilder vorher und nachher: `glas-bilder.mjs`, `scripts/vergleich.mjs`.
 - Kontrast einer einzelnen Stelle: `kontrast.mjs --app`. Ein Foto mit `clip` verliert den Hintergrundfilter und liest den Kontrast zu niedrig: aus dem ganzen Bild ausschneiden.
+
+## Neu (noch einzuordnen)
+- Das Skript des Looks kommt nach dem ersten Bild (`wasserskript` in `src/ui/Lazy.tsx`). `window.Wasser` kann fehlen: immer `window.Wasser?.`. Starten nur mit `useWasser('handy')` oder `useWasser('desktop', an)`; was schon beim ersten Bild stimmen muss, gehört in die Stylesheets.
+- Die App trägt immer `data-theme="dunkel"`, hell und dunkel macht `data-wa-ton`. Keine Regel für `data-theme="hell"` schreiben.
+- Kleine Kacheln in einem Feld nehmen `--wg-platte` (Grund) und `--wg-innen` (Rand) aus dem Look. Nie ein Schleier aus `currentColor`: Im hellen Ton ist er ein grauer Fleck.
+- Tag und Nacht in einem Streifen sind überall `--hb-tag` und `--hb-nacht`.
+- Kein Glas unter ein Elternteil mit einer Animation, die `opacity` ändert und ihr Ende hält (`both`). Das Glas sieht dann nur dieses Elternteil, und der Hintergrund steht scharf hinter der Schrift. Jede Scheibe steigt für sich.

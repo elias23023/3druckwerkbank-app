@@ -2,7 +2,6 @@
 
 /* What a project has cost so far ("3 Drucke · 543 g · 12 h · ≈ 11,51 €"): one line, cut with an ellipsis where the panel is narrow. */
 .projekt-bilanz { margin: 0; font-variant-numeric: tabular-nums; }
-.projekt-bilanz--fuss { flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* four results since Runde 3 ("Abgebrochen" joined): two rows of two, so no label is squeezed and none stands alone */
 .ergebniswahl__knoepfe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 

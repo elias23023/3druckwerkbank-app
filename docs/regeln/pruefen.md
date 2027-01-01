@@ -18,7 +18,7 @@ Lies das, bevor du prüfst, Prüfungen schreibst oder etwas an `scripts/**` und 
 | Oberfläche | `node scripts/verify.mjs http://localhost:4173 --testwetter` |
 | Aussehen, Knöpfe, Glas | `pruefen.mjs --app` (Handy), `desktop.mjs pruefen` (Desktop), `blase.mjs` (Reiter), `ungesehen.mjs` (kein WebGL), `lesbar.mjs` (jede Schrift: Größe und Kontrast) |
 | Spalten, Felder, Größen | `raster.mjs`, `viel.mjs` (viele Drucke, lange Namen, ohne Wetterdienst), dann `lesbar.mjs` auch mit „Schrift: Groß“ |
-| Bögen und Formulare | `runde-2912.mjs`, `bogen.mjs`; Druck-Bögen: `druckbogen.mjs` (liest nach jedem Schritt den gespeicherten Stand) |
+| Bögen und Formulare | `runde-2912.mjs`, `bogen.mjs`; Druck-Bögen: `druckbogen.mjs` (liest nach jedem Schritt den gespeicherten Stand); Druckdatei öffnen, hineinziehen, Platten: `druckdatei.mjs`; unbekannter Bambu-Druck: `druckfrage.mjs` |
 | Bericht eines Projekts | `album.mjs` |
 | Start | `licht.mjs`; Last in Ruhe: `tempo.mjs` |
 | Druck, Buchung, Abgleich | `node scripts/geschichten.mjs --bis=2000 --nur=book,weigh,plan,begin,finish,cancel,change,colours,swap,correct,remove,past,clock,undo`, dazu `ws-lokal.sh beide` |
@@ -66,3 +66,6 @@ Vor dem Zusammenführen laufen `npm test`, `npm run build`, `verify.mjs`, `pruef
 ## Neu (noch einzuordnen)
 - Nach Änderungen an Feldern, Schildern oder Bögen laufen `viel.mjs` (viele Drucke, lange Namen, ohne Wetterdienst), `handy.mjs` und `lesbar.mjs --nur bogenbreite`.
 - `mail-test.mjs --port <n>` belegt auch die Ports n+1 bis n+6. Läuft dort ein anderer Server, fallen Prüfungen ohne erkennbaren Grund durch.
+- `npm run build` wiegt am Ende die App, wie sie verschickt wird (`scripts/check-gewicht.mjs`), und bricht über der Grenze ab. Zuerst den neuen festen Import suchen und nach `src/ui/Lazy.tsx` verlegen; die Grenze nur heben, wenn es beim Start wirklich gebraucht wird.
+- Nach Änderungen an `Lazy.tsx`, Suche oder am Start des Looks: `WASSER_APP=<build> node scripts/wasser/nachladen.mjs` (Tippen und Enter, bevor die Suche da ist, abgerissene Dateien, ein einziges Stylesheet), dann `offline.mjs`.
+- Den Ordner eines Builds nicht neu bauen, solange eine Messung daraus liest: Fehlende Dateien sehen aus wie ein Fehler der App.

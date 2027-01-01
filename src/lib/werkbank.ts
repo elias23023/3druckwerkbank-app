@@ -1,6 +1,6 @@
 import type { Device, PrintJob } from '../types';
 import { startknopf, WARTUNG_UEBER, type Druckfenster } from './druckplan';
-import { tagUhr } from './format';
+import { ohneEndung, tagUhr } from './format';
 import { kurzeDauer, laeufe, laufWort, type Meldung } from './tagwerk';
 
 /**
@@ -60,7 +60,7 @@ export function werkbank(w: { devices: readonly Device[]; prints: readonly Print
     const next = queue.find((q) => q.job.printerId === d.id);
     const datei = (m?.live as { file?: string } | null | undefined)?.file;
     // the printer is at work and the app has no print for it: the next waiting one may be exactly this, so its start stays on offer
-    if (l) return { ...platz, was: datei || 'Druck am Gerät', printId: next?.job.id, stand: rest, warn: l.zustand === 'pause', pct, ton: 'lauf', ...(next?.ready ? { tat: 'start' as const, knopf: 'Start eintragen' } : { tat: 'geraet' as const, knopf: 'Drucker ansehen' }), primary: false, rang: l.zustand === 'pause' ? 1 : 3 };
+    if (l) return { ...platz, was: ohneEndung(datei ?? '') || 'Druck am Gerät', printId: next?.job.id, stand: rest, warn: l.zustand === 'pause', pct, ton: 'lauf', ...(next?.ready ? { tat: 'start' as const, knopf: 'Start eintragen' } : { tat: 'geraet' as const, knopf: 'Drucker ansehen' }), primary: false, rang: l.zustand === 'pause' ? 1 : 3 };
     const wort = (state && ENDE_WORT[state]) ?? RUHE[d.status] ?? (m && !(m as { online?: boolean }).online ? 'offline' : 'bereit');
     const ruhe = { ...platz, ton: wort === 'fertig' ? 'fertig' as const : 'ruhe' as const, wort, pct: wort === 'fertig' ? 100 : undefined };
     if (next) {
@@ -83,7 +83,7 @@ export function aufDerBank(alle: readonly Platz[], wahl?: string, max = PLAETZE)
 
 /** Which printer is shown in detail when the person chose none (or the choice is older than a result that fell due since):
  *  the one whose print the world follows, else one that reports work, else the standard printer, else the first. */
-export function gewaehlterPlatz(alle: readonly Platz[], standard?: string, pick?: string): Platz | undefined {
+export function gewaehlterPlatz(alle: readonly Platz[], standard?: string, pick?: string, /** printers with an open question: after a result that waits, before one that only runs */ fragt: readonly string[] = []): Platz | undefined {
   const st = (l: Platz[]) => l.find((p) => p.id === standard) ?? l[0];
-  return alle.find((p) => p.id === pick) ?? st(alle.filter((p) => p.tat === 'buchen')) ?? st(alle.filter((p) => p.ton === 'lauf')) ?? st([...alle]);
+  return alle.find((p) => p.id === pick) ?? st(alle.filter((p) => p.tat === 'buchen')) ?? st(alle.filter((p) => fragt.includes(p.id))) ?? st(alle.filter((p) => p.ton === 'lauf')) ?? st([...alle]);
 }

@@ -1,35 +1,18 @@
 /**
  * The storage of this browser (Einstellungen, "Daten & Konto"): how full it is, what takes the room, and when it gets tight the ONE
- * step that helps (src/lib/speicher.ts decides it). `useSpeicherlage` is the same reckoning for the hint at the bolt.
+ * step that helps (src/lib/speicher.ts decides it). The reckoning is in speicherlage.ts, the hint at the bolt uses it too.
  */
-import { useMemo, useState } from 'react';
-import { flushStore, storeWriteFailed, useStore } from '../store';
+import { useState } from 'react';
+import { flushStore, useStore } from '../store';
 import { useAuth } from '../lib/cloud';
-import { fmtNum, mehr } from '../lib/format';
+import { mehr } from '../lib/format';
 import { istSafariTab } from '../lib/pwa';
-import { FAST_VOLL, belegung, fotosJeProjekt, speicherHinweis, speicherSchritt, SCHRITT_WORT, GRENZE, type Belegung, type Schritt } from '../lib/speicher';
-import { isDemo, storageName } from '../lib/workspace';
-import type { Project } from '../types';
+import { FAST_VOLL, speicherHinweis, SCHRITT_WORT, GRENZE } from '../lib/speicher';
+import { KOPIE, mb, useSpeicherlage } from './speicherlage';
+import { isDemo } from '../lib/workspace';
 import { navigate } from '../router';
 import { weich } from './gehen';
 import { IChevR, IDownload, ITrash, IUser } from './Icons';
-
-/** 1 MB = 1024 × 1024 characters, as the browsers count their limit. */
-export const mb = (chars: number) => chars > 0 && chars < 52_429 ? 'unter 0,1 MB' : `${fmtNum(chars / 1048576, chars % 1048576 ? 1 : 0)} MB`;
-const KOPIE = `${storageName}:defekt`; // what a crashed start put aside (src/ui/ErrorBoundary.tsx): useful for a while, then only in the way
-const schluessel = (): [string, number][] => { try { return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((k): k is string => k !== null).map((k) => [k, localStorage.getItem(k)?.length ?? 0]); } catch { return []; } };
-
-/** `takt`: any value that changes when it is to be looked at again (the minute). */
-export function useSpeicherlage(takt: unknown): { b: Belegung; voll: boolean; schritt: Schritt; fotos: ReturnType<typeof fotosJeProjekt<Project>>; kopie: number } {
-  const projects = useStore((s) => s.projects); const auth = useAuth();
-  const schritt = speicherSchritt({ demo: isDemo, angemeldet: !!auth.user, server: auth.configured });
-  return useMemo(() => {
-    const keys = schluessel(); const fotos = fotosJeProjekt(projects);
-    return { b: belegung(keys, fotos.reduce((a, x) => a + x.bytes, 0)), voll: storeWriteFailed, schritt, fotos, kopie: keys.find(([k]) => k === KOPIE)?.[1] ?? 0 };
-  }, [projects, schritt, takt]); // eslint-disable-line react-hooks/exhaustive-deps
-}
-/** Where the step leads from the hint: the account, or this place in the settings. */
-export function geheZumSpeicher(schritt: Schritt) { useStore.getState().openSheet(schritt === 'anmelden' ? { kind: 'konto' } : { kind: 'einstellungen', focus: 'speicher' }); }
 
 export function Speicherstand({ takt, sichern, zeig }: { takt: unknown; /** the export of the settings */ sichern: () => void; /** rolled into view when it opens (the way from a hint) */ zeig?: (el: HTMLElement | null) => void }) {
   const [weg, setWeg] = useState(0);

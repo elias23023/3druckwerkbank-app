@@ -59,7 +59,7 @@ if (fs.existsSync(INPUT)) {
 
 const rounded = (size) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${size * 0.2}" fill="#fff"/></svg>`);
 const written = [];
-const write = async (img, name) => { const info = await img.png({ compressionLevel: 9 }).toFile(`${OUT}/${name}`); written.push(`${OUT}/${name}  ${info.width}×${info.height}  ${(info.size / 1024).toFixed(1)} kB`); };
+const write = async (img, name) => { const info = await img.png({ palette: true, compressionLevel: 9, effort: 10 }).toFile(`${OUT}/${name}`); written.push(`${OUT}/${name}  ${info.width}×${info.height}  ${(info.size / 1024).toFixed(1)} kB`); };
 const any = async (size) => sharp(await sharp(base).resize(size, size).ensureAlpha().toBuffer()).composite([{ input: rounded(size), blend: 'dest-in' }]);
 
 for (const size of [192, 512]) {
@@ -99,7 +99,7 @@ if (shotBase) {
     await page.clock.install({ time: new Date(`${DAY}T11:20:00+01:00`) });
     await page.goto(`${shotBase}/#/start`, { waitUntil: 'networkidle' });
     await page.clock.runFor(3000); await page.waitForTimeout(1500);
-    const info = await sharp(await page.screenshot()).jpeg({ quality: 82, mozjpeg: true }).toFile(`${OUT}/${name}`);
+    const info = await sharp(await page.screenshot()).jpeg({ quality: 80, mozjpeg: true }).toFile(`${OUT}/${name}`);
     written.push(`${OUT}/${name}  ${info.width}×${info.height}  ${(info.size / 1024).toFixed(1)} kB`);
     await ctx.close();
   }

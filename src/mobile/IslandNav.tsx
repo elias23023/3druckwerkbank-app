@@ -53,7 +53,7 @@ export function IslandNav({ look }: { look: Look }) {
         {/* by day the lamps of the night picture over the day picture (as .island__licht on the desktop); by night they are on anyway */}
         {licht ? <span className="m-insel-licht" style={{ backgroundImage: `url("${islandNightSrc(world, 256)}")` }} aria-hidden /> : null}
         <span className="island__label--schild island__label--big"><span className="island__name"><b>{LABELS[world][0]}</b></span></span>
-        {schild ? <span className="m-inselschild" aria-hidden>{schild.color ? <i className="dot" style={{ background: schild.color }} /> : null}<span>{schild.text}</span></span> : null}
+        {schild ? <span className="m-inselschild" aria-hidden>{schild.color ? <i className="dot" style={{ background: schild.color }} /> : null}<span>{schild.text.replace(/noch .+$/, (t) => t.replace(/ /g, '\u00a0'))}</span></span> : null}
       </button>;
     })}
   </nav>;

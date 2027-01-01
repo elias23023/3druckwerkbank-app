@@ -12,11 +12,11 @@
 .stage .panel-col > .panel.heute-wetter > .panel__body { gap: 6px; }
 .heute-grad { font-size: 28px; line-height: 1; }
 .heute-werte { margin-left: auto; gap: 3px; flex: none; white-space: nowrap; }
-.heute-werte > span { display: flex; align-items: center; gap: 4px; }
+.heute-werte > span { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.heute-wetter .heute-werte { align-items: stretch; font-variant-numeric: tabular-nums; }
 .heute-kopf { margin-left: auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
-.stage .heute-drucke > .panel__head > h3 { flex: none; white-space: nowrap; }   /* (the name of the print in the start button gives way, not the heading) */
-.heute-start { min-width: 0; max-width: 230px; }
-.heute-start > .ellipsis { min-width: 0; }
+.stage .heute-drucke > .panel__head > h3 { flex: none; white-space: nowrap; }
+.stage .heute-naechster { padding-inline: 10px 3px; }   /* (on the edge of the prints above it) */
 .heute-zahl { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .stage .heute-druck { padding: 4px 10px 5px; }
 /* from three prints on the rows are lower (the number says what the bar says) and three stand there whole: the list rolled and its last row,
@@ -32,11 +32,11 @@
 .heute-zeile { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 3px 2px 3px 3px; border-bottom: 1px solid var(--wg-linie, rgba(255,255,255,.14)); }
 .heute-zeile:last-child { border-bottom: 0; }
 .stage .panel .heute-zeile > .check { width: 26px; height: 26px; }   /* (the tick is the main thing of a row: larger than the 23 px of every other panel) */
-.heute-zeile__text { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; text-align: left; font: inherit; color: inherit; padding: 4px 2px; border-radius: 6px; }
+.heute-zeile__text { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; max-height: calc(1.5em + 8px); overflow: hidden; line-height: 1.5; align-items: baseline; gap: 8px; text-align: left; font: inherit; color: inherit; padding: 4px 2px; border-radius: 6px; }
 button.heute-zeile__text { cursor: pointer; }
 button.heute-zeile__text:hover .heute-zeile__titel { text-decoration: underline; text-underline-offset: 3px; }
-.heute-zeile__titel { flex: 0 1 auto; min-width: 0; font-size: 13.5px; }
-.heute-zeile__wo { flex: 1 1 0; min-width: 0; font-size: var(--g-12); color: var(--text-2); }
+.heute-zeile__titel { flex: 0 1 auto; min-width: 0; max-width: 100%; font-size: 13.5px; }
+.heute-zeile__wo { flex: 1 1 5.5em; min-width: 0;   /* (where less than a word of it fits, it goes: a lone "Z…" said nothing) */ font-size: var(--g-12); color: var(--text-2); }
 .heute-zeile__wann { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .heute-zeile__morgen { flex: none; opacity: 0; transition: opacity var(--t-fast); }
 .heute-zeile:hover .heute-zeile__morgen, .heute-zeile:focus-within .heute-zeile__morgen, .heute-zeile__morgen:focus-visible { opacity: 1; }

@@ -220,9 +220,9 @@ export function ProjektForm({ projectId, titel }: { projectId?: string; titel?: 
         <button className="btn btn--ghost" onClick={close}>Abbrechen</button>
         <button className="btn btn--ghost btn--danger" style={{ marginLeft: 'auto' }} onClick={() => { s.deleteProject(existing.id); close(); navigate({ world: 'projekte' }); }}><ITrash width={13} height={13} /> Löschen</button>
       </> : <>
-        {/* the assistant: "Zurück" always on the left (kept as an empty place in step 1), "Weiter" always at the right edge, the reason beside it */}
+        {/* the assistant: "Abbrechen" always on the left, "Zurück" beside it (an empty place in step 1), "Weiter" always at the right edge, the reason beside it */}
+        <button className="btn btn--ghost pf-weg" onClick={close}>Abbrechen</button>
         <button className="btn pf-zurueck" aria-label="Zurück" disabled={step === 1} onClick={() => setStep(step - 1)}><IArrowL width={14} height={14} /><span>Zurück</span></button>
-        <button className="btn btn--ghost" onClick={close}>Abbrechen</button>
         <span className="pf-rechts">
           {photos.reading ? <span className="xs muted" role="status">Bild lädt …</span> : step < 5 && !canNext ? <span className="xs muted grund" role="status">{step === 1 ? 'Name fehlt' : 'Projektart fehlt'}</span> : null}
           {step < 5 ? <button className="btn btn--primary" disabled={!canNext} onClick={next}>Weiter <IArrowR width={14} height={14} /></button> : <button className="btn btn--primary" onClick={create} disabled={!d.name.trim() || photos.reading}>Projekt erstellen</button>}

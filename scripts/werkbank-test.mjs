@@ -25,8 +25,9 @@ ok('blocked: the reason, and the button leads to the print', p.tat === 'druck' &
 const zwei = bank([pr('l', 'a', 'läuft', { startedAt: iso(-3), resultDue: true }), pr('w', 'b', 'wartend', { spoolId: 's2' })], [dev('a'), dev('b')]);
 ok('a result waits elsewhere: only that one is heavy', zwei[0].primary && !zwei[1].primary && zwei[1].tat === 'start', J(zwei));
 ok('the detail follows the print that needs the person', gewaehlterPlatz(zwei, 'b').id === 'a' && gewaehlterPlatz(zwei, 'b', 'b').id === 'b' && gewaehlterPlatz([]) === undefined);
+ok('a printer with an open question comes before one that only runs, after one whose result waits', (() => { const l = [{ id: 'a', tat: 'druck', ton: 'lauf' }, { id: 'b', tat: 'geraet', ton: 'lauf' }]; return gewaehlterPlatz(l, 'a', undefined, ['b']).id === 'b' && gewaehlterPlatz(l, 'a').id === 'a' && gewaehlterPlatz(l, 'a', 'a', ['b']).id === 'a' && gewaehlterPlatz([{ ...l[0], tat: 'buchen' }, l[1]], 'a', undefined, ['b']).id === 'a'; })());
 [p] = bank([], [dev('a', { bambuId: 'x' })], [{ id: 'x', name: 'a', online: true, live: { at: T, state: 'RUNNING', percent: 30, remainingMin: 60, file: 'teil.3mf' } }]);
-ok('only the printer knows its job: its numbers, no print to open', p.live && p.pct === 30 && p.was === 'teil.3mf' && p.tat === 'geraet' && !p.primary, J(p));
+ok('only the printer knows its job: its numbers, no print to open', p.live && p.pct === 30 && p.was === 'teil' && p.tat === 'geraet' && !p.primary, J(p));
 const viele = bank([pr('l', 'g', 'läuft', { startedAt: iso(-3), resultDue: true })], [...'abcdefg'].map((i) => dev(i))), b = aufDerBank(viele, 'f');
 ok('more printers than places: the chosen and the urgent one stay, everybody in the usual order', b.zeigen.length === PLAETZE && b.rest === 7 - PLAETZE && b.zeigen.map((x) => x.id).join('') === 'abcfg', J(b.zeigen.map((x) => x.id)));
 ok('up to five: all of them', aufDerBank(viele.slice(0, 5)).zeigen.length === 5 && aufDerBank(viele.slice(0, 5)).rest === 0);

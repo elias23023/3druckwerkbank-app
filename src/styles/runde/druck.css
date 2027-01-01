@@ -16,9 +16,8 @@
 
 /* the empty workshop: a pale dial that waits for its first print */
 .druck-leer { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 22px; padding: 6px 4px; }
-.druck-leer__uhr { opacity: .55; }
 .druck-leer__text { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; font-size: 14.5px; line-height: 1.45; }
-.druck-leer__text > h2 { font-size: 22px; line-height: 1.15; }
+.druck-leer__text > h2 { font-family: var(--display); font-weight: 600; font-size: 22px; line-height: 1.15; }
 .druck-leer__text > .btn { margin-top: 5px; }
 
 /* ---- The AMS ---- (src/ui/AmsFeld.tsx) spools in their housing: clear lid, a dark edge with the numbers of the slots. The slot the print
@@ -209,9 +208,8 @@ button.amsf__fach:is(:hover, :focus-visible) .amsf__rolle:not([data-leer]) > svg
 .dband--allein { grid-template-columns: minmax(0, 1fr); --db-spur: 18px; }
 .dband__namen { display: flex; flex-direction: column; padding-block: 3px; font-size: var(--g-12); line-height: var(--db-spur); }
 .dband__namen > span { height: var(--db-spur); }
-.dband__feld { position: relative; padding-block: 3px; border-radius: 7px; overflow: hidden; background: color-mix(in srgb, #dcecf8 26%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 12%, transparent); }
-.dband__nacht { position: absolute; top: 0; bottom: 0; background: rgba(10, 17, 46, .58); }
-:root[data-wa-ton="klar"] .dband__nacht { background: rgba(26, 42, 92, .34); }   /* (day and night are what they are in both tones: the light part is the day) */
+.dband__feld { position: relative; padding-block: 3px; border-radius: 7px; overflow: hidden; background: color-mix(in srgb, var(--hb-tag, #84c9f7) 54%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 12%, transparent); }
+.dband__nacht { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--hb-nacht, #4661b4) 62%, transparent); }   /* (day and night in the blues of the sky band of the weather: a veil of ink was a grey patch) */
 .dband__spur { position: relative; height: var(--db-spur); }
 .dband__block { position: absolute; top: 2px; bottom: 2px; min-width: 3px; border-radius: 4px; overflow: hidden; cursor: pointer; background: var(--f, color-mix(in srgb, currentColor 38%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent); }
 .dband__block::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 1px 0 #fff5, inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent); }

@@ -17,6 +17,7 @@ import { fmtNum, fmtTime } from '../lib/format';
 import { STATUS_COLOR } from '../forms/GeraetForm';
 import { AufgabeNeu } from '../ui/AufgabeNeu';
 import { starteDruck } from '../ui/druckStarten';
+import { Druckfrage, useDruckfragen } from '../ui/Druckfrage';
 import { leseGrund, useNurLesen } from '../ui/Lesen';
 import { Check } from '../ui/Glass';
 import { Tagesstrich, useTagesband } from '../ui/Tagesband';
@@ -87,6 +88,7 @@ export function MHeute({ now }: { now: Date }) {
   const [alle, setAlle] = useState(false), [zeigErledigt, setZeigErledigt] = useState(false), [alleTermine, setAlleTermine] = useState(false);
   const plan = tagesAufgaben(mine, now), sicht = aufgabenSicht(plan.zeilen, alle), erledigt = heuteErledigt(mine, now);
   const lauf = laeufe({ prints, devices }, now.getTime(), gemeldet), zeilen = druckzeilen({ prints, devices }, now.getTime(), gemeldet);   // (what the band knows: a print only the printer reports too)
+  const frage = useDruckfragen(now.getTime())[0];   // (a print only the printer knows: one question at a time)
   // the sentence of the day, as on the desktop: the next thing, in the evening what was done
   const satz = useMemo(() => tagessatz({ tasks: mine, prints, appointments }, now, { abend: now.getHours() >= 18 ? tagwerk({ prints, devices }, now, { meldungen: gemeldet }).satz || undefined : undefined, amWerk: new Set(lauf.flatMap((l) => l.printId ?? [])) }), [mine, prints, devices, appointments, gemeldet, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const drucker = devices.filter((d) => d.kind === 'drucker'), laufend = activeProjects(projects).filter((p) => !p.isTemplate), wahre = wieGemeldet(prints, lauf);
@@ -101,7 +103,7 @@ export function MHeute({ now }: { now: Date }) {
   const band = useTagesband(now);   // (wave C) the day as one line; the solar window stands on it
   const ziel = (z: Aufgabenzeile) => {
     const p = projects.find((x) => x.id === z.t.projectId && !x.deletedAt), d = p ? undefined : devices.find((x) => x.id === z.t.deviceId);
-    return { wo: p?.name ?? d?.name ?? kindWort(z.t.kind), auf: p ? () => navigate({ world: 'projekte', projectId: p.id }) : d ? () => a.openSheet({ kind: 'geraet', deviceId: d.id }) : undefined };
+    return { wo: p?.name ?? d?.name ?? (z.t.kind === 'allgemein' ? '' : kindWort(z.t.kind)), auf: p ? () => navigate({ world: 'projekte', projectId: p.id }) : d ? () => a.openSheet({ kind: 'geraet', deviceId: d.id }) : undefined };
   };
   return (
     <>
@@ -128,6 +130,7 @@ export function MHeute({ now }: { now: Date }) {
             <div key={z.key} className="m-row m-row--click" {...tipp(() => (z.print ? a.openSheet({ kind: 'druck', printId: z.print.id }) : d ? a.openSheet({ kind: 'geraet', deviceId: d.id }) : navigate({ world: 'druck' })))}><i className="dot" style={{ background: due ? 'var(--jz-faellig, #ffb547)' : 'var(--jz-lauf, #7cc6ff)' }} />
               <div className="col grow" style={{ gap: 1 }}><b className="small m-zwei">{z.name}</b><span className="xs muted">{[d && d.name !== z.name ? d.name : '', due ? '' : z.stand].filter(Boolean).join(' · ')}</span></div>
               {due ? <span className="btn btn--sm btn--primary" aria-hidden>Ergebnis buchen</span> : <span className="m-drucker__pct">{fmtNum(z.pct)} %</span>}<IChevR className="muted m-row__pfeil" aria-hidden /></div>); })}
+          {frage ? <Druckfrage key={frage.key} f={frage} now={now.getTime()} className="m-druckfrage" /> : null}
           {ruhend.map((p) => <Ruhezeile key={p.id} p={p} dot={STATUS_COLOR[devices.find((d) => d.id === p.id)?.status ?? 'bereit'] ?? '#4ccf7a'} />)}
         </Card> : null}
         <Card title="Termine & Wartung" icon={<ICal />} addLabel="Termin eintragen" onAdd={termine.length ? neuerTermin : undefined}>

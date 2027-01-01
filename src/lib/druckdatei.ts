@@ -29,7 +29,7 @@
 import type { Device, PrintJob, Spool } from '../types';
 import { eingelegt, type Druckstart, type Teilzeile } from './druckform.ts';
 import { TEILE_HOECHSTENS } from './druckteile.ts';
-import { fmtGrams } from './format.ts';
+import { fmtGrams, UNSICHTBAR } from './format.ts';
 import { farbwort, materialfamilie } from './rollenform.ts';
 import { fachVon } from './rollenort.ts';
 import { freiGramm, imRegal } from './rollensuche.ts';
@@ -66,8 +66,6 @@ class Grund extends Error {}
 const nein = (satz: string): never => { throw new Grund(satz); };
 
 // ---- foreign values ----
-// control characters, invisible ones and those that turn the direction of writing: a name must not be able to disguise itself
-const UNSICHTBAR = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\uffff]/g;
 /** A short text on one line, or nothing. */
 function wort(x: unknown, max: number): string | undefined {
   if (typeof x !== 'string') return undefined;
@@ -187,10 +185,12 @@ const text = (b: Uint8Array) => new TextDecoder().decode(b);
 const vielleicht = async <T>(f: () => Promise<T>): Promise<T | undefined> => { try { return await f(); } catch { return undefined; } };
 
 // ---- pictures ----
+/** What the pictures of one file may take together: all of them stand on the page at once, and 64 large ones would take the memory of the tab. */
+interface Bildvorrat { bytes: number; punkte: number }
 /** PNG or JPEG by its first bytes, never by its name, and no larger than a screen can take: a picture of some kB can claim 50000 pixels a side. */
-function bild(b: Uint8Array): Blob | undefined {
+function bild(b: Uint8Array, vorrat: Bildvorrat = { bytes: MAX_BILD, punkte: MAX_SEITE ** 2 }): Blob | undefined {
   if (b.length < 32 || b.length > MAX_BILD) return undefined;
-  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), gut = (w: number, h: number) => w > 0 && h > 0 && w <= MAX_SEITE && h <= MAX_SEITE, als = (type: string) => new Blob([b as Uint8Array<ArrayBuffer>], { type });
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), gut = (w: number, h: number) => { if (!(w > 0 && h > 0 && w <= MAX_SEITE && h <= MAX_SEITE) || b.length > vorrat.bytes || w * h > vorrat.punkte) return false; vorrat.bytes -= b.length; vorrat.punkte -= w * h; return true; }, als = (type: string) => new Blob([b as Uint8Array<ArrayBuffer>], { type });
   if (v.getUint32(0) === 0x89504e47 && v.getUint32(4) === 0x0d0a1a0a) return v.getUint32(12) === 0x49484452 && gut(v.getUint32(16), v.getUint32(20)) ? als('image/png') : undefined;
   if (v.getUint16(0) === 0xffd8) for (let at = 2; at + 9 < b.length && b[at] === 0xff; at += 2 + v.getUint16(at + 2)) { const m = b[at + 1]; if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return gut(v.getUint16(at + 7), v.getUint16(at + 5)) ? als('image/jpeg') : undefined; }
   return undefined;
@@ -267,7 +267,8 @@ async function lies3mf(file: Blob, datei: string): Promise<Druckdatei> {
     }
   });
   const name = ersterName(titel, nameAusDatei(datei), info.dinge.length === 1 ? nameAusDatei(info.dinge[0]) : undefined);
-  const hole = async (l: string[]) => { for (const n of l) if (zip.hat(n)) { const b = await vielleicht(async () => bild(await zip.ganz(n, MAX_BILD))); if (b) return b; } return undefined; };
+  const vorrat: Bildvorrat = { bytes: 4 * MAX_BILD, punkte: 40e6 };   // (the slicers write 512 x 512 per plate, a tenth of that)
+  const hole = async (l: string[]) => { for (const n of l) if (zip.hat(n) && vorrat.bytes > 0) { const b = await vielleicht(async () => bild(await zip.ganz(n, Math.min(MAX_BILD, vorrat.bytes)), vorrat)); if (b) return b; } return undefined; };
   const brauchbar = plates.filter((p) => p.minutes !== undefined || p.grams !== undefined || p.parts.length);
   if (!brauchbar.length) {
     const picture = await hole([...platteBild(1), 'Auxiliaries/.thumbnails/thumbnail_3mf.png', 'Auxiliaries/.thumbnails/thumbnail_middle.png', 'Metadata/thumbnail.png', 'Thumbnails/thumbnail.png']);   // (the last two: PrusaSlicer and others)

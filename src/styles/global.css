@@ -70,7 +70,6 @@ p { margin: 0; }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.2%); } }
 @keyframes drift { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 
 /* ---------- glass UI ---------- */
 .ui { position: absolute; inset: 0; z-index: var(--z-ui); pointer-events: none; }
@@ -154,10 +153,7 @@ p { margin: 0; }
 
 /* top bar + dock */
 .topbar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 14px; padding: 14px 22px; }
-.brand { display: flex; align-items: center; gap: 10px; }
 .brand__logo { width: 36px; height: 36px; display: block; flex: none; }
-.brand b { font-size: 15px; display: block; line-height: 1.1; }
-.brand span { font-size: var(--g-12); color: var(--text-2); }
 .chip { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; }
 .chip .ico { width: 20px; height: 20px; }
 .dock { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 2px; padding: 6px; border-radius: 999px; }
@@ -189,10 +185,6 @@ p { margin: 0; }
 .cmd__item small { color: var(--text-2); }
 
 .toast { display: flex; align-items: center; gap: 14px; position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); z-index: var(--z-toast); padding: 10px 16px; font-size: 13px; animation: rise var(--t-fast) both; }
-
-/* ring + misc svg */
-.back { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); margin-bottom: 8px; }
-.back:hover { color: var(--text); }
 
 /* ---------- mobile ---------- */
 .mobile-only { display: none; }
@@ -228,10 +220,6 @@ p { margin: 0; }
 .island-lib img { width: 100%; height: auto; }
 .frame-preview { position: relative; width: 100%; aspect-ratio: 1167 / 597; }
 .frame-preview > img { width: 100%; height: auto; display: block; }
-.timeline { display: flex; flex-direction: column; gap: 0; }
-.timeline > div { display: flex; gap: 10px; padding: 4px 0; }
-.timeline .tl-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; flex: none; }
-.timeline .tl-line { width: 2px; flex: 1; background: rgba(255,255,255,.12); margin: 2px auto 0; }
 .ms { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 78px; font-size: var(--g-12); text-align: center; color: var(--text-2); position: relative; }
 .ms i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); background: transparent; }
 .ms.done i { background: var(--ok); border-color: var(--ok); }
@@ -241,10 +229,6 @@ p { margin: 0; }
 .ms:last-child::after { display: none; }
 .ms.done::after { background: var(--ok); }
 .panel__body { min-width: 0; }
-.flow { height: 4px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; position: relative; }
-.flow > i { position: absolute; left: -30%; width: 30%; height: 100%; background: linear-gradient(90deg, transparent, #7cc6ff, transparent); animation: flow 2.2s linear infinite; }
-@keyframes flow { to { left: 100%; } }
-:root[data-motion="reduziert"] .flow > i { animation: none; left: 0; width: 100%; opacity: .5; }
 .spool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hours { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 .hour { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 46px; padding: 6px 4px; border-radius: 10px; background: rgba(255,255,255,.06); font-size: var(--g-12); }
@@ -252,29 +236,10 @@ p { margin: 0; }
 .hour b { font-size: 13px; }
 .pvbar { width: 22px; height: 26px; border-radius: 4px; background: rgba(255,255,255,.08); position: relative; overflow: hidden; }
 .pvbar i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(180deg, #ffe29a, #ffb14d); }
-.days > div { display: grid; grid-template-columns: 34px 24px 1fr 60px 44px; align-items: center; gap: 8px; font-size: 13px; padding: 4px 0; }
-.gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 
-/* ---------- light theme refinements: text over the landscape stays white ---------- */
-.topbar__clock, .brand, .island__label { color: #f4f6fb; }
-.topbar__clock span, .brand span, .island__label small { color: rgba(244,246,251,.78); }
-:root[data-theme="hell"] .pill--warn { background: rgba(255,160,40,.3); color: #5a3200; }
-:root[data-theme="hell"] .pill--ok { background: rgba(40,170,90,.25); color: #0d4a26; }
-:root[data-theme="hell"] .pill--bad { background: rgba(230,70,70,.22); color: #7a1414; }
-:root[data-theme="hell"] .pill--acc { background: rgba(255,170,70,.3); color: #5a3200; }
-:root[data-theme="hell"] .pill--on, :root[data-theme="hell"] .dock button.on { background: rgba(40,120,220,.18); color: #0b3d7a; border-color: rgba(40,120,220,.4); }
-:root[data-theme="hell"] .btn { background: rgba(0,0,0,.06); border-color: rgba(0,0,0,.08); }
-:root[data-theme="hell"] .btn:hover { background: rgba(0,0,0,.12); }
-:root[data-theme="hell"] .item { background: rgba(0,0,0,.05); }
-:root[data-theme="hell"] .item:hover { background: rgba(0,0,0,.09); }
-:root[data-theme="hell"] .item--on { background: rgba(40,120,220,.14); }
-:root[data-theme="hell"] .input, :root[data-theme="hell"] .select, :root[data-theme="hell"] .textarea { background: rgba(255,255,255,.7); border-color: rgba(0,0,0,.12); }
-:root[data-theme="hell"] .progress { background: rgba(0,0,0,.1); }
-:root[data-theme="hell"] .tabs, :root[data-theme="hell"] .seg button { background: rgba(0,0,0,.06); }
-:root[data-theme="hell"] .thumb, :root[data-theme="hell"] .hour, :root[data-theme="hell"] .cmd__item.on { background: rgba(0,0,0,.06); }
-:root[data-theme="hell"] .sheet-back, :root[data-theme="hell"] .cmd-back { background: rgba(240,245,250,.35); }
-:root[data-theme="hell"] .panel .faint { color: rgba(15,26,43,.55); }
-:root[data-theme="hell"] .btn--danger { color: #8a1c1c; }
+/* ---------- text over the landscape stays white ---------- */
+.topbar__clock, .island__label { color: #f4f6fb; }
+.topbar__clock span, .island__label small { color: rgba(244,246,251,.78); }
 .ms { min-width: 86px; max-width: 120px; padding: 0 4px; }
 .ms > span:first-of-type { line-height: 1.2; }
 
@@ -300,7 +265,9 @@ p { margin: 0; }
 .hours-mini b { font-size: 13px; }
 .thumb--part { width: 56px; height: 56px; border-radius: 12px; background: linear-gradient(145deg, rgba(255,255,255,.14), rgba(255,255,255,.04)); display: flex; align-items: center; justify-content: center; flex: none; }
 /* Projekte hero under the island */
-.project-hero { position: absolute; left: 30%; top: 58.5%; width: 40%; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; color: #f4f6fb; text-shadow: 0 2px 16px rgba(0,0,0,.6); animation: rise var(--t-mid) var(--ease) both; }
+.project-hero { position: absolute; left: 30%; top: 58.5%; width: 40%; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; color: #f4f6fb; text-shadow: 0 2px 16px rgba(0,0,0,.6); }
+/* each pane rises by itself: an animated parent (also a finished one that holds its end) is the ground its glass looks at, and the mountains stood sharp behind the words */
+.project-hero > :not(.project-hero__actions), .project-hero__actions > * { animation: rise var(--t-mid) var(--ease) both; }
 .project-hero h2 { font-size: clamp(22px, 2.4cqw, 38px); font-weight: 700; letter-spacing: -.02em; line-height: 1.05; }
 .project-hero .desc { font-size: clamp(12px, 1cqw, 15px); color: rgba(244,246,251,.85); max-width: 90%; }
 .project-hero .status-row { display: flex; align-items: center; gap: 10px; }
@@ -346,9 +313,6 @@ p { margin: 0; }
 /* weather chips around the island */
 .alert { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border-radius: 10px; background: rgba(255,181,71,.14); border: 1px solid rgba(255,181,71,.35); }
 .alert.info { background: rgba(124,198,255,.12); border-color: rgba(124,198,255,.3); }
-.bars { display: flex; align-items: flex-end; gap: 3px; height: 54px; }
-.bars > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: var(--g-12); color: var(--text-2); }
-.bars i { width: 100%; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #ffd77a, #c58a3a); min-height: 2px; }
 .ams { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .ams > div { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 10px; background: rgba(255,255,255,.06); font-size: var(--g-12); }
 .ams .spoolsvg { width: 40px; height: 40px; }
@@ -356,7 +320,6 @@ p { margin: 0; }
 .tbl th, .tbl td { text-align: left; padding: 3px 5px; border-bottom: 1px solid rgba(255,255,255,.08); white-space: nowrap; }
 .tbl th { color: var(--text-2); font-weight: 500; }
 .badge { position: absolute; top: -3px; right: -3px; min-width: 17px; height: 17px; border-radius: 999px; background: #c62f2c; color: #fff; font-size: var(--g-12); font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 4px; border: 2px solid rgba(12,19,33,.9); }
-.topbar .brand { text-align: left; }
 .topbar__search { margin-left: auto; margin-right: auto; width: min(520px, 32vw); justify-content: flex-start; }
 /* Start: clock, date, greeting and weather stand in the card of the day, so the bar is short on the right - the search is centred on the screen there, not between the two groups (the other worlds keep their bar as it is) */
 .topbar--start .topbar__search { position: absolute; left: 0; right: 0; margin: 0 auto; }
@@ -488,16 +451,13 @@ p { margin: 0; }
      the same place in every world (where the card of the day stands on Start). The Wasser-Look draws it as a basin like any panel.
    - .feld-spruch: the quote of the day at the right edge (Caveat) - a .glass.panel in a PanelColumn top right; replaced the
      handwritten notes .hand. Only with „Spruch des Tages“ on.
-   - .feld-etikett and .island__label--feld > .island__name: a small label for short lines on the landscape (scroll hint, the
-     line under the Heute island, the brand, the names under the islands). The look's block "Etikett" (outline, rim light, radius
+   - .feld-etikett: a small label for short lines on the landscape (scroll hint, the line under the Heute island). The look's block "Etikett" (outline, rim light, radius
      of a pill free over the scene) with the fill of things free over the stage (--wa-frei, desktop.css Teil 5): its values are
      taken from the look's tokens here, because the list of the block lives in the template (kern.css) and is not this branch's.
-     Without the look (no tokens): plain smoke glass. The names of islands: switch with the ONE class island__label--feld
-     (set in Island.tsx, LABEL_FIELD); without it they stand free as before. */
+     Without the look (no tokens): plain smoke glass. */
 .panel-col > .feld-kopf { gap: 7px; padding: 12px 13px 14px; }
 .feld-kopf h1 { font-size: 30px; font-weight: 600; letter-spacing: -.02em; line-height: 1.08; overflow-wrap: anywhere; }
 .feld-kopf__sub { color: var(--text-2); font-size: 13.5px; line-height: 1.35; text-wrap: pretty; }
-.feld-kopf .back { margin-bottom: -2px; align-self: flex-start; }
 .feld-kopf .pills { gap: 6px; }
 .feld-kopf--gruss h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* a long name ends in "…" instead of growing the field */
 /* (11.12.: the quote as a small page of its own: a large amber mark from the display face, the line in the hand, a quiet
@@ -510,7 +470,7 @@ p { margin: 0; }
 .feld-spruch__fuss::before, .tk__quote-fuss::before { content: ""; flex: 0 0 18px; height: 1px; background: rgba(255, 196, 120, .8); }
 .tk__quote-marke { display: block; margin: 2px 0 0 -2px; font-size: 46px; height: 20px; }
 /* (27.11.: rounder than the look's small pill - on fields this tall its corners read as edges; a soft, slightly uneven pebble) */
-.feld-etikett, .island__label--feld > .island__name {
+.feld-etikett {
   border: 1px solid var(--wa-pill-frei-line, rgba(255,255,255,.18));
   border-radius: 20px;
   box-shadow: var(--wa-pill-frei-rim, 0 2px 10px rgba(0,0,0,.25));
@@ -518,17 +478,10 @@ p { margin: 0; }
   text-shadow: 0 1px 3px rgba(0,0,0,.5);
 }
 .island__name { display: contents; }   /* without the label: the wrapper adds nothing, name and subtitle stand as before */
-.island__label--feld { gap: 0; }
-.island__label--feld > .island__name { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 26px 9px; }
-.island__label--feld.island__label--small > .island__name { padding: 2px 10px 3px; }
-.island__label--feld .island__cta { margin-top: 7px; }
 .scroll-hint.feld-etikett { flex-direction: row; align-items: center; gap: 6px; padding: 5px 10px 5px 14px; color: #fff; }
 .scroll-hint.feld-etikett .ico { width: 18px; height: 18px; }
-.topbar .brand.feld-etikett { padding: 4px 14px 4px 5px; gap: 8px; }
-.topbar .brand.feld-etikett .brand__logo { width: 30px; height: 30px; }
-.topbar .brand.feld-etikett span { color: rgba(244,246,251,.86); }
 /* owner's wish of 30 Nov: the labels calm and even, not playfully round; the short one-line labels are plain pills */
-.topbar .brand.feld-etikett, .scroll-hint.feld-etikett { border-radius: 999px; }
+.scroll-hint.feld-etikett { border-radius: 999px; }
 .scroll-hint.feld-etikett { padding: 7px 12px 7px 18px; gap: 8px; font-weight: 600; letter-spacing: .01em; }
 .scroll-hint.feld-etikett .ico { animation: scroll-nick 2.4s ease-in-out infinite; animation-play-state: var(--wa-lauf, running) !important; }
 :root[data-motion="reduziert"] .scroll-hint.feld-etikett .ico { animation: none; }
@@ -550,7 +503,6 @@ p { margin: 0; }
 
 /* ---- Wasser-Look: Einbau ---- */
 /* Drei Stellen, die bisher inline gefärbt waren, tragen jetzt eine Klasse (so erreicht sie der Look ohne !important). Hier steht ihr Aussehen ohne Look. */
-.glass.col--aktuell { border: 1px solid #7cc6ff; }
 .alert.info > .ico { color: #7cc6ff; }
 /* ---- Schrift der ganzen App (27.11.) ---- as in the card of the day: the display serif (--display, Fraunces) for names, titles
    and large figures, the hand (--hand) for greetings, small spaced capitals for captions; running text stays Inter.
@@ -562,8 +514,6 @@ p { margin: 0; }
 .panel__head h3 { font-family: var(--display); font-weight: 600; font-size: 15.5px; letter-spacing: .002em; }
 .stat b { font-family: var(--display); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: lining-nums tabular-nums; }
 .stat span { font-size: var(--g-12); }
-.brand b { font-family: var(--display); font-weight: 600; font-size: 16.5px; letter-spacing: -.005em; }
-.topbar .brand.feld-etikett span { font-size: var(--g-12); letter-spacing: .1em; text-transform: uppercase; }
 .project-hero .desc { letter-spacing: .003em; }
 .cmd__input, .cmd input { letter-spacing: .005em; }
 
@@ -593,7 +543,6 @@ p { margin: 0; }
 .bl-tray__btn { font-size: var(--g-12); padding: 2px 7px; cursor: pointer; }
 .bl-job { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .bl-job img, .bl-job__ph { flex: none; width: 42px; height: 42px; border-radius: 10px; object-fit: cover; background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
-:root[data-theme="hell"] .bl-wert { background: rgba(0,0,0,.05); box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
 @media (prefers-reduced-motion: reduce) { .bl-wert u { transition: none; } }
 
 /* ---- Wartung ---- the checklist of a device (src/ui/Wartung.tsx): a point, below it what it was done with */
@@ -847,7 +796,6 @@ p { margin: 0; }
 .ort-knopf:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: 4px; }
 .panel__head > .ort-knopf { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--g-12); color: var(--text-2); }
 .wx-ohne-ort .kein-ort { margin-top: 2px; }
-.bottom-row--drei { grid-template-columns: repeat(3, 1fr); }   /* Heute without appointments: three fields share the row */
 
 /* ---- Erste Schritte ---- (13.12., src/ui/ErsteSchritte.tsx) the way into an empty workshop of one's own, on Start: at the desktop a
    panel beside the card of the day (column .start-neben below, it covers no island), on the phone a card. Its rows are the shell's own
@@ -859,7 +807,6 @@ p { margin: 0; }
 .es-zeile--fertig { color: var(--text-2); }
 .es-haken { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--text-3); display: inline-flex; align-items: center; justify-content: center; }
 .es-zeile--fertig .es-haken { background: var(--ok); border-color: var(--ok); color: #06301a; }
-.es-zeile--weiter { font-weight: 600; }
 .es-stand { margin-left: auto; font-family: var(--font); font-size: var(--g-12); font-weight: 400; letter-spacing: 0; color: var(--text-2); white-space: nowrap; }
 .es-weg { flex: none; background: none; border: 0; padding: 2px 0 2px 4px; font-family: var(--font); font-size: var(--g-12); font-weight: 400; letter-spacing: 0; color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
 .es-weg:focus-visible, button.es-zeile:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
@@ -871,7 +818,6 @@ p { margin: 0; }
    two ways on. Desktop: a panel in the column beside the card of the day (.start-neben); phone: the first card (mobile.css). */
 .erststart { display: flex; flex-direction: column; gap: 9px; }
 .erststart__satz { margin: 0; font-size: 13.5px; font-weight: 500; }
-.erststart__wahl { display: flex; flex-wrap: wrap; gap: 8px; }
 .stage .erststart .erststart__satz { font-size: 13px; text-wrap: balance; }
 /* The column beside the card of the day on Start (first steps, first start). It begins where the card's column ends (3.2 % + 17cqw,
    a gap of 12 px) and is as wide as the sky allows: the picture of the Heute island begins at 35 % of the stage (36.75 % at 2:1).
@@ -910,7 +856,7 @@ p { margin: 0; }
   .stage .ui > :is(.dock, .topbar, .sheet, .sheet-back, .cmd-back, .toast) { position: fixed; }
   .stage .ui > .topbar.topbar { z-index: calc(var(--z-ui) + 8); }
   .stage .topbar { gap: 10px; padding: 10px 18px; }
-  .stage .topbar .topbar__clock, .stage .topbar .brand span, .stage .topbar .topbar__search kbd { display: none; }
+  .stage .topbar .topbar__clock, .stage .topbar .topbar__search kbd { display: none; }
   .stage .topbar .topbar__search { white-space: nowrap; width: 280px; }
   .stage .topbar .topbar__search .muted { text-overflow: ellipsis; overflow: hidden; }
   .stage .ui > .dock.dock { z-index: calc(var(--z-ui) + 8); }

@@ -28,13 +28,13 @@ function ImWerden({ running }: { running: Project[] }) {
   return (
     <div className="archiv-leer">
       <Blass />
-      <p>{running.length ? 'Auf dem Weg hierher:' : 'Das erste beginnt mit einer Idee.'}</p>
+      {vorn.length ? <p>Auf dem Weg hierher:</p> : null}
       {vorn.length ? <div className="archiv-leer__reihe">
         {vorn.map((p) => <button key={p.id} type="button" className="item item--click werk werk--klein" onClick={() => navigate({ world: 'projekte', projectId: p.id })}>
           <Werkbild p={p} />
           <span className="werk__text"><b className="werk__name">{p.name}</b><span className="werk__wann">{p.stage}, {p.progress} %</span><span className="werk__weit" aria-hidden="true"><i style={{ width: `${Math.max(3, Math.min(100, p.progress))}%` }} /></span></span>
         </button>)}
-      </div> : <button className="btn btn--primary" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neues Projekt</button>}
+      </div> : <div className="archiv-leer__los"><p>Das erste beginnt mit einer Idee.</p><button className="btn btn--primary" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neues Projekt</button></div>}
     </div>
   );
 }
@@ -98,7 +98,7 @@ export function Archiv() {
 
       <Panel title={leer ? 'Bald im Archiv' : 'Werkschau'} icon={<IArchive />} className={`panel--haupt panel--werkschau${leer ? ' panel--werkschau-leer' : ''}`} delay={60}
         right={<div className="archiv-kopf">
-          {leer ? null : <span className="archiv-kopf__zahl" aria-live="polite">{gefiltert ? `${fmtNum(reihe.length)} von ${fmtNum(all.length)}` : mehr(all.length, 'Projekt', 'Projekte')}</span>}
+          {leer ? null : <span className="archiv-kopf__zahl" aria-live="polite">{gefiltert ? `${fmtNum(reihe.length)} von ${fmtNum(all.length)}` : ''}</span>}{/* (how many there are in all says the sentence under the name of the world) */}
           {gefiltert ? <button type="button" className="btn btn--sm btn--ghost" onClick={reset}><IX width={12} height={12} /> Alle zeigen</button> : null}
           <span className="grow" />
           {leer ? null : <input className="input archiv-suche" placeholder="Name, Material, Erfahrung …" aria-label="Im Archiv suchen" value={q} onChange={(e) => setQ(e.target.value)} />}

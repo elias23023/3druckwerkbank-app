@@ -1,0 +1,28 @@
+/* The question for a print only the printer knows (src/ui/Druckfrage.tsx): on Heute, on the bench and on the phone. Sizes only. */
+.druckfrage { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1 1 auto; }
+.druckfrage p { margin: 0; }
+.druckfrage__satz { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.druckfrage__satz b { font-weight: 600; }
+.druckfrage__fakten { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 12.5px; line-height: 1.4; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.druckfrage__taten { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; min-width: 0; }
+.druckfrage .druckfrage__taten .select { flex: 1 1 150px; min-width: 0; max-width: 340px; font-size: 14px; }
+.druckfrage__taten .btn { flex: none; }
+/* Heute: the bar of the print, and the question instead of its name */
+.heute-frage { display: flex; flex-direction: column; gap: 6px; padding: 4px 10px 6px; }
+.heute-frage__stand { display: flex; align-items: center; gap: 10px; }
+.heute-frage__stand > .progress { flex: 1 1 auto; }
+/* beside other prints: those keep one line each, or the buttons of the question stood half under the edge of the field */
+@media (min-width: 1600px) and (min-height: 906px) {
+  .stage .panel-col > .panel.heute-drucke.heute-drucke--frage { max-height: 68%; }
+  .stage .heute-drucke--frage .heute-druck { padding: 1px 10px 2px; }
+  .stage .heute-drucke--frage .heute-druck :is(.progress, .muted) { display: none; }
+}
+/* the phone: a finger needs 44 px, and the select takes a row of its own */
+.m-shell .druckfrage__satz { font-size: 15px; }
+.m-shell .druckfrage__fakten { font-size: 13px; }
+.m-shell .druckfrage__taten { gap: 8px; }
+.m-shell .druckfrage .druckfrage__taten .select { flex: 1 1 100%; max-width: none; font-size: 16px; }
+.m-shell .druckfrage__taten .btn { flex: 1 1 auto; min-height: 44px; justify-content: center; }
+/* a print named after its file has no space to break at: the title wraps, or it pushes the way to close the sheet out of the picture */
+.sheet__head h2 { min-width: 0; overflow-wrap: anywhere; }
+.sheet__head > :is(svg, .ico, .btn) { flex: none; }

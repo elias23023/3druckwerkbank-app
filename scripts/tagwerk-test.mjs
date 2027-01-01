@@ -169,7 +169,7 @@ ok('ticked, skipped, without a spool, without an end, or no tasks handed in: no 
 // ---- the rows of "Aktive Drucke" on Heute (desktop and phone): the same numbers as the band and the signs ----
 { const melde = (state, live = {}) => [{ id: 'SN1', live: { state, percent: 42, remainingMin: 200, file: 'Vase.3mf', ...live } }], geraete = [drucker('d1', { bambuId: 'SN1' })];
   const reihe = (prints, m = []) => druckzeilen({ devices: geraete, prints }, now, m).map((z) => [z.name, Math.round(z.pct), z.stand, z.print?.id, z.printerId]);
-  ok('a print started at the printer is a row, under the name of its file', J(reihe([], melde('RUNNING'))) === J([['Vase.3mf', 42, 'noch 3 h 20', undefined, 'd1']]), J(reihe([], melde('RUNNING'))));
+  ok('a print started at the printer is a row, under the name of its file, without what the slicer hangs on it', J(reihe([], melde('RUNNING'))) === J([['Vase', 42, 'noch 3 h 20', undefined, 'd1']]), J(reihe([], melde('RUNNING'))));
   ok('a print both know: one row with the printer\'s numbers', J(reihe([druck('a')], melde('RUNNING'))) === J([['a', 42, 'noch 3 h 20', 'a', 'd1']]), J(reihe([druck('a')], melde('RUNNING'))));
   ok('it pauses: the row says so and does not count down', reihe([druck('a')], melde('PAUSE'))[0][2] === 'pausiert' && reihe([druck('a')], melde('PREPARE'))[0][2] === 'bereitet vor');
   ok('without a report: the estimate; time is up: book the result', J(reihe([druck('a'), druck('b', { printerId: 'd2', resultDue: true })])) === J([['b', 100, 'Ergebnis buchen', 'b', 'd2'], ['a', 46, 'noch 54 min', 'a', 'd1']]), J(reihe([druck('a'), druck('b', { printerId: 'd2', resultDue: true })])));
@@ -181,7 +181,7 @@ ok('ticked, skipped, without a spool, without an end, or no tasks handed in: no 
   ok('the end does not depend on when one looks', enden.every((e) => e === now + 200 * 60_000), J(enden));
   const ueber = [druck('a', { resultDue: true })];
   ok('the estimate is over, the printer still works on it: one row, its own percent, the result stays named', J(reihe(ueber, melde('RUNNING', { percent: 80, remainingMin: 45 }))) === J([['a', 80, 'noch 45 min · Ergebnis offen', 'a', 'd1']]), J(reihe(ueber, melde('RUNNING', { percent: 80, remainingMin: 45 }))));
-  ok('the printer PREPARES while a result waits: that is a new print, the old result stays to be booked', J(reihe(ueber, melde('PREPARE')).map((z) => [z[0], z[2]])) === J([['a', 'Ergebnis buchen'], ['Vase.3mf', 'bereitet vor']]), J(reihe(ueber, melde('PREPARE'))));
+  ok('the printer PREPARES while a result waits: that is a new print, the old result stays to be booked', J(reihe(ueber, melde('PREPARE')).map((z) => [z[0], z[2]])) === J([['a', 'Ergebnis buchen'], ['Vase', 'bereitet vor']]), J(reihe(ueber, melde('PREPARE'))));
   ok('nothing runs: no row', reihe([druck('w', { status: 'wartend' })], melde('IDLE')).length === 0);
   const { readFileSync } = await import('node:fs'), lies = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), mh = lies('mobile/MHeute.tsx');
   ok('both shells of Heute read these rows and never reckon a print of their own', [lies('worlds/Heute.tsx'), mh].every((q) => q.includes('druckzeilen(') && !/printProgress\(|printRemainingMin\(/.test(q)));

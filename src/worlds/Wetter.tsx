@@ -113,8 +113,7 @@ export function Wetter() {
     <>
       <Weltkopf title="Wetter" sub="Für diese Werkstatt ist noch kein Ort gewählt." className="wx-kopf">{jahr}</Weltkopf>
       <Panel title="Wo steht deine Werkstatt?" icon={<ISun />} strong className="panel--haupt wx-ohne-ort" style={{ left: '32%', top: 'auto', bottom: UNTEN, width: '36%' }} delay={100}>
-        <p className="wx-ohne-ort__text">Wetter, Tageslicht und Zeitfenster gelten für einen Ort. Such deinen Ort nach Name oder Postleitzahl, oder nimm deinen Standort.</p>
-        <KeinOrt text="Danach zeigt diese Welt die Vorhersage für deinen Ort." />
+        <KeinOrt text="Wetter, Tageslicht und Zeitfenster gelten für einen Ort. Such ihn nach Name oder Postleitzahl, oder nimm deinen Standort." />
       </Panel>
       <Spruchfeld />
     </>

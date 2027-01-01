@@ -104,7 +104,7 @@ try {
   ok('a question nothing answers: no hit', such('quarzsand').length === 0);
   ok('no question: everything, in the order of the index', J(such('')) === J(index.map((h) => h.id)));
   const leerIdx = buildIndex({ projects: [], tasks: [], prints: [], spools: [], devices: [], openSheet() {} }, nav);
-  ok('an empty workshop still has the worlds and the commands, and the compass names the first steps', leerIdx.filter((h) => h.group === 'Welten').length === 7 && leerIdx.filter((h) => h.group === 'Aktionen').length === 19 && J(leerIdx.filter((h) => h.group === 'Jetzt').map((h) => h.title)) === J(['Ersten Drucker anlegen', 'Erste Rolle anlegen', 'Erstes Projekt anlegen']) && !leerIdx.some((h) => h.id === 'a-archiv'), J(leerIdx.map((h) => h.id)));
+  ok('an empty workshop still has the worlds and the commands, and the compass names the first steps', leerIdx.filter((h) => h.group === 'Welten').length === 7 && leerIdx.filter((h) => h.group === 'Aktionen').length === 20 && J(leerIdx.filter((h) => h.group === 'Jetzt').map((h) => h.title)) === J(['Ersten Drucker anlegen', 'Erste Rolle anlegen', 'Erstes Projekt anlegen']) && !leerIdx.some((h) => h.id === 'a-archiv'), J(leerIdx.map((h) => h.id)));
 
   // ---- (Runde 3) the list as the search shows it: fixed groups, kinds weighed, typos, endings ----
   const zeigt = (q, idx = index, recent = []) => liste(idx, q, recent);
@@ -145,6 +145,8 @@ try {
   const zu = jetzt({ ...werk, prints: [werk.prints[1]], tasks: [], sperre: (pr) => (pr.id === 'd2' ? 'Rolle ABS Grau reicht nicht' : undefined) }, T).find((x) => x.id === 'j-schritt-c');
   ok('the compass: a start that is locked is not offered as "Start eintragen"; it names the reason and leads to the print\'s form', zu?.title === 'Rolle wechseln: Dose' && zu.subtitle === 'Rolle ABS Grau reicht nicht' && J(zu.ziel) === J({ art: 'aendern', projectId: 'c', printId: 'd2' }), J(zu));
   const kIdx = buildIndex({ ...werk, openSheet: (x) => calls.push(['sheet', x]) }, nav, T);
+  { const auf = (q) => { calls.length = 0; const t = liste(kIdx, q).hits.find((h) => h.id === 'a-druckdatei'); t?.action(); return J(calls); }, soll = J([['sheet', { kind: 'neuerDruck', ausDatei: true }]]);
+    ok('"Druckdatei", "gcode", "3mf", ".gcode.3mf" and "slicer" lead to the form with the place for the file', ['Druckdatei', 'gcode', '3mf', '.gcode.3mf', 'slicer'].every((q) => auf(q) === soll), J(['Druckdatei', 'gcode', '3mf', '.gcode.3mf', 'slicer'].map(auf))); }
   const leerListe = liste(kIdx, '', ['r', 'a', 'w-wetter', 'a-new', 'ta', 'd2', 'b', 'gibtsnicht']);
   ok('the empty search: "Jetzt", then ONE group "Zuletzt" with at most five rows, then the worlds (BQ12: before, ten groups of one row)', J(leerListe.groups) === J(['Jetzt', 'Zuletzt', 'Welten']) && leerListe.hits.filter((h) => h.group === 'Zuletzt').length === 5 && J(leerListe.hits.filter((h) => h.group === 'Zuletzt').map((h) => h.id)) === J(['r', 'a', 'a-new', 'ta', 'd2']) && leerListe.hits.filter((h) => h.group === 'Welten').length === 7, J(leerListe.hits.map((h) => [h.group, h.id])));
   ok('a row of "Zuletzt" says what it is (its old group) in its line', leerListe.hits.find((h) => h.id === 'r')?.subtitle.startsWith('Rollen · ') && leerListe.hits.find((h) => h.id === 'a-new')?.subtitle === 'Aktionen');

@@ -60,6 +60,7 @@ Ein neues Bild derselben Insel verlangt neues Messen, sonst sitzt die App danebe
 ## App-Symbol
 - Quelle `assets-src/app-symbol.png` → `node scripts/optimize-appicon.mjs` → `public/icons/`.
 - Das CDN rechnet `.jpg` und `.png` um, `.webp` und `.avif` nicht. Bilder, deren Größe im Manifest steht, höchstens 1600 px breit liefern.
+- Die Symbole sind PNG mit Palette, die zwei Vorschaubilder JPEG mit Güte 80; `optimize-appicon.mjs` schreibt beides so.
 
 ## Werkzeuge der letzten Bildserie (`scripts/bildwelt/`)
 - `freistellen.mjs` und `inseln.mjs` passen nur zu dieser Serie. `einsetzen.mjs` läuft nur auf dem Branch `baustelle` und braucht die Originale in `../bildstudio`, die nicht im Repo liegen.

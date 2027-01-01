@@ -3,20 +3,21 @@ import { Projektaufgabe } from '../ui/Projektaufgabe';
 import { Projekttagebuch } from '../ui/Projekttagebuch';
 import { fuell } from '../ui/lichtspur';
 import { useEffect, useRef, useState } from 'react';
-import { CHECKLISTS, type FileRef, type Project } from '../types';
+import { CHECKLISTS, type Project } from '../types';
 import { useStore, suggestedProgress, availableGrams } from '../store';
 import { weich, leer } from '../ui/gehen';
 import { Sheet } from '../ui/Sheet';
 import { Check, Progress } from '../ui/Glass';
 import { IPlus, IUp, IDown, IFlag, ICheck, IGit, IPrinter, IFile, ILayers, IHistory, ISkip, ISparkle, IImage, IWrench, ITrash } from '../ui/Icons';
-import { fmtDate, fmtDuration, fmtGrams, fmtNum, relTime, id, nowIso, resultLabel } from '../lib/format';
+import { fmtDate, fmtDuration, fmtGrams, fmtNum, relTime, resultLabel } from '../lib/format';
 import { tipp } from '../ui/tipp';
 import { useNow } from '../lib/time';
 import { projektBedarf, bedarfSatz } from '../lib/bedarf';
 import { Bedarfsbalken, useProjektdrucke } from '../ui/Projektdrucke';
 import { projektbilanz, bilanzZeile, druckStunden } from '../lib/buchung';
 import { BILANZ_FORMAT } from '../ui/Bilanz';
-import { leserJetzt, leserSatz } from '../lib/lesen';
+import { planbar } from '../lib/dateiablage';
+import { legeDateiAb, legeFotoAb } from './dateiAblegen';
 import { useNurLesen } from '../ui/Lesen';
 
 export type DetailTab = 'meilensteine' | 'aufgaben' | 'versionen' | 'drucke' | 'dateien' | 'material' | 'werkzeuge' | 'notizen' | 'historie';
@@ -145,57 +146,17 @@ export function PrintsFull({ p }: { p: Project }) {
   );
 }
 
-/** Mit Konto landen Fotos und Dateien als echte Dateien auf dem Server, sonst als kleines Bild im Browser. */
-const upload = async (file: Blob, name: string) => (await import('../lib/live')).uploadFile(file, name);
-/** The server is not there (no network, or it is down), as opposed to a server that says no. */
-const serverFehlt = (e: unknown) => { const x = e as { kind?: string; status?: number } | null; return x?.kind === 'netz' || e instanceof TypeError || (x?.status ?? 0) >= 500; };
-const KIND: Record<string, FileRef['kind']> = { stl: 'stl', '3mf': '3mf', mp4: 'zeitraffer', webm: 'zeitraffer', mov: 'zeitraffer' };
-
-export function useAddPhoto(p: Project) {
-  const s = useStore();
-  return (file: File) => {
-    // (a member who only reads: said before the picture is read and sent, not after the server refused it)
-    const nur = leserJetzt(); if (nur) { s.toast(leserSatz(nur)); return; }
-    const url = URL.createObjectURL(file); const img = new Image();
-    img.onerror = () => { URL.revokeObjectURL(url); s.toast('Das Bild konnte nicht gelesen werden.'); };
-    img.onload = async () => {
-      const draw = (max: number) => { const c = document.createElement('canvas'); const k = Math.min(1, max / Math.max(img.width, img.height)); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height); return c; };
-      const add = (dataUrl: string, size: number) => { s.addFile(p.id, { id: id('f'), name: file.name, kind: 'foto', createdAt: nowIso(), dataUrl, size }); s.addHistory(p.id, 'notiz', `Foto hinzugefügt: ${file.name}`); };
-      try {
-        const big = await new Promise<Blob | null>((ok) => draw(2000).toBlob(ok, 'image/jpeg', .86));
-        // Without a network the picture is kept in the browser, small, as without an account. The sync makes a file of it later (`moveNext`, src/lib/live.ts).
-        let weg = false; const up = big ? await upload(big, file.name).catch((e: unknown) => { if (!serverFehlt(e)) throw e; weg = true; return null; }) : null;
-        if (up) add(up.url, up.size); else add(draw(640).toDataURL('image/jpeg', .8), file.size);
-        if (weg) s.toast('Keine Verbindung. Das Foto ist verkleinert gespeichert.');
-      } catch (e) { s.toast(e instanceof Error ? e.message : 'Das Foto konnte nicht gespeichert werden.'); }
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
-  };
-}
-export function useAddFile(p: Project) {
-  const s = useStore();
-  return async (file: File) => {
-    const nur = leserJetzt(); if (nur) { s.toast(leserSatz(nur)); return; }   // (as above: before anything is sent)
-    if (file.size > 25 * 1024 * 1024) { s.toast('Die Datei ist zu groß (über 25 MB).'); return; }
-    try {
-      const up = await upload(file, file.name);
-      if (!up) { s.toast('Dateien lassen sich nur speichern, wenn du angemeldet und verbunden bist.'); return; }
-      const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-      s.addFile(p.id, { id: id('f'), name: file.name, kind: up.image ? 'foto' : KIND[ext] ?? 'sonstiges', createdAt: nowIso(), ...(up.image ? { dataUrl: up.url } : {}), url: up.url, size: up.size });
-      s.addHistory(p.id, 'notiz', `Datei hinzugefügt: ${file.name}`);
-    } catch (e) { s.toast(serverFehlt(e) ? `Keine Verbindung. „${file.name}“ wurde nicht gespeichert, versuche es später noch einmal.` : e instanceof Error ? e.message : 'Die Datei konnte nicht hochgeladen werden.'); }
-  };
-}
+export const useAddPhoto = (p: Project) => (file: File) => legeFotoAb(p.id, file);
+export const useAddFile = (p: Project) => (file: File) => legeDateiAb(p.id, file);
 
 export function FilesFull({ p }: { p: Project }) {
-  const addPhoto = useAddPhoto(p); const addFile = useAddFile(p); const removeFile = useStore((st) => st.removeFile);
+  const addPhoto = useAddPhoto(p); const addFile = useAddFile(p); const removeFile = useStore((st) => st.removeFile), openSheet = useStore((st) => st.openSheet), nurLesen = useNurLesen();
   return (
     <>
       <Modellansicht key={p.id} />
       {p.files.length === 0 ? <p className="muted small">Noch keine Dateien.</p> : (
         <div className="grid3">
-          {p.files.map((f) => <div key={f.id} {...weich(f.id)} className="col" style={{ alignItems: 'center', gap: 3 }} title={f.name}><div className="thumb" style={{ width: '100%', height: 64, borderRadius: 8 }}>{f.dataUrl ? <img src={f.dataUrl} alt="" /> : <span className="col xs muted datei-art"><IFile width={18} height={18} />{f.kind}</span>}</div>{f.url ? <a className="xs ellipsis" style={{ maxWidth: '100%' }} href={f.url} download={f.name} title="Herunterladen">{f.name}</a> : <span className="xs ellipsis" style={{ maxWidth: '100%' }}>{f.name}</span>}<span className="row xs faint" style={{ gap: 4 }}>{f.size ? `${fmtNum(f.size / 1e6, 1)} MB` : fmtDate(f.createdAt)}<button className="btn btn--icon btn--ghost datei-weg" style={{ width: 20, height: 20 }} title="Datei entfernen" aria-label={`${f.name} entfernen`} onClick={() => removeFile(p.id, f.id)}><ITrash width={11} height={11} /></button></span></div>)}
+          {p.files.map((f) => <div key={f.id} {...weich(f.id)} className="col" style={{ alignItems: 'center', gap: 3 }} title={f.name}><div className="thumb" style={{ width: '100%', height: 64, borderRadius: 8 }}>{f.dataUrl ? <img src={f.dataUrl} alt="" /> : <span className="col xs muted datei-art"><IFile width={18} height={18} />{f.kind}</span>}</div>{f.url ? <a className="xs ellipsis" style={{ maxWidth: '100%' }} href={f.url} download={f.name} title="Herunterladen">{f.name}</a> : <span className="xs ellipsis" style={{ maxWidth: '100%' }}>{f.name}</span>}<span className="row xs faint" style={{ gap: 4 }}>{f.size ? `${fmtNum(f.size / 1e6, 1)} MB` : fmtDate(f.createdAt)}<button className="btn btn--icon btn--ghost datei-weg" style={{ width: 20, height: 20 }} title="Datei entfernen" aria-label={`${f.name} entfernen`} onClick={() => removeFile(p.id, f.id)}><ITrash width={11} height={11} /></button></span>{planbar(f) && !p.archivedAt && !nurLesen ? <button type="button" className="link datei-plan" onClick={() => openSheet({ kind: 'neuerDruck', projectId: p.id, ablage: f.id })}>Druck daraus planen</button> : null}</div>)}
         </div>
       )}
       <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -240,7 +201,7 @@ function ToolsFull({ p }: { p: Project }) {
             <div key={t.id} className="item zeile2" style={{ padding: '6px 8px' }}>
               <label className="row grow" style={{ cursor: 'pointer', minWidth: 0 }}>
                 <input data-sofort type="checkbox" checked={ids.includes(t.id)} onChange={(e) => s.setProjectTools(p.id, e.target.checked ? [...ids, t.id] : ids.filter((x) => x !== t.id))} />
-                <div className="grow col" style={{ gap: 0, minWidth: 0 }}><b className="small">{t.name}</b><span className="xs muted ellipsis">{[t.model, t.location, t.notes].filter(Boolean).join(' · ') || 'ohne Angaben'}</span></div>
+                <div className="grow col" style={{ gap: 0, minWidth: 0 }}><b className="small">{t.name}</b><span className="xs muted ellipsis">{[t.model, t.location, t.notes].filter((x) => x && x !== '–').join(' · ') || 'ohne Angaben'}</span></div>
               </label>
               <span className="zeile2__taten"><select data-sofort className={`select wahl-klein pill ${col[t.status] ?? ''}`} style={{ width: 'auto' }} value={t.status} aria-label={`Status ${t.name}`} onChange={(e) => s.setToolStatus(t.id, e.target.value as typeof t.status)}><option value="verfügbar">verfügbar</option><option value="im Einsatz">im Einsatz</option><option value="fehlt">fehlt</option></select>
               <button className="btn btn--sm btn--ghost" onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: t.id, projectId: p.id })}>Bearbeiten</button></span>

@@ -15,6 +15,7 @@ import { HeaderTools, WorkshopMark } from '../ui/TopBar';
 import { SheetHost, MWetter } from '../ui/Lazy';
 import { CommandBar } from '../ui/CommandBar';
 import { Toast } from '../ui/Toast';
+import { Dateiablage } from '../ui/Dateiablage';
 import { IHome, IClock, IFlag, IList, ISun, IArrowL, IPlus } from '../ui/Icons';
 import { SceneBg, sceneSrc, sceneSrcSet, usePreloadScenes, type Scene } from './Szene';
 import { Seiteninsel } from './Inselbilder';
@@ -35,7 +36,7 @@ export function Mobile() {
   const route = useRoute();
   const now = useNow(10_000);   // (Runde 3, T9) nothing on the phone shows seconds: percent and rest time move every ten seconds, the clock at the full minute (one of the steps)
   const s = useStore(useShallow((st) => ({ settings: st.settings, weather: st.weather, sheet: st.ui.sheet, commandOpen: st.ui.commandOpen, projects: st.projects })));
-  useWasser();
+  useWasser('handy');
   const today = todayDaily(s.weather?.data, now);
   const look: Look = sceneLook(now, today?.sunrise, today?.sunset, jetztCode(s.weather?.data, now));
   const tab: Tab = route.world === 'heute' ? 'heute' : route.world === 'projekte' ? 'projekte' : route.world === 'wetter' ? 'wetter' : route.world === 'start' ? 'start' : 'mehr';
@@ -89,6 +90,7 @@ export function Mobile() {
       {s.sheet ? <SheetHost sheet={s.sheet} /> : null}
       {s.commandOpen ? <CommandBar mobile /> : null}
       <Toast />
+      <Dateiablage />
     </div>
   );
 }

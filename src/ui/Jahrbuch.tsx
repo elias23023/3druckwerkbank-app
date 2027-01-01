@@ -27,9 +27,9 @@ function Statistics({ book, vor }: { book: Chapter; /** the year before, for the
   const unknown = book.prints - book.successes - book.failures - book.rework;
   return (
     <div className="jahrbuch__statistik">
-      <div className="grid2">
+      <div className={book.milestones ? 'grid2' : 'grid3'}>
         <Stat value={fmtNum(book.started)} label="Projekte begonnen" />
-        <Stat value={fmtNum(book.archived)} label="Projekte abgeschlossen" />
+        <Stat value={fmtNum(book.archived)} label="Projekte fertig" />
         {book.milestones ? <Stat value={fmtNum(book.milestones)} label="Meilensteine mit Datum" /> : null}
         <Stat value={book.weighed ? fmtGrams(book.grams) : '–'} label="Filament erfasst" />
       </div>

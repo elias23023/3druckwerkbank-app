@@ -1,40 +1,13 @@
 // node scripts/druckdatei-test.mjs   reading a sliced file (src/lib/druckdatei.ts): .gcode.3mf, a project that is not sliced, plain
 // G-code of four slicers, everything odd a foreign file can hold, the spools proposed for its parts and the values of the form.
 // The files are made here (their shape is the one the slicers' own code writes, see the head of the library). No browser, no store.
-import zlib from 'node:zlib';
 import { druckerFuer, druckwerte, farbabstand, liesDruckdatei, nameAusDatei, plattenName, rollenVorschlag } from '../src/lib/druckdatei.ts';
 import { mitTeilen } from '../src/lib/druckteile.ts';
-import { crc32 } from '../src/lib/sicherung.ts';
+import { B, zip, png, jpg, meta, fil, info, modell, P1, INFO, MODELL } from './druckdatei-muster.mjs';
 let bad = 0; const J = (x) => JSON.stringify(x);
 const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const gleich = (name, a, b) => ok(name, J(a) === J(b), `${J(a)} instead of ${J(b)}`);
 
-// ---- making files ----
-const B = (x) => (typeof x === 'string' ? Buffer.from(x) : Buffer.from(x));
-/** entries: [name, content, { stored, crc, flag, method, raw, zip64 }] */
-function zip(entries, { comment = '', zip64 = false, count } = {}) {
-  const parts = [], dir = []; let at = 0;
-  for (const [name, content, o = {}] of entries) {
-    const n = B(name), c = B(content), data = o.raw ?? (o.stored ? c : zlib.deflateRawSync(c)), crc = o.crc ?? crc32(c), method = o.method ?? (o.stored ? 0 : 8);
-    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(o.flag ?? 0, 6); h.writeUInt16LE(method, 8); h.writeUInt32LE(crc, 14); h.writeUInt32LE(data.length, 18); h.writeUInt32LE(c.length, 22); h.writeUInt16LE(n.length, 26); h.writeUInt16LE(3, 28);
-    const extra = zip64 ? Buffer.alloc(28) : Buffer.alloc(0); if (zip64) { extra.writeUInt16LE(1, 0); extra.writeUInt16LE(24, 2); extra.writeBigUInt64LE(BigInt(c.length), 4); extra.writeBigUInt64LE(BigInt(data.length), 12); extra.writeBigUInt64LE(BigInt(at), 20); }
-    const d = Buffer.alloc(46); d.writeUInt32LE(0x02014b50, 0); d.writeUInt16LE(o.flag ?? 0, 8); d.writeUInt16LE(method, 10); d.writeUInt32LE(crc, 16); d.writeUInt32LE(zip64 ? 0xffffffff : data.length, 20); d.writeUInt32LE(zip64 ? 0xffffffff : c.length, 24); d.writeUInt16LE(n.length, 28); d.writeUInt16LE(extra.length, 30); d.writeUInt32LE(zip64 ? 0xffffffff : at, 42);
-    dir.push(d, n, extra); parts.push(h, n, Buffer.from([1, 2, 3]), data); at += 30 + n.length + 3 + data.length;
-  }
-  const dl = Buffer.concat(dir), e = Buffer.alloc(22), zusatz = [];
-  if (zip64) { const r = Buffer.alloc(56); r.writeUInt32LE(0x06064b50, 0); r.writeBigUInt64LE(44n, 4); r.writeBigUInt64LE(BigInt(entries.length), 24); r.writeBigUInt64LE(BigInt(entries.length), 32); r.writeBigUInt64LE(BigInt(dl.length), 40); r.writeBigUInt64LE(BigInt(at), 48); const l = Buffer.alloc(20); l.writeUInt32LE(0x07064b50, 0); l.writeBigUInt64LE(BigInt(at + dl.length), 8); l.writeUInt32LE(1, 16); zusatz.push(r, l); }
-  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(count ?? entries.length, 8); e.writeUInt16LE(count ?? entries.length, 10); e.writeUInt32LE(zip64 ? 0xffffffff : dl.length, 12); e.writeUInt32LE(zip64 ? 0xffffffff : at, 16); e.writeUInt16LE(comment.length, 20);
-  return new Blob([Buffer.concat([...parts, dl, ...zusatz, e, B(comment)])]);
-}
-const png = (w = 8, h = 8, rest = 40) => { const b = Buffer.alloc(33 + rest); b.writeUInt32BE(0x89504e47, 0); b.writeUInt32BE(0x0d0a1a0a, 4); b.writeUInt32BE(13, 8); b.writeUInt32BE(0x49484452, 12); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };
-const jpg = () => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 11, 8, 0, 20, 0, 30, 1, 1, 0x11, 0]), Buffer.alloc(20)]);
-const meta = (o) => Object.entries(o).map(([k, v]) => `    <metadata key="${k}" value="${v}"/>\n`).join('');
-const fil = (o) => `    <filament ${Object.entries(o).map(([k, v]) => `${k}="${v}"`).join(' ')}/>\n`;
-const info = (plates, header = '<header_item key="X-BBL-Client-Type" value="slicer"/><header_item key="X-BBL-Client-Version" value="02.04.00.70"/>') => `<?xml version="1.0" encoding="UTF-8"?>\n<config>\n  <header>\n    ${header}\n  </header>\n${plates.map((p) => `  <plate>\n${p}  </plate>\n`).join('')}</config>\n`;
-const modell = (titel, mehr = '') => `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter">\n <metadata name="Application">BambuStudio-02.04.00.70</metadata>\n${mehr} <metadata name="Title">${titel}</metadata>\n <resources><object id="1"/></resources>\n</model>`;
-const P1 = meta({ index: 1, extruder_type: 0, printer_model_id: 'C12', nozzle_diameters: '0.4', prediction: 12240, weight: '84.20', outside: 'false', support_used: 'true' }) + '    <object identify_id="7" name="Deckel.stl" skipped="false" />\n'
-  + fil({ id: 1, tray_info_idx: 'GFA00', type: 'PLA', color: '#FFFFFF', used_m: '20.00', used_g: '60.10', used_for_object: 'true', used_for_support: 'false' }) + fil({ id: 3, tray_info_idx: 'GFG99', type: 'PETG', color: '#0A2989FF', used_m: '8.05', used_g: '24.10' });
-const INFO = 'Metadata/slice_info.config', MODELL = '3D/3dmodel.model';
 const lies = (entries, name = 'Haken.gcode.3mf', o) => liesDruckdatei(zip(entries, o), name);
 
 // ---- a sliced 3MF ----
@@ -93,6 +66,7 @@ const P2 = meta({ index: 2, prediction: 600, weight: '5.00', support_used: 'fals
   const falsch = Buffer.from(ganz); falsch.writeUInt32LE(0xfffffff0, falsch.length - 6); ok('a list that points outside', /beschädigt/.test(await liesDruckdatei(new Blob([falsch]), 'x.3mf')));
   const zuviel = await liesDruckdatei(zip([[INFO, info([P1])]], { count: 60000 }), 'x.3mf'); ok('claims 60000 entries', typeof zuviel === 'string', J(zuviel));
   let krach = 0; for (let i = 0; i < 400; i++) { const x = Buffer.from(ganz); for (let k = 0; k < 6; k++) x[(i * 7919 + k * 104729) % x.length] = (i * 31 + k * 17) & 255; try { const d = await liesDruckdatei(new Blob([x]), 'x.3mf'); if (typeof d !== 'string' && !d.plates.length) krach++; } catch { krach++; } } ok('400 damaged copies: always an answer, never an error', krach === 0, krach);
+  { const n = 64, x = await lies([[INFO, info(Array.from({ length: n }, (_, i) => P1.replace(/(key="index" value=")\d+/, `$1${i + 1}`)))], ...Array.from({ length: n }, (_, i) => [`Metadata/plate_${i + 1}.png`, png(4096, 4096)])]), da = x.plates?.filter((p) => p.picture).length; ok('64 pictures of 4096 x 4096: only as many as a browser can hold at once', x.plates?.length === n && da > 0 && da <= 3, [x.plates?.length, da]); }
   gleich('a picture of 60000 pixels a side is left out', (await lies([[INFO, info([P1])], ['Metadata/plate_1.png', png(60000, 60000)]])).plates[0].picture, undefined);
   ok('no file at all', /leer/.test(await liesDruckdatei(new Blob([]), 'x.3mf')) && /beschädigt/.test(await liesDruckdatei(new Blob(['hallo']), 'x.3mf')) && /nicht aus einem Slicer/.test(await liesDruckdatei(new Blob(['hallo, das ist ein Brief']), 'x.gcode')) && /nicht aus einem Slicer/.test(await liesDruckdatei(new Blob([Buffer.alloc(500)]), 'x.stl')) && /bgcode/.test(await liesDruckdatei(new Blob(['GCDE\u0001']), 'x.bgcode')));
   ok('a file that cannot be read any more', /lässt sich nicht lesen/.test(await liesDruckdatei({ size: 9, slice: () => ({ arrayBuffer: () => Promise.reject(new Error('gone')) }) }, 'x.3mf')));

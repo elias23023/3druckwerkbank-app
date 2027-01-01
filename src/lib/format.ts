@@ -4,6 +4,12 @@ export function id(prefix = 'x'): string {
   return `${prefix}-${Date.now().toString(36)}${counter.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 export const nowIso = () => new Date().toISOString();
+/** Control characters, invisible ones and those that turn the direction of writing: a name from a file or a printer must not be able to disguise itself. */
+export const UNSICHTBAR = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\uffff]/g;
+/** A foreign name as it may be shown. (not the joiner of an emoji: in a name that is shown it does no harm) */
+export const klarname = (name: string): string => name.replace(UNSICHTBAR, (c) => (c === '\u200d' ? c : ' ')).replace(/\s+/g, ' ').trim();
+/** The name of a print as people say it: what the slicer hangs on its file is no part of it ("Vase.gcode.3mf" and "Vase" stood in one card). */
+export const ohneEndung = (datei: string): string => datei.replace(/(\.gcode)?\.3mf$|\.gcode$|\.stl$/i, '');
 
 const dateFmt = new Intl.DateTimeFormat('de-AT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const shortDate = new Intl.DateTimeFormat('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric' });

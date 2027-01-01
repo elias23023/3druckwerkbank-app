@@ -17,7 +17,7 @@ import { isDemo, storageName } from './workspace';
 import { istGrafikwahl } from './geraetegrafik';
 import { clearFileCache, keepFileCacheFor } from './pwa';
 import { makeEmptySeed } from '../seed';
-import { NETZ, eintraege, fremdeKopie, istAblehnung, serverWeg, type Eintraege, type Reach } from './verbindung';
+import { NETZ, eintraege, fremdeKopie, kopieNachAbmelden, kopieNachSitzung, istAblehnung, serverWeg, type Eintraege, type Reach } from './verbindung';
 import type { Zugang } from './geraete';
 
 export interface CloudUser { id: number; email: string; name?: string | null; avatar?: string | null; provider: 'google' | 'email'; /** Node server: false for an account made with Google alone (deleting it asks for a fresh sign-in instead of the password) */ hasPassword?: boolean }
@@ -135,7 +135,8 @@ function sessionEnded() {
   setAuth({ user: null }); stopSync();
   // (the account is not remembered any more: „Abmelden“ or „Konto löschen“ in another tab of this browser emptied it, and this
   // tab must not leave the workshop behind after all)
-  if (privateSite && was) { const known = !!readKnown(); if (KEEP_AFTER_ENDED && known) backToGate(); else leavePrivate(known ? 'sitzung' : 'abgemeldet'); return; }
+  const kopie = kopieNachSitzung({ privat: privateSite, war: was, bekannt: !!readKnown(), behalten: KEEP_AFTER_ENDED });
+  if (kopie.tor) { if (kopie.bleibt) backToGate(); else leavePrivate(kopie.tor); return; }
   void forgetFiles();
   const k = readKnown();
   if (!k && auth.last) setAuth({ last: null }); // forgotten by hand in another tab: this tab forgets too, and says nothing
@@ -344,10 +345,11 @@ export async function deleteAccount(password: string): Promise<{ private: boolea
   stopSync();
   if (liveLoaded) { try { (await liveMod()).stop(); } catch { /* nothing runs */ } }
   leaving = false;
-  if (r.private) { leavePrivate(); return { private: true, foreign }; }
+  const weg = kopieNachAbmelden(!!r.private, foreign);
+  if (weg === 'alles') { leavePrivate(); return { private: true, foreign }; }
   await forgetFiles();
   dropSyncMarks(); try { for (const k of [META_KEY, MERK_KEY, `3druckwerkbank:werkstatt:${account.id}`]) localStorage.removeItem(k); } catch { /* no storage */ }
-  if (foreign) await clearDeviceCopy(false);
+  if (weg === 'fremde') await clearDeviceCopy(false);
   return { private: false, foreign };
 }
 
@@ -389,9 +391,10 @@ async function endSession(everywhere: boolean, ask: SignOutAsk = browserAsk) {
   writeKnown(null); setAuth({ user: null, last: null }); // signed out by hand: nothing of the account stays remembered here
   stopSync();
   copyRemoved = false;
-  if (r?.private) leavePrivate(); else {
+  const weg = kopieNachAbmelden(!!r?.private, foreign);
+  if (weg === 'alles') leavePrivate(); else {
     await forgetFiles();
-    if (foreign) {
+    if (weg === 'fremde') {
       copyRemoved = await clearDeviceCopy(false);
       if (copyRemoved && account) { try { localStorage.removeItem(`3druckwerkbank:werkstatt:${account.id}`); } catch { /* no storage */ } } // the next sign-in opens the own workshop, where local entries are taken over or the user chooses
     }

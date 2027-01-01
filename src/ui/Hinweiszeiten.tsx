@@ -1,30 +1,7 @@
-import { useId, useState, useSyncExternalStore } from 'react';
-import { gueltigeRuhezeit, leseRuhezeit, ruheStandard, type Ruhezeit } from '../lib/hinweiszeiten';
+import { useId, useState } from 'react';
+import { gueltigeRuhezeit, type Ruhezeit } from '../lib/hinweiszeiten';
+import { RUHE_KEY, update, useRuhezeit } from './ruhezeit';
 import { Field, Seg } from './Glass';
-
-// Only the two clock times and the switch live here. Never copy them into the synced workshop.
-const key = '3druckwerkbank:ruhezeit:v1';
-function read() {
-  try { return leseRuhezeit(localStorage.getItem(key)); } catch { return ruheStandard; }
-}
-let current = read();
-const listeners = new Set<() => void>();
-function update(next: Ruhezeit) {
-  current = next;
-  listeners.forEach(fn => fn());
-}
-function changed(event: StorageEvent) {
-  if (event.key === key || event.key === null) update(read());
-}
-function subscribe(fn: () => void) {
-  if (!listeners.size) window.addEventListener('storage', changed);
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-    if (!listeners.size) window.removeEventListener('storage', changed);
-  };
-}
-export const useRuhezeit = () => useSyncExternalStore(subscribe, () => current);
 
 export function Hinweiszeiten() {
   const ruhe = useRuhezeit();
@@ -37,7 +14,7 @@ export function Hinweiszeiten() {
     setDraft(null);
     update(next);
     try {
-      localStorage.setItem(key, JSON.stringify(next));
+      localStorage.setItem(RUHE_KEY, JSON.stringify(next));
       setTemporary(false);
     } catch { setTemporary(true); }
   }

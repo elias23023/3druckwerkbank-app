@@ -7,13 +7,15 @@
 // - Parts are made here, at module level, never inside a component.
 // - The service worker precaches every script of the build (pwaBuild in vite.config.ts), so parts also work offline.
 import { Component, useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from 'react';
+import { standWeg } from '../lib/pwa';
 import { amSchreibtisch, type Route } from '../router';
+import { neuLaden } from './neuLaden';
 
 type Shell = 'handy' | 'desktop';
 
 /** What a part shows when it cannot be fetched or throws while drawing: a small notice above the rest of the app, which stays. */
-function TeilFehler({ text, again }: { text: string; again: () => void }) {
-  return <div className="teil-fehler" role="alert"><span>{text}</span><button className="btn btn--sm" onClick={again}>Noch einmal</button></div>;
+function TeilFehler({ text, again, knopf = 'Noch einmal' }: { text: string; again: () => void; knopf?: string }) {
+  return <div className="teil-fehler" role="alert"><span>{text}</span><button className="btn btn--sm" onClick={again}>{knopf}</button></div>;
 }
 /** One boundary per part: an error in one world or sheet takes only that part away, header, dock and the other worlds stay. */
 class TeilGrenze extends Component<{ children: ReactNode }, { error: boolean }> {
@@ -43,24 +45,42 @@ function part<P extends object>(load: () => Promise<ComponentType<P>>, shell?: S
     const [C, setC] = useState<ComponentType<P> | undefined>(() => ready);
     const [failed, setFailed] = useState(0);   // fetches that failed in a row; from the second on the notice shows
     const [round, setRound] = useState(0);     // „Noch einmal“: try at once
+    const [alt, setAlt] = useState(false);     // (the app was renewed while this page stood open: the file is gone, only loading the page again helps)
     useEffect(() => {
       if (C) return;
       let live = true; let timer = 0;
-      const go = () => { preload().then((c) => { if (live) { setFailed(0); setC(() => c); } }, () => { if (live) { setFailed((n) => n + 1); timer = window.setTimeout(go, 3000); } }); };
+      const go = () => { preload().then((c) => { if (live) { setFailed(0); setC(() => c); } }, () => { if (!live) return; setFailed((n) => n + 1); timer = window.setTimeout(go, 3000); void standWeg().then((weg) => { if (live && weg) setAlt(true); }); }); };
       go();
       return () => { live = false; window.clearTimeout(timer); };
     }, [C, round]);
     if (C) return <TeilGrenze><C {...props} /></TeilGrenze>;
+    // (a sheet may be typed in while another part is missing; only the missing sheet itself has nothing to lose)
+    if (alt) return <TeilFehler text="Die App wurde inzwischen erneuert. Lade sie neu, dann ist dieser Teil da." knopf="Neu laden" again={() => void neuLaden(!document.querySelector('.sheet'))} />;
     return failed >= 2 ? <TeilFehler text="Ein Teil der App konnte nicht geladen werden. Besteht eine Verbindung?" again={() => setRound((n) => n + 1)} /> : null;
   }
   loaders.push({ load: preload, shell });
   return Object.assign(Part, { preload });
 }
 
+/** A late file of plain functions (the search): `jetzt()` is there once it was fetched, `hole()` fetches it and may be called again after a failure. */
+function modul<T>(load: () => Promise<T>) {
+  let ready: T | undefined; let job: Promise<T> | undefined;
+  const hole = () => (job ??= load().then((m) => (ready = m), (e) => { job = undefined; throw e; }));
+  loaders.push({ load: hole });
+  return { jetzt: () => ready, hole };
+}
+
+// The script of the look (src/wasser/wasser.ts): it only adds movement (the wandering bubble of the tabs, the light, the rest after
+// 30 s), the look itself is CSS. So the first picture does not wait for it.
+export const wasserskript = modul(() => import('../wasser/wasser-skript.js'));
+// What the search finds and answers. First in the queue: „/“ and Strg+K open its field at once (src/ui/CommandBar.tsx), only the rows wait for this file.
+export const suchwerk = modul(() => import('../lib/search'));
+
 // Sheets and forms (both shells)
 export const SheetHost = part(() => import('./SheetHost').then((m) => m.SheetHost));
 
-// Worlds of the desktop (the start comes with the first file)
+// Worlds of the desktop
+export const Start = part(() => import('../worlds/Start').then((m) => m.Start), 'desktop');
 export const Heute = part(() => import('../worlds/Heute').then((m) => m.Heute), 'desktop');
 export const Projekte = part(() => import('../worlds/Projekte').then((m) => m.Projekte), 'desktop');
 export const ProjektInnen = part(() => import('../worlds/ProjektInnen').then((m) => m.ProjektInnen), 'desktop');
@@ -92,8 +112,7 @@ export function firstParts(adresse: Route): Promise<unknown> {
   const need: Array<{ preload: () => Promise<unknown> }> = [];
   if (isMobile()) { need.push(Mobile); if (route.world === 'wetter') need.push(MWetter); if (route.world === 'druck') need.push(BambuKarte); }
   else if (route.world === 'projekte' && route.projectId) need.push(ProjektInnen, Projekte); // (an unknown project shows the list)
-  else if (route.world !== 'start') need.push({ heute: Heute, projekte: Projekte, druck: Druck, material: Material, wetter: Wetter, archiv: Archiv }[route.world]);
-  if (!need.length) return Promise.resolve();
+  else need.push({ start: Start, heute: Heute, projekte: Projekte, druck: Druck, material: Material, wetter: Wetter, archiv: Archiv }[route.world]);
   const all = Promise.all(need.map((p) => p.preload())).catch(() => {});
   return Promise.race([all, new Promise((done) => setTimeout(done, 4000))]);
 }

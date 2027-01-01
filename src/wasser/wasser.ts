@@ -29,14 +29,19 @@ import './formglas.css';
 import './fachglas.css';
 import './bogenglas.css';   // sheets and forms: placeholders, focus ring, checks, symbol colours per tone (colour only)
 import './kontrast.css';    // „Mehr Kontrast“: closed panes, lines, stronger ink (only with data-mehr-kontrast on <html>)
-import './wasser-skript.js'; // Nebenwirkung: window.Wasser
 import { useEffect } from 'react';
+import { wasserskript } from '../ui/Lazy';
 
-declare global { interface Window { Wasser: { start(o?: Record<string, unknown>): unknown; stop(): unknown; warm?(img: HTMLImageElement | HTMLImageElement[]): unknown; DESKTOP: Record<string, unknown> } } }
+declare global { interface Window { Wasser?: { start(o?: Record<string, unknown>): unknown; stop(): unknown; warm?(img: HTMLImageElement | HTMLImageElement[]): unknown; DESKTOP: Record<string, unknown> } } }
 
-/** Startet das Skript des Looks, solange die Komponente steht. Genau einmal je Wurzel verwenden.
+/** Startet das Skript des Looks, solange die Komponente steht. Genau einmal je Wurzel verwenden. Das Skript setzt `window.Wasser`
+ *  und kommt nach dem ersten Bild (src/ui/Lazy.tsx); ohne Netz wird es alle 5 s noch einmal versucht.
  *  `on = false`: Die Wurzel dieses Aufrufs steht gerade nicht (App() ruft den Hook für die Bühne immer auf, auch wenn die
  *  mobile Ansicht gezeigt wird); beim Wechsel stoppt das Aufräumen den einen Look, bevor der andere startet. */
-export function useWasser(options?: Record<string, unknown>, on = true) {
-  useEffect(() => { if (!on) return; window.Wasser.start(options); return () => { window.Wasser.stop(); }; }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+export function useWasser(huelle: 'handy' | 'desktop', on = true) {
+  useEffect(() => {
+    if (!on) return; let steht = true; let timer = 0;
+    const los = () => { wasserskript.hole().then(() => { if (steht) window.Wasser?.start(huelle === 'desktop' ? window.Wasser.DESKTOP : undefined); }, () => { if (steht) timer = window.setTimeout(los, 5000); }); };
+    los(); return () => { steht = false; window.clearTimeout(timer); window.Wasser?.stop(); };
+  }, [huelle, on]);
 }

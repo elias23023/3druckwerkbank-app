@@ -10,6 +10,7 @@ import { wmo, hasPlace } from '../lib/weather';
 import { OrtKnopf, openPlace } from '../ui/Ort';
 import { AufgabeNeu } from '../ui/AufgabeNeu';
 import { starteDruck } from '../ui/druckStarten';
+import { Druckfrage, useDruckfragen } from '../ui/Druckfrage';
 import { SPALTE } from '../ui/spalten';
 import { PanelColumn, Panel, Check, Progress } from '../ui/Glass';
 import { WeatherIcon } from '../ui/WeatherIcon';
@@ -25,19 +26,19 @@ import { useStartSperre, useStartWarnung } from '../lib/startsperre';
 import { heuteErledigt, kindWort, tagesAufgaben, tagessatz, verschiebbar, type Aufgabenzeile } from '../lib/heuteplan';
 import { laufsatz } from '../lib/startsatz';
 import { jetztWerte, regenAussicht, standText } from '../lib/wetterlage';
-import type { Project, Task } from '../types';
+import type { Device, PrintJob, Project, Task } from '../types';
 
 /** One open task: the tick, the title (it opens the task list of its project), where it belongs and when it is due, "Auf morgen"
  *  (not for a drying: its hour is the end of the drying on the spool, not a plan). */
 function Zeile({ z, wo }: { z: Aufgabenzeile; wo: string }) {
   const { t } = z;
   const toggleTask = useStore((s) => s.toggleTask); const postponeTask = useStore((s) => s.postponeTask); const openSheet = useStore((s) => s.openSheet);
-  const inhalt = <><span className="heute-zeile__titel ellipsis">{t.title}</span><span className="heute-zeile__wo ellipsis">{wo}</span></>;
+  const inhalt = <><span className="heute-zeile__titel ellipsis">{t.title}</span>{wo ? <span className="heute-zeile__wo ellipsis">{wo}</span> : null}</>;
   return (
     <div {...weich(t.id, () => !useStore.getState().tasks.some((x) => x.id === t.id && !x.done && !x.skipped))} className="heute-zeile" data-lage={z.lage} data-aufgabe={t.id}>
       <Check on={false} label={`${t.title}: als erledigt markieren`} onClick={() => toggleTask(t.id)} />
       {t.projectId
-        ? <button type="button" className="heute-zeile__text" title={`${t.title} · Aufgaben im Projekt öffnen`} aria-label={`${t.title}, ${wo}: Aufgaben im Projekt öffnen`} onClick={() => openSheet({ kind: 'projektDetail', projectId: t.projectId as string, tab: 'aufgaben' })}>{inhalt}</button>
+        ? <button type="button" className="heute-zeile__text" title={`${t.title} · Aufgaben im Projekt öffnen`} aria-label={`${t.title}${wo ? `, ${wo}` : ''}: Aufgaben im Projekt öffnen`} onClick={() => openSheet({ kind: 'projektDetail', projectId: t.projectId as string, tab: 'aufgaben' })}>{inhalt}</button>
         : <span className="heute-zeile__text" title={t.title}>{inhalt}</span>}
       {z.wann ? <span className={z.lage === 'ueber' ? 'pill pill--warn xs heute-zeile__wann' : 'xs muted heute-zeile__wann'}>{z.wann}</span> : null}
       {z.lage === 'spaeter' || !verschiebbar(t) ? null : <button type="button" className="btn btn--icon btn--ghost btn--sm heute-zeile__morgen" title="Auf morgen verschieben" aria-label={`${t.title}: auf morgen verschieben`} onClick={() => postponeTask(t.id)}><IChevR width={14} height={14} aria-hidden /></button>}
@@ -96,6 +97,8 @@ export function Heute() {
   // reports, and a print started at the printer without the app is one of them
   const gemeldet = useBambu().devices;
   const zeilen = druckzeilen({ prints, devices }, now.getTime(), gemeldet);
+  // a print only the printer knows: one question at a time, the next one follows (two would fill the column)
+  const druckfragen = useDruckfragen(now.getTime()), frage = druckfragen[0];
   const queued = prints.filter((p) => p.status === 'wartend').sort((a, b) => a.queueOrder - b.queueOrder);
   const printers = devices.filter((d) => d.kind === 'drucker');
   const pname = (id?: string) => projects.find((p) => p.id === id)?.name;
@@ -107,7 +110,7 @@ export function Heute() {
     return reihe.length ? { schritte: reihe.slice(0, 3), ideen: [] } : ideen.length === 1 ? { schritte: ideen, ideen: [] } : { schritte: [], ideen };
   }, [zeilen.length, laufend, mine, tasks, prints, sperre]);
   // a printer that is free while its next print waits: one tap enters the start (the label names the print, not only the printer)
-  const startbar = printers.filter((d) => d.status === 'bereit' && !prints.some((p) => p.printerId === d.id && p.status === 'läuft')).map((d) => ({ d, p: queued.find((p) => p.printerId === d.id) })).filter((x) => !!x.p && !sperre(x.p) && !schritte.some((z) => z.s?.art === 'starten' && z.s.printId === x.p?.id)).slice(0, 1);   // (not twice: a row of "Als Nächstes" may offer this start already)
+  const startbar = printers.filter((d) => d.status === 'bereit' && !prints.some((p) => p.printerId === d.id && p.status === 'läuft') && !druckfragen.some((f) => f.g.printerId === d.id)).map((d) => ({ d, p: queued.find((p) => p.printerId === d.id) })).filter((x) => !!x.p && !sperre(x.p) && !schritte.some((z) => z.s?.art === 'starten' && z.s.printId === x.p?.id)).slice(0, 1);   // (not twice: a row of "Als Nächstes" may offer this start already)
 
   // the weather right now: measured while fresh, else the running hour of the stored forecast (and the field says so), never an old value as the present
   const jetzt = useMemo(() => new Date(minute * 60_000), [minute]);
@@ -117,7 +120,13 @@ export function Heute() {
   const band = useTagesband(now);
   // the greeting says the next thing; in the evening the Tagwerk speaks (what was done today)
   const satz = useMemo(() => tagessatz({ tasks: mine, prints, appointments }, now, { druck: laufsatz(laeufe({ prints, devices }, now.getTime(), gemeldet), now.getTime()), abend: now.getHours() >= 18 ? tagwerk({ prints, devices }, now, { meldungen: gemeldet }).satz || undefined : undefined, amWerk: new Set(laeufe({ prints, devices }, now.getTime(), gemeldet).flatMap((l) => l.printId ?? [])) }), [mine, prints, devices, appointments, gemeldet, minute]); // eslint-disable-line react-hooks/exhaustive-deps
-  const wo = (t: Task) => pname(t.projectId) ?? (t.deviceId ? devices.find((d) => d.id === t.deviceId)?.name : undefined) ?? kindWort(t.kind);
+  const wo = (t: Task) => pname(t.projectId) ?? (t.deviceId ? devices.find((d) => d.id === t.deviceId)?.name : undefined) ?? (t.kind && t.kind !== 'allgemein' ? kindWort(t.kind) : '');   // ("Aufgabe" behind a task says nothing)
+  // the next start has a row of its own under the prints, its name cut to half in the head; only beside three prints there is no row left for it
+  const zeile = zeilen.length < DRUCKE;
+  const startknopf = (d: Device, p: PrintJob) => { const grund = warnung(p), wort = `Start eintragen: ${p.name} auf ${d.name}${grund ? `. ${grund}` : ''}`;   // (with a warning the print's sheet opens and says it, as in the print world)
+    return <button key={d.id} className="btn btn--sm heute-start" title={wort} aria-label={wort} onClick={() => starteDruck(p.id)}>{grund ? <IInfo width={13} height={13} aria-hidden /> : <IPlay width={12} height={12} aria-hidden />}{zeile ? 'Starten' : `${d.name} starten`}</button>; };
+
+  const gedraengt = !!frage && zeilen.length > 1;   // (a question beside other prints: its buttons stood half under the edge)
 
   return (
     <>
@@ -139,15 +148,15 @@ export function Heute() {
       </Panel>
       </PanelColumn>
 
-      <PanelColumn side="right" top="36.5%" bottom="29.8%" width={SPALTE}>
-      <Panel className={`heute-drucke${zeilen.length > 2 ? ' heute-drucke--dicht' : ''}`} title={zeilen.length ? 'Aktive Drucke' : 'Als Nächstes'} icon={zeilen.length ? <IPrinter /> : <IPlay />} delay={60}
+      <PanelColumn side="right" top="36.5%" bottom={gedraengt ? '26.5%' : '29.8%'} width={SPALTE}>
+      <Panel className={`heute-drucke${zeilen.length > 2 ? ' heute-drucke--dicht' : ''}${gedraengt ? ' heute-drucke--frage' : ''}`} title={zeilen.length ? 'Aktive Drucke' : 'Als Nächstes'} icon={zeilen.length ? <IPrinter /> : <IPlay />} delay={60}
         right={<span className="heute-kopf">
-          {startbar.map(({ d, p }) => { if (!p) return null; const grund = warnung(p), wort = `Start eintragen: ${p.name} auf ${d.name}${grund ? `. ${grund}` : ''}`;   // (with a warning the print's sheet opens and says it, as in the print world)
-            return <button key={d.id} className="btn btn--sm heute-start" title={wort} aria-label={wort} onClick={() => starteDruck(p.id)}>{grund ? <IInfo width={13} height={13} aria-hidden /> : <IPlay width={12} height={12} aria-hidden />}<span className="ellipsis">Start: {p.name}</span></button>; })}
+          {zeile ? null : startbar.map(({ d, p }) => (p ? startknopf(d, p) : null))}
           {printers.length ? <button className="btn btn--sm btn--ghost" aria-label={zeilen.length > DRUCKE ? `Alle ${zeilen.length} Drucke ansehen` : 'Alle Drucke ansehen'} onClick={() => navigate({ world: 'druck' })}>{zeilen.length > DRUCKE ? `Alle ${zeilen.length}` : 'Alle'}</button> : null}
         </span>}>
-        {zeilen.map(({ key, name, print, printerId, pct, stand }) => (
-          <div key={key} className="item item--click heute-druck" {...tipp(() => (print ? openSheet({ kind: 'druck', printId: print.id }) : navigate({ world: 'druck' })))}>
+        {zeilen.map(({ key, name, print, printerId, pct, stand }) => (frage && !print && printerId === frage.g.printerId
+          ? <div key={frage.key} className="heute-frage"><div className="heute-frage__stand"><Progress value={pct} /><b className="zahl-gross">{fmtNum(pct)} %</b></div><Druckfrage f={frage} now={now.getTime()} /></div>
+          : <div key={key} className="item item--click heute-druck" {...tipp(() => (print ? openSheet({ kind: 'druck', printId: print.id }) : navigate({ world: 'druck' })))}>
             <div className="grow col" style={{ gap: 4 }}>
               <div className="row row--between"><b className="small ellipsis">{name}</b><b className="zahl-gross">{fmtNum(pct)} %</b></div>
               <Progress value={pct} />
@@ -155,6 +164,7 @@ export function Heute() {
             </div>
           </div>
         ))}
+        {zeile ? startbar.map(({ d, p }) => (p ? <div key={d.id} className="heute-schritt heute-naechster"><button type="button" className="heute-schritt__text" title="Druck öffnen" onClick={() => openSheet({ kind: 'druck', printId: p.id })}><b className="small ellipsis">{p.name}</b><span className="xs muted ellipsis">{`${d.name} ist frei${warnung(p) ? ` · ${warnung(p)}` : ''}`}</span></button>{startknopf(d, p)}</div> : null)) : null}
         {zeilen.length ? null : schritte.map((v, i) => <Schrittzeile key={v.p.id} v={v} haupt={i === 0} />)}
         {ideen.length ? <div className="heute-schritt"><button type="button" className="heute-schritt__text" title="Projekte ansehen" onClick={() => navigate({ world: 'projekte' })}><b className="small ellipsis">{fmtNum(ideen.length)} Ideen warten</b><span className="xs muted ellipsis">Zuletzt notiert: {ideen[0].p.name}</span></button><button type="button" className="btn btn--sm btn--primary" onClick={() => navigate({ world: 'projekte' })}>Ansehen</button></div> : null}
         {zeilen.length || schritte.length || ideen.length ? null : <>

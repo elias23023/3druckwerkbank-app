@@ -30,6 +30,7 @@
 .werk__lehre > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .werk .werk__stern { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; }
 .werk:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.stage .werkschau__brett > .werk > .werk__text { align-self: start; padding-top: 12px; }   /* (the names of a shelf stand on one line) */
 /* few pieces: more room for each */
 .werkschau__brett[data-wenige] .werk__name { font-size: 23px; }
 .werkschau__brett[data-wenige] .werk__satz { font-size: 15px; -webkit-line-clamp: 3; line-clamp: 3; }
@@ -61,7 +62,7 @@
 
 /* the year in a few numbers */
 .jahresfeld { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
-.jahresfeld__zahlen { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 10px 14px; align-self: stretch; }
+.jahresfeld__zahlen { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; justify-items: start; gap: 10px 14px; align-self: stretch; }
 .jahresfeld__zahlen > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .jahresfeld__zahlen b { font: 600 27px/1.05 var(--display); font-variant-numeric: lining-nums; }
 .jahresfeld__zahlen small { font-size: 13px; white-space: nowrap; color: var(--text-2); }
@@ -74,6 +75,8 @@
 .stage .ui > .panel--werkschau-leer { top: auto; bottom: 10.6%; left: 27%; right: 27%; }
 .archiv-leer { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .archiv-leer > p { margin: 0; font-size: 15px; line-height: 1.45; max-width: 74ch; }
+.archiv-leer__los { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; align-self: stretch; }
+.archiv-leer__los > p { margin: 0; font-size: 15px; }
 .archiv-leer__reihe { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; align-self: stretch; }
 .werk--klein { grid-template-columns: 84px minmax(0, 1fr); min-height: 84px; }
 .werk--klein .werk__name { font-size: 16px; padding-right: 0; }
@@ -196,7 +199,7 @@
 .jahrbuch__farben > i:last-of-type { margin-left: 10px; }
 
 /* the pale first place of an empty shelf */
-.werk--blass { cursor: default; align-self: stretch; grid-template-columns: 180px minmax(0, 1fr); min-height: 132px; background: color-mix(in srgb, currentColor 5%, transparent); }
+.werk--blass { cursor: default; align-self: stretch; grid-template-columns: 180px minmax(0, 1fr); min-height: 132px; background: var(--wg-platte, color-mix(in srgb, currentColor 5%, transparent)); }
 .werk--blass .werk__bild { opacity: .42; filter: saturate(.5); }
 .m-shell .werk--blass { grid-template-columns: 116px minmax(0, 1fr); padding: 10px 12px; }
 .werk--blass :is(.werk__name, .werk__satz) { display: block; padding-right: 0; }

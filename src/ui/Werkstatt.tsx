@@ -8,7 +8,8 @@ import { ITrash } from './Icons';
 import { kopiereSpaeter } from '../lib/kopieren';
 import { useBambu, bambuLogin, bambuSendCode, bambuLogout, bambuLine, bambuDiagnose, STATUS_TEXT } from '../lib/bambu';
 import { useLive, createWorkshop, renameWorkshop, deleteWorkshop, invite, revokeInvite, setRole, removeMember, ROLE_LABEL, type Member, type Role } from '../lib/live';
-import { Leserzeile, WerkstattWahl, hinweisGelesen, offeneWerkstatt, rolleOffen, sageWeg, useWerkstaetten, useWerkstattHinweis, verbindungsSatz, werkstattName } from './Bereich';
+import { hinweisGelesen, offeneWerkstatt, rolleOffen, sageWeg, useWerkstaetten, useWerkstattHinweis, werkstattName } from './Bereich';
+import { Leserzeile, WerkstattWahl, verbindungsSatz } from './BereichBogen';
 
 /**
  * The shared workshops: which one is open, switching, creating, renaming, members and roles, invitations, leaving, deleting,

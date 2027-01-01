@@ -1,7 +1,7 @@
 /**
  * The weather of the connection, as words: which sign the account button shows, what a failed call says, and how the stand on
- * this device differs from the one in the account; and two decisions of src/lib/cloud.ts that must not be got wrong (`serverWeg`,
- * `fremdeKopie`). Pure and without imports (test: `node scripts/verbindung-test.mjs`).
+ * this device differs from the one in the account; and the decisions of src/lib/cloud.ts that must not be got wrong (`serverWeg`,
+ * and when the copy in this browser goes: `fremdeKopie`, `kopieNachSitzung`, `kopieNachAbmelden`). Pure and without imports (test: `node scripts/verbindung-test.mjs`).
  * The state itself lives in src/lib/cloud.ts (`AuthState.reach`, `SyncState`) and src/lib/live.ts.
  */
 
@@ -109,6 +109,18 @@ export function fremdeKopie(angemeldet: number, bekannt: { id?: unknown } | null
   const anders = (x: unknown) => typeof x === 'number' && x !== angemeldet;
   return anders(bekannt?.id) || anders(kopie?.userId);
 }
+/**
+ * A session ended here and nobody pressed „Abmelden“ in this tab: does the copy of the workshop stay in this browser, and with
+ * which word does the gate greet (`tor`; missing: there is no gate, the page stays as it is)? `war`: somebody was signed in in
+ * this tab. `bekannt`: the account is still remembered; it is not after „Abmelden“ in another tab, and then nothing may stay.
+ * `behalten`: KEEP_AFTER_ENDED in src/lib/cloud.ts.
+ */
+export function kopieNachSitzung(o: { privat: boolean; war: boolean; bekannt: boolean; behalten: boolean }): { bleibt: boolean; tor?: 'sitzung' | 'abgemeldet' } {
+  if (!o.privat || !o.war) return { bleibt: true };
+  return { bleibt: o.behalten && o.bekannt, tor: o.bekannt ? 'sitzung' : 'abgemeldet' };
+}
+/** „Abmelden“ or „Konto löschen“ by hand: on the private site everything goes, elsewhere only the copy of somebody else's workshop. */
+export const kopieNachAbmelden = (privat: boolean, fremd: boolean): 'alles' | 'fremde' | 'nichts' => (privat ? 'alles' : fremd ? 'fremde' : 'nichts');
 /**
  * The line of the sync in the account sheet when something is wrong. `reach` 'weg' wins: then the reason is the connection,
  * whatever the last call said. No „Fehler:“ before it; the mark beside the line carries that.

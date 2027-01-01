@@ -35,3 +35,18 @@ Lies das, bevor du `server/bambu.js`, `server/bambu-reports.js`, `src/lib/bambu.
 - Im Konto-Panel „Diagnose kopieren“ (nur Eigentümer, `GET …/bambu/diagnose`). Das liefert das wirklich Gemeldete ohne Namen, Seriennummern und Adressen (`scrub`). Damit `liveOf` oder `taskOut` anpassen und den Fall in den Test aufnehmen.
 - Tests ohne Drucker: `node scripts/bambu-test.mjs`, `node scripts/rollen-test.mjs`, `node scripts/reports-test.mjs`.
 - Am echten Drucker nie geprüft: Uhr eines laufenden Drucks, eine Zeile je Drucker, Fachwechsel im Druck.
+
+## Neu (noch einzuordnen)
+- Druckt ein übernommener Drucker etwas, das die Werkstatt nicht kennt, fragt `Druckfrage` (`src/ui/Druckfrage.tsx`: Heute, Druckerbank, Handy) nach dem Projekt, zuerst nach dem passenden geplanten Druck. Die Regeln stehen in `src/lib/unbekannterDruck.ts`, nie in der Ansicht. Ohne Antwort wird nichts eingetragen.
+- Gefragt wird erst, wenn der Drucker eine Dauer meldet, und nie, solange dort ein Druck der Werkstatt läuft oder auf sein Ergebnis wartet. Leser und die Beispiel-Werkstatt sehen keine Frage.
+- Ein Druck aus der Cloud bekommt seine Id aus der Auftragsnummer (`auftragId`, `druckId`), nie aus `id('pr')`: Sonst entstehen zwei, wenn zwei Leute zugleich antworten oder übernehmen.
+- Die Auftragsnummern stehen als eigene Zeilen in `PrintJob.notes`. Lesen und Schreiben nur über `auftraegeVon` und `mitAuftraegen` (`druckgrund.ts`), nie mit `includes` (77 steckt in 771).
+- Ob ein fertiger Auftrag schon eingetragen ist, sagt nur `druckZumAuftrag`: nach Nummer, sonst nach Drucker und Zeit.
+- Fehlende Gramm bleiben 0 im Druck und leer im Feld beim Buchen. Ein unbekannter Start zählt ab der Antwort, und die Zeile sagt das.
+- „Nicht fragen“ liegt je Mitglied in `settings.bambuStumm` (höchstens 20 Marken, ohne Dateinamen).
+- `live.nr` und `live.start` kommen aus `task_id`, `job_id` und `gcode_start_time`. Diese Namen sind am echten Drucker nicht bestätigt; fehlen sie, gelten Drucker, Datei und Zeit.
+- Was ein Zustand bedeutet (`isBusy`, `bambuEnde`, `bambuPhase`), steht ohne React in `src/lib/bambuStand.ts`; `bambu.ts` reicht es weiter. Tests: `bambu-stand-test.mjs`, `unbekannter-druck-test.mjs`, `druckfrage-abgleich-test.mjs`.
+- `Frage.plaene` nennt alle geplanten Drucke, die es sein können. Unterschieden werden sie durch ihr Projekt (`planwort`); „Nein“ führt zum nächsten.
+- Zeiten des Druckers zählen ab seiner Meldung, nie ab der Uhr des Geräts allein: Geht die nach, läge der Start in der Zukunft. Solange er pausiert, steht die Restdauer da, keine Uhrzeit.
+- Steht bei mehreren Druckern eine Frage offen, wählt `gewaehlterPlatz` diesen Drucker zuerst; die andere Kachel sagt „Eintragen“.
+- Texte aus der Cloud gehen am Server durch `text()` (`bambu.js`): eine Zeile, keine unsichtbaren Zeichen.

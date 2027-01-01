@@ -88,3 +88,16 @@ Lies das, bevor du `src/App.tsx`, `src/router.ts`, `src/ui/**` (Bögen, Kopf, Su
 - Bögen, die aus „Neu“ aufgehen, nehmen die schon getippten Worte als `titel` mit.
 - Tablet quer (Desktop-Hülle mit Finger): Zeilen, die etwas öffnen, sind 40 px hoch; eine neue gehört in den letzten Block von `runde/handy-breit.css`.
 - Den Namen eines AMS oder Slots schreiben nur `amsWort` und `fachName` samt der ganzen Geräteliste, denn zwei AMS können gleich heißen. Im Text heißt es Slot, nie Fach.
+- Dateien, die über die App gezogen werden, nimmt nur `src/ui/Dateiablage.tsx` an (Regeln: `src/lib/dateiablage.ts`). Keine eigenen `drop`-Zuhörer: Ohne ihr `preventDefault` verlässt der Browser die App. Ein Bogen, der Dateien nimmt, meldet sich mit `nimmtDateien()`.
+- Eine Datei kommt nur über `src/forms/dateiAblegen.ts` zu einem Projekt. Gehört sie zu einem Druck, liegt sie dort, bevor er gebucht wird, sonst verweigert „Rückgängig“ den Druck.
+- `src/lib/druckdatei.ts` und `druckdateiform.ts` nur mit `import()` laden, nie fest (`dateiablage-test.mjs` prüft es).
+- Ein Dateifeld auf dem Handy bekommt kein `accept` mit eigenen Endungen (`.3mf`, `.gcode`): iOS macht solche Dateien grau.
+- Was vor dem ersten Bild steht, ist gewogen: App, Hüllen, Startwelt und Store holen nichts Großes fest herein, auch nicht über eine kleine Datei (`live.ts`, `search.ts`, `sicherung.ts`, Bögen). Solches kommt als Teil aus `src/ui/Lazy.tsx`. Braucht eine frühe Datei nur eine Kleinigkeit daraus, steht die in einer eigenen Datei (`gehe.ts`, `dateiadressen.ts`, `ruhezeit.ts`, `speicherlage.ts`). Der Build bricht sonst bei `check-gewicht.mjs` ab.
+- Was die Suche findet (`src/lib/search.ts`), kommt spät: Ihr Feld steht sofort, `suchwerk.jetzt()` kann noch leer sein. Nur `CommandBar.tsx` fragt danach; Getipptes und Enter bleiben so lange stehen.
+- Die Nummer der offenen Werkstatt liest eine frühe Datei mit `useWerkstattNr()` (`Bereich.tsx`), nicht mit `useLive()`.
+- Ein Bogen ist mindestens 230 px hoch (`runde/boegen.css`). Im Assistenten steht „Abbrechen“ ganz links, „Zurück“ daneben.
+- Eine Kopfzeile, die im Bogen stehen bleibt, braucht einen Grund (wie `.sprung`), sonst laufen Bilder durch ihre Schrift.
+- Was eine Datei einträgt, gilt nur, solange sie dasteht: Eine andere, unlesbare Datei oder Platte nimmt es mit, Getipptes bleibt. Ändert sich der Bestand der Rollen (Platte davor eingetragen, „Rückgängig“, anderes Gerät), macht `useDruckdatei` seine Vorschläge neu.
+- Dateinamen zeigt und speichert die App nur durch `klarname()` (`format.ts`): eine Zeile, keine Zeichen, die die Leserichtung drehen.
+- Bleibt ein Bogen nach dem Speichern offen und bringt das Nächste, zählt ein zweiter Tipp innerhalb einer halben Sekunde nicht. Dauert das Speichern (Hochladen), bekommt `Sheet` das Feld `ruht`.
+- Lässt sich ein später Teil nicht laden, fragt `standWeg()` (`pwa.ts`), ob die App inzwischen erneuert wurde. Einen Satz über die Verbindung baut man mit `warumNicht()`. Neu geladen wird nur über `neuLaden()` (`src/ui/neuLaden.ts`).

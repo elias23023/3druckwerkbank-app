@@ -17,6 +17,7 @@
  */
 import type { Device, MaintenanceItem, PrintJob, Project, Spool, Task } from '../types';
 import type { Bilanz } from './buchung';
+import { ohneEndung } from './format.ts';
 
 /** What a Bambu printer reports, as far as this file needs it (a `BambuDevice` of src/lib/bambu.ts fits). */
 export interface Meldung { id: string; live?: { /** when the printer said it (ms) */ at?: number; state?: string; percent?: number; remainingMin?: number; /** the file it prints */ file?: string; ams?: { dryMin?: number }[] } | null }
@@ -119,7 +120,7 @@ export function druckzeilen(w: Pick<Werkstatt, 'prints' | 'devices'>, now: numbe
       const l = zu(p);
       return { key: p.id, name: p.name, print: p, printerId: p.printerId, pct: l ? l.anteil * 100 : 100, stand: !l ? 'Ergebnis buchen' : p.resultDue ? `${laufWort(l)} · Ergebnis offen` : laufWort(l) };
     }),
-    ...lauf.filter((l) => !l.printId).map((l, i): Druckzeile => ({ key: `d:${l.printerId ?? i}`, name: l.datei || l.name, printerId: l.printerId, pct: l.anteil * 100, stand: laufWort(l) })),
+    ...lauf.filter((l) => !l.printId).map((l, i): Druckzeile => ({ key: `d:${l.printerId ?? i}`, name: ohneEndung(l.datei ?? '') || l.name, printerId: l.printerId, pct: l.anteil * 100, stand: laufWort(l) })),
   ];
 }
 

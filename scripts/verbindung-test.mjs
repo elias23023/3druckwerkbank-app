@@ -5,7 +5,7 @@
 // using them (a session that ended, another account on the private site, the backup copy).
 import fs from 'node:fs';
 const v = await import('../src/lib/verbindung.ts');
-const { zeichen, fehlerSatz, abgleichSatz, istAblehnung, abgelehnt, eintraege, vergleich, unterschiedSatz, folgeSatz, zahlenSatz, nameVon, namenSatz, serverWeg, fremdeKopie, NETZ } = v;
+const { zeichen, fehlerSatz, abgleichSatz, istAblehnung, abgelehnt, eintraege, vergleich, unterschiedSatz, folgeSatz, zahlenSatz, nameVon, namenSatz, serverWeg, fremdeKopie, kopieNachSitzung, kopieNachAbmelden, NETZ } = v;
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : typeof info === 'string' ? info : JSON.stringify(info)}`); };
 const J = (x) => JSON.stringify(x);
 const lage = (p) => ({ ready: true, reach: 'ok', user: true, known: true, demo: false, status: 'bereit', ...p });
@@ -98,6 +98,14 @@ ok('another account signs in: the copy is somebody else\'s (the remembered accou
 ok('… or the record of the sync says so (the account was forgotten with "Ohne Konto weiterarbeiten", or the copy is older than this build)', fremdeKopie(8, null, { userId: 7, wid: 3 }) && fremdeKopie(8, { id: 8 }, { userId: 7 }));
 ok('a record that names no account (broken, a text instead of a number) is nobody else\'s', !fremdeKopie(8, { id: '7' }, { userId: '7' }) && !fremdeKopie(8, { id: null }, { wid: 3 }));
 
+// ---- when the copy in this browser goes ----
+const ende_ = (x) => J(kopieNachSitzung({ privat: true, war: true, bekannt: true, behalten: false, ...x }));
+ok('private site, the session ended elsewhere: the copy goes, the gate says that the session is over', ende_({}) === '{"bleibt":false,"tor":"sitzung"}', ende_({}));
+ok('… with the switch it stays, and the gate says the same', ende_({ behalten: true }) === '{"bleibt":true,"tor":"sitzung"}', ende_({ behalten: true }));
+ok('… signed out in another tab: it goes, whatever the switch says', [false, true].every((behalten) => ende_({ bekannt: false, behalten }) === '{"bleibt":false,"tor":"abgemeldet"}'));
+ok('nobody was signed in in this tab, or the site is open to all: nothing goes and nobody is sent to a gate', [{ war: false }, { privat: false }, { privat: false, bekannt: false }, { privat: false, war: false, behalten: true }].every((x) => ende_(x) === '{"bleibt":true}'));
+ok('by hand: private site everything, elsewhere only the workshop of somebody else', kopieNachAbmelden(true, false) === 'alles' && kopieNachAbmelden(true, true) === 'alles' && kopieNachAbmelden(false, true) === 'fremde' && kopieNachAbmelden(false, false) === 'nichts');
+
 // ---- the places in src/lib/cloud.ts that use the two (read as text: the file needs a browser) ----
 const cloud = fs.readFileSync(new URL('../src/lib/cloud.ts', import.meta.url), 'utf8');
 const teil = (von, bis) => { const a = cloud.indexOf(von); const b = a < 0 ? -1 : cloud.indexOf(bis, a); return a < 0 || b < 0 ? '' : cloud.slice(a, b); };
@@ -106,7 +114,7 @@ ok('askHealth decides "away" with serverWeg and what the server said before', /s
 ok('askHealth never passes the account that was signed in through `user` (a tab left open wrote it back after "Abmelden" elsewhere)', health.length > 0 && !/user: h\.user \?\?/.test(health) && /\.\.\.\(h\.user && !stale \? \{ user: h\.user \} : \{\}\)/.test(health));
 const ende = teil('function sessionEnded()', 'export function forgetAccount()');
 // (the owner's call, not decided yet: KEEP_AFTER_ENDED. false: the workshop goes as it always did, the gate is told why)
-ok('a session that ended on the private site: the workshop goes unless the switch says to keep it, and the gate learns that nobody signed out here', /if \(privateSite && was\) \{ const known = !!readKnown\(\); if \(KEEP_AFTER_ENDED && known\) backToGate\(\); else leavePrivate\(known \? 'sitzung' : 'abgemeldet'\); return; \}/.test(ende) && /const KEEP_AFTER_ENDED = false;/.test(cloud), ende.slice(0, 300));
+ok('a session that ended on the private site: the workshop goes unless the switch says to keep it, and the gate learns that nobody signed out here', /kopieNachSitzung\(\{ privat: privateSite, war: was, bekannt: !!readKnown\(\), behalten: KEEP_AFTER_ENDED \}\);\s*if \(kopie\.tor\) \{ if \(kopie\.bleibt\) backToGate\(\); else leavePrivate\(kopie\.tor\); return; \}/.test(ende) && /const KEEP_AFTER_ENDED = false;/.test(cloud), ende.slice(0, 300));
 ok('… and a tab whose account was forgotten in another tab forgets it too', /if \(!k && auth\.last\) setAuth\(\{ last: null \}\)/.test(ende));
 const setzt = teil('const setAuth = ', 'export function useAuth()');
 ok('another account signing in on the private site: the copy goes before anybody counts as signed in', /if \(patch\.user && privateSite && fremdeKopie\(patch\.user\.id, readKnown\(\), copyMark\(\)\) && wipePrivate\(\)\)/.test(setzt) && setzt.indexOf('wipePrivate()') < setzt.indexOf('writeKnown(k)'), setzt.slice(0, 300));

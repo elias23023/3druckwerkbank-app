@@ -46,20 +46,26 @@ const STAND = stand();
 const standMeta = (): Plugin => ({ name: 'wb-stand', transformIndexHtml: (html) => html.replace('</head>', `  <meta name="wb-stand" content="${STAND.commit}" />\n    <meta name="wb-stand-datum" content="${STAND.datum}" />\n  </head>`) });
 
 /**
- * The phone's page asks for its shell (Mobile.tsx and the small files it needs) together with the main script, not after it: measured on 31.12. (nine pairs of
- * runs, 100 ms delay, 10 Mbit/s) the shell stood after 2.25 instead of 2.55 s in the middle. The condition is the one the app itself chooses the shell by (MOBILE_QUERY in src/ui/Lazy.tsx; scripts/handy-test.mjs compares both), so a desktop fetches nothing extra.
+ * The page asks for the part its first picture shows together with the main script, not after it: on a phone the shell (Mobile.tsx), on the desktop the start
+ * world. Measured on 31.12. (nine pairs of runs, 100 ms delay, 10 Mbit/s) the phone's shell stood after 2.25 instead of 2.55 s in the middle. The condition is
+ * the one the app itself chooses the shell by (MOBILE_QUERY in src/ui/Lazy.tsx; scripts/handy-test.mjs compares both), so neither fetches the files of the other.
  */
 const HANDY = '(max-width: 900px), (orientation: portrait) and (max-width: 1100px), (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) and (pointer: coarse)';
-const phonePreload = (): Plugin => ({ name: 'wb-phone-preload', apply: 'build', transformIndexHtml: { order: 'post', handler: (html, ctx) => {
-  const files = ctx.bundle ?? {}, seen = new Set<string>();
-  const add = (name: string) => { const f = files[name]; if (seen.has(name) || f?.type !== 'chunk' || f.isEntry) return; seen.add(name); f.imports.forEach(add); };
-  for (const f of Object.values(files)) if (f.type === 'chunk' && f.facadeModuleId?.endsWith('/src/mobile/Mobile.tsx')) add(f.fileName);
-  if (!seen.size) throw new Error('wb-phone-preload: the file of the phone shell (src/mobile/Mobile.tsx) is not in this build');
-  return html.replace('</head>', `${[...seen].sort().map((f) => `  <link rel="modulepreload" crossorigin href="/${f}" media="${HANDY}" />\n  `).join('')}</head>`);
+const SCHREIBTISCH = `not (${HANDY.split(', ').map((x) => `(${x})`).join(' or ')})`;   // (a browser that cannot read it fetches the start world a moment later)
+const shellPreload = (): Plugin => ({ name: 'wb-shell-preload', apply: 'build', transformIndexHtml: { order: 'post', handler: (html, ctx) => {
+  const files = ctx.bundle ?? {};
+  const links = (source: string, media: string) => {
+    const seen = new Set<string>();
+    const add = (name: string) => { const f = files[name]; if (seen.has(name) || f?.type !== 'chunk' || f.isEntry) return; seen.add(name); f.imports.forEach(add); };
+    for (const f of Object.values(files)) if (f.type === 'chunk' && f.facadeModuleId?.endsWith(source)) add(f.fileName);
+    if (!seen.size) throw new Error(`wb-shell-preload: ${source} is not a file of its own in this build`);
+    return [...seen].sort().map((f) => `  <link rel="modulepreload" crossorigin href="/${f}" media="${media}" />\n  `).join('');
+  };
+  return html.replace('</head>', `${links('/src/mobile/Mobile.tsx', HANDY)}${links('/src/worlds/Start.tsx', SCHREIBTISCH)}</head>`);
 } } });
 
 export default defineConfig({
-  plugins: [react(), standMeta(), phonePreload(), pwaBuild()],
+  plugins: [react(), standMeta(), shellPreload(), pwaBuild()],
   base: '/',
   build: { target: 'es2022', sourcemap: false },
 });

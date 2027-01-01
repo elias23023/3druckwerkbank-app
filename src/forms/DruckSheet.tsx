@@ -58,7 +58,8 @@ function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
   const parts = teileVon(p), spool = (id?: string) => w.spools.find((s) => s.id === id), minuten = vorbei ? druckMinuten(p) : p.estimatedMinutes, eingang = !!p.imported && !p.projectId;
 
   // ---- booking ----
-  const plan = verbrauchTeile(p, f.wahl, f.am), teile = f.teile ?? parts.map((x, i) => teilzeile(x, modus === 'aendern' ? x.used ?? 0 : plan[i]));
+  // (a print without planned grams, as a printer reports one: nobody knows them, so the field stays empty and asks; „0 g“ would be a claim)
+  const mitGramm = p.gramsPlanned > 0, plan = verbrauchTeile(p, f.wahl, f.am), teile = f.teile ?? parts.map((x, i) => teilzeile(x, modus === 'aendern' ? x.used ?? 0 : mitGramm || modus !== 'buchen' ? plan[i] : undefined));
   const frage = laeuft ? druckzeitFrage(p, f.wahl, f.am) : undefined, ohneTeil = teileGrund(teile, w.spools, true);
   const buche = () => {
     if (!f.wahl || ohneTeil) return;
@@ -69,7 +70,7 @@ function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
   const leer = f.wahl && modus === 'buchen' ? teile.map((x) => rolleLeerSatz(x.grams ?? 0, spool(x.spoolId), fmtGrams)).find(Boolean) : undefined;
   // (booked the morning after, and the spool was weighed in between: the grams go into the print, not off the rest once more)
   const gewogen = f.wahl && modus === 'buchen' ? teile.map((x) => spool(x.spoolId)).find((sp) => sp?.weighedAt && sp.weighedAt > druckEnde(p, f.am).finishedAt) : undefined;
-  const folge = gewogen ? `${gewogen.label} bleibt, wie sie ist: Der Rest wurde nach dem Druck neu eingetragen.` : leer ?? (f.wahl === 'abgebrochen' || f.wahl === 'fehldruck' ? 'Die Menge ist nach der bisherigen Druckzeit geschätzt.' : '');
+  const folge = gewogen ? `${gewogen.label} bleibt, wie sie ist: Der Rest wurde nach dem Druck neu eingetragen.` : leer ?? (mitGramm && (f.wahl === 'abgebrochen' || f.wahl === 'fehldruck') ? 'Die Menge ist nach der bisherigen Druckzeit geschätzt.' : '');
 
   // ---- a correction ----
   const angaben = modus === 'aendern' ? { result: f.wahl ?? undefined, parts: teile.map((x) => ({ spoolId: x.spoolId, grams: x.grams ?? 0 })), ...(f.minuten === undefined || f.minuten === minuten ? {} : { minutes: f.minuten }), ...(vonFeldzeit(f.ende, p.finishedAt) === p.finishedAt ? {} : { endedAt: vonFeldzeit(f.ende) }), name: f.name, printerId: f.printerId, ...(f.abziehen ? { abziehen: true } : {}), ...(f.wahl === 'erfolg' ? {} : { reasons: f.gruende }), note: f.notiz.trim() } : undefined;
@@ -105,7 +106,7 @@ function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
   const uhr = laeuft ? { pct: zeile?.pct ?? 100, ton: lauf ? 'lauf' as const : 'faellig' as const } : wartet ? { pct: 0, ton: 'ruhe' as const, wort: 'wartet' } : aus === 'erfolg' || aus === 'nacharbeit' ? { pct: 100, ton: aus === 'erfolg' ? 'fertig' as const : 'faellig' as const, wort: 'fertig' } : { pct: 0, ton: 'ruhe' as const, wort: aus === 'fehldruck' ? 'misslungen' : 'Abbruch' };
   const klein = !(modus === 'lesen' || (modus === 'buchen' && !lauf));   // (a form about the print: the dial steps back)
 
-  const kwh = druckKwh(minuten / 60, druckerVon(p, w.devices), w.settings), eur = parts.reduce((n, x) => n + druckMaterialEur(vorbei ? x.used ?? 0 : x.grams, x, spool(x.spoolId)), 0), preis = parts.some((x) => x.spoolId || x.eurPerKg !== undefined), warum = vorbei && !/^Vom Drucker importiert/.test(notizVon(p)) ? grundSatz(p) : '';   // (the note of the example's import: no reason, and untrue once the print has its project)
+  const kwh = druckKwh(minuten / 60, druckerVon(p, w.devices), w.settings), eur = parts.reduce((n, x) => n + druckMaterialEur(vorbei ? x.used ?? 0 : x.grams, x, spool(x.spoolId)), 0), preis = (vorbei || mitGramm) && parts.some((x) => x.spoolId || x.eurPerKg !== undefined), warum = vorbei && !/^Vom Drucker importiert/.test(notizVon(p)) ? grundSatz(p) : '';   // (the note of the example's import: no reason, and untrue once the print has its project)
   const bisher = laeuft ? verbrauchTeile(p, 'abgebrochen', now) : [], zeigen = vorbei ? parts.filter((x, i) => i === 0 || x.used) : parts;
   return (
     <Sheet title={p.name} icon={<IPrinter />} onClose={closeSheet} sofort={modus === 'lesen'} stand={stand} foot={fuss}>
@@ -126,7 +127,7 @@ function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
         <Grundwahl wahl={f.wahl} gruende={f.gruende} onGruende={(g) => setze({ gruende: g })} notiz={f.notiz} onNotiz={(t) => setze({ notiz: t })} />
         {frage ? <Field label="Wie lange hat er gedruckt?"><div className="seg druck-weg"><button type="button" aria-pressed={!f.kurz} className={f.kurz ? '' : 'on'} onClick={() => setze({ kurz: false })}>{fmtDuration(frage.minuten)} wie geplant</button><button type="button" aria-pressed={f.kurz} className={f.kurz ? 'on' : ''} onClick={() => setze({ kurz: true })}>{frage.vergangen < 1 ? 'keine Minute' : `nur ${fmtDuration(frage.vergangen)}`}</button></div></Field> : null}
         <Field label="Verbraucht"><Rollenteile teile={teile} onTeile={(t) => setze({ teile: t })} printerId={p.printerId} spools={w.spools} fest={parts.length} mehrText="noch eine Rolle"
-          unter={(_, sp, i) => [i < parts.length ? `geplant ${fmtGrams(parts[i].grams)}` : '', sp ? `${fmtGrams(sp.remainingGrams)} auf der Rolle` : ''].filter(Boolean).join(' · ')} /></Field>
+          unter={(_, sp, i) => [i < parts.length && parts[i].grams > 0 ? `geplant ${fmtGrams(parts[i].grams)}` : '', sp ? `${fmtGrams(sp.remainingGrams)} auf der Rolle` : ''].filter(Boolean).join(' · ')} /></Field>
         {folge ? <p className="small muted" role="status">{folge}</p> : null}
       </> : null}
 
@@ -156,7 +157,7 @@ function Druckbogen({ p, zuerst }: { p: PrintJob; zuerst?: 'abgebrochen' }) {
 
       {modus === 'lesen' ? <>
         <Field label={zeigen.length > 1 ? 'Rollen' : 'Rolle'}><div className="druckrollen">
-          {zeigen.map((x, i) => { const sp = spool(x.spoolId), menge = vorbei ? fmtGrams(x.used ?? 0) : laeuft && !x.until ? `etwa ${fmtNum(bisher[parts.indexOf(x)] ?? 0)} von ${fmtGrams(x.grams)}` : fmtGrams(x.grams), inhalt = <><Rollenbild spool={sp} colorHex={x.colorHex} ohne={!x.spoolId && !x.material} /><span className="druckrolle__text"><b>{teilName(x, w.spools)}</b><span>{menge}{x.until ? ', dann gewechselt' : ''}</span></span></>;
+          {zeigen.map((x, i) => { const sp = spool(x.spoolId), menge = vorbei ? fmtGrams(x.used ?? 0) : laeuft && !mitGramm ? 'Gramm unbekannt' : laeuft && !x.until ? `etwa ${fmtNum(bisher[parts.indexOf(x)] ?? 0)} von ${fmtGrams(x.grams)}` : fmtGrams(x.grams), inhalt = <><Rollenbild spool={sp} colorHex={x.colorHex} ohne={!x.spoolId && !x.material} /><span className="druckrolle__text"><b>{teilName(x, w.spools)}</b><span>{menge}{x.until ? ', dann gewechselt' : ''}</span></span></>;
             return <div key={i} className="druckrolle">{sp ? <button type="button" className="druckrolle__rolle druckrolle__rolle--wahl" data-lesen="frei" onClick={() => openSheet({ kind: 'spule', spoolId: sp.id })} aria-label={`${sp.label} öffnen`}>{inhalt}</button> : <span className="druckrolle__rolle">{inhalt}</span>}</div>; })}
           {laeuft ? <div className="row druckrollen__fuss"><button type="button" className="btn btn--sm tippziel" onClick={() => geh('wechsel')}>Rolle gewechselt</button></div> : null}
         </div></Field>

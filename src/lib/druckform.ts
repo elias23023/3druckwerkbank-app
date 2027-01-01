@@ -14,7 +14,7 @@ import { zuLang } from './zahl.ts';
 
 const pos = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0);
 /** One line of the form: a spool, or said to be without one (`ohne`), or not chosen yet (neither). `grams`: undefined while the field is empty. */
-export interface Teilzeile { spoolId?: string; ohne?: boolean; grams?: number; /** its spool was deleted: what the print kept of it */ weg?: { material?: string; colorHex?: string } }
+export interface Teilzeile { spoolId?: string; ohne?: boolean; grams?: number; /** its spool was deleted: what the print kept of it */ weg?: { material?: string; colorHex?: string }; /** why this spool was proposed from a print file, or why none: gone with the first choice of one's own (never stored) */ grund?: string }
 /** The rows of a print that ran. A row whose spool was deleted says so: "ohne Rolle" looked as if the material were lost, and invited to pick another one. */
 export const teilzeile = (x: { spoolId?: string; material?: string; colorHex?: string }, grams: number | undefined): Teilzeile => ({ spoolId: x.spoolId, ohne: !x.spoolId || undefined, grams, ...(!x.spoolId && x.material ? { weg: { material: x.material, colorHex: x.colorHex } } : {}) });
 /** In die Reihe, Gleich starten, War schon fertig. */

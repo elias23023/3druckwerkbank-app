@@ -48,7 +48,7 @@ export function Einkaufsfeld({ alles = false }: { alles?: boolean }) {
     const neben = b ? grund(b) : projekt ? `für ${projekt}` : '';
     return <div key={it.id} {...weich(it.id)} className={`ek-zeile m-shop${it.done ? ' ek-zeile--erledigt' : ''}`}>
       <Check on={it.done} zu={nurLesen} onClick={() => hakeEinkauf(it.id)} label={it.done ? `${it.title}: erledigt` : `${it.title}: offen`} />
-      <span className="ek-worte"><b>{it.title}{it.qty && it.qty !== '1' ? <i> × {it.qty}</i> : null}</b>{neben ? <small className={b ? 'ek-warm' : undefined}>{neben}</small> : null}</span>
+      <span className="ek-worte"><b>{it.title}{it.qty && it.qty !== '1' ? <i> ×{`\u00a0${it.qty}`.replace(/ /g, '\u00a0')}</i> : null}</b>{neben ? <small className={b ? 'ek-warm' : undefined}>{neben}</small> : null}</span>
       {it.url && /^https?:\/\//i.test(it.url) ? <a className="ek-link" href={it.url} target="_blank" rel="noreferrer noopener" title="Öffnet den Laden, bestellt nichts">Link</a> : null}
       {it.price ? <span className="ek-preis">{fmtEur(it.price)}</span> : null}
       <button type="button" className="btn btn--icon btn--ghost ek-weg" aria-label={`${it.title} von der Liste entfernen`} title="Entfernen" disabled={nurLesen} {...leseGrund(nurLesen)} onClick={() => deleteShopping(it.id)}><IX width={12} height={12} /></button>

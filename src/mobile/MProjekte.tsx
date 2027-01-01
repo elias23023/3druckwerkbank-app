@@ -3,7 +3,7 @@ import { laeufe } from '../lib/tagwerk';
 import { archivHeu, falte, filterAn, filterZeigen, findet, geplant, andereWerkstatt, passt, projektZustand, STATUS_WORT, type StatusF } from '../lib/projektreihe';
 import { useProjektFilter } from '../lib/projektfilter';
 import { dringendZuerst } from '../lib/handy';
-import { useLive } from '../lib/live';
+import { useWerkstattNr } from '../ui/Bereich';
 import { tipp } from '../ui/tipp';
 import { useBambu } from '../lib/bambu';
 import { useStore, activeProjects, archivedProjects, STAGE_COLOR, isProjectBlocked } from '../store';
@@ -22,7 +22,7 @@ export function MProjekte() {
   const now = useNow(10_000).getTime(), lauf = laeufe({ prints, devices }, now, useBambu().devices);   // (what the printer reports counts before the estimate)
   const blocked = (p: Project) => isProjectBlocked(p, { spools, prints, devices }, now);   // the one rule of the store, as on the desktop
   // the filter is the one of the desktop's world (src/lib/projektfilter.ts), without its kind and area: the phone has no room to show those
-  const { filter, werkstatt: gewaehltIn } = useProjektFilter(), werkstatt = useLive().activeId, [q, setQ] = useState(zuletzt);
+  const { filter, werkstatt: gewaehltIn } = useProjektFilter(), werkstatt = useWerkstattNr(), [q, setQ] = useState(zuletzt);
   useEffect(() => { zuletzt = q; }, [q]);
   useEffect(() => { const f = useProjektFilter.getState(); if (filterAn(f.filter) && andereWerkstatt(gewaehltIn, werkstatt)) { f.reset(); setQ(''); } }, [gewaehltIn, werkstatt]);
   const all = activeProjects(projects), arch = archivedProjects(projects).length, f = { status: filter.status }, suchen = filterZeigen(all.length, f) || !!q;

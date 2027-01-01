@@ -7,7 +7,7 @@ import { tagesAufgaben } from '../lib/heuteplan';
 import { archiveReports, yearbook } from '../lib/jahrbuch';
 import { naechsterSchritt, wieGemeldet } from '../lib/naechsterSchritt';
 import { wiederentdeckt } from '../lib/projektreihe';
-import { gehe } from '../lib/search';
+import { gehe } from '../lib/gehe';
 import { rueckblick, startsatz, type Satzziel } from '../lib/startsatz';
 import { laeufe, tagGeschafft } from '../lib/tagwerk';
 import { navigate } from '../router';

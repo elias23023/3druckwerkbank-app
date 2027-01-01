@@ -145,7 +145,7 @@
     -webkit-backdrop-filter: var(--k-filter) !important;
     backdrop-filter: var(--k-filter) !important;
   }
-  :root [data-wasser] :is(.m-main, .ui, .sheet) :is(.link, .back) {
+  :root [data-wasser] :is(.m-main, .ui, .sheet) .link {
     color: var(--day-ink);
     text-decoration-color: var(--wg-wasser);
     text-underline-offset: .22em;
@@ -188,11 +188,6 @@
     color: var(--day-ink) !important;
     text-shadow: var(--day-shade);
   }
-  :root [data-wasser] .m-card .material-fehlmenge {
-    color: #ffcdcb !important;
-    font-weight: 650;
-  }
-  :root[data-wa-ton="klar"] [data-wasser] .m-card .material-fehlmenge { color: #782f3b !important; }
   :root [data-wasser] :is(.panel,.sheet,.m-card) .stat span { color: var(--day-soft); }
   :root [data-wasser] .panel .tbl tbody tr:hover { background-color: var(--wg-mulde); }
   :root [data-wasser] :is(.m-card,.panel,.sheet) :is(.check:not(.check--on,.check--skip)) {

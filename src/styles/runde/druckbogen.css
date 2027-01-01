@@ -14,7 +14,7 @@
 
 /* the spools of a print: one row each, the spool itself in its colour */
 .druckrollen { display: flex; flex-direction: column; gap: 6px; }
-.druckrolle { display: flex; flex-direction: column; gap: 8px; min-width: 0; border-radius: 16px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.druckrolle { display: flex; flex-direction: column; gap: 8px; min-width: 0; border-radius: 16px; background: var(--wg-platte, color-mix(in srgb, currentColor 6%, transparent)); box-shadow: var(--wg-innen, none); }
 .druckrolle[data-offen] { padding-bottom: 8px; }
 .druckrolle[data-offen] > .druckrollen__wahl { padding-inline: 8px; }
 .druckrolle__zeile { display: flex; align-items: center; gap: 6px; min-width: 0; padding-right: 8px; }
@@ -66,7 +66,7 @@
 .druckliste > dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .druckliste .link { font-size: inherit; text-align: left; }
 .druck-taten { gap: 8px; flex-wrap: wrap; }
-.druck-eingang { padding: 12px; border-radius: 16px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.druck-eingang { padding: 12px; border-radius: 16px; background: var(--wg-platte, color-mix(in srgb, currentColor 6%, transparent)); box-shadow: var(--wg-innen, none); }
 .druck-eingang > p { margin: 0; }
 
 @media (max-width: 480px) {

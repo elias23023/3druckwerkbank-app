@@ -1,7 +1,7 @@
 /* ---- Devices: the form (src/forms/GeraetForm.tsx) and the maintenance list (src/ui/Wartung.tsx). Sizes and layout only. ---- */
 .modellkacheln { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.modellkachel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 92px; padding: 10px 6px 8px; border: 0; border-radius: 15px; background: color-mix(in srgb, currentColor 6%, transparent); color: inherit; font: inherit; cursor: pointer; }
-.modellkachel:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
+.modellkachel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 92px; padding: 10px 6px 8px; border: 0; border-radius: 15px; background: var(--wg-platte, color-mix(in srgb, currentColor 6%, transparent)); box-shadow: var(--wg-innen, none); color: inherit; font: inherit; cursor: pointer; }
+.modellkachel:hover { background: linear-gradient(color-mix(in srgb, currentColor 11%, transparent), color-mix(in srgb, currentColor 11%, transparent)), var(--wg-platte, transparent); }
 .modellkachel > b { font-size: 15px; font-weight: 620; }
 .modellkachel[aria-pressed="true"] { background: color-mix(in srgb, var(--day-warm, #ffbd6b) 10%, transparent); box-shadow: inset 0 0 0 2px var(--day-warm, #ffbd6b); }
 .modellkachel:focus-visible { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); outline-offset: 1px; }

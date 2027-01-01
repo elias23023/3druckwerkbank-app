@@ -107,10 +107,10 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
       <div className="grid2">
         <Field label="PV-Anlage (kWp, 0 = keine)"><input className="input" type="number" step="0.5" min={0} value={st.pvKwp} onChange={(e) => s.setSettings({ pvKwp: Number(e.target.value) })} /></Field>
         <Field label="Strompreis (€/kWh)"><input className="input" type="number" step="0.01" min={0} value={st.pricePerKwh} onChange={(e) => s.setSettings({ pricePerKwh: Number(e.target.value) })} /></Field>
-        <Field label="Druckerleistung (W, für Schätzungen)"><input className="input" type="number" step="10" min={0} value={st.printerWatts} onChange={(e) => s.setSettings({ printerWatts: Number(e.target.value) })} /></Field>
+        <Field label="Leistung beim Drucken (W)"><input className="input" type="number" step="10" min={0} value={st.printerWatts} onChange={(e) => s.setSettings({ printerWatts: Number(e.target.value) })} /></Field>
       </div>
       <div className="hr" />
-      <Field label="Energie & Kosten – Verbrauchswerte">
+      <Field label="Verbrauch eintragen">
         <div className="row" data-lesen="zu" style={{ gap: 6, flexWrap: 'wrap' }}>
           <input className="input" type="number" style={{ width: 90 }} placeholder="Wh" aria-label="Verbrauch in Wattstunden" value={en.wh} onChange={(e) => setEn({ ...en, wh: e.target.value })} />
           <select className="select" style={{ width: 'auto' }} value={en.projectId} onChange={(e) => setEn({ ...en, projectId: e.target.value })}><option value="">ohne Projekt</option>{s.projects.filter((p) => !p.deletedAt).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
@@ -166,7 +166,7 @@ export function EinstellungenSheet({ focus }: { focus?: 'ort' | 'speicher' }) {
 
 /** The keys of the desktop, named once where one looks for help (src/App.tsx, CommandBar.tsx, Projekte.tsx). */
 const TASTEN = [
-  ['Strg K', 'Suchen und Befehle, noch einmal: schließen'], ['0 bis 6', 'Start und die sechs Welten. Alt gedrückt halten zeigt die Ziffern'],
+  ['Strg K', 'Suchen und Befehle, noch einmal: schließen. Auch die Taste /'], ['0 bis 6', 'Start und die sechs Welten. Alt gedrückt halten zeigt die Ziffern'],
   ['Strg Z', 'Den letzten Schritt zurücknehmen, solange der Hinweis steht'], ['← →', 'In Projekte und Archiv zur nächsten Insel'], ['A', 'In Projekte: alle Inseln auf einen Blick'], ['Esc', 'Schließen oder eine Ebene zurück'],
 ] as const;
 

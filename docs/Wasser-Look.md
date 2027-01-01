@@ -671,6 +671,8 @@ Zum Nachprüfen und für jeden, der daran weiterbaut. Stand: dieser Branch nach 
   }
   ```
 
+  Seit 1. 1. 2027 steht das Skript nicht mehr im ersten Bild: `wasser.ts` holt es danach (`wasserskript` in `src/ui/Lazy.tsx`) und startet es dann. Der Aufruf heißt darum `useWasser('handy')` und `useWasser('desktop', !mobile)`, und `window.Wasser` kann am Anfang fehlen. Der Auszug oben zeigt den Einbau davor.
+
   Die Zeile `eslint-disable-line` gehört dazu: Die Abhängigkeiten des Effekts sind mit Absicht nur `[on]` (die Optionen ändern sich nie).
 - **`src/mobile/Mobile.tsx`**, drei Zeilen für den Look. Wo der Aufruf unter den Hooks von `Mobile()` steht, ist gleich:
 

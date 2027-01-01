@@ -6,6 +6,9 @@
  * - `sicherungStand` says when everything was last saved, `oeffneSicherung` reads a chosen JSON file or ZIP
  * - `gebrauchteDateien` names the stored files an import needs, `mitNeuenAdressen` and `flicken` write their new addresses
  */
+import { LISTEN, genannteDateien } from './dateiadressen.ts';
+export { davonHier, flicken, genannteDateien, mitNeuenAdressen } from './dateiadressen.ts';
+
 export type Bereich = 'demo' | 'echt';
 export const BEREICH_NAME: Record<Bereich, string> = { demo: 'beispiel', echt: 'meine-werkstatt' };
 
@@ -15,9 +18,6 @@ export function sicherungName(bereich: Bereich, at: Date, ext: 'json' | 'zip' = 
   return `3druckwerkbank-${BEREICH_NAME[bereich]}-${d}.${ext}`;
 }
 
-/** The lists of a workshop as they stand in a backup, in the order the line names them. */
-const LISTEN = [['projects', 'Projekt', 'Projekte'], ['spools', 'Rolle', 'Rollen'], ['prints', 'Druck', 'Drucke'], ['devices', 'Gerät', 'Geräte'], ['tasks', 'Aufgabe', 'Aufgaben'],
-  ['appointments', 'Termin', 'Termine'], ['shopping', 'Einkauf', 'Einkäufe'], ['reports', 'Bericht', 'Berichte'], ['energy', 'Energiewert', 'Energiewerte']] as const;
 export type Inhalt = Record<(typeof LISTEN)[number][0], number> & { /** projects in the bin: not counted above, but replaced like everything else */ papierkorb: number; /** the latest change of a project (ISO), if any */ stand?: string; bereich?: Bereich };
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
 /** Counts a backup (parsed JSON) or the state of the store. Deleted projects (in the bin) are not counted. */
@@ -132,11 +132,6 @@ export async function oeffneSicherung(file: Blob): Promise<Sicherungsdatei> {
 /** The text of a backup held in memory. */
 export const sicherungText = async (bytes: Uint8Array): Promise<string> => (await oeffneSicherung(new Blob([bytes as BlobPart]))).text;
 
-const ADRESSE = /\/api\/files\/([a-f0-9]{32})(?=")/g;
-/** The stored files a backup speaks of (their numbers, each once). */
-export const genannteDateien = (text: string): string[] => [...new Set([...text.matchAll(ADRESSE)].map((m) => m[1]))];
-/** The same text with the new addresses of the files that were stored again. */
-export const mitNeuenAdressen = (text: string, neu: Map<string, string>): string => (neu.size ? text.replace(ADRESSE, (alt, id: string) => neu.get(id) ?? alt) : text);
 /**
  * The stored files an import needs. Without `hier` (everything is replaced) all the backup names. With the workshop on screen
  * („Nur hinzufügen“) those of the entries that are new here, and those the entries here name already: one that is missing is put back.
@@ -147,7 +142,3 @@ export function gebrauchteDateien(text: string, hier?: object): string[] {
   const neue = LISTEN.map(([k]) => { const ids = new Set(list(da[k]).map((x) => x.id)); return list(j[k]).filter((x) => !ids.has(x.id)); });
   return genannteDateien(JSON.stringify([neue, LISTEN.map(([k]) => da[k])]));
 }
-/** How many of these files the workshop on screen names (an import puts them back into the entries). */
-export const davonHier = (hier: object, neu: Map<string, string>): number => (neu.size ? genannteDateien(JSON.stringify(LISTEN.map(([k]) => (hier as Record<string, unknown>)[k]))).filter((x) => neu.has(x)).length : 0);
-/** Entries with the new addresses of files that were missing. An entry that names none of them stays the same object. */
-export const flicken = <T>(eintraege: T[], neu: Map<string, string>): T[] => (neu.size ? eintraege.map((x) => { const t = JSON.stringify(x), n = mitNeuenAdressen(t, neu); return n === t ? x : JSON.parse(n) as T; }) : eintraege);

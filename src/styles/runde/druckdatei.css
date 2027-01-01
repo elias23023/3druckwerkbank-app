@@ -1,0 +1,55 @@
+/* ---- Druckdatei ---- the place for a print file in "Druck planen" and in "Neu", its plates, and the sign while a file is dragged
+   (src/ui/Druckdatei.tsx, Dateiablage.tsx). Sizes and layout; lines take the colour of the text, so they are right in both tones. */
+.druckdatei { position: relative; flex: none; display: flex; align-items: center; gap: 13px; min-width: 0; min-height: 60px; padding: 9px 12px 9px 15px; border-radius: 16px; background: var(--wg-platte, color-mix(in srgb, currentColor 6%, transparent)); box-shadow: var(--wg-innen, none); }
+.druckdatei > .ico, .druckdatei > svg { flex: none; width: 24px; height: 24px; opacity: .84; }
+.druckdatei--leer { cursor: pointer; background: none; box-shadow: none; outline: 1.5px dashed color-mix(in srgb, currentColor 38%, transparent); outline-offset: -1.5px; }
+.druckdatei--leer:hover { background: linear-gradient(color-mix(in srgb, currentColor 6%, transparent), color-mix(in srgb, currentColor 6%, transparent)), var(--wg-platte, transparent); }
+.druckdatei--leer:focus-within:has(.datei-leise:focus-visible) { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); }
+.druckdatei__text { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 1.3; }
+.druckdatei__text > b { font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.druckdatei__text > span { opacity: .84; }
+/* (a finger drags nothing here) */
+@media (hover: none) { .druckdatei__ziehen { display: none; } }
+.druckdatei__bild { position: relative; display: grid; place-items: center; flex: none; width: 64px; height: 64px; margin: -1px 0 -1px -6px; border-radius: 12px; overflow: hidden; background: color-mix(in srgb, currentColor 8%, transparent); }
+.druckdatei__bild > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.druckdatei__bild > svg { width: 28px; height: 28px; opacity: .7; }
+.druckdatei__andere { flex: none; position: relative; }
+.druckdatei-feld { flex: none; display: flex; flex-direction: column; gap: 8px; }
+.druckdatei__saetze { display: flex; flex-direction: column; gap: 4px; }
+.druckdatei__saetze:empty { display: none; }
+.druckdatei-feld p, .druckrolle__grund { margin: 0; }
+.druckdatei__saetze .link { font-size: inherit; }
+.druckdatei__behalten { gap: 9px; min-height: 30px; cursor: pointer; }
+/* while a file hangs at the pointer and the form takes it */
+:root[data-ablage="bogen"] .sheet .druckdatei { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); outline-offset: -1.5px; }
+
+/* the plates of one file: a picture, a name, how long and how much */
+.druckdatei__alle { align-self: flex-start; min-height: 34px; }
+.druckplatten { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+.druckplatte { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 7px 7px 9px; border: 0; border-radius: 16px; background: var(--wg-platte, color-mix(in srgb, currentColor 6%, transparent)); box-shadow: var(--wg-innen, none); color: inherit; font: inherit; font-size: 12.5px; line-height: 1.3; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+.druckplatte > .druckdatei__bild { width: 100%; height: 84px; margin: 0 0 4px; }
+.druckplatte > b { font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; padding-inline: 3px; }
+.druckplatte > span:not(.druckdatei__bild) { opacity: .84; padding-inline: 3px; }
+.druckplatte em { font-style: normal; font-weight: 600; padding-inline: 3px; }
+.druckplatte:hover { background: linear-gradient(color-mix(in srgb, currentColor 9%, transparent), color-mix(in srgb, currentColor 9%, transparent)), var(--wg-platte, transparent); }
+.druckplatte[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px var(--wg-fokus, var(--accent-2, #7cc6ff)); }
+.druckplatte:focus-visible { outline: 2px solid var(--wg-fokus, var(--accent-2, #7cc6ff)); outline-offset: 2px; }
+.druckplatte__da { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #2f9e5b; color: #fff; }
+
+/* why this spool: under its row, in the row's own field */
+.druckrolle__grund { padding: 0 12px 10px 64px; margin-top: -8px; font-size: 13px; line-height: 1.35; }
+.druckrolle__grund::before { content: 'Vorschlag. '; font-weight: 600; }
+.druckrolle:has(.druckrolle__leer) > .druckrolle__grund::before { content: none; }
+
+.datei-plan { font-size: 12.5px; text-align: center; min-height: 26px; line-height: 1.25; }
+.m-shell .datei-plan { min-height: 40px; }
+.m-shell .sheet .m-neu-datei { margin-top: 10px; border-radius: 20px; }
+
+/* the quiet sign: above the dock, it takes no pointer */
+.ablage { display: flex; align-items: center; gap: 15px; width: fit-content; max-width: min(560px, calc(100% - 32px)); padding: 15px 22px 15px 18px; border-radius: 22px; font-size: 14px; line-height: 1.35; pointer-events: none; animation: rise var(--t-fast) both; }
+.stage .ui > .ablage.ablage, .m-shell > .ablage { position: fixed; inset: auto 0 112px; margin-inline: auto; transform: none; z-index: var(--z-toast); }
+.ablage > svg { flex: none; }
+.ablage > span { display: flex; flex-direction: column; min-width: 0; }
+.ablage b { font: 600 18px/1.25 var(--display); overflow-wrap: anywhere; }
+.ablage--nein > svg { opacity: .8; }
+:root[data-motion="reduziert"] .ablage { animation: none; }

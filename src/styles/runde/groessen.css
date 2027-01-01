@@ -11,8 +11,6 @@
 :where(.stage .ui .panel) .small { font-size: clamp(13px, calc(13px / var(--ui-scale, 1)), 13.7px); }
 .m-shell { --g-12: 13px; --g-13: 13.5px; }
 .m-shell :is(.wx-plot, .m-tabs, .badge, .m-head .brand, .m-hours, .dband) { --g-12: 12px; }
-/* tables of months and hours have no room for tracking at that size */
-.stage .ui .panel :is(.bars > div, .bars--wahl > button) { letter-spacing: -.02em; }
 
 /* ---- SH11: one top bar for every world ----
    Until now only Start had the outer edge of the panel columns (3.2 %) and the search on the centre axis; in every other
@@ -23,6 +21,11 @@
   .stage .ui > .topbar { padding-inline: 3.2%; }
   .stage .ui > .topbar .topbar__search { position: absolute; left: 0; right: 0; margin: 0 auto; }
   .stage .ui > .topbar .topbar__search + * { margin-left: auto; }
+}
+/* the flowing page has no clock in the bar: the search finds its axis there as well, as soon as the name beside it leaves room */
+@media (min-width: 1280px) and ((max-width: 1599px) or (max-height: 905px)) {
+  .stage .ui > .topbar .topbar__search { position: absolute; left: 0; right: 0; margin: 0 auto; }
+  .stage .ui > .topbar > :last-child { margin-left: auto; }   /* (not the chip beside the search: the clock is hidden here and the buttons slid to the left) */
 }
 /* the search stands on the axis and does not give way, so the clock has to: below 1920 px „Donnerstag, 31. Dezember 2026“
    (without weather even longer) reached under it. There the chip has the short date. Measured by scripts/wasser/kopfleiste.mjs. */

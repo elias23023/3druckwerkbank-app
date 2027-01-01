@@ -23,6 +23,10 @@ const zeilen = (pr: Mit) => (typeof pr.notes === 'string' ? pr.notes.split('\n')
 export const notizVon = (pr: Mit): string => zeilen(pr).filter((z) => !AUFTRAG.test(z.trim())).join('\n').trim();
 /** `notes` with another note in it (undefined: nothing is left to keep). */
 export const mitNotiz = (pr: Mit, notiz: string): string | undefined => [...zeilen(pr).filter((z) => AUFTRAG.test(z.trim())), notiz.trim().slice(0, NOTIZ_HOECHSTENS)].filter(Boolean).join('\n') || undefined;
+/** The numbers a print has in the cloud: more than one where cloud and printer count differently. Whole lines are compared: 77 is not 771. */
+export const auftraegeVon = (pr: Mit): string[] => zeilen(pr).map((z) => z.trim()).filter((z) => AUFTRAG.test(z)).map((z) => z.slice(14));
+/** `notes` with these numbers in front, each once; the note of a person stays as it is. */
+export const mitAuftraegen = (pr: Mit, nummern: readonly string[]): string | undefined => [...new Set([...auftraegeVon(pr), ...nummern.filter((n) => /^\S{1,60}$/.test(n))])].map((n) => `Bambu-Auftrag ${n}`).concat(notizVon(pr) || []).join('\n') || undefined;
 /** "Haftung, Düse zu"; '' without a mark. */
 export const grundWorte = (pr: Mit): string => GRUENDE.filter((g) => Array.isArray(pr.reasons) && pr.reasons.includes(g.grund)).map((g) => g.wort).join(', ');
 /** What went wrong in one line, for the old print and at "Nochmal drucken": "Haftung, Düse zu. Bett war kalt"; '' when nothing was said. */

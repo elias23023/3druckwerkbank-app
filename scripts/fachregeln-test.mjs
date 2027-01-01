@@ -42,6 +42,17 @@ try {
   assert.equal(fehlmengen(projects, [{...pla,reservedGrams:120}])[0].missing, 80);
   console.log('OK Materialfilter, Rollenwechsel, Sortierung und Fehlmengen aktiver Projekte mit Reservierungen');
 
+  // Which spools dry right now: only an open drying that names its spool, the first one of a spool.
+  const { trocknende } = await vite.ssrLoadModule('/src/lib/material.ts');
+  const trocknung = (id, x) => ({ id, title:id, kind:'trocknung', spoolId:'a', done:false, order:0, createdAt:at(-1), due:at(3), ...x }), wer = (...l) => [...trocknende(l)].map(([s, t]) => `${s}:${t.id}`).join();
+  assert.equal(wer(trocknung('t1')), 'a:t1');
+  assert.equal(wer(trocknung('t1',{done:true})), '');
+  assert.equal(wer(trocknung('t1',{skipped:true})), '');
+  assert.equal(wer(trocknung('t1',{kind:'allgemein'}), trocknung('t2',{kind:'material'}), trocknung('t3',{spoolId:undefined})), '');
+  assert.equal(wer(trocknung('t1',{done:true}), trocknung('t2'), trocknung('t3'), trocknung('t4',{spoolId:'b'})), 'a:t2,b:t4');
+  assert.equal(wer(trocknung('t1',{due:at(-2)})), 'a:t1'); // over its time and not ticked: still in the dryer
+  console.log('OK Trocknungen: offen, erledigt, übersprungen, andere Aufgaben, je Rolle die erste');
+
   const { normalizeState } = await vite.ssrLoadModule('/src/store.ts');
   const input = {
     projects: [null, {id:''}, {id:'p',progress:140,stage:'unbekannt',versions:[{id:'v'}]}],

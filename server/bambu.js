@@ -6,6 +6,7 @@
  */
 import crypto from 'node:crypto';
 import { listenToReports } from './bambu-reports.js';
+import { oneLine } from './text.js';
 
 const API = 'https://api.bambulab.com';
 const UA = '3druckwerkbank-server';
@@ -49,7 +50,7 @@ export function addReport(old, print) {
 }
 const fin = (v) => { const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v; return typeof n === 'number' && Number.isFinite(n) ? n : undefined; };
 const within = (v, lo, hi) => { const n = fin(v); return n !== undefined && n >= lo && n <= hi ? n : undefined; };
-const text = (v, max) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
+const text = (v, max) => (typeof v === 'string' ? oneLine(v.slice(0, max * 4)).slice(0, max) || undefined : undefined);   // (the name of a file must not turn the sentence it stands in round)
 const put = (o, k, v) => { if (v !== undefined) o[k] = v; };
 /** The mark of a tagged spool: made from its tag (the tray reports it as `tray_uuid`, the cloud's filament library as `RFID`), never the tag itself. */
 export function spoolMark(tag) { return typeof tag === 'string' && /^[0-9a-f]{8,40}$/i.test(tag) && /[1-9a-f]/i.test(tag) ? crypto.createHash('sha256').update(`rolle:${tag.toUpperCase()}`).digest('hex').slice(0, 16) : undefined; }
@@ -93,6 +94,10 @@ export function liveOf(print) {
   put(o, 'percent', within(print.mc_percent, 0, 100));
   put(o, 'remainingMin', within(print.mc_remaining_time, 0, 100_000));
   put(o, 'file', text(print.subtask_name, 120) ?? text(print.gcode_file, 120));
+  // the numbers of the job (the cloud's list knows it by one of them; "0": printed from the memory card or in the local network) and
+  // when it began, in seconds: by them the workshop knows a print again that it was told about (src/lib/unbekannterDruck.ts)
+  const nr = [...new Set([print.task_id, print.job_id].filter((v) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0) || (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) && !/^0*$/.test(v))).map(String))]; if (nr.length) o.nr = nr;
+  const began = within(print.gcode_start_time, 1_577_836_800, 4_102_444_800); if (began !== undefined) o.start = Math.round(began * 1000);
   const round = (v, lo, hi) => { const n = within(v, lo, hi); return n === undefined ? undefined : Math.round(n); };
   put(o, 'nozzle', round(print.nozzle_temper, -50, 600)); put(o, 'nozzleTarget', round(print.nozzle_target_temper, 0, 600));
   put(o, 'bed', round(print.bed_temper, -50, 300)); put(o, 'bedTarget', round(print.bed_target_temper, 0, 300));
@@ -326,7 +331,7 @@ export function mountBambu(api, d) {
   // what the printers really send, for finding out why something is not shown (owner only; names, numbers of devices, addresses and file names are blanked)
   api.get('/workshops/:id/bambu/diagnose', wrap(async (req, res) => {
     const { id } = await access(req, 'owner'); await throttle(req, 'bambu', 10); const l = links.get(id);
-    res.json({ ok: true, status: l?.status ?? 'aus', library: l?.library ? { count: l.library.length, error: l.libError ?? null, first: scrub(l.libRaw ?? null) } : { count: null, error: l?.libError ?? null }, devices: l ? [...l.devices.values()].map((x) => ({ model: x.model, online: x.online, live: x.live ? { ...x.live, file: x.live.file ? '…' : undefined } : null, job: x.job ? { ...x.job, id: x.job.id ? '…' : undefined, title: x.job.title ? '…' : undefined } : null, recent: (x.recent ?? []).length, report: scrub(x.raw ?? null), task: scrub(x.task ?? null) })) : [] });
+    res.json({ ok: true, status: l?.status ?? 'aus', library: l?.library ? { count: l.library.length, error: l.libError ?? null, first: scrub(l.libRaw ?? null) } : { count: null, error: l?.libError ?? null }, devices: l ? [...l.devices.values()].map((x) => ({ model: x.model, online: x.online, live: x.live ? { ...x.live, file: x.live.file ? '…' : undefined, nr: x.live.nr ? '…' : undefined } : null, job: x.job ? { ...x.job, id: x.job.id ? '…' : undefined, title: x.job.title ? '…' : undefined } : null, recent: (x.recent ?? []).length, report: scrub(x.raw ?? null), task: scrub(x.task ?? null) })) : [] });
   }));
 
   // the preview picture of a print job, fetched by the server from Bambu's store and handed on (the browser never calls a foreign address;

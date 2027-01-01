@@ -60,7 +60,7 @@
 .jahrbuch__aktionen .btn.btn--icon:last-child { margin-left: auto; }
 .jahrbuch__nummer { text-align: center; font-size: var(--g-12); font-variant-numeric: tabular-nums; }
 .jahrbuch__statistik { display: grid; gap: 7px; }
-.jahrbuch__statistik .grid2 { gap: 9px; margin-bottom: 4px; }
+.jahrbuch__statistik :is(.grid2, .grid3) { gap: 9px; margin-bottom: 4px; }
 .jahrbuch__statistik .stat b { font-family: var(--display, Georgia, serif); }
 .jahrbuch__statistik .stat span { font-size: var(--g-12); }
 .jahrbuch__monate { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }

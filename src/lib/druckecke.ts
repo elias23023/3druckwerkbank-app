@@ -74,7 +74,7 @@ export function eingang(prints: readonly PrintJob[]) {
 export const eingangszeile = (prints: readonly PrintJob[]): string | undefined => { const n = eingang(prints).neu.length; return n ? `${mehr(n, 'Druck', 'Drucke')} ohne Projekt` : undefined; };
 
 /** Projects a print without a project may belong to, by the words of its name; at most three, the likeliest first. */
-export function passendeProjekte(p: PrintJob, projects: readonly Project[], prints: readonly PrintJob[]): Project[] {
+export function passendeProjekte(p: Pick<PrintJob, 'name' | 'printerId'>, projects: readonly Project[], prints: readonly PrintJob[]): Project[] {
   const toks = fold(p.name).split(/[^a-z0-9]+/).filter((t) => t.length > 2);
   return projects.map((x) => { const hay = fold(`${x.name} ${x.tags.join(' ')} ${x.description}`), hits = toks.filter((t) => hay.includes(t)).length; return { x, score: hits + (prints.some((o) => o.projectId === x.id && o.printerId === p.printerId) ? .5 : 0) }; })
     .filter((r) => r.score > 0).sort((a, b) => b.score - a.score).slice(0, 3).map((r) => r.x);

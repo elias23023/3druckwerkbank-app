@@ -13,7 +13,7 @@ try {
   const p = (id, more = {}) => ({ id, name: id, stage: 'Druck', ...more }), t = (id, more = {}) => ({ id, title: id, done: false, kind: 'aufgabe', order: 0, createdAt: '2026-12-29T10:00:00Z', ...more });
   s = inselstand({ ...leer, projects: [p('a'), p('b', { archivedAt: '2026-12-01T10:00:00Z' }), p('c', { deletedAt: '2026-12-01T10:00:00Z' }), p('d', { archivedAt: '2026-12-01T10:00:00Z', deletedAt: '2026-12-02T10:00:00Z' })], tasks: [t('1'), t('2', { projectId: 'b' }), t('3', { skipped: true })] }, NOW);
   ok('tasks of archived projects rest, skipped ones do not count', s.heute === '1 Aufgabe offen', s.heute);
-  ok('projects: only the running ones; archive: only the finished ones not in the bin', s.projekte === '1 Projekt in Arbeit' && s.archiv === '1 abgeschlossen', s);
+  ok('projects: only the running ones; archive: only the finished ones not in the bin', s.projekte === '1 Projekt in Arbeit' && s.archiv === '1 Projekt fertig', s);
   s = inselstand({ ...leer, tasks: [t('1'), t('2', { done: true, doneAt: '2026-12-30T09:00:00+01:00' })] }, NOW); ok('ticked today: the progress of the day', s.heute === '1 von 2 erledigt', s.heute);
   s = inselstand({ ...leer, tasks: [t('1'), t('2', { done: true, due: '2026-12-30T08:00:00+01:00', doneAt: '2026-12-30T09:00:00+01:00' })] }, NOW); ok('all of today ticked, one without a date still open', s.heute === 'Für heute erledigt', s.heute);
   s = inselstand({ ...leer, tasks: [t('2', { done: true, doneAt: '2026-12-20T09:00:00+01:00' })] }, NOW); ok('everything done', s.heute === 'Alles erledigt', s.heute);

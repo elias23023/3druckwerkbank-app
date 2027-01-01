@@ -5,13 +5,14 @@ import type { Appointment, ArchiveReport, Device, DeviceKind, EnergyEntry, Histo
 import { makeSeed, makeEmptySeed, DEFAULT_SETTINGS, NO_PLACE } from './seed';
 import { isDemo, storageName } from './lib/workspace';
 import { id, nowIso, clamp, fmtGrams, mehr, resultLabel } from './lib/format';
-import { davonHier, flicken } from './lib/sicherung';
+import { davonHier, flicken } from './lib/dateiadressen';
 import { projektBedarf } from './lib/bedarf';
 import { aufMorgen, hake, hakenHinweis, wartungHinweis } from './lib/heuteplan';
 import { aufgabeNachDruck, bewegungBeimStart, bewegungNachDruck, druckEnde, bleibendeEntwuerfe, entwuerfeZurueck, projektbilanz, verlaufszeile, zurueckNach, type Bewegung } from './lib/buchung';
 import { abgebucht, beendet, buche, korrigiert, mitWechsel, nachgetragen, wechselVorschlag, type Buchungszusatz, type Druckangaben, type Nachtrag, type Verbrauch } from './lib/druckbuchung.ts';
 import { jetzigeTeile, mitTeilen, nutztRolle, rollenVon, teileLesen, teileVon } from './lib/druckteile.ts';
 import { gruendeLesen } from './lib/druckgrund.ts';
+import { geplantGestartet, stummLesen, type Meldedruck } from './lib/unbekannterDruck.ts';
 import { genannt, merke, nachSatz, unterschied, zurueck, type Schritt } from './lib/rueckgaengig';
 import { offer, dropNotice, currentNotice } from './lib/notice';
 import { rolleLeer, druckFilament } from './lib/rollenform';
@@ -40,7 +41,7 @@ export type SheetKind =
   | { kind: 'bericht'; reportId: string }
   | { kind: 'einstellungen'; /** open at the field of the place (src/ui/Ort.tsx) */ focus?: 'ort' | /** at the storage of this browser (src/ui/Speicherstand.tsx) */ 'speicher' }
   | { kind: 'ueber' }
-  | { kind: 'neuerDruck'; /** words already typed in „Neu“: its name */ titel?: string; /** missing: a print without a project ("Druck planen" in the world 3D-Druck) */ projectId?: string; /** the printer it is planned for */ printerId?: string; /** plan this print again: its fields are the start (src/lib/buchung.ts, nochmal) */ vorlage?: string; /** change this waiting print instead of planning a new one */ aendern?: string; /** open with this choice made: 'fertig' = a print that is over already */ wann?: 'reihe' | 'jetzt' | 'fertig' }
+  | { kind: 'neuerDruck'; /** words already typed in „Neu“: its name */ titel?: string; /** missing: a print without a project ("Druck planen" in the world 3D-Druck) */ projectId?: string; /** the printer it is planned for */ printerId?: string; /** plan this print again: its fields are the start (src/lib/buchung.ts, nochmal) */ vorlage?: string; /** change this waiting print instead of planning a new one */ aendern?: string; /** open with this choice made: 'fertig' = a print that is over already */ wann?: 'reihe' | 'jetzt' | 'fertig'; /** a print file that was let go or picked: the form fills itself from it (src/ui/Druckdatei.tsx) */ datei?: File; /** the same with a file that lies at the project already: its id there */ ablage?: string; /** the place for the file has the focus */ ausDatei?: boolean }
   | { kind: 'version'; projectId: string; versionId?: string }
   | { kind: 'abschliessen'; projectId: string }
   | { kind: 'projektDetail'; projectId: string; tab: 'meilensteine' | 'aufgaben' | 'versionen' | 'drucke' | 'dateien' | 'material' | 'werkzeuge' | 'notizen' | 'historie' }
@@ -97,11 +98,12 @@ export interface Store extends PersistedState {
   /** Into the queue; its grams are held back on its spools. Give either `parts` (a print with several spools) or `spoolId` + `gramsPlanned`. Answers the id. */
   enqueuePrint: (p: Druckplan) => string;
   /** The same, and it runs at once, ahead of the queue ("Gleich starten"). `startedAt`: it runs since then. */
-  planAndStart: (p: Druckplan, startedAt?: string) => Antwort;
+  /** `id`: the print of the printer has one of its own (druckId, src/lib/unbekannterDruck.ts): two devices enter one print, not two */
+  planAndStart: (p: Druckplan, startedAt?: string, id?: string) => Antwort; startReported: (prid: string, g: Meldedruck) => Antwort; muteReported: (marke: string) => void;
   /** A print that is over already ("War schon fertig"): booked in one step, with its own end, duration and grams per spool. */
   enterPastPrint: (n: Nachtrag) => Antwort;
   /** Ein Druck von außen (aus der Liste der Bambu-Cloud) kommt in den Eingang; gebucht wird dabei nichts. */
-  importPrint: (p: Omit<PrintJob, 'id' | 'queueOrder'>) => void; startNextPrint: (printerId: string) => void; movePrint: (prid: string, dir: -1 | 1) => void;
+  /** `id`: a job of the cloud has one of its own (auftragId, src/lib/unbekannterDruck.ts): taken over on two devices it is one print */ importPrint: (p: Omit<PrintJob, 'id' | 'queueOrder'> & { id?: string }) => void; startNextPrint: (printerId: string) => void; movePrint: (prid: string, dir: -1 | 1) => void;
   /** A waiting print leaves the queue; a running one ends as cancelled: `gramsUsed` (what it had used by then) leaves the spool, the printer gets the elapsed hours, the project a line in its history. */
   cancelPrint: (prid: string, gramsUsed?: Verbrauch, extra?: Buchungszusatz) => void;
   /** Change a WAITING print (name, kind, printer, version, time, grams, spool): the reservation moves with it. */
@@ -199,7 +201,7 @@ export function normalizeState(j: Partial<PersistedState> | null | undefined, /*
     ...p, priority: p.priority ?? 2, difficulty: p.difficulty ?? 2, name: str(p.name, 'Ohne Namen'), description: str(p.description), type: str(p.type, 'Sonstiges / Universal'), areas: arr<string>(undefined).concat(Array.isArray(p.areas) ? p.areas.filter((x) => typeof x === 'string') : []), tags: Array.isArray(p.tags) ? p.tags.filter((x) => typeof x === 'string') : [],
     stage: (STAGES.includes(p.stage) ? p.stage : 'Idee') as Project['stage'], progress: clamp(num(p.progress), 0, 100), favorite: !!p.favorite, createdAt: str(p.createdAt, nowIso()), updatedAt: str(p.updatedAt, nowIso()),
     island: p.island && typeof p.island === 'object' && typeof p.island.libraryId === 'string' ? { ...DEFAULT_ISLAND, ...p.island, photoDataUrl: imageData(p.island.photoDataUrl), kind: (p.island.kind === 'eigenes' && imageData(p.island.photoDataUrl) ? 'eigenes' : 'bibliothek') as Project['island']['kind'], frame: { ...DEFAULT_ISLAND.frame, ...(p.island.frame ?? {}) } } : DEFAULT_ISLAND,
-    milestones: arr<Milestone>(p.milestones).map((m) => ({ ...teil(m, []), title: str(m.title, 'Meilenstein') })), versions: arr<Version>(p.versions).map((v) => ({ ...teil(v, ['notes', 'dims', 'material', 'settings', 'status', 'createdAt'], ['changes']), label: str(v.label, 'Version'), changes: worte(v.changes) })), files: arr<Project['files'][number]>(p.files).map((f) => ({ ...teil(f, ['kind', 'createdAt']), name: str(f.name, 'Datei'), dataUrl: imageData(f.dataUrl), url: fileUrl(f.url) })), notes: str(p.notes), experiences: Array.isArray(p.experiences) ? p.experiences.filter((x) => typeof x === 'string') : [],
+    milestones: arr<Milestone>(p.milestones).map((m) => ({ ...teil(m, []), title: str(m.title, 'Meilenstein') })), versions: arr<Version>(p.versions).map((v) => ({ ...teil(v, ['notes', 'dims', 'material', 'settings', 'status', 'createdAt'], ['changes']), label: str(v.label, 'Version'), changes: worte(v.changes) })), files: arr<Project['files'][number]>(p.files).map((f) => ({ ...teil(f, ['kind', 'createdAt']), name: str(f.name, 'Datei'), dataUrl: imageData(f.dataUrl), url: fileUrl(f.url), geschnitten: (f.geschnitten as unknown) === true || undefined })), notes: str(p.notes), experiences: Array.isArray(p.experiences) ? p.experiences.filter((x) => typeof x === 'string') : [],
     history: arr<HistoryEvent>(p.history).map((h) => ({ ...teil(h, ['at', 'type', 'detail']), title: str(h.title, 'Eintrag') })), requiredSpools: arr<{ spoolId: string; grams: number }>(p.requiredSpools).map((r) => teil(r, ['spoolId'])), toolIds: Array.isArray(p.toolIds) ? p.toolIds.filter((x) => typeof x === 'string') : undefined,
     modelUrl: httpUrl(p.modelUrl), modelLicence: typeof p.modelLicence === 'string' && p.modelLicence.trim() ? p.modelLicence.slice(0, 200) : undefined,
     beforeArchive: p.beforeArchive && typeof p.beforeArchive === 'object' && STAGES.includes(p.beforeArchive.stage) && p.beforeArchive.stage !== 'Abgeschlossen' ? { stage: p.beforeArchive.stage, progress: clamp(num(p.beforeArchive.progress), 0, 100) } : undefined,
@@ -213,7 +215,7 @@ export function normalizeState(j: Partial<PersistedState> | null | undefined, /*
     tasks: arr<Task>(o.tasks).filter((t) => okId(t.id)).map((t) => passend(t, FELDER.aufgabe)).map((t) => ({ ...t, done: !!t.done, title: str(t.title, 'Aufgabe'), order: num(t.order), kind: t.kind ?? 'allgemein', spoolId: typeof t.spoolId === 'string' ? t.spoolId : undefined })),
     reports: withId(arr<ArchiveReport>(o.reports), 'r').map((r) => ({ ...teil(r, ['result', 'completedAt', 'projectId'], ['lessons', 'versionsUsed']), result: str(r.result), printsTotal: num(r.printsTotal), printsFailed: num(r.printsFailed), gramsUsed: num(r.gramsUsed), hours: num(r.hours), costEur: num(r.costEur), lessons: worte(r.lessons), versionsUsed: worte(r.versionsUsed) })),
     appointments: withId(arr<PersistedState['appointments'][number]>(o.appointments).filter((a) => typeof a.at === 'string'), 'a').map((a) => ({ ...a, title: str(a.title, 'Termin'), kind: a.kind === 'erinnerung' ? 'erinnerung' as const : 'termin' as const, allDay: a.allDay === true ? true : undefined, projectId: opt(a.projectId), doneAt: opt(a.doneAt) })), shopping: withId(arr<ShoppingItem>(o.shopping), 'sh').map((x) => passend(x, FELDER.einkauf)).map((x) => ({ ...x, done: !!x.done, doneAt: opt(x.doneAt), title: str(x.title, 'Eintrag'), qty: str(x.qty, '1'), url: httpUrl(x.url), spoolId: typeof x.spoolId === 'string' ? x.spoolId : undefined })),
-    settings: { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? o.settings : {}), location: place(o.settings?.location), theme: oneOf(o.settings?.theme, ['auto', 'hell', 'dunkel'], DEFAULT_SETTINGS.theme), motion: oneOf(o.settings?.motion, ['auto', 'reduziert', 'voll'], DEFAULT_SETTINGS.motion), season: oneOf<NonNullable<Settings['season']>>(o.settings?.season, ['auto', 'fruehling', 'sommer', 'herbst', 'winter'], 'auto'), firstStepsHidden: o.settings?.firstStepsHidden === true ? true : undefined }, energy: withId(arr<EnergyEntry>(o.energy), 'e').map((x) => passend(x, FELDER.strom)).filter((x) => x.at !== undefined && x.wh !== undefined).map((x) => (x.pricePerKwh === undefined || !x.source ? { ...x, pricePerKwh: x.pricePerKwh ?? DEFAULT_SETTINGS.pricePerKwh, source: x.source ?? 'messung' } : x)),
+    settings: { ...DEFAULT_SETTINGS, ...(o.settings && typeof o.settings === 'object' ? o.settings : {}), location: place(o.settings?.location), theme: oneOf(o.settings?.theme, ['auto', 'hell', 'dunkel'], DEFAULT_SETTINGS.theme), motion: oneOf(o.settings?.motion, ['auto', 'reduziert', 'voll'], DEFAULT_SETTINGS.motion), season: oneOf<NonNullable<Settings['season']>>(o.settings?.season, ['auto', 'fruehling', 'sommer', 'herbst', 'winter'], 'auto'), firstStepsHidden: o.settings?.firstStepsHidden === true ? true : undefined, bambuStumm: stummLesen(o.settings?.bambuStumm) }, energy: withId(arr<EnergyEntry>(o.energy), 'e').map((x) => passend(x, FELDER.strom)).filter((x) => x.at !== undefined && x.wh !== undefined).map((x) => (x.pricePerKwh === undefined || !x.source ? { ...x, pricePerKwh: x.pricePerKwh ?? DEFAULT_SETTINGS.pricePerKwh, source: x.source ?? 'messung' } : x)),
   };
 }
 
@@ -582,24 +584,37 @@ export const useStore = create<Store>()(
         deleteTermin: (aid) => set((s) => ({ appointments: s.appointments.filter((x) => x.id !== aid) })),
         tickTermin: (aid) => set((s) => ({ appointments: s.appointments.map((x) => (x.id === aid ? { ...x, doneAt: nowIso() } : x)) })),
 
-        importPrint: (p) => { set((s) => ({ prints: [...s.prints, { ...p, id: id('pr'), queueOrder: 0 }] })); get().toast('Der Druck liegt im Eingang der Druckwelt'); },
+        importPrint: (p) => { if (p.id && get().prints.some((x) => x.id === p.id)) { get().toast('Dieser Druck ist schon eingetragen'); return; } set((s) => ({ prints: [...s.prints, { ...p, id: p.id ?? id('pr'), queueOrder: 0 }] })); get().toast('Der Druck liegt im Eingang der Druckwelt'); },
         enqueuePrint: (p) => {
           const nid = id('pr');
           setzeDruck(undefined, { ...p, ...plan(p), estimatedMinutes: clamp(p.estimatedMinutes, 1, DAUER_HOECHSTENS), id: nid, status: 'wartend', queueOrder: Math.max(0, ...get().prints.filter((x) => x.status === 'wartend' || x.status === 'läuft').map((x) => x.queueOrder + 1)) });
           if (p.projectId) get().addHistory(p.projectId, 'druck', `${p.kind === 'test' ? 'Testdruck' : 'Finaldruck'} geplant: ${p.name}`);
           return nid;
         },
-        planAndStart: (p, startedAt) => {
+        planAndStart: (p, startedAt, eigene) => {
           const d = drucker(p.printerId), s = plan(p), leer = weggelegt(rollenVon(s)), ab = Date.parse(startedAt ?? nowIso());
           if (!d) return nein('Diesen Drucker gibt es nicht mehr.');
+          if (eigene && get().prints.some((x) => x.id === eigene)) return nein('Dieser Druck ist schon eingetragen.');
           if (get().prints.some((x) => x.printerId === d.id && x.status === 'läuft')) return nein(`Auf „${d.name}“ läuft schon ein Druck.`);
           if (leer) return nein(`„${leer.label}“ ist als aufgebraucht abgelegt. Wähle eine andere Rolle.`);
           if (!Number.isFinite(ab) || ab > Date.now() + 60_000) return nein('Der Start liegt in der Zukunft.');
           if (zuLang(p.estimatedMinutes)) return nein(ZU_LANG);
-          const nid = id('pr'); setzeDruck(undefined, { ...p, ...s, id: nid, status: 'läuft', startedAt: new Date(Math.min(ab, Date.now())).toISOString(), estimatedMinutes: Math.max(1, p.estimatedMinutes), queueOrder: 0 });
+          const nid = eigene ?? id('pr'); setzeDruck(undefined, { ...p, ...s, id: nid, status: 'läuft', startedAt: new Date(Math.min(ab, Date.now())).toISOString(), estimatedMinutes: Math.max(1, p.estimatedMinutes), queueOrder: 0 });
           const pj = get().projects.find((x) => x.id === p.projectId); if (pj) bewege(pj.id, bewegungBeimStart(pj));
           return { ok: true, id: nid };
         },
+        // a planned print that somebody started at the printer: it runs as the printer says (src/lib/unbekannterDruck.ts)
+        startReported: (prid, g) => {
+          const p = get().prints.find((x) => x.id === prid), d = drucker(g.printerId), nach = p && geplantGestartet(p, g, Date.now()), leer = nach && weggelegt(rollenVon(nach));
+          if (!p || !nach || p.status !== 'wartend') return nein('Der Druck wartet nicht mehr.');
+          if (!d) return nein('Diesen Drucker gibt es nicht mehr.');
+          if (get().prints.some((x) => x.printerId === d.id && x.status === 'läuft')) return nein(`Auf „${d.name}“ läuft schon ein Druck.`);
+          if (leer) return nein(`„${leer.label}“ ist als aufgebraucht abgelegt. Wähle eine andere Rolle.`);
+          if (zuLang(nach.estimatedMinutes)) return nein(ZU_LANG);
+          setzeDruck(p, nach); const pj = get().projects.find((x) => x.id === p.projectId); if (pj) bewege(pj.id, bewegungBeimStart(pj));
+          return { ok: true, id: prid };
+        },
+        muteReported: (marke) => set((s) => ({ settings: { ...s.settings, bambuStumm: stummLesen([...(s.settings.bambuStumm ?? []), marke]) } })),
         enterPastPrint: (n) => {
           const d = drucker(n.printerId), ende = Date.parse(n.endedAt);
           if (!d) return nein('Diesen Drucker gibt es nicht mehr.');
@@ -781,6 +796,7 @@ export const useStore = create<Store>()(
         wrap('finishPrint', (prid: string, result: string, grams?: Verbrauch) => `Gebucht: ${resultLabel(result)}, ${fmtGrams(summe(grams, der(prid)?.gramsPlanned ?? 0))}`);
         wrap('enqueuePrint', () => 'Druck in die Warteschlange gelegt'); wrap('updatePrint', () => 'Druck geändert'); wrap('assignPrint', () => 'Druck dem Projekt zugeordnet');
         wrap('planAndStart', (p: Druckplan) => `Start eingetragen: ${p.name}`); wrap('correctStart', () => 'Druck geändert');
+        wrap('startReported', (prid: string) => `Start eingetragen: ${der(prid)?.name ?? 'Druck'}`); wrap('muteReported', () => 'Für diesen Druck wird nicht mehr gefragt');
         wrap('switchSpool', (_prid: string, c: { to?: string }) => { const r = get().spools.find((x) => x.id === c.to); return r ? `Rolle gewechselt: ${r.label}` : 'Rolle gewechselt'; });
         wrap('enterPastPrint', (n: Nachtrag) => `Druck eingetragen: ${n.name}`); wrap('correctPrint', () => 'Buchung geändert'); wrap('removePrint', (prid: string) => `${genannt(der(prid)?.name, 'Druck')} entfernt`); }
       wrap('deleteMaintenance', () => 'Wartung gelöscht');
@@ -903,7 +919,7 @@ let readerStopped = false;
   const STOPPED: Record<string, () => unknown> = {
     importJson: () => ({ ok: false, error: readerNoteNow() ?? '' }), deleteDevice: () => ({ ok: false, error: readerNoteNow() ?? '' }),
     duplicateProject: () => '', projectFromTemplate: () => '', projectFromPrint: () => '', enqueuePrint: () => '',
-    ...Object.fromEntries(['planAndStart', 'enterPastPrint', 'correctStart', 'switchSpool', 'correctPrint', 'removePrint'].map((k) => [k, () => ({ ok: false, error: readerNoteNow() ?? '' })])),
+    ...Object.fromEntries(['planAndStart', 'startReported', 'enterPastPrint', 'correctStart', 'switchSpool', 'correctPrint', 'removePrint'].map((k) => [k, () => ({ ok: false, error: readerNoteNow() ?? '' })])),
   };
   // Laid onto the state as it stands, not with setState: that would write the workshop to the browser at every start, also the
   // empty one that has not been touched yet. Every later state is a copy of this one and carries the guarded actions along.

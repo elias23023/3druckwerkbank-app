@@ -20,5 +20,3 @@
   padding-inline: 8px;
   flex: 1 1 auto;
 }
-.stage .ui .start-neben .erststart__wahl { gap: 5px; }
-.stage .ui .start-neben .erststart__wahl .btn--primary { flex-basis: 100%; }

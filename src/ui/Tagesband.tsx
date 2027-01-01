@@ -118,7 +118,7 @@ export function Tageslinie({ b, w, jede = 2, still }: { b: Band; w: number; jede
         {b.fenster ? (still
           ? <span className="tb-fenster" style={lage(b.fenster)}><ISun width={13} height={13} aria-hidden />{passt(b.fenster, 84) ? <span>{b.fenster.text}</span> : null}</span>
           : <button type="button" className="tb-fenster" title={b.fenster.titel} aria-label={`${b.fenster.titel}: zum Wetter`} style={lage(b.fenster)} onClick={() => navigate({ world: 'wetter' })}><ISun width={13} height={13} aria-hidden />{passt(b.fenster, 96) ? <span>{b.fenster.text}</span> : null}</button>) : null}
-        {b.sonne.map((s) => <span key={s.x} className="tb-sonne" data-art={s.art} title={`${s.art === 'unter' ? 'Sonnenuntergang' : 'Sonnenaufgang'} ${s.zeit}`} style={{ left: prozent(s.x) }}>{s.art === 'unter' ? <IMoon width={12} height={12} aria-hidden /> : <ISun width={12} height={12} aria-hidden />}{(1 - s.x) * w > 58 ? s.zeit : ''}</span>)}
+        {b.sonne.map((s) => <span key={s.x} className="tb-sonne" data-art={s.art} title={`${s.art === 'unter' ? 'Sonnenuntergang' : 'Sonnenaufgang'} ${s.zeit}`} style={{ left: prozent(s.x), transform: s.art === 'auf' && b.fenster && b.fenster.von >= s.x && (b.fenster.von - s.x) * w < 66 && s.x * w > 66 ? `translateX(calc(-100% + ${Math.max(0, (b.fenster.von - s.x) * w - 4)}px))` : undefined }}>{/* (a window that opens right after sunrise: the hour ends where the window begins) */}{s.art === 'unter' ? <IMoon width={12} height={12} aria-hidden /> : <ISun width={12} height={12} aria-hidden />}{(1 - s.x) * w > 58 ? s.zeit : ''}</span>)}
       </div>
       <div className="tb-stunden">
         <span style={{ left: 0 }} data-rand><b>jetzt</b></span>
@@ -165,7 +165,7 @@ function Ausserdem({ zeilen }: { zeilen: Zusatz[] }) {
         <div key={z.key} {...(z.haken ? weich(z.key, () => !z.haken?.offen()) : {})} className="heute-termin">
           {z.haken ? <Check on={false} label={`${z.text}: als erledigt markieren`} onClick={z.haken.tu} /> : <span className="heute-termin__punkt" data-art={z.punkt} aria-hidden />}
           <button type="button" className="heute-termin__text ellipsis" title={`${z.text} · ${z.titel}`} onClick={z.geh}>{z.text}{z.wo ? <span className="heute-termin__wo">{z.wo}</span> : null}</button>
-          <span className={z.warnt ? 'pill pill--warn xs' : 'xs muted'}>{z.wann}</span>
+          <span className={z.warnt ? 'pill pill--warn xs' : 'xs muted'}>{z.wann.charAt(0).toUpperCase() + z.wann.slice(1)}</span>
         </div>
       ))}
       {seiten > 1 ? <button type="button" className="tb-dazu__mehr" onClick={() => setSeite(s + 1 < seiten ? s + 1 : 0)}>{rest > 0 ? `${rest} weitere` : 'zurück zum Anfang'}<IChevR width={12} height={12} aria-hidden /></button> : null}

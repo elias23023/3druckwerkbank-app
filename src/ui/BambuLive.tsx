@@ -11,6 +11,7 @@ import { useNow } from '../lib/time';
 import { isDemo } from '../lib/workspace';
 import { fmtDuration, fmtNum, id, relTime } from '../lib/format';
 import { farbeVon } from '../lib/bambuRollen';
+import { auftragId, druckZumAuftrag } from '../lib/unbekannterDruck';
 import { STATE, SPEED, amsName, bibliothekLaden, useBambu, bambuEta, bambuFor, bambuLine, bambuPhase, coverUrl, isBusy, rollenUebernehmen, trayActive, trayName, trayOrt, trayRest, wifiText, type BambuAms, type BambuDevice, type BambuJob, type BambuLive, type BambuState, type BambuTray } from '../lib/bambu';
 import { Progress } from './Glass';
 import { AmsKlima, Druckuhr, SKALA, Zeigerblatt } from './Messing';
@@ -42,10 +43,10 @@ export function BambuKarte({ b, d, kompakt }: { b: BambuState; d: BambuDevice; k
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><span className={`pill xs ${pillOf(l)}`}>{l?.state ? STATE[l.state] ?? l.state.toLowerCase() : d.online ? 'online' : 'offline'}</span><span className="xs muted ellipsis">{[d.name, d.model].filter(Boolean).join(' · ')}</span>{stale ? <span className="xs muted">{stale}</span> : null}</div>
         <h2 className="bl__titel ellipsis">{busy || done ? l?.file ?? job?.title ?? 'Druck' : l?.state ? `${d.name} ist ${STATE[l.state] ?? 'da'}` : d.online ? 'Wartet auf Statusmeldung' : 'Der Drucker ist offline'}</h2>
         {d.online && !l?.state ? <span className="small">Werte erscheinen, sobald der Drucker sie meldet.</span> : null}
-        {busy ? <><span className="small">{bambuPhase(l, d.online)}{cover.url ? ` · ${Math.round(pct)} %` : ''}</span><Progress value={pct} /></> : null}
+        {busy ? <>{(w => (w ? <span className="small">{w}</span> : null))([bambuPhase(l, d.online), cover.url ? `${Math.round(pct)} %` : ''].filter((x) => x && x !== STATE[l?.state ?? '']).join(' · '))}<Progress value={pct} /></> : null}{/* (the phase only where it says more than the state above it) */}
         {facts.length ? <span className="small muted">{facts.join(' · ')}</span> : null}
         {!busy && l && !done && l.nozzle !== undefined ? <span className="small muted">Düse {l.nozzle} °C{l.bed !== undefined ? ` · Bett ${l.bed} °C` : ''}</span> : null}
-        {(busy || done) && (job?.grams || fil.length) ? <div className="bl__fil">{fil.map((f, i) => <span key={i}><i style={{ background: f.color ?? '#888' }} />{[f.type, f.grams !== undefined ? `${fmtNum(f.grams, f.grams < 10 ? 1 : 0)} g` : null].filter(Boolean).join(' ')}</span>)}{job?.grams ? <span className="muted">≈ {fmtNum(job.grams, 0)} g geplant{job.minutes ? ` · ${fmtDuration(job.minutes)}` : ''}</span> : null}</div> : null}
+        {(busy || done) && (job?.grams || fil.length) ? <div className="bl__fil">{fil.map((f, i) => <span key={i}><i style={{ background: f.color ?? '#888' }} />{[f.type, f.grams !== undefined && (fil.length > 1 || !job?.grams) ? `${fmtNum(f.grams, f.grams < 10 ? 1 : 0)} g` : null].filter(Boolean).join(' ')}</span>)}{job?.grams ? <span className="muted">≈ {fmtNum(job.grams, 0)} g geplant{job.minutes ? ` · ${fmtDuration(job.minutes)}` : ''}</span> : null}</div> : null}
         {l?.error || l?.hms ? <span className="pill xs pill--bad bl__hinweis" style={{ alignSelf: 'flex-start' }} title="Die genaue Meldung zeigt Bambu Handy oder das Display des Druckers.">Der Drucker meldet {l.error ? 'einen Fehler' : l.hms === 1 ? 'einen Hinweis' : `${l.hms} Hinweise`}</span> : null}
         {/* the codes as the printer reports them, without a meaning of our own and without a link: no address of Bambu's wiki is known to stay the same for every model */}
         {l?.hmsCodes?.length ? <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{l.hmsCodes.map((c) => <span key={c} className="pill xs pill--warn">Meldung {c}</span>)}</div> : null}
@@ -126,8 +127,8 @@ export function BambuAuftraege({ b, d, printerId }: { b: BambuState; d: BambuDev
   const list = (d.recent ?? []).slice(0, 6); if (!list.length) return null;
   return (
     <div className="col" style={{ gap: 6 }}>
-      {list.map((j, i) => <Auftrag key={j.id ?? i} b={b} j={j} now={now} done={!!j.id && (j.id.startsWith('demo-') || prints.some((p) => p.notes?.includes(`Bambu-Auftrag ${j.id}`)))}
-        onTake={printerId && j.id && j.status !== 4 ? () => importPrint({ printerId, name: j.title ?? 'Druck', kind: 'final', status: 'fertig', result: j.status === 3 ? 'fehldruck' : 'erfolg', estimatedMinutes: j.minutes ?? 60, startedAt: j.start, finishedAt: j.end ?? j.start ?? new Date().toISOString(), gramsPlanned: Math.round(j.grams ?? 0), gramsUsed: j.grams !== undefined ? Math.round(j.grams) : undefined, ...teileAusAuftrag(j.filaments), imported: true, notes: `Bambu-Auftrag ${j.id}` }) : undefined} />)}
+      {list.map((j, i) => <Auftrag key={j.id ?? i} b={b} j={j} now={now} done={!!j.id && (j.id.startsWith('demo-') || !!druckZumAuftrag(j, printerId, prints))}
+        onTake={printerId && j.id && j.status !== 4 ? () => importPrint({ id: auftragId(j.id!), printerId, name: j.title ?? 'Druck', kind: 'final', status: 'fertig', result: j.status === 3 ? 'fehldruck' : 'erfolg', estimatedMinutes: j.minutes ?? 60, startedAt: j.start, finishedAt: j.end ?? j.start ?? new Date().toISOString(), gramsPlanned: Math.round(j.grams ?? 0), gramsUsed: j.grams !== undefined ? Math.round(j.grams) : undefined, ...teileAusAuftrag(j.filaments), imported: true, notes: `Bambu-Auftrag ${j.id}` }) : undefined} />)}
       {!printerId ? <span className="xs muted">Zum Übernehmen in den Eingang den Drucker zuerst als Gerät anlegen.</span> : null}
     </div>
   );
@@ -139,7 +140,7 @@ function Auftrag({ b, j, now, done, onTake }: { b: BambuState; j: BambuJob; now:
       {cover.url ? <img src={cover.url} alt="" loading="lazy" onError={cover.onError} /> : <span className="bl-job__ph" />}
       <div className="col grow" style={{ gap: 1, minWidth: 0 }}><span className="small ellipsis">{j.title ?? 'Druck'}</span><span className="xs muted ellipsis">{[j.end ?? j.start ? relTime((j.end ?? j.start)!, now) : null, j.minutes ? fmtDuration(j.minutes) : null, j.grams !== undefined ? `${fmtNum(j.grams, 0)} g` : null].filter(Boolean).join(' · ')}</span></div>
       {st ? <span className={`pill xs ${st[1]}`}>{st[0]}</span> : null}
-      {done ? <span className="xs muted">übernommen</span> : onTake ? <button className="btn btn--sm btn--ghost" onClick={onTake}>In den Eingang</button> : null}
+      {done ? <span className="xs muted">eingetragen</span> : onTake ? <button className="btn btn--sm btn--ghost" onClick={onTake}>In den Eingang</button> : null}
     </div>
   );
 }

@@ -137,7 +137,7 @@
   background: none !important;
   box-shadow: none !important;
 }
-:root [data-wasser] .project-hero .chips .chip + .chip { border-left: 1px solid var(--wg-linie); }
+:root [data-wasser] .project-hero .chips :is(.chip, .hero-schritt) + .chip { border-left: 1px solid var(--wg-linie); }
 :root [data-wasser] .project-hero .chip .ico { width: 18px; height: 18px; color: var(--wg-metall); }
 
 /* Der gläserne Zeiger ruht genau am Ende des Bogens. Keine Animationsschleife. */
@@ -297,7 +297,7 @@
     backdrop-filter: var(--k-filter) !important;
   }
   :root [data-wasser] :is(.m-main, .ui, .sheet, .cmd)
-    .btn.btn--primary:not(.btn--danger,:disabled):not(:where(.tk *, .feld-spruch *, .tk__quote *, .idee-merken, .island__cta)) {
+    .btn.btn--primary:not(.btn--danger,:disabled):not(:where(.tk *:not(.kein-ort *), .feld-spruch *, .tk__quote *, .idee-merken, .island__cta)) {
     background:
       radial-gradient(ellipse 72% 27% at 30% -4%,#fffd,transparent),
       radial-gradient(ellipse 55% 22% at 65% 108%,#cffaff88,transparent),

@@ -1,22 +1,18 @@
 import { gehtAus, ueberfaellig } from '../lib/tagwerk';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useStore, availableGrams } from '../store';
 import { fehlend } from '../lib/bedarf';
 import { useShallow } from 'zustand/react/shallow';
-import { Sheet } from './Sheet';
 import { navigate } from '../router';
-import { IBolt, IChevR, IPlus } from './Icons';
+import { IBolt } from './Icons';
 import { fmtGrams, relTime } from '../lib/format';
 import { useBambu, bambuEnde, isBusy, type BambuDevice } from '../lib/bambu';
-import { useNow } from '../lib/time';
 import { isDemo } from '../lib/workspace';
 import { hinweisAnzeige } from '../lib/hinweiszeiten';
-import { folgeTitel, hatFolge, hinweisMarke, legeWeg, leseGesehen, leseSpaeter, neue, ruht, sortiert, type Spaeter } from '../lib/hinweisliste';
+import { folgeTitel, hatFolge, leseGesehen, leseSpaeter, neue, ruht, sortiert, type Spaeter } from '../lib/hinweisliste';
 import { fokusNach } from './fokusNach';
-import { weich } from './gehen';
-import { useRuhezeit } from './Hinweiszeiten';
-import { useBlatt } from './Tagwerk';
-import { geheZumSpeicher, mb, useSpeicherlage } from './Speicherstand';
+import { useRuhezeit } from './ruhezeit';
+import { geheZumSpeicher, mb, useSpeicherlage } from './speicherlage';
 import { speicherHinweis, SCHRITT_WORT } from '../lib/speicher';
 
 export interface Hint { id: string; level: 'warn' | 'bad' | 'info'; title: string; detail: string; go: () => void; /** one word: where the row leads */ wohin: string; /** a step that can be done right here */ tun?: { label: string; run: () => void }; /** it needs you now: it cannot be put off */ fest?: boolean; /** only for notes the user may put away */ dismiss?: () => void }
@@ -41,14 +37,15 @@ const SPAETER_KEY = `3druckwerkbank:hinweis-spaeter${ORT}:v1`, GESEHEN_KEY = `3d
 const lies = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 let notiz: { spaeter: Spaeter; gesehen: ReadonlySet<string> } = { spaeter: leseSpaeter(lies(SPAETER_KEY), Date.now()), gesehen: leseGesehen(lies(GESEHEN_KEY)) };
 const notizSubs = new Set<() => void>();
-const merkeNotiz = (next: Partial<typeof notiz>) => {
+export const merkeNotiz = (next: Partial<typeof notiz>) => {
   notiz = { ...notiz, ...next };
   try { if (next.spaeter) localStorage.setItem(SPAETER_KEY, JSON.stringify(next.spaeter)); if (next.gesehen) localStorage.setItem(GESEHEN_KEY, JSON.stringify([...next.gesehen])); } catch { /* then only until the page is reloaded */ }
   notizSubs.forEach((f) => f());
 };
-const useNotiz = () => useSyncExternalStore((l) => { notizSubs.add(l); return () => notizSubs.delete(l); }, () => notiz);
+export const gesehenJetzt = () => notiz.gesehen;
+export const useNotiz = () => useSyncExternalStore((l) => { notizSubs.add(l); return () => notizSubs.delete(l); }, () => notiz);
 
-function useHints(clock: Date): Hint[] {
+export function useHints(clock: Date): Hint[] {
   const minute = Math.floor(clock.getTime() / 60_000);
   const { devices, spools, projects, prints, tasks } = useStore(useShallow((s) => ({ devices: s.devices, spools: s.spools, projects: s.projects, prints: s.prints, tasks: s.tasks })));
   const openSheet = useStore((s) => s.openSheet); const addTask = useStore((s) => s.addTask); const toast = useStore((s) => s.toast);
@@ -93,57 +90,5 @@ export function HinweisKnopf({ now, mobil }: { now: Date; mobil?: boolean }) {
       <IBolt />
       {zahl > 0 ? <span className="badge hinweiszahl" aria-hidden>{zahl}</span> : alle > 0 ? <span className="hinweispunkt" aria-hidden /> : null}
     </button>
-  );
-}
-
-export function HinweiseSheet() {
-  const s = useStore();
-  const now = useNow(60_000);
-  const alle = useHints(now); const { spaeter } = useNotiz();
-  const hints = alle.filter((h) => !ruht(spaeter, h, now.getTime())); const weggelegt = alle.length - hints.length;
-  // which rows are new is decided when the sheet opens and stays while it is open; what it shows counts as seen from then on
-  const [vorher] = useState(() => notiz.gesehen); const neuIds = new Set(neue(hints, vorher).map((h) => h.id));
-  const marken = hints.map(hinweisMarke).sort().join(' ');
-  useEffect(() => { merkeNotiz({ gesehen: new Set(marken ? marken.split(' ') : []) }); }, [marken]);
-  const ruhe = useRuhezeit();
-  const { info } = hinweisAnzeige(hints, s.settings.notifications, ruhe, now);
-  const blatt = useBlatt(now);
-  function zeigeTagwerk() {
-    if (blatt.seite !== 'tagwerk') blatt.wenden();
-    s.closeSheet();
-    navigate({ world: 'start' });
-    // on the phone the card stands under the islands: the page goes there, else the button seemed to do nothing
-    setTimeout(() => document.querySelector('.m-main .tk__quote')?.scrollIntoView({ block: 'center', behavior: document.documentElement.dataset.motion === 'reduziert' || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 320);
-  }
-  const col: Record<string, string> = { warn: 'pill--warn', bad: 'pill--bad', info: 'pill--on' };
-  return (
-    <Sheet title="Hinweise" icon={<IBolt />} onClose={s.closeSheet}>
-      {info && <p className="xs muted hinweisinfo">{info}. Hier siehst du alle Hinweise.</p>}
-      {!blatt.tw.leer && <div className="item hinweis-tagwerk">
-        <div className="col grow">
-          <b className="small">Tagwerk</b>
-          <span className="small">{blatt.tw.satz}</span>
-          {!!blatt.tw.fakten.length && <span className="xs muted">{blatt.tw.fakten.join(' · ')}</span>}
-        </div>
-        {s.settings.showQuote && <button className="btn btn--sm" type="button" onClick={zeigeTagwerk}
-          aria-label="Tagwerk auf der Startseite anzeigen">Zum Tagwerk</button>}
-      </div>}
-      {hints.length === 0 ? <p className="muted small">{weggelegt ? 'Nichts Offenes. Was auf später gelegt ist, ruht noch.' : 'Alles in Ordnung. Keine Konflikte, nichts überfällig.'}</p> : hints.map((h) => (
-        <div key={h.id} {...weich('hw-' + h.id)} className="item item--click hinweis" data-stufe={h.level}>
-          <button type="button" className="hinweis__ziel" onClick={() => { s.closeSheet(); h.go(); }}>
-            <span className={`pill xs ${col[h.level]}`}>{h.level === 'bad' ? (h.id === 'speicher' ? 'Dringend' : 'Konflikt') : h.level === 'warn' ? 'Achtung' : 'Hinweis'}</span>
-            <span className="col grow" style={{ gap: 0 }}><b className="small">{h.title}{neuIds.has(h.id) && neuIds.size < hints.length ? <span className="hinweis__neu"> · neu</span> : null}</b><span className="xs muted">{h.detail}</span></span>
-            <span className="xs muted hinweis__wohin"><span className="hinweis__wort">{h.wohin}</span><IChevR width={13} height={13} aria-hidden /></span>
-          </button>
-          {h.tun || h.dismiss || !h.fest ? <span className="hinweis__taten">
-            {h.tun ? <button className="btn btn--sm" type="button" data-lesen="zu" onClick={h.tun.run}><IPlus width={12} height={12} aria-hidden /> {h.tun.label}</button> : null}
-            {h.dismiss ? <button className="btn btn--sm btn--ghost" type="button" aria-label={`${h.title} ausblenden`} onClick={h.dismiss}>Ausblenden</button>
-              : h.fest ? null : <button className="btn btn--sm btn--ghost" type="button" aria-label={`${h.title}: später, für 7 Tage ausblenden`} title="7 Tage ausblenden" onClick={() => merkeNotiz({ spaeter: legeWeg(spaeter, h, now.getTime()) })}>Später</button>}
-          </span> : null}
-        </div>
-      ))}
-      {weggelegt ? <button type="button" className="link xs hinweis__zurueck" onClick={() => merkeNotiz({ spaeter: {} })}>{weggelegt === 1 ? '1 Hinweis ist auf später gelegt: wieder zeigen' : `${weggelegt} Hinweise sind auf später gelegt: wieder zeigen`}</button> : null}
-      <p className="xs faint">Hinweise entstehen aus Wartung, Materialbedarf, Fehldrucken, Rollenbestand, dem Eingang, den Meldungen der Drucker und dem Speicher des Browsers.</p>
-    </Sheet>
   );
 }

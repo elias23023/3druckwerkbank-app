@@ -90,3 +90,7 @@ Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/l
 ## Neu (noch einzuordnen)
 - Das Sonnenfenster kommt auf Start, Heute und Wetter nur aus `src/ui/sonnenfenster.ts`, die Reihenfolge laufender Drucke nur aus `druckzeilen()`.
 - Ein Start mit überfälliger Wartung nennt seinen Grund: Steht er nicht sichtbar neben dem Knopf, öffnet der Knopf den Druck-Bogen, und erst dort wird gestartet (`starteDruck(printId, gesagt)`).
+- „Druck planen“ aus einer Druckdatei (`src/forms/useDruckdatei.ts`): Die Datei füllt nur Felder, die niemand von Hand gesetzt hat, auch beim Wechsel der Platte. Jede Platte wird ein eigener Druck. Warum eine Rolle vorgeschlagen ist, steht in `Teilzeile.grund` und wird nie gespeichert.
+- `FileRef.geschnitten` sagt, dass eine `.3mf` am Projekt geschnitten ist. Es wird nur beim Ablegen festgestellt; ob „Druck daraus planen“ erscheint, sagt nur `planbar()`.
+- Heute: Der nächste Druck steht als Zeile unter den laufenden, mit Grund und „Starten“. Erst ab drei Zeilen zieht der Knopf in den Kopf.
+- Den Namen eines Drucks, den nur der Drucker kennt, kürzt `ohneEndung()` (`src/lib/format.ts`), damit derselbe Druck überall gleich heißt.

@@ -358,7 +358,7 @@ function Verlauf_({ titel, stunden, jetzt, felder, aktiv, onAktiv, tage, ohneAch
                         const v = r.werte[i] as number; const py = gr.y(v); const tx = clamp(xr(r, i), links + 14, links + pw - 14);
                         // on the side of the line where no other line of the field runs close by
                         const nah = (up: boolean) => g.reihen.some((o) => { if (o === gr) return false; const w = o.r.werte[i]; if (!da(w)) return false; const d = o.y(w) - py; return up ? d < -3 && d > -24 : d > 3 && d < 24; });
-                        const up = up0 ? !(nah(true) && !nah(false)) : nah(false) && !nah(true);
+                        const up = up0 ? !(nah(true) && !nah(false)) : (nah(false) || py + 16 > g.bottom - 3) && !nah(true);   // (the lowest value close over the ground line stands above its point: below it the line went through its figures)
                         if (gewaehlt && aktiv === i) return null;   // the reading line stands here: the value is in the line above the diagram
                         return <g key={up0 ? 'h' : 't'} className="wx-spaet"><circle className={`wx-punkt ${ton}`} cx={r1(xr(r, i))} cy={r1(py)} r={3.5} /><text className="wx-marke" x={r1(tx)} y={r1(clamp(py + (up ? -8 : 16), jetztDa && Math.abs(tx - jetztX) < 34 ? g.top + 9 : g.top + 1, g.bottom - 3))} textAnchor="middle">{zahl(v, r.stellen ?? 0)}{g.f.nach ?? ''}</text></g>;
                       };

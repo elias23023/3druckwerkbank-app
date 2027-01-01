@@ -7,7 +7,7 @@ assert(['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname));
 const browser = await pw.chromium.launch();
 const screens = [
   [320, 680], [360, 800], [375, 812], [376, 812], [390, 844], [900, 920],
-  [901, 720], [971, 740], [1041, 745], [1191, 780], [1599, 905], [1600, 906], [2000, 993], [2554, 1262],
+  [901, 720], [971, 740], [1041, 745], [1191, 780], [1280, 720], [1366, 768], [1599, 905], [1600, 906], [2000, 993], [2554, 1262],
 ];
 try {
   const page = await browser.newPage({ timezoneId: 'Europe/Vienna', serviceWorkers: 'block',
@@ -68,6 +68,12 @@ try {
           if (!avatar || avatar.width !== avatar.height) problems.push('account not round');
           const start = el.querySelector('.topbar--start .topbar__search')?.getBoundingClientRect();
           if (start && Math.abs(start.left + start.width / 2 - innerWidth / 2) > 1) problems.push('search not centred');
+          // (from 1280 px on in every world: the search on the axis, the buttons at the right edge. They once stood beside the name.)
+          if (el.matches('.topbar') && innerWidth >= 1280) {
+            const s = el.querySelector('.topbar__search').getBoundingClientRect(), last = Math.max(...controls.map(c => c.getBoundingClientRect().right));
+            if (Math.abs(s.left + s.width / 2 - innerWidth / 2) > 1) problems.push('search off the axis');
+            if (innerWidth - last > innerWidth * .04) problems.push('buttons not at the right edge');
+          }
           return problems;
         });
         assert.deepEqual(issues, [], [workspace, world, width, ...issues].join(' '));

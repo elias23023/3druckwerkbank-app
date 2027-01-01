@@ -4,14 +4,12 @@
 
 Die Liste darunter ist der Stand vom 13. Dezember. Fast alles davon ist gebaut.
 
-**Erledigt:** C1 bis C10, D1 bis D7, D9 bis D11, E1 bis E7, E9, E10, F1 bis F7, F9 (Datei-Eingaben), F11, G1 bis G10, H1, H7, dazu die Punkte aus Abschnitt 6.
+**Erledigt:** C1 bis C10, D1 bis D7, D9 bis D12, E1 bis E7, E9, E10, F1 bis F7, F9 (Datei-Eingaben), F11, F12, G1 bis G10, H1, H7, dazu die Punkte aus Abschnitt 6.
 **Hat sich erledigt:** D8 (es gibt keine Tropfen mehr am Handy), F10 (die App rendert nicht mehr jede Sekunde).
 
 **Offen:**
 - H2: Die Hauptseite auf den neuen Stand bringen. Wartet auf das Wort des Eigentümers, Ablauf in `docs/Umstieg-Hauptseite.md`.
 - F8: ein einziger Lauf des Formatierers, ganz am Ende einer Runde, in einem eigenen Commit.
-- F12: kleine Reste (vier Bilder, einige Stile und Funktionen, die niemand mehr braucht).
-- D12: Symbole und Bildschirmfotos der installierbaren App wiegen 965 kB.
 - F9, zweiter Teil: strengere Schalter für TypeScript.
 - H3: alte Zweige auf GitHub löschen. H6: Das Repository wiegt mit seiner Bildgeschichte über 1 GB. Beides nur auf das Wort des Eigentümers.
 - Eine regelmäßige Sicherung außerhalb von Hostinger (`docs/Sicherung.md`). Von Hand geht „Alles herunterladen“.

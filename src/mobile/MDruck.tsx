@@ -8,6 +8,8 @@ import { werkbank, type Platz } from '../lib/werkbank';
 import { druckplan } from '../lib/druckplan';
 import { eingang, ohneWartung, pflegezeile, trocknerplatz } from '../lib/druckecke';
 import { laeufe } from '../lib/tagwerk';
+import type { Frage } from '../lib/unbekannterDruck';
+import { Druckfrage, useDruckfragen } from '../ui/Druckfrage';
 import { trocknende } from '../lib/material';
 import { fmtGrams, relTime, resultLabel } from '../lib/format';
 import { Druckplan } from '../ui/Druckplan';
@@ -33,7 +35,7 @@ function Farben({ farben }: { farben: (string | undefined)[] }) {
 
 /** One printer. Its head opens the print on it (or the device); the button is the one thing to do here, and there is none while
  *  there is only something to look at. Maintenance and spools are lines at its foot: what belongs to a printer stands on it. */
-function Druckerkarte({ p: roh, d, job, rolle, live, ams, spools, now, auf, onAuf }: { p: Platz; d?: Device; job?: PrintJob; rolle?: Spool; live?: BambuDevice; ams?: Device; spools: Spool[]; now: number; auf: boolean; onAuf: () => void }) {
+function Druckerkarte({ p: roh, d, job, rolle, live, ams, spools, now, auf, onAuf, frage }: { frage?: Frage; p: Platz; d?: Device; job?: PrintJob; rolle?: Spool; live?: BambuDevice; ams?: Device; spools: Spool[]; now: number; auf: boolean; onAuf: () => void }) {
   const a = useStore(useShallow((s) => ({ openSheet: s.openSheet, startNextPrint: s.startNextPrint }))), nurLesen = useNurLesen();
   const pflege = d ? pflegezeile(d, now) : undefined, p = ohneWartung(roh, pflege, d, job);
   const l = live?.live, trays = l ? [...(l.ams ?? []).flatMap((u) => u.trays), ...(l.ext ? [l.ext] : [])] : [];
@@ -41,7 +43,7 @@ function Druckerkarte({ p: roh, d, job, rolle, live, ams, spools, now, auf, onAu
   const geraet = () => a.openSheet({ kind: 'geraet', deviceId: p.id });
   const ansehen = () => (p.printId ? a.openSheet({ kind: 'druck', printId: p.printId }) : geraet());
   const tun = () => { if (p.tat === 'start') a.startNextPrint(p.id); else if (p.tat === 'planen') a.openSheet({ kind: 'neuerDruck', printerId: p.id }); else ansehen(); };
-  const knopf = p.tat !== 'druck' && p.tat !== 'geraet', zu = nurLesen && p.tat !== 'buchen';   // (looking at it is what the head does)
+  const knopf = p.tat !== 'druck' && p.tat !== 'geraet' && !(frage && p.tat === 'start'), zu = nurLesen && p.tat !== 'buchen';   // (looking at it is what the head does)
   const werte = l ? [l.nozzle !== undefined ? `Düse ${l.nozzle} °C` : '', l.bed !== undefined ? `Bett ${l.bed} °C` : ''].filter(Boolean).join(' · ') : '';
   return (
     <section className="glass m-card m-drucker" data-tat={p.tat} aria-label={p.name}>
@@ -55,6 +57,7 @@ function Druckerkarte({ p: roh, d, job, rolle, live, ams, spools, now, auf, onAu
         </span>
         <IChevR className="muted m-row__pfeil" aria-hidden />
       </button>
+      {frage ? <Druckfrage key={frage.key} f={frage} now={now} className="m-druckfrage" /> : null}
       {knopf ? <button type="button" className={`btn m-drucker__tat${p.primary ? ' btn--primary' : ''}`} disabled={zu} {...leseGrund(zu)} onClick={tun}>
         {p.tat === 'start' ? <IPlay width={14} height={14} aria-hidden /> : p.tat === 'planen' ? <IPlus width={14} height={14} aria-hidden /> : <ICheck width={14} height={14} aria-hidden />} {p.knopf}</button> : null}
       {pflege ? <button type="button" className={`m-drucker__zeile${pflege.ueber ? ' m-drucker__zeile--warn' : ''}`} onClick={geraet}><IWrench aria-hidden /><span className="grow">{pflege.ueber ? 'Wartung überfällig: ' : `Wartung ${pflege.wann}: `}{pflege.m.title}{pflege.weitere ? ` und ${pflege.weitere} weitere` : ''}</span><IChevR className="muted m-row__pfeil" aria-hidden /></button> : null}
@@ -94,11 +97,12 @@ export function MDruck({ now }: { now: Date }) {
   const gezeigt = new Set(plaetze.map((p) => amsVon(p.id)?.id));
   const erster = devices.find((d) => d.kind === 'trockner')?.id, trocknet = [...trocknende(tasks).values()];
   const trockner = devices.filter((d) => d.kind === 'trockner').map((d) => trocknerplatz(d, trocknet, spools, d.id === erster, now.getTime())), kisten = devices.filter((d) => d.kind === 'ams' && !gezeigt.has(d.id));
+  const druckfragen = useDruckfragen(at);
   const fremd = gemeldet.filter((x) => !devices.some((d) => bambuFor(b, d)?.id === x.id));   // (the cloud knows a printer the workshop has not taken over yet)
   return (
     <>
       {leer ? <Card title="3D-Druck" icon={<IPrinter />}><span className="muted small">Noch kein Drucker. Leg ihn an, dann siehst du hier, was er tut und was als Nächstes dran ist.</span><button className="btn btn--primary" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} aria-hidden /> Drucker anlegen</button></Card> : null}
-      {plaetze.map((p) => { const d = devices.find((x) => x.id === p.id), job = prints.find((x) => x.id === p.printId); return <Druckerkarte key={p.id} p={p} d={d} job={job} rolle={job && spools.find((s) => s.id === jetzigeRolle(job))} live={b.linked ? bambuFor(b, d) : undefined} ams={amsVon(p.id)} spools={spools} now={now.getTime()} auf={auf.includes(p.id)} onAuf={() => toggle(p.id)} />; })}
+      {plaetze.map((p) => { const d = devices.find((x) => x.id === p.id), job = prints.find((x) => x.id === p.printId); return <Druckerkarte key={p.id} p={p} d={d} job={job} rolle={job && spools.find((s) => s.id === jetzigeRolle(job))} live={b.linked ? bambuFor(b, d) : undefined} ams={amsVon(p.id)} spools={spools} now={now.getTime()} auf={auf.includes(p.id)} onAuf={() => toggle(p.id)} frage={druckfragen.find((f) => f.g.printerId === p.id)} />; })}
       {b.linked && (fremd.length || b.status !== 'verbunden') ? <Card title="Bambu-Cloud" icon={<IPrinter />}>
         {b.status !== 'verbunden' ? <span className="small muted">Bambu-Cloud: {STATUS_TEXT[b.status]}</span> : null}
         {fremd.map((d) => <div key={d.id} className="m-live"><BambuKarte b={b} d={d} kompakt />{isBusy(d.live) ? <BambuWerte l={d.live} /> : null}</div>)}

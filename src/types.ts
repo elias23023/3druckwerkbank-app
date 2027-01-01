@@ -114,7 +114,7 @@ export interface PrintJob {
   /** what its good result moved in the project (station from/to, milestones ticked): a correction to "Fehldruck" and a removal take exactly this back */
   moved?: { from?: Stage; to?: Stage; milestones?: Id[] };
 }
-export interface FileRef { id: Id; name: string; kind: 'foto' | 'skizze' | 'stl' | '3mf' | 'zeitraffer' | 'sonstiges'; createdAt: ISODate; /** Bild: eingebettete Bilddaten oder Adresse einer Datei auf dem Server */ dataUrl?: string; /** Datei auf dem Server zum Herunterladen */ url?: string; size?: number }
+export interface FileRef { id: Id; name: string; kind: 'foto' | 'skizze' | 'stl' | '3mf' | 'zeitraffer' | 'sonstiges'; createdAt: ISODate; /** Bild: eingebettete Bilddaten oder Adresse einer Datei auf dem Server */ dataUrl?: string; /** Datei auf dem Server zum Herunterladen */ url?: string; size?: number; /** a .3mf that was looked into when it was attached: it holds sliced plates, a print can be planned from it */ geschnitten?: boolean }
 export type HistoryType = 'angelegt' | 'meilenstein' | 'version' | 'druck' | 'entscheidung' | 'fehler' | 'erfahrung' | 'material' | 'abgeschlossen' | 'notiz';
 export interface HistoryEvent { id: Id; at: ISODate; type: HistoryType; title: string; detail?: string }
 
@@ -199,6 +199,8 @@ export interface Settings {
   season?: 'auto' | 'fruehling' | 'sommer' | 'herbst' | 'winter';
   /** the card „Erste Schritte“ on Start was put away with „Ausblenden“ (src/ui/ErsteSchritte.tsx) */
   firstStepsHidden?: boolean;
+  /** prints of a Bambu printer this person does not want to be asked about („Nicht fragen“, src/lib/unbekannterDruck.ts) */
+  bambuStumm?: string[];
 }
 
 export interface WeatherHour { time: string; temp: number; code: number; precipProb: number; precip: number; cloud: number; ghi: number; isDay: boolean; wind: number; gust?: number; pressure?: number; uv?: number; feels?: number; humidity?: number; windDir?: number }

@@ -30,7 +30,7 @@ export function inselstand(w: Inselwerkstatt, now: Date): Partial<Record<WorldId
     druck: drucker ? (wartend ? mehr(wartend, 'Druck wartet', 'Drucke warten') : drucker === 1 ? 'Drucker bereit' : `${drucker} Drucker bereit`) : undefined,
     material: rollenschild(w.spools),   // the spools in the shelf: one put away as used up is not counted
     wetter: c ? [`${rund(c.temp)}\u00a0°C`, himmelKurz(c.code)].filter(Boolean).join(', ') : undefined,
-    archiv: fertig ? `${fertig} abgeschlossen` : undefined,
+    archiv: fertig ? `${mehr(fertig, 'Projekt', 'Projekte')} fertig` : undefined,   // (the words the archive itself uses; on the phone's small sign they break in the middle)
   };
 }
 

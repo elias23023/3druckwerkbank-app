@@ -32,7 +32,8 @@ try {
       await input.press('Enter');
     };
     await command('Neue Rolle anlegen');
-    await page.getByPlaceholder('PETG Schwarz #3').fill('Offline-Testrolle');
+    await page.locator('.sheet').getByText('Mehr Angaben',{exact:true}).click();
+    await page.locator('.sheet').getByRole('textbox',{name:'Bezeichnung',exact:true}).fill('Offline-Testrolle');
     await page.locator('.sheet__foot').getByRole('button',{name:'Speichern',exact:true}).click();
     await page.waitForFunction(() => !history.state?.wbBogen && !document.querySelector('.sheet'));
     await command('Neues Projekt anlegen');

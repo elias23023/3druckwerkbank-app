@@ -47,7 +47,7 @@ export function MArchiv() {
       })}
       {bald ? <div className="werk m-werk werk--bald m-row--click" {...tipp(() => navigate({ world: 'projekte', projectId: bald.id }))}>
         <Werkbild p={bald} breit />
-        <span className="werk__text"><span className="werk__wann">Bald hier</span><b className="werk__name">{bald.name}</b><span className="werk__satz">{bald.stage}, {bald.progress} %</span><span className="werk__weit" aria-hidden="true"><i style={{ width: `${Math.max(3, Math.min(100, bald.progress))}%` }} /></span></span>
+        <span className="werk__text"><b className="werk__name">{bald.name}</b><span className="werk__wann">Bald hier · {bald.stage}, {bald.progress}{'\u00a0'}%</span><span className="werk__weit" aria-hidden="true"><i style={{ width: `${Math.max(3, Math.min(100, bald.progress))}%` }} /></span></span>
       </div> : null}
       {vorlagen ? <button type="button" className="btn" onClick={() => openSheet({ kind: 'inseln', archiv: true, vorlagen: true })}><ICopy width={15} height={15} /> {mehr(vorlagen, 'Vorlage', 'Vorlagen')} <IArrowR width={14} height={14} /></button> : null}
     </div>

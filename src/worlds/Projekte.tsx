@@ -19,7 +19,7 @@ import { useStartSperre } from '../lib/startsperre';
 import { laeufe } from '../lib/tagwerk';
 import { KEIN_FILTER, STATUS_WORT, andereWerkstatt, filterAn, filterZeigen, geplant, passt, platz, projektZustand, wahlZeigen, type ProjektFilter, type StatusF } from '../lib/projektreihe';
 import { useProjektFilter } from '../lib/projektfilter';
-import { useLive } from '../lib/live';
+import { useWerkstattNr } from '../ui/Bereich';
 
 /** Up to this many islands every one has its own tick under the row; beyond, one track shows the place. */
 const MARKEN_BIS = 12;
@@ -38,7 +38,7 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
   const toggleFavorite = useStore((s) => s.toggleFavorite); const openSheet = useStore((s) => s.openSheet); const duplicateProject = useStore((s) => s.duplicateProject);
   const archived = useStore((s) => archivedProjects(s.projects).length);   // (the list handed in holds the running projects only)
   const filter = useProjektFilter((s) => s.filter);   // (kept outside: the islands and the overview sheet follow the same choice)
-  const werkstatt = useLive().activeId;
+  const werkstatt = useWerkstattNr();
   const setFilter = (f: ProjektFilter) => useProjektFilter.getState().set(f, werkstatt);
   // a filter chosen in one shared workshop does not narrow another one (the store is swapped without a reload)
   useEffect(() => { const f = useProjektFilter.getState(); if (filterAn(f.filter) && andereWerkstatt(f.werkstatt, werkstatt)) f.reset(); }, [werkstatt]);
@@ -191,7 +191,7 @@ export function Projekte({ index, setIndex, projects }: { index: number; setInde
           <img src={islandSrc('ideen', 640)} alt="" />
           <span className="island__label island__label--big island__label--schild"><span className="island__name"><b>Dein erstes Projekt</b></span></span>
         </button>}
-        <Panel className="project-card" strong>{archived ? <><h2>Kein laufendes Projekt</h2><p className="small">{archived === 1 ? '1 Projekt liegt' : `${archived} Projekte liegen`} im Archiv.</p></> : <><p className="small">Jedes Projekt bekommt eine eigene Insel. Eine Idee und ein Name reichen für den Anfang.</p></>}<div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--primary" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neues Projekt</button>{archived ? <button className="btn" onClick={() => navigate({ world: 'archiv' })}><IArchive width={14} height={14} /> Zum Archiv</button> : null}</div></Panel>
+        <Panel className={`project-card${archived ? '' : ' project-card--zeile'}`} strong>{archived ? <><h2>Kein laufendes Projekt</h2><p className="small">{archived === 1 ? '1 Projekt liegt' : `${archived} Projekte liegen`} im Archiv.</p></> : <><p className="small">Jedes Projekt bekommt seine eigene Insel. Zum Anlegen genügt ein Name.</p></>}<div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn btn--primary" onClick={() => openSheet({ kind: 'projektForm' })}><IPlus width={14} height={14} /> Neues Projekt</button>{archived ? <button className="btn" onClick={() => navigate({ world: 'archiv' })}><IArchive width={14} height={14} /> Zum Archiv</button> : null}</div></Panel>
         </>
       )}
       <Spruchfeld />

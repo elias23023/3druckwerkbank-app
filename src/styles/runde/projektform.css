@@ -1,12 +1,12 @@
 /* ---- Runde 29.12. · projektform ---- */
 /* Sizes and layout of the app (never the look: no look selector here). Desktop only: root .stage; phone: root .m-shell. */
 
-/* The assistant "Neues Projekt": one line in the foot at every step. "Zurück" keeps its place on the left (in step 1 the place
+/* The assistant "Neues Projekt": one line in the foot at every step. "Abbrechen" and "Zurück" keep their places on the left (in step 1 the second
    is empty), "Weiter" / "Projekt erstellen" end at the right edge, the reason for a locked "Weiter" stands beside it and
    breaks inside its own width instead of pushing a button into a second line. */
 .sheet__foot:has(.pf-rechts) { flex-wrap: nowrap; }
 .sheet__foot .pf-zurueck:disabled { visibility: hidden; }
-.sheet__foot :is(.pf-zurueck, .pf-zurueck + .btn) { flex: none; }
+.sheet__foot :is(.pf-zurueck, .pf-weg) { flex: none; }
 .pf-rechts { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .pf-rechts > .btn { flex: none; white-space: nowrap; }
 .pf-rechts > span { min-width: 0; text-align: right; line-height: 1.25; }

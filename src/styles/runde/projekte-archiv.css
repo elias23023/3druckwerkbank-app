@@ -37,6 +37,11 @@
 /* no project passes the filter: the card stands where the name sign of the middle island would */
 .stage .ui > .project-card--mitte { top: 58.5%; bottom: auto; }
 
+/* one sentence and its button stand in one line (under each other the right half of the field was empty) */
+.stage .ui > .project-card--zeile { left: 31%; width: 38%; }
+.project-card--zeile > .panel__body { flex-direction: row; align-items: center; justify-content: space-between; gap: 18px; }
+.project-card--zeile > .panel__body > .row { flex: none; }
+
 /* the empty Projekte world: where the first island will stand */
 .baustelle { position: absolute; left: 50%; top: 42%; width: min(26vw, 46vh); transform: translate(-50%, -50%); padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; }
 .baustelle > img { display: block; width: 100%; height: auto; opacity: .5; filter: grayscale(.8) brightness(1.08); transition: opacity var(--t-mid), filter var(--t-mid); }
@@ -70,12 +75,13 @@
 /* ---- Alle Inseln / Ganzes Archiv (sheet) ---- */
 .stage .sheet:has(.inseln) { width: min(1120px, calc(100vw - 28px)); }
 .inseln { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-.inseln__kopf { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; position: sticky; top: 0; z-index: 1; }
+.inseln__kopf { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; position: sticky; top: -4px; z-index: 1; margin: -4px -18px 0; padding: 4px 18px 8px; background: rgba(var(--wg-grund, var(--day-base, 12, 19, 33)), .5); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }   /* (it stands while the islands roll under it: without a ground their pictures ran through the count) */
+.m-shell .inseln__kopf { position: static; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }   /* (three rows of a low sheet: it goes with the page) */
 .inseln__suche { flex: 1 1 220px; min-width: 0; max-width: 360px; }
 .inseln__zahl { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .inseln__raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
-.inseln__kachel { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; padding: 8px 8px 9px; border: 0; border-radius: 12px; background: color-mix(in srgb, currentColor 6%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.inseln__kachel:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.inseln__kachel { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; padding: 8px 8px 9px; border: 0; border-radius: 12px; background: var(--wg-platte, color-mix(in srgb, currentColor 6%, transparent)); box-shadow: var(--wg-innen, none); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.inseln__kachel:hover { background: linear-gradient(color-mix(in srgb, currentColor 12%, transparent), color-mix(in srgb, currentColor 12%, transparent)), var(--wg-platte, transparent); }
 .inseln__kachel:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 .inseln__kachel > img { width: 100%; height: 84px; object-fit: contain; }
 .inseln__kachel > b { font-size: 13px; line-height: 1.18; min-height: 2.36em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }

@@ -12,6 +12,7 @@ import { printProgress, useStore } from '../store';
 import { AmsFeld } from '../ui/AmsFeld';
 import { BambuKarte, BambuNeu } from '../ui/BambuLive';
 import { Druckerbank, Thermometer } from '../ui/Druckerbank';
+import { Druckfrage, useDruckfragen } from '../ui/Druckfrage';
 import { Druckplan, Planwahl, type Planansicht } from '../ui/Druckplan';
 import { Spruchfeld, Weltkopf } from '../ui/Felder';
 import { Panel, PanelColumn } from '../ui/Glass';
@@ -29,7 +30,7 @@ import { jetzigeRolle, rollenImDruck, rollenVon } from '../lib/druckteile.ts';
 export function Druck() {
   const now = useNow(10_000);   // (Runde 3, T9) percent and rest time of a print move every ten seconds
   const { devices, prints, spools, projects, settings, tasks } = useStore(useShallow((s) => ({ devices: s.devices, prints: s.prints, spools: s.spools, projects: s.projects, settings: s.settings, tasks: s.tasks })));
-  const a = useStore(useShallow((s) => ({ openSheet: s.openSheet, startNextPrint: s.startNextPrint, toggleTask: s.toggleTask })));
+  const a = useStore(useShallow((s) => ({ openSheet: s.openSheet, startNextPrint: s.startNextPrint, startReported: s.startReported, toast: s.toast, toggleTask: s.toggleTask })));
   const [ansicht, setAnsicht] = useState<Planansicht>('plan');
   // A pick by hand holds until another result falls due: the world follows the print that needs the person.
   const [pick, setPick] = useState<{ id: string; due: number } | undefined>();
@@ -40,7 +41,8 @@ export function Druck() {
   const printers = devices.filter((d) => d.kind === 'drucker'), running = prints.filter((p) => p.status === 'läuft');
   const dueCount = running.filter((p) => p.resultDue).length;
   const alle = useMemo(() => werkbank({ devices, prints }, plan.queue, jetzt, gemeldet), [devices, prints, plan.queue, jetzt, gemeldet]);
-  const platz = gewaehlterPlatz(alle, settings.defaultPrinterId, pick && pick.due >= dueCount ? pick.id : undefined);
+  const druckfragen = useDruckfragen(jetzt);   // (prints a printer reports and nobody entered)
+  const platz = gewaehlterPlatz(alle, settings.defaultPrinterId, pick && pick.due >= dueCount ? pick.id : undefined, druckfragen.map((f) => f.g.printerId)), frage = druckfragen.find((f) => f.g.printerId === platz?.id);
   const { zeigen, rest } = aufDerBank(alle, platz?.id);
 
   // the chosen printer: its print (running, else the next one waiting for it), its spool, what it reports
@@ -80,8 +82,13 @@ export function Druck() {
   const klima = ams ? bambuFor(bambu, devices.find((d) => d.id === ams.parentId))?.live?.ams?.[0] : undefined;
 
   // The ONE thing to do at a printer. A start entered here records the print, it never sends a command to a printer.
+  // (the question stands below for the chosen printer only: the tile of another one leads to its own)
+  const offeneFrage = (p: Platz) => p.tat === 'geraet' && p.id !== platz?.id && druckfragen.some((f) => f.g.printerId === p.id);
   const tun = (p: Platz) => {
-    if (p.tat === 'start') a.startNextPrint(p.id);
+    const f = druckfragen.find((x) => x.g.printerId === p.id);
+    if (p.tat === 'start' && f && p.printId) { const r = a.startReported(p.printId, f.g); if (!r.ok && r.error) a.toast(r.error); }   // (it runs already: with the start the printer reports)
+    else if (p.tat === 'start') a.startNextPrint(p.id);
+    else if (offeneFrage(p)) setPick({ id: p.id, due: dueCount });
     else if (p.tat === 'geraet') a.openSheet({ kind: 'geraet', deviceId: p.id });
     else if (p.tat === 'planen') a.openSheet({ kind: 'neuerDruck', printerId: p.id });
     else if (p.printId) a.openSheet({ kind: 'druck', printId: p.printId });
@@ -107,7 +114,7 @@ export function Druck() {
       {leer ? (
         <Panel strong className="panel--haupt druck-haupt druck-haupt--leer" style={{ left: '32%', width: '36%', top: 'auto', bottom: UNTEN }} delay={100}>
           <div className="druck-leer">
-            <span className="druck-leer__uhr"><Druckuhr pct={0} ton="ruhe" wort="–" /></span>
+            <span className="druck-leer__uhr"><Druckuhr pct={0} ton="ruhe" wort=" " /></span>
             <div className="druck-leer__text"><h2>Richte deine Druckecke ein</h2><p>Leg zuerst deinen Drucker an. Dann siehst du hier, was er tut, was als Nächstes dran ist und wann er Pflege braucht.</p>
               <button className="btn btn--primary" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={14} height={14} /> Drucker anlegen</button></div>
           </div>
@@ -116,15 +123,15 @@ export function Druck() {
         <Panel strong title={printers.length === 1 ? 'Drucker' : 'Druckerbank'} icon={<IPrinter />} className="panel--haupt druck-haupt" style={{ left: HAUPT_LINKS, width: HAUPT_BREITE, top: 'auto', bottom: UNTEN }} delay={100}
           right={<><button className="btn btn--sm btn--ghost" onClick={() => a.openSheet({ kind: 'geraete' })}>verwalten</button><button className="btn btn--icon btn--ghost bank__neu" aria-label="Gerät hinzufügen" title="Gerät hinzufügen" onClick={() => a.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}><IPlus width={15} height={15} /></button></>}>
           {platz ? (
-            <Druckerbank plaetze={plaetze} wahl={platz.id} rest={rest} pflege={pflege} trockner={trockner} onTrockner={amTrockner} bilder={bilder} onTat={tun} onRest={() => a.openSheet({ kind: 'geraete' })}
+            <Druckerbank plaetze={plaetze.map((p) => (offeneFrage(p) ? { ...p, knopf: 'Eintragen' } : p))} wahl={platz.id} rest={rest} pflege={pflege} trockner={trockner} onTrockner={amTrockner} bilder={bilder} onTat={tun} onRest={() => a.openSheet({ kind: 'geraete' })}
               onWahl={(id) => (alle.length > 1 && id !== platz.id ? setPick({ id, due: dueCount }) : a.openSheet({ kind: 'geraet', deviceId: id }))}>
               <div className={`bank__detail${hatUhren ? ' bank__detail--uhren' : ''}`} aria-label={platz.name} role="group">
-                <div className="bank__jetzt">
+                {frage ? <Druckfrage key={frage.key} f={frage} now={jetzt} /> : <div className="bank__jetzt">
                   <span className="bank__rolle">{rolle ? <><span className="swatch" style={{ background: rolle.colorHex }} /><b className="ellipsis">{job && rollenVon(job).length > 1 ? `${rollenVon(job).length} Rollen` : rolle.label}</b></> : <b className="ellipsis">{job ? 'Keine Rolle zugeordnet' : 'Nichts geplant'}</b>}
                     {main ? <span>{fmtNum(main.gramsPlanned * prog, 0)} von {fmtGrams(main.gramsPlanned)}</span> : next ? <span>{fmtGrams(next.gramsPlanned)}</span> : null}</span>
                   <span className="bank__fakten">{fakten.map((f) => <span key={f}>{f}</span>)}</span>
                   {meldet || verbindung ? <span className="bank__meldung">{meldet || verbindung}</span> : null}
-                </div>
+                </div>}
                 {live ? <Thermometer l={live} /> : null}
                 <button className="btn btn--icon btn--ghost bank__oeffnen" aria-label={`${platz.name} öffnen`} title={`${platz.name} öffnen: Werte, Wartung, letzte Drucke`} onClick={() => a.openSheet({ kind: 'geraet', deviceId: platz.id })}><IChevR width={15} height={15} /></button>
               </div>

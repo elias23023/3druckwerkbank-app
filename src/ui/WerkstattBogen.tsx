@@ -6,7 +6,8 @@ import { useAuth } from '../lib/cloud';
 import { isDemo, switchWorkspace } from '../lib/workspace';
 import { WerkstattInhalt } from './Werkstatt';
 import { hinweisGeschlossen, useWerkstaetten } from './Bereich';
-import { EinladungSheet, useEinladung } from './Einladung';
+import { useEinladung } from './Einladung';
+import { EinladungSheet } from './EinladungBogen';
 
 /**
  * The sheet of the shared workshops (which one is open, switching, members, invitations, storage, Bambu): its own place, out of

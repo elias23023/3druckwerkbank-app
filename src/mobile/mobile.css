@@ -11,8 +11,6 @@
    the template's tokens. */
 .m-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,12,24,.58) 0%, rgba(8,12,24,.15) 30%, rgba(8,12,24,.55) 70%, rgba(8,12,24,.85) 100%); }
 .m-head { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 14px 8px; }
-.m-head .brand span { display: none; }
-.m-head .spacer { flex: 1; }
 .m-ico { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; position: relative; }
 .m-main { position: relative; z-index: 1; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 14px calc(84px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; scrollbar-width: none; }
 .m-main::-webkit-scrollbar { display: none; }
@@ -63,7 +61,6 @@
 .menue-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; }
 @media (prefers-reduced-motion: reduce) { .m-insel img { animation: none; } }
 /* ---- Schrift am Handy (27.11.) ---- the same type as the card of the day (global.css, block „Schrift der ganzen App“) */
-.m-head .brand b { font-family: var(--display); font-weight: 600; font-size: 16px; letter-spacing: -.005em; }
 .m-card h3 { font-family: var(--display); font-weight: 600; font-size: 16px; letter-spacing: .002em; }
 .m-card h3 .cnt { font-family: var(--font); }
 .m-big, .m-stat b { font-family: var(--display); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: lining-nums tabular-nums; }
@@ -122,12 +119,6 @@
 .m-shell:is([data-look="nacht"], [data-look="blau"]) .m-licht img:first-child { visibility: hidden; }
 .m-shell:is([data-look="nacht"], [data-look="blau"]) .m-licht__an { mix-blend-mode: normal; filter: brightness(1.06) drop-shadow(0 5px 6px rgba(0,0,0,.5)) drop-shadow(0 0 8px rgba(255,176,92,.7)); }
 
-
-/* ---- Bereich in der Kopfzeile ---- (13.12.) in the example workshop the header says so: the small label under the name
-   (the chip of Mobile.tsx; „Meine Werkstatt“ needs no label). A tap on it opens the choice of the workspace. */
-.m-head .brand .ws-chip--demo { display: inline-flex; gap: 5px; padding: 0; font-size: var(--g-12); line-height: 1.1; letter-spacing: .04em; }
-.m-head .brand .ws-chip--demo .dot { width: 6px; height: 6px; box-shadow: none; }
-.m-head .brand:has(.ws-chip--demo) > div { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
 
 /* ---- Erste Schritte, erster Start ---- (13.12.) the cards on the start tab (rules of the rows: global.css) */
 .m-card.es h3 { gap: 8px; }

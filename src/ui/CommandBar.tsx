@@ -1,6 +1,7 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
-import { aufgabeAus, buildIndex, fragen, liste, type Hit } from '../lib/search';
+import type { Hit } from '../lib/search';
+import { suchwerk } from './Lazy';
 import { IArchive, IBolt, ICheck, IFlag, IGit, IHistory, IHome, IPlus, IPrinter, ISearch, ISparkle, ISpool, IWrench, IX } from './Icons';
 import { leaveSheetForCommand } from '../lib/verlauf';
 import { navigate, parseHash } from '../router';
@@ -8,6 +9,8 @@ import { useBambu } from '../lib/bambu';
 import { laeufe } from '../lib/tagwerk';
 import { gehtBogen } from './gehen';
 import { fokusNach } from './fokusNach';
+import { neuLaden } from './neuLaden';
+import { standWeg } from '../lib/pwa';
 
 const groupIcons: Record<string, typeof ISearch> = {
   Antwort: IBolt, Jetzt: IBolt, Zuletzt: IHistory, Neu: IPlus,
@@ -23,19 +26,36 @@ function ResultGroup({ name }: { name: string }) {
 const searchHint = 'Suchen oder Befehl …';
 const searchTitle = 'Projekte, Versionen, Aufgaben, Rollen, Geräte … oder ein Befehl wie „Gehe zu Wetter“';
 
+/**
+ * The field is in the first file and stands at once, so no letter gets lost; what finds and answers (src/lib/search.ts, about a tenth
+ * of the script) comes as a late file, normally long before the first question. Until it is there the list says nothing but „Einen Moment“.
+ */
+function useSuchwerk() {
+  const [werk, setWerk] = useState(suchwerk.jetzt); const [fehlt, setFehlt] = useState<'netz' | 'alt'>();   // ('alt': the app was renewed while this page stood open, its search file is gone)
+  useEffect(() => {
+    if (werk) return; let on = true; let timer = 0;
+    const hole = () => { suchwerk.hole().then((m) => { if (on) setWerk(m); }, () => { if (!on) return; setFehlt((f) => f ?? 'netz'); timer = window.setTimeout(hole, 3000); void standWeg().then((weg) => { if (on && weg) setFehlt('alt'); }); }); };
+    hole(); return () => { on = false; window.clearTimeout(timer); };
+  }, [werk]);
+  return { werk, fehlt };
+}
+const LEER = { hits: [] as Hit[], groups: [] as string[], mehr: 0 };
+
 export function CommandBar({ mobile = false }: { mobile?: boolean }) {
   const s = useStore();
   const [q, setQ] = useState(''); const [sel, setSel] = useState(0);
+  const { werk, fehlt } = useSuchwerk(); const eilig = useRef<string>(undefined);   // Enter pressed before the search was there: for which words
   const input = useRef<HTMLInputElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const close = () => s.setCommand(false);
   const undoOffered = !!s.ui.toast?.undo;
   const meldungen = useBambu().devices;
   const amWerk = laeufe({ prints: s.prints, devices: s.devices }, Date.now(), meldungen).map((l) => l.printId ?? '').join('|');   // (a word, so that the index is only built anew when a print begins or ends)
-  const index = useMemo(() => buildIndex(s, h => navigate(parseHash(h)), Date.now(), new Set(amWerk.split('|')), parseHash(location.hash).projectId, mobile), [s.projects, s.tasks, s.spools, s.devices, s.prints, s.settings.theme, undoOffered, amWerk, mobile]); // eslint-disable-line react-hooks/exhaustive-deps
+  const index = useMemo(() => werk?.buildIndex(s, h => navigate(parseHash(h)), Date.now(), new Set(amWerk.split('|')), parseHash(location.hash).projectId, mobile), [s.projects, s.tasks, s.spools, s.devices, s.prints, s.settings.theme, undoOffered, amWerk, mobile, werk]); // eslint-disable-line react-hooks/exhaustive-deps
   const recent = s.ui.recent; const favs = useMemo(() => new Set(s.projects.filter((p) => p.favorite).map((p) => p.id)), [s.projects]);
   // The list in the order of the screen (src/lib/search.ts `liste`): the arrow keys walk it as it stands.
   const { hits, groups, mehr } = useMemo(() => {
+    if (!werk || !index) return LEER; const { aufgabeAus, fragen, liste } = werk;
     const treffer = liste(index, q, recent, favs), antwort = fragen(s, (h) => navigate(parseHash(h)), q, Date.now(), meldungen);   // (a question is answered in words, above everything that carries its words: src/lib/suchfragen.ts)
     const l = antwort.length ? { hits: [...antwort, ...treffer.hits.slice(0, 8)], groups: ['Antwort', ...treffer.groups.filter((g) => treffer.hits.slice(0, 8).some((h) => h.group === g))], mehr: treffer.mehr + Math.max(0, treffer.hits.length - 8) } : treffer;
     const frage = aufgabeAus(q);
@@ -63,13 +83,14 @@ export function CommandBar({ mobile = false }: { mobile?: boolean }) {
   }, [optionId, q]);
   const run = (i: number) => {
     const hit = hits[i];
-    if (!hit) return;
+    if (!hit) { if (!werk) eilig.current = q; return; }
     close();
     if (!leaveSheetForCommand()) return;
     if (hit.group !== 'Jetzt' && hit.group !== 'Neu' && hit.group !== 'Antwort') s.touchRecent(hit.id);
     hit.action();
     if (hit.fokus) fokusNach(hit.fokus);
   };
+  useEffect(() => { if (!werk || eilig.current === undefined) return; const gleich = eilig.current === q; eilig.current = undefined; if (gleich && active >= 0) run(active); }, [werk]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="cmd-back" ref={gehtBogen} onClick={close}>
       <div className="glass glass--strong cmd" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Suche">
@@ -102,7 +123,7 @@ export function CommandBar({ mobile = false }: { mobile?: boolean }) {
           ) : <kbd className="pill xs">Esc</kbd>}
         </div>
         <div className="cmd__list" id={listId} role="listbox" aria-label="Suchergebnisse">
-          {!found ? <p className="muted small cmd__leer">{q.trim() ? 'Nichts gefunden. Probiere ein anderes Stichwort.' : 'Tippe, um die Werkstatt zu durchsuchen.'}</p> : null}
+          {!found ? <p className="muted small cmd__leer">{!werk ? (fehlt === 'alt' ? <>Die App wurde inzwischen erneuert. <button type="button" className="link" onClick={() => void neuLaden(true)}>Neu laden</button></> : fehlt ? 'Die Suche konnte nicht geladen werden. Besteht eine Verbindung?' : 'Einen Moment …') : q.trim() ? 'Nichts gefunden. Probiere ein anderes Stichwort.' : 'Tippe, um die Werkstatt zu durchsuchen.'}</p> : null}
           {groups.map((g) => (
             <div key={g} role="group" aria-label={g}>
               <ResultGroup name={g} />

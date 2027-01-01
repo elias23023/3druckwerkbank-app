@@ -1,7 +1,8 @@
 import type { Store } from '../store';
 import { fold, fmtDate, resultLabel } from './format';
 import { WORLDS } from '../types';
-import { jetzt, type Ziel } from './kompass';
+import { jetzt } from './kompass';
+import { gehe } from './gehe';
 import { rollenwahlname } from './rollensuche';
 import { heimatort, mitOrt } from './rollenort';
 import { startSperre } from './startsperre';
@@ -32,27 +33,12 @@ export const GEWICHT = { welt: 1.3, aktion: 1.3, ding: 1.2, aufgabe: 1, version:
 
 /** What stands in each world, by the names on its panels: "druckplan" or "solar" leads to the world that has it. */
 const INHALT: Record<string, string> = {
-  heute: 'aufgaben termine erinnerungen kalender dein tag tagesband tagesplan druckfenster als nächstes', projekte: 'inseln ideen vorlagen filter termine meilensteine', druck: 'druckerbank druckplan warteschlange eingang statistik wartung historie bambu geräte',
+  heute: 'aufgaben termine erinnerungen kalender dein tag tagesband tagesplan druckfenster als nächstes', projekte: 'inseln ideen vorlagen filter termine meilensteine', druck: 'druckerbank druckplan warteschlange eingang statistik wartung historie bambu geräte druckdatei gcode 3mf',
   material: 'regal rollen materialbestand einkauf einkaufsliste fehlmengen trocknung trocknen qr-etikett', wetter: 'lüften taupunkt luftfeuchte lackieren kleben werkstattwetter solarplanung solarstrom solarfenster energie vorhersage regen wind tageslicht sonne', archiv: 'jahrbuch werkstattjahrbuch jahresbild zeitreise erfahrungen berichte statistik',
 };
 
 /** What else one types for an action of the opened project. */
 const TATWORTE: Record<string, string> = { duplizieren: 'kopieren kopie', vorlage: 'template', abschliessen: 'fertig beenden archivieren ins archiv', kalender: 'endtermin termin ics exportieren', meilensteine: 'fortschritt', favorit: 'stern merken' };
-
-/** Where a row of "Jetzt" leads (src/lib/kompass.ts). */
-export function gehe(s: Store, nav: (h: string) => void, z: Ziel) {
-  const page = (pid: string) => `#/projekte/${encodeURIComponent(pid)}`;
-  switch (z.art) {
-    case 'druck': nav('#/druck'); s.openSheet({ kind: 'druck', printId: z.printId }); break;
-    case 'aendern': nav(page(z.projectId)); s.openSheet({ kind: 'neuerDruck', projectId: z.projectId, aendern: z.printId }); break;
-    case 'projekt': nav(page(z.projectId)); if (z.tab) s.openSheet({ kind: 'projektDetail', projectId: z.projectId, tab: z.tab }); break;
-    case 'geraet': nav('#/druck'); s.openSheet({ kind: 'geraet', deviceId: z.deviceId }); break;
-    case 'rolle': nav('#/material'); s.openSheet({ kind: 'spule', spoolId: z.spoolId }); break;
-    case 'heute': nav('#/heute'); break;
-    case 'projekte': nav('#/projekte'); break;
-    case 'neu': s.openSheet(z.was === 'drucker' ? { kind: 'geraetForm', deviceKind: 'drucker' } : z.was === 'rolle' ? { kind: 'spule' } : { kind: 'projektForm' }); break;
-  }
-}
 
 export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(), amWerk?: ReadonlySet<string>, /** the project that is open behind the search */ offen?: string, /** the phone shell: it has the page „Mehr“ */ handy = false): Hit[] {
   const out: Hit[] = [];
@@ -88,6 +74,7 @@ export function buildIndex(s: Store, nav: (h: string) => void, now = Date.now(),
   a('a-druck', 'Druck planen', 'neu druck planen drucken warteschlange einreihen', () => s.openSheet({ kind: 'neuerDruck' }), 'Mit oder ohne Projekt');
   if (s.prints.some((x) => x.imported !== undefined)) a('a-eingang', 'Eingang', 'eingang neue drucke vom drucker zuordnen zugeordnet ignoriert projekt', () => { nav('#/druck'); s.openSheet({ kind: 'eingang' }); }, 'Drucke, die noch zu keinem Projekt gehören');
   a('a-nachtragen', 'Druck nachtragen', 'druck nachtragen eintragen fertig gedruckt schon vergessen', () => s.openSheet({ kind: 'neuerDruck', wann: 'fertig' }), 'Ein Druck, der schon fertig ist');
+  if (darfSchreiben()) a('a-druckdatei', 'Druckdatei öffnen', 'druckdatei gcode 3mf .gcode.3mf datei slicer geschnitten platte bambu studio orcaslicer prusaslicer cura druck planen aus datei', () => s.openSheet({ kind: 'neuerDruck', ausDatei: true }), 'Name, Zeit und Gramm stehen darin');
   a('a-termin', 'Termin eintragen', 'neu termin erinnerung kalender eintragen anlegen merken', () => s.openSheet({ kind: 'termin' }), 'Oder eine Erinnerung');
   a('a-spool', 'Neue Rolle anlegen', 'neu rolle filament spule anlegen', () => s.openSheet({ kind: 'spule' }));
   a('a-printer', 'Drucker anlegen', 'neu drucker gerät anlegen hinzufügen', () => s.openSheet({ kind: 'geraetForm', deviceKind: 'drucker' }));

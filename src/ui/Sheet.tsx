@@ -51,7 +51,7 @@ const fussOhneEnde = (el: HTMLElement) => !el.querySelector('.sheet__body > .ste
  * src/ui/KontoSicherheit.tsx). Leaving then only starts that question: it answers false, so the back button keeps its entry, the search
  * and „Ansehen“ stop, and the browser warns before a reload.
  */
-export function Sheet({ title, onClose, children, foot, icon, sofort, haelt, stand }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; icon?: ReactNode; sofort?: boolean; haelt?: boolean; stand?: number }) {
+export function Sheet({ title, onClose, children, foot, icon, sofort, haelt, stand, ruht }: { /** saving takes a moment: the fields hold still */ ruht?: boolean; title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; icon?: ReactNode; sofort?: boolean; haelt?: boolean; stand?: number }) {
   const ref = useRef<HTMLElement>(null);
   const close = useRef(onClose); close.current = onClose;
   // A member who only reads the open workshop, in a sheet that would edit it (src/lib/lesen.ts): a line at the top says so, the
@@ -220,7 +220,7 @@ export function Sheet({ title, onClose, children, foot, icon, sofort, haelt, sta
         <div className="sheet__head">{icon}<h2>{title}</h2><button className="btn btn--icon btn--ghost" onClick={leave} aria-label="Schließen"><IX /></button></div>
         {nurLesen ? <p className="sheet__lesen small" role="note" id={leseZeile}>{LESE_ZEILE}</p> : null}
         {/* (the key: should the role change while the sheet is open, body and foot are drawn anew, without the locks) */}
-        <div className="sheet__body" key={leser ? 'lesen' : 'body'}>{children}</div>
+        <div className="sheet__body" key={leser ? 'lesen' : 'body'} inert={ruht}>{children}</div>
         {foot ? <div className="sheet__foot" key={leser ? 'lesen-fuss' : 'fuss'}>{foot}{nurLesen ? <span className="xs muted grund sheet__lesegrund" role="note">{LESE_GRUND}</span> : null}{handy && ohneEnde ? <button className="btn btn--ghost bogen-fertig" data-fertig onClick={leave}>Fertig</button> : null}</div> : handy ? <div className="sheet__foot"><button className="btn btn--ghost grow" onClick={leave}>Fertig</button></div> : null}
         {ask ? (
           <div className="sheet__frage" role="alertdialog" aria-label="Eingaben verwerfen?">

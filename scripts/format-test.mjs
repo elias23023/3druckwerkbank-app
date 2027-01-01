@@ -105,8 +105,12 @@ ok('fold: the capital ß too, digits and signs stay, nothing is trimmed', fold('
 ok('fold: letters of other languages stay as they are (only lower case)', fold('Café Ø') === 'café ø', fold('Café Ø'));
 ok('fold: twice is the same as once', ['Düse', 'Straße', 'ÄÖÜ ẞ', 'aeoeue'].every((x) => fold(fold(x)) === fold(x)));
 
+// ---- names of files ----
+ok('klarname: one plain line, no character that turns the reading direction', f.klarname(' Vase\u202e\n gnp\u0007 ') === 'Vase gnp' && 'a\u200bb'.replace(f.UNSICHTBAR, '') === 'ab', J(f.klarname(' Vase\u202e\n gnp\u0007 ')));
+ok('ohneEndung: what a slicer hangs on a name goes, anything else stays', J(['Vase.gcode.3mf', 'Vase.3mf', 'Vase.gcode', 'Vase.STL', 'Vase v0.2', 'Brief.pdf', ''].map(f.ohneEndung)) === J(['Vase', 'Vase', 'Vase', 'Vase', 'Vase v0.2', 'Brief.pdf', '']), J(['Vase.gcode.3mf', 'Vase.STL'].map(f.ohneEndung)));
+
 // ---- nothing exported is left out ----
-const tested = ['id', 'nowIso', 'fmtLongDate', 'fmtDate', 'fmtTime', 'fmtDayShort', 'fmtNum', 'fmtEur', 'fmtGrams', 'fmtDuration', 'relTime', 'mehr', 'resultLabel', 'sourceLabel', 'clamp', 'fold', 'kurzTag', 'wann', 'tagUhr', 'fmtTagKurz'];
+const tested = ['id', 'nowIso', 'fmtLongDate', 'fmtDate', 'fmtTime', 'fmtDayShort', 'fmtNum', 'fmtEur', 'fmtGrams', 'fmtDuration', 'relTime', 'mehr', 'resultLabel', 'sourceLabel', 'clamp', 'fold', 'kurzTag', 'wann', 'tagUhr', 'fmtTagKurz', 'UNSICHTBAR', 'klarname', 'ohneEndung'];
 const fresh = Object.keys(f).filter((k) => !tested.includes(k));
 ok('every export of format.ts has a test here', fresh.length === 0, `without a test: ${fresh.join(', ')}`);
 

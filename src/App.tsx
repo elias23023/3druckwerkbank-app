@@ -7,7 +7,6 @@ import { setMotion, setUiScale, wenigerBewegung } from './lib/wurzel';
 import { tastenschilder } from './lib/tastenschilder';
 import { Island, ISLAND_META, knownIsland } from './scene/Island';
 import { projectCarousel, projectInner, worldIslands, startIslands, LABELS, type Placement } from './scene/worldLayouts';
-import { Start } from './worlds/Start';
 import { amSchreibtisch, navigate, useRoute } from './router';
 import { useStore, activeProjects, currentTasks, isProjectBlocked, printProgress, STAGE_COLOR } from './store';
 import { dayPhase, onClock, useNow } from './lib/time';
@@ -19,13 +18,14 @@ import { useOffenerName } from './ui/Bereich';
 import { Dock } from './ui/Dock';
 import { CommandBar } from './ui/CommandBar';
 import { Toast } from './ui/Toast';
+import { Dateiablage } from './ui/Dateiablage';
 import { leaving } from './ui/gehen';
-// the worlds besides the start, the sheets and the phone shell come as their own files (src/ui/Lazy.tsx)
-import { Heute, Projekte, ProjektInnen, Druck, Material, Wetter, Archiv, Mobile, SheetHost, MOBILE_QUERY } from './ui/Lazy';
+// the worlds, the sheets and the phone shell come as their own files (src/ui/Lazy.tsx)
+import { Start, Heute, Projekte, ProjektInnen, Druck, Material, Wetter, Archiv, Mobile, SheetHost, MOBILE_QUERY } from './ui/Lazy';
 import { useWasser } from './wasser/wasser'; // brings every stylesheet in the order app -> look (the parts above carry none)
 import { Inseluhr } from './ui/Inseluhr';
 import { LATERNEN } from './scene/Lebenszeichen';
-import { lebenszeichen, type Zeicheninsel, laeufe } from './lib/tagwerk';
+import { lebenszeichen, type Zeicheninsel, laeufe, laufWort } from './lib/tagwerk';
 import { ersterDruckFrisch } from './lib/erstertag';
 import { inselschild, inselstand } from './lib/inselstand';
 import { hauptdruck } from './lib/druckplan';
@@ -112,7 +112,7 @@ export function App() {
   useEffect(() => { window.addEventListener('resize', setUiScale); return () => window.removeEventListener('resize', setUiScale); }, []);
   // Wasser-Look am Desktop: Die Bühne (Stage) trägt data-wasser="desktop", das Skript läuft hier genau einmal mit den Desktop-Optionen.
   // In der mobilen Ansicht ruht dieser Aufruf; dort startet Mobile() den Look. Es gibt immer nur eine Instanz.
-  useWasser(window.Wasser.DESKTOP, !mobile);
+  useWasser('desktop', !mobile);
   const today = todayDaily(weather?.data, now);
   const phase = dayPhase(now, today?.sunrise, today?.sunset);
   const look = sceneLook(now, today?.sunrise, today?.sunset, jetztCode(weather?.data, now));
@@ -194,6 +194,7 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!e.repeat) setCommand(!useStore.getState().ui.commandOpen); return; }   // (Runde 3) the key opens and closes the search; held down it counts once
       if (typing || e.ctrlKey || e.metaKey || e.altKey || sheet || commandOpen) return;
       if (e.key === 'Escape' && leaving()) return; // (a sheet that was just closed is still sinking: a second Escape does nothing more; the world keys stay free)
+      if (e.key === '/' && !e.defaultPrevented) { e.preventDefault(); setCommand(true); return; }   // (the key many know for searching; prevented, else its own character stands in the field)
       const worlds: WorldId[] = ['heute', 'projekte', 'druck', 'material', 'wetter', 'archiv'];
       if (/^[1-6]$/.test(e.key)) navigate({ world: worlds[Number(e.key) - 1] });
       if (e.key === '0') navigate({ world: 'start' });
@@ -247,7 +248,8 @@ export function App() {
     if (pl.key === 'd-p1s') {
       const d = devices.find((x) => x.kind === 'drucker' && x.id !== settings.defaultPrinterId) ?? devices.find((x) => x.kind === 'drucker');
       const job = d ? prints.find((x) => x.printerId === d.id && x.status === 'läuft') : undefined;
-      return <Island key={pl.key} image="drucker" x={pl.x} y={pl.y} size={mobile ? 0 : pl.size} depth={pl.depth} label={d?.name ?? 'Drucker anlegen'} labelSize="small" title={d ? `${d.name} öffnen` : 'Drucker anlegen'} status={d ? { text: job ? (job.resultDue ? 'Ergebnis buchen' : `Druckt ${Math.round(printProgress(job, now.getTime()) * 100)} %`) : d.status, color: job ? '#7cc6ff' : d.status === 'bereit' ? '#4ccf7a' : '#ffb547' } : undefined} onClick={() => useStore.getState().openSheet(d ? { kind: 'geraet', deviceId: d.id } : { kind: 'geraetForm', deviceKind: 'drucker' })} />;
+      const amGeraet = d && !job ? lauf.find((x) => x.printerId === d.id) : undefined;   // (a print only the printer knows: its sign said "bereit" beside "37 %")
+      return <Island key={pl.key} image="drucker" x={pl.x} y={pl.y} size={mobile ? 0 : pl.size} depth={pl.depth} label={d?.name ?? 'Drucker anlegen'} labelSize="small" title={d ? `${d.name} öffnen` : 'Drucker anlegen'} status={d ? { text: job ? (job.resultDue ? 'Ergebnis buchen' : `Druckt ${Math.round(printProgress(job, now.getTime()) * 100)} %`) : amGeraet ? laufWort(amGeraet) : d.status, color: job || amGeraet ? '#7cc6ff' : d.status === 'bereit' ? '#4ccf7a' : '#ffb547' } : undefined} onClick={() => useStore.getState().openSheet(d ? { kind: 'geraet', deviceId: d.id } : { kind: 'geraetForm', deviceKind: 'drucker' })} />;
     }
     if (pl.world) {
       const w = pl.world; const isStart = route.world === 'start'; const isActive = !isStart && pl.depth === 0;
@@ -293,6 +295,7 @@ export function App() {
         {sheet ? <SheetHost sheet={sheet} /> : null}
         {commandOpen ? <CommandBar /> : null}
         <Toast />
+        <Dateiablage />
       </div>
     </Stage>
   );

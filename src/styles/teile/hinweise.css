@@ -14,7 +14,7 @@
   border-radius: inherit;
   overflow-wrap: anywhere;
 }
-.hinweis__ziel .pill { flex: none; }
+.hinweis__ziel .pill { flex: none; min-width: 6.5em; }   /* ("Achtung" and "Hinweis" are of one width: the titles stand under each other) */
 .hinweis__ziel:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .hinweis .btn, .hinweis-tagwerk .btn { flex: none; margin-inline: auto 8px; }
 .hinweis-tagwerk > .col { flex-basis: 185px; }

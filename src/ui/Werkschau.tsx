@@ -44,9 +44,8 @@ function Bald({ p }: { p: Project }) {
     <button type="button" className="item item--click werk werk--bald" onClick={() => navigate({ world: 'projekte', projectId: p.id })}>
       <Werkbild p={p} breit />
       <span className="werk__text">
-        <span className="werk__wann">Bald hier</span>
         <b className="werk__name">{p.name}</b>
-        <span className="werk__satz">{p.stage}, {p.progress} %</span>
+        <span className="werk__wann">Bald hier · {p.stage}, {p.progress}{'\u00a0'}%</span>
         <span className="werk__weit" aria-hidden="true"><i style={{ width: `${Math.max(3, Math.min(100, p.progress))}%` }} /></span>
         <span className="werk__weiter">Weiterbauen <IArrowR width={13} height={13} /></span>
       </span>

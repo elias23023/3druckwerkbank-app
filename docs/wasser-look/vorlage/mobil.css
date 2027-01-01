@@ -163,7 +163,7 @@
 /* What had no answer to a touch besides the browser's own flash (off in the whole look): the back link and the brand give
    way a little under the finger and spring back, like a tab of the bar. */
 [data-wasser="mobil"] .m-back { transform-origin: 0 50%; }   /* (the row is as wide as the page, its label stands at the left: shrinking around the middle threw the label 7 px to the right) */
-[data-wasser="mobil"] :is(.m-back, .brand) {
+[data-wasser="mobil"] .m-back {
   transition: transform var(--wa-tab-time) var(--wa-tab-ease);
   &:active { transform: scale(.96); transition-duration: var(--wa-tab-in); }
   @media (prefers-reduced-motion: reduce) { & { transition: none !important; } }
@@ -265,12 +265,5 @@
 
 /* Start: the weekday stays with the date inside the greeting. */
 
-/* The sky behind the workspace name changes with each page. Keep the label legible on all of them. */
-[data-wasser="mobil"] .m-head .brand {
-  color: var(--day-ink); text-shadow: var(--day-shade);
-  background: rgba(var(--day-base), .89); border-radius: 12px;
-  box-shadow: 0 0 0 5px rgba(var(--day-base), .89), 0 4px 14px #06192f30;
-}
-[data-wasser="mobil"] .m-head .brand :is(b, .ws-chip) { color: var(--day-ink); text-shadow: var(--day-shade); }
 [data-wasser="mobil"] .m-card .project-blocked { color: var(--day-danger); }
 [data-wasser="mobil"] .m-card .project-star { color: var(--day-warm); }

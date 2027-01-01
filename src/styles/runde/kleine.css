@@ -20,6 +20,7 @@
    line to itself and is not cut off, the controls stand in a second line (a tablet held upright has room for one line).
    The inline 24 px of the icon buttons are the desktop size, hence !important here. */
 .zeile2__taten { display: contents; }
+.stage .zeile2 > .zeile2__titel { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.3; }   /* (a task is read whole, on two lines if need be) */
 .m-shell .zeile2 > .grow { flex: 1 1 0; min-width: 0; }
 .m-shell .zeile2 > .check { width: 26px; height: 26px; }   /* as in the rows of the pages: with the look's hit area 44 px */
 .m-shell .zeile2__taten { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }

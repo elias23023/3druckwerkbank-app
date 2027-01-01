@@ -44,6 +44,29 @@ async function onWaiting(sw: ServiceWorker) {
   if (await sameBuild(sw)) sw.postMessage('wb-skip-waiting'); else setReady(true);
 }
 
+/** The first files a page names: the scripts of its build. */
+const ersteDateien = (html: string) => [...html.matchAll(/\ssrc="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1]);
+/** Whether the page the server hands out now belongs to another build than the running one. A page without scripts (a door, a notice of the host) says nothing about it. Pure. */
+export const andererStand = (html: string, eigene: readonly string[]): boolean => { const neu = ersteDateien(html); return neu.length > 0 && eigene.length > 0 && !eigene.some((x) => neu.includes(x)); };
+let fragt: Promise<boolean> | undefined;
+/**
+ * A file of this build could not be fetched: was it the connection, or was the app renewed while this page stood open? Then the file
+ * is gone for good, trying again never helps, and the hint „Neue Version“ comes up. Matters where no service worker keeps the files
+ * of the running build: a private window, the first visit, a browser without one.
+ */
+export function standWeg(): Promise<boolean> {
+  if (updateReady) return Promise.resolve(true);
+  return (fragt ??= (async () => {
+    try {
+      // (not '/': the worker answers that one from its store)
+      const res = await fetch('/index.html', { cache: 'no-store', signal: AbortSignal.timeout(6000) }); if (!res.ok) return false;
+      const weg = andererStand(await res.text(), [...document.querySelectorAll<HTMLScriptElement>('script[src]')].map((s) => new URL(s.src, location.href).pathname)); if (weg) setReady(true); return weg;
+    } catch { return false; } finally { fragt = undefined; }
+  })());
+}
+/** The second half of a sentence about something that could not be fetched. */
+export const warumNicht = async (): Promise<string> => (await standWeg() ? 'Die App wurde inzwischen erneuert. Lade die Seite neu.' : 'Prüfe die Verbindung und versuche es noch einmal.');
+
 /** „Neu laden“ in the hint: let the waiting worker take over, then reload once. */
 export function applyUpdate(check: () => boolean) {
   if (reloadCheck || !check()) return;
