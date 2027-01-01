@@ -164,6 +164,23 @@ const SAETZE = {
     { id: 'handy-heute', titel: 'Heute am Handy', format: 'h390', was: 'Aufgaben lassen sich mit einem Wisch abhaken.', tun: (s) => s.geh('#/heute', 1200) },
     { id: 'handy-druck', titel: '3D-Druck am Handy', format: 'h390', was: 'Eine Karte je Drucker, höchstens ein Knopf darin.', tun: (s) => s.geh('#/druck', 1200) },
   ],
+  // round 8: the main site, as it was from the middle of December and as it is after the move (both with the sample workshop)
+  runde8: [
+    { id: 'start', titel: 'Start', format: 'd2000', was: 'Jede Insel trägt ein Schild mit dem, was gerade zählt. Ein Satz unter dem Wochentag sagt, was ansteht.', tun: (s) => s.geh('#/start', 1600) },
+    { id: 'heute', titel: 'Heute', format: 'd2000', was: 'Das Band „Dein Tag“ zeigt Drucke, Termine, Sonne und Nacht auf einen Blick.', tun: (s) => s.geh('#/heute', 1600) },
+    { id: 'projekte', titel: 'Projekte', format: 'd2000', was: 'Der nächste Schritt steht im Hauptfeld.', tun: (s) => s.geh('#/projekte', 1600) },
+    { id: 'projekt', titel: 'Geöffnetes Projekt', format: 'd2000', was: 'Ein Hauptfeld mit Weg und nächstem Schritt statt vieler kleiner Felder, die Insel ist größer.', tun: (s) => s.geh('#/projekte/p-sensorhalter', 1600) },
+    { id: 'druck', titel: '3D-Druck', format: 'd2000', was: 'Je Drucker eine Kachel mit Messinguhr, daneben AMS und Druckplan.', tun: (s) => s.geh('#/druck', 1600) },
+    { id: 'material', titel: 'Material', format: 'd2000', was: 'Die Rollen stehen im Regal, so voll, wie sie sind.', tun: (s) => s.geh('#/material', 1600) },
+    { id: 'wetter', titel: 'Wetter', format: 'd2000', was: 'Drei Antworten für die Werkstatt: mit Sonne drucken, lüften, draußen lackieren.', tun: (s) => s.geh('#/wetter', 1600) },
+    { id: 'archiv', titel: 'Archiv', format: 'd2000', was: 'Eine Werkschau mit deinen fertigen Teilen, darunter das Jahr.', tun: (s) => s.geh('#/archiv', 1600) },
+    { id: 'heute-nacht', titel: 'Heute, nachts', format: 'd1920', zeit: 'nacht', ton: 'dunkel', was: 'Dieselbe Seite am Abend, in der dunklen Ansicht.', tun: (s) => s.geh('#/heute', 1600) },
+    { id: 'laptop', titel: 'Heute am kleinen Laptop', format: 'd1366', was: 'Aufgaben, Drucke und Wetter stehen auf der ersten Seite.', tun: (s) => s.geh('#/heute', 1400) },
+    { id: 'handy-start', titel: 'Start am Handy', format: 'h390', was: 'Alle Inseln auf einen Blick, unten ein Plus für alles Neue.', tun: (s) => s.geh('#/start', 1200) },
+    { id: 'handy-heute', titel: 'Heute am Handy', format: 'h390', was: 'Der Tag als Band, der laufende Druck als Streifen über der Leiste.', tun: (s) => s.geh('#/heute', 1200) },
+    { id: 'handy-projekt', titel: 'Projekt am Handy', format: 'h390', was: 'Weg, nächster Schritt und Zahlen stehen auf der ersten Seite.', tun: (s) => s.geh('#/projekte/p-sensorhalter', 1200) },
+    { id: 'handy-material', titel: 'Material am Handy', format: 'h390', was: 'Das Regal, ein Brett je Material.', tun: (s) => s.geh('#/material', 1200) },
+  ],
   // round 2 ("the way in"): the sign-in page of a private site, the welcome, the account sheet, the workshops, the connection.
   // Needs two servers and an account on each (see the head).
   runde2: [

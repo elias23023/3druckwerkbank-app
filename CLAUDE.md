@@ -92,10 +92,10 @@ Nur der Hauptchat. Genau: `docs/regeln/server.md`. Umstieg der Hauptseite: `docs
 ## Stand (1. Jänner 2027)
 - Arbeitsbranch: `werkstatt/grosse-runde-claude`.
 - Baustelle: `733f952`, seit 1. 1., 16:59 Uhr Wien: Runde 5 samt Sicherheitsrunde.
-- Hauptseite: `e18af30`, privat, „noch warten“.
-- Offen beim Eigentümer: Hauptseite umstellen; stündliche Sicherung der Baustelle; ob ein verlorenes Gerät seine Kopie sofort verliert (`KEEP_AFTER_ENDED`, `zugang.md`); Kamerafahrt beim Weltwechsel; ein Ort für Sicherungen außerhalb von Hostinger.
+- Hauptseite: `733f952`, seit 1. 1., 17:30 Uhr Wien, privat. Davor Sicherung des ganzen Kontos bei Hostinger (17:25 Uhr). Rückweg: `e18af30-rueckweg.zip`, bei Hostinger neben der Seite und in `reference/pakete/`.
+- Offen beim Eigentümer: auf der Hauptseite selbst anmelden und ansehen; stündliche Sicherung der Baustelle; ob ein verlorenes Gerät seine Kopie sofort verliert (`KEEP_AFTER_ENDED`, `zugang.md`); Kamerafahrt beim Weltwechsel; ein Ort für Sicherungen außerhalb von Hostinger.
 - Offen in der Arbeit: `docs/Verbesserungen-2026-12.md`, oben „Erledigt und offen“.
-- Nie geprüft: echte Handys, Safari auf dem iPhone, ein echter Bambu-Drucker und eine echte `.gcode.3mf` im neuen Aufbau, Mails hinter dem echten Postfach.
+- Nie geprüft: Anmeldung und echte Daten auf der Hauptseite nach dem Umstieg, echte Handys, Safari auf dem iPhone, ein echter Bambu-Drucker und eine echte `.gcode.3mf` im neuen Aufbau, Mails hinter dem echten Postfach.
 - Was die App kann, für den Eigentümer: `docs/Was-die-App-kann.md`. Alte Unterlagen: `docs/archiv/`.
 - Der Hauptchat hält diesen Abschnitt nach jedem Einspielen aktuell, höchstens zehn Zeilen.
 

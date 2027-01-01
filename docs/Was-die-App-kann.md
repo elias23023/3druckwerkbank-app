@@ -1,6 +1,6 @@
 # Was die App kann
 
-Kurz und ohne Fachwörter. Stand 1. Jänner 2027, so wie die Werkbank auf der Testseite und im aktuellen Entwurf aussieht. Auf der Hauptseite läuft noch die ältere Fassung, bis du das Umstellen freigibst.
+Kurz und ohne Fachwörter. Stand 1. Jänner 2027, so wie die Werkbank auf der Hauptseite und auf der Testseite läuft. Die Hauptseite ist am 1. Jänner 2027 um 17:30 Uhr umgestellt worden.
 
 ## Die sechs Inseln
 **Heute.** Deine Aufgaben in der Reihenfolge des Tages. „Dein Tag“ zeigt als Band, was bis in die Nacht noch kommt: Drucke, Termine, Regen, Sonne. Aufgaben kannst du abhaken, überspringen oder auf morgen schieben. Dazu laufende Drucke, das Wetter und die nächsten Schritte deiner Projekte.

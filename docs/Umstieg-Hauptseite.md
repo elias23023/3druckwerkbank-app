@@ -1,5 +1,7 @@
 # Der Abend des Umstiegs: von e18af30 auf den neuen Stand
 
+**Vollzogen am 1. Jänner 2027, 17:30 Uhr Wien, auf `733f952`.** Davor: Probe mit `umstieg-probe.sh e18af30` (alles gut), Sicherung des ganzen Kontos bei Hostinger um 17:25 Uhr (Dateien und beide Datenbanken), Rückweg-Archiv bei Hostinger neben der Seite abgelegt. Danach: `bereit`, `private` und `mail` wahr, `baustelle-pruefen.mjs --ohne-konto` bestanden, Protokoll ohne Fehler, keine gemeldeten Paketlücken. Nicht geprüft: Anmeldung und echte Daten, das macht der Eigentümer. Das Blatt bleibt als Vorlage für den nächsten Umstieg; die Kennung des alten Stands ist dann `733f952`.
+
 Geprobt am 31.12. auf dieser Maschine: e18af30 mit eigener Datenbank, privatem Modus und Ordnern wie bei Hostinger, darauf 3645ccb.
 Vier Konten (eines mit Altbestand), eine große Werkstatt, eine gemeinsame, ein Leser, eine offene Einladung, 7 Sitzungen, 52 Dateien, laufende Drucke.
 
