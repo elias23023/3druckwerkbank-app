@@ -1,8 +1,9 @@
 /**
  * Numbers in form fields. While someone types, a number field holds TEXT: an emptied field stays empty (it used to jump to "0",
  * and "45" typed after it read "045"). The number is worked out when the form needs it (the reason beside a locked button,
- * saving). No imports: scripts/zahl-test.mjs loads this file as it is.
+ * saving). No imports but src/lib/druckkern.ts (which has none): scripts/zahl-test.mjs loads this file as it is.
  */
+import { DAUER_HOECHSTENS } from './druckkern.ts';
 
 /** The number a field text stands for; `undefined` for an empty field and for anything that is no number. A decimal comma counts. */
 export function zahl(text: unknown): number | undefined {
@@ -31,9 +32,8 @@ export function ganz(text: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): num
   return n === undefined ? undefined : Math.min(max, Math.max(min, Math.round(n)));
 }
 
-/** The longest print the app believes, in minutes: 30 days. More is a slip or a wrong paste, and a date reckoned with it can be none at all. */
-export const DAUER_HOECHSTENS = 30 * 1440;
-export const zuLang = (min: number | undefined): boolean => min !== undefined && min > DAUER_HOECHSTENS;
+// the longest print the app believes (30 days) and the question after it: they stand in src/lib/druckkern.ts, where the store takes them from
+export { DAUER_HOECHSTENS, zuLang } from './druckkern.ts';
 /**
  * A duration as people write it, in whole minutes: "204", "3h24", "3:24", "3 24", "3.24", "3 h und 24 min", "3,5 h", "3½ h", "1d 2h",
  * and what a slicer shows ("3h 24m 12s", "45s"). A bare whole number is minutes, as the field always meant it; nobody means a minute and a

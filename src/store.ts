@@ -8,18 +8,19 @@ import { isDemo, storageName } from './lib/workspace';
 import { id, nowIso, clamp, datumLesen, fmtGrams, mehr, resultLabel } from './lib/format';
 import { davonHier, flicken } from './lib/dateiadressen';
 import { projektBedarf } from './lib/bedarf';
-import { aufMorgen, hake, hakenHinweis, wartungHinweis } from './lib/heuteplan';
+import { aufMorgen, hake, hakenHinweis, wartungHinweis } from './lib/aufgabentat';
 import { aufgabeNachDruck, bewegungBeimStart, bewegungNachDruck, druckEnde, bleibendeEntwuerfe, entwuerfeZurueck, projektbilanz, verlaufszeile, zeilentitel, zurueckNach, type Bewegung } from './lib/buchung';
 import { abgebucht, beendet, buche, korrigiert, mitWechsel, nachgetragen, wechselVorschlag, type Buchungszusatz, type Druckangaben, type Nachtrag, type Verbrauch } from './lib/druckbuchung.ts';
 import { verschoben } from './lib/reihe';
 import { jetzigeTeile, mitTeilen, nutztRolle, rollenVon, teileLesen, teileVon } from './lib/druckteile.ts';
 import { gruendeLesen } from './lib/druckgrund.ts';
-import { geplantGestartet, stummLesen, type Meldedruck } from './lib/unbekannterDruck.ts';
+import { geplantGestartet, stummLesen } from './lib/druckstart.ts';
+import type { Meldedruck } from './lib/unbekannterDruck.ts';
 import { genannt, merke, nachSatz, unterschied, zurueck, type Schritt } from './lib/rueckgaengig';
 import { offer, dropNotice, currentNotice } from './lib/notice';
-import { rolleLeer, druckFilament } from './lib/rollenform';
+import { rolleLeer, druckFilament } from './lib/rollenkern';
 import { fachName, ortLesen, slottexte } from './lib/rollenort';
-import { DAUER_HOECHSTENS, zuLang } from './lib/zahl';
+import { DAUER_HOECHSTENS, zuLang } from './lib/druckkern';
 import { aufStand } from './lib/weather';
 import { belegt, werkstattSpeicher, type Traeger } from './lib/speicher';
 import { countedBy, HAND_MAX, merge3, settlePrinter, settleSpool, touchedBy, type Entry } from './lib/zusammenfuehren';
@@ -608,7 +609,7 @@ export const useStore = create<Store>()(
           delete drafts[draftKey];
           return { tasks, ui: { ...s.ui, drafts } };
         }),
-        // (Runde 3, Material) a ticked drying is noted on its spool; taking the tick back gives the spool its earlier date (hake in lib/heuteplan.ts)
+        // (Runde 3, Material) a ticked drying is noted on its spool; taking the tick back gives the spool its earlier date (hake in lib/aufgabentat.ts)
         toggleTask: (tid) => set((s) => hake(s, tid, nowIso())),
         skipTask: (tid) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === tid ? { ...t, skipped: !t.skipped, done: false } : t)) })),
         // (30.12., Heute) „Auf morgen“: the task stays open and gets tomorrow 9:00 as its date; it is not skipped

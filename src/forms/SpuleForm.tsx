@@ -6,7 +6,8 @@ import { Filamentrolle, Rollendetail, Rollenfront, Rollenqr } from '../ui/Filame
 import { Fachreihe, type Fachziel } from '../ui/Fachwahl';
 import { druckwort } from '../ui/Rollenleben';
 import { Field } from '../ui/Glass';
-import { COLOR_REFS, DRYING_PROFILES, type Spool } from '../types';
+import { COLOR_REFS, DRYING_PROFILES } from '../lib/tabellen';
+import type { Spool } from '../types';
 import { id, nowIso, fmtDate, fmtDuration, fmtEur, fmtGrams, fmtNum, fmtTime, mehr, resultLabel } from '../lib/format';
 import { ISpool, ITrash } from '../ui/Icons';
 import { Zahlfeld } from '../ui/Zahlfeld';

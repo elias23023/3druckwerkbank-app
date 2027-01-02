@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import type { WeatherData } from '../types';
 import type { Jetzt } from '../lib/wetterlage';
-import { TAU, DRAUSSEN } from '../lib/weather';
-import { draussenAntwort, luftAntwort, sonneAntwort, type Antwort } from '../lib/werkstattwetter';
+import { TAU } from '../lib/wetterrechnen';
+import { DRAUSSEN_REGEL, draussenAntwort, luftAntwort, sonneAntwort, type Antwort } from '../lib/werkstattwetter';
 import type { useSolarplan } from './Solarplan';
 import { IDrop, ISun } from './Icons';
 
@@ -42,5 +42,6 @@ export function Werkstattfragen({ antworten, onZeige }: { antworten: Antwort[]; 
     </div>
   );
 }
-/** Said where the answers stand: these are the app's own rules of thumb. */
-export const FAUSTREGELN = `Faustregeln der App: Rollen zu ab ${TAU.feucht} °C Taupunkt; draußen trocken, ab ${DRAUSSEN.temp} °C und Wind unter ${DRAUSSEN.wind} km/h.`;
+/** Said where the answers stand: these are the app's own rules of thumb. The rule for outdoors is the one the answer reckons with, every limit of it
+ *  (on a phone this line is the only place where it can be read: the rule of a row is a tooltip). */
+export const FAUSTREGELN = `Faustregeln der App: Rollen zu ab ${TAU.feucht} °C Taupunkt; draußen: ${DRAUSSEN_REGEL}.`;

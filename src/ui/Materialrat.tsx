@@ -3,7 +3,7 @@ import { fmtGrams, mehr } from '../lib/format';
 import { MATERIALWERTE, RAT, fuerZweck, rat, vonMaterial, zweckFuer, type Zweck } from '../lib/materialrat';
 import { imRegal, materialfarbe } from '../lib/rollensuche';
 import { availableGrams, useStore } from '../store';
-import { FILAMENT_CATALOG } from '../types';
+import { FILAMENT_CATALOG } from '../lib/tabellen';
 import { Rollenfront } from './Filamentrolle';
 import { ISpool } from './Icons';
 import { Sheet } from './Sheet';

@@ -1,8 +1,9 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { WeatherDay, WeatherHour } from '../types';
 import { fmtDayShort, fmtTime } from '../lib/format';
-import { compass, pvKw, sunElevation, wmo } from '../lib/weather';
-import { mindestSpanne, nass, stundeUnter } from '../lib/wetterlage';
+import { wmo } from '../lib/weather';
+import { compass, pvKw, sunElevation } from '../lib/wetterrechnen';
+import { mindestSpanne, nass, stundeUnter } from '../lib/wettersatz';
 import { himmel, himmelFarbe, nasseStunden } from '../lib/werkstattwetter';
 import { WeatherIcon } from './WeatherIcon';
 

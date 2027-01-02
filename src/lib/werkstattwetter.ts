@@ -1,8 +1,10 @@
 import type { WeatherDay, WeatherHour } from '../types';
 import { fmtTime } from './format';
-import { DRAUSSEN, TAU, draussenGrund, drinnen, dryWindow, ganzHell, rund, stundeWort, tagWort, taupunkt, type DraussenGrund } from './weather';
+import { rund } from './weather';
+import { DRAUSSEN, TAU, draussenGrund, drinnen, dryWindow, ganzHell, stundeWort, tagWort, taupunkt, type DraussenGrund } from './wetterrechnen';
 import { solarProzent } from './solarplan';
-import { nass, schneit, solarQuelle, type Jetzt } from './wetterlage';
+import type { Jetzt } from './wetterlage';
+import { nass, schneit, solarQuelle } from './wettersatz';
 
 /**
  * The weather as three answers for the workshop, and the colours of the sky band under the hourly diagrams (pure, no
@@ -142,9 +144,11 @@ export function hindernis(hourly: WeatherHour[], now: Date, tage: readonly Weath
   const grund = (Object.keys(GRUND) as Hindernis[]).filter((g) => n[g]).sort((a, b) => n[b]! - n[a]!)[0];
   return grund && { grund, meist: n[grund]! > hell / 2 };
 }
+/** The rule for work outdoors in words, every limit of DRAUSSEN in it: the one text behind the rule of the answer and the visible line "Faustregeln" (src/ui/Werkstattfragen.tsx). */
+export const DRAUSSEN_REGEL = `kein Regen (Risiko unter ${DRAUSSEN.risk} %), ab ${DRAUSSEN.temp} °C, höchstens ${DRAUSSEN.humidity} % Luftfeuchte, Wind unter ${DRAUSSEN.wind} km/h, Böen unter ${DRAUSSEN.boee} km/h`;
 export function draussenAntwort(hourly: WeatherHour[], now: Date, tage: readonly WeatherDay[] = []): Antwort {
   const kopf = { id: 'draussen' as const, frage: 'Draußen lackieren & kleben',
-    regel: `Mindestens 3 Stunden bei Tageslicht: kein Regen (Risiko unter ${DRAUSSEN.risk} %), ab ${DRAUSSEN.temp} °C, höchstens ${DRAUSSEN.humidity} % Luftfeuchte, Wind unter ${DRAUSSEN.wind} km/h, Böen unter ${DRAUSSEN.boee} km/h. Was dein Lack verlangt, steht auf der Dose.` };
+    regel: `Mindestens 3 Stunden bei Tageslicht: ${DRAUSSEN_REGEL}. Was dein Lack verlangt, steht auf der Dose.` };
   const w = dryWindow(hourly, 3, now, tage);
   if (!w) {
     const g = hindernis(hourly, now, tage); const ende = hourly[hourly.length - 1];

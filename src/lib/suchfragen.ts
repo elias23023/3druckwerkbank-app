@@ -6,9 +6,9 @@
  * question the workshop can answer. Pure, no store and no React (scripts/suchfragen-test.mjs).
  */
 import type { Appointment, Device, PrintJob, PrintPart, Project, ShoppingItem, Spool, Task, WeatherData } from '../types';
-import { DRYING_PROFILES } from '../types';
+import { DRYING_PROFILES } from './tabellen';
 import { fehlend } from './bedarf';
-import { einkaufsbedarf } from './einkauf';
+import { bedarfGrund, einkaufsbedarf } from './einkauf';
 import { druckhistorie } from './druckplan';
 import { teileVon } from './druckteile';
 import { fmtGrams, fmtTime, fold, kurzTag, mehr, resultLabel } from './format';
@@ -20,7 +20,8 @@ import { freiGramm, imRegal } from './rollensuche';
 import { gehtAus, kurzeDauer, laeufe, wartungsTermine, type Meldung } from './tagwerk';
 import { fertigWann } from './weltsatz';
 import { draussenAntwort, luftAntwort } from './werkstattwetter';
-import { jetztWerte, regenAussicht } from './wetterlage';
+import { jetztWerte } from './wetterlage';
+import { regenAussicht } from './wettersatz';
 import { fastGleich, imStamm, stamm } from './wortnah';
 import { zeitfrage } from './zeitsuche';
 
@@ -123,7 +124,7 @@ export function antworten(w: Fragewelt, frage: string, now: number): Suchantwort
     const wenig = gehtAus(regal).filter((s) => s.remainingGrams >= 0.5), { vorschlaege, unterwegs } = einkaufsbedarf(fehlend(w.projects, w.spools, w.prints), wenig.map((rolle) => ({ rolle, frei: freiGramm(rolle) })), w.shopping, now, regal.map((rolle) => ({ rolle, frei: freiGramm(rolle) }))), offen = w.shopping.filter((x) => !x.done);
     const n = vorschlaege.length + offen.length;
     if (!n && unterwegs.length) return [{ id: 'f-einkauf', title: `${unterwegs[0].rolle.label} ist besorgt`, subtitle: 'Die neue Rolle fehlt noch im Regal', ziel: { art: 'welt', welt: 'material' } }];
-    return [{ id: 'f-einkauf', title: n ? `Einkauf: ${mehr(n, 'Eintrag', 'Einträge')}` : 'Nichts ist knapp', subtitle: [...vorschlaege.map((b) => (b.art === 'fehlt' ? `${b.rolle.label}, ${fmtGrams(b.gramm)} fehlen` : `${b.rolle.label} fast leer`)), ...offen.map((x) => x.title)].slice(0, 3).join(', ') || 'Auch die Einkaufsliste ist leer', ziel: { art: 'welt', welt: 'material' } }];
+    return [{ id: 'f-einkauf', title: n ? `Einkauf: ${mehr(n, 'Eintrag', 'Einträge')}` : 'Nichts ist knapp', subtitle: [...vorschlaege.map((b) => (b.art === 'fehlt' ? `${b.rolle.label}, ${bedarfGrund({ art: 'fehlt', gramm: b.gramm, projekte: [] }, fmtGrams)}` : `${b.rolle.label} fast leer`)), ...offen.map((x) => x.title)].slice(0, 3).join(', ') || 'Auch die Einkaufsliste ist leer', ziel: { art: 'welt', welt: 'material' } }];
   }
   // ---- from which heat a material gives way ----
   if (mat && MATERIALWERTE[M] && hat(q, / (weich|schmilzt|verformt|hitzefest) /) && hat(q, / (wann|ab|grad|temperatur|wieviel|viel) /) && !hat(q, / (duese|bett|drucken) /))

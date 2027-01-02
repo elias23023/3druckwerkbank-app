@@ -34,12 +34,15 @@ jobs:
       - name: Server und Skripte sind lesbares JavaScript
         run: |
           for f in server/*.js; do node --check "$f"; done
-          for f in scripts/*.mjs scripts/*.cjs scripts/wasser/*.mjs; do node --check "$f"; done
+          for f in scripts/*.mjs scripts/*.cjs scripts/*/*.mjs; do node --check "$f"; done
           for f in scripts/*.sh; do bash -n "$f"; done
       - name: Tests ohne Browser
         run: npm test
       - name: Typen und Build wie für den Server
         run: npm run build
+      # (npm test ran before the build and could only note that there was none: the packages are read here)
+      - name: CSP gegen die gebaute App
+        run: node scripts/csp-test.mjs
       - name: Bekannte Lücken in den Paketen des Servers
         run: npm audit --omit=dev --audit-level=high --prefix server
       - name: Kritische Lücken in den Paketen der Oberfläche (auch die nur zum Bauen)
@@ -70,3 +73,8 @@ jobs:
         run: |
           mariadb -uroot -e 'select 1' >/dev/null
           node scripts/mail-test.mjs
+      # (mail-test shows the end of its own servers when it fails; the one of ws-lokal.sh stays in its scratch folder.
+      # Accounts and passwords in there are made up for this run.)
+      - name: Protokoll des Testservers, wenn ein Schritt scheiterte
+        if: failure()
+        run: if [ -f /tmp/ws-lokal/server.log ]; then tail -n 80 /tmp/ws-lokal/server.log; else echo "kein Protokoll unter /tmp/ws-lokal"; fi

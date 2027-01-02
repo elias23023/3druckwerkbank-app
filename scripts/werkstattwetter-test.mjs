@@ -7,7 +7,8 @@ const vite = await createServer({ configFile: false, server: { middlewareMode: t
 let n = 0; const ok = (name, fn) => { try { fn(); } catch (e) { e.message = `${name}: ${e.message}`; throw e; } n++; };
 try {
   const F = await vite.ssrLoadModule('/src/lib/werkstattwetter.ts');
-  const W = await vite.ssrLoadModule('/src/lib/weather.ts');
+  const W = await vite.ssrLoadModule('/src/lib/wetterrechnen.ts');   // (the rule for outdoors stands with the reckoning of the weather pages)
+  const { FAUSTREGELN } = await vite.ssrLoadModule('/src/ui/Werkstattfragen.tsx');   // (the line both shells show under the answers)
   const pad = (x) => String(x).padStart(2, '0');
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
   const t0 = new Date('2026-11-13T00:00:00+01:00');   // a Friday
@@ -103,6 +104,11 @@ try {
     assert.deepEqual([boeen.detail, risiko.detail], ['Bis Do meist zu windig', 'Bis Do meist zu nass']);
     assert.equal(boeen.regel, 'Mindestens 3 Stunden bei Tageslicht: kein Regen (Risiko unter 25 %), ab 8 °C, höchstens 85 % Luftfeuchte, Wind unter 15 km/h, Böen unter 35 km/h. Was dein Lack verlangt, steht auf der Dose.');
     assert.equal(a.regel, boeen.regel, 'the same rule with and without a window');
+    // the visible line says the rule the answer reckons with, not a shorter one: every limit of DRAUSSEN, from the same text
+    const D = W.DRAUSSEN;
+    assert.equal(FAUSTREGELN, 'Faustregeln der App: Rollen zu ab 14 °C Taupunkt; draußen: kein Regen (Risiko unter 25 %), ab 8 °C, höchstens 85 % Luftfeuchte, Wind unter 15 km/h, Böen unter 35 km/h.');
+    for (const grenze of [`unter ${D.risk} %`, `ab ${D.temp} °C`, `${D.humidity} % Luftfeuchte`, `Wind unter ${D.wind} km/h`, `Böen unter ${D.boee} km/h`]) assert.ok(FAUSTREGELN.includes(grenze) && boeen.regel.includes(grenze), `a limit of the rule is missing in a text: ${grenze}`);
+    assert.ok(Object.keys(D).length === 5 && FAUSTREGELN.includes(F.DRAUSSEN_REGEL) && boeen.regel.includes(F.DRAUSSEN_REGEL), 'a new limit of DRAUSSEN belongs into DRAUSSEN_REGEL');
   });
 
   // ---- the band of the sky

@@ -490,12 +490,13 @@ export function quietChange(before: unknown, after: unknown): boolean {
 
 // ---- Saying it ----
 
-/** German names of the fields a hint may name. A field that is not here is counted, not named. */
+/** German names of the fields a hint may name. A field that is not here is counted, not named.
+ *  One word for one thing: `history` is the log of a project, which the app calls „Tagebuch“ („Verlauf“ is what a device and the plan show). */
 const FIELD: Record<string, string> = {
   name: 'Name', title: 'Titel', label: 'Name', description: 'Beschreibung', notes: 'Notiz', note: 'Notiz',
   stage: 'Station', status: 'Status', progress: 'Fortschritt', priority: 'Priorität', difficulty: 'Schwierigkeit',
   due: 'Termin', at: 'Termin', plannedStart: 'Termin', plannedEnd: 'Termin', tags: 'Tags', areas: 'Bereiche', type: 'Art', kind: 'Art',
-  favorite: 'Favorit', island: 'Insel', milestones: 'Meilensteine', versions: 'Versionen', files: 'Dateien', history: 'Verlauf',
+  favorite: 'Favorit', island: 'Insel', milestones: 'Meilensteine', versions: 'Versionen', files: 'Dateien', history: 'Tagebuch',
   experiences: 'Erfahrungen', requiredSpools: 'Bedarf', plannedHours: 'Dauer', estimatedMinutes: 'Dauer',
   material: 'Material', brand: 'Marke', colorName: 'Farbe', colorHex: 'Farbe', location: 'Ort', price: 'Preis',
   initialGrams: 'Gewicht', remainingGrams: 'Gewicht', hoursTotal: 'Druckstunden', reservedGrams: 'Gewicht', gramsPlanned: 'Gewicht', gramsUsed: 'Gewicht',

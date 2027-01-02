@@ -23,7 +23,9 @@ function arm(stands = false) {
   if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
   if (!shown()) return;
   const t = Date.now(); let wait = Infinity;
-  for (const [step, b] of beats) if (b.listeners.size) wait = Math.min(wait, step - (t % step));
+  // (a step that has turned and is not yet told is due NOW: a listener that came or went just after a boundary, before the due
+  //  timer could fire, used to set it for the boundary after that one, and the others lost a step - a minute on the clock)
+  for (const [step, b] of beats) if (b.listeners.size) wait = Math.min(wait, Math.floor(t / step) === b.turn ? step - (t % step) : 0);
   // (a clock that stands still - the tools fix Date for their pictures - must not wake every ms just below a boundary)
   if (wait !== Infinity) timer = setTimeout(strike, stands ? Math.max(wait, 1000) : wait);
 }

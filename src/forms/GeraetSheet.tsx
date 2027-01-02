@@ -11,7 +11,7 @@ import { BambuKarte, BambuWerte, BambuAmsFeld, BambuAuftraege } from '../ui/Bamb
 import { useStore, printProgress, printRemainingMin } from '../store';
 import { Sheet } from '../ui/Sheet';
 import { Field, Progress, Stat } from '../ui/Glass';
-import { CALIBRATIONS } from '../types';
+import { CALIBRATIONS } from '../lib/tabellen';
 import { fmtDate, fmtDuration, fmtNum, resultLabel } from '../lib/format';
 import { useNow } from '../lib/time';
 import { DeviceIcon } from './GeraetForm';

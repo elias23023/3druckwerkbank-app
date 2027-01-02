@@ -25,7 +25,8 @@ import { naechsterSchritt, ruhelage } from '../lib/naechsterSchritt';
 import { useStartSperre, useStartWarnung } from '../lib/startsperre';
 import { heuteErledigt, kindWort, tagesAufgaben, tagessatz, verschiebbar, type Aufgabenzeile } from '../lib/heuteplan';
 import { laufsatz } from '../lib/startsatz';
-import { jetztWerte, regenAussicht, standText } from '../lib/wetterlage';
+import { jetztWerte, standText } from '../lib/wetterlage';
+import { regenAussicht } from '../lib/wettersatz';
 import type { Device, PrintJob, Project, Task } from '../types';
 import { jetzigeRolle } from '../lib/druckteile.ts';
 

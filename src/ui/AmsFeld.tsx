@@ -1,5 +1,6 @@
 import { useShallow } from 'zustand/react/shallow';
-import { amsName, trayActive, trayName, trayOrt, trayRest, type BambuAms, type BambuDevice, type BambuTray } from '../lib/bambu';
+import { trayActive, type BambuAms, type BambuDevice, type BambuTray } from '../lib/bambu';
+import { amsName, trayName, trayOrt, trayRest } from '../lib/bambuRollen';
 import { faecherVonHand, pflegezeile, type Fachbild } from '../lib/druckecke';
 import { fmtDuration, fmtGrams } from '../lib/format';
 import { useStore } from '../store';

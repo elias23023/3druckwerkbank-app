@@ -4,7 +4,8 @@ import { Field } from './Glass';
 import { ICloudSun } from './Icons';
 import { useStore } from '../store';
 import { fmtNum, mehr } from '../lib/format';
-import { searchPlaces, hasPlace, standortSatz, type Place } from '../lib/weather';
+import { hasPlace } from '../lib/weather';
+import { searchPlaces, standortSatz, type Place } from '../lib/wetterrechnen';
 
 /**
  * The place for weather, daylight and the solar window: the place in use, the search by name or postcode, the own position.

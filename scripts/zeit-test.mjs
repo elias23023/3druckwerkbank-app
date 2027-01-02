@@ -64,6 +64,46 @@ try {
     globalThis.setTimeout = own;
   }
 
+  // ---- the same clock on a clock of our own: what happens in the millisecond after a boundary, before the due timer could fire ----
+  // (steps of 300 and 600 ms, which nothing above has used: time.ts keeps every step once made. It reads Date.now, setTimeout and
+  //  clearTimeout when it is called, so the three can be replaced for this block. Nothing in here waits, so nobody else sees them.)
+  {
+    const real = [Date.now, globalThis.setTimeout, globalThis.clearTimeout]; const B = 1_800_000_000_000, HOUR = 3_600_000;   // B is a full step of 300 and of 600
+    let jetzt = B + 299, due = [], reads = 0, turnAt = -1; const waits = [];
+    Date.now = () => { reads += 1; if (reads === turnAt) jetzt += 1; return jetzt; };        // (turnAt: the read at which the millisecond turns)
+    globalThis.setTimeout = (f, ms) => { const t = { at: jetzt + ms, f }; waits.push(ms); due.push(t); return t; };
+    globalThis.clearTimeout = (t) => { due = due.filter((x) => x !== t); };
+    const bis = (ziel) => { for (;;) { due.sort((a, b) => a.at - b.at); const t = due[0]; if (!t || t.at > ziel) break; due.shift(); jetzt = Math.max(jetzt, t.at); t.f(); } jetzt = ziel; };
+    try {
+      // the GitHub run of 1.1.: the listeners above are made one after the other, and the millisecond turned onto a boundary while the last
+      // one joined (its step is made at …299, the timer is set again at …300, before the one that was due could fire)
+      let fein = [], grob = []; let aus = [onClock(300, (t) => fein.push(t - B))];
+      turnAt = reads + 2; aus.push(onClock(600, (t) => grob.push(t - B))); turnAt = -1;
+      bis(B + 1000);
+      ok('clock: a listener that joins while the millisecond turns onto a boundary does not cost the others that step (told at 300, 600, 900; the coarser one at 600)', J(fein) === '[300,600,900]' && J(grob) === '[600]' && jetzt === B + 1000, J([fein, grob]));
+      aus.forEach((f) => f()); ok('clock: (own clock) no timer is left when the last listener has gone', due.length === 0, `${due.length} timers`);
+      // a sheet closes 3 ms after the full step: the part that stays still hears that step
+      jetzt = B + 1100; grob = []; aus = [onClock(600, (t) => grob.push(t - B)), onClock(600, () => {})];
+      jetzt = B + 1203; aus[1](); bis(B + 2500);
+      ok('clock: a listener that leaves just after a boundary does not cost the others that step (told at 1200, 1800, 2400)', J(grob.map((t) => Math.floor(t / 10))) === '[120,180,240]', J(grob));
+      aus[0]();
+      // a timer that fires a hair early, and the millisecond turns between its two looks at the clock
+      jetzt = B + 2500; fein = []; aus = [onClock(300, (t) => fein.push(t - B))];
+      jetzt = B + 2699; turnAt = reads + 2; due.shift().f(); turnAt = -1; bis(B + 3100);
+      ok('clock: a timer that fires a millisecond early still reports the step it was set for (told at 2700, 3000)', J(fein) === '[2700,3000]', J(fein));
+      // the clock of the machine is set back an hour, then a part leaves: the others hear of it within one step, not an hour later
+      fein = []; aus.push(onClock(300, () => {})); jetzt -= HOUR; for (const t of due) t.at -= HOUR; const von = jetzt;
+      aus[1](); bis(von + 300);
+      ok('clock: set back by an hour, the listeners are told within one step', fein.length >= 1 && fein[0] - (von - B) <= 300, J(fein.map((t) => t - (von - B))));
+      aus[0]();
+      // the tools fix Date for their pictures: a clock that stands still just below a boundary must not wake every millisecond
+      jetzt = von + 1099; waits.length = 0; aus = [onClock(300, (t) => fein.push(t))]; fein = [];   // (1 ms below a boundary)
+      for (let i = 0; i < 4; i += 1) due.shift()?.f();
+      ok('clock: on a clock that stands still the timer waits a second at a time and nobody is told', waits.length === 5 && waits.slice(1).every((ms) => ms >= 1000) && fein.length === 0, J([waits, fein.length]));
+      aus[0]();
+    } finally { [Date.now, globalThis.setTimeout, globalThis.clearTimeout] = real; }
+  }
+
   // ---- greeting ----
   const gr = (h, m = 0) => greeting(new Date(2026, 10, 13, h, m));
   ok('on 1 January the greeting wishes a good new year, the day before and after not', [0, 9, 23].every((h) => greeting(new Date(2027, 0, 1, h)) === 'Gutes neues Jahr') && !/Jahr/.test(greeting(new Date(2026, 11, 31, 23, 59)) + greeting(new Date(2027, 0, 2))));

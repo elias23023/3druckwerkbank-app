@@ -1,7 +1,7 @@
 /**
  * Small reckonings of the spool form (src/forms/SpuleForm.tsx): which drying profiles belong to a material, and the name a
- * spool gets when the field is left empty. No imports (the list of profiles is handed in): scripts/rollenform-test.mjs loads
- * this file as it is.
+ * spool gets when the field is left empty. No imports but src/lib/rollenkern.ts, which has none (the list of profiles is
+ * handed in): scripts/rollenform-test.mjs loads this file as it is.
  */
 
 /** The family of a material or of a profile name: its first word in capitals ("PETG-CF" and "PETG HF" are PETG, "PLA+" is PLA). */
@@ -58,15 +58,8 @@ export function rollenname(material: string, colorName: string, colorHex: string
  * booked (the store stops at 0), and a rest below half a gram is an empty spool (`rolleLeer`: what the sheet and the offer
  * "Als aufgebraucht ablegen" ask after a booking, read from the store, so a booking that was stopped offers nothing).
  */
-/**
- * (Runde 3) What a print keeps of its spool when the spool is deleted: the material and, where the spool had a price, the price
- * per kilogram. So a finished print still says what it was printed with, and its material cost stays the number it was.
- */
-export function druckFilament(sp: { material: string; price?: number; initialGrams: number }): { material: string; eurPerKg?: number } {
-  const kg = (Number(sp.initialGrams) > 0 ? Number(sp.initialGrams) : 1000) / 1000;
-  return { material: sp.material, ...(typeof sp.price === 'number' && Number.isFinite(sp.price) && sp.price >= 0 ? { eurPerKg: Math.round((sp.price / kg) * 10000) / 10000 } : {}) };
-}
-export const rolleLeer = (restGramm: number | undefined) => !((Number(restGramm) || 0) >= 0.5);
+// what a print keeps of a deleted spool (`druckFilament`) and the empty spool (`rolleLeer`): they stand in src/lib/rollenkern.ts, where the store takes them from
+export { druckFilament, rolleLeer } from './rollenkern.ts';
 export function buchungsstand(restGramm: number | undefined, eingabe: number | undefined): { rest: number; zuViel: boolean; buchbar: boolean } {
   const rest = Math.round(Math.max(0, Number(restGramm) || 0));
   const zuViel = eingabe !== undefined && Math.round(eingabe) > rest;

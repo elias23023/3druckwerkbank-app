@@ -198,6 +198,21 @@ const SAETZE = {
     { id: 'handy-material', titel: 'Material am Handy', format: 'h390', was: 'Das Regal in einer Scheibe, der See dahinter leuchtet.', tun: (s) => s.geh('#/material', 1200) },
     { id: 'handy-projekte', titel: 'Projekte am Handy', format: 'h390', was: 'Die kleinen Inseln der Projekte sind heller.', tun: (s) => s.geh('#/projekte', 1200) },
   ],
+  // round 10: the night of 2 January: the remaining closed surfaces are glass, the dark tone shows the scene by day, dawn and low sun keep small text readable
+  runde10: [
+    { id: 'start', titel: 'Start', format: 'd2000', was: 'Tageskarte und Spruchkarte lassen Himmel und Landschaft durch, die Kopfleiste ist Glas.', tun: (s) => s.geh('#/start', 1600) },
+    { id: 'projekt', titel: 'Geöffnetes Projekt', format: 'd2000', was: 'Kacheln, Etiketten und Reiter liegen nicht mehr als weiße Kästchen auf dem Glas.', tun: (s) => s.geh('#/projekte/p-sensorhalter', 1600) },
+    { id: 'einstellungen', titel: 'Bogen Einstellungen', format: 'd2000', was: 'Die Reihen zum Wählen und der Fuß des Bogens sind dünnes Glas.', tun: async (s) => { await s.geh('#/heute'); await s.klick('.stage .ui [aria-label="Einstellungen"]'); await s.kommt('Einstellungen'); } },
+    { id: 'wetter-daemmerung', titel: 'Wetter in der Dämmerung', format: 'd2000', zeit: '2026-07-15T06:20:00+02:00', was: 'Vor Sonnenaufgang war kleine Schrift zu schwach (4,15 zu 1). Jetzt trägt das Glas dort mehr.', tun: (s) => s.geh('#/wetter', 1600) },
+    { id: 'heute-dunkel', titel: 'Heute, dunkle Ansicht am Tag', format: 'd2000', ton: 'dunkel', was: 'Die dunklen Felder waren geschlossene Platten. Jetzt scheinen Wolken und Berge durch.', tun: (s) => s.geh('#/heute', 1600) },
+    { id: 'druck-dunkel', titel: '3D-Druck, dunkle Ansicht am Tag', format: 'd2000', ton: 'dunkel', was: 'Dasselbe in der Druckwelt.', tun: (s) => s.geh('#/druck', 1600) },
+    { id: 'leer-start', titel: 'Leere Werkstatt: Start', format: 'd2000', leer: true, was: 'Die ersten Schritte führen jetzt auch ohne Ort bis zum ersten Druck.', tun: (s) => s.geh('#/start', 1600) },
+    { id: 'handy-mehr', titel: 'Mehr am Handy', format: 'h390', was: 'Sechs fast weiße Platten waren es. Jetzt sieht man den See durch die Kacheln.', tun: (s) => s.geh('#/mehr', 1200) },
+    { id: 'handy-heute', titel: 'Heute am Handy', format: 'h390', was: 'Der Streifen des laufenden Drucks und der untere Rand sind Glas.', tun: (s) => s.geh('#/heute', 1200) },
+    { id: 'handy-start', titel: 'Start am Handy', format: 'h390', was: 'Die Tageskarte zeigt den Himmel.', tun: (s) => s.geh('#/start', 1200) },
+    { id: 'handy-heute-dunkel', titel: 'Heute am Handy, dunkle Ansicht', format: 'h390', ton: 'dunkel', was: 'Auch die dunklen Karten lassen am Tag mehr durch.', tun: (s) => s.geh('#/heute', 1200) },
+    { id: 'handy-leer', titel: 'Leere Werkstatt am Handy', format: 'h390', leer: true, was: 'Der erste Tag am Handy.', tun: (s) => s.geh('#/heute', 1200) },
+  ],
   // round 2 ("the way in"): the sign-in page of a private site, the welcome, the account sheet, the workshops, the connection.
   // Needs two servers and an account on each (see the head).
   runde2: [

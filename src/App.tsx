@@ -28,9 +28,8 @@ import { useWasser } from './wasser/wasser'; // brings every stylesheet in the o
 import { Inseluhr } from './ui/Inseluhr';
 import { LATERNEN } from './scene/Lebenszeichen';
 import { lebenszeichen, type Lebenszeichen, type Zeicheninsel, laeufe, laufWort } from './lib/tagwerk';
-import { ersterDruckFrisch } from './lib/erstertag';
+import { ersterDruckFrisch, hauptdruck } from './lib/druckkern';
 import { inselschild, inselstand } from './lib/inselstand';
-import { hauptdruck } from './lib/druckplan';
 import { filterAn, passt, projektZustand } from './lib/projektreihe';
 import { useProjektFilter } from './lib/projektfilter';
 import { useBambu } from './lib/bambu';
@@ -51,6 +50,10 @@ function useMedia(q: string) {
 /** Keeps the last value while `hold` is set. The shell (phone or desktop) must not change under an open sheet or the open
  *  search: turning a tablet would build the form (the search) anew in the other shell and lose what was typed. */
 function useHeld<T>(value: T, hold: boolean) { const [kept, setKept] = useState(value); if (!hold && kept !== value) setKept(value); return hold ? kept : value; }
+/** The link of a mail leaves the address: its entry in the tab's history is replaced, not followed by a new one (see the comment
+ *  at the invitation below). For the links of the account too: „Zurück“ after the new password led onto the used link, and a
+ *  link nobody used lay in the history for the hour it lives. (Where the history cannot be written: the plain way to the start.) */
+function linkFort() { try { history.replaceState(history.state, '', '#/start'); } catch { navigate({ world: 'start' }); } }
 
 export function App() {
   const adresse = useRoute(); const route = useMemo(() => amSchreibtisch(adresse), [adresse]);   // (#/mehr is a page of the phone: here it is the start)
@@ -129,14 +132,14 @@ export function App() {
   useEffect(() => {
     const handle = () => {
       const h = window.location.hash; const st = useStore.getState(); let m: RegExpExecArray | null;
-      if ((m = /^#\/konto\/reset\/([A-Za-z0-9]+)/.exec(h))) { window.location.hash = '#/start'; st.openSheet({ kind: 'konto', resetToken: m[1] }); return; }
-      if ((m = /^#\/konto\/bestaetigen\/([a-f0-9]{64})/.exec(h))) { window.location.hash = '#/start'; st.openSheet({ kind: 'konto', bestaetigen: m[1] }); return; }
+      if ((m = /^#\/konto\/reset\/([A-Za-z0-9]+)/.exec(h))) { linkFort(); st.openSheet({ kind: 'konto', resetToken: m[1] }); return; }
+      if ((m = /^#\/konto\/bestaetigen\/([a-f0-9]{64})/.exec(h))) { linkFort(); st.openSheet({ kind: 'konto', bestaetigen: m[1] }); return; }
       // Nothing is accepted here any more: the sheet first says which workshop it is, who invites and which account is signed in
       // (src/ui/Einladung.tsx). A broken link gets its sentence too, so every `#/einladung/…` is taken, not only a well-formed one.
       // The entry with the token is replaced, not followed by a new one: left in the tab's history, „Zurück“ led onto the link
       // again (after accepting it: „ungültig oder abgelaufen“), and there was no way back past it. (No `hashchange` is needed:
       // the route of `#/einladung/…` is the start already.)
-      if ((m = /^#\/einladung\/([^/?#]*)/.exec(h))) { try { history.replaceState(history.state, '', '#/start'); } catch { window.location.hash = '#/start'; } einladungZeigen(m[1]); }
+      if ((m = /^#\/einladung\/([^/?#]*)/.exec(h))) { linkFort(); einladungZeigen(m[1]); }
     };
     handle(); window.addEventListener('hashchange', handle); return () => window.removeEventListener('hashchange', handle);
   }, []);

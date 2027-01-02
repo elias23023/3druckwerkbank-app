@@ -9,9 +9,7 @@ import { isDemo } from './workspace';
 import { useNow } from './time';
 import { useStore, printProgress, printRemainingMin } from '../store';
 import type { Device, PrintJob, Spool } from '../types';
-import { rollenAbgleich, bibliothekAbgleich } from './bambuRollen';
 import { id as neueId } from './format';
-export { trayName, amsName, trayOrt, trayRest } from './bambuRollen';
 
 /** Ein Fach des AMS (oder der Rollenhalter außen, `slot` 254). `remain` in Prozent, nur bei Rollen mit Marke bekannt. */
 export interface BambuTray { slot: number; empty?: boolean; type?: string; name?: string; color?: string; remain?: number; grams?: number; tempMin?: number; tempMax?: number; tag?: boolean; /** Kennung einer Rolle mit Marke (nicht die Marke selbst) */ uid?: string; /** Bambus Farbcode, z. B. „G00-N00“ */ code?: string; /** Trocknung, wie sie der Hersteller des Filaments angibt */ dryTemp?: number; dryHours?: number }
@@ -88,10 +86,10 @@ export async function loadBambu(wid: number | null = state.wid) {
  * Der Rest einer Rolle, von der ein laufender Druck nimmt, wartet auf dessen Ergebnis. `ohneRest`: neue Rollen, deren Rest niemand nennt (0 g).
  */
 export function rollenUebernehmen(anlegen: 'alle' | 'marke'): { neu: number; geaendert: number; ohneRest: number } {
-  if (isDemo || !state.wid || leseRolle()) return { neu: 0, geaendert: 0, ohneRest: 0 };
+  if (isDemo || !state.wid || leseRolle() || !rollen) return { neu: 0, geaendert: 0, ohneRest: 0 };
   const st = useStore.getState(), imDruck = new Set(st.prints.filter((p) => p.status === 'läuft').flatMap((p) => rollenImDruck(p)));
   // with the library of the account at hand it is the source (all spools, weights in grams); otherwise the trays of the printers
-  const r = bibliothek.wid === state.wid && bibliothek.list.length ? bibliothekAbgleich(bibliothek.list, state.devices.map((d) => d.name), st.spools, { anlegen: true, imDruck }) : rollenAbgleich(state.devices, st.spools, { anlegen, newId: () => neueId('s'), imDruck });
+  const r = bibliothek.wid === state.wid && bibliothek.list.length ? rollen.bibliothekAbgleich(bibliothek.list, state.devices.map((d) => d.name), st.spools, { anlegen: true, imDruck }) : rollen.rollenAbgleich(state.devices, st.spools, { anlegen, newId: () => neueId('s'), imDruck });
   for (const sp of r.rollen) st.upsertSpool(sp);
   return { neu: r.neu, geaendert: r.geaendert, ohneRest: r.ohneRest };
 }
@@ -113,6 +111,14 @@ async function abgleichLaufend() {
 let leseRolle: () => boolean = () => false;
 /** Von src/lib/live.ts gesetzt (das diese Datei schon einbindet): ob das Mitglied in der geöffneten Werkstatt nur lesen darf. */
 export const setLeseRolle = (f: () => boolean) => { leseRolle = f; };
+type Rollenwerk = Pick<typeof import('./bambuRollen'), 'rollenAbgleich' | 'bibliothekAbgleich'>;
+let rollen: Rollenwerk | undefined;
+/**
+ * Von src/lib/live.ts gesetzt: das Rechenwerk des Rollenabgleichs (src/lib/bambuRollen.ts). Diese Datei steht im Hauptskript und
+ * bindet es deshalb nicht selbst ein: Es kommt mit live.ts, der einzigen Stelle, die `loadBambu` ruft. Ohne live.ts ist keine
+ * Werkstatt geöffnet, und `rollenUebernehmen` übernimmt ohnehin nichts.
+ */
+export const setRollenwerk = (m: Rollenwerk) => { rollen = m; };
 const post = async <T = { ok: boolean }>(what: string, json: unknown) => { if (!state.wid) throw new Error('Keine Werkstatt geöffnet.'); return internals.call<T>(`/workshops/${state.wid}/bambu/${what}`, { json }); };
 /** Anmelden; `need: 'code'` heißt: Bambu hat einen Code an die Adresse geschickt. */
 export async function bambuLogin(account: string, password: string, code: string) { const r = await post<{ ok: boolean; need?: 'code'; devices?: number }>('login', { account, password: code ? '' : password, code }); if (!r.need) await loadBambu(); return r; }

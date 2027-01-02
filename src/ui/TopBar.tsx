@@ -7,7 +7,7 @@ import { WerkstattChip } from './Bereich';
 import { WeatherIcon } from './WeatherIcon';
 import { rund, wmo } from '../lib/weather';
 import { jetztWerte, standText } from '../lib/wetterlage';
-import logoUrl from '../assets/logo-96.webp';
+import logoUrl from '../assets/logo-96.webp?no-inline';
 import { navigate, useRoute } from '../router';
 import { HinweisKnopf } from './Hinweise';
 import { Netz } from './Netz';
@@ -15,7 +15,8 @@ import { useId } from 'react';
 import { KontoAnsage, KontoZeichenBild, useKontoZeichen } from './KontoZeichen';
 
 /** The mark of the app: the user's app symbol (island with workbench and printer) as a small rounded tile. The file comes from
- *  scripts/optimize-appicon.mjs and is small enough that Vite inlines it, so it also shows without network. */
+ *  scripts/optimize-appicon.mjs. It is a file of its own (`?no-inline`: as text inside the script it weighed 5 kB before the first picture); the page asks
+ *  for it together with the script and the service worker keeps it with the shell (vite.config.ts), so it also shows without network. */
 export function Logo({ size = 36 }: { size?: number }) {
   return <img className="brand__logo" src={logoUrl} width={size} height={size} alt="" aria-hidden draggable={false} />;
 }

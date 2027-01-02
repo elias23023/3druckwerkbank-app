@@ -9,6 +9,12 @@ import { execSync } from 'node:child_process';
  * Installable app (PWA): fills the service worker (public/sw.js is the template) with the files of this build and an id for them.
  * The id is a hash over everything the shell consists of, so the same sources give the same id and any change gives a new one. See docs/PWA.md.
  */
+/**
+ * The files of a build the service worker keeps as its shell: scripts, stylesheet, fonts, and the one picture the page itself names (the mark in the
+ * header, LOGO below). public/sw.js refuses to install when the page names a file under /assets that is not in its list: a kind of file the page
+ * asks for ahead (shellPreload) must be in this list too (scripts/schale-test.mjs runs both against the worker).
+ */
+const SCHALE = /\.(js|css|woff2|webp)$/;
 function pwaBuild(): Plugin {
   // no PNG icons in the shell: nothing offline needs them, and Hostinger's CDN runs .png/.jpg through an image service (docs/PWA.md)
   const SHELL_EXTRA = ['manifest.webmanifest'];
@@ -16,7 +22,7 @@ function pwaBuild(): Plugin {
   return {
     name: 'wb-pwa-build', apply: 'build',
     configResolved(c) { outDir = path.resolve(c.root, c.build.outDir); },
-    generateBundle(_o, bundle) { files = Object.keys(bundle).filter((f) => /\.(js|css|woff2)$/.test(f)).sort(); },
+    generateBundle(_o, bundle) { files = Object.keys(bundle).filter((f) => SCHALE.test(f)).sort(); },
     closeBundle() {
       const sw = path.join(outDir, 'sw.js'); if (!fs.existsSync(sw) || !files.length) return;
       const extra = SHELL_EXTRA.filter((f) => fs.existsSync(path.join(outDir, f)));
@@ -52,6 +58,9 @@ const standMeta = (): Plugin => ({ name: 'wb-stand', transformIndexHtml: (html) 
  */
 const HANDY = '(max-width: 900px), (orientation: portrait) and (max-width: 1100px), (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) and (pointer: coarse)';
 const SCHREIBTISCH = `not (${HANDY.split(', ').map((x) => `(${x})`).join(' or ')})`;   // (a browser that cannot read it fetches the start world a moment later)
+/** The mark in the header (Logo in src/ui/TopBar.tsx) as the build names it. Both shells show it, so the page asks for it on every screen, together with the
+ *  main script: it is a file of its own (`?no-inline`), no longer 5 kB of text inside the script, and stands there when the header does. */
+const LOGO = /^assets\/logo-96-[^/]+\.webp$/;
 const shellPreload = (): Plugin => ({ name: 'wb-shell-preload', apply: 'build', transformIndexHtml: { order: 'post', handler: (html, ctx) => {
   const files = ctx.bundle ?? {};
   const links = (source: string, media: string) => {
@@ -61,7 +70,9 @@ const shellPreload = (): Plugin => ({ name: 'wb-shell-preload', apply: 'build', 
     if (!seen.size) throw new Error(`wb-shell-preload: ${source} is not a file of its own in this build`);
     return [...seen].sort().map((f) => `  <link rel="modulepreload" crossorigin href="/${f}" media="${media}" />\n  `).join('');
   };
-  return html.replace('</head>', `${links('/src/mobile/Mobile.tsx', HANDY)}${links('/src/worlds/Start.tsx', SCHREIBTISCH)}</head>`);
+  const logo = Object.keys(files).filter((f) => LOGO.test(f));
+  if (logo.length !== 1 || !SCHALE.test(logo[0])) throw new Error(`wb-shell-preload: the mark of the header is not one file of the shell in this build (${logo.join(', ') || 'none'})`);
+  return html.replace('</head>', `  <link rel="preload" as="image" type="image/webp" href="/${logo[0]}" />\n  ${links('/src/mobile/Mobile.tsx', HANDY)}${links('/src/worlds/Start.tsx', SCHREIBTISCH)}</head>`);
 } } });
 
 export default defineConfig({

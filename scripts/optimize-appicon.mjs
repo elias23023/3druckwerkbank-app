@@ -5,7 +5,8 @@
 //   apple-touch-icon.png (180, no transparency)
 //   favicon-32.png, favicon-16.png                the motif cut closer (SMALL), so printer and island stay readable in a browser tab
 //   src/assets/logo-96.webp                       the mark of the app in the interface (Logo in src/ui/TopBar.tsx): same closer cut, rounded tile;
-//                                                 kept under 4 kB so Vite inlines it into the script (it then also shows without network)
+//                                                 kept under 4 kB; a file of its own in the build (`?no-inline`), asked for with the main script and
+//                                                 kept by the service worker with the shell (vite.config.ts), so it also shows without network
 // Input: square PNG, at least 1024 px, full-bleed background, motif in the centre (made by the user's image AI).
 // Without the input file the script renders a PLACEHOLDER: the hexagon logo of the app (Logo in src/ui/TopBar.tsx) on the dark ground of the app.
 // --screenshots <base> additionally takes the two screenshots for the install dialog from a running build (demo workshop).

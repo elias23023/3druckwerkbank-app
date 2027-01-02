@@ -241,10 +241,6 @@ export function startknopf(slot: Pick<Druckfenster, 'ready' | 'reason'>, due = 0
   return { primary: slot.ready && !slot.reason && !due, text: slot.ready && (slot.reason === WARTUNG_UEBER || trocknetNoch(slot.reason)) ? 'Start trotzdem eintragen' : 'Start eintragen' };
 }
 
-/** Which running print the print world shows when the person picked none: the one that needs them first.
- *  A print whose result is due comes before one that still runs, the standard printer before the others. */
-export function hauptdruck(running: readonly PrintJob[], standard?: string, pick?: string) {
-  const first = (list: readonly PrintJob[]) => list.find(p => p.printerId === standard) ?? list[0];
-  return running.find(p => p.id === pick) ?? first(running.filter(p => p.resultDue)) ?? first(running);
-}
+// which running print the print world shows when the person picked none: it stands in src/lib/druckkern.ts, where the start of the app takes it from
+export { hauptdruck } from './druckkern.ts';
 

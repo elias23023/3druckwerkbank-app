@@ -28,6 +28,7 @@ Lies das, bevor du `server/bambu.js`, `server/bambu-reports.js`, `src/lib/bambu.
 
 ## Rollen
 - `src/lib/bambuRollen.ts` rechnet ohne Store und React: `bibliothekAbgleich` (alle Rollen des Kontos) und `rollenAbgleich` (nur die Fächer, wenn die Bibliothek fehlt).
+- `bambu.ts` und der Store stehen im Hauptskript und binden `bambuRollen.ts` und `unbekannterDruck.ts` nie fest ein: `live.ts` reicht den Abgleich mit `setRollenwerk` an `bambu.ts`, Ansichten holen `trayName`, `trayOrt`, `trayRest` und `amsName` aus `bambuRollen.ts`, der Store nimmt nur `druckstart.ts`.
 - Wiedererkannt wird an `Spool.bambuUid`: der Hash der Marke, sonst die Nummer in der Bibliothek. Von Hand angelegte Rollen gleichen Materials und gleicher Farbe werden übernommen statt verdoppelt, ihr Name bleibt.
 - Der Abgleich schreibt nur `Spool.tray`, nie den Lagerort (`Spool.location`). Der Rest folgt erst ab einem Prozentschritt Unterschied.
 - Nimmt ein laufender Druck der Werkstatt von einer Rolle, bleibt ihr Rest, bis sein Ergebnis gebucht ist (`imDruck`): Was der Drucker mitten im Druck meldet, enthält schon einen Teil davon. Auch „Rest angleichen“ am Fach wartet so lange.

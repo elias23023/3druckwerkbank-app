@@ -12,14 +12,15 @@
  * `tagessatz`      one sentence for the greeting: the next thing to do, in the evening what the day brought.
  * `alsNaechstes`   the card "Als Nächstes" of the phone's Start: what has a date within a week, of every kind.
  * `hake`, `aufMorgen`, `hakenHinweis`, `wartungHinweis`  what the task actions of the store do (toggleTask, postponeTask and
- *                  the words of their hints), reckoned here so the rules can be checked: a drying is not moved to tomorrow,
- *                  and a tick taken back gives the spool its earlier date.
+ *                  the words of their hints), reckoned without the store so the rules can be checked: a drying is not moved to
+ *                  tomorrow, and a tick taken back gives the spool its earlier date. They and `heuteErledigt` stand in
+ *                  src/lib/aufgabentat.ts (the store and the signs of the islands need them at the start) and are handed on here.
  * `spaetWort`      words of the surface that follow a rule.
  *
  * What has an hour stands on the band of the day (src/lib/tagesband.ts).
  */
-import type { Appointment, PrintJob, Project, Spool, Task, TaskKind } from '../types';
-import { genannt } from './rueckgaengig.ts';
+import type { Appointment, PrintJob, Project, Task, TaskKind } from '../types';
+import { heuteErledigt, mitternacht, ms } from './aufgabentat.ts';
 import type { wartungsTermine } from './tagwerk';   // (type only: the callers hand the list in, so this file runs without a bundler)
 
 /** maintenance that is due: what `wartungsTermine(devices, now, hours)` of src/lib/tagwerk.ts answers */
@@ -30,8 +31,6 @@ const datum = new Intl.DateTimeFormat('de-AT', { day: 'numeric', month: 'numeric
 const mitJahr = new Intl.DateTimeFormat('de-AT', { day: 'numeric', month: 'numeric', year: 'numeric' });
 /** "17.11."; with its year once the same day and month could be meant twice (more than eleven months ahead) */
 const tagwort = (at: number, now: Date) => (at >= new Date(now.getFullYear(), now.getMonth() + 11, now.getDate()).getTime() ? mitJahr : datum).format(at);
-const ms = (iso?: string) => { const t = iso ? new Date(iso).getTime() : NaN; return Number.isFinite(t) ? t : undefined; };
-const mitternacht = (now: Date, plus = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + plus).getTime();
 
 const KIND: Record<TaskKind, string> = { allgemein: 'Aufgabe', druck: 'Druck', wartung: 'Wartung', nacharbeit: 'Nacharbeit', einkauf: 'Einkauf', trocknung: 'Trocknung' };
 /** the kind of a task as a word of the surface (the stored values are lower-case keys) */
@@ -60,12 +59,6 @@ export function tagesAufgaben(tasks: readonly Task[], now: Date): Tagesaufgaben 
     .map(({ t, lage, at, wann }) => ({ t, lage, at, wann }));
   const ueber = zeilen.filter((z) => z.lage === 'ueber').length;
   return { zeilen, offen: zeilen.length, ueber, heute: ueber + zeilen.filter((z) => z.lage === 'heute').length };
-}
-
-/** ticked today, the latest first */
-export function heuteErledigt(tasks: readonly Task[], now: Date): Task[] {
-  const ab = mitternacht(now), bis = mitternacht(now, 1);
-  return tasks.filter((t) => { const at = ms(t.doneAt); return t.done && at !== undefined && at >= ab && at < bis; }).sort((a, b) => (ms(b.doneAt) ?? 0) - (ms(a.doneAt) ?? 0));
 }
 
 /** the local midnight of the day a project date names ("2026-11-22T00:00:00.000Z" is 22 Nov, wherever the browser stands) */
@@ -159,43 +152,8 @@ export function alsNaechstes(w: { prints: readonly PrintJob[]; appointments: rea
   return out.sort((a, b) => Math.max(a.at, t0) - Math.max(b.at, t0) || a.at - b.at);
 }
 
-/** A drying that names its spool: its `due` is the END OF THE DRYING (startDrying in src/store.ts; the material world reads it as such), not a date somebody chose. */
-export const istTrocknung = (t: Pick<Task, 'kind' | 'spoolId'>): boolean => t.kind === 'trocknung' && !!t.spoolId;
-/** "Auf morgen" is for tasks whose date is only a plan. Moving a drying would move the end of the drying on its spool. */
-export const verschiebbar = (t: Pick<Task, 'kind' | 'spoolId'>): boolean => !istTrocknung(t);
-/**
- * "Auf morgen": the task gets tomorrow 9:00. Answers THE SAME list when nothing moves (no such task, a drying), so the
- * store sets nothing and no hint "Auf morgen verschoben" appears (the undo compares references).
- */
-export function aufMorgen(tasks: Task[], tid: string, now: Date): Task[] {
-  const t = tasks.find((x) => x.id === tid); if (!t || !verschiebbar(t)) return tasks;
-  const d = new Date(now); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); const due = d.toISOString();
-  return tasks.map((x) => (x.id === tid ? { ...x, due } : x));
-}
-/**
- * The tick of a task and its way back. Ticking a drying notes it on its spool (lastDriedAt = the time of the tick, the same
- * stamp as doneAt) and keeps on the task what the spool said before (`driedBefore`, '' = never dried). Unticking gives the
- * spool that earlier value back, but only while the spool still carries this tick's stamp: a drying entered by hand
- * afterwards ("Trocknung erfasst") stays. `spools` is only in the answer when a spool changed.
- */
-export function hake(w: { tasks: Task[]; spools: Spool[] }, tid: string, at: string): { tasks: Task[]; spools?: Spool[] } {
-  const t = w.tasks.find((x) => x.id === tid); if (!t) return { tasks: w.tasks };
-  const sp = istTrocknung(t) ? w.spools.find((x) => x.id === t.spoolId) : undefined;
-  if (!t.done) {
-    const tasks = w.tasks.map((x) => (x.id === tid ? { ...x, done: true, skipped: false, doneAt: at, ...(sp ? { driedBefore: sp.lastDriedAt ?? '' } : {}) } : x));
-    return sp ? { tasks, spools: w.spools.map((x) => (x.id === sp.id ? { ...x, lastDriedAt: at } : x)) } : { tasks };
-  }
-  const tasks = w.tasks.map((x) => (x.id === tid ? { ...x, done: false, skipped: false, doneAt: undefined, driedBefore: undefined } : x));
-  const zurueck = !!sp && t.driedBefore !== undefined && !!t.doneAt && sp.lastDriedAt === t.doneAt;
-  return zurueck ? { tasks, spools: w.spools.map((x) => (x.id === sp.id ? { ...x, lastDriedAt: t.driedBefore || undefined } : x)) } : { tasks };
-}
-/** The hint after a tick: a drying names its spool ("ASA Weiß ist getrocknet"), every other task its title („Werkbank aufräumen“ erledigt), so several ticks in a row are told apart. */
-export function hakenHinweis(t: Pick<Task, 'kind' | 'spoolId' | 'title'> | undefined, spools: readonly Pick<Spool, 'id' | 'label'>[]): string {
-  const name = t && istTrocknung(t) ? spools.find((x) => x.id === t.spoolId)?.label?.trim() : undefined;
-  return name ? `${name} ist getrocknet` : `${genannt(t?.title, 'Aufgabe')} erledigt`;
-}
-/** The hint after a maintenance point was ticked: it names the point. */
-export const wartungHinweis = (title?: string): string => (title?.trim() ? `„${title.trim()}“ erledigt` : 'Wartung abgehakt');
+// the task actions of the store (`hake`, `aufMorgen`, their hints) and `heuteErledigt`: they stand in src/lib/aufgabentat.ts, where the start of the app takes them from
+export { heuteErledigt, istTrocknung, verschiebbar, aufMorgen, hake, hakenHinweis, wartungHinweis } from './aufgabentat.ts';
 
 /** "überfällig seit 3 Tagen": the words of `ansteht().wann` behind "überfällig" (only the first letter goes down, nouns keep theirs). */
 export const spaetWort = (wann: string): string => `überfällig ${wann.charAt(0).toLowerCase()}${wann.slice(1)}`;

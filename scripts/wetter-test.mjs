@@ -7,8 +7,16 @@ process.env.TZ = 'Europe/Vienna';
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 let n = 0; const ok = (name, fn) => { fn(); n++; };
 try {
-  const W = await vite.ssrLoadModule('/src/lib/weather.ts');
-  const L = await vite.ssrLoadModule('/src/lib/wetterlage.ts');
+  // What only the weather pages need stands in wetterrechnen.ts and wettersatz.ts (loaded with them, not before the first picture):
+  // W and L are both halves under one name, as the tests below were written.
+  const frueh = { W: await vite.ssrLoadModule('/src/lib/weather.ts'), L: await vite.ssrLoadModule('/src/lib/wetterlage.ts') }, spaet = { W: await vite.ssrLoadModule('/src/lib/wetterrechnen.ts'), L: await vite.ssrLoadModule('/src/lib/wettersatz.ts') };
+  const W = { ...frueh.W, ...spaet.W }, L = { ...frueh.L, ...spaet.L };
+  ok('the two halves of each file share no name, and the weather of now stays in the early one', () => {
+    assert.deepEqual(Object.keys(frueh.W).filter((k) => k in spaet.W), []);
+    assert.deepEqual(Object.keys(frueh.L).filter((k) => k in spaet.L), []);
+    assert.ok('jetztWerte' in frueh.L && 'jetztCode' in frueh.L && 'fetchWeather' in frueh.W && 'aufStand' in frueh.W);
+    assert.ok(!('weatherAlerts' in frueh.W) && !('wettersatz' in frueh.L), 'the hints and the sentence of the day are back in the main script');
+  });
   const pad = (x) => String(x).padStart(2, '0');
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
   const t0 = new Date('2026-11-13T00:00:00+01:00');   // a Friday

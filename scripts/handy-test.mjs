@@ -75,10 +75,12 @@ ok('Heute at the desk: the words of a task without a project open its device, as
     const b = bloecke(f), i = b.findIndex((x) => x.wann === weiter), oben = b[i], davor = b[i - 1], ohne = (r) => J([r[0].map((s) => s.replace(/^:where\(\.m-shell\) /, '')), r[1]]);
     ok(`${f}: the rules for the phone shell beyond 900 px stand once, right after those up to 900 px`, i > 0 && b.filter((x) => x.wann === weiter).length === 1 && davor.wann === unten, b.map((x) => x.wann));
     ok(`${f}: they say the same, and only inside the phone shell (no weight added)`, !!oben && oben.regeln.length > 0 && oben.regeln.every((r) => r[0].every((s) => s.startsWith(':where(.m-shell) '))) && J(oben.regeln.map(ohne)) === J(davor.regeln.map((r) => J(r))), oben?.regeln.length); }
-  // (every other stylesheet of the app: a block that ends at 900 px is a rule of the phone shell and needs its twin; the two of the year book have none yet)
+  // (every other stylesheet of the app: a block that ends at 900 px is a rule of the phone shell and needs its twin; head and picture of the year book have theirs)
   const alle = fs.readdirSync(new URL('../src/styles/', import.meta.url), { recursive: true }).map((f) => `styles/${String(f).replaceAll('\\', '/')}`).filter((f) => f.endsWith('.css')).sort();
   const allein = alle.flatMap((f) => { const b = bloecke(f); return b.filter((x, i) => x.wann.includes('(max-width: 900px)') && !x.wann.includes('(max-width: 1100px)') && b[i + 1]?.wann !== weiter).map((x) => `${f}: ${x.wann}`); });
-  ok('no other block of the app ends at 900 px without its twin (known without: head and picture of the year book)', J(allein) === J(['styles/runde/archiv.css: (min-width: 380px) and (max-width: 900px)', 'styles/runde/archiv.css: (max-width: 900px)']), allein);
+  ok('no other block of the app ends at 900 px without its twin', allein.length === 0, allein);
+  { const b = bloecke('styles/runde/archiv.css'), paare = b.map((x, i) => [x, b[i + 1]]).filter(([x]) => x.wann.includes('(max-width: 900px)')), ohne = (r) => J([r[0].map((s) => s.replace(/^:where\(\.m-shell\) /, '')), r[1]]);
+    ok('runde/archiv.css: head and picture of the year book say beyond 900 px what they say below, and only inside the phone shell', paare.length === 2 && paare.every(([unten, oben]) => oben?.wann === weiter && oben.regeln.length > 0 && oben.regeln.every((r) => r[0].every((s) => /^(:where\(\.m-shell\)|\.m-shell) /.test(s))) && J(oben.regeln.map(ohne)) === J(unten.regeln.map((r) => J(r)))), paare.map(([unten, oben]) => [unten.wann, oben?.wann])); }
   ok('the shell stays while a sheet or the search is open (turning a tablet loses nothing typed)', lies('App.tsx').includes('useHeld(useMedia(MOBILE_QUERY), !!sheet || commandOpen)')); }
 // (package „ersterdruck“) „Neu“ in a workshop without a printer or without a spool: no tile is locked, none leads nowhere
 { const neu = lies('mobile/NeuBogen.tsx');

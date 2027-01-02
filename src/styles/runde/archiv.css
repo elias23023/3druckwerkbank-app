@@ -119,8 +119,13 @@
 @media (max-width: 480px) { .m-shell .jahresfeld__zahlen { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; } }
 .m-shell .m-werk .werk__lehre > span { display: block; }
 @media (min-width: 380px) and (max-width: 900px) { .m-shell .sheet .jahrbuch__kopf { flex-wrap: nowrap; } .m-shell .sheet .jahrbuch__kopf .select { width: 88px; padding-inline: 12px 24px; } }
+/* (the phone shell beyond 900 px, a large tablet upright or a large phone sideways: its sheet is as wide as from 700 px up, so the
+   head says the same there; the same ranges as in boegen.css, see scripts/handy-test.mjs) */
+@media (min-width: 901px) and (orientation: portrait) and (max-width: 1100px), (min-width: 901px) and (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) { .m-shell .sheet .jahrbuch__kopf { flex-wrap: nowrap; } .m-shell .sheet .jahrbuch__kopf .select { width: 88px; padding-inline: 12px 24px; } }
 /* the picture is taller than the sheet of a phone: the way to save it stands above it */
 @media (max-width: 900px) { .jahresbild > canvas { height: auto; width: min(100%, 520px); } .jahresbild__taten { order: -1; } }
+/* (the same for the phone shell beyond 900 px, for that shell only and without added weight) */
+@media (min-width: 901px) and (orientation: portrait) and (max-width: 1100px), (min-width: 901px) and (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) { :where(.m-shell) .jahresbild > canvas { height: auto; width: min(100%, 520px); } :where(.m-shell) .jahresbild__taten { order: -1; } }
 .stage .sheet .jahrbuch__aktionen { padding-inline: 10px; }
 
 /* ---- Album ---- (Runde 5, src/forms/BerichtSheet.tsx) the report of a finished piece as a page one is proud of: the picture over

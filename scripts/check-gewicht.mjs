@@ -39,6 +39,6 @@ if (over.length) {
   for (const [k, name, n] of over) console.error(`check-gewicht: ${name} wiegt ${de(n)} kB, erlaubt sind ${GRENZEN[k]}.`);
   console.error(over.some(([k]) => k === 'stil')
     ? 'Was tun: im Stylesheet Regeln löschen, deren Klasse in src niemand mehr nennt (eine zweite Datei hilft nicht, docs/regeln/look.md).'
-    : 'Was tun: nachsehen, welcher neue Import in einer frühen Datei (App, Hülle, Startwelt, Store) das Gewicht bringt, und ihn als Teil nach src/ui/Lazy.tsx verlegen. Die Grenze in scripts/check-gewicht.mjs nur heben, wenn es beim Start wirklich gebraucht wird.');
+    : 'Was tun: nachsehen, welcher neue Import in einer frühen Datei (App, Hülle, Startwelt, Store) das Gewicht bringt, und ihn als Teil nach src/ui/Lazy.tsx verlegen. Für das Hauptskript nennt `node scripts/gewicht-wer.mjs` die Dateien, von denen der Start nur ein Stück braucht, und wer sie holt. Die Grenze in scripts/check-gewicht.mjs nur heben, wenn es beim Start wirklich gebraucht wird.');
   process.exit(1);
 }

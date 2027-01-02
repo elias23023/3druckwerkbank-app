@@ -2,7 +2,7 @@ import type { Device, EnergyEntry, PrintJob, Settings, Spool, Task, WeatherHour 
 import { druckplan } from './druckplan';
 import type { Lauf } from './tagwerk';
 import { fmtTime } from './format';
-import { pvKw, tagWort } from './weather';
+import { pvKw, tagWort } from './wetterrechnen';
 
 const minute = 60_000;
 const hour = 60 * minute;

@@ -9,7 +9,8 @@
  * Beim ersten Abgleich der persönlichen Werkstatt mit Daten auf beiden Seiten entscheidet der Nutzer.
  */
 import { useSyncExternalStore } from 'react';
-import { loadBambu, setLeseRolle } from './bambu';
+import { loadBambu, setLeseRolle, setRollenwerk } from './bambu';
+import { rollenAbgleich, bibliothekAbgleich } from './bambuRollen';
 import { abgleichBeleg, fensterRegeln, useStore, flushStore, storeStands, storeWriteFailed, suggestedProgress } from '../store';
 import type { PersistedState, PrintJob, Project } from '../types';
 import { rollenVon } from './druckteile.ts';
@@ -48,6 +49,7 @@ export interface LiveState {
 
 let live: LiveState = { on: false, workshops: [], activeId: null, role: null, members: [], invites: [], online: false, rejected: [], waiting: 0 };
 setLeseRolle(() => live.role === 'reader');
+setRollenwerk({ rollenAbgleich, bibliothekAbgleich });   // (bambu.ts stands in the main script and does not bring the reckoning of the spools itself)
 const subs = new Set<() => void>();
 const setLive = (p: Partial<LiveState>) => { live = { ...live, ...p }; subs.forEach((l) => l()); };
 export function useLive(): LiveState { return useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l); }, () => live); }

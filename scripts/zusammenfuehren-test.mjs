@@ -145,6 +145,15 @@ ok('gleicher Inhalt, egal in welcher Reihenfolge der Schlüssel');
   assert.equal(fieldWords(['name', 'unbekannt']), 'Name und einem weiteren Feld');
   assert.equal(fieldWords(['x']), 'einem Feld'); assert.equal(fieldWords(['x', 'y', 'z']), '3 Feldern');
   assert.equal(fieldWords(['remainingGrams', 'initialGrams']), 'Gewicht'); // two fields with one name are named once
+  // one word for one thing (docs/regeln/oberflaeche.md, „Wörter“): the log of a project is its „Tagebuch“, the account is „abgeglichen“
+  assert.equal(fieldWords(['history']), 'Tagebuch'); assert.equal(fieldWords(['name', 'history']), 'Name und Tagebuch');
+  {
+    const fs = await import('node:fs'), wurzel = new URL('../src/', import.meta.url), ohneKommentar = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;{}(),])\/\/[^\n]*/g, '$1');
+    const sagt = fs.readdirSync(wurzel, { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).filter((f) => /\.tsx?$/.test(f) && !f.startsWith('wasser/'))
+      .filter((f) => /synchronis/i.test(ohneKommentar(fs.readFileSync(new URL(f, wurzel), 'utf8')).replace(/'konto anmelden login google sync synchronisation [^']*'/, '')));   // (the search still finds the account under the old word)
+    assert.deepEqual(sagt, [], `„synchronisiert“ statt „abgeglichen“ in: ${sagt.join(', ')}`);
+    assert.match(fs.readFileSync(new URL('lib/workspace.ts', wurzel), 'utf8'), /Wird mit deinem Konto abgeglichen, sobald du angemeldet bist\./);
+  }
   assert.equal(entryWords('projects', { name: ' Gartenhaus ' }), '„Gartenhaus“');
   assert.equal(entryWords('tasks', { title: 'Schleifen' }), '„Schleifen“');
   assert.equal(entryWords('spools', { label: '' }), 'eine Rolle'); assert.equal(entryWords('x', null), 'einen Eintrag');

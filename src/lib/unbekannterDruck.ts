@@ -11,11 +11,12 @@
 import type { Device, PrintJob, PrintPart, Spool } from '../types';
 import type { BambuDevice, BambuJob, BambuTray } from './bambu';
 import { auftraegeVon, mitAuftraegen } from './druckgrund.ts';
-import { mitTeilen, teileAusAuftrag, teileVon } from './druckteile.ts';
+import { mitTeilen, teileAusAuftrag } from './druckteile.ts';
 import { trayOrt } from './bambuRollen.ts';
 import { fmtGrams, fold, klarname, ohneEndung, tagUhr } from './format.ts';
 import { kurzeDauer, laeufe } from './tagwerk.ts';
-import { zuLang } from './zahl.ts';
+import { zuLang } from './druckkern.ts';
+import { ab } from './druckstart.ts';
 
 const MIN = 60_000, STUNDE = 60 * MIN;
 const ms = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isFinite(t) ? t : undefined; };
@@ -108,11 +109,10 @@ export function passendePlaene(g: Pick<Meldedruck, 'name' | 'printerId'>, prints
 export const planwort = (p: Pick<PrintJob, 'name' | 'projectId'>): string => `${fold(p.name.trim())}|${p.projectId ?? ''}`;
 
 // ---- "Nicht fragen", for one person and one print ----
-export const STUMM_HOECHSTENS = 20;
+// (how many marks stay and how foreign marks are read: src/lib/druckstart.ts, where the store takes it from)
+export { STUMM_HOECHSTENS, stummLesen, geplantGestartet } from './druckstart.ts';
 /** The mark of a print that is not asked for any more: "number,number|file|when" (no name in it: it lies with the settings). */
 export const stummMarke = (g: Meldedruck, now: number): string => [g.nummern.join(','), kurz(`${g.printerId}|${g.name ?? ''}`), now.toString(36)].join('|');
-/** Foreign data: the marks that are marks, the newest ones. */
-export function stummLesen(v: unknown): string[] | undefined { const l = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length <= 200 && /^[^|]*\|[a-z0-9]+\|[a-z0-9]+$/.test(x)).slice(-STUMM_HOECHSTENS) : []; return l.length ? l : undefined; }
 export function istStumm(g: Meldedruck, marken: readonly string[] | undefined, now: number): boolean {
   return (marken ?? []).some((m) => {
     const [nr, datei, wann] = m.split('|'), n = nr ? nr.split(',') : [], at = parseInt(wann, 36);
@@ -147,16 +147,11 @@ export function druckId(g: Meldedruck, prints: readonly PrintJob[]): string {
   const h = `pr-d${kurz(`${g.printerId}|${g.name ?? ''}|${fest === undefined ? '' : Math.round(fest / MIN)}`)}`; if (fest !== undefined) return h;
   let n = 1; while (prints.some((p) => p.id === `${h}-${n}`)) n += 1; return `${h}-${n}`;
 }
-const ab = (g: Meldedruck, now: number) => new Date(Math.min(g.start ?? now, now)).toISOString();
 /** The running print as it is entered: `planAndStart(eintrag.plan, eintrag.start, eintrag.id)`. */
 export function eintrag(g: Meldedruck, prints: readonly PrintJob[], now: number, projekt?: { projectId: string; versionId?: string }): { id: string; start: string; plan: Omit<PrintJob, 'id' | 'status' | 'queueOrder'> } {
   return { id: druckId(g, prints), start: ab(g, now), plan: { ...(projekt ?? {}), printerId: g.printerId, name: g.name ?? 'Druck', kind: 'final', estimatedMinutes: g.minuten, ...mitTeilen(g.teile), notes: mitAuftraegen({}, g.nummern) } };
 }
-/** The planned print, started as the printer says. Its name, project and spools are what somebody planned and stay; grams only where the plan has none. */
-export function geplantGestartet(p: PrintJob, g: Meldedruck, now: number): PrintJob {
-  const leer = !teileVon(p).some((x) => x.grams > 0), rolle = leer && !g.teile.some((x) => x.spoolId) ? p.spoolId : undefined;
-  return { ...p, ...(leer && g.gramm ? mitTeilen(rolle && g.teile.length === 1 ? [{ spoolId: rolle, grams: g.teile[0].grams }] : g.teile) : {}), status: 'läuft', printerId: g.printerId, startedAt: ab(g, now), estimatedMinutes: g.minuten, waitReason: undefined, notes: mitAuftraegen(p, g.nummern) };
-}
+// (the planned print, started as the printer says: `geplantGestartet`, src/lib/druckstart.ts)
 
 /** "P1S druckt „Kabelclip v2“." */
 export const satz = (g: Meldedruck): string => (g.name ? `${g.drucker} druckt „${g.name}“.` : `${g.drucker} druckt etwas, das hier nicht eingetragen ist.`);

@@ -19,7 +19,8 @@ const PORT = Number(arg('port', 3161)), MODULES = path.resolve(arg('module', pat
 const DB = 'wb_mail' + (Number(arg('port', 3161)) === 3161 ? '' : '_' + arg('port', '')), SITE = 'https://werkbank.example';
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-mail-')); fs.chmodSync(T, 0o700);
 const geheim = () => crypto.randomBytes(12).toString('base64url') + 'aA1!';
-const sql = (s) => execFileSync('mariadb', ['-uroot', '-N', '-e', s, ...(s.startsWith('DROP DATABASE') || s.includes('CREATE DATABASE') ? [] : [DB])]).toString().trim();
+/** quiet: a statement that is meant to be refused; what `mariadb` says about it ("ERROR 1062 ...") stays out of the log, where it read like the cause of a real failure */
+const sql = (s, quiet = false) => execFileSync('mariadb', ['-uroot', '-N', '-e', s, ...(s.startsWith('DROP DATABASE') || s.includes('CREATE DATABASE') ? [] : [DB])], quiet ? { stdio: ['pipe', 'pipe', 'ignore'] } : undefined).toString().trim();
 let bad = 0, n = 0; const ok = (what, cond, info = '') => { n++; if (!cond) bad++; console.log(`${cond ? 'OK  ' : 'FAIL'} ${what}${cond ? '' : '  ' + String(info).slice(0, 300)}`); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -69,7 +70,9 @@ function start(port, extra = {}) {
   const env = { PATH: process.env.PATH, HOME: T, PORT: String(port), DB_HOST: '127.0.0.1', DB_NAME: DB, DB_USER: DB, DB_PASS: dbPass, APP_SECRET: appSecret, BASE_URL: SITE, FILES_DIR: path.join(T, 'files'), SMTP_HOST: '127.0.0.1', SMTP_PORT: String(SMTP_PORT), SMTP_USER: 'no-reply@werkbank.example', SMTP_PASS: 'x', MAIL_FROM: 'no-reply@werkbank.example', WERKBANK_CONTACT: 'frag bei der Werkstattleitung', ...extra };
   const kid = spawn(process.execPath, ['index.js'], { cwd: path.join(T, 'app'), env, stdio: ['ignore', log, log] }); kids.push(kid); return kid;
 }
-const ende = (code) => { for (const k of kids) k.kill(); smtp.close(); try { sql(`DROP DATABASE IF EXISTS ${DB}`); } catch { /* gone */ } fs.rmSync(T, { recursive: true, force: true }); process.exit(code); };
+/** after a failure: the end of what each server wrote, before its folder goes (on GitHub nothing else is left of it; the accounts and passwords in there are made up for this run) */
+const zeigeLogs = () => { try { for (const f of fs.readdirSync(T).filter((x) => /^server-\d+\.log$/.test(x)).sort()) { const z = fs.readFileSync(path.join(T, f), 'utf8').trimEnd().split('\n').slice(-40); if (z.join('').trim()) console.log(`---- ${f}, last ${z.length} line${z.length === 1 ? '' : 's'} ----\n${z.join('\n')}`); } } catch { /* no folder, nothing to show */ } };
+const ende = (code) => { for (const k of kids) k.kill(); smtp.close(); try { sql(`DROP DATABASE IF EXISTS ${DB}`); } catch { /* gone */ } if (code) zeigeLogs(); fs.rmSync(T, { recursive: true, force: true }); process.exit(code); };
 process.on('SIGINT', () => ende(1)); process.on('uncaughtException', (e) => { console.error(e); ende(1); });
 const bereit = async (port) => { for (let i = 0; i < 60; i++) { try { const h = await (await fetch(`http://localhost:${port}/api/health`)).json(); if (h.mail && h.db && h.bereit) return h; } catch { /* not up yet */ } await wait(250); } console.error(fs.readFileSync(path.join(T, `server-${port}.log`), 'utf8').slice(-1500)); throw new Error(`no server with mail on port ${port}`); };
 async function ruf(port, was, body, { cookie = '', kopf = {} } = {}) {

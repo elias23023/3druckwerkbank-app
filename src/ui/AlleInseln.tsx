@@ -10,11 +10,10 @@ import { navigate } from '../router';
 import { fmtDate, mehr } from '../lib/format';
 import { useNow } from '../lib/time';
 import { archiveReports } from '../lib/jahrbuch';
-import { archivHeu, falte, findet, passt, projektZustand, sortiere, type Ordnung, type Zustand } from '../lib/projektreihe';
+import { archivHeu, archivStoff, falte, findet, passt, projektZustand, sortiere, type Ordnung, type Zustand } from '../lib/projektreihe';
 import { useProjektFilter } from '../lib/projektfilter';
 import { useBambu } from '../lib/bambu';
 import { laeufe } from '../lib/tagwerk';
-import { materialVon } from '../lib/druckteile.ts';
 
 const REIHE: { v: Ordnung; l: string }[] = [{ v: 'reihe', l: 'Reihe' }, { v: 'neu', l: 'Zuletzt geändert' }, { v: 'name', l: 'Name' }, { v: 'station', l: 'Station' }];
 const ARCHIV: { v: Ordnung; l: string }[] = [{ v: 'reihe', l: 'Zuletzt abgeschlossen' }, { v: 'name', l: 'Name' }];
@@ -37,10 +36,9 @@ export function AlleInselnSheet({ archiv }: { archiv?: boolean }) {
   const grid = useRef<HTMLDivElement>(null);
   const all = useMemo(() => (archiv ? archivedProjects(projects).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')) : activeProjects(projects)), [projects, archiv]);
   const byProject = useMemo(() => archiveReports({ projects: all, reports }), [all, reports]);
-  const heu = useMemo(() => new Map(all.map((p) => {
-    const mine = prints.filter((x) => x.projectId === p.id);
-    return [p.id, archivHeu(p, byProject.get(p.id), mine.flatMap((x) => materialVon(x, spools)), mine.map((x) => devices.find((d) => d.id === x.printerId)?.name ?? '')) + ' ' + falte(p.stage)];   // (folded like the rest: "Qualität" was the one station nobody could type)
-  })), [all, prints, spools, devices, byProject]);
+  // materials and printers of a project, from its prints: the one reckoning of the archive and its phone page (archivStoff)
+  const von = useMemo(() => archivStoff(all, prints, spools, devices), [all, prints, spools, devices]);
+  const heu = useMemo(() => new Map(all.map((p) => [p.id, archivHeu(p, byProject.get(p.id), von.get(p.id)?.mat ?? [], von.get(p.id)?.dev ?? []) + ' ' + falte(p.stage)])), [all, byProject, von]);   // (the station folded like the rest: "Qualität" was the one station nobody could type)
   const list = useMemo(() => sortiere(all.filter((p) => !q.trim() || findet(heu.get(p.id) ?? '', q)), wie), [all, heu, q, wie]);
 
   const pick = (p: Project) => {

@@ -1,7 +1,8 @@
 // No server, weather request or stored workshop. Load the app's TypeScript graph in memory.
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
-import { dryWindow, todayDaily } from '../src/lib/weather.ts';
+import { todayDaily } from '../src/lib/weather.ts';
+import { dryWindow } from '../src/lib/wetterrechnen.ts';   // (loaded by node itself, like weather.ts: its imports name their ending)
 import { seasonOf } from '../src/lib/season.ts';
 
 const now = new Date('2026-12-17T10:00:00Z');
@@ -41,6 +42,16 @@ try {
   assert.deepEqual(fehlmengen(projects, [{...pla,reservedGrams:20},petg]), []);
   assert.equal(fehlmengen(projects, [{...pla,reservedGrams:120}])[0].missing, 80);
   console.log('OK Materialfilter, Rollenwechsel, Sortierung und Fehlmengen aktiver Projekte mit Reservierungen');
+
+  // The search answers what is short in the words of the shopping rows (bedarfGrund, src/lib/einkauf.ts): one gram "fehlt", more "fehlen".
+  { const { antworten } = await vite.ssrLoadModule('/src/lib/suchfragen.ts'), { makeSeed } = await vite.ssrLoadModule('/src/seed.ts');
+    const jetzt = new Date('2026-11-13T12:40:00+01:00'), w = makeSeed(jetzt);
+    const welt = (grams) => ({ ...w, appointments: [], shopping: [], prints: [], spools: [{ ...w.spools.find((s) => s.material === 'PETG'), id: 'sg', label: 'PETG Grün', colorHex: '#0a0', remainingGrams: 200, reservedGrams: 0 }],
+      projects: [{ ...w.projects[0], id: 'pg', archivedAt: undefined, deletedAt: undefined, requiredSpools: [{ spoolId: 'sg', grams }] }] });
+    const kauf = (grams) => antworten(welt(grams), 'was muss ich kaufen', jetzt.getTime())[0]?.subtitle;
+    assert.equal(kauf(201), 'PETG Grün, 1 g fehlt');
+    assert.equal(kauf(800), 'PETG Grün, 600 g fehlen');
+    console.log('OK Suche: ein Gramm fehlt, mehrere fehlen'); }
 
   // Which spools dry right now: only an open drying that names its spool, the first one of a spool.
   const { trocknende } = await vite.ssrLoadModule('/src/lib/material.ts');

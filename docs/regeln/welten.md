@@ -24,7 +24,7 @@ Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/l
 - Keine Null, wo nichts gezählt ist: Betriebsstunden eines Geräts nur aus `stundenFeld`, der Bestand im Bogen „Werkstatt wählen“ nur aus `bestand`. Eine Werkstatt ohne einen Eintrag sagt dort „Noch leer.“, die offene wie die gespeicherte andere (`peekWorkspace`, `src/lib/workspace.ts`).
 
 ## Heute
-- Aufgaben in der Reihenfolge des Tages: `tagesAufgaben` (`src/lib/heuteplan.ts`: überfällig, heute nach Uhrzeit, ohne Termin, später). Sechs Zeilen, dann „n weitere“. Der Haken merkt sich seine Zeit (`Task.doneAt`), „Heute erledigt“ nimmt ihn zurück; bei einer Trocknung bekommt die Rolle ihr früheres Datum wieder (`hake`). Gezeigt werden nur `currentTasks` (ohne archivierte und gelöschte Projekte).
+- Aufgaben in der Reihenfolge des Tages: `tagesAufgaben` (`src/lib/heuteplan.ts`: überfällig, heute nach Uhrzeit, ohne Termin, später). Sechs Zeilen, dann „n weitere“. Der Haken merkt sich seine Zeit (`Task.doneAt`), „Heute erledigt“ nimmt ihn zurück; bei einer Trocknung bekommt die Rolle ihr früheres Datum wieder (`hake`, `src/lib/aufgabentat.ts`: was der Store beim Start braucht, steht dort, nicht in `heuteplan.ts`). Gezeigt werden nur `currentTasks` (ohne archivierte und gelöschte Projekte).
 - „Auf morgen“ (`postponeTask`) verschiebt nie eine Trocknung: Ihr `due` ist das Ende der Trocknung.
 - „Dein Tag“ ist ein Band vom Jetzt bis in die Nacht: `src/lib/tagesband.ts`, `src/ui/Tagesband.tsx`, Klassen `.tb-…`. `.tb` allein gehört dem Sonnenweg der Tageskarte. Material steht dort nur, wenn ein wartender Druck deshalb nicht starten kann.
 - Sind alle heutigen Aufgaben erledigt, leuchtet die Hütte bis Mitternacht (`tagGeschafft`). Von Sonntag 18 Uhr bis Montag Mittag erzählt „Tagwerk“ die Woche (`erzaehlteWoche`).
@@ -75,14 +75,15 @@ Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/l
 
 ## Wetter
 - **Nie `weather.data.current` lesen:** `jetztWerte(data, now)` und `jetztCode(data, now)` (`src/lib/wetterlage.ts`). Ist die Vorhersage zu alt, sagt die App das.
+- `src/lib/weather.ts` und `src/lib/wetterlage.ts` gehören zum Hauptskript: Abruf, Ort, Code und das Wetter von jetzt. Was nur die Wetterseiten rechnen und sagen (Ortssuche, Arbeit draußen, Taupunkt, Hinweise, Diagramme, Satz des Tages), steht in `src/lib/wetterrechnen.ts` und `src/lib/wettersatz.ts` und lädt erst mit ihnen. Die beiden frühen Dateien importieren von dort nichts (`node scripts/erstes-bild-test.mjs`).
 - **Zeiten von Open-Meteo gehen immer durch `nachUhr()`** (`src/lib/weather.ts`): Eine Antwort kennt nur einen festen Zeitversatz.
 - Regen, Regenrisiko, Strahlung und Böen gelten bei Open-Meteo für die Stunde davor. `readHourly` legt sie auf ihre Stunde.
 - Neue Felder der Anfrage: in `types.ts` optional, `WEATHER_FIELDS` erhöhen **und** `aufStand()` beibringen, den vorigen Stand umzurechnen.
 - Ohne Ort gibt es kein Wetter: vorher `hasPlace(settings.location)` fragen, Bausteine `KeinOrt` und `OrtKnopf`, Bogen `ort`. Ein Ort ändert sich nur über `setLocation` (leert das alte Wetter), gesucht wird mit `searchPlaces`. Nie einen Ort fest im Text nennen.
 - Der Abruf der Vorhersage hat eine eigene Frist (`WETTER_FRIST_MS`, 20 Sekunden, bis zum Ende der Antwort): Danach steht „der Wetterdienst antwortet nicht“, die alte Vorhersage bleibt, und der nächste Versuch wartet wie nach jedem Fehlversuch. Ein Abbruch durch den Aufrufer bleibt ein `AbortError`.
-- Was bei „Mein Standort“ schiefging, sagt `standortSatz()` (`src/lib/weather.ts`) nach dem Code des Browsers. Jede Meldung der Ortswahl nennt den nächsten Schritt.
-- „Für die Werkstatt“: drei Antworten nur aus `src/lib/werkstattwetter.ts`. Die Schwellen sind Faustregeln der App und stehen so da: Jede Schwelle von `DRAUSSEN` (auch Regenrisiko und Böen) steht im Text der Regel. `draussenGrund()` ist die eine Regel für draußen, `dryWindow` braucht die Tage der Vorhersage. Regen und Schnee sagt überall `regenAussicht`.
-- Schnee heißt nie Regen: Was Schnee ist, sagt nur `schneit()` (`src/lib/weather.ts`), das Wort eines nassen Stücks `nassWort()` (`src/lib/wetterlage.ts`). Was fällt oder kommt, nennt eine Ansicht nie selbst „Regen“.
+- Was bei „Mein Standort“ schiefging, sagt `standortSatz()` (`src/lib/wetterrechnen.ts`) nach dem Code des Browsers. Jede Meldung der Ortswahl nennt den nächsten Schritt.
+- „Für die Werkstatt“: drei Antworten nur aus `src/lib/werkstattwetter.ts`. Die Schwellen sind Faustregeln der App und stehen so da: Jede Schwelle von `DRAUSSEN` (auch Regenrisiko und Böen) steht im Text der Regel und in der sichtbaren Zeile „Faustregeln“, beide aus `DRAUSSEN_REGEL`. `draussenGrund()` ist die eine Regel für draußen, `dryWindow` braucht die Tage der Vorhersage. Regen und Schnee sagt überall `regenAussicht`.
+- Schnee heißt nie Regen: Was Schnee ist, sagt nur `schneit()` (`src/lib/weather.ts`), das Wort eines nassen Stücks `nassWort()` (`src/lib/wettersatz.ts`). Was fällt oder kommt, nennt eine Ansicht nie selbst „Regen“.
 - Hinweise (`weatherAlerts`): Frost, Hitze und UV nennen für heute nur die Stunden, die noch kommen; die folgenden Tage ihre Tageswerte. Starker Niederschlag beginnt mit seiner ersten nassen Stunde und heißt nach dem, was fällt: „Starkregen“ nur, wenn es auch im nassen Stück danach nicht schneit.
 - Diagramme sind Inline-SVG ohne Bibliothek (`src/ui/WetterDiagramme.tsx`). Je Feld eine Achse, nie zwei Skalen. Jedes Diagramm hat einen Zustand ohne seine Werte.
 - Solarplan: Er empfiehlt nur, er steuert nichts.
@@ -92,7 +93,7 @@ Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/l
 - Werkschau: `src/ui/Werkschau.tsx`, `src/lib/werkschau.ts`. Gezählt wird überall wie im Jahrbuch: jeder Druck, der im Jahr geendet hat.
 - Von welchem Jahr das Archiv spricht, entscheidet allein `buchJahr` (`src/lib/jahresbild.ts`). Der Januar gehört dem alten Jahr.
 - „… davon in diesem Jahr“ im Kopf des Archivs und in der Suche schreibt `fertigWann()` (`src/lib/weltsatz.ts`). Hat das laufende Jahr noch kein fertiges Projekt, nennt es das Jahr davor („… davon im letzten Jahr“).
-- Material und Drucker eines fertigen Projekts rechnet `archivStoff()` (`src/lib/projektreihe.ts`) aus seinen Drucken: für Suche und Auswahlfelder im Archiv am Schreibtisch und für die Suche im Archiv am Handy. „Ganzes Archiv“ (`src/ui/AlleInseln.tsx`) rechnet noch selbst.
+- Material und Drucker eines fertigen Projekts rechnet `archivStoff()` (`src/lib/projektreihe.ts`) aus seinen Drucken: für Suche und Auswahlfelder im Archiv am Schreibtisch, für die Suche im Archiv am Handy und für die Suche in „Alle Inseln“ und „Ganzes Archiv“ (`src/ui/AlleInseln.tsx`).
 - Der Satz am Start kündigt das Jahresbild vom 27. Dezember bis 6. Jänner an, bis das Buch dieses Jahres in diesen Tagen auf dem Gerät offen war. Nur dann merkt sich das Gerät das Jahr (`merktBild`, `src/lib/startsatz.ts`); das Buch eines anderen Jahres oder an einem anderen Tag merkt nichts. Ein Merker für ein Jahr, dessen Rückblick noch nicht begonnen hat, zählt am Start nicht und wird dort gelöscht (`merkerGilt`).
 - Der Bericht eines Projekts ist ein Album (`src/forms/BerichtSheet.tsx`, `src/lib/album.ts`), geprüft mit `album.mjs`. Das Jahresbild zeichnet der Browser (2160×2700).
 - Zurückholen: `reopenProject`, mit „Rückgängig“.
