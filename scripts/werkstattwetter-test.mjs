@@ -7,6 +7,7 @@ const vite = await createServer({ configFile: false, server: { middlewareMode: t
 let n = 0; const ok = (name, fn) => { try { fn(); } catch (e) { e.message = `${name}: ${e.message}`; throw e; } n++; };
 try {
   const F = await vite.ssrLoadModule('/src/lib/werkstattwetter.ts');
+  const W = await vite.ssrLoadModule('/src/lib/weather.ts');
   const pad = (x) => String(x).padStart(2, '0');
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
   const t0 = new Date('2026-11-13T00:00:00+01:00');   // a Friday
@@ -94,6 +95,14 @@ try {
     assert.equal(F.draussenAntwort(nach15, at(12), days().map((d) => ({ ...d, sunset: `${d.date}T17:00` }))).antwort, 'Heute 14–17 Uhr');
     const nebel = F.draussenAntwort(hours(() => ({ code: 45, humidity: undefined })), at(8), days()); assert.deepEqual([nebel.antwort, nebel.detail], ['Kein Fenster in Sicht', 'Bis Do meist zu feucht'], 'fog is damp, humidity or not');
     assert.match(F.draussenAntwort([], at(8)).detail, /reicht nicht/);
+    // every limit that can say "zu nass" or "zu windig" stands in the rule: the rain risk at 0 mm and the gusts too
+    const stunde = hours()[12], grund = (f) => W.draussenGrund({ ...stunde, ...f });
+    assert.deepEqual([grund({}), grund({ gust: 34 }), grund({ gust: 35 }), grund({ precipProb: 24 }), grund({ precipProb: 25 }), grund({ gust: undefined })], [[], [], ['wind'], [], ['regen'], []]);
+    assert.deepEqual([W.DRAUSSEN.boee, W.DRAUSSEN.risk, W.DRAUSSEN.wind], [35, 25, 15], 'no limit moved');
+    const boeen = F.draussenAntwort(hours(() => ({ wind: 10, gust: 36 })), at(8), days()), risiko = F.draussenAntwort(hours(() => ({ precipProb: 26 })), at(8), days());
+    assert.deepEqual([boeen.detail, risiko.detail], ['Bis Do meist zu windig', 'Bis Do meist zu nass']);
+    assert.equal(boeen.regel, 'Mindestens 3 Stunden bei Tageslicht: kein Regen (Risiko unter 25 %), ab 8 °C, höchstens 85 % Luftfeuchte, Wind unter 15 km/h, Böen unter 35 km/h. Was dein Lack verlangt, steht auf der Dose.');
+    assert.equal(a.regel, boeen.regel, 'the same rule with and without a window');
   });
 
   // ---- the band of the sky

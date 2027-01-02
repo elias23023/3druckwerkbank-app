@@ -186,3 +186,9 @@ button.heute-termin__text:hover { text-decoration: underline; text-underline-off
   .termin-tage .pill, .termin-zeit > .pill { min-height: 40px; }
   .termin-taten > .btn { min-height: 40px; }
 }
+/* (the phone shell beyond 900 px, see "shared mobile rules" in global.css: the same rules, for that shell only) */
+@media (min-width: 901px) and (orientation: portrait) and (max-width: 1100px), (min-width: 901px) and (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) {
+  :where(.m-shell) .termin-wann { grid-template-columns: 1fr; }
+  :where(.m-shell) .termin-tage .pill, :where(.m-shell) .termin-zeit > .pill { min-height: 40px; }
+  :where(.m-shell) .termin-taten > .btn { min-height: 40px; }
+}

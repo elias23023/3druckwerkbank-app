@@ -144,7 +144,7 @@ export function hindernis(hourly: WeatherHour[], now: Date, tage: readonly Weath
 }
 export function draussenAntwort(hourly: WeatherHour[], now: Date, tage: readonly WeatherDay[] = []): Antwort {
   const kopf = { id: 'draussen' as const, frage: 'Draußen lackieren & kleben',
-    regel: `Mindestens 3 Stunden bei Tageslicht: kein Regen, ab ${DRAUSSEN.temp} °C, höchstens ${DRAUSSEN.humidity} % Luftfeuchte, Wind unter ${DRAUSSEN.wind} km/h. Was dein Lack verlangt, steht auf der Dose.` };
+    regel: `Mindestens 3 Stunden bei Tageslicht: kein Regen (Risiko unter ${DRAUSSEN.risk} %), ab ${DRAUSSEN.temp} °C, höchstens ${DRAUSSEN.humidity} % Luftfeuchte, Wind unter ${DRAUSSEN.wind} km/h, Böen unter ${DRAUSSEN.boee} km/h. Was dein Lack verlangt, steht auf der Dose.` };
   const w = dryWindow(hourly, 3, now, tage);
   if (!w) {
     const g = hindernis(hourly, now, tage); const ende = hourly[hourly.length - 1];
@@ -163,7 +163,6 @@ export interface HimmelNass { t: number; mm: number; schnee: boolean }
 const MIN = 60_000;
 /** How far the twilight reaches from sunrise or sunset into the night and into the day (minutes). */
 const DAEMMER = { nacht: 40, tag: 50 };
-const SCHNEE = new Set([71, 73, 75, 77, 85, 86]);
 /**
  * The sky over the hours of a diagram, half an hour more on both sides, as points of pure colour in the order of time:
  * night, the low sun at sunrise and sunset, day, each with the cloud cover (0 to 1). A day whose sunrise or sunset is
@@ -192,7 +191,7 @@ export function himmel(stunden: WeatherHour[], tage: WeatherDay[]): HimmelPunkt[
   return [...punkte].sort((a, b) => a[0] - b[0]).filter(([t]) => t >= von - 2 * HOUR && t <= bis + 2 * HOUR).map(([t, licht]) => ({ t, licht, wolken: wolken(t) }));
 }
 /** The wet hours (the same rule as everywhere: from 0,1 mm at a risk of 30 %), each at the middle of its hour. */
-export const nasseStunden = (stunden: WeatherHour[]): HimmelNass[] => stunden.filter(nass).map((h) => ({ t: new Date(h.time).getTime() + 30 * MIN, mm: h.precip, schnee: SCHNEE.has(h.code) }));
+export const nasseStunden = (stunden: WeatherHour[]): HimmelNass[] => stunden.filter(nass).map((h) => ({ t: new Date(h.time).getTime() + 30 * MIN, mm: h.precip, schnee: schneit(h) }));
 /** The colour of a point: the look's sky colours (--hb-*, bogenglas.css), dimmed towards the grey of a cloudy day or night. */
 export function himmelFarbe({ licht, wolken }: Pick<HimmelPunkt, 'licht' | 'wolken'>): string {
   if (licht === 'ohne') return 'var(--hb-ohne, #8296a8)';

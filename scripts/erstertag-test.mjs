@@ -1,6 +1,8 @@
 // node scripts/erstertag-test.mjs   the first day as pure reckoning (src/lib/erstertag.ts), without a browser: what the welcome
-// says about the account, the account's line in the card „Erste Schritte“, and where that card stands.
-const { ersterDruckFrisch, ersterDruckProjekt, kontoHinweis, kontoSatz, kontoZeile, schritteStand } = await import('../src/lib/erstertag.ts');
+// says about the account, the account's line in the card „Erste Schritte“, where that card stands and how it counts, when it
+// waits for the workshop of the account, what a workshop without an entry says of itself (open or stored), and the hours of a
+// device that nobody has counted yet.
+const { bestand, ersterDruckFrisch, ersterDruckProjekt, kommtNoch, kontoHinweis, kontoSatz, kontoZeile, schritteStand, schritteWort, stundenFeld, werkstattLeer } = await import('../src/lib/erstertag.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 
@@ -54,6 +56,80 @@ st = schritteStand({ ...voll, prints: [druck('f', { status: 'fertig', booked: tr
 ok('the first result is booked: the card has nothing left to show', st.printed && st.started && st.booked && st.fertig, J(st));
 st = schritteStand({ ...leer, prints: [druck('f', { status: 'fertig', booked: true })] }, false);
 ok('a booked result in a workshop that was emptied again: not finished, the four lines are open', st.booked && !st.all && !st.fertig, J(st));
+
+// ---- the three lines of the first print are a chain, and a cancelled try ticks nothing ----
+st = schritteStand({ ...voll, prints: [druck('x', { status: 'abgebrochen', startedAt: '2026-12-29T08:00:00.000Z', finishedAt: '2026-12-29T08:20:00.000Z' })] }, true);
+ok('started, then cancelled: nothing is ticked, the card begins again with „Ersten Druck planen“', !st.printed && !st.started && !st.booked && !st.fertig, J(st));
+st = schritteStand({ ...voll, prints: [druck('x', { status: 'abgebrochen', startedAt: '2026-12-29T08:00:00.000Z' }), druck('w', { queueOrder: 1 })] }, true);
+ok('a cancelled print and a second one that waits: planned, not started, the line leads to the waiting one', st.printed && !st.started && st.startId === 'w' && !st.dueId, J(st));
+st = schritteStand({ ...voll, prints: [druck('b', { status: 'läuft', imported: true, startedAt: '2026-12-29T08:00:00.000Z' })] }, true);
+ok('a print that runs only at the Bambu printer: planned and started together, the result is open and leads to it', st.printed && st.started && !st.booked && st.dueId === 'b', J(st));
+st = schritteStand({ ...voll, prints: [druck('g', { status: 'geplant' })] }, true);
+ok('a planned print that is not in the queue yet: planned, not started', st.printed && !st.started, J(st));
+{ const faelle = [[], [druck('a')], [druck('a', { status: 'läuft' })], [druck('a', { status: 'läuft', imported: true })], [druck('a', { status: 'abgebrochen', startedAt: 'x' })], [druck('a', { status: 'fertig', imported: true })], [druck('a', { status: 'fertig', booked: true, imported: true })], [druck('a', { status: 'fehlgeschlagen', startedAt: 'x' })], [druck('a', { status: 'abgebrochen' }), druck('b', { status: 'fertig', booked: true })]];
+  ok('in every case: no tick without the tick before it', faelle.every((prints) => { const x = schritteStand({ ...voll, prints }, true); return (!x.booked || x.started) && (!x.started || x.printed); })); }
+
+// ---- the first print does not wait for the place of the weather ----
+st = schritteStand(voll, false);
+ok('printer, spool and project without a place: the card goes on with the first print', st.bereit && !st.all && !st.place && !st.fertig, J(st));
+st = schritteStand({ ...voll, prints: [druck('f', { status: 'fertig', booked: true })] }, false);
+ok('the first result is booked and no place was ever chosen: the card has done its work', st.bereit && !st.all && st.fertig, J(st));
+ok('without a printer, a spool or a project the first print is not on', [{ ...voll, devices: [] }, { ...voll, spools: [] }, { ...voll, projects: [] }].every((x) => !schritteStand(x, true).bereit && !schritteStand({ ...x, prints: [druck('f', { status: 'fertig', booked: true })] }, true).fertig));
+// the count under the head: the first print is counted alone, an open place is a line of the card but no part of that count
+{ const wort = (w, place, prints = []) => schritteWort(schritteStand({ ...w, prints }, place));
+  ok('the setting-up counts its four lines', wort(leer, false) === '0 von 4 erledigt' && wort({ ...voll, projects: [] }, false) === '2 von 4 erledigt' && wort({ ...voll, projects: [] }, true) === '3 von 4 erledigt', `${wort(leer, false)} | ${wort({ ...voll, projects: [] }, false)}`);
+  ok('the project comes last and no place is chosen: the count goes on with the first print, not back to „0 von 4“', wort(voll, false) === 'Der erste Druck: 0 von 3 erledigt', wort(voll, false));
+  ok('with a place the same words', wort(voll, true) === wort(voll, false));
+  ok('planned, started, booked: one, two, three of three, with and without a place', [false, true].every((ort) => wort(voll, ort, [druck('a')]) === 'Der erste Druck: 1 von 3 erledigt' && wort(voll, ort, [druck('a', { status: 'läuft' })]) === 'Der erste Druck: 2 von 3 erledigt' && wort(voll, ort, [druck('a', { status: 'fertig', booked: true })]) === 'Der erste Druck: 3 von 3 erledigt'), wort(voll, false, [druck('a')]));
+  ok('a booked result in a workshop that was emptied again: the four lines are counted, the old print is not', wort(leer, false, [druck('f', { status: 'fertig', booked: true })]) === '0 von 4 erledigt'); }
+{ const karte = (await import('node:fs')).readFileSync(new URL('../src/ui/ErsteSchritte.tsx', import.meta.url), 'utf8');
+  ok('the card shows the first print with `bereit` and keeps the open place as a line before it', /const liste: Step\[\] = st\.bereit \?/.test(karte) && /st\.place \? \[\] : \[steps\[0\]\]/.test(karte));
+  ok('the card counts with `schritteWort` and puts no count together itself', /\{schritteWort\(st\)\}/.test(karte) && !/ von \$\{/.test(karte));
+  ok('the card and the sentence of the start page wait for the workshop of the account', /kommtNoch\(/.test(karte) && /kommtNoch\(/.test((await import('node:fs')).readFileSync(new URL('../src/ui/Startsatz.tsx', import.meta.url), 'utf8'))); }
+
+// ---- the moment after a sign-in: an empty workshop on the screen, the one of the account on its way ----
+const nichts = { projects: [], spools: [], prints: [], tasks: [], devices: [], reports: [], appointments: [], shopping: [], energy: [] };
+ok('a workshop without an entry is empty, also with a project in the bin or a list that is missing', werkstattLeer(nichts) && werkstattLeer({ ...nichts, projects: [{ deletedAt: '2026-12-01T10:00:00.000Z' }] }) && werkstattLeer({ ...nichts, energy: undefined }));
+ok('one entry in any list and it is not empty', Object.keys(nichts).every((k) => !werkstattLeer({ ...nichts, [k]: [{}] })), Object.keys(nichts).filter((k) => werkstattLeer({ ...nichts, [k]: [{}] })).join(' '));
+{ // every list that makes a workshop one with content (`hasData`, src/lib/cloud.ts) makes it not empty here: a list missing
+  // in `LISTEN` would let „Werkstatt wählen“ say „Noch leer.“ over a workshop that fills only that list
+  const zeile = /const hasData = [^\n]*/.exec((await import('node:fs')).readFileSync(new URL('../src/lib/cloud.ts', import.meta.url), 'utf8'))?.[0] ?? '';
+  const listen = [...new Set([...zeile.matchAll(/\bs\.([a-z]+)\b/g)].map((m) => m[1]))];
+  ok('every list of `hasData` counts for `werkstattLeer` (nine lists)', listen.length === 9 && listen.every((k) => !werkstattLeer({ projects: [], [k]: [{}] })), `${listen.length}: ${listen.filter((k) => werkstattLeer({ projects: [], [k]: [{}] })).join(' ')}`); }
+ok('the server has not answered yet: the empty workshop says nothing', kommtNoch(noch, 'aus', true, false));
+ok('signed in, the sync has not begun or loads: the workshop is on its way', kommtNoch(drin, 'aus', true, false) && kommtNoch(drin, 'lädt', true, false));
+ok('signed in and loaded: a workshop that is really empty shows its card', ['bereit', 'speichert'].every((x) => !kommtNoch(drin, x, true, false)));
+ok('an error or a conflict: the workshop counts as there', ['fehler', 'konflikt'].every((x) => !kommtNoch(drin, x, true, false)));
+ok('nobody signed in (no service, a service, a server that is away): the card is there with the first answer', [ohne, dienst, { ...dienst, reach: 'weg' }].every((a) => ['aus', 'lädt'].every((x) => !kommtNoch(a, x, true, false))));
+ok('a workshop with entries never waits', !kommtNoch(noch, 'aus', false, false) && !kommtNoch(drin, 'lädt', false, false));
+ok('never in the example', !kommtNoch(noch, 'aus', true, true) && !kommtNoch(drin, 'lädt', true, true));
+
+// ---- noughts that say nothing: the workshop on the sheet „Werkstatt wählen“, the hours of a device ----
+ok('an empty workshop says so, not „0 Projekte · 0 Rollen“', bestand({ projects: 0, spools: 0 }, true) === 'Noch leer.');
+ok('no running project and no spool, but something else is there: the two noughts stay true', bestand({ projects: 0, spools: 0 }, false) === '0 Projekte · 0 Rollen', bestand({ projects: 0, spools: 0 }, false));
+ok('one and many', bestand({ projects: 1, spools: 1 }, false) === '1 Projekt · 1 Rolle' && bestand({ projects: 3, spools: 12 }, false) === '3 Projekte · 12 Rollen', bestand({ projects: 1, spools: 1 }, false));
+{ const bogen = (await import('node:fs')).readFileSync(new URL('../src/ui/BereichBogen.tsx', import.meta.url), 'utf8'), geraet = (await import('node:fs')).readFileSync(new URL('../src/forms/GeraetSheet.tsx', import.meta.url), 'utf8');
+  ok('the sheets use them: no count is put together beside `bestand`, no hours beside `stundenFeld`', (bogen.match(/bestand\(/g) ?? []).length === 2 && !/mehr\(/.test(bogen) && /stundenFeld\(d\)/.test(geraet) && !/hoursTotal/.test(geraet)); }
+{ // the workshop that is not open, read from its stored state (peekWorkspace, src/lib/workspace.ts): opened once and saved without an entry
+  const lager = new Map(); Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => lager.get(k) ?? null, setItem: (k, v) => { lager.set(k, String(v)); }, removeItem: (k) => { lager.delete(k); } } });
+  const { peekWorkspace } = await import('../src/lib/workspace.ts');
+  const lege = (state) => lager.set('3druckwerkbank:echt:v1', JSON.stringify({ state, version: 1 })), zeige = () => { const c = peekWorkspace('echt'); return c && bestand(c, c.leer); };
+  ok('never stored: nothing is known of it', peekWorkspace('echt') === null);
+  lege({ projects: [], spools: [], prints: [], tasks: [], devices: [], settings: { location: { name: 'x' } } });
+  ok('stored without an entry (only a setting was written): „Noch leer.“, not two noughts', zeige() === 'Noch leer.', String(zeige()));
+  lege({ settings: {} }); ok('a stored state without its lists, and only a project in the bin: empty too', zeige() === 'Noch leer.' && (lege({ projects: [{ deletedAt: '2026-12-01T10:00:00.000Z' }] }), zeige()) === 'Noch leer.', String(zeige()));
+  lege({ projects: [], spools: [], devices: [{ kind: 'drucker' }] }); ok('only a printer is there: the two noughts stay true', zeige() === '0 Projekte · 0 Rollen', String(zeige()));
+  lege({ projects: [{ archivedAt: '2026-12-01T10:00:00.000Z' }], spools: [] }); ok('only an archived project: not empty, no running project', zeige() === '0 Projekte · 0 Rollen', String(zeige()));
+  lege({ projects: [{}, {}], spools: [{}] }); ok('a workshop with entries: its numbers', zeige() === '2 Projekte · 1 Rolle', String(zeige()));
+  lager.set('3druckwerkbank:echt:v1', '{"state":{"projects":7}}'); ok('a broken stored state: nothing is said, nothing throws', peekWorkspace('echt') === null && (lager.set('3druckwerkbank:echt:v1', '{'), peekWorkspace('echt')) === null);
+  const bogen = (await import('node:fs')).readFileSync(new URL('../src/ui/BereichBogen.tsx', import.meta.url), 'utf8');
+  ok('the sheet hands that on to the card of the own workshop', /leer=\{workspace === 'echt' \? leer : !!peek\?\.leer\}/.test(bogen));
+  ok('signed in, the line of the open workshop: loading comes before empty, empty before the numbers', /\{!offen \|\| kommt \? 'Die Werkstatt wird geladen …' : leer \? 'Die offene Werkstatt ist noch leer\.' : `Offen: \$\{bestand\(here, false\)\}`\}/.test(bogen)); }
+const ger = (kind, hoursTotal = 0, more = {}) => ({ kind, hoursTotal, ...more });
+ok('a printer nobody has counted yet: a dash, not „0 h“', stundenFeld(ger('drucker')) === '–', String(stundenFeld(ger('drucker'))));
+ok('a printer with hours, and a nought typed in by hand: the number', stundenFeld(ger('drucker', 412.4)) === '412 h' && stundenFeld(ger('drucker', 0, { hoursSetAt: '2026-12-29T08:00:00.000Z' })) === '0 h', `${stundenFeld(ger('drucker', 412.4))} ${stundenFeld(ger('drucker', 0, { hoursSetAt: 'x' }))}`);
+ok('an AMS and a dryer have the field only with hours', stundenFeld(ger('ams')) === null && stundenFeld(ger('trockner')) === null && stundenFeld(ger('trockner', 0, { hoursSetAt: 'x' })) === null && stundenFeld(ger('trockner', 30)) === '30 h' && stundenFeld(ger('ams', 120)) === '120 h', `${stundenFeld(ger('trockner', 30))} ${stundenFeld(ger('ams', 120))}`);
+ok('a tool never has hours', stundenFeld(ger('werkzeug', 5)) === null);
 
 // ---- „Ersten Druck planen“ with several running projects: the one worked on last, not simply the newest ----
 const pr = (id, updatedAt, createdAt = '2026-12-01T08:00:00.000Z') => ({ id, updatedAt, createdAt });

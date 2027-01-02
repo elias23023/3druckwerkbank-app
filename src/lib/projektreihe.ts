@@ -9,10 +9,11 @@
  *   Ergebnis buchen > Wird gedruckt > Blockiert > station. With `lauf` (laeufe, src/lib/tagwerk.ts) what the printer reports counts before the estimate.
  * - `projekteStand`: the quiet sentence on the sign of the Projekte main island ("2 Ideen", "3 Projekte, 1 in Arbeit").
  * - `sortiere`: the orders of the overview sheet.
- * - `archivHeu`, `wiederentdeckt`: search and the daily find of the archive.
+ * - `archivHeu`, `archivStoff`, `wiederentdeckt`: search and the daily find of the archive.
  */
 import type { ArchiveReport, PrintJob, Project, Stage } from '../types';
 import type { Lauf } from './tagwerk';
+import { materialVon } from './druckteile.ts';
 
 export type StatusF = 'alle' | 'aktiv' | 'geplant' | 'blockiert' | 'fav';
 export interface ProjektFilter { status: StatusF; typ?: string; bereich?: string }
@@ -84,7 +85,7 @@ export function projekteStand(active: readonly Pick<Project, 'stage'>[]) {
 
 export type Ordnung = 'reihe' | 'name' | 'neu' | 'station';
 /** The app's own order of the stations: a copy of STAGES (src/types.ts), because this file runs without a bundler and can only
- *  import types. scripts/projektreihe-test.mjs compares the two lists. (Konstruktion comes BEFORE Planung.) */
+ *  import types (or a file named with its ending). scripts/projektreihe-test.mjs compares the two lists. (Konstruktion comes BEFORE Planung.) */
 export const STATIONEN: readonly Stage[] = ['Idee', 'Konstruktion', 'Planung', 'Vorbereitung', 'Druck', 'Nacharbeit', 'Qualität', 'Abgeschlossen'];
 const de = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
 /** A new list in the order asked for; 'reihe' is the order handed in (the row of the islands, or newest closing first in the archive). 'station': the app's own order of the stations, furthest first. */
@@ -104,6 +105,16 @@ export const findet = (heu: string, frage: string) => { const w = falte(frage).s
 export function archivHeu(p: Pick<Project, 'name' | 'type' | 'tags' | 'areas' | 'description' | 'archivedAt'> & Partial<Pick<Project, 'experiences'>>, report: Pick<ArchiveReport, 'result' | 'lessons'> | undefined, materials: readonly string[], printers: readonly string[]) {
   const jahr = p.archivedAt ? new Date(p.archivedAt).getFullYear() : NaN;
   return falte([p.name, p.type, ...p.tags.map((t) => `#${t}`), ...p.areas, p.description ?? '', ...(p.experiences ?? []), report?.result ?? '', ...(report?.lessons ?? []), ...materials, ...printers, Number.isFinite(jahr) ? String(jahr) : ''].join(' '));
+}
+/** The materials and the printers of each project, from its prints: what the search of the archive reads (desktop and phone)
+ *  and the two selects of the desktop offer. A project without prints has two empty lists; a printer that is gone has no name. */
+export function archivStoff(projekte: readonly Pick<Project, 'id'>[], prints: readonly Pick<PrintJob, 'projectId' | 'printerId' | 'gramsPlanned' | 'spoolId' | 'gramsUsed' | 'parts' | 'material' | 'eurPerKg'>[], spools: readonly { id: string; material: string }[], devices: readonly { id: string; name: string }[]): Map<string, { mat: string[]; dev: string[] }> {
+  const m = new Map<string, { mat: string[]; dev: string[] }>();
+  for (const p of projekte) {
+    const mine = prints.filter((x) => x.projectId === p.id);
+    m.set(p.id, { mat: [...new Set(mine.flatMap((x) => materialVon(x, spools)))], dev: [...new Set(mine.flatMap((x) => devices.find((d) => d.id === x.printerId)?.name || []))] });
+  }
+  return m;
 }
 
 /**

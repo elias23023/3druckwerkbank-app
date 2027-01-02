@@ -1,6 +1,6 @@
 import type { WeatherCache, WeatherData, WeatherHour } from '../types';
 import { fmtDayShort, fmtDuration, fmtNum, fmtTime } from './format';
-import { rund, stundeWort, todayDaily, weatherAlerts } from './weather';
+import { rund, schneit, stundeWort, todayDaily, weatherAlerts } from './weather';
 
 /**
  * What the weather page says in words and as "right now" (pure, no store, no React; scripts/wetter-test.mjs).
@@ -48,12 +48,16 @@ export const standZeile = (w: WeatherCache | undefined, now: Date, laeuft = fals
   return w.error ? `${stand ? `${stand} · ` : ''}Wetterdienst nicht erreichbar` : stand;
 };
 
-const SCHNEE = new Set([71, 73, 75, 77, 85, 86]);
-export const schneit = (h: Pick<WeatherHour, 'code'>) => SCHNEE.has(h.code);
+export { schneit };   // (the codes of snow stand in ./weather.ts, once)
 /** An hour counts as wet from 0,1 mm with a risk of at least 30 %. */
 export const nass = (h: WeatherHour) => h.precip >= 0.1 && h.precipProb >= 30;
 /** The next wet hour from the running one on, or undefined: the forecast stays dry as far as it reaches. */
 export const naechsterRegen = (hourly: WeatherHour[], now: Date): WeatherHour | undefined => { const t0 = Math.floor(now.getTime() / HOUR) * HOUR; return hourly.find((h) => new Date(h.time).getTime() >= t0 && nass(h)); };
+/** What falls in the wet piece that begins with hour `ab` (the hours after it as long as they stay wet): a piece in which it snows is snow. */
+export function nassWort(hourly: WeatherHour[], ab: WeatherHour): 'Regen' | 'Schnee' {
+  const i = hourly.indexOf(ab); let ende = i; while (i >= 0 && ende + 1 < hourly.length && nass(hourly[ende + 1])) ende++;
+  return (i < 0 ? [ab] : hourly.slice(i, ende + 1)).some(schneit) ? 'Schnee' : 'Regen';
+}
 /**
  * The next six hours in a few words, for the small weather field: "Regen ab 13:00 (80 %)", "vorerst trocken". The same wet hours
  * and the same word as the band of the day below it (src/lib/tagesband.ts): a wet piece in which it snows is snow. `code`: the
@@ -64,9 +68,7 @@ export function regenAussicht(hourly: WeatherHour[], now: Date, code?: number): 
   const ab = hourly.indexOf(lauf), i = hourly.findIndex((h, k) => k >= ab && k < ab + 6 && nass(h)), esRegnet = code !== undefined && code >= 51;
   if (i < 0) return esRegnet ? '' : 'vorerst trocken';
   if (i === ab && esRegnet) return '';
-  let ende = i; while (ende + 1 < hourly.length && nass(hourly[ende + 1])) ende++;
-  const wort = hourly.slice(i, ende + 1).some(schneit) ? 'Schnee' : 'Regen';
-  return `${wort} ${i === ab ? 'jederzeit' : `ab ${fmtTime(hourly[i].time)}`} (${hourly[i].precipProb}\u00a0%)`;
+  return `${nassWort(hourly, hourly[i])} ${i === ab ? 'jederzeit' : `ab ${fmtTime(hourly[i].time)}`} (${hourly[i].precipProb}\u00a0%)`;
 }
 /**
  * One sentence of the day from the forecast: the highest value still to come (by night the lowest), whether and when it
@@ -89,7 +91,7 @@ export function wettersatz(data: WeatherData | undefined, now: Date, ohneWarnung
   const erste = rest.findIndex(nass);
   if (erste < 0) teile.push('trocken');
   else {
-    const wort = rest.filter(nass).some((h) => SCHNEE.has(h.code)) ? 'Schnee' : 'Regen'; const mm = rest.filter(nass).reduce((s, h) => s + h.precip, 0);   // (only what falls in the wet hours the words are about)
+    const wort = rest.filter(nass).some(schneit) ? 'Schnee' : 'Regen'; const mm = rest.filter(nass).reduce((s, h) => s + h.precip, 0);   // (only what falls in the wet hours the words are about)
     let ende = erste; while (ende + 1 < rest.length && nass(rest[ende + 1])) ende++;
     const menge = mm >= 1 ? `, etwa ${fmtNum(mm)} mm` : '';
     if (erste === 0 && ende === rest.length - 1) teile.push(`${wort} ohne Pause${menge}`);
@@ -99,11 +101,11 @@ export function wettersatz(data: WeatherData | undefined, now: Date, ohneWarnung
   if (!nacht) teile.push(`hell bis ${fmtTime(set)}`); else if (now < rise) teile.push(`hell ab ${fmtTime(rise)}`); else if (morgen) teile.push(`hell ab ${fmtTime(new Date(morgen.sunrise))}`);
   let satz = `${teile.join(', ')}.`;
   if (ohneWarnung) return satz;   // (where the hints stand right under the sentence)
-  // the strongest warning: storm, heavy rain, then frost of today or tomorrow
+  // the strongest warning: storm, heavy rain or snow (in the words of its hint), then frost of today or tomorrow
   const al = weatherAlerts(data, now); const sturm = al.find((a) => a.kind === 'sturm'), regen = al.find((a) => a.kind === 'regen');
   const kalt = data.hourly.find((h) => { const t = new Date(h.time).getTime(); return t >= t0 && t < t0 + 24 * HOUR && h.temp <= 0; });
   if (sturm) satz += ` Sturmböen ${sturm.detail}.`;
-  else if (regen && regen.at) satz += ` Starkregen ab ${regen.at === lauf.time ? 'jetzt' : stundeWort(regen.at, now)}.`;
+  else if (regen && regen.at) satz += ` ${regen.title.replace(/ möglich$/, '')} ab ${regen.at === lauf.time ? 'jetzt' : stundeWort(regen.at, now)}.`;
   else if (kalt) satz += kalt === lauf ? ' Es friert.' : ` Frost ab ${stundeWort(kalt.time, now)}.`;
   return satz;
 }

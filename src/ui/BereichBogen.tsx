@@ -6,7 +6,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { Sheet } from './Sheet';
 import { ISparkle, IFlag, IUser, IGear, IChevR, IInfo, IHome } from './Icons';
 import { workspace, WORKSPACE_META, switchWorkspace, peekWorkspace, type Workspace } from '../lib/workspace';
-import { mehr } from '../lib/format';
+import { useAuth, useSyncState } from '../lib/cloud';
+import { bestand, kommtNoch, werkstattLeer } from '../lib/erstertag';
 import { reiseStarten } from './Entdeckungsreise';
 import { eignerVon, offeneWerkstatt, rolleOffen, useWerkstaetten, werkstattName, werkstattZeile, type Werkstaetten } from './Bereich';
 
@@ -20,13 +21,13 @@ export function Leserzeile() {
 
 /** One area on the sheet. At module level: defined inside the sheet it was a new component with every render, and React
     replaced its button about once a second (the look then showed a new, not yet painted button each time). */
-function BereichCard({ w, counts, hint, children }: { w: Workspace; counts: { projects: number; spools: number } | null; hint?: string; children?: ReactNode }) {
+function BereichCard({ w, counts, leer = false, hint, children }: { w: Workspace; counts: { projects: number; spools: number } | null; /** the workshop holds nothing at all (the open one, or the stored one seen from the example): said so, not as two noughts */ leer?: boolean; hint?: string; children?: ReactNode }) {
   const m = WORKSPACE_META[w]; const active = w === workspace;
   return (
     <div className={`bereich-card${active ? ' bereich-card--on' : ''}`} style={{ ['--c' as string]: m.color }}>
       <div className="row" style={{ gap: 10, alignItems: 'center' }}>{w === 'demo' ? <ISparkle /> : <IFlag />}<b>{m.label}</b>{active ? <span className="pill xs" style={{ marginLeft: 'auto' }}>offen</span> : null}</div>
       <span className="small muted">{hint ?? m.hint}</span>
-      {children ?? <span className="xs faint">{counts ? `${mehr(counts.projects, 'Projekt', 'Projekte')} · ${mehr(counts.spools, 'Rolle', 'Rollen')}` : w === 'echt' ? 'Noch leer. Vier kurze Schritte bringen dich hinein.' : 'Beispieldaten'}</span>}
+      {children ?? <span className="xs faint">{counts ? bestand(counts, leer) : w === 'echt' ? 'Noch leer. Vier kurze Schritte bringen dich hinein.' : 'Beispieldaten'}</span>}
       {active ? null : <button className="btn btn--primary btn--sm" onClick={() => switchWorkspace(w)}>Zu „{m.short}“ wechseln</button>}
     </div>
   );
@@ -70,18 +71,21 @@ export function BereichSheet() {
   const close = useStore((s) => s.closeSheet); const open = useStore((s) => s.openSheet);
   const { projects, spools } = useStore(useShallow((s) => ({ projects: s.projects, spools: s.spools })));
   const here = { projects: activeProjects(projects).length, spools: spools.length };
+  // the own workshop, open and without one entry („0 Projekte · 0 Rollen“ said nothing); right after a sign-in it may only be on its way.
+  // Seen from the example, its stored state is asked the same (peek.leer): it was opened once and saved without an entry.
+  const leer = useStore(werkstattLeer) && workspace === 'echt', kommt = kommtNoch(useAuth(), useSyncState().status, leer, false);
   const other: Workspace = workspace === 'demo' ? 'echt' : 'demo';
   const peek = peekWorkspace(other);
   const ws = useWerkstaetten(); const offen = ws ? offeneWerkstatt(ws.live) : undefined;
   return (
     <Sheet title="Werkstatt wählen" icon={workspace === 'demo' ? <ISparkle /> : <IFlag />} onClose={close}>
       <p className="small">{ws ? 'Deine Werkstätten liegen in deinem Konto. Die Beispiel-Werkstatt ist zum Ausprobieren da und liegt getrennt davon, nichts geht verloren.' : 'Die App hat zwei Werkstätten, jede mit eigenem Speicher. Du kannst jederzeit wechseln, nichts geht verloren.'}</p>
-      <BereichCard w="echt" counts={workspace === 'echt' ? here : peek} hint={ws ? 'Deine echten Projekte, Rollen und Drucke. Sie liegen in deinem Konto; ein Tipp öffnet eine andere Werkstatt.' : undefined}>
+      <BereichCard w="echt" counts={workspace === 'echt' ? here : peek} leer={workspace === 'echt' ? leer : !!peek?.leer} hint={ws ? 'Deine echten Projekte, Rollen und Drucke. Sie liegen in deinem Konto; ein Tipp öffnet eine andere Werkstatt.' : undefined}>
         {ws ? (
           <>
             <Leserzeile />
             <WerkstattWahl ws={ws} />
-            <span className="xs faint">{offen ? `Offen: ${mehr(here.projects, 'Projekt', 'Projekte')} · ${mehr(here.spools, 'Rolle', 'Rollen')}` : 'Die Werkstatt wird geladen …'}</span>
+            <span className="xs faint">{!offen || kommt ? 'Die Werkstatt wird geladen …' : leer ? 'Die offene Werkstatt ist noch leer.' : `Offen: ${bestand(here, false)}`}</span>
             <button className="btn btn--sm ws-weiter" onClick={() => open({ kind: 'werkstatt' })}><IHome width={13} height={13} /> Mitglieder, Einladungen, Speicher</button>
           </>
         ) : undefined}

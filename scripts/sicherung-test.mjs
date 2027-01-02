@@ -3,7 +3,7 @@
 // (server/zip.js, server/sicherung.js), so both sides of "Alles herunterladen" are held together here, without a server.
 import { deflateRawSync, crc32 as zlibCrc } from 'node:zlib';
 process.env.TZ = 'Europe/Vienna';
-const { sicherungName, inhalt, inhaltSatz, warnung, sicherungFehler, sicherungText, oeffneSicherung, sicherungStand, genannteDateien, mitNeuenAdressen, gebrauchteDateien, davonHier, flicken, leer, crc32 } = await import('../src/lib/sicherung.ts');
+const { sicherungName, inhalt, inhaltSatz, warnung, sicherungFehler, zuTief, TIEFE, sicherungText, oeffneSicherung, sicherungStand, genannteDateien, mitNeuenAdressen, gebrauchteDateien, davonHier, flicken, leer, crc32 } = await import('../src/lib/sicherung.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
 const J = (x) => JSON.stringify(x);
 const tag = (iso) => new Date(iso).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' });
@@ -23,6 +23,13 @@ ok('the example into the own workshop: a warning', /Beispiel-Werkstatt/.test(war
 ok('the own workshop into the example: a warning that names the way', /Wechsle zuerst die Werkstatt/.test(warnung('echt', 'demo') ?? ''));
 ok('the same workshop or an unnamed file: no warning', warnung('echt', 'echt') === undefined && warnung('demo', 'demo') === undefined && warnung(undefined, 'echt') === undefined);
 ok('what is no backup', sicherungFehler('{') === 'Die Datei lässt sich nicht lesen. Ist es eine Sicherung der 3Druckwerkbank?' && sicherungFehler('{"version":2,"projects":[]}') === 'Das ist keine Sicherung der 3Druckwerkbank.' && sicherungFehler('null') === 'Das ist keine Sicherung der 3Druckwerkbank.' && sicherungFehler(J(datei)) === '');
+// an entry nested deeper than the server stores: the file is refused before anything of it is in the workshop (JSON.stringify gives up on
+// such an entry, and with it saving, sending and exporting). Both sides count the same way and stop at the same level.
+{ const nest = (n) => { let v = 1; for (let i = 0; i < n; i++) v = [v]; return v; }, mit = (teil) => J({ version: 1, projects: [], ...teil }), UNLESBAR = 'Die Datei lässt sich nicht lesen. Ist es eine Sicherung der 3Druckwerkbank?';
+  const { tooDeep, MAX_DEPTH } = await import('../server/workshops.js'); const werte = [null, 'x', {}, [], { a: [{ b: [] }] }, nest(31), nest(32), nest(33), { id: 't', x: nest(31) }, { id: 't', x: nest(32) }];
+  ok('the browser and the server count the levels alike', TIEFE === 32 && MAX_DEPTH === TIEFE && werte.every((w) => zuTief(w) === tooDeep(w) && zuTief(w, 2) === tooDeep(w, 2)) && !zuTief(nest(32)) && zuTief(nest(33)) && !zuTief({ a: [{ b: [] }] }, 4) && zuTief({ a: [{ b: [] }] }, 3));
+  ok('a backup with an entry of 32 levels is one, with 33 it cannot be read', sicherungFehler(mit({ tasks: [{ id: 't', x: nest(31) }], settings: { theme: 'hell', x: nest(31) } })) === '' && sicherungFehler(mit({ tasks: [{ id: 't', x: nest(32) }] })) === UNLESBAR && sicherungFehler(mit({ settings: { theme: 'hell', x: nest(32) } })) === UNLESBAR);
+  const t0 = Date.now(), tief = `{"version":1,"projects":[{"id":"p","x":${'['.repeat(200_000)}${']'.repeat(200_000)}}]}`; ok('200 000 levels: the same plain sentence, at once', sicherungFehler(tief) === UNLESBAR && Date.now() - t0 < 2000, `${sicherungFehler(tief)} ${Date.now() - t0} ms`); }
 
 // ---- the ZIP ----
 const enc = new TextEncoder();

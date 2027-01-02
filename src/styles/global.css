@@ -348,6 +348,23 @@ p { margin: 0; }
   .toast { position: fixed; bottom: 86px; }
   .tiles { grid-template-columns: 1fr 1fr; }
 }
+/* The phone shell also shows on a large tablet held upright (901 to 1100 px wide) and on a large phone held sideways (901 to
+   1000 px wide; MOBILE_QUERY in src/ui/Lazy.tsx). There a sheet stood as a column of 460 px at the right edge. The SAME rules as
+   above, for the phone shell only (:where adds no weight, so everything else wins or loses as below 900 px; a desktop page
+   that is kept while a sheet is open keeps its drawer). scripts/handy-test.mjs keeps the two blocks and the condition together. */
+@media (min-width: 901px) and (orientation: portrait) and (max-width: 1100px), (min-width: 901px) and (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) and (pointer: coarse) {
+  :where(.m-shell) .sheet { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 88vh; border-radius: var(--radius) var(--radius) 0 0; animation-name: up; }
+  :where(.m-shell) .sheet:has(.sheet__body > .tabs), :where(.m-shell) .sheet:has(.sheet__body > .feld-wechsel) { height: 88vh; }
+  :where(.m-shell) .sheet:has(.sheet__body > .tabs) .sheet__head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  :where(.m-shell) .tabs--raster { grid-template-columns: repeat(3, auto); }
+  :where(.m-shell) .island-lib { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :where(.m-shell) .grid2--wahl { grid-template-columns: 1fr; }
+  :where(.m-shell) .sheet-back, :where(.m-shell) .cmd-back { position: fixed; background: rgba(3,7,16,.55); }
+  :where(.m-shell) .sheet { background: rgba(12,19,33,.97); }
+  :where(.m-shell) .cmd-back { padding-top: 8vh; }
+  :where(.m-shell) .toast { position: fixed; bottom: 86px; }
+  :where(.m-shell) .tiles { grid-template-columns: 1fr 1fr; }
+}
 
 /* ---------- seasons: tint over the landscape and drifting particles ---------- */
 .season-tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; opacity: .6; transition: background 1.5s var(--ease); }

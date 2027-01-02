@@ -5,6 +5,7 @@ Lies das, bevor du `src/App.tsx`, `src/router.ts`, `src/ui/**` (Bögen, Kopf, Su
 ## Drei Darstellungen
 - **Feste Bühne** ab 1600×906 (Felder rund um die Szene), darunter **fließende Seite**, auf dem Handy die **Handy-Hülle**. Die Zahlen stehen in Media-Queries und in `src/lib/groesse.ts`; `groesse-test` hält sie zusammen.
 - Die Bedingung für die Handy-Hülle steht zweimal: `MOBILE_QUERY` (`src/ui/Lazy.tsx`) und `HANDY` (`vite.config.ts`). Beide gemeinsam ändern (`handy-test`).
+- Die gemeinsamen Regeln für Bogen, Schleier, Suche und Hinweis am Handy stehen je zweimal (`global.css`, `runde/boegen.css`, `runde/heute.css`): bis 900 px für beide Hüllen, darüber (hochkant bis 1100 px, quer bis 1000 px) mit `:where(.m-shell)` nur für die Handy-Hülle. Beide Blöcke gemeinsam ändern (`handy-test`).
 - Layout immer ansehen bei 1920×1080 und 2000×993 (Bildschirm des Eigentümers), Handy bei 390×844 und 360×740, hell und dunkel, mit „Schrift: Groß“, in der leeren Werkstatt und als Leser.
 - Kein Feld einer Welt rollt bei 1920×1080 und 2000×993. Inseln werden nie von Texten oder Feldern überdeckt.
 - **Raster:** Spalten und Hauptfeld kommen aus `src/ui/spalten.ts` (Seite 22 %, Hauptfeld 46 % ab 27 %, untere Linie `UNTEN` 10,5 %). Felder wachsen von der unteren Linie nach oben. Seitenfelder liegen in `PanelColumn`. Nach Änderungen: `raster.mjs`.
@@ -29,7 +30,7 @@ Lies das, bevor du `src/App.tsx`, `src/router.ts`, `src/ui/**` (Bögen, Kopf, Su
 - Höhe am Desktop: so hoch wie der Inhalt, mit Reitern oder Schritten fest 640 px (`--bogen-fest`), offen nie niedriger. Am Handy mit Reitern fest.
 - **Am Handy ergänzt der Bogen selbst „Fertig“**, wenn kein Knopf im Fuß ein Wort aus `SCHLIESST` trägt. Keinen eigenen Schließen-Knopf dafür bauen.
 - Der Schleier `.sheet-back` steht vor dem Bogen im Dokument, sonst rutscht die Bühne. Der Fokus kehrt zum Öffner zurück, sonst zum nächsten vorhandenen Elternteil. Über der Bildschirmtastatur hebt sich der Bogen.
-- Solange ein Bogen offen ist, wechselt die Hülle nicht (`useHeld`): Drehen verliert keine Eingabe.
+- Solange ein Bogen oder die Suche offen ist, wechselt die Hülle nicht (`useHeld`): Drehen verliert keine Eingabe.
 - **Keine Browser-Dialoge** (`confirm`): der Hinweis mit „Rückgängig“ oder eine Frage im Bogen (`.import-frage`, `.konto-frage`). `buchung-test` prüft das.
 - Eine neue Bogenart: Eintrag in `SheetKind` (`src/store.ts`), Fall in `src/ui/SheetHost.tsx`, Entscheidung in `src/lib/lesen.ts`.
 - Ein offener Bogen zeichnet immer etwas. Fehlt sein Eintrag („Rückgängig“, ein anderes Gerät), zeigt `SheetHost` einen Bogen mit einem Satz und „Schließen“ (`src/lib/bogenfort.ts`). Ein Bogen, der ohne seinen Eintrag nichts zeichnen könnte, steht dort. „Druck ändern“ an einem Druck, der nicht mehr wartet, sagt das selbst (`nichtMehrZuAendern`) und wird nie zu „Druck planen“.
@@ -63,7 +64,7 @@ Lies das, bevor du `src/App.tsx`, `src/router.ts`, `src/ui/**` (Bögen, Kopf, Su
 ## Handy (`src/mobile/`, eine Datei je Seite)
 - Leiste: Start, Heute, Projekte, Wetter, Mehr. `#/mehr` ist eine eigene Seite; 3D-Druck (`#/druck`), Material und Archiv liegen dahinter, mit Zurück-Marke. Am Schreibtisch läuft jede Adresse über `amSchreibtisch()` (`src/router.ts`), dort gibt es keine Welt „mehr“.
 - Kopf: Suche, Hinweise, Menü (Bogen `menue` in `src/ui/Bereich.tsx`).
-- Zurück-Marken gehen über `zurueckZu()` (`src/lib/zurueck.ts`), nie über `navigate()`.
+- Zurück-Marken gehen über `zurueckZu()` (`src/lib/zurueck.ts`), nie über `navigate()`. Ein archiviertes Projekt führt zurück ins Archiv.
 - Das runde Plus steht neben der Leiste, nie über dem Inhalt. Was es anbietet, steht nur im Bogen `neu` (`src/mobile/NeuBogen.tsx`).
 - Karten: `Card` (`src/mobile/Karte.tsx`) kennt `onMore` (ganzer Kopf tippbar) und `onAdd` mit `addLabel`. `onAdd` schreibt immer, deshalb blendet `Karte.tsx` es für Leser aus. Eine Karte mit Titel ist ein benannter Bereich mit Überschrift 2; ihr Name ist der Titel allein.
 - Ob ein Wisch zählt und was er tut, entscheiden allein `wischt` und `wischZiel` (`src/lib/handy.ts`). Jede wischbare Zeile behält ihre Knöpfe, der Bildschirmrand gehört der Zurück-Geste.
@@ -89,6 +90,8 @@ Lies das, bevor du `src/App.tsx`, `src/router.ts`, `src/ui/**` (Bögen, Kopf, Su
 - Handy: Eine Seite oder ein Bogen darf nie breiter sein als der Bildschirm, auch nicht mit langen Dateinamen und auf 320 px mit großer Schrift. `overflow-x: hidden` in `runde/handy.css` ist nur das Netz darunter: Rasterspalten heißen `minmax(0, 1fr)`, Namen dürfen umbrechen. Prüfen: `WASSER_APP=<build> node scripts/wasser/handy.mjs`.
 - Handy: Wo der Hinweis mit „Rückgängig“ steht, solange ein Bogen offen ist, rechnet `platzFuerHinweis` in `Sheet.tsx` (über dem Bogen oder über seinem Fuß, nie auf Knöpfen). Keine feste Lage für `.toast` am Handy setzen.
 - Bögen, die aus „Neu“ aufgehen, nehmen die schon getippten Worte als `titel` mit.
+- „Druck planen“ ohne Drucker bleibt derselbe Bogen: „Drucker anlegen“ zeigt `GeraetForm` an seiner Stelle (`danach`), nach dem Speichern steht das Formular des Drucks mit Titel, Projekt und Datei da. Dafür keinen zweiten Bogen öffnen: Der schließt nach dem Speichern, und alles Mitgebrachte ist fort.
+- Gibt es keine wählbare Rolle, sagt „Druck planen“ das und bietet „Ohne Rolle planen“ an (`src/lib/ersterdruck.ts`); von selbst wird „ohne Rolle“ nie gesetzt. Im Bogen „Neu“ am Handy ist dann keine Kachel gesperrt: Ohne Rolle führt sie zur neuen Rolle, ohne Drucker fragt „Druckdatei öffnen“ nach keiner Datei und sagt, was fehlt.
 - Tablet quer (Desktop-Hülle mit Finger): Zeilen, die etwas öffnen, sind 40 px hoch; eine neue gehört in den letzten Block von `runde/handy-breit.css`.
 - Den Namen eines AMS oder Slots schreiben nur `amsWort` und `fachName` samt der ganzen Geräteliste, denn zwei AMS können gleich heißen. Im Text heißt es Slot, nie Fach.
 - Dateien, die über die App gezogen werden, nimmt nur `src/ui/Dateiablage.tsx` an (Regeln: `src/lib/dateiablage.ts`). Keine eigenen `drop`-Zuhörer: Ohne ihr `preventDefault` verlässt der Browser die App. Ein Bogen, der Dateien nimmt, meldet sich mit `nimmtDateien()`.
@@ -108,7 +111,7 @@ Lies das, bevor du `src/App.tsx`, `src/router.ts`, `src/ui/**` (Bögen, Kopf, Su
 - Ein Auswahlfeld, das sofort speichert, ist immer `Sofortwahl` (`src/ui/Sofortwahl.tsx`), nie ein bloßes `<select onChange>`: Mit den Pfeiltasten ist jeder Schritt eine Änderung, gespeichert wird erst mit Enter oder beim Verlassen. Bucht oder ordnet die Wahl etwas zu, wählt das Feld nur, und der Knopf daneben führt aus.
 - Die Station eines Projekts setzt nur `waehleStation` (`src/ui/stationWahl.ts`): „Abgeschlossen“ öffnet den Abschluss.
 - Nach dem Schließen eines Bogens durch Enter oder Tippen zählt derselbe Druck kurz nicht (`src/lib/doppeltipp.ts`, hängt an `Sheet.tsx`). Tauscht ein Bogen seinen Fuß, bekommt dieser einen eigenen `key`, sonst wandert der Fokus auf einen anderen Knopf. Bei den Designprofilen hat jeder Knopf der Reihe seinen `key`, die Frage stellt die Tastatur auf „Abbrechen“, ihre Antwort zählt erst nach einer halben Sekunde (gemessen mit `performance.now()`, nie mit der Uhr des Geräts), und nach jedem Druck bleibt die Tastatur in der Reihe. Eine neue Reihe, die ihre Knöpfe tauscht, hält es ebenso.
-- Geht eine Zeile (`weich`), wandert der Fokus von selbst zur nächsten (`weiter` in `gehen.ts`). Dafür nichts Eigenes bauen. Der Hinweis nennt, was abgehakt wurde.
+- Geht eine Zeile (`weich`), wandert der Fokus von selbst zur nächsten (`weiter` in `gehen.ts`). Dafür nichts Eigenes bauen. Der Hinweis nennt, was abgehakt wurde. Zeigt eine Liste nur einen Teil ihrer Einträge, gibt sie `weich` eine Probe mit, ob der Eintrag wirklich fort ist, am Schreibtisch und am Handy (`handy-test`).
 - Wörter: Drucke warten in der „Reihe“, ein Druck ist „abgebrochen“, gewechselt wird die „Werkstatt“ (nie „Bereich“). Es heißt „Abgleich“ (nie „Synchronisation“), „Tagebuch“ im Projekt, „Verlauf“ am Gerät und im Druckplan. Bekommt ein Knopf ein neues Wort, findet die Suche ihn unter dem neuen und weiter unter dem alten (`src/lib/search.ts`). In Texten keine Gedankenstriche und keine Wörter aus der Entwicklung (Entwurf, Demodaten, JSON, Soll).
 - Ein Haken (`Check`) und ein Knopf, der nur ein Zeichen zeigt, nennen ihre Zeile („Gehäuse: als erledigt markieren“). Ein Feld, das mit Enter anlegt, hat daneben einen Knopf (`.projektaufgabe` mit Plus). `namen-test` prüft es.
 - Ein Befehl der Suche öffnet die Stelle selbst. Mit `fokus` geht die Tastatur ins Feld, mit `druecken` wird der Knopf dort auch gedrückt.

@@ -45,9 +45,30 @@ export function warnung(datei: Bereich | undefined, hier: Bereich): string | und
   return datei === 'demo' ? 'Die Datei stammt aus der Beispiel-Werkstatt. Sie würde deine eigene Werkstatt durch die Beispieldaten ersetzen.'
     : 'Die Datei stammt aus „Meine Werkstatt“. Hier ist die Beispiel-Werkstatt geöffnet: Wechsle zuerst die Werkstatt, wenn du deine Werkstatt zurückholen willst.';
 }
-/** Why a text is no backup (empty: it is one). The same two sentences importJson answers. */
+/** How many levels of lists and objects one entry may have, the entry itself counted: what the server takes (MAX_DEPTH in server/workshops.js). The deepest the app writes has 4. */
+export const TIEFE = 32;
+/**
+ * Is a value nested deeper than `max` levels? Looked at level by level, never by a function that calls itself: a field of 6000 lists
+ * in each other is 12 kB of text and comes through JSON.parse, but JSON.stringify gives up on it, and with it saving, sending and
+ * exporting the whole workshop. The same count as `tooDeep` on the server; `normalizeState` (src/store.ts) leaves such an entry out.
+ */
+export function zuTief(v: unknown, max = TIEFE): boolean {
+  let lage: object[] = v !== null && typeof v === 'object' ? [v] : [];
+  for (let t = 1; lage.length; t++) {
+    if (t > max) return true;
+    const next: object[] = [];
+    for (const x of lage) for (const y of Array.isArray(x) ? x : Object.values(x)) if (y !== null && typeof y === 'object') next.push(y);
+    lage = next;
+  }
+  return false;
+}
+const UNLESBAR = 'Die Datei lässt sich nicht lesen. Ist es eine Sicherung der 3Druckwerkbank?';
+/** Why a text is no backup (empty: it is one). The same two sentences importJson answers. A file with an entry nested too deep (the file and its list are two levels more) cannot be read either. */
 export function sicherungFehler(text: string): string {
-  try { const j = JSON.parse(text); return j && j.version === 1 && Array.isArray(j.projects) ? '' : 'Das ist keine Sicherung der 3Druckwerkbank.'; } catch { return 'Die Datei lässt sich nicht lesen. Ist es eine Sicherung der 3Druckwerkbank?'; }
+  try {
+    const j = JSON.parse(text); if (zuTief(j, TIEFE + 2) || zuTief(j?.settings)) return UNLESBAR;
+    return j && j.version === 1 && Array.isArray(j.projects) ? '' : 'Das ist keine Sicherung der 3Druckwerkbank.';
+  } catch { return UNLESBAR; }
 }
 
 /** How the full backup of the account stands, for the settings: the line to show and whether it is time for a new one (older than 30 days, or never made). */

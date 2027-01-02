@@ -11,6 +11,7 @@
    this one comes later and weighs 0,6,1. */
 :root [data-wasser] { --bg-platzhalter: color-mix(in srgb, var(--day-ink) 49%, transparent); }
 :root[data-wa-ton="klar"] [data-wasser] { --bg-platzhalter: color-mix(in srgb, var(--day-ink) 66%, transparent); }
+:root:not([data-wa-ton="klar"]) [data-wasser="mobil"] { --bg-platzhalter: color-mix(in srgb, var(--day-ink) 58%, transparent); }   /* (2 Jan 2027: by day the phone's fields are lighter than by night; "Aufgabe hinzufügen …" had 4.35 to 1) */
 :root [data-wasser][data-wasser] :is(.sheet, .glass.panel, .glass.m-card, .m-card, .feld-kopf) :is(.input, .textarea)::placeholder {
   color: var(--bg-platzhalter) !important; opacity: 1;
 }

@@ -48,8 +48,8 @@ function useMedia(q: string) {
   useEffect(() => { const mq = window.matchMedia(q); const on = () => setM(mq.matches); mq.addEventListener('change', on); return () => mq.removeEventListener('change', on); }, [q]);
   return m;
 }
-/** Keeps the last value while `hold` is set. The shell (phone or desktop) must not change under an open sheet: turning a
- *  tablet would build the form anew in the other shell and lose what was typed. */
+/** Keeps the last value while `hold` is set. The shell (phone or desktop) must not change under an open sheet or the open
+ *  search: turning a tablet would build the form (the search) anew in the other shell and lose what was typed. */
 function useHeld<T>(value: T, hold: boolean) { const [kept, setKept] = useState(value); if (!hold && kept !== value) setKept(value); return hold ? kept : value; }
 
 export function App() {
@@ -109,7 +109,7 @@ export function App() {
   const schrift = schriftgrad.useWahl();
   useLayoutEffect(() => schriftGross(schrift === 'gross'), [schrift]);
   const coarse = useMedia('(pointer: coarse)');
-  const mobile = useHeld(useMedia(MOBILE_QUERY), !!sheet);
+  const mobile = useHeld(useMedia(MOBILE_QUERY), !!sheet || commandOpen);
   const motionReduced = wenigerBewegung(settings.motion, reducedPref);
   useEffect(() => setMotion(motionReduced), [motionReduced]);
   // Panels sind für 1920×1080 gesetzt: auf flacheren oder kleineren Bildschirmen werden sie als Ganzes kleiner, statt Inhalte abzuschneiden

@@ -20,6 +20,9 @@ export const WMO: Record<number, { label: string; kurz?: string; icon: 'sonne' |
   95: { label: 'Gewitter', icon: 'gewitter' }, 96: { label: 'Gewitter mit Hagel', kurz: 'Gewitter', icon: 'gewitter' }, 99: { label: 'Schweres Gewitter', kurz: 'Gewitter', icon: 'gewitter' },
 };
 export const wmo = (code: number) => WMO[code] ?? { label: 'Unbekannt', icon: 'wolke' as const };
+/** The codes of snowfall: the one list behind every word "Schnee" (hints, sentence of the day, answers for the workshop, band of the sky). */
+const SCHNEE = new Set([71, 73, 75, 77, 85, 86]);
+export const schneit = (h: Pick<WeatherHour, 'code'>) => SCHNEE.has(h.code);
 /** The sky in one short word: "klar", "teils bewölkt", "Eisregen"; '' for a code nobody knows. */
 export const himmelKurz = (code: number): string => WMO[code]?.kurz ?? WMO[code]?.label ?? '';
 
@@ -159,15 +162,15 @@ export interface Window { start: string; end: string; kwh: number; hours: number
 const HOUR = 3600_000;
 const adjacent = (a: WeatherHour, b: WeatherHour) => Date.parse(b.time) - Date.parse(a.time) === HOUR;
 
-/** What an hour needs for work outdoors (paint, glue, sanding): daylight, dry, mild, not damp, calm. */
-export const DRAUSSEN = { temp: 8, humidity: 85, wind: 15, risk: 25 };
+/** What an hour needs for work outdoors (paint, glue, sanding): daylight, dry, mild, not damp, calm. `risk`: rain risk in %, `boee`: gusts in km/h, both "below". */
+export const DRAUSSEN = { temp: 8, humidity: 85, wind: 15, risk: 25, boee: 35 };
 export type DraussenGrund = 'nacht' | 'regen' | 'wind' | 'kalt' | 'feucht';
 /** What speaks against work outdoors in this hour (empty: nothing). The one place with the rule: dryWindow and the words about it (werkstattwetter.ts) read it. */
 export function draussenGrund(h: WeatherHour): DraussenGrund[] {
   const out: DraussenGrund[] = [];
   if (!h.isDay) out.push('nacht');
   if (!(h.precipProb < DRAUSSEN.risk && h.precip < 0.1)) out.push('regen');
-  if (!(h.wind < DRAUSSEN.wind && (h.gust === undefined || h.gust < 35))) out.push('wind');
+  if (!(h.wind < DRAUSSEN.wind && (h.gust === undefined || h.gust < DRAUSSEN.boee))) out.push('wind');
   if (!(h.temp >= DRAUSSEN.temp)) out.push('kalt');
   if (h.humidity === undefined ? h.code === 45 || h.code === 48 : h.humidity > DRAUSSEN.humidity) out.push('feucht');   // (fog is damp also where the service names no humidity)
   return out;
@@ -236,15 +239,24 @@ export interface WeatherAlert {
 export const TAU = { feucht: 14, trocken: 5 };
 /**
  * Simple rule-based hints from the forecast (not an official warning service). Every sentence follows from the numbers:
- * the strongest gust of the storm with its span, the first three wet hours, frost and heat with their day, and what the
- * dew point of the next 24 hours means for filament and for airing the workshop.
+ * the strongest gust of the storm with its span, the first three hours with 5 mm (from their first wet hour, named by what
+ * falls in them and in the wet piece they begin), frost, heat and UV with their day, and what the dew point of the next 24
+ * hours means for filament and for airing the workshop. Today speaks only of the hours still to come: a frost of the morning is no hint in the evening.
  */
 export function weatherAlerts(data: WeatherData, from = new Date()): WeatherAlert[] {
   const out: WeatherAlert[] = [];
   const t0 = Math.floor(from.getTime() / HOUR) * HOUR;   // the running hour counts: its rain and gusts are still to come
   const h = data.hourly.filter((x) => new Date(x.time).getTime() >= t0);
   const heute = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
-  const tage = data.daily.filter((d) => d.date >= heute);
+  // today from its hours still to come (the values of the day also cover the hours that are over); without such an hour today says nothing
+  const rest = h.filter((x) => x.time.startsWith(heute));
+  const tage = data.daily.filter((d) => d.date >= heute).flatMap((d) => {
+    if (d.date !== heute) return [d];
+    if (!rest.length) return [];
+    const t = rest.map((x) => x.temp).filter(Number.isFinite), uv = rest.flatMap((x) => (x.uv === undefined ? [] : [x.uv]));
+    // (hours that name no UV: the value of the day stays while the sun is up)
+    return [{ ...d, tmin: Math.min(...t), tmax: Math.max(...t), uvMax: uv.length ? Math.max(...uv) : from.getTime() < Date.parse(d.sunset) ? d.uvMax : undefined }];
+  });
   // the storm: from the first hour with gusts of 50 km/h until they stay below it for three hours; named by its strongest gust
   const a = h.findIndex((x) => (x.gust ?? 0) >= 50);
   if (a >= 0) {
@@ -255,7 +267,16 @@ export function weatherAlerts(data: WeatherData, from = new Date()): WeatherAler
       : tagWort(h[a].time, from) === tagWort(bis, from) ? `${tagWort(bis, from)} ${new Date(h[a].time).getHours()} bis ${ende.getHours()} Uhr` : `${stundeWort(h[a].time, from)} bis ${stundeWort(bis, from)}`;
     out.push({ level: 'warn', kind: 'sturm', title: 'Sturmböen', detail: `bis ${Math.round(h[top].gust!)} km/h, ${span}`, at: h[top].time });
   }
-  for (let i = 0; i + 3 <= h.length; i++) { const sum = h[i].precip + h[i + 1].precip + h[i + 2].precip; if (sum >= 5) { out.push({ level: 'warn', kind: 'regen', title: 'Starkregen möglich', detail: `etwa ${fmtNum(sum, 1)} mm in 3 Stunden ab ${i === 0 ? 'jetzt' : stundeWort(h[i].time, from)}`, at: h[i].time }); break; } }
+  for (let i = 0; i + 3 <= h.length; i++) {
+    if (!(h[i].precip + h[i + 1].precip + h[i + 2].precip >= 5)) continue;
+    let a = i; while (h[a].precip < 0.1) a++;   // the window begins with its first wet hour, not with a dry one before it
+    const wet = h.slice(a, a + 3).filter((x) => x.precip >= 0.1), sum = wet.reduce((s, x) => s + x.precip, 0), flocken = wet.filter(schneit).length;
+    let b = a; while (b < h.length && h[b].precip >= 0.1) b++;   // the wet piece that begins here, as far as it stays wet: what the sentence and the small field call by one word
+    // (snow is not called rain; both in the window, or snow later in its piece: neither word)
+    const title = flocken === wet.length ? 'Starker Schneefall möglich' : flocken || h.slice(a, b).some(schneit) ? 'Starker Niederschlag möglich' : 'Starkregen möglich';
+    out.push({ level: 'warn', kind: 'regen', title, detail: `etwa ${fmtNum(sum, 1)} mm in 3 Stunden ab ${a === 0 ? 'jetzt' : stundeWort(h[a].time, from)}`, at: h[a].time });
+    break;
+  }
   const frost = tage.find((d) => d.tmin <= 0); if (frost) out.push({ level: 'info', kind: 'frost', title: 'Frost', detail: `${tagWort(frost.date, from, true)} ${Math.round(frost.tmin) === 0 ? 'um 0' : `bis ${rund(frost.tmin)}`} °C` });
   const hitze = tage.find((d) => d.tmax >= 30); if (hitze) out.push({ level: 'info', kind: 'hitze', title: 'Hitze', detail: `${tagWort(hitze.date, from, true)} bis ${fmtNum(hitze.tmax)} °C: Drucker nicht in die Sonne stellen, PLA-Teile nicht im Auto lassen` });
   const uv = tage.find((d) => (d.uvMax ?? 0) >= 6); if (uv) out.push({ level: 'info', kind: 'uv', title: 'Hoher UV-Index', detail: `${tagWort(uv.date, from, true)} bis UV ${fmtNum(uv.uvMax!)} (${uvLabel(uv.uvMax!)})` });

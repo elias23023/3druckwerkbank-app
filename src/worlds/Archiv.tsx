@@ -7,7 +7,7 @@ import { PanelColumn, Panel } from '../ui/Glass';
 import { Jahresfeld } from '../ui/Jahresfeld';
 import { Blass, Werkbild, Werkschau } from '../ui/Werkschau';
 import { archiveReports } from '../lib/jahrbuch';
-import { archivHeu, findet, wiederentdeckt } from '../lib/projektreihe';
+import { archivHeu, archivStoff, findet, wiederentdeckt } from '../lib/projektreihe';
 import { alsReihe, lehren, naechstes } from '../lib/werkschau';
 import { archivSatz } from '../lib/weltsatz';
 import { SPALTE } from '../ui/spalten';
@@ -15,7 +15,6 @@ import { useNow } from '../lib/time';
 import { Weltkopf, Spruchfeld } from '../ui/Felder';
 import { IArchive, ICopy, IHistory, IImage, IPlus, IStar, IX } from '../ui/Icons';
 import { navigate } from '../router';
-import { materialVon } from '../lib/druckteile.ts';
 
 type Wahl = { typ?: string; bereich?: string; material?: string; drucker?: string; tag?: string };
 /** From this many pieces on the shelf has filters: a handful is seen at a glance. */
@@ -68,7 +67,7 @@ export function Archiv() {
     else navigate({ world: 'projekte', projectId });
   };
   // materials and printers of a project, from its prints (reckoned once: search and the two selects read them)
-  const von = useMemo(() => { const m = new Map<string, { mat: string[]; dev: string[] }>(); for (const p of all) { const mine = prints.filter((x) => x.projectId === p.id); m.set(p.id, { mat: [...new Set(mine.flatMap((x) => materialVon(x, spools)))] as string[], dev: [...new Set(mine.map((x) => devices.find((d) => d.id === x.printerId)?.name).filter(Boolean))] as string[] }); } return m; }, [all, prints, spools, devices]);
+  const von = useMemo(() => archivStoff(all, prints, spools, devices), [all, prints, spools, devices]);
   const heu = useMemo(() => new Map(all.map((p) => [p.id, archivHeu(p, byProject.get(p.id), von.get(p.id)?.mat ?? [], von.get(p.id)?.dev ?? [])])), [all, byProject, von]);
   const reihe = useMemo(() => all.filter((p) =>
     (!fav || p.favorite) && (!f.tag || p.tags.includes(f.tag)) &&

@@ -6,7 +6,7 @@ import { useStore } from '../store';
 import { useBambu, bambuFor, isBusy, STATUS_TEXT, type BambuDevice } from '../lib/bambu';
 import { werkbank, type Platz } from '../lib/werkbank';
 import { druckplan } from '../lib/druckplan';
-import { eingang, ohneWartung, pflegezeile, trocknerplatz } from '../lib/druckecke';
+import { eingang, offeneTrocknung, ohneWartung, pflegezeile, trocknerplatz, verbrauchWort } from '../lib/druckecke';
 import { laeufe } from '../lib/tagwerk';
 import type { Frage } from '../lib/unbekannterDruck';
 import { Druckfrage, useDruckfragen } from '../ui/Druckfrage';
@@ -53,7 +53,7 @@ function Druckerkarte({ p: roh, d, job, rolle, live, ams, spools, now, auf, onAu
           <span className="m-drucker__name">{p.name}{p.live ? <small>live</small> : null}</span>
           <b className="m-drucker__was">{p.was}</b>
           <span className={`m-drucker__stand${p.warn ? ' m-drucker__stand--warn' : ''}`}>{p.stand}</span>
-          {rolle && job ? <span className="m-drucker__rolle"><i className="swatch" style={{ background: rolle.colorHex }} /><span>{fmtGrams(job.gramsPlanned)} {rollenVon(job).length > 1 ? `aus ${rollenVon(job).length} Rollen` : rolle.label}</span></span> : null}
+          {rolle && job ? <span className="m-drucker__rolle"><i className="swatch" style={{ background: rolle.colorHex }} /><span>{[verbrauchWort(job.gramsPlanned), rollenVon(job).length > 1 ? `aus ${rollenVon(job).length} Rollen` : rolle.label].filter(Boolean).join(' ')}</span></span> : null}
         </span>
         <IChevR className="muted m-row__pfeil" aria-hidden />
       </button>
@@ -86,7 +86,7 @@ function Eingangszeile({ p, drucker, now }: { p: PrintJob; drucker?: string; now
 
 export function MDruck({ now }: { now: Date }) {
   const { devices, prints, spools, tasks } = useStore(useShallow((s) => ({ devices: s.devices, prints: s.prints, spools: s.spools, tasks: s.tasks })));
-  const openSheet = useStore((s) => s.openSheet), b = useBambu();
+  const openSheet = useStore((s) => s.openSheet), toggleTask = useStore((s) => s.toggleTask), b = useBambu(), nurLesen = useNurLesen();
   const [auf, setAuf] = useState<string[]>(readLive); const toggle = (k: string) => { const n = auf.includes(k) ? auf.filter((x) => x !== k) : [...auf, k]; setAuf(n); try { sessionStorage.setItem(LIVE_KEY, JSON.stringify(n)); } catch { /* private mode: remembered until the page is left */ } };
   const minute = Math.floor(now.getTime() / 60_000), gemeldet = b.linked ? b.devices : [];
   const at = useMemo(() => Date.now(), [minute, prints, devices, spools]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -114,13 +114,16 @@ export function MDruck({ now }: { now: Date }) {
         {neu.map((p) => <Eingangszeile key={p.id} p={p} drucker={devices.find((d) => d.id === p.printerId)?.name} now={now.getTime()} />)}
       </Card> : null}
       {trockner.length || kisten.length ? <Card title={kisten.length ? 'Weitere Geräte' : 'Trockner'} icon={<IDrop />}>
-        {trockner.map((d) => <div key={d.id} className="m-row m-row--click" {...tipp(() => openSheet(d.spoolId ? { kind: 'spule', spoolId: d.spoolId } : { kind: 'geraet', deviceId: d.id }))}>
+        {/* a drying that is through is ticked right here, as at the desk (the store brings „Rückgängig“); the row itself still opens the spool */}
+        {trockner.map((d) => { const raus = d.ton === 'faellig' ? offeneTrocknung(tasks, d.spoolId) : undefined; return <div key={d.id} className="m-row m-row--click" {...tipp(() => openSheet(d.spoolId ? { kind: 'spule', spoolId: d.spoolId } : { kind: 'geraet', deviceId: d.id }))}>
           <div className="col grow" style={{ gap: 1 }}><b className="small m-zwei">{d.spoolId ? d.was : d.name}</b><span className={`xs ${d.warn ? 'm-drucker__stand--warn' : 'muted'}`}>{[d.spoolId ? d.name : '', d.stand].filter(Boolean).join(' · ')}</span></div>
-          {d.pct !== undefined ? <span className="m-drucker__pct">{d.pct} %</span> : null}<IChevR className="muted m-row__pfeil" aria-hidden /></div>)}
+          {raus ? <button type="button" className="btn btn--sm" disabled={nurLesen} {...leseGrund(nurLesen)} aria-label={`Herausgenommen: ${spools.find((x) => x.id === d.spoolId)?.label ?? d.was}`} onClick={(e) => { e.stopPropagation(); toggleTask(raus.id); }}><ICheck width={12} height={12} aria-hidden /> Herausgenommen</button>
+            : <>{d.pct !== undefined ? <span className="m-drucker__pct">{d.pct} %</span> : null}<IChevR className="muted m-row__pfeil" aria-hidden /></>}</div>; })}
         {kisten.map((d) => <div key={d.id} className="m-row m-row--click" {...tipp(() => openSheet({ kind: 'geraet', deviceId: d.id }))}><Farben farben={d.slots?.map((s) => spools.find((x) => x.id === s.spoolId)?.colorHex) ?? []} /><b className="small grow">{d.name}</b><IChevR className="muted m-row__pfeil" aria-hidden /></div>)}
       </Card> : null}
       </div> : null}
-      {leer ? null : <div className="m-spalte"><Card title="Druckplan" icon={<IPrinter />} onAdd={() => openSheet({ kind: 'neuerDruck' })} addLabel="Druck planen"><Druckplan now={now} plan={plan} /></Card></div>}
+      {/* (as at the desk: whoever deleted the only printer still finds what was printed, behind „Verlauf“) */}
+      {leer && !prints.length ? null : <div className="m-spalte"><Card title="Druckplan" icon={<IPrinter />} onAdd={() => openSheet({ kind: 'neuerDruck' })} addLabel="Druck planen"><Druckplan now={now} plan={plan} /></Card></div>}
     </>
   );
 }

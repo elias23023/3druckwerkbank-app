@@ -17,6 +17,7 @@ import { useNow } from '../lib/time';
 import { DeviceIcon } from './GeraetForm';
 import { wieGemeldet } from '../lib/naechsterSchritt';
 import { laeufe } from '../lib/tagwerk';
+import { stundenFeld } from '../lib/erstertag';
 
 type GeraetTab = 'stand' | 'wartung' | 'verlauf';
 const GERAET_TABS: { v: GeraetTab; l: string }[] = [{ v: 'stand', l: 'Stand' }, { v: 'wartung', l: 'Wartung' }, { v: 'verlauf', l: 'Verlauf' }];
@@ -43,12 +44,13 @@ export function GeraetSheet({ deviceId, reiter }: { deviceId: string; reiter?: '
   const zuletzt = d.maintenance.reduce((m, x) => Math.max(m, x.doneAt ? Date.parse(x.doneAt) || 0 : 0), 0);
   const gedruckt = verlauf.rows.length - verlauf.counts.abgebrochen;
   const minuten = (n: number) => fmtNum(n, Number.isInteger(n) ? 0 : 1);
+  const stunden = stundenFeld(d);   // (no „0 h“ where nobody has counted: a dash at a new printer, no field at an AMS or a dryer)
   return (
     <Sheet title={d.model ? `${d.name} · ${d.model}` : d.name} icon={<DeviceIcon kind={d.kind} />} onClose={s.closeSheet} sofort
       foot={<>{job?.resultDue ? <button className="btn btn--primary" onClick={() => s.openSheet({ kind: 'druck', printId: job.id })}>Ergebnis buchen</button> : null}<button className={`btn${job?.resultDue ? '' : ' btn--primary'}`} onClick={() => s.openSheet({ kind: 'geraetForm', deviceId: d.id })}>Bearbeiten</button><button className="btn" data-lesen="frei" onClick={() => s.openSheet({ kind: 'geraete', tab: d.kind === 'werkzeug' ? 'werkzeuge' : 'geraete' })}>Alle Geräte</button></>}>
       {tabs.length ? <div className="tabs geraet-tabs">{tabs.map((x) => <button key={x.v} type="button" aria-pressed={tab === x.v} className={tab === x.v ? 'on' : ''} onClick={() => setPick(x.v)}>{x.l}{x.v === 'wartung' && offen.length ? ` · ${fmtNum(offen.length)}` : ''}</button>)}</div> : null}
       {tab === 'stand' ? <>
-        <div className="grid3"><Stat value={d.status} label="Status" />{d.kind === 'werkzeug' ? <Stat value={d.location || '–'} label="Ort" /> : <Stat value={`${fmtNum(d.hoursTotal)} h`} label="Betriebsstunden" />}{d.kind === 'drucker' ? <Stat value={d.nozzle ?? '–'} label="Düse" /> : d.kind === 'ams' ? <Stat value={parent?.name ?? '–'} label="Drucker" /> : null}</div>
+        <div className="grid3"><Stat value={d.status} label="Status" />{d.kind === 'werkzeug' ? <Stat value={d.location || '–'} label="Ort" /> : stunden ? <Stat value={stunden} label="Betriebsstunden" /> : null}{d.kind === 'drucker' ? <Stat value={d.nozzle ?? '–'} label="Düse" /> : d.kind === 'ams' ? <Stat value={parent?.name ?? '–'} label="Drucker" /> : null}</div>
         <p className="small muted">{[d.location ? `Standort: ${d.location}` : '', d.wattage ? `≈ ${d.wattage} W im Druck` : '', d.notes ?? ''].filter(Boolean).join(' · ') || 'Noch keine weiteren Angaben. Über „Bearbeiten“ ergänzen.'}</p>
         {bd ? <Field label="Live vom Drucker (Bambu-Cloud)"><BambuKarte b={bambu} d={bd} kompakt /><BambuWerte l={bd.live} /></Field> : null}
         {job && bd ? <button className="btn btn--sm" data-lesen="frei" style={{ alignSelf: 'flex-start' }} onClick={() => s.openSheet({ kind: 'druck', printId: job.id })}>{job.resultDue ? 'Ergebnis buchen' : 'Druck ansehen'}</button> : null}

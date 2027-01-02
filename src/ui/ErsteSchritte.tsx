@@ -3,8 +3,8 @@ import { useStore, activeProjects } from '../store';
 import { useShallow } from 'zustand/react/shallow';
 import { isDemo } from '../lib/workspace';
 import { hasPlace } from '../lib/weather';
-import { useAuth } from '../lib/cloud';
-import { ersterDruckFrisch, ersterDruckProjekt, kontoZeile, schritteStand } from '../lib/erstertag';
+import { useAuth, useSyncState } from '../lib/cloud';
+import { ersterDruckFrisch, ersterDruckProjekt, kommtNoch, kontoZeile, schritteStand, schritteWort, werkstattLeer } from '../lib/erstertag';
 import { useNow } from '../lib/time';
 import { navigate } from '../router';
 import { openPlace } from './Ort';
@@ -21,10 +21,13 @@ let weg = false;
  * „Erste Schritte“: the way into an empty workshop of one's own, on Start (desktop: a panel beside the card of the day, in the
  * column .start-neben of src/worlds/Start.tsx; phone: the card right under the card of the day).
  * Four lines that tick themselves from what is there: a place for the weather, a printer, a spool, a project (an archived one
- * counts). After all four the card goes on with the first print, three lines again: plan it, enter its start, book its
- * result (the planning sheet in the project, the print's sheet in the 3D-Druck world; where it stands: schritteStand,
- * src/lib/erstertag.ts). When the first result is booked the card becomes one line in the same place for the rest of that day
+ * counts). With printer, spool and project the card goes on with the first print, three lines: plan it, enter its start, book
+ * its result (the planning sheet in the project, the print's sheet in the 3D-Druck world; where it stands: schritteStand,
+ * src/lib/erstertag.ts). It does not wait for the place: a place that is still open stays as a line before the three and is
+ * not counted with them („Der erste Druck: 0 von 3 erledigt“, schritteWort).
+ * When the first result is booked the card becomes one line in the same place for the rest of that day
  * (`fest`, or until it is put away), and then it goes for good.
+ * Right after a sign-in, while the workshop of the account is on its way, the card is not drawn (kommtNoch).
  * The account is no step: where the Node server answers, one quiet line at the foot offers it (or says that the workshop is
  * kept in the account). It counts for nothing, the workshop works without.
  * „Ausblenden“ puts the card away (settings.firstStepsHidden, kept with the workshop of this member); the settings bring it
@@ -40,9 +43,10 @@ function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
   const hidden = useStore((s) => !!s.settings.firstStepsHidden);
   const st = useStore(useShallow((s) => schritteStand(s, hasPlace(s.settings.location))));
   const openSheet = useStore((s) => s.openSheet); const setSettings = useStore((s) => s.setSettings); const toast = useStore((s) => s.toast);
-  const konto = kontoZeile(useAuth());
+  const auth = useAuth(), sync = useSyncState().status, leer = useStore(werkstattLeer);
+  const konto = kontoZeile(auth);
   // (Runde 3) with several running projects „Ersten Druck planen“ names the project it opens (a hook: before any return)
-  const planWo = useStore((s) => { if (!st.all || st.printed) return undefined; const running = activeProjects(s.projects); return running.length > 1 ? ersterDruckProjekt(running, s.tasks)?.name : undefined; });
+  const planWo = useStore((s) => { if (!st.bereit || st.printed) return undefined; const running = activeProjects(s.projects); return running.length > 1 ? ersterDruckProjekt(running, s.tasks)?.name : undefined; });
   const now = useNow('minute').getTime();
   const frisch = useStore((s) => st.fertig && ersterDruckFrisch(s.prints, now));
   const gelungen = useStore((s) => s.prints.some((p) => p.booked && !p.imported && p.result === 'erfolg'));
@@ -53,7 +57,8 @@ function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
     { key: 'rolle', label: 'Erste Rolle anlegen', done: st.spool, go: () => openSheet({ kind: 'spule' }) },
     { key: 'projekt', label: 'Erstes Projekt anlegen', done: st.project, go: () => openSheet({ kind: 'projektForm' }) },
   ];
-  const show = !isDemo && !hidden;
+  // (an empty workshop on the screen and the one of the account not loaded yet: „0 von 4“ would be said over entries that are on their way)
+  const show = !isDemo && !hidden && !kommtNoch(auth, sync, leer, isDemo);
   // past the first booked result the card has done its work: it is put away for good (also when the workshop is emptied later)
   // (Runde 3c) but not without a word: for the rest of that day it is one line (`fest`)
   const over = show && st.fertig && !frisch;
@@ -67,17 +72,18 @@ function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
   }, [show, over, fort, undoOffen, setSettings]);
   if (!show || over || fort) return null;
   // the first print is planned in a project, opened with the planning sheet. With several running projects it is the one
-  // worked on last (ersterDruckProjekt, src/lib/erstertag.ts; until Runde 3 the newest), and the row names it.
+  // worked on last (ersterDruckProjekt, src/lib/erstertag.ts; until Runde 3 the newest), and the row names it. Without a
+  // running project (an archived one counts as the step) it is planned where a print needs no project: in the 3D-Druck world.
   const wahl = () => { const st = useStore.getState(); const running = activeProjects(st.projects); return { p: ersterDruckProjekt(running, st.tasks), viele: running.length > 1 }; };
-  const planPrint = () => { const { p } = wahl(); if (!p) { navigate({ world: 'projekte' }); return; } navigate({ world: 'projekte', projectId: p.id }); openSheet({ kind: 'neuerDruck', projectId: p.id }); };
+  const planPrint = () => { const { p } = wahl(); if (!p) { navigate({ world: 'druck' }); openSheet({ kind: 'neuerDruck' }); return; } navigate({ world: 'projekte', projectId: p.id }); openSheet({ kind: 'neuerDruck', projectId: p.id }); };
   // start and result are entered at the print itself: its sheet over the 3D-Druck world (without such a print: the world alone)
   const zumDruck = (printId?: string) => { navigate({ world: 'druck' }); if (printId) openSheet({ kind: 'druck', printId }); };
-  const liste: Step[] = st.all ? [
+  const liste: Step[] = st.bereit ? [
+    ...(st.place ? [] : [steps[0]]),
     { key: 'planen', label: 'Ersten Druck planen', done: st.printed, go: planPrint, wo: planWo ? `im Projekt „${planWo}“` : undefined },
     { key: 'start', label: 'Start eintragen', done: st.started, go: () => zumDruck(st.startId) },
     { key: 'ergebnis', label: 'Ergebnis buchen', done: st.booked, go: () => zumDruck(st.dueId) },
   ] : steps;
-  const done = liste.filter((s) => s.done).length;
   // „Ausblenden“: at once, with the way back in the notice. While an undo is on offer the card only goes out of sight
   // (the effect above writes later, without a notice that would come out of nowhere; the button's title names the way back).
   const hide = () => { if (undoOffen) { weg = true; setFort(true); return; } setSettings({ firstStepsHidden: true }); if (!frisch) toast('Erste Schritte ausgeblendet. Zurück holst du sie in den Einstellungen.'); };
@@ -95,7 +101,8 @@ function Einrichtung({ variant }: { variant: 'desktop' | 'mobil' }) {
   const zeilen = liste.map((s) => (s.done
       ? <div key={s.key} className={`${row} es-zeile--fertig`} aria-label={`${s.label}: erledigt`}><span className="es-haken" aria-hidden><ICheck width={11} height={11} /></span><span className="grow">{s.label}</span></div>
       : <button key={s.key} className={`${row}${tap}`} onClick={s.go} aria-label={`${s.label}${s.wo ? ` ${s.wo}` : ''}: offen`} title={s.wo ? `${s.label} ${s.wo}` : undefined}><span className="es-haken" aria-hidden /><span className="grow">{s.label}{s.wo && variant === 'mobil' ? <small>{s.wo}</small> : null}</span><IChevR width={14} height={14} aria-hidden /></button>));
-  const sub = <span className="es-stand">{`${st.all ? 'Der erste Druck: ' : ''}${done} von ${liste.length} erledigt`}</span>;
+  // (the first print is counted alone, three lines: an open place stays a line above them and is not counted, schritteWort)
+  const sub = <span className="es-stand">{schritteWort(st)}</span>;
   const away = <button className="es-weg" onClick={hide} title="Die Karte ausblenden. In den Einstellungen holst du sie zurück.">Ausblenden</button>;
   const gespeichert = <span className="es-dabei"><ICheck width={11} height={11} aria-hidden />Wird im Konto gespeichert</span>;
   // Desktop: the column beside the card of the day ends above the Material island, four rows fill it. The tour and the account

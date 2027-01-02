@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 import express from 'express';
-import { oneLine } from './text.js';
+import { oneLine, fileStar } from './text.js';
 import { tooManyPoints } from './bildmasse.js';
 
 const MAX_FILE = 25 * 1024 * 1024;
@@ -166,7 +166,7 @@ export function mountFiles(api, d) {
     // (the `accept` of an <img> as well: our service worker asks on its behalf, and older Safari does not name the purpose)
     if (!image && (req.headers['sec-fetch-dest'] === 'image' || /^image\//.test(String(req.headers.accept ?? '')))) fail(415, 'Diese Datei lässt sich nur herunterladen.');
     res.set({ 'Content-Type': f.mime, 'Content-Length': String(f.size), 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox", 'X-Content-Type-Options': 'nosniff',
-      'Content-Disposition': `${image ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}` });
+      'Content-Disposition': `${image ? 'inline' : 'attachment'}; filename*=UTF-8''${fileStar(f.name)}` });
     // pipeline, not pipe: a download that is broken off has to close the file as well. With pipe every one of them left the file open,
     // until the process could open none any more (no page, no database connection).
     pipeline(fs.createReadStream(fileOf(f.workshop_id, f.id)), res, () => {});
@@ -174,10 +174,14 @@ export function mountFiles(api, d) {
 
   api.post('/files/:fid/delete', wrap(async (req, res) => {
     const u = await requireUser(req); const fid = String(req.params.fid);
-    const f = /^[a-f0-9]{32}$/.test(fid) ? await one("SELECT f.id, f.workshop_id FROM files f JOIN members m ON m.workshop_id = f.workshop_id AND m.user_id = ? AND m.role IN ('owner', 'editor') WHERE f.id = ?", [u.id, fid]) : null;
+    // Only a file this account stored itself within the last day: the app calls this for one case, the files of a backup whose reading
+    // was broken off before an entry named them (`raeumeAuf`, src/lib/dateienZurueck.ts). Everything else waits for the clean-up
+    // below, SWEEP_DAYS long and inside every full backup: a stolen or ill-meaning session that may write could otherwise take the
+    // pictures out of the entries and then delete every file of the workshop for good. Anybody else's file is a plain 404.
+    const f = /^[a-f0-9]{32}$/.test(fid) ? await one("SELECT f.id, f.workshop_id FROM files f JOIN members m ON m.workshop_id = f.workshop_id AND m.user_id = ? AND m.role IN ('owner', 'editor') WHERE f.id = ? AND f.created_by = ? AND f.created_at > NOW() - INTERVAL 1 DAY", [u.id, fid, u.id]) : null;
     if (!f) fail(404, 'Datei nicht gefunden.');
     writeLimit(u.id, 60, 'files'); // the check below reads every entry of the workshop
-    // not while an entry of the workshop still shows it (the app itself never calls this route: removed files wait for the clean-up below)
+    // not while an entry of the workshop still shows it
     if (await one('SELECT 1 AS x FROM items WHERE workshop_id = ? AND deleted = 0 AND json LIKE ? LIMIT 1', [f.workshop_id, `%/api/files/${f.id}%`])) fail(409, 'Die Datei wird noch verwendet.', 'in_use');
     await q('DELETE FROM files WHERE id = ?', [f.id]); if (dir) fs.rmSync(fileOf(f.workshop_id, f.id), { force: true });
     res.json({ ok: true });

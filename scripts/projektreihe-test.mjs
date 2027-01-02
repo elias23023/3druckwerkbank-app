@@ -2,7 +2,7 @@
 // sign of the Projekte main island and the gallery of the archive (src/lib/projektreihe.ts) and the layout that follows the
 // filter (src/scene/worldLayouts.ts), without a browser.
 process.env.TZ = 'Europe/Vienna';
-const { passt, filterAn, platz, projektZustand, projekteStand, sortiere, findet, falte, archivHeu, wiederentdeckt, kurz, KEIN_FILTER, FILTER_AB, filterZeigen, wahlZeigen, andereWerkstatt, endMarke, STATIONEN } = await import('../src/lib/projektreihe.ts');
+const { passt, filterAn, platz, projektZustand, projekteStand, sortiere, findet, falte, archivHeu, archivStoff, wiederentdeckt, kurz, KEIN_FILTER, FILTER_AB, filterZeigen, wahlZeigen, andereWerkstatt, endMarke, STATIONEN } = await import('../src/lib/projektreihe.ts');
 const { STAGES } = await import('../src/types.ts');
 const { projectCarousel } = await import('../src/scene/worldLayouts.ts');
 let bad = 0; const ok = (name, good, info = '') => { if (!good) bad += 1; console.log(`${good ? 'OK  ' : 'FAIL'} ${name} ${good ? '' : info}`); };
@@ -79,6 +79,22 @@ ok('finds material, printer, year, result, lesson, experience', findet(heu, 'PET
 ok('every word must match; umlauts fold', findet(heu, 'petg 2026') && !findet(heu, 'petg 2025') && findet(heu, 'schluessel') && findet(heu, '  '));
 ok('a project without report, prints and date still has a haystack', findet(archivHeu({ name: 'A', type: 'T', tags: [], areas: [], description: '' }, undefined, [], []), 'a t'));
 // (PA-G4) "Alle Inseln" appends the station to the haystack: folded like the rest, or "Qualität" cannot be typed
+// the materials and printers the search reads come from the prints of a project (desktop and phone share the reckoning)
+{ const spulen = [{ id: 's1', material: 'PETG' }, { id: 's2', material: 'PLA' }], geraete = [{ id: 'd1', name: 'X1C Werkbank' }, { id: 'd2', name: '' }];
+  const drucke = [{ projectId: 'a', printerId: 'd1', spoolId: 's1', gramsPlanned: 40 }, { projectId: 'a', printerId: 'd1', spoolId: 's1', gramsPlanned: 10 }, { projectId: 'a', printerId: 'weg', gramsPlanned: 5, material: 'TPU' }, { projectId: 'b', printerId: 'd2', spoolId: 's2', gramsPlanned: 5 }];
+  const von = archivStoff([{ id: 'a' }, { id: 'b' }, { id: 'c' }], drucke, spulen, geraete);
+  ok('archive: materials and printers of a project come from its prints, each once; a spool or printer that is gone invents nothing', J(von.get('a')) === J({ mat: ['PETG', 'TPU'], dev: ['X1C Werkbank'] }) && J(von.get('b')) === J({ mat: ['PLA'], dev: [] }), J([...von]));
+  ok('archive: a project without prints has two empty lists', J(von.get('c')) === J({ mat: [], dev: [] }) && von.size === 3);
+  const stueck = { name: 'Gartenhaken', type: 'Halterung', tags: [], areas: [], description: '' }, mit = (id) => archivHeu(stueck, undefined, von.get(id)?.mat ?? [], von.get(id)?.dev ?? []);
+  ok('archive: the search finds a piece by its material and its printer, and not without them', findet(mit('a'), 'petg') && findet(mit('a'), 'x1c') && !findet(mit('c'), 'petg') && !findet(archivHeu(stueck, undefined, [], []), 'x1c'));
+  const handy = (await import('node:fs')).readFileSync(new URL('../src/mobile/MArchiv.tsx', import.meta.url), 'utf8'), tisch = (await import('node:fs')).readFileSync(new URL('../src/worlds/Archiv.tsx', import.meta.url), 'utf8');
+  ok('archive: phone and desktop both hand the search what archivStoff says', /archivStoff\(all, prints, spools, devices\)/.test(handy) && /archivStoff\(all, prints, spools, devices\)/.test(tisch) && !/archivHeu\([^;]*\[\], \[\]\)/.test(handy), '');
+  // the rule of the archive (docs/regeln/welten.md) says who reckons: a page that fills the haystack without archivStoff is on this list, and the rule names the one that shows the archive
+  const fs = await import('node:fs'), wurzel = new URL('../src/', import.meta.url);
+  const selbst = fs.readdirSync(wurzel, { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).filter((f) => /\.tsx?$/.test(f) && f !== 'lib/projektreihe.ts').filter((f) => { const s = fs.readFileSync(new URL(f, wurzel), 'utf8'); return s.includes('archivHeu(') && !s.includes('archivStoff('); }).sort();
+  const regel = fs.readFileSync(new URL('../docs/regeln/welten.md', import.meta.url), 'utf8').split('\n').find((z) => z.includes('`archivStoff()`')) ?? '';
+  ok('archive: who fills the haystack without archivStoff is known (the list of the running projects, „Ganzes Archiv“)', J(selbst) === J(['mobile/MProjekte.tsx', 'ui/AlleInseln.tsx']), selbst);
+  ok('archive: the rule names the page of the archive that still reckons alone, and claims no „nur“ while one does', !!regel && regel.includes('`src/ui/AlleInseln.tsx`') === selbst.includes('ui/AlleInseln.tsx') && (!/rechnet nur/.test(regel) || !selbst.includes('ui/AlleInseln.tsx')), regel); }
 const mitStation = (st) => archivHeu({ name: 'Zahnrad', type: 'Ersatzteil', tags: [], areas: [], description: '' }, undefined, [], []) + ' ' + falte(st);
 ok('the station is found as typed: "Qualität", "qualitaet", "qualit"', findet(mitStation('Qualität'), 'Qualität') && findet(mitStation('Qualität'), 'qualitaet') && findet(mitStation('Qualität'), 'qualit') && findet(mitStation('Qualität'), 'zahnrad qualität'));
 ok('every station of the app is found by its own name', STAGES.every((st) => findet(mitStation(st), st)), J(STAGES.filter((st) => !findet(mitStation(st), st))));

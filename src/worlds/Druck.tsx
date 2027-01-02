@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { bambuFor, bambuPhase, coverUrl, isBusy, SPEED, STATUS_TEXT, useBambu, wifiText, type BambuDevice } from '../lib/bambu';
-import { druckerSatz, eingangszeile, ohneWartung, pflegezeile, trocknerplatz, type Trocknerplatz } from '../lib/druckecke';
+import { druckerVon, druckKwh } from '../lib/buchung';
+import { druckerSatz, eingangszeile, offeneTrocknung, ohneWartung, pflegezeile, stromWort, trocknerplatz, verbrauchWort, type Trocknerplatz } from '../lib/druckecke';
 import { druckplan, hauptdruck } from '../lib/druckplan';
-import { fmtDuration, fmtGrams, fmtNum } from '../lib/format';
+import { fmtDuration } from '../lib/format';
 import { trocknende } from '../lib/material';
 import { laeufe } from '../lib/tagwerk';
 import { useNow } from '../lib/time';
@@ -19,7 +20,6 @@ import { Panel, PanelColumn } from '../ui/Glass';
 import { IChevR, IDownload, IList, IPlus, IPrinter } from '../ui/Icons';
 import { Druckuhr } from '../ui/Messing';
 import { HAUPT_BREITE, HAUPT_LINKS, SPALTE, UNTEN } from '../ui/spalten';
-import type { PrintJob } from '../types';
 import { jetzigeRolle, rollenImDruck, rollenVon } from '../lib/druckteile.ts';
 
 /**
@@ -52,7 +52,9 @@ export function Druck() {
   const live = bambuFor(bambu, dev)?.live ?? undefined, arbeitet = isBusy(live);
   const prog = !main ? 0 : arbeitet && typeof live?.percent === 'number' ? Math.min(1, Math.max(0, live.percent / 100)) : printProgress(main, jetzt);
   const projekt = projects.find((p) => p.id === job?.projectId)?.name;
-  const kwh = (p: PrintJob) => `≈ ${fmtNum(((p.estimatedMinutes / 60) * (dev?.wattage ?? settings.printerWatts)) / 1000, 2)} kWh`;
+  // grams and energy of that print: the numbers of the print's own sheet (src/lib/buchung.ts), the words of src/lib/druckecke.ts
+  const menge = main ? verbrauchWort(main.gramsPlanned, prog) : next ? verbrauchWort(next.gramsPlanned) : '';
+  const strom = job ? stromWort(druckKwh(job.estimatedMinutes / 60, druckerVon(job, devices), settings)) : '';
   const meldet = live?.error ? 'Der Drucker meldet einen Fehler' : live?.hms ? `Der Drucker meldet ${live.hms === 1 ? 'einen Hinweis' : `${live.hms} Hinweise`}` : '';
   // only what is worth knowing: a usual speed and a good radio link are no news
   const fakten = [
@@ -60,7 +62,7 @@ export function Druck() {
     arbeitet && live ? [live.stage ? bambuPhase(live) : '', live.layer !== undefined && live.layers ? `Schicht ${live.layer} von ${live.layers}` : ''].filter(Boolean).join(', ') : '',
     arbeitet && live?.speed && live.speed !== 2 ? `Tempo ${SPEED[live.speed] ?? live.speed}` : '',
     live?.wifi !== undefined && live.wifi < -67 ? `WLAN ${wifiText(live.wifi)}` : '',
-    job ? kwh(job) : [dev?.model, dev?.nozzle].filter(Boolean).join(', '),
+    job ? strom : [dev?.model, dev?.nozzle].filter(Boolean).join(', '),
     next ? `dauert ${fmtDuration(next.estimatedMinutes)}` : '',
   ].filter(Boolean);
   const verbindung = bambu.linked && bambu.status !== 'verbunden' && dev?.bambuId ? `Bambu-Cloud: ${STATUS_TEXT[bambu.status]}` : '';
@@ -93,7 +95,7 @@ export function Druck() {
     else if (p.printId) a.openSheet({ kind: 'druck', printId: p.printId });
   };
   const amTrockner = (t: Trocknerplatz, fertig: boolean) => {
-    const auf = fertig ? tasks.find((x) => x.kind === 'trocknung' && !x.done && !x.skipped && x.spoolId === t.spoolId) : undefined;
+    const auf = fertig ? offeneTrocknung(tasks, t.spoolId) : undefined;
     if (auf) a.toggleTask(auf.id); else a.openSheet(t.spoolId ? { kind: 'spule', spoolId: t.spoolId } : { kind: 'geraet', deviceId: t.id });
   };
   const fremd = printers.length ? undefined : gemeldet.find((x) => isBusy(x.live)) ?? gemeldet[0];   // the cloud knows a printer, the workshop has none yet
@@ -127,7 +129,7 @@ export function Druck() {
               <div className={`bank__detail${hatUhren ? ' bank__detail--uhren' : ''}`} aria-label={platz.name} role="group">
                 {frage ? <Druckfrage key={frage.key} f={frage} now={jetzt} /> : <div className="bank__jetzt">
                   <span className="bank__rolle">{rolle ? <><span className="swatch" style={{ background: rolle.colorHex }} /><b className="ellipsis">{job && rollenVon(job).length > 1 ? `${rollenVon(job).length} Rollen` : rolle.label}</b></> : <b className="ellipsis">{job ? 'Keine Rolle zugeordnet' : 'Nichts geplant'}</b>}
-                    {main ? <span>{fmtNum(main.gramsPlanned * prog, 0)} von {fmtGrams(main.gramsPlanned)}</span> : next ? <span>{fmtGrams(next.gramsPlanned)}</span> : null}</span>
+                    {menge ? <span>{menge}</span> : null}</span>
                   <span className="bank__fakten">{fakten.map((f) => <span key={f}>{f}</span>)}</span>
                   {meldet || verbindung ? <span className="bank__meldung">{meldet || verbindung}</span> : null}
                 </div>}

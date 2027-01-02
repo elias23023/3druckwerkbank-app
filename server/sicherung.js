@@ -10,7 +10,7 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { oneLine, asName } from './text.js';
+import { oneLine, asName, fileStar } from './text.js';
 import { zipWriter, packer, breather } from './zip.js';
 import { overviewParts } from './sicherungsseite.js';
 import { COLLECTIONS, IMAGE_DATA } from './workshops.js';
@@ -125,7 +125,7 @@ export function mountBackup(api, d) {
       await q('INSERT INTO attempts (ip, at) VALUES (?, NOW())', [key(u.id)]);
       const ws = await one('SELECT name FROM workshops WHERE id = ?', [id]); what = `„${asName(String(ws.name), 'eine Werkstatt')}“`; const at = new Date(); const day = dayOf(at);
       const { json, projects, spools } = await entriesOf(pool, id, u.id);
-      res.set({ 'Content-Type': 'application/zip', 'Cache-Control': 'private, no-store, no-transform', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${safeName(ws.name, 'Werkstatt')} ${day}.zip`)}` });
+      res.set({ 'Content-Type': 'application/zip', 'Cache-Control': 'private, no-store, no-transform', 'Content-Disposition': `attachment; filename*=UTF-8''${fileStar(`${safeName(ws.name, 'Werkstatt')} ${day}.zip`)}` });
       res.setTimeout(STALL_MS, () => res.destroy()); // nobody takes anything for a minute: the place is free again
       // The archive can take minutes. Whoever is signed out or no longer the owner meanwhile gets no more of it; and whoever takes less
       // than MIN_PACE on average gives the place back: two slow readers would otherwise keep it from everybody.

@@ -29,14 +29,15 @@ import { Card } from './Karte';
 import { useWischen } from './wischen';
 
 /** One task: tick, words (a tap opens its project or its device), hour, „Auf morgen“. A finger that pulls the row to the right
- *  ticks it, to the left puts it off; the buttons do the same. */
+ *  ticks it, to the left puts it off; the buttons do the same. The list shows only a part (aufgabenSicht): the row leaves softly
+ *  only when its task is ticked, skipped, deleted or got another day, not when a new task pushes it behind "n weitere". */
 function Aufgabe({ z, wo, auf }: { z: Aufgabenzeile; wo: string; auf?: () => void }) {
   const a = useStore(useShallow((st) => ({ toggleTask: st.toggleTask, postponeTask: st.postponeTask }))), nurLesen = useNurLesen(), t = z.t;
   const morgen = z.lage !== 'spaeter' && verschiebbar(t);   // (a drying ends when it ends: it cannot be put off)
   const wischen = useWischen({ frei: !nurLesen, morgen, tu: (w) => (w === 'erledigt' ? a.toggleTask(t.id) : a.postponeTask(t.id)) });
   const text = <span className="col grow" style={{ gap: 1 }}><span className="m-zwei">{t.title}</span><span className="xs muted">{wo}</span></span>;
   return (
-    <div {...weich(t.id)} className="m-row m-wisch" {...wischen}>
+    <div {...weich(t.id, () => { const x = useStore.getState().tasks.find((y) => y.id === t.id); return !x || x.done || !!x.skipped || x.due !== t.due; })} className="m-row m-wisch" {...wischen}>
       <span className="m-wisch__grund" aria-hidden><span><ICheck width={18} height={18} />Erledigt</span><span>Auf morgen<IArrowR width={18} height={18} /></span></span>
       <div className="m-wisch__blatt">
         <Check on={t.done} zu={nurLesen} label={`${t.title}: als erledigt markieren`} onClick={() => a.toggleTask(t.id)} />

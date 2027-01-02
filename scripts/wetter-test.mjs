@@ -161,7 +161,7 @@ try {
     assert.equal(W.weatherAlerts(data(), at(12)).some((a) => a.kind === 'sturm'), false);
   });
   ok('weatherAlerts: rain, frost, heat, days by name', () => {
-    const al = W.weatherAlerts(data((h) => (h >= 37 && h < 40 ? { precip: 2.4 } : {}), (i) => (i === 0 ? { tmin: -13 } : {})), at(12));
+    const al = W.weatherAlerts(data((h) => (h >= 37 && h < 40 ? { precip: 2.4 } : h === 22 ? { temp: -13 } : {}), (i) => (i === 0 ? { tmin: -13 } : {})), at(12));
     assert.equal(al.find((a) => a.kind === 'regen').detail, 'etwa 7,2 mm in 3 Stunden ab morgen 13 Uhr');
     assert.equal(al.find((a) => a.kind === 'frost').detail, 'heute bis −13 °C');
     assert(!JSON.stringify(al).includes('Filament trocken lagern'), 'frost says nothing about filament');
@@ -174,6 +174,68 @@ try {
     const alt = W.weatherAlerts(data(undefined, (i) => (i === 0 ? { tmin: -5 } : {})), at(3 * 24 + 12));
     assert.equal(alt.some((a) => a.kind === 'frost'), false, 'a day that is over warns of nothing');
     assert(!al.some((a) => /\d\.\d/.test(a.detail)), 'numbers with a comma');
+  });
+  // ---- winter, 2 January: frost in the morning (over by 10), mild by day, a harder frost in the night after; `f(h)` overrides fields of hour h from Saturday 00:00
+  const w0 = new Date('2027-01-02T00:00:00+01:00'), um = (h, min = 0) => new Date(w0.getTime() + h * 3600_000 + min * 60_000);
+  const winter = (f = () => ({}), df = () => ({}), count = 72) => {
+    const hourly = Array.from({ length: count }, (_, h) => ({ time: iso(um(h)), temp: h < 10 ? -2 : h < 26 ? 5 : h < 32 ? -6 : 3, code: 3, precipProb: 5, precip: 0, cloud: 90, ghi: 0, isDay: um(h).getHours() >= 8 && um(h).getHours() < 16, wind: 6, gust: 12, humidity: 60, uv: 0, ...f(h) }));
+    const daily = [0, 1, 2].map((i) => { const key = iso(um(i * 24)).slice(0, 10), t = hourly.filter((x) => x.time.startsWith(key)).map((x) => x.temp); return { date: key, code: 3, tmax: Math.max(...t), tmin: Math.min(...t), sunrise: `${key}T07:45`, sunset: `${key}T16:10`, daylightSec: 8.4 * 3600, precipSum: 0, ghiSum: 1, uvMax: 1, ...df(i) }; });
+    return { current: { time: iso(um(12)), temp: 5, humidity: 60, precip: 0, code: 3, cloud: 90, wind: 6, isDay: true }, hourly, daily, v: 3 };
+  };
+  const hinweis = (d, now, kind) => W.weatherAlerts(d, now).find((a) => a.kind === kind);
+  ok('weatherAlerts: frost, heat and UV of today speak of what is still to come', () => {
+    const frost = (now, d = winter()) => hinweis(d, now, 'frost')?.detail;
+    assert.equal(frost(um(9)), 'heute bis −2 °C', 'the frost of the morning, while it lasts');
+    assert.equal(frost(um(18)), 'morgen bis −6 °C', 'in the evening the frost of the morning is over: the night to come is named');
+    assert.equal(L.wettersatz(winter(), um(18)), 'Heute Nacht mindestens −6°, trocken, hell ab 07:45. Frost ab morgen 2 Uhr.', 'the sentence over it names the same day');
+    assert.equal(frost(um(23, 40)), 'morgen bis −6 °C', 'twenty minutes before midnight'); assert.equal(frost(um(24, 10)), 'heute bis −6 °C', 'ten minutes after it');
+    assert.equal(frost(um(18), winter((h) => (h >= 22 && h < 26 ? { temp: -3 } : {}))), 'heute bis −3 °C', 'a frost that begins before midnight is still of today');
+    assert.equal(frost(um(34)), undefined, 'the frost of the second morning is over at 10, and no day after it has one');
+    assert.equal(frost(um(21), winter(undefined, undefined, 20)), undefined, 'no hour of today left in the forecast: today says nothing');
+    // heat and UV (a summer day on the same hours): at 9 they are still to come, at 18 they are over
+    const sommer = (f = () => ({})) => winter((h) => ({ temp: h % 24 >= 11 && h % 24 < 17 ? (h < 24 ? 31 : 33) : 19, uv: h % 24 >= 10 && h % 24 < 15 ? (h < 24 ? 7 : 8) : 0, ...f(h) }), (i) => ({ uvMax: i === 0 ? 7 : 8 }));
+    assert.match(hinweis(sommer(), um(9), 'hitze').detail, /^heute bis 31 °C: Drucker nicht in die Sonne/); assert.equal(hinweis(sommer(), um(9), 'uv').detail, 'heute bis UV 7 (hoch)');
+    assert.match(hinweis(sommer(), um(18), 'hitze').detail, /^morgen bis 33 °C: /, 'not the heat of the afternoon that is over'); assert.equal(hinweis(sommer(), um(18), 'uv').detail, 'morgen bis UV 8 (sehr hoch)', 'no UV after sunset');
+    assert.equal(hinweis(sommer(), um(13, 30), 'uv').detail, 'heute bis UV 7 (hoch)', 'the running hour counts');
+    // hours that name no UV: the value of the day stays while the sun is up
+    const ohneUv = sommer(() => ({ uv: undefined }));
+    assert.equal(hinweis(ohneUv, um(9), 'uv').detail, 'heute bis UV 7 (hoch)'); assert.equal(hinweis(ohneUv, um(18), 'uv').detail, 'morgen bis UV 8 (sehr hoch)');
+  });
+  ok('weatherAlerts: snow is called snow, and the window begins with its first wet hour', () => {
+    const faellt = (code, von = 14, bis = 20) => winter((h) => (h >= von && h < bis ? { precip: 2.5, precipProb: 90, code: typeof code === 'function' ? code(h) : code } : {}));
+    const schnee = hinweis(faellt(75), um(12, 40), 'regen');
+    assert.deepEqual([schnee.title, schnee.detail, schnee.at], ['Starker Schneefall möglich', 'etwa 7,5 mm in 3 Stunden ab heute 14 Uhr', iso(um(14))], 'not from the dry hour before it, and not "Starkregen"');
+    assert.equal(L.wettersatz(faellt(75), um(12, 40)), 'Heute bis 5°, Schnee ab 14 Uhr, etwa 15 mm, hell bis 16:10. Starker Schneefall ab heute 14 Uhr.');
+    const regen = hinweis(faellt(63), um(12, 40), 'regen');
+    assert.deepEqual([regen.title, regen.detail], ['Starkregen möglich', 'etwa 7,5 mm in 3 Stunden ab heute 14 Uhr']);
+    assert.match(L.wettersatz(faellt(63), um(12, 40)), /, Regen ab 14 Uhr, etwa 15 mm, hell bis 16:10\. Starkregen ab heute 14 Uhr\.$/);
+    assert.equal(hinweis(faellt((h) => (h === 14 ? 63 : 75)), um(12, 40), 'regen').title, 'Starker Niederschlag möglich', 'rain and snow in one window: neither word alone');
+    assert.equal(hinweis(faellt((h) => (h < 17 ? 75 : 63)), um(12, 40), 'regen').title, 'Starker Schneefall möglich', 'a window of snow stays snow, whatever falls after it');
+    // rain that turns into snow in the evening: the sentence calls the whole wet piece snow, so the hint beside it is not "Starkregen"
+    const wechsel = faellt((h) => (h < 17 ? 63 : 75)), hw = hinweis(wechsel, um(12, 40), 'regen');
+    assert.deepEqual([hw.title, hw.detail, hw.at], ['Starker Niederschlag möglich', 'etwa 7,5 mm in 3 Stunden ab heute 14 Uhr', iso(um(14))], 'snow later in the wet piece the window begins');
+    assert.equal(L.wettersatz(wechsel, um(12, 40)), 'Heute bis 5°, Schnee ab 14 Uhr, etwa 15 mm, hell bis 16:10. Starker Niederschlag ab heute 14 Uhr.'); assert.equal(L.nassWort(wechsel.hourly, wechsel.hourly[14]), 'Schnee');
+    assert.equal(hinweis(faellt((h) => (h < 24 ? 63 : 75), 21, 27), um(12, 40), 'regen').title, 'Starker Niederschlag möglich', 'the piece reaches over midnight');
+    const pause = winter((h) => (h >= 14 && h < 17 ? { precip: 2.5, precipProb: 90, code: 63 } : h >= 18 && h < 20 ? { precip: 2.5, precipProb: 90, code: 75 } : {}));
+    assert.equal(hinweis(pause, um(12, 40), 'regen').title, 'Starkregen möglich', 'snow after a dry hour is another piece'); assert.equal(L.nassWort(pause.hourly, pause.hourly[14]), 'Regen');
+    const luecke = winter((h) => (h === 14 ? { precip: 3, precipProb: 90, code: 63 } : h === 16 ? { precip: 3, precipProb: 90, code: 75 } : {}));
+    assert.equal(hinweis(luecke, um(12, 40), 'regen').title, 'Starker Niederschlag möglich', 'rain, a dry hour, snow: all three are hours of the window');
+    assert.equal(hinweis(faellt(63, 69, 72), um(12, 40), 'regen').title, 'Starkregen möglich', 'a piece that lasts to the end of the forecast');
+    assert.equal(hinweis(faellt(75), um(14, 20), 'regen').detail, 'etwa 7,5 mm in 3 Stunden ab jetzt'); assert.match(L.wettersatz(faellt(75), um(14, 20)), / Starker Schneefall ab jetzt\.$/);
+    const eine = hinweis(winter((h) => (h === 14 ? { precip: 5.5, precipProb: 90, code: 65 } : {})), um(9), 'regen');
+    assert.deepEqual([eine.detail, eine.at], ['etwa 5,5 mm in 3 Stunden ab heute 14 Uhr', iso(um(14))], 'two dry hours before it');
+    assert.equal(hinweis(faellt(75, 22, 28), um(23, 40), 'regen').detail, 'etwa 7,5 mm in 3 Stunden ab jetzt', 'over midnight'); assert.equal(hinweis(faellt(75, 25, 28), um(23, 40), 'regen').detail, 'etwa 7,5 mm in 3 Stunden ab morgen 1 Uhr');
+    assert.equal(hinweis(winter((h) => (h === 14 ? { precip: NaN } : {})), um(9), 'regen'), undefined, 'a broken amount is no warning');
+    assert.equal(hinweis(faellt(75), um(12, 40), 'regen').kind, 'regen', 'the hint still leads to the rain diagram');
+  });
+  ok('nassWort: what falls in a wet piece', () => {
+    const stueck = (code) => winter((h) => (h >= 14 && h < 20 ? { precip: 0.6, precipProb: 80, code: code(h) } : {})).hourly;
+    const schnee = stueck((h) => (h === 16 ? 73 : 61)), regen = stueck(() => 61), pause = stueck((h) => (h === 19 ? 75 : 61)).map((x, h) => (h === 17 || h === 18 ? { ...x, precip: 0 } : x));
+    assert.equal(L.nassWort(schnee, schnee[14]), 'Schnee', 'a piece in which it snows is snow, as in regenAussicht'); assert.equal(L.nassWort(regen, regen[14]), 'Regen');
+    assert.equal(L.nassWort(pause, pause[14]), 'Regen', 'the snow after a dry pause is another piece'); assert.equal(L.nassWort(pause, pause[19]), 'Schnee');
+    assert.equal(L.nassWort(schnee, schnee[17]), 'Regen', 'from hour `ab` on, not what fell before it');
+    assert.equal(L.nassWort([], { code: 85 }), 'Schnee', 'an hour outside the list speaks for itself');
+    const ab14 = (h) => L.regenAussicht(h, um(12, 40), 3); assert.deepEqual([ab14(schnee), ab14(regen)], ['Schnee ab 14:00 (80\u00a0%)', 'Regen ab 14:00 (80\u00a0%)'], 'the same word in the small field');
   });
   ok('weatherAlerts: the dew point', () => {
     const feucht = W.weatherAlerts(data(() => ({ temp: 22, humidity: 80 })), at(12)).find((a) => a.kind === 'feucht');

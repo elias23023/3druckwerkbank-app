@@ -40,7 +40,7 @@ function Druckerbild({ art }: { art?: Bauart }) {
 }
 
 /** Gerät oder Werkzeug anlegen und bearbeiten. A new printer is three taps: its model, "AMS dabei", save. */
-export function GeraetForm({ deviceId, deviceKind, projectId, returnTo }: { deviceId?: string; deviceKind?: DeviceKind; projectId?: string; returnTo?: 'geraete' | 'werkzeuge' }) {
+export function GeraetForm({ deviceId, deviceKind, projectId, returnTo, danach }: { deviceId?: string; deviceKind?: DeviceKind; projectId?: string; returnTo?: 'geraete' | 'werkzeuge'; /** a sheet shows this form in its own place and goes on once a new printer is saved ("Druck planen" without a printer): called instead of closing */ danach?: () => void }) {
   const s = useStore();
   const existing = deviceId ? s.devices.find((x) => x.id === deviceId) : undefined;
   const neuesGeraet = (kind: DeviceKind): Device => (kind === 'ams' ? neuesAms(id('d'), s.devices) : blank(kind));
@@ -75,6 +75,7 @@ export function GeraetForm({ deviceId, deviceKind, projectId, returnTo }: { devi
     }
     s.toast(existing ? `„${name}“ gespeichert` : `${KIND_LABEL[d.kind].split(' ')[0]} „${name}“${mitAms && d.kind === 'drucker' ? ' mit AMS' : ''} angelegt`);
     if (!existing && d.kind === 'ams' && s.spools.some((x) => !x.emptiedAt)) s.openSheet({ kind: 'geraet', deviceId: d.id });   // (its slots wait to be filled)
+    else if (!existing && d.kind === 'drucker' && danach) danach();   // (the sheet that waited for a printer stays open and goes on)
     else back();
   };
   const wartend = existing ? s.prints.filter((p) => p.printerId === existing.id && p.status === 'wartend').length : 0;

@@ -29,9 +29,10 @@ import { jetztWerte, regenAussicht, standText } from '../lib/wetterlage';
 import type { Device, PrintJob, Project, Task } from '../types';
 import { jetzigeRolle } from '../lib/druckteile.ts';
 
-/** One open task: the tick, the title (it opens the task list of its project), where it belongs and when it is due, "Auf morgen"
- *  (not for a drying: its hour is the end of the drying on the spool, not a plan). */
-function Zeile({ z, wo }: { z: Aufgabenzeile; wo: string }) {
+/** One open task: the tick, the title (it opens the task list of its project, or the device it belongs to, as on the phone), where
+ *  it belongs and when it is due, "Auf morgen" (not for a drying: its hour is the end of the drying on the spool, not a plan).
+ *  `geraet`: the device of a task without a project, given only while that device exists. */
+function Zeile({ z, wo, geraet }: { z: Aufgabenzeile; wo: string; geraet?: string }) {
   const { t } = z;
   const toggleTask = useStore((s) => s.toggleTask); const postponeTask = useStore((s) => s.postponeTask); const openSheet = useStore((s) => s.openSheet);
   const inhalt = <><span className="heute-zeile__titel ellipsis">{t.title}</span>{wo ? <span className="heute-zeile__wo ellipsis">{wo}</span> : null}</>;
@@ -40,7 +41,9 @@ function Zeile({ z, wo }: { z: Aufgabenzeile; wo: string }) {
       <Check on={false} label={`${t.title}: als erledigt markieren`} onClick={() => toggleTask(t.id)} />
       {t.projectId
         ? <button type="button" className="heute-zeile__text" title={`${t.title} · Aufgaben im Projekt öffnen`} aria-label={`${t.title}${wo ? `, ${wo}` : ''}: Aufgaben im Projekt öffnen`} onClick={() => openSheet({ kind: 'projektDetail', projectId: t.projectId as string, tab: 'aufgaben' })}>{inhalt}</button>
-        : <span className="heute-zeile__text" title={t.title}>{inhalt}</span>}
+        : geraet
+          ? <button type="button" className="heute-zeile__text" title={`${t.title} · Gerät öffnen`} aria-label={`${t.title}${wo ? `, ${wo}` : ''}: Gerät öffnen`} onClick={() => openSheet({ kind: 'geraet', deviceId: geraet })}>{inhalt}</button>
+          : <span className="heute-zeile__text" title={t.title}>{inhalt}</span>}
       {z.wann ? <span className={z.lage === 'ueber' ? 'pill pill--warn xs heute-zeile__wann' : 'xs muted heute-zeile__wann'}>{z.wann}</span> : null}
       {z.lage === 'spaeter' || !verschiebbar(t) ? null : <button type="button" className="btn btn--icon btn--ghost btn--sm heute-zeile__morgen" title="Auf morgen verschieben" aria-label={`${t.title}: auf morgen verschieben`} onClick={() => postponeTask(t.id)}><IChevR width={14} height={14} aria-hidden /></button>}
     </div>
@@ -122,6 +125,7 @@ export function Heute() {
   // the greeting says the next thing; in the evening the Tagwerk speaks (what was done today)
   const satz = useMemo(() => tagessatz({ tasks: mine, prints, appointments }, now, { druck: laufsatz(laeufe({ prints, devices }, now.getTime(), gemeldet), now.getTime()), abend: now.getHours() >= 18 ? tagwerk({ prints, devices }, now, { meldungen: gemeldet }).satz || undefined : undefined, amWerk: new Set(laeufe({ prints, devices }, now.getTime(), gemeldet).flatMap((l) => l.printId ?? [])) }), [mine, prints, devices, appointments, gemeldet, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const wo = (t: Task) => pname(t.projectId) ?? (t.deviceId ? devices.find((d) => d.id === t.deviceId)?.name : undefined) ?? (t.kind && t.kind !== 'allgemein' ? kindWort(t.kind) : '');   // ("Aufgabe" behind a task says nothing)
+  const geraet = (t: Task) => (t.projectId ? undefined : devices.find((d) => d.id === t.deviceId)?.id);   // (as on the phone: without a project the words open the device)
   // the next start has a row of its own under the prints, its name cut to half in the head; only beside three prints there is no row left for it
   const zeile = zeilen.length < DRUCKE;
   const startknopf = (d: Device, p: PrintJob) => { const grund = warnung(p), wort = `Start eintragen: ${p.name} auf ${d.name}${grund ? `. ${grund}` : ''}`;   // (with a warning the print's sheet opens and says it, as in the print world)
@@ -143,7 +147,7 @@ export function Heute() {
         {plan.offen === 0 ? (mine.some((t) => t.done)
           ? <div {...leer()} className="heute-fertig"><Abendsonne className="heute-fertig__sonne" /><b>Alles erledigt.</b></div>
           : <p {...leer()} className="muted small">Noch keine Aufgaben. Schreib unten die erste auf, oder leg sie in einem Projekt an.</p>)
-          : (lang ? plan.zeilen.slice(0, ZEILEN - 1) : plan.zeilen).map((z) => <Zeile key={z.t.id} z={z} wo={wo(z.t)} />)}
+          : (lang ? plan.zeilen.slice(0, ZEILEN - 1) : plan.zeilen).map((z) => <Zeile key={z.t.id} z={z} wo={wo(z.t)} geraet={geraet(z.t)} />)}
         {lang ? <button type="button" className="link small heute-weitere" onClick={() => setAlle(true)}>{plan.zeilen.length - ZEILEN + 1} weitere Aufgaben zeigen</button> : null}
         {zeigErledigt && erledigt.length ? <div className="heute-erledigte" role="group" aria-label="Heute erledigt">{erledigt.map((t) => <Erledigt key={t.id} t={t} />)}</div> : null}
       </Panel>

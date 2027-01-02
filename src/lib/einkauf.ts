@@ -27,6 +27,13 @@ export function eintragFuer<I extends Pick<ShoppingItem, 'done' | 'title' | 'spo
 
 /** One spool that runs out: `fehlt` grams for the projects named, or only little left (`gramm`: what is free). */
 export interface Bedarf<R> { rolle: R; art: 'fehlt' | 'wenig'; gramm: number; projekte: string[]; projectId?: string }
+/** Why a spool is asked for, as the row says it: "1 g fehlt für Clip", "50 g fehlen für Clip und 1 weiteres", "fast leer, noch 40 g".
+ *  The formatter is handed in (src/lib/format.ts); one gram and one more project are named in the singular. */
+export function bedarfGrund(b: Pick<Bedarf<unknown>, 'art' | 'gramm' | 'projekte'>, grams: (n: number) => string): string {
+  if (b.art !== 'fehlt') return `fast leer, noch ${grams(b.gramm)}`;
+  const g = grams(b.gramm), mehr = b.projekte.length - 1;
+  return `${g} ${g === grams(1) ? 'fehlt' : 'fehlen'}${b.projekte[0] ? ` für ${b.projekte[0]}` : ''}${mehr > 0 ? ` und ${mehr === 1 ? '1 weiteres' : `${mehr} weitere`}` : ''}`;
+}
 /**
  * What there is to buy, each spool once: first what a project is short of (several projects on one spool: one row, the sum), then
  * what is nearly used up. A spool on the list stays out of `vorschlaege`; its reason goes to the entry (`gruende`, by entry id), so

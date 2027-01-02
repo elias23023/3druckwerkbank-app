@@ -5,7 +5,7 @@ import { useNow } from '../lib/time';
 import { sunTurn } from '../lib/sun';
 import { fmtDayShort, fmtDuration, fmtNum, fmtTime } from '../lib/format';
 import { dailyPvKwh, hasPlace, hoursFrom, pressureTrend, tagWort, todayDaily, uvLabel, weatherAlerts, wmo, type WeatherAlert } from '../lib/weather';
-import { jetztWerte, naechsterRegen, standZeile, wettersatz } from '../lib/wetterlage';
+import { jetztWerte, naechsterRegen, nassWort, standZeile, wettersatz } from '../lib/wetterlage';
 import type { Antwort } from '../lib/werkstattwetter';
 import { useWetterLaeuft } from '../lib/wetterlauf';
 import { Solarplan, useSolarplan } from '../ui/Solarplan';
@@ -121,10 +121,11 @@ export function Wetter() {
 
   // one line of facts under the instruments: by day the UV index, and when the next rain comes (or how long it stays dry)
   const letzter = d?.hourly[d.hourly.length - 1];
+  const regenWort = d && regen ? nassWort(d.hourly, regen) : 'Regen';   // (snow is not called rain)
   const fakten = !cur ? [] : [
     `Wolken ${zahl(cur.cloud)} %`,
     cur.isDay && cur.uv !== undefined && cur.uv >= 0.5 ? `UV ${zahl(cur.uv, 1)}, ${uvLabel(cur.uv)}` : '',
-    cur.art === 'gemessen' && cur.precip > 0 ? `${zahl(cur.precip, 1)} mm Niederschlag` : regen ? (new Date(regen.time).getTime() <= jetzt.getTime() ? 'Regen in dieser Stunde' : `Regen ab ${regen.time.startsWith(heute) ? '' : `${tagWort(regen.time, jetzt)}, `}${new Date(regen.time).getHours()} Uhr`) : letzter ? `trocken bis ${tagWort(letzter.time, jetzt)}` : '',
+    cur.art === 'gemessen' && cur.precip > 0 ? `${zahl(cur.precip, 1)} mm Niederschlag` : regen ? (new Date(regen.time).getTime() <= jetzt.getTime() ? `${regenWort} in dieser Stunde` : `${regenWort} ab ${regen.time.startsWith(heute) ? '' : `${tagWort(regen.time, jetzt)}, `}${new Date(regen.time).getHours()} Uhr`) : letzter ? `trocken bis ${tagWort(letzter.time, jetzt)}` : '',
   ].filter(Boolean);
   const druck = d && reicht ? pressureTrend(d.hourly, jetzt) : null;
   // nothing to show in the large field: it says so in a few lines, keeps no tabs over an empty room, and offers the way to ask again

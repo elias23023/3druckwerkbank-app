@@ -61,6 +61,11 @@ r = await A('/state'); const st2 = await A('/state', { method: 'PUT', json: { st
 ok('the old /state routes are gone', r.s === 404 && st2.s === 404 && st3.s === 404, `${r.s} ${st2.s} ${st3.s}`);
 // files as real files
 const cookieB = (await B('/auth/me')).cookie(), cookieC = (await C('/auth/me')).cookie();
+// an entry nested deeper than any the app writes: refused and named like every other one (it used to be "Interner Fehler" and a line in the
+// log for each try). Sent as text: JSON.stringify itself gives up at 5000 levels.
+{ const send = (n) => fetch(`${H}/api/workshops/${W}/ops`, { method: 'POST', headers: { Origin: H, Cookie: cookieB, 'Content-Type': 'application/json' }, body: `{"ops":[{"coll":"tasks","id":"t-tief","value":{"id":"t-tief","title":"tief","x":${'['.repeat(n)}${']'.repeat(n)}}}]}` }).then(async (x) => ({ s: x.status, j: await x.json().catch(() => ({})) }));
+  const flat = await send(31); r = await send(6000); ok('an entry of 32 levels is stored, one of 6000 is refused and named', flat.s === 200 && r.s === 400 && r.j.coll === 'tasks' && r.j.id === 't-tief' && /verschachtelt/.test(r.j.error ?? ''), `${flat.s} ${r.s} ${JSON.stringify(r.j)}`);
+  await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'tasks', id: 't-tief', value: null }] } }); }
 const up = (cookie, body, name) => fetch(`${H}/api/workshops/${W}/files`, { method: 'POST', headers: { Origin: H, Cookie: cookie, 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(name) }, body }).then(async (x) => ({ s: x.status, j: await x.json().catch(() => ({})) }));
 const get = (cookie, url) => fetch(H + url, { headers: cookie ? { Cookie: cookie } : {} }).then(async (x) => ({ s: x.status, type: x.headers.get('content-type'), disp: x.headers.get('content-disposition') ?? '', buf: Buffer.from(await x.arrayBuffer()) }));
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -86,7 +91,8 @@ r = await B(`/files/${f2.j.url.split('/').pop()}/delete`, { json: {} }); g = awa
 r = await B(`/workshops/${W}/files/usage`); ok('member sees the used space', r.s === 200 && r.j.used === png.length + 38 && r.j.quota === 500 * 1024 * 1024, JSON.stringify(r.j));
 r = await C(`/workshops/${W}/files/usage`); ok('stranger does not see the used space', r.s === 404, String(r.s));
 r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'projects', id: 'p-3', value: { id: 'p-3', files: [{ id: 'f', dataUrl: f1.j.url }] } }] } }); // f2 is no longer in p-3
-r = await B(`/files/${f2.j.url.split('/').pop()}/delete`, { json: {} }); g = await get(cookieA, f2.j.url); ok('editor deletes a file no entry points to', r.s === 200 && g.s === 404, `${r.s} ${g.s}`);
+r = await A(`/files/${f2.j.url.split('/').pop()}/delete`, { json: {} }); g = await get(cookieA, f2.j.url); ok('nobody deletes at once what somebody else stored, the owner neither: it waits for the clean-up', r.s === 404 && g.s === 200, `${r.s} ${g.s}`);
+r = await B(`/files/${f2.j.url.split('/').pop()}/delete`, { json: {} }); g = await get(cookieA, f2.j.url); ok('who has just stored a file no entry points to deletes it', r.s === 200 && g.s === 404, `${r.s} ${g.s}`);
 // clean-up of files nobody points to (test variant: the owner starts it, without the waiting time); f1 stays in p-3 all the time
 const sweep = (who) => who(`/workshops/${W}/files/sweep`, { json: {} }); const f3 = await up(cookieB, Buffer.concat([png, Buffer.from('x')]), 'weg.png');
 r = await B(`/workshops/${W}/ops`, { json: { ops: [{ coll: 'projects', id: 'p-5', value: { id: 'p-5', files: [{ id: 'f', dataUrl: f3.j.url }] } }] } }); const sw0 = await sweep(B); ok('only the owner starts the clean-up', r.s === 200 && sw0.s === 403, `${r.s} ${sw0.s}`);
@@ -299,7 +305,7 @@ if (reihen && reihen <= 4000 && voll) {
   const liste = [await A(`/workshops/${WB}/files/list`), await B(`/workshops/${PC}/files/list`)]; ok('the list of stored files: members who may write', liste[0].s === 200 && liste[0].j.ids.includes(nr) && liste[1].s === 404, liste.map((x) => x.s).join());
   const start = () => B(`/workshops/${WB}/backup`, { json: {} }); r = await start(); const fremd = await nimm(r.j.url, (await A('/auth/me')).cookie()), ohne = await nimm(r.j.url, ''); const [z1, z2] = await Promise.all([nimm(r.j.url), nimm(r.j.url)]); const z = z1.s === 200 ? z1 : z2;
   ok('the address works once, for this session only', fremd.s === 403 && ohne.s === 401 && [z1.s, z2.s].sort().join() === '200,404', `${fremd.s} ${ohne.s} ${z1.s} ${z2.s}`);
-  ok('the archive is a download nobody keeps', z.h.get('content-type') === 'application/zip' && /no-store/.test(z.h.get('cache-control')) && /^attachment; filename\*=UTF-8''[\w%.() -]+\.zip$/.test(z.h.get('content-disposition')), JSON.stringify([...z.h]));
+  ok('the archive is a download nobody keeps', z.h.get('content-type') === 'application/zip' && /no-store/.test(z.h.get('cache-control')) && /^attachment; filename\*=UTF-8''[\w%.!~-]+\.zip$/.test(z.h.get('content-disposition')), JSON.stringify([...z.h]));
   const auf = await oeffneSicherung(new Blob([z.b])); const j = JSON.parse(auf.text); const bild = Buffer.from(await (await auf.dateien.get(nr).lies()).arrayBuffer());
   ok('it holds the entries and the stored picture, and the app reads it', j.version === 1 && j.projects.some((p) => p.id === 'zip') && bild.equals(png) && z.b.includes('Bilder und Dateien/_Hütte_ _b_/Größe.png'), Object.keys(j).join());
   await new Promise((x) => setTimeout(x, 300)); r = await B(`/workshops/${WB}/backup`); ok('the day of the last full backup is known', Math.abs(Date.now() - Date.parse(r.j.last?.at)) < 60_000 && r.j.last.bytes === z.b.length && !r.j.running, JSON.stringify(r.j));

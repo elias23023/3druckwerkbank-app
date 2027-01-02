@@ -5,6 +5,8 @@
  *    (auch ohne Geräte: Drucker, AMS, Trockner und Werkzeuge legt der Nutzer selbst an). Nur dieser Bereich wird mit dem Konto synchronisiert.
  * Der Bereich wird beim Laden gelesen; ein Wechsel schreibt den Schlüssel und lädt die Seite neu, damit der Store sauber neu startet.
  */
+import { werkstattLeer } from './erstertag.ts';
+
 export type Workspace = 'demo' | 'echt';
 const KEY = '3druckwerkbank:bereich';
 
@@ -40,12 +42,13 @@ export function switchWorkspace(w: Workspace) {
   window.location.reload();
 }
 
-/** Grobe Zahlen des jeweils anderen Bereichs, nur zur Anzeige im Wechsel-Panel. */
-export function peekWorkspace(w: Workspace): { projects: number; spools: number } | null {
+/** Grobe Zahlen des jeweils anderen Bereichs, nur zur Anzeige im Wechsel-Panel. `leer`: the stored workshop holds nothing at all
+ *  (it was opened and saved, but has no entry): the sheet says so instead of two noughts (werkstattLeer, src/lib/erstertag.ts). */
+export function peekWorkspace(w: Workspace): { projects: number; spools: number; leer: boolean } | null {
   try {
     const raw = localStorage.getItem(w === 'echt' ? '3druckwerkbank:echt:v1' : '3druckwerkbank:v1');
     if (!raw) return null;
     const st = JSON.parse(raw)?.state ?? {};
-    return { projects: (st.projects ?? []).filter((p: { deletedAt?: string; archivedAt?: string; isTemplate?: boolean }) => !p.deletedAt && !p.archivedAt).length, spools: (st.spools ?? []).length };
+    return { projects: (st.projects ?? []).filter((p: { deletedAt?: string; archivedAt?: string; isTemplate?: boolean }) => !p.deletedAt && !p.archivedAt).length, spools: (st.spools ?? []).length, leer: werkstattLeer({ ...st, projects: st.projects ?? [] }) };
   } catch { return null; }
 }

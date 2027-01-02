@@ -25,6 +25,23 @@ const MAX_LOADS = 8; // answers with a whole workshop under way per account
 const MAX_PULLS = 64; const SMALL_PULL = 256 * 1024; // ... and answers with what is new: after a save every open window and device of an account asks at once
 const READER_BYTES = 64 * 1024; // the whole request of a reader: one settings entry is a few hundred bytes
 const SAME_ID = new Intl.Collator('en', { sensitivity: 'base' }); // roughly how the column `id` compares: without case and accents
+export const MAX_DEPTH = 32; // levels of lists and objects inside one entry, the entry itself counted; the deepest the app writes has 4
+
+/**
+ * Is a value nested deeper than `max` levels? Looked at level by level, never by a function that calls itself: 5000 levels are 10 kB
+ * of text, come through JSON.parse, and JSON.stringify then gives up with a RangeError (an "Interner Fehler" and a line in the log for
+ * every request). The browser refuses the same entries with the same limit (`zuTief` in src/lib/sicherung.ts, `normalizeState`).
+ */
+export function tooDeep(value, max = MAX_DEPTH) {
+  let level = value !== null && typeof value === 'object' ? [value] : [];
+  for (let depth = 1; level.length; depth += 1) {
+    if (depth > max) return true;
+    const next = [];
+    for (const v of level) for (const x of Array.isArray(v) ? v : Object.values(v)) if (x !== null && typeof x === 'object') next.push(x);
+    level = next;
+  }
+  return false;
+}
 
 /**
  * For the ids of a request: which of them mean the row called `id`? The exact one if it is there, otherwise those the column takes for
@@ -52,13 +69,14 @@ export async function migrateWorkshops(q) {
   await q(`CREATE TABLE IF NOT EXISTS items (workshop_id INT UNSIGNED NOT NULL, coll VARCHAR(20) NOT NULL, id VARCHAR(80) NOT NULL, json MEDIUMTEXT NULL, rev BIGINT UNSIGNED NOT NULL, deleted TINYINT(1) NOT NULL DEFAULT 0, updated_by INT UNSIGNED NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (workshop_id, coll, id), INDEX (workshop_id, rev), FOREIGN KEY (workshop_id) REFERENCES workshops(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
 }
 
-/** One stored entry must be a plain object of its collection; pictures only as inline image data, links only http(s). */
+/** One stored entry must be a plain object of its collection, nested no deeper than MAX_DEPTH; pictures only as inline image data, links only http(s). */
 export function checkItem(coll, id, value, fail) {
   const bad = (why) => fail(400, `Ungültiger Eintrag (${why}).`);
   if (!COLLECTIONS.includes(coll)) bad('Liste');
   if (typeof id !== 'string' || id.length < 1 || id.length > 80) bad('Kennung');
   if (value === null) return;
   if (!value || typeof value !== 'object' || Array.isArray(value)) bad('Aufbau');
+  if (tooDeep(value)) bad('zu tief verschachtelt');
   if (coll !== 'settings' && value.id !== id) bad('Kennung');
   const image = (v) => v === undefined || v === null || (typeof v === 'string' && (FILE_URL.test(v) || (IMAGE_DATA.test(v) && (!tooManyPoints(v) || bad('Bild mit zu vielen Bildpunkten')))));
   const link = (v) => v === undefined || v === null || (typeof v === 'string' && FILE_URL.test(v));
@@ -266,7 +284,7 @@ export function mountWorkshops(api, d) {
         let state = null; try { state = JSON.parse(old.state); } catch { state = null; }
         const ops = []; let skipped = 0;
         for (const coll of COLLECTIONS) if (coll !== 'settings') for (const it of Array.isArray(state?.[coll]) ? state[coll] : []) { try { if (it && typeof it.id === 'string') { checkItem(coll, it.id, it, () => { throw new Error('skip'); }); ops.push({ coll, id: it.id, value: it }); } } catch { skipped += 1; /* a damaged entry is left out, the rest moves */ } }
-        if (state?.settings && typeof state.settings === 'object') ops.push({ coll: 'settings', id: `u${u.id}`, value: state.settings });
+        if (state?.settings && typeof state.settings === 'object') { if (tooDeep(state.settings)) skipped += 1; else ops.push({ coll: 'settings', id: `u${u.id}`, value: state.settings }); } // (one nested too deep cannot be written: the account would never get its workshop)
         if (skipped) console.error(`${new Date().toISOString()} note personal-workshop ${skipped} entries left out`); // a number only, so the loss is not silent
         if (ops.length) await writeItems(conn, id, u.id, ops);
       }
@@ -474,8 +492,9 @@ export function mountWorkshops(api, d) {
     let beat = null; set.add(res); res.wbUser = Number(u.id); res.wbSession = sha256(cookieOf(req));
     res.wbStop = () => { clearInterval(beat); set.delete(res); if (!set.size && listeners.get(id) === set) listeners.delete(id); };
     req.on('close', res.wbStop);
-    // asked together with the session: one that was ended between the check above and `set.add` was not in the list yet when the others were hung up
-    const row = await one('SELECT w.rev FROM workshops w JOIN sessions s ON s.token_hash = ? AND s.expires_at > NOW() WHERE w.id = ?', [res.wbSession, id]);
+    // asked together with the session and the membership: one that was ended, or a member who was removed, between the check above
+    // and `set.add` was not in the list yet when the others were hung up
+    const row = await one('SELECT w.rev FROM workshops w JOIN sessions s ON s.token_hash = ? AND s.expires_at > NOW() JOIN members m ON m.workshop_id = w.id AND m.user_id = ? WHERE w.id = ?', [res.wbSession, u.id, id]);
     if (!set.has(res) || res.writableEnded) return;
     if (!row) { res.wbStop(); res.end(); return; }
     const rev = Number(row.rev);

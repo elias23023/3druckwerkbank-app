@@ -55,5 +55,15 @@ try {
   const gut2 = JSON.stringify({ projects: [], note: 'ä€'.repeat(70000) }); assert.equal(await sicherungText(zip(gut2)), gut2); await assert.rejects(() => sicherungText(zip(Buffer.alloc(70 * 1024 * 1024))), /zu groß/); ok('a backup unpacks as before, a small file that unpacks to more than 64 MB is refused');
   { const e = normalizeState({ energy: [{ id: 'e', at: '2026-12-30T10:00:00.000Z', wh: 5 }, { id: 'm', at: '2026-12-30T11:00:00.000Z', wh: 7, pricePerKwh: .3, source: 'messung' }] }).energy;
     assert.equal(e[0].source, 'schaetzung', 'a reading without a source was not measured'); assert.equal(e[1].source, 'messung'); ok('an energy entry without a source counts as an estimate, a measured one stays measured'); }
+  // an entry nested deeper than the server stores (32 levels) is left out like one without an id: JSON.stringify gives up on it, and with
+  // it saving, sending and exporting the whole workshop. Nothing the app writes comes near (the deepest has 4 levels).
+  { const nest = (k) => { let v = 1; for (let i = 0; i < k; i++) v = [v]; return v; }, tief = (id) => JSON.parse(`{"id":"${id}","title":"t","name":"n","x":${'['.repeat(6000)}${']'.repeat(6000)}}`);
+    const s = normalizeState({ tasks: [{ id: 'a', title: 'a', x: nest(31) }, { id: 'b', title: 'b', x: nest(32) }, tief('c')], projects: [tief('p'), { id: 'q', name: 'q', versions: [{ id: 'v', label: 'v', changes: ['c'] }] }], settings: { theme: 'hell', x: nest(31) } });
+    assert.deepEqual(s.tasks.map((t) => t.id), ['a'], '32 levels stay, 33 and 6000 go'); assert.deepEqual(s.tasks[0].x, nest(31)); assert.deepEqual(s.projects.map((p) => p.id), ['q']); assert.deepEqual(s.projects[0].versions[0].changes, ['c']); assert.equal(s.settings.theme, 'hell');
+    assert.equal(normalizeState({ settings: { theme: 'hell', x: nest(32) } }).settings.theme, 'auto', 'settings nested too deep are no settings'); assert.doesNotThrow(() => JSON.stringify(s));
+    const { makeSeed } = await vite.ssrLoadModule('/src/seed.ts'), beispiel = makeSeed(), gelesen = normalizeState(beispiel); for (const [k, v] of Object.entries(beispiel)) if (Array.isArray(v)) assert.equal(gelesen[k].length, v.length, `${k}: every entry of the example stays`);
+    const { useStore } = await vite.ssrLoadModule('/src/store.ts'); const r = useStore.getState().importJson(`{"version":1,"projects":[${JSON.stringify({ id: 'gut', name: 'gut' })},{"id":"tief","name":"tief","x":${'['.repeat(6000)}${']'.repeat(6000)}}]}`);
+    assert.equal(r.ok, true); assert.deepEqual(useStore.getState().projects.map((p) => p.id), ['gut']); assert.doesNotThrow(() => useStore.getState().exportJson());
+    ok('an entry nested deeper than 32 levels is left out, the workshop can still be written and exported'); }
   console.log(`${n} OK`);
 } finally { await vite.close(); }

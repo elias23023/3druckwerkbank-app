@@ -39,9 +39,10 @@ export function MProjekt({ p, now }: { p: Project; now: Date }) {
   const wann = new Map(tagesAufgaben(offen, now).zeilen.map((z) => [z.t.id, z]));
   const alles = (tab: DetailTab) => () => st.openSheet({ kind: 'projektDetail', projectId: p.id, tab });
   const foto = p.island.kind === 'eigenes' ? p.island.photoDataUrl : undefined;
+  const zurueck = p.archivedAt ? 'archiv' as const : 'projekte' as const;   // (a finished piece was opened from the shelf: the chip leads back there, as on the desktop)
   return (
     <>
-      <button className="m-back" onClick={() => zurueckZu(routeHash({ world: 'projekte' }))}><IArrowL width={16} height={16} /> Projekte</button>
+      <button className="m-back" onClick={() => zurueckZu(routeHash({ world: zurueck }))}><IArrowL width={16} height={16} /> {p.archivedAt ? 'Archiv' : 'Projekte'}</button>
       <div className={`m-insel${foto ? ' m-insel--foto' : ''}`} aria-hidden>{foto ? <img src={foto} alt="" /> : <ProjektInselBild id={p.island.libraryId} w={640} />}</div>
       <section className="glass m-card m-projekt">
         <div className="m-hero project-summary">
@@ -66,7 +67,7 @@ export function MProjekt({ p, now }: { p: Project; now: Date }) {
         <div className="m-projekt__taten"><button className="btn btn--sm" onClick={() => st.openSheet({ kind: 'projektForm', projectId: p.id })}><IEdit aria-hidden /> Bearbeiten</button><Mehrmenue punkte={taten} /></div>
       </section>
       {offen.length || !p.archivedAt ? <Card title="Aufgaben" icon={<IClock />} count={offen.length || undefined} onMore={alles('aufgaben')}>
-        {zeigen.map((t) => { const z = wann.get(t.id); return <div key={t.id} {...weich(t.id)} className="m-row"><Check on={t.done} zu={nurLesen} label={`„${t.title}“ erledigt`} onClick={() => st.toggleTask(t.id)} /><span className="grow m-wort">{t.title}</span>{z && z.lage !== 'ohne' ? <span className={`innen-aufgabe__wann${z.lage === 'ueber' ? ' innen-aufgabe__wann--spaet' : ''}`}>{z.wann}</span> : null}</div>; })}
+        {zeigen.map((t) => { const z = wann.get(t.id); return <div key={t.id} {...weich(t.id, () => !useStore.getState().tasks.some((x) => x.id === t.id && !x.done && !x.skipped))} className="m-row"><Check on={t.done} zu={nurLesen} label={`„${t.title}“ erledigt`} onClick={() => st.toggleTask(t.id)} /><span className="grow m-wort">{t.title}</span>{z && z.lage !== 'ohne' ? <span className={`innen-aufgabe__wann${z.lage === 'ueber' ? ' innen-aufgabe__wann--spaet' : ''}`}>{z.wann}</span> : null}</div>; })}
         {rest > 0 ? <button className="link pmehr" onClick={alles('aufgaben')}>{rest} weitere</button> : null}
         {p.archivedAt ? null : <Projektaufgabe key={p.id} projectId={p.id} />}
       </Card> : null}

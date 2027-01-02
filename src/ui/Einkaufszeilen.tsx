@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { ShoppingItem, Spool } from '../types';
-import { einkaufsbedarf, einkaufsreihen, eintragFuer, nachbar, rollenFuer, type Bedarf } from '../lib/einkauf';
+import { bedarfGrund, einkaufsbedarf, einkaufsreihen, eintragFuer, nachbar, rollenFuer, type Bedarf } from '../lib/einkauf';
 import { fmtEur, fmtGrams } from '../lib/format';
 import { fehlmengen } from '../lib/material';
 import { currentNotice, dropNotice, offer } from '../lib/notice';
@@ -27,7 +27,7 @@ export function useEinkauf() {
   }, [spools, projects, prints, shopping, tag]);
 }
 
-const grund = (b: Bedarf<Spool>): string => (b.art === 'fehlt' ? `${fmtGrams(b.gramm)} fehlen für ${b.projekte[0]}${b.projekte.length > 1 ? ` und ${b.projekte.length - 1} weitere` : ''}` : `fast leer, noch ${fmtGrams(b.gramm)}`);
+const grund = (b: Bedarf<Spool>): string => bedarfGrund(b, fmtGrams);   // (the words: src/lib/einkauf.ts)
 
 /** So many rows stand open in the desktop's field, the rest waits behind one button: the field does not roll, and the line for a new entry stays whole. */
 const VORSCHLAEGE = 3, ZEILEN = 8;

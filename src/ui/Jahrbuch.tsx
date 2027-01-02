@@ -16,6 +16,8 @@ const BILD_GESEHEN = '3druckwerkbank:jahresbild';
 const date = new Intl.DateTimeFormat('de-AT', { day: 'numeric', month: 'long' });
 const month = new Intl.DateTimeFormat('de-AT', { month: 'long' });
 const names = Array.from({ length: 12 }, (_, i) => month.format(new Date(2026, i, 1)));
+/** The word under a count: one thing is named in the singular ("1 / Projekt begonnen", as „Dein Jahr“ says it). */
+const zahlwort = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 function Statistics({ book, vor }: { book: Chapter; /** the year before, for the pale bars beside the ones of this year */ vor?: Chapter }) {
   const satz = gegenVorjahr(book, vor, new Date(), fmtNum), damals = satz ? vor!.months : undefined;
@@ -25,9 +27,9 @@ function Statistics({ book, vor }: { book: Chapter; /** the year before, for the
   return (
     <div className="jahrbuch__statistik">
       <div className={book.milestones ? 'grid2' : 'grid3'}>
-        <Stat value={fmtNum(book.started)} label="Projekte begonnen" />
-        <Stat value={fmtNum(book.archived)} label="Projekte fertig" />
-        {book.milestones ? <Stat value={fmtNum(book.milestones)} label="Meilensteine mit Datum" /> : null}
+        <Stat value={fmtNum(book.started)} label={zahlwort(book.started, 'Projekt begonnen', 'Projekte begonnen')} />
+        <Stat value={fmtNum(book.archived)} label={zahlwort(book.archived, 'Projekt fertig', 'Projekte fertig')} />
+        {book.milestones ? <Stat value={fmtNum(book.milestones)} label={zahlwort(book.milestones, 'Meilenstein mit Datum', 'Meilensteine mit Datum')} /> : null}
         <Stat value={book.weighed ? fmtGrams(book.grams) : '–'} label="Filament erfasst" />
       </div>
       {maximum > 0 ? <>

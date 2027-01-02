@@ -201,9 +201,14 @@ const teilId = <T extends { id: string }>(list: T[], prefix: string): T[] => lis
 // The place of the weather: a full one (name and both coordinates) stays as it is, anything else is "no place chosen" - never a name with made-up coordinates.
 const place = (v: unknown): Settings['location'] => { const l = (v && typeof v === 'object' ? v : {}) as Partial<Settings['location']>; return typeof l.name === 'string' && l.name.trim() !== '' && typeof l.lat === 'number' && Number.isFinite(l.lat) && typeof l.lon === 'number' && Number.isFinite(l.lon) ? { name: l.name, lat: l.lat, lon: l.lon, tz: str(l.tz) } : NO_PLACE; };
 const DEFAULT_ISLAND: Project['island'] = { kind: 'bibliothek', libraryId: 'werkstatt', frame: { ratio: 'quer', offsetX: 0, offsetY: 0, zoom: 1, style: 'holz' } };
+// An entry nested deeper than the server takes (32 levels: MAX_DEPTH in server/workshops.js, `zuTief` in src/lib/sicherung.ts, the same
+// count; the deepest the app writes has 4) is left out like one without a usable id: JSON.stringify gives up on it, and with it saving,
+// sending and exporting the whole workshop. Level by level, never by a function that calls itself. A workshop without one stays the same object.
+const zuTief = (v: unknown, max = 32): boolean => { let lage: object[] = v !== null && typeof v === 'object' ? [v] : []; for (let t = 1; lage.length; t++) { if (t > max) return true; const next: object[] = []; for (const x of lage) for (const y of Array.isArray(x) ? x : Object.values(x)) if (y !== null && typeof y === 'object') next.push(y); lage = next; } return false; };
+const ohneTiefe = <T extends object>(o: T): T => (zuTief(o, 33) ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v.filter((x) => !zuTief(x)) : zuTief(v) ? undefined : v])) as T : o);
 /** Fremde Daten (Import, Konto, alter Speicher) so ergänzen, dass die Oberfläche nie auf fehlende Felder trifft. */
 export function normalizeState(j: Partial<PersistedState> | null | undefined, /** all devices, when `j` holds only the changed ones (normalizeOver) */ geraete?: readonly Device[]): Omit<PersistedState, 'weather'> {
-  const o = (j ?? {}) as Partial<PersistedState>;
+  const o = ohneTiefe((j ?? {}) as Partial<PersistedState>);
   // (what the app itself wrote into the storage place of a spool before 31.12.2026: ortLesen, src/lib/rollenort.ts)
   const alleGeraete = arr<Device>(geraete ?? o.devices), altorte = slottexte(alleGeraete.map((d) => ({ name: str(d.name, 'Gerät'), slots: slotsLesen(d.slots) }))), wolke = alleGeraete.some((d) => !!opt(d.bambuId));
   const projects = arr<Project>(o.projects).filter((p) => okId(p.id)).map((p) => passend(p, FELDER.projekt)).map((p) => ({

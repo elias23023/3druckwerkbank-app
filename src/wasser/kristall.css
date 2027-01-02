@@ -235,3 +235,9 @@
   :root [data-wasser] :is(.idee-merken,.m-main > .tk__quote) { border:1px solid ButtonText !important; }
   :root [data-wasser] .lichtsaum { display:none; }
 }
+
+/* ---- dark glass by day (2 Jan 2027) ---- The dark panes were closed slabs too (.71 of fill). White text allows no lighter
+   ground, so the pane gets thinner and the filter darker: the lightest place stays as dark as before, and sky, cloud and rock
+   show through in their colours. Only by day; the night was measured at its limit and stays. Measured with lesbar-licht.mjs (TON=dunkel). */
+:root:not([data-wa-ton="klar"]):not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) { --wg-glas: .5; --gl-dunkel: .43; --gl-filter: blur(14px) saturate(2.2) brightness(var(--gl-dunkel)); --k-filter: blur(13px) saturate(2.2) brightness(.43); }
+:root:not([data-wa-ton="klar"]):not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"], [data-look="daemmerung"]) { --wg-glas: .55; --k-filter: blur(13px) saturate(2) brightness(.5); }

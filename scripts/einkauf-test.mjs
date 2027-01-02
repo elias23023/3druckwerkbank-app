@@ -1,7 +1,8 @@
 // node scripts/einkauf-test.mjs   the order of the shopping list (src/lib/einkauf.ts), and that both shells draw it that way. Without a browser.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { einkaufsbedarf, einkaufsreihen, eintragFuer, nachbar, rollenFuer, stueck } from '../src/lib/einkauf.ts';
+import { bedarfGrund, einkaufsbedarf, einkaufsreihen, eintragFuer, nachbar, rollenFuer, stueck } from '../src/lib/einkauf.ts';
+import { fmtGrams } from '../src/lib/format.ts';
 
 const ids = (l) => l.map((x) => x.id).join('');
 const liste = [['a', 1], ['b', 0], ['c', 1], ['d', 0], ['e', 0]].map(([id, d]) => ({ id, done: !!d }));
@@ -42,5 +43,13 @@ assert.equal(eintragFuer(R('s1', 'ABS'), [E('a', 'ABS', { done: true })]), undef
   assert.deepEqual(lage(1500, [ab('2')]), [0, 1]); assert.deepEqual(lage(1500, [ab('1'), ab('1', 'y')]), [0, 1], 'bought twice');
   assert.deepEqual(lage(600, [ab('1')], [{ rolle: neu, frei: 1000 }]), [0, 0], 'the new spool stands on the shelf'); assert.deepEqual(lage(600, [ab('1')], [{ rolle: { ...neu, colorHex: '#00f' }, frei: 1000 }, { rolle: g, frei: 700 }]), [0, 1]);
   assert.deepEqual(['1', '2 Rollen', '3x', '1 kg', '', undefined].map(stueck), [1, 2, 3, 1, 1, 1]); assert.deepEqual([rollenFuer(600, g), rollenFuer(1001, g), rollenFuer(300, { initialGrams: 250 })], [1, 2, 2]);
+}
+{ // one gram "fehlt", one more project is "1 weiteres"; the yearbook names one thing in the singular as well
+  const g = (gramm, projekte, art = 'fehlt') => bedarfGrund({ art, gramm, projekte }, fmtGrams);
+  assert.equal(g(1, ['A']), '1 g fehlt für A'); assert.equal(g(1.3, ['A']), '1 g fehlt für A', 'the number that stands there decides');
+  assert.equal(g(50, ['A', 'B']), '50 g fehlen für A und 1 weiteres'); assert.equal(g(1500, ['A', 'B', 'C']), '1,50 kg fehlen für A und 2 weitere'); assert.equal(g(40, [], 'wenig'), 'fast leer, noch 40 g');
+  const zeilen = fs.readFileSync(new URL('../src/ui/Einkaufszeilen.tsx', import.meta.url), 'utf8'), buch = fs.readFileSync(new URL('../src/ui/Jahrbuch.tsx', import.meta.url), 'utf8');
+  assert.match(zeilen, /bedarfGrund\(b, fmtGrams\)/); assert.doesNotMatch(zeilen, /fehlen für|weitere`/, 'the row writes no sentence of its own');
+  for (const [one, many] of [['Projekt begonnen', 'Projekte begonnen'], ['Projekt fertig', 'Projekte fertig'], ['Meilenstein mit Datum', 'Meilensteine mit Datum']]) { assert.ok(buch.includes(`'${one}', '${many}'`), one); assert.ok(!buch.includes(`label="${many}"`), `${many}: not a fixed word under any count`); }
 }
 console.log('einkauf-test: OK');

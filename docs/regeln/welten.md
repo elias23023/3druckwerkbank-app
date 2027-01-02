@@ -18,13 +18,18 @@ Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/l
 - Die Tageskarte passt am Desktop ohne Verkleinern in ihr Feld (`style.zoom` an `.tk__fit` bleibt 1). Die Zahl 44/60 in `src/styles/runde/tageskarte.css` gehört zu den Maßen der Sonnenkurve in `src/ui/Tageskarte.tsx`.
 - Der Spruch steht nur auf der Startseite.
 - Erster Tag: `src/ui/Erststart.tsx`, Rechnung `src/lib/erstertag.ts`, Schlüssel `3druckwerkbank:willkommen`. „Erste Schritte“ lässt sich in den Einstellungen wieder zeigen. Der erste gebuchte Druck wird bis 5 Uhr früh gefeiert (`PrintJob.bookedAt`).
+- „Erste Schritte“ geht mit Drucker, Rolle und Projekt zum ersten Druck über, auch ohne Ort fürs Wetter; der offene Ort bleibt als Zeile davor und zählt dann nicht mit („Der erste Druck: 0 von 3 erledigt“, `schritteWort`). Planen, Start, Ergebnis sind eine Kette: kein Haken ohne den davor, ein abgebrochener Druck zählt nicht (`schritteStand`).
+- Gleich nach dem Anmelden, solange die Werkstatt leer ist und die aus dem Konto noch lädt, zeigen „Erste Schritte“ und der Satz am Start nichts (`kommtNoch`). Ob eine Werkstatt leer ist, sagt `werkstattLeer`; eine neue Liste im Store gehört auch dorthin (`node scripts/erstertag-test.mjs` vergleicht mit `hasData`).
+- Die Tour sagt an einer Insel ohne eigene Einträge (kein Drucker, keine Rolle, nichts im Archiv), was dort stehen wird, und fordert nichts zu öffnen auf (`stationsText`, `src/lib/entdeckungsreise.ts`).
+- Keine Null, wo nichts gezählt ist: Betriebsstunden eines Geräts nur aus `stundenFeld`, der Bestand im Bogen „Werkstatt wählen“ nur aus `bestand`. Eine Werkstatt ohne einen Eintrag sagt dort „Noch leer.“, die offene wie die gespeicherte andere (`peekWorkspace`, `src/lib/workspace.ts`).
 
 ## Heute
 - Aufgaben in der Reihenfolge des Tages: `tagesAufgaben` (`src/lib/heuteplan.ts`: überfällig, heute nach Uhrzeit, ohne Termin, später). Sechs Zeilen, dann „n weitere“. Der Haken merkt sich seine Zeit (`Task.doneAt`), „Heute erledigt“ nimmt ihn zurück; bei einer Trocknung bekommt die Rolle ihr früheres Datum wieder (`hake`). Gezeigt werden nur `currentTasks` (ohne archivierte und gelöschte Projekte).
 - „Auf morgen“ (`postponeTask`) verschiebt nie eine Trocknung: Ihr `due` ist das Ende der Trocknung.
 - „Dein Tag“ ist ein Band vom Jetzt bis in die Nacht: `src/lib/tagesband.ts`, `src/ui/Tagesband.tsx`, Klassen `.tb-…`. `.tb` allein gehört dem Sonnenweg der Tageskarte. Material steht dort nur, wenn ein wartender Druck deshalb nicht starten kann.
 - Sind alle heutigen Aufgaben erledigt, leuchtet die Hütte bis Mitternacht (`tagGeschafft`). Von Sonntag 18 Uhr bis Montag Mittag erzählt „Tagwerk“ die Woche (`erzaehlteWoche`).
-- Einkauf kommt nur aus `src/ui/Einkaufszeilen.tsx`.
+- Einkauf kommt nur aus `src/ui/Einkaufszeilen.tsx`. Warum eine Rolle dort steht, schreibt `bedarfGrund` (`src/lib/einkauf.ts`).
+- Der Text einer Aufgabe öffnet ihr Projekt, ohne Projekt ihr Gerät, in beiden Hüllen.
 
 ## Projekte
 - Der Filter entscheidet, welche Inseln schweben. Er wird nur aufgehoben, wo der Nutzer ein verstecktes Projekt nennt oder eine andere Werkstatt öffnet (`turnTo` in `src/worlds/Projekte.tsx`). Filter erscheinen ab acht Projekten (`FILTER_AB`).
@@ -40,6 +45,8 @@ Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/l
 - Das Hauptfeld folgt dem Druck, der dich braucht (`hauptdruck`). Je Drucker eine Kachel mit Uhr, einer Zeile und genau einer Tat: `src/lib/werkbank.ts`. Die Reihenfolge der Kacheln ist fest.
 - Die Seite rechnet mit einem gemeinsamen Zeitpunkt (`jetzt` in `src/worlds/Druck.tsx`), sonst steht „22:59“ neben „23:00“.
 - Sätze neben der Druckerbank rechnet nur `src/lib/druckecke.ts`. Der Plan: `druckplan()`, das Band: `src/lib/druckband.ts`.
+- Gramm und Strom des gewählten Drucks schreiben `verbrauchWort` und `stromWort` (`src/lib/druckecke.ts`), die Kilowattstunden kommen aus `druckKwh` (`src/lib/buchung.ts`). Ein Druck ohne geplante Gramm nennt keine.
+- Der Druckplan mit dem Verlauf steht in beiden Hüllen, sobald es Drucke gibt, auch ohne Drucker. Eine fertige Trocknung hakt „Herausgenommen“ am Trockner ab, in beiden Hüllen (`offeneTrocknung`).
 - **„Start eintragen“ ruft immer `starteDruck(printId)`** (`src/ui/druckStarten.ts`): ein Tipp, wenn nichts dagegen spricht, sonst der Druck-Bogen mit dem Grund.
 - Überfällige Wartung sperrt nichts, sie warnt. Fehlendes Material und eine abgelegte Rolle sperren den Start (`isProjectBlocked`, `rolleWaehlen`).
 - **Drucke buchen sich nie selbst.** Ist die Zeit um, steht nur `resultDue`; das Ergebnis bestätigt der Nutzer. Ein laufender Druck endet über `{ kind: 'druck', printId, wahl: 'abgebrochen' }`.
@@ -74,7 +81,9 @@ Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/l
 - Ohne Ort gibt es kein Wetter: vorher `hasPlace(settings.location)` fragen, Bausteine `KeinOrt` und `OrtKnopf`, Bogen `ort`. Ein Ort ändert sich nur über `setLocation` (leert das alte Wetter), gesucht wird mit `searchPlaces`. Nie einen Ort fest im Text nennen.
 - Der Abruf der Vorhersage hat eine eigene Frist (`WETTER_FRIST_MS`, 20 Sekunden, bis zum Ende der Antwort): Danach steht „der Wetterdienst antwortet nicht“, die alte Vorhersage bleibt, und der nächste Versuch wartet wie nach jedem Fehlversuch. Ein Abbruch durch den Aufrufer bleibt ein `AbortError`.
 - Was bei „Mein Standort“ schiefging, sagt `standortSatz()` (`src/lib/weather.ts`) nach dem Code des Browsers. Jede Meldung der Ortswahl nennt den nächsten Schritt.
-- „Für die Werkstatt“: drei Antworten nur aus `src/lib/werkstattwetter.ts`. Die Schwellen sind Faustregeln der App und stehen so da. `draussenGrund()` ist die eine Regel für draußen, `dryWindow` braucht die Tage der Vorhersage. Regen und Schnee sagt überall `regenAussicht`.
+- „Für die Werkstatt“: drei Antworten nur aus `src/lib/werkstattwetter.ts`. Die Schwellen sind Faustregeln der App und stehen so da: Jede Schwelle von `DRAUSSEN` (auch Regenrisiko und Böen) steht im Text der Regel. `draussenGrund()` ist die eine Regel für draußen, `dryWindow` braucht die Tage der Vorhersage. Regen und Schnee sagt überall `regenAussicht`.
+- Schnee heißt nie Regen: Was Schnee ist, sagt nur `schneit()` (`src/lib/weather.ts`), das Wort eines nassen Stücks `nassWort()` (`src/lib/wetterlage.ts`). Was fällt oder kommt, nennt eine Ansicht nie selbst „Regen“.
+- Hinweise (`weatherAlerts`): Frost, Hitze und UV nennen für heute nur die Stunden, die noch kommen; die folgenden Tage ihre Tageswerte. Starker Niederschlag beginnt mit seiner ersten nassen Stunde und heißt nach dem, was fällt: „Starkregen“ nur, wenn es auch im nassen Stück danach nicht schneit.
 - Diagramme sind Inline-SVG ohne Bibliothek (`src/ui/WetterDiagramme.tsx`). Je Feld eine Achse, nie zwei Skalen. Jedes Diagramm hat einen Zustand ohne seine Werte.
 - Solarplan: Er empfiehlt nur, er steuert nichts.
 - Tage bis zur nächsten Jahreszeit: `daysUntilNextSeason` von Mitternacht zu Mitternacht. Tipps der Jahreszeit höchstens 58 Zeichen.
@@ -83,6 +92,7 @@ Lies das, bevor du `src/worlds/**`, eine Handy-Seite `src/mobile/M*.tsx`, `src/l
 - Werkschau: `src/ui/Werkschau.tsx`, `src/lib/werkschau.ts`. Gezählt wird überall wie im Jahrbuch: jeder Druck, der im Jahr geendet hat.
 - Von welchem Jahr das Archiv spricht, entscheidet allein `buchJahr` (`src/lib/jahresbild.ts`). Der Januar gehört dem alten Jahr.
 - „… davon in diesem Jahr“ im Kopf des Archivs und in der Suche schreibt `fertigWann()` (`src/lib/weltsatz.ts`). Hat das laufende Jahr noch kein fertiges Projekt, nennt es das Jahr davor („… davon im letzten Jahr“).
+- Material und Drucker eines fertigen Projekts rechnet `archivStoff()` (`src/lib/projektreihe.ts`) aus seinen Drucken: für Suche und Auswahlfelder im Archiv am Schreibtisch und für die Suche im Archiv am Handy. „Ganzes Archiv“ (`src/ui/AlleInseln.tsx`) rechnet noch selbst.
 - Der Satz am Start kündigt das Jahresbild vom 27. Dezember bis 6. Jänner an, bis das Buch dieses Jahres in diesen Tagen auf dem Gerät offen war. Nur dann merkt sich das Gerät das Jahr (`merktBild`, `src/lib/startsatz.ts`); das Buch eines anderen Jahres oder an einem anderen Tag merkt nichts. Ein Merker für ein Jahr, dessen Rückblick noch nicht begonnen hat, zählt am Start nicht und wird dort gelöscht (`merkerGilt`).
 - Der Bericht eines Projekts ist ein Album (`src/forms/BerichtSheet.tsx`, `src/lib/album.ts`), geprüft mit `album.mjs`. Das Jahresbild zeichnet der Browser (2160×2700).
 - Zurückholen: `reopenProject`, mit „Rückgängig“.

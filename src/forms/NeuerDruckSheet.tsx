@@ -5,9 +5,10 @@ import { useAuth } from '../lib/cloud';
 import { nachgetragen, vorschau, vorschauSaetze, type Ausgang } from '../lib/druckbuchung';
 import { belegt, dateiLiegt, druckstart, feldzeit, formGrund, freieSpulen, knapp, nichtMehrZuAendern, offenerBedarf, vonFeldzeit, type Teilzeile, type Wann } from '../lib/druckform';
 import { grundSatz } from '../lib/druckgrund';
+import { keineRolleSatz, ohneRolle } from '../lib/ersterdruck';
 import { imTrockner } from '../lib/druckplan';
 import { mitTeilen } from '../lib/druckteile';
-import { fmtDuration, fmtGrams, tagUhr, wann as zeitpunkt } from '../lib/format';
+import { fmtDuration, fmtGrams, klarname, tagUhr, wann as zeitpunkt } from '../lib/format';
 import { laeufe } from '../lib/tagwerk';
 import { useNow } from '../lib/time';
 import { isDemo } from '../lib/workspace';
@@ -21,6 +22,7 @@ import { Materialfalte } from '../ui/Materialrat';
 import { Rollenteile } from '../ui/Rollenteile';
 import { Sheet } from '../ui/Sheet';
 import { DATEI_HOECHSTENS, ladeDateiHoch, schreibeDatei } from './dateiAblegen';
+import { GeraetForm } from './GeraetForm';
 import { FELDWORT, useDruckdatei } from './useDruckdatei';
 
 const WEGE: { v: Wann; l: string; knopf: string }[] = [{ v: 'reihe', l: 'In die Reihe', knopf: 'In die Reihe legen' }, { v: 'jetzt', l: 'Gleich starten', knopf: 'Gleich starten' }, { v: 'fertig', l: 'War schon fertig', knopf: 'Druck eintragen' }];
@@ -29,8 +31,27 @@ const WEGE: { v: Wann; l: string; knopf: string }[] = [{ v: 'reihe', l: 'In die 
  * One form for every print a person enters: with or without a project, one spool or several, and at its end the one choice what
  * happens with it. It also changes a waiting print (`aendern`) and plans one again (`vorlage`). What it starts with is reckoned
  * in src/lib/druckform.ts, what the buttons do is the store's. A print file fills it (`datei`, `ablage`: useDruckdatei.ts).
+ *
+ * Without a printer there is nothing to plan: the sheet says so, and "Drucker anlegen" shows the form of the printer in its
+ * place. Once the first printer is saved the form of the print begins, with the words typed in „Neu“, the project and the file
+ * that was let go. (It went to the sheet of the printer before, which closed after saving: all of that was gone.)
  */
-export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: zuerst, titel, datei, ablage, ausDatei }: { datei?: File; ablage?: string; ausDatei?: boolean; titel?: string; projectId?: string; printerId?: string; vorlage?: string; aendern?: string; wann?: Wann }) {
+type Druckbogen = { datei?: File; ablage?: string; ausDatei?: boolean; titel?: string; projectId?: string; printerId?: string; vorlage?: string; aendern?: string; wann?: Wann };
+export function NeuerDruckSheet(o: Druckbogen) {
+  const ohne = useStore((s) => !s.devices.some((x) => x.kind === 'drucker')), [anlegen, setAnlegen] = useState(false);
+  // (in the place of this sheet, not as another one: the sheet stays "Druck planen", so nothing it was opened with can get lost.
+  // It stands until it is saved or left: a printer that arrives from another device meanwhile does not take away what is typed in it)
+  if (anlegen) return <GeraetForm deviceKind="drucker" danach={() => setAnlegen(false)} />;
+  if (!ohne) return <Druckform {...o} />;
+  return (
+    <Sheet title="Druck planen" icon={<IPrinter />} onClose={useStore.getState().closeSheet} foot={<><button className="btn btn--primary" onClick={() => setAnlegen(true)}>Drucker anlegen</button><button className="btn btn--ghost" onClick={useStore.getState().closeSheet}>Später</button></>}>
+      {/* (a file name of the slicer is one long word: it breaks instead of making the sheet scroll sideways) */}
+      <p className="small" style={{ overflowWrap: 'anywhere' }}>Für einen Druck brauchst du zuerst einen Drucker. Leg ihn mit Name und Modell an, danach geht es hier weiter.{o.datei ? ` Die Datei „${klarname(o.datei.name) || 'Druckdatei'}“ wartet so lange.` : ''}</p>
+    </Sheet>
+  );
+}
+
+function Druckform({ projectId, printerId, vorlage, aendern, wann: zuerst, titel, datei, ablage, ausDatei }: Druckbogen) {
   const w = useStore(useShallow((s) => ({ projects: s.projects, prints: s.prints, spools: s.spools, devices: s.devices, settings: s.settings, tasks: s.tasks })));
   const { closeSheet, openSheet, enqueuePrint, updatePrint, planAndStart, enterPastPrint } = useStore.getState();
   const now = Math.max(useNow('minute').getTime(), Date.now()), meldungen = useBambu().devices;
@@ -49,12 +70,6 @@ export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: 
   const [ergebnis, setErgebnis] = useState<Ausgang | null>(null), [gruende, setGruende] = useState<PrintReason[]>([]), [notiz, setNotiz] = useState('');
 
   const drucker = w.devices.filter((x) => x.kind === 'drucker');
-  if (!drucker.length) return (
-    <Sheet title="Druck planen" icon={<IPrinter />} onClose={closeSheet} foot={<><button className="btn btn--primary" onClick={() => openSheet({ kind: 'geraetForm', deviceKind: 'drucker' })}>Drucker anlegen</button><button className="btn btn--ghost" onClick={closeSheet}>Später</button></>}>
-      <p className="small">Für einen Druck brauchst du zuerst einen Drucker. Leg ihn mit Name und Modell an, danach kannst du planen und eintragen.</p>
-    </Sheet>
-  );
-
   const alt = aendern ? w.prints.find((x) => x.id === aendern && x.status === 'wartend') : undefined, von = vorlage ? w.prints.find((x) => x.id === vorlage) : undefined, damals = von ? grundSatz(von) : '';
   // (the print started on another device, left the queue or was taken back: this form never turns into "Druck planen" with its fields)
   const fort = nichtMehrZuAendern(aendern, w.prints);
@@ -70,7 +85,7 @@ export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: 
   const besetzt = geraet ? belegt(geraet.id, w.prints, geraet.name, bis) : undefined;
   const bisIso = fertig ? vonFeldzeit(ende, start) : undefined;
   const grund = formGrund({ ...d, teile: d.teile, ende: bisIso, ergebnis }, art, w.spools, now, besetzt);
-  const mangel = fertig ? [] : knapp(d.teile, spools);
+  const mangel = fertig ? [] : knapp(d.teile, spools), keine = keineRolleSatz(d.teile, spools);
   const hinweis = selbst.current.has('teile') || dd.ausDatei('teile') ? undefined : d.hinweis;   // (it speaks of the proposed spool: gone with the first choice of one's own)
   const parts = d.teile.map((x) => ({ spoolId: x.spoolId, grams: x.grams ?? 0 }));
   const nachtrag = fertig && !grund && bisIso && d.minutes && ergebnis ? { name: d.name.trim(), kind: d.kind, printerId: d.printerId, projectId: d.projectId, versionId: d.versionId, parts, minutes: d.minutes, endedAt: bisIso, result: ergebnis, ...(ergebnis === 'erfolg' ? {} : { reasons: gruende, note: notiz.trim() || undefined }) } : undefined;
@@ -128,6 +143,7 @@ export function NeuerDruckSheet({ projectId, printerId, vorlage, aendern, wann: 
       <Field label={d.teile.length > 1 ? 'Rollen' : 'Rolle'}>
         {hinweis ? <p className="small druck-hinweis">{hinweis}</p> : null}
         <Rollenteile key={dd.reihe} teile={d.teile} onTeile={(t) => setze('teile', t)} printerId={d.printerId} spools={spools} unter={unter} warnt={(sp) => !!sp.emptiedAt || !!trocken?.has(sp.id) || mangel.some((m) => m.spool.id === sp.id)} neu={() => offenerBedarf(d.projectId, w, d.teile)} mehrText="weitere Farbe" />
+        {keine ? <p className="small druck-hinweis">{keine} Ohne Rolle wird nichts abgezogen. <button type="button" className="link" onClick={() => setze('teile', ohneRolle(d.teile, spools))}>{fertig ? 'Ohne Rolle eintragen' : 'Ohne Rolle planen'}</button></p> : null}
         {mangel.filter((m) => m.ersatz || !(hinweis?.includes(m.spool.label) || d.teile.some((x) => x.spoolId === m.spool.id && x.grund?.includes('gebraucht werden')))).map((m) => <p key={m.spool.id} className="small druck-hinweis">{m.spool.label} hat {fmtGrams(m.frei)} frei, gebraucht werden {fmtGrams(m.braucht)}.{m.ersatz ? <> <button type="button" className="link" onClick={() => setze('teile', d.teile.map((x) => (x.spoolId === m.spool.id ? { ...x, spoolId: m.ersatz?.id, grund: undefined } : x)))}>„{m.ersatz.label}“ nehmen</button></> : null}</p>)}
         {p ? <Materialfalte projekt={p} material={w.spools.find((x) => x.id === d.teile[0]?.spoolId)?.material} onRolle={(id) => setze('teile', d.teile.map((x, i) => (i ? x : { ...x, spoolId: id, ohne: undefined, grund: undefined })))} /> : null}
         {we?.rollen && d.teile.some((x) => x.grams === undefined) ? <p className="small druck-hinweis">{we.rollen}</p> : null}

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useStore } from '../store';
 import { navigate } from '../router';
-import { reiseSchritt, stationen } from '../lib/entdeckungsreise';
+import { reiseSchritt, stationen, stationsText } from '../lib/entdeckungsreise';
 import { IChevL, IChevR, ISparkle } from './Icons';
 
 // Keep the place on a visit across screen-size changes. No account or browser data.
@@ -27,7 +27,9 @@ export function Reisekarte({ index, variant }: { index: number; variant: 'deskto
   const [tipp, setTipp] = useState(false);
   const karte = useRef<HTMLElement>(null);
   const ideen = useStore(s => s.settings.showQuote);
-  const { text, ziel, tipp: rat } = stationen[index];
+  const { ziel } = stationen[index];
+  // (what the station says depends on the workshop: an island without anything of its own tells what will stand there)
+  const { text, tipp: rat } = useStore(s => stationsText(stationen[index], s));
   const ende = index === stationen.length - 1;
   const versteckt = !ideen && ziel === 'ideen';
   const gehe = (nr: number) => { setTipp(false); wechseln(nr); };

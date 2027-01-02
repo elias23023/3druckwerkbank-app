@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { kostenWort, projektbilanz } from '../lib/buchung';
-import { fmtDuration, fmtEur, fmtGrams, fmtNum, mehr } from '../lib/format';
+import { stromWort } from '../lib/druckecke';
+import { fmtDuration, fmtEur, fmtGrams, mehr } from '../lib/format';
 import { archiveReports } from '../lib/jahrbuch';
 import { projekttaten, type Tatart } from '../lib/projekttaten';
 import { navigate } from '../router';
@@ -36,10 +37,11 @@ export function Projektzahlen({ p }: { p: Project }) {
   // one way of counting, open or closed: prints with a result, of them failed, and the cancelled ones apart (their grams are in the sums). A report from before 12/2026 names no cancelled ones: the prints of the project know them.
   const w = r ? { n: r.printsTotal, fehl: r.printsFailed, aus: r.printsCancelled ?? b.cancelled, g: r.gramsUsed, h: r.hours, kwh: r.printsTotal === b.prints ? b.kwh : 0, eur: r.costEur } : { n: b.prints, fehl: b.failed, aus: b.cancelled, g: b.grams, h: b.hours, kwh: b.kwh, eur: b.costEur };
   if (!w.n && !w.aus) return null;
+  const strom = stromWort(w.kwh, w.kwh < 1 ? 2 : 1);   // (an estimate, so it carries its „≈“ like the costs beside it)
   const teile: [string, ReactNode, string][] = [
     ['drucke', <IPrinter aria-hidden />, [w.n ? mehr(w.n, 'Druck', 'Drucke') : '', w.fehl ? mehr(w.fehl, 'Fehldruck', 'Fehldrucke') : '', w.aus ? `${w.aus} abgebrochen` : ''].filter(Boolean).join(', ')],
     ['material', <ISpool aria-hidden />, fmtGrams(w.g)], ['zeit', <IClock aria-hidden />, fmtDuration(w.h * 60)],
-    ...(w.kwh > 0 ? [['strom', <IBolt aria-hidden />, `${fmtNum(w.kwh, w.kwh < 1 ? 2 : 1)} kWh`] as [string, ReactNode, string]] : []),
+    ...(strom ? [['strom', <IBolt aria-hidden />, strom] as [string, ReactNode, string]] : []),
     ['kosten', null, kostenWort({ costEur: w.eur, ohnePreis: b.ohnePreis }, { grams: fmtGrams, eur: fmtEur })],
   ];
   return <p className="pzahlen" title="Gebuchte Drucke. Material nach dem Preis der Rolle, Strom nach Druckzeit und Leistung des Druckers (Schätzung).">{teile.map(([k, z, t]) => <span key={k} data-zahl={k}>{z}{t}</span>)}</p>;

@@ -14,7 +14,7 @@ const server = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'se
 if (!fs.existsSync(path.join(server, 'node_modules', 'express'))) { console.error('server/node_modules fehlt: npm ci in server/'); process.exit(1); }
 const need = createRequire(path.join(server, 'index.js')); const express = need('express');
 const load = (f) => import(pathToFileURL(path.join(server, f)).href);
-const { mountFiles } = await load('files.js'); const { mountWorkshops } = await load('workshops.js'); const { addReport, MAX_PICTURE } = await load('bambu.js'); const { oneLine } = await load('text.js');
+const { mountFiles } = await load('files.js'); const { mountWorkshops, checkItem, tooDeep, MAX_DEPTH } = await load('workshops.js'); const { addReport, MAX_PICTURE } = await load('bambu.js'); const { oneLine, fileStar } = await load('text.js');
 let bad = 0; const ok = (name, cond, info = '') => { if (!cond) bad += 1; console.log(`${cond ? 'OK  ' : 'FAIL'} ${name}${cond ? '' : ` ${info}`}`); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
@@ -58,6 +58,83 @@ const fail = (status, message) => { throw Object.assign(new Error(message), { st
   const many = []; for (let i = 0; i < 100; i++) many.push(await channel(3, 100 + i, false));
   ok('one account holds at most 80 channels, the oldest give way', many.filter((x) => !x.res.writableEnded).length === 80 && many[0].res.writableEnded && !many[99].res.writableEnded, `${many.filter((x) => !x.res.writableEnded).length}`);
   ws.closeAll();
+}
+
+// ---- a member removed while the own live channel opens hears nothing afterwards ----
+{
+  const routes = new Map(); const api = { get: (p, ...h) => routes.set(`GET ${p}`, h.at(-1)), post: (p, ...h) => routes.set(`POST ${p}`, h.at(-1)) };
+  const members = new Map([[1, 'owner'], [2, 'reader']]); let hold = null;
+  const one = async (sql, params) => {
+    if (/^SELECT role FROM members/.test(sql)) { const role = members.get(params[1]); if (params[1] === 2 && hold) { const h = hold; hold = null; await h; } return role ? { role } : null; } // (the answer for member 2 is on its way while the owner removes them)
+    return /JOIN members m ON m\.workshop_id = w\.id AND m\.user_id = \?/.test(sql) && !members.has(params[1]) ? null : { rev: 1 }; // the second look of the channel
+  };
+  const ws = mountWorkshops(api, { q: async (sql, params) => { if (/^DELETE FROM members/.test(sql)) members.delete(params[1]); return { affectedRows: 1 }; }, one, requireUser: async (req) => req.u, fail, wrap: (fn) => fn, sha256: (s) => s, cookieOf: () => 'c', bigBody() {}, oneMoreBody() {} });
+  const open = (user) => { const got = []; const res = { writableLength: 0, writableEnded: false, destroyed: false, set() {}, flushHeaders() {}, write(t) { got.push(t); }, end() { this.writableEnded = true; }, destroy() { this.destroyed = true; } }; return { res, got, done: routes.get('GET /workshops/:id/events')({ params: { id: '7' }, u: { id: user }, on() {} }, res) }; };
+  let go; hold = new Promise((r) => { go = r; }); const gone = open(2);
+  await routes.get('POST /workshops/:id/members/:uid/remove')({ params: { id: '7', uid: '2' }, u: { id: 1 }, body: {} }, { json() {} });
+  go(); await gone.done; const owner = open(1); await owner.done; ws.tell(7, { rev: 5, by: 1, client: 'x' });
+  ok('removed while the channel opens: it is ended and told nothing', !members.has(2) && gone.res.writableEnded && gone.got.length === 0, `${gone.res.writableEnded} ${gone.got.join(' | ')}`);
+  ok('a member who stays hears the hello and every change', !owner.res.writableEnded && owner.got.length === 2 && /"hello":true/.test(owner.got[0]) && /"rev":5/.test(owner.got[1]), owner.got.join(' | '));
+  ws.closeAll();
+}
+
+// ---- an entry nested too deep is refused by name, never an "Interner Fehler" ----
+{
+  const nest = (n) => { let v = 1; for (let i = 0; i < n; i++) v = [v]; return v; }; const entry = (n) => ({ id: 't', title: 'tief', x: nest(n - 1) }); // an entry of n levels
+  const check = (coll, id, value) => { try { checkItem(coll, id, value, fail); return 'ok'; } catch (e) { return `${e.status ?? e.name} ${e.message}`; } };
+  // the deepest the app writes (4 levels: a project, its versions, one of them, its changes) and eight times that
+  const real = { id: 'p', name: 'P', island: { kind: 'bibliothek', libraryId: 'werkstatt', frame: { ratio: 'quer', zoom: 1 } }, versions: [{ id: 'v', label: 'v1', changes: ['a', 'b'] }], files: [{ id: 'f', name: 'x.stl' }], history: [{ id: 'h', title: 'x' }] };
+  ok('what the app writes passes, and so does an entry of 32 levels', MAX_DEPTH === 32 && !tooDeep(real, 4) && tooDeep(real, 3) && check('projects', 'p', real) === 'ok' && check('tasks', 't', entry(32)) === 'ok' && !tooDeep(null) && !tooDeep('x') && !tooDeep({}, 1) && tooDeep({ a: {} }, 1), `${check('projects', 'p', real)} ${check('tasks', 't', entry(32))}`);
+  ok('33 levels: 400, and it says why', check('tasks', 't', entry(33)) === '400 Ungültiger Eintrag (zu tief verschachtelt).' && check('settings', 'u1', { theme: 'auto', x: nest(32) }).startsWith('400 '), check('tasks', 't', entry(33)));
+  const deep = JSON.parse(`{"id":"t","x":${'['.repeat(200_000)}${']'.repeat(200_000)}}`); const wide = { id: 't', x: Array.from({ length: 300_000 }, (_, i) => [i]) }; const t0 = Date.now(); const far = check('tasks', 't', deep), flat = check('tasks', 't', wide);
+  ok('200 000 levels are refused in no time, 300 000 small lists beside each other pass', far.startsWith('400 ') && flat === 'ok' && Date.now() - t0 < 1000, `${far} ${flat} ${Date.now() - t0} ms`);
+  // the route: the answer names the entry (it was a RangeError out of JSON.stringify: 500, and a line in the log for every try)
+  const routes = new Map(); const api = { get() {}, post: (p, ...h) => routes.set(p, h.at(-1)) };
+  mountWorkshops(api, { q: async () => [], one: async () => null, requireUser: async (req) => req.u, fail, wrap: (fn) => fn, sha256: (s) => s, cookieOf: () => 'c', bigBody() {}, oneMoreBody() {} });
+  const sent = await routes.get('/workshops/:id/ops')({ ws: { u: { id: 2 }, id: 7, role: 'reader' }, body: { ops: [{ coll: 'settings', id: 'u2', value: JSON.parse(`{"theme":"auto","x":${'['.repeat(6000)}${']'.repeat(6000)}}`) }] } }, { json() {} }).then(() => null, (e) => e);
+  ok('a reader who sends settings of 6000 levels gets 400 with the entry named', sent?.status === 400 && sent.entry?.coll === 'settings' && sent.entry.id === 'u2', `${sent?.status ?? sent?.name} ${JSON.stringify(sent?.entry)}`);
+}
+
+// ---- old data with an entry nested too deep: it is left out, the rest moves, and the account gets its workshop ----
+{
+  const routes = new Map(); const api = { get: (p, ...h) => routes.set(p, h.at(-1)), post() {} }; const stored = [];
+  const old = `{"tasks":[{"id":"gut","title":"bleibt"},{"id":"tief","x":${'['.repeat(6000)}${']'.repeat(6000)}}],"settings":{"theme":"hell","x":${'['.repeat(6000)}${']'.repeat(6000)}}}`;
+  const run = async (sql, params) => (/^INSERT INTO workshops/.test(sql) ? [{ insertId: 5 }] : /FROM werkstatt/.test(sql) ? [[{ state: old }]] : /LAST_INSERT_ID\(\) AS rev/.test(sql) ? [[{ rev: 1 }]] : /^INSERT INTO items/.test(sql) ? (stored.push(`${params[1]}/${params[2]}`), [{}]) : [[]]);
+  const conn = { execute: run, query: run, beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release() {} };
+  mountWorkshops(api, { q: async () => [], one: async () => null, pool: { getConnection: async () => conn }, requireUser: async (req) => req.u, fail, wrap: (fn) => fn, sha256: (s) => s, cookieOf: () => 'c', bigBody() {}, oneMoreBody() {} });
+  const real = console.error; const notes = []; console.error = (...x) => notes.push(x.join(' ')); let out = null;
+  const e = await routes.get('/workshops')({ u: { id: 3 } }, { json: (x) => { out = x; } }).then(() => null, (x) => x); console.error = real;
+  ok('the good entry moves, the two too deep are counted and left out', e === null && out?.ok === true && stored.join() === 'tasks/gut' && notes.some((n) => /personal-workshop 2 entries left out/.test(n)), `${e?.name ?? ''} ${stored.join()} ${notes.join(' | ')}`);
+}
+
+// ---- how stored files are served: nothing a browser runs, and no name reaches a header ----
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-dateien-')); const rows = new Map(); const asked = [];
+  const q = async (sql, p) => { if (/^INSERT INTO files/.test(sql)) rows.set(p[0], { id: p[0], workshop_id: p[1], name: p[2], mime: p[3], size: p[4] }); return []; };
+  const one = async (sql, p) => { asked.push([sql, p]); return /SUM\(size\)/.test(sql) ? { n: 0, files: 0 } : /FROM files f JOIN members/.test(sql) ? rows.get(p[1]) ?? null : null; };
+  const app = express(); const api = express.Router(); app.use((_q, res, next) => { res.set('Content-Security-Policy', "default-src 'self'"); next(); }); // (as index.js: the page's own policy on every answer)
+  mountFiles(api, { q, one, requireUser: async () => ({ id: 1 }), fail, wrap, env: { FILES_DIR: dir }, here: dir, access: async () => ({ u: { id: 1 }, id: 1, role: 'owner' }), writeLimit() {}, oneMoreBody() {} });
+  app.use('/api', api); app.use((e, _q, res, _n) => { res.status(e.status ?? 500).json({ error: e.message }); });
+  const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const H = `http://127.0.0.1:${srv.address().port}`;
+  const up = (body, name, raw = false) => fetch(`${H}/api/workshops/1/files`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': raw ? name : encodeURIComponent(name) }, body }).then((r) => r.json());
+  const read = async (body, name, headers = {}, raw = false) => { const j = await up(body, name, raw); const r = await fetch(H + j.url, { headers }); await r.arrayBuffer(); return { s: r.status, type: r.headers.get('content-type'), disp: r.headers.get('content-disposition') ?? '', sniff: r.headers.get('x-content-type-options'), csp: r.headers.get('content-security-policy'), cache: r.headers.get('cache-control'), cookie: r.headers.get('set-cookie'), image: j.image }; };
+  const closed = (x) => x.s === 200 && x.sniff === 'nosniff' && x.csp === "default-src 'none'; sandbox" && x.cache === 'private, no-store' && x.cookie === null;
+  const STAR = /^(inline|attachment); filename\*=UTF-8''((?:[A-Za-z0-9!#$&+.^_`|~-]|%[0-9A-F]{2})+)$/; const nameOf = (x) => { const m = STAR.exec(x.disp); return m ? decodeURIComponent(m[2]) : null; }; // RFC 5987: nothing else may stand there
+  const page = await read(Buffer.from('<!doctype html><script>alert(1)</script>'), 'seite.html'), svg = await read(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'), 'bild.svg');
+  ok('a page and an SVG are only a download, as plain bytes', [page, svg].every((x) => closed(x) && x.type === 'application/octet-stream' && x.disp.startsWith('attachment;') && x.image === false) && nameOf(page) === 'seite.html' && nameOf(svg) === 'bild.svg', JSON.stringify([page, svg]));
+  const gif = await read(Buffer.concat([Buffer.from('GIF89a'), Buffer.from([1, 0, 1, 0, 0, 0, 0]), Buffer.from('<script>alert(1)</script>')]), 'halb.gif');
+  ok('a picture with a script behind it is shown as a picture and nothing else: no guessing, no scripts, not kept', closed(gif) && gif.type === 'image/gif' && gif.disp.startsWith('inline;'), JSON.stringify(gif));
+  const names = [['a"; filename="b.html', 'a_; filename=_b.html'], ['zeile\r\nSet-Cookie: x=1.txt', 'zeile Set-Cookie_ x=1.txt'], ["Hans' (Kopie)*.stl", "Hans' (Kopie)_.stl"], ['Rechnung\u202Efdp.exe', 'Rechnungfdp.exe'], [`${'ä'.repeat(300)}.png`, 'ä'.repeat(190)]];
+  const got = []; for (const [name] of names) got.push(await read(Buffer.from('x'), name));
+  ok('quotes, line breaks, turned directions and 300 umlauts in a name: only encoded, in the one place for it', got.every((x, i) => closed(x) && x.type === 'application/octet-stream' && nameOf(x) === names[i][1]), JSON.stringify(got.map((x) => [x.s, x.disp.slice(0, 80), x.cookie])));
+  const odd = await read(Buffer.from('x'), '%E0%A4%A', {}, true); ok('a name that cannot be decoded becomes „Datei“', closed(odd) && nameOf(odd) === 'Datei', odd.disp);
+  ok('the name for the header keeps to the letters the rule allows', fileStar("Hans' (Kopie)*.stl") === 'Hans%27%20%28Kopie%29%2A.stl' && fileStar('Größe „ä“ 2027-01-02.zip') === encodeURIComponent('Größe „ä“ 2027-01-02.zip'), fileStar("Hans' (Kopie)*.stl"));
+  const asPicture = [await read(Buffer.from('<html>'), 'x.html', { 'Sec-Fetch-Dest': 'image' }), await read(Buffer.from('<html>'), 'x.html', { Accept: 'image/avif,image/webp,*/*' })];
+  ok('what is no picture is not handed to one', asPicture.every((x) => x.s === 415), asPicture.map((x) => x.s).join());
+  // deleting at once: only what this account stored itself within the last day (with a database: scripts/ws-api.mjs)
+  asked.length = 0; const id = [...rows.keys()][0]; const del = await fetch(`${H}/api/files/${id}/delete`, { method: 'POST' }); const [sql, params] = asked.find(([x]) => /FROM files f JOIN members/.test(x)) ?? ['', []];
+  ok('the question before a file is deleted asks who stored it and when', del.status === 200 && /f\.created_by = \? AND f\.created_at > NOW\(\) - INTERVAL 1 DAY$/.test(sql) && /m\.role IN \('owner', 'editor'\)/.test(sql) && JSON.stringify(params) === JSON.stringify([1, id, 1]), `${del.status} ${sql} ${JSON.stringify(params)}`);
+  srv.closeAllConnections(); srv.close(); fs.rmSync(dir, { recursive: true, force: true });
 }
 
 // ---- the picture of a printer has an end ----

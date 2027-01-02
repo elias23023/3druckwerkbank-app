@@ -2,7 +2,9 @@ import { useEffect, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore, archivedProjects, currentTasks, liveProjects } from '../store';
 import { useBambu } from '../lib/bambu';
+import { useAuth, useSyncState } from '../lib/cloud';
 import { druckplan } from '../lib/druckplan';
+import { kommtNoch, werkstattLeer } from '../lib/erstertag';
 import { tagesAufgaben } from '../lib/heuteplan';
 import { archiveReports, yearbook } from '../lib/jahrbuch';
 import { naechsterSchritt, wieGemeldet } from '../lib/naechsterSchritt';
@@ -10,6 +12,7 @@ import { wiederentdeckt } from '../lib/projektreihe';
 import { gehe } from '../lib/gehe';
 import { merkerGilt, rueckblick, startsatz, type Satzziel } from '../lib/startsatz';
 import { laeufe, tagGeschafft } from '../lib/tagwerk';
+import { isDemo } from '../lib/workspace';
 import { navigate } from '../router';
 import { IArrowR } from './Icons';
 import { Netz } from './Netz';
@@ -30,11 +33,13 @@ function geheZu(z: Satzziel) {
   gehe(s, (h) => { const [, world, projectId] = h.split('/'); navigate(projectId ? { world: 'projekte', projectId: decodeURIComponent(projectId) } : { world: world as 'heute' }); }, z);
 }
 
-/** The sentence of the start page (src/lib/startsatz.ts), a button to the thing it speaks of. `ohneDruck`: the running print stands right below. */
+/** The sentence of the start page (src/lib/startsatz.ts), a button to the thing it speaks of. `ohneDruck`: the running print stands right below.
+ *  Right after a sign-in, while the workshop of the account is on its way, it says nothing: „Die Werkbank ist frei“ would open a new project in a workshop that is not there yet (kommtNoch, src/lib/erstertag.ts). */
 export function Startsatz(p: { now: Date; className: string; ohneDruck?: boolean }) { return <Netz text=""><Satzzeile {...p} /></Netz>; }
 function Satzzeile({ now, className, ohneDruck }: { now: Date; className: string; ohneDruck?: boolean }) {
   const { prints, devices, spools, projects, tasks, reports } = useStore(useShallow((s) => ({ prints: s.prints, devices: s.devices, spools: s.spools, projects: s.projects, tasks: s.tasks, reports: s.reports })));
   const meldungen = useBambu().devices, minute = Math.floor(now.getTime() / 60_000);
+  const kommt = kommtNoch(useAuth(), useSyncState().status, useStore(werkstattLeer), isDemo);
   useEffect(raeumeMerker, []);
   const satz = useMemo(() => {
     const t = new Date(minute * 60_000), offen = currentTasks(tasks, projects), tag = tagesAufgaben(offen, t), blick = rueckblick(t);
@@ -48,6 +53,6 @@ function Satzzeile({ now, className, ohneDruck }: { now: Date; className: string
     return startsatz({ prints, laeufe: lauf, projects, heute: tag.zeilen.filter((z) => z.lage === 'ueber' || z.lage === 'heute').map((z) => z.t), ueberfaellig: tag.ueber,
       geschafft: tagGeschafft(offen, t), bereit, bildGesehen: bildGesehen(t), jahr: buch, jahrestag: fund && fund.anlass !== 'Wiederentdecken' ? { projectId: fund.project.id, name: fund.project.name, anlass: fund.anlass } : undefined }, t, ohneDruck);
   }, [prints, devices, spools, projects, tasks, reports, meldungen, minute, ohneDruck]);
-  if (!satz) return null;
+  if (!satz || kommt) return null;
   return <button type="button" className={className} onClick={() => geheZu(satz.ziel)}><span>{satz.text}</span><IArrowR width={15} height={15} aria-hidden /></button>;
 }

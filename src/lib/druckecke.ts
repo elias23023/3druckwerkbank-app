@@ -1,6 +1,6 @@
 import type { Device, MaintenanceItem, PrintJob, Project, Spool, Task } from '../types';
 import { WARTUNG_UEBER } from './druckplan';
-import { fmtGrams, fmtTime, fold, mehr, relTime } from './format';
+import { fmtGrams, fmtNum, fmtTime, fold, mehr, relTime } from './format';
 import { FAST_LEER_G, kurzeDauer, ueberfaellig, type Lauf } from './tagwerk';
 import { freiGramm, restWort } from './rollensuche';
 import type { Platz } from './werkbank';
@@ -65,6 +65,19 @@ export function trocknerplatz(d: Pick<Device, 'id' | 'name' | 'status'>, laeuft:
   // (a drying without a day it began, from a damaged backup: how far it is nobody knows, "NaN %" says nothing)
   return { ...kopf, was, stand: `trocknet bis ${tagUhr(e, now)}`, warn: false, ton: 'lauf', ...(Number.isFinite(von) ? {} : { wort: 'läuft' }), pct: !Number.isFinite(von) ? undefined : Math.round(Math.min(1, Math.max(0, (now - von) / Math.max(1, e - von))) * 100), spoolId: t.spoolId };
 }
+
+/** The open drying of a spool: the one „Herausgenommen“ ticks at its dryer, on both shells. No spool, none. */
+export const offeneTrocknung = <T extends Pick<Task, 'kind' | 'spoolId' | 'done' | 'skipped'>>(tasks: readonly T[], spoolId: string | undefined): T | undefined =>
+  (spoolId ? tasks.find((t) => t.kind === 'trocknung' && !t.done && !t.skipped && t.spoolId === spoolId) : undefined);
+
+/** The filament of the print on the chosen printer: "612 g von 1,20 kg" while it runs (`anteil`: how far, 0 to 1), "120 g" while it
+ *  waits. A print without planned grams says nothing: the app names no weight it does not know. */
+export function verbrauchWort(plan: number, anteil?: number): string {
+  if (!(plan > 0)) return '';
+  return anteil === undefined ? fmtGrams(plan) : `${fmtGrams(plan * Math.min(1, Math.max(0, anteil || 0)))} von ${fmtGrams(plan)}`;
+}
+/** Estimated energy as words: "≈ 0,24 kWh". The number comes from `druckKwh` (src/lib/buchung.ts), never from a view. Nothing to name: ''. */
+export const stromWort = (kwh: number, stellen = 2): string => (kwh >= 0.005 ? `≈ ${fmtNum(kwh, stellen)} kWh` : '');
 
 /** The inbox: prints that came from outside (a file, the list of the Bambu cloud) and belong to no project yet. A print the person
  *  entered without a project is no question and does not stand here. */
