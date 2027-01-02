@@ -270,6 +270,10 @@
 :root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:is([data-look="nacht"], [data-look="blau"]) { --wg-glas: .48; --k-filter: blur(12px) saturate(1.6) contrast(.55) brightness(1.9); }
 /* on the desktop by day the same for the fields that hang over the mountains (Wetter, Für die Werkstatt, Dein Jahr), so they are as light as the ones over the clouds */
 :root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) { --wg-glas: .3; --k-filter: blur(11px) saturate(1.9) contrast(.6) brightness(1.48); }
+/* the low sun and the dawn have darker pictures (measured in all four seasons, 2 Jan 2027: summer dawn gave small text 4.15):
+   a little more fill under the low sun, and at dawn pane and filter nearly as strong as by night */
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:is([data-look="golden"], [data-look="sonnenuntergang"], [data-look="sonnenaufgang"]) { --wg-glas: .34; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"][data-look="daemmerung"] { --wg-glas: .4; --k-filter: blur(12px) saturate(1.7) contrast(.56) brightness(1.75); }
 /* sheets and the search are glass too, a little closer than the fields (forms are read long); the sign of a project likewise.
    Only by day: by night they keep their closed ground. */
 :root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) :is(.glass.sheet, .glass.cmd),

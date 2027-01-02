@@ -16,7 +16,7 @@ Lies das, bevor du prüfst, Prüfungen schreibst oder etwas an `scripts/**` und 
 |---|---|
 | irgendetwas | `npm test` (alle `scripts/*-test.mjs`, ohne Browser), `npm run build` |
 | Oberfläche | `node scripts/verify.mjs http://localhost:4173 --testwetter` |
-| Aussehen, Knöpfe, Glas | `pruefen.mjs --app` (Handy), `desktop.mjs pruefen` (Desktop), `blase.mjs` (Reiter), `ungesehen.mjs` (kein WebGL), `lesbar.mjs` (jede Schrift: Größe und Kontrast) |
+| Aussehen, Knöpfe, Glas | `pruefen.mjs --app` (Handy), `desktop.mjs pruefen` (Desktop), `blase.mjs` (Reiter), `ungesehen.mjs` (kein WebGL), `lesbar.mjs` (jede Schrift: Größe und Kontrast), `lesbar-licht.mjs` (dasselbe in zehn Lichtstimmungen und vier Jahreszeiten, nach Änderungen am hellen Glas) |
 | Spalten, Felder, Größen | `raster.mjs`, `viel.mjs` (viele Drucke, lange Namen, ohne Wetterdienst), dann `lesbar.mjs` auch mit „Schrift: Groß“ |
 | Bögen und Formulare | `runde-2912.mjs`, `bogen.mjs`; Druck-Bögen: `druckbogen.mjs` (liest nach jedem Schritt den gespeicherten Stand); Druckdatei öffnen, hineinziehen, Platten: `druckdatei.mjs`; unbekannter Bambu-Druck: `druckfrage.mjs` |
 | Bericht eines Projekts | `album.mjs` |
