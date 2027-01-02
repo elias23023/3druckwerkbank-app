@@ -34,7 +34,7 @@ jobs:
       - name: Server und Skripte sind lesbares JavaScript
         run: |
           for f in server/*.js; do node --check "$f"; done
-          for f in scripts/*.mjs scripts/*.cjs scripts/*/*.mjs; do node --check "$f"; done
+          for f in scripts/*.mjs scripts/*.cjs scripts/*/*.mjs scripts/*/*.js; do node --check "$f"; done
           for f in scripts/*.sh; do bash -n "$f"; done
       - name: Tests ohne Browser
         run: npm test
