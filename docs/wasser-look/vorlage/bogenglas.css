@@ -338,3 +338,19 @@
 :root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .mehrmenue__liste,
 :root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .mehrmenue__liste { -webkit-backdrop-filter: blur(14px) saturate(1.6); backdrop-filter: blur(14px) saturate(1.6); }
 :root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .regal__karte.rollenkarte { background: rgba(var(--day-base), .76); -webkit-backdrop-filter: blur(12px) saturate(1.6); backdrop-filter: blur(12px) saturate(1.6); }
+
+/* ---- the light of the hour on the glass (2 Jan 2027) ---- The edge of a pane catches the light of the scene: in the evening it comes
+   from the left and is warm, at sunrise from the right and rosy (the sides are the ones of LOOK_META in src/scene/looks.ts). Only
+   colours of edge and sheen change; the fill and the filter stay, so the measured contrast stays. Light tone only. */
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser]:is([data-look="golden"], [data-look="sonnenuntergang"]) {
+  --wg-schale: inset 0 1.5px 1px #fff6e6, inset 1.5px 0 1px #ffdcaed9, inset -1.5px -1.5px 2px #8f8fc09e, inset 0 -14px 18px -13px #ffd7a8cc,
+    inset 0 10px 14px -11px #fff1dcd9, inset 0 0 0 1px #ffe9cc80, 0 1px 2px #0f23332e, 0 20px 38px -16px #3d24328c;
+  --wg-spiegelung: linear-gradient(180deg,#fff2dc3d 0%,#ffe9cc12 38%,#ffd2a024 100%), linear-gradient(118deg,#ffe2b845 0%,#ffe2b80d 22%,transparent 40%),
+    radial-gradient(ellipse 52% 12px at 30% -3px,#fff3e099,transparent), radial-gradient(ellipse 40% 13px at 71% 104%,#ffc58e80,transparent);
+}
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser]:is([data-look="sonnenaufgang"], [data-look="daemmerung"]) {
+  --wg-schale: inset 0 1.5px 1px #fff3f0, inset -1.5px 0 1px #ffd9d2d9, inset 1.5px -1.5px 2px #7f9fc49e, inset 0 -14px 18px -13px #ffd4c8cc,
+    inset 0 10px 14px -11px #fff0ecd9, inset 0 0 0 1px #ffe6e080, 0 1px 2px #0f23332e, 0 20px 38px -16px #2a2a4a8c;
+  --wg-spiegelung: linear-gradient(180deg,#fff0ec3d 0%,#ffe6e012 38%,#ffcfc024 100%), linear-gradient(242deg,#ffd9d245 0%,#ffd9d20d 22%,transparent 40%),
+    radial-gradient(ellipse 52% 12px at 70% -3px,#fff0ec99,transparent), radial-gradient(ellipse 40% 13px at 29% 104%,#ffc0b080,transparent);
+}

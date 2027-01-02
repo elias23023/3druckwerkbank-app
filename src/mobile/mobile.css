@@ -9,6 +9,8 @@
    "fröhlicher und heller"); the night keeps its pictures as they are */
 .m-shell:not([data-look="nacht"], [data-look="blau"]) .m-bg img { filter: brightness(1.14) saturate(1.32); }
 .m-shell:not([data-look="nacht"], [data-look="blau"]) { --insel-kraft: brightness(1.1) saturate(1.3) contrast(1.03); }
+.m-shell:is([data-look="golden"], [data-look="sonnenuntergang"]) { --insel-kraft: brightness(1.07) saturate(1.32) sepia(.14) contrast(1.03); }
+.m-shell[data-look="sonnenaufgang"] { --insel-kraft: brightness(1.06) saturate(1.28) sepia(.08) contrast(1.03); }
 .m-bg img[data-szene="laedt"] { opacity: 0; }   /* a new picture on its way lies invisible over the old one (SceneBg, Mobile.tsx) */
 /* the darkening over the picture (four stops; the water look lays its own with the tone tokens --wa-page-1..4, kern.css).
    The pictures have bright sky at the very top, right behind the header: the top stop is .58 (was .35), the same in

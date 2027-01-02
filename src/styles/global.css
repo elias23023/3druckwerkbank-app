@@ -687,6 +687,9 @@ p { margin: 0; }
 .island__body.island__body--dunkel { filter: var(--season-filter,) brightness(.55) saturate(.8); }
 /* the main islands of 2 Dec 2026 need neither the colour boost by day nor the brightening of the older, dark night pictures */
 .island__img.island__img--neu { --kraft: brightness(1.1) saturate(1.3) contrast(1.03); }   /* (1 Jan 2027, owner: "die Inseln fröhlicher und heller") */
+/* the islands take the light of the hour: warm under the low sun of the evening, a little warm at sunrise (2 Jan 2027) */
+.stage:is([data-look="golden"], [data-look="sonnenuntergang"]) .island__img.island__img--neu { --kraft: brightness(1.07) saturate(1.32) sepia(.14) contrast(1.03); }
+.stage[data-look="sonnenaufgang"] .island__img.island__img--neu { --kraft: brightness(1.06) saturate(1.28) sepia(.08) contrast(1.03); }
 .island .island__img.island__img--nacht.island__img--nacht.island__img--neu { filter: brightness(1.06) saturate(1.02) drop-shadow(0 30px 40px rgba(0, 0, 0, .35)); }
 .island--click:hover .island__img.island__img--nacht.island__img--nacht.island__img--neu { filter: brightness(1.14) saturate(1.02) drop-shadow(0 30px 40px rgba(0, 0, 0, .35)); }
 /* the small signs of the neighbour islands and of the projects beside the open one (a state line below the name) */
