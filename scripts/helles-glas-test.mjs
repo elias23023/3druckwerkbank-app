@@ -21,7 +21,7 @@ const zahl = (n, prozent) => Number(n) / (prozent ? 100 : 1);
 /** what darkens behind a pane in these rules: one line each */
 const dunkler = (rules) => rules.filter((r) => amTag(r.sel)).flatMap(({ sel, body }) => {
   const out = []; const dunkel = /--gl-dunkel:\s*([\d.]+)(%?)/.exec(body); if (dunkel && zahl(dunkel[1], dunkel[2]) < 1) out.push(`${sel} darkens (--gl-dunkel ${dunkel[1]}${dunkel[2]})`);
-  for (const f of body.matchAll(/(?:--k-filter|--gl-filter|backdrop-filter):([^;]*)/g)) for (const m of f[1].matchAll(/brightness\(\s*([\d.]+)(%?)\s*\)/g)) if (zahl(m[1], m[2]) < 1) out.push(`${sel} darkens behind glass (${m[1]}${m[2]})`);
+  for (const f of body.matchAll(/(?:--k-filter|--gl-filter|--gk-blur|backdrop-filter):([^;]*)/g)) for (const m of f[1].matchAll(/brightness\(\s*([\d.]+)(%?)\s*\)/g)) if (zahl(m[1], m[2]) < 1) out.push(`${sel} darkens behind glass (${m[1]}${m[2]})`);
   return out;
 });
 
@@ -38,6 +38,9 @@ assert.equal(dunkler(regeln(`${TAG} { --k-filter: blur(11px) brightness(70%); }`
 assert.equal(dunkler(regeln(`${TAG} { --k-filter: brightness(.9) blur(2px) brightness(1.4); }`)).length, 1, 'every brightness of a filter is read, not only the last');
 assert.equal(dunkler(regeln(`${TAG} { --k-filter: blur(11px) brightness(148%); --gl-dunkel: 100%; }`)).length, 0, 'a light filter in percent passes');
 assert.equal(dunkler(regeln(`${TAG} { --k-filter: blur(11px) brightness(.5); }`)).length, 1, 'the rule of the day is read');
+assert.equal(dunkler(regeln(`${TAG} { --gk-blur: blur(14px) saturate(1.45) brightness(.84); }`)).length, 1, 'the filter of a button free over the scene is read as well');
+// a button free over the scene takes --gk-blur; its value for both tones darkens (kern.css), so the light tone must name its own
+assert(Object.values(css).flat().some((r) => hell(r.sel) && /--gk-blur:\s*var\(--k-filter\)/.test(r.body)), 'the light tone gives free buttons the one light filter (--gk-blur: var(--k-filter))');
 assert.equal(dunkler(regeln(`:root[data-wa-ton="klar"] [data-wasser] { color: red; & .a { backdrop-filter: blur(2px) brightness(.9); } }`)).length, 1, 'a nested rule is read');
 assert.equal(dunkler(regeln(`${NACHT} { --k-filter: brightness(.5); } ${TAG} { --k-filter: brightness(1.2); --gl-dunkel: 1; }`)).length, 0, 'the night and a light filter pass');
 

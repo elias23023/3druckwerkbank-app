@@ -29,7 +29,7 @@
   --wg-farbe: #23555e;
   --wg-flanke: #76adb980;
   --wg-glas: .68;
-  --wg-platte: linear-gradient(145deg,#ffffff91,transparent 72%),rgba(247,252,254,.38);
+  --wg-platte: linear-gradient(145deg,#ffffff66,transparent 72%),rgba(247,252,254,.26);   /* (2 Jan 2027: a tile inside a pane is glass too; its edge draws it, --wg-innen) */
   --wg-innen: inset 0 1.5px 1px #fffe, inset 0 0 0 1px #62819f38,
     inset 0 -4px 9px -6px #75aabb8f,0 3px 7px -5px #0d30445c;
   --wa-focus-sitz: rgba(242,251,255,.82);

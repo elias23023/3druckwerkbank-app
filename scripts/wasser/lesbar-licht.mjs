@@ -17,7 +17,7 @@ const [huelle, jz, out] = process.argv.slice(2); const handy = huelle === 'handy
 const TAG = { winter: '2026-01-15', fruehling: '2026-04-15', sommer: '2026-07-15', herbst: '2026-11-13' }; const OFF = { winter: '+01:00', fruehling: '+02:00', sommer: '+02:00', herbst: '+01:00' };
 // (the made-up weather always has sunrise 06:57 and sunset 16:18 local: the hours below name the looks)
 const LICHT = [['daemmerung', '06:20', 'klar'], ['sonnenaufgang', '07:10', 'klar'], ['morgen', '08:40', 'klar'], ['mittag', '12:40', 'klar'], ['golden', '15:50', 'klar'], ['sonnenuntergang', '16:35', 'klar'], ['bedeckt', '12:40', 'bedeckt'], ['regen', '12:40', 'regen'], ['nebel', '12:40', 'nebel'], ['schnee', '12:40', 'schnee']];
-const ORTE = handy ? ['start', 'heute', 'wetter', 'druck'] : ['heute', 'wetter', 'druck', 'innen'];
+const ORTE = process.env.ORTE ? process.env.ORTE.split(',') : handy ? ['start', 'heute', 'wetter', 'druck', 'mehr'] : ['start', 'heute', 'wetter', 'druck', 'innen', 'material'];
 const IM_BILD = /inseluhr|island__tafel|\bmi\b|mi-(einheit|wort|zahl|strich)|tk-day/;
 const b = await pw.chromium.launch(); const res = [];
 for (const s of jz.split(',')) for (const [name, uhr, wetter] of LICHT.filter((l) => !process.env.NUR || process.env.NUR.split(',').includes(l[0]))) {

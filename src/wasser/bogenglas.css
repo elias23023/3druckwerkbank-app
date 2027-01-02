@@ -280,3 +280,61 @@
 :root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) :is(.glass.sheet, .glass.cmd),
 :root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) :is(.glass.sheet, .glass.cmd) { --wg-fenster: var(--wg-spiegelung), rgba(var(--wg-nebel), .6); }
 :root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .project-hero .project-hero__schild.feld-etikett { background-color: rgba(var(--wg-nebel), .4) !important; box-shadow: var(--wg-schale) !important; }
+
+/* ---- holes in the glass (2 Jan 2027) ---- After the panes of the light tone became thin, these surfaces were still closed plates
+   (.6 to 1 of fill). They take the thin glass too: by day only, never with "Karten-Kontrast". What carries small text keeps
+   more fill than a pane, and everything was measured again (lesbar.mjs, lesbar-licht.mjs). The dark tone is not touched. */
+/* a button free over the scene: the light tone never darkens behind a pane, so its own filter is the one light filter */
+:root[data-wa-ton="klar"] [data-wasser] { --gk-blur: var(--k-filter); }
+/* desktop, free over the scene: the hint to scroll, a toast, the two marks of the head, the clock */
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .scroll-hint.scroll-hint.feld-etikett { background-color: rgba(var(--wg-nebel), var(--wg-glas)) !important; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .glass.toast.toast:not(.toast--error),
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .glass.toast.toast:not(.toast--error) { background-color: rgba(var(--wg-nebel), .56) !important; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) { --k-deckung: .38; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .topbar .glass.chip.topbar__clock { background: rgba(var(--wg-nebel), .42) !important; }
+/* the day card and the card of the saying */
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .tk.tk:not(.tk--himmel),
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .tk.tk:not(.tk--himmel) { --lens-opacity: .42; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .tk .tk-himmel::after,
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .tk .tk-himmel::after {
+  background: radial-gradient(ellipse 70% 58% at 12% 26%, rgba(var(--day-base), .46) 30%, transparent),
+    radial-gradient(ellipse 46% 30% at 86% 42%, rgba(var(--day-base), .6) 12%, transparent),
+    linear-gradient(180deg, rgba(var(--day-base), .08), rgba(var(--day-base), .24) 55%, rgba(var(--day-base), .4) 80%, rgba(var(--day-base), .2));
+}
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) :is(.feld-spruch:has(.idee-merken), .m-main > .tk__quote) .blatt-landschaft::before,
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) :is(.feld-spruch:has(.idee-merken), .m-main > .tk__quote) .blatt-landschaft::before { mask-image: linear-gradient(97deg, transparent 30%, #0009 56%, black 70%); }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) :is(.feld-spruch:has(.idee-merken), .m-main > .tk__quote) .blatt-landschaft::after,
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) :is(.feld-spruch:has(.idee-merken), .m-main > .tk__quote) .blatt-landschaft::after {
+  background: linear-gradient(92deg, rgba(var(--day-base), .44), rgba(var(--day-base), .38) 35%, rgba(var(--day-base), .3) 58%, transparent 72%),
+    radial-gradient(ellipse 44% 17% at 90% 105%, #fff5, transparent);
+}
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .tk.tk .tk-facts .tk-fact.tk-fact,
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .tk.tk .tk-facts .tk-fact.tk-fact { background: var(--wg-schimmer), rgba(var(--wg-grund), .4) !important; }
+/* the phone's lower edge: the strip of the running print, the round plus; the mist under the bar lets a little of the page through */
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .glass.m-jetzt { background: radial-gradient(ellipse at 12% -50%, #fff4, transparent 56%), rgba(var(--k-basis), .56) !important; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .glass.m-neu-knopf.m-neu-knopf { background: radial-gradient(ellipse at 12% -50%, #fff4, transparent 56%), linear-gradient(128deg, rgba(var(--k-wasser), .09), transparent 40%, rgba(var(--k-licht), .1)), rgba(var(--k-basis), .42) !important; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"])::after { background: linear-gradient(to top, rgba(var(--wa-abyss), .82) 0, rgba(var(--wa-abyss), .82) calc(var(--wa-bar-lift) + 4px), rgba(var(--wa-abyss), .7) calc(100% - 40px), rgba(var(--wa-abyss), .36) calc(100% - 14px), rgba(var(--wa-abyss), 0) 100%); }
+/* the phone: the tiles of "Mehr" and of the sheet "Neu", the quiet buttons that lie on the page itself */
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .m-kacheln > .glass.m-kachel.m-kachel { background: var(--wg-schimmer), rgba(var(--wg-grund), .44) !important; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .m-neu .glass.m-kachel.m-kachel { background: var(--wg-schimmer), rgba(var(--wg-grund), .38) !important; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .m-main > .m-leise { background: rgba(var(--day-base), .44); -webkit-backdrop-filter: var(--k-filter); backdrop-filter: var(--k-filter); }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .m-main > .btn.btn.btn.btn--ghost:not(.btn--icon) { background: rgba(var(--day-base), .46) !important; -webkit-backdrop-filter: var(--k-filter) !important; backdrop-filter: var(--k-filter) !important; }
+/* surfaces inside a pane: the pool of a row of tabs, labels, the ring of a progress, a chosen tile, the foot of a sheet */
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) :is(.glass.panel, .glass.m-card, .sheet, .cmd) :is(.tabs, .seg, .pills:has(> button.pill):not(.pills--frei)),
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) :is(.glass.panel, .glass.m-card, .sheet, .cmd) :is(.tabs, .seg, .pills:has(> button.pill):not(.pills--frei)) { background: linear-gradient(174deg, var(--wg-mulde), transparent 82%), rgba(var(--wg-grund), .4) !important; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) :is(.glass.panel, .m-card, .sheet, .cmd) span.pill:not(:where(button *, .tk *, .feld-spruch *)),
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) :is(.glass.panel, .m-card, .sheet, .cmd) span.pill:not(:where(button *, .tk *, .feld-spruch *)) { background: rgba(var(--wg-grund), .44) !important; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) :is(.bl__ring, .dp-ring, svg:has(> defs > [id="pg"])),
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) :is(.bl__ring, .dp-ring, svg:has(> defs > [id="pg"])) { background: radial-gradient(ellipse 75% 40% at 36% 0%, #fff4, transparent), radial-gradient(closest-side, rgba(var(--wg-grund), .5) 62%, transparent 76%), var(--wg-mulde); }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .sheet :is(.tiles, .island-lib) > .on,
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .sheet :is(.tiles, .island-lib) > .on { background: linear-gradient(135deg, color-mix(in srgb, var(--wg-wasser) 12%, transparent), transparent 70%), rgba(var(--wg-grund), .52); }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .sheet .sheet__foot,
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .sheet .sheet__foot { background: linear-gradient(175deg, rgba(var(--wg-grund), .22), rgba(var(--wg-grund), .52)); }
+/* what floats on the desktop: the arrows beside an island, the tools and the way back of a project, the menu "Mehr", the card of a spool */
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) :is(.project-hero__actions > *, .glass.carousel-nav.desktop-only) { --wg-deckung: .44; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .btn.innen-zurueck.innen-zurueck.innen-zurueck { background: var(--wg-schimmer), rgba(var(--wg-grund), .44) !important; }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]),
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) { --menue-grund: rgba(var(--wg-grund), .74); }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .mehrmenue__liste,
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="mobil"]:not([data-look="nacht"], [data-look="blau"]) .mehrmenue__liste { -webkit-backdrop-filter: blur(14px) saturate(1.6); backdrop-filter: blur(14px) saturate(1.6); }
+:root[data-wa-ton="klar"]:not([data-karten-kontrast]) [data-wasser="desktop"]:not([data-night="true"]) .regal__karte.rollenkarte { background: rgba(var(--day-base), .76); -webkit-backdrop-filter: blur(12px) saturate(1.6); backdrop-filter: blur(12px) saturate(1.6); }
